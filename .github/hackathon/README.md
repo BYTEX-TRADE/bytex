@@ -1,0 +1,51 @@
+# DoraHacks repository setup
+
+## Labels
+
+| Label | Use |
+| --- | --- |
+| `hackathon` | Mark all DoraHacks submissions and starter issues. |
+| `run-report` | Identify participant quick-start and live venue reports. |
+| `bounty-accepted` | A maintainer has accepted the submission for payment. |
+| `spam` | The submission is spam and does not qualify for payment. |
+
+Reuse the existing `good first issue` label. The [Run report form](../ISSUE_TEMPLATE/run-report.yml) applies `run-report` and `hackathon`. Apply `good first issue` and `hackathon` to every starter issue below.
+
+## Fork workflow approval
+
+In repository **Settings → Actions → General → Approval for running fork pull request workflows from contributors**, select **Require approval for first-time contributors who are new to GitHub**. The GitHub API policy value is `first_time_contributors_new_to_github`.
+
+## Starter issues
+
+Each file contains the issue title, its two labels and the body for the maintainer to post. A participant comments to claim one issue and submits their own work after a maintainer assigns it.
+
+### Indicators
+
+- [Add Williams %R to Bytex.Indicators](issues/williams-percent-r.md)
+- [Add Stochastic RSI (Stoch RSI) to Bytex.Indicators](issues/stochastic-rsi.md)
+- [Add TRIX to Bytex.Indicators](issues/trix.md)
+- [Add Kaufman’s Adaptive Moving Average (KAMA) to Bytex.Indicators](issues/kama.md)
+- [Add Triple Exponential Moving Average (TEMA) to Bytex.Indicators](issues/tema.md)
+- [Add Chaikin Money Flow (CMF) to Bytex.Indicators](issues/chaikin-money-flow.md)
+- [Add Vortex Indicator to Bytex.Indicators](issues/vortex.md)
+- [Add Choppiness Index to Bytex.Indicators](issues/choppiness.md)
+
+### Exchange sandboxes
+
+- [Add an OKX sandbox configuration for public BTC/USDT spot data](issues/sandbox-okx.md)
+- [Add a Bybit sandbox configuration for public BTC/USDT spot data](issues/sandbox-bybit.md)
+- [Add a Kraken sandbox configuration for public BTC/USD spot data](issues/sandbox-kraken.md)
+- [Add a Bitget sandbox configuration for public BTC/USDT spot data](issues/sandbox-bitget.md)
+- [Add a Gate sandbox configuration for public BTC/USDT spot data](issues/sandbox-gate.md)
+- [Add a Hyperliquid sandbox configuration for public BTC perpetual data](issues/sandbox-hyperliquid.md)
+
+## Awards
+
+| Track | Funded submissions | Per accepted submission |
+| --- | ---: | ---: |
+| Run report | 40 | $5 |
+| Community strategy | 15 | $50 |
+| Indicator | 4 across the 8 starter issues | $50 |
+| Exchange sandbox | 6 | $20 |
+
+The top five participants by volume of accepted work also receive a bonus.
