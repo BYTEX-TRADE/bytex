@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, hackathon]
   pull_request:
     branches: [main]
 
@@ -63,7 +63,7 @@ jobs:
 
   hackathon-macos:
     name: Hackathon quick start and live venues (macOS)
-    if: github.event_name == 'pull_request' && github.head_ref == 'hackathon' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.ref == 'refs/heads/hackathon' || (github.head_ref == 'hackathon' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: macos-latest
     steps:
       - name: Checkout
@@ -104,7 +104,7 @@ jobs:
     name: Pack
     needs: build
     runs-on: ubuntu-latest
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
