@@ -76,7 +76,9 @@ public sealed class LiveHistoryShapeTests
                 KrakenHttp http = new(new KrakenDataClientConfig());
                 KrakenInstrumentProvider provider = new(http, all, null);
                 await provider.LoadAllAsync(cts.Token);
-                Instrument instrument = Pick(provider.GetAll());
+                // Use BTC/USD explicitly. Other USD-prefixed pairs can have no trades in the requested window.
+                Instrument instrument = provider.GetAll().First(i =>
+                    (i.BaseCurrency?.Code is "BTC" or "XBT") && i.QuoteCurrency.Code == "USD");
                 return (instrument, await KrakenHistory.FetchBarsAsync(http, instrument, Hourly(instrument), start, end, cts.Token));
             }
 

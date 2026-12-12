@@ -1,0 +1,82 @@
+name: Run report
+description: Share a quick-start backtest and public venue check for the DoraHacks hackathon.
+labels: ["run-report", "hackathon"]
+body:
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and version
+      placeholder: e.g. Windows 11 24H2
+    validations:
+      required: true
+  - type: input
+    id: sdk
+    attributes:
+      label: .NET SDK version
+      description: Paste the output of `dotnet --version` from the repository root.
+    validations:
+      required: true
+  - type: textarea
+    id: quick-start
+    attributes:
+      label: Quick start and EMA backtest
+      description: |
+        Follow the [quick start](https://github.com/BYTEX-TRADE/bytex#quick-start) from a clean checkout and run
+        `dotnet run --project examples/Bytex.Examples -- backtest-ema-cross`.
+        Say whether the build and backtest each passed. Include the result or the first error.
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        ### Live venue check
+        From the repository root, run the command for your shell. It reads public market data.
+
+        **Bash or zsh**
+        ```bash
+        BYTEX_LIVE_VENUE_TESTS=1 dotnet test tests/Bytex.Adapters.Tests --filter "FullyQualifiedName~Live"
+        ```
+
+        **PowerShell**
+        ```powershell
+        $env:BYTEX_LIVE_VENUE_TESTS = '1'
+        dotnet test tests/Bytex.Adapters.Tests --filter "FullyQualifiedName~Live"
+        ```
+  - type: textarea
+    id: venues
+    attributes:
+      label: Live venue results
+      description: List the exchanges that passed, failed, or could not be tested. For a failure, include the exchange and the error.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Live venue test log
+      description: Paste the console log or attach it here. If the command could not start, paste the error.
+    validations:
+      required: true
+  - type: textarea
+    id: feedback
+    attributes:
+      label: What worked, what broke, and what was unclear?
+      placeholder: |
+        Worked:
+        Broke:
+        Unclear:
+    validations:
+      required: true
+  - type: dropdown
+    id: ai-use
+    attributes:
+      label: Did you use AI during this run?
+      options:
+        - "Yes"
+        - "No"
+    validations:
+      required: true
+  - type: textarea
+    id: studio
+    attributes:
+      label: Your first ten minutes in Bytex Studio (optional)
+      description: If you tried Studio, tell us what you did and where you got stuck.

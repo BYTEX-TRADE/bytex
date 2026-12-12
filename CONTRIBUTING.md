@@ -111,7 +111,7 @@ with their contracts in [docs/extending.md](docs/extending.md).
 
 Adapters implement the contracts in `Bytex.Core.Adapters` and live in their
 own `Bytex.Adapters.<Venue>` project. See
-[docs/design/adapter-sdk.md](docs/design/adapter-sdk.md) and the existing
+[docs/design/0005-adapter-sdk.md](docs/design/0005-adapter-sdk.md) and the existing
 adapters for the expected structure. An adapter must provide an instrument
 provider, a data client, and (for trading venues) an execution client with
 reconciliation support.
