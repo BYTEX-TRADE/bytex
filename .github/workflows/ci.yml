@@ -34,17 +34,21 @@ jobs:
         run: dotnet build --no-restore --configuration Release
 
       - name: Validate community strategy documents
-        if: runner.os == 'Linux'
         shell: pwsh
         run: |
+          $documents = @('src/Bytex.Documents/Examples/ema-cross.json')
           foreach ($entry in Get-ChildItem -LiteralPath 'examples/community' -Directory) {
             $document = Join-Path $entry.FullName 'strategy.json'
             if (Test-Path -LiteralPath $document -PathType Leaf) {
-              dotnet run --project src/Bytex.Cli --configuration Release --no-build -- documents validate --document $document
-              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              $documents += $document
             } elseif (-not (Get-ChildItem -LiteralPath $entry.FullName -Recurse -File -Filter '*.cs' | Select-Object -First 1)) {
               throw "Expected strategy.json or C# strategy source in $($entry.Name)."
             }
+          }
+          foreach ($document in $documents) {
+            Write-Host "Validating $document"
+            dotnet run --project src/Bytex.Cli --configuration Release --no-build -- documents validate --document $document
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
       - name: Test
@@ -56,6 +60,45 @@ jobs:
         with:
           name: test-results-${{ matrix.os }}
           path: "**/TestResults/*.trx"
+
+  hackathon-macos:
+    name: Hackathon quick start and live venues (macOS)
+    if: github.event_name == 'pull_request' && github.head_ref == 'hackathon' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Run the participant quick start
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/hackathon-results"
+          sw_vers | tee "$RUNNER_TEMP/hackathon-results/macos.txt"
+          dotnet --version | tee "$RUNNER_TEMP/hackathon-results/dotnet-version.txt"
+          dotnet build 2>&1 | tee "$RUNNER_TEMP/hackathon-results/build.log"
+          dotnet run --project examples/Bytex.Examples -- backtest-ema-cross 2>&1 | tee "$RUNNER_TEMP/hackathon-results/ema.log"
+
+      - name: Check public exchange data
+        shell: bash
+        env:
+          BYTEX_LIVE_VENUE_TESTS: '1'
+        run: |
+          dotnet test tests/Bytex.Adapters.Tests --filter "FullyQualifiedName~Live" \
+            --logger "trx;LogFileName=live-venues.trx" \
+            --results-directory "$RUNNER_TEMP/hackathon-results" \
+            2>&1 | tee "$RUNNER_TEMP/hackathon-results/live-venues.log"
+
+      - name: Upload macOS verification results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hackathon-macos-results
+          path: ${{ runner.temp }}/hackathon-results/
 
   pack:
     name: Pack
