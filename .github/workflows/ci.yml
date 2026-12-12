@@ -33,6 +33,20 @@ jobs:
       - name: Build
         run: dotnet build --no-restore --configuration Release
 
+      - name: Validate community strategy documents
+        if: runner.os == 'Linux'
+        shell: pwsh
+        run: |
+          foreach ($entry in Get-ChildItem -LiteralPath 'examples/community' -Directory) {
+            $document = Join-Path $entry.FullName 'strategy.json'
+            if (Test-Path -LiteralPath $document -PathType Leaf) {
+              dotnet run --project src/Bytex.Cli --configuration Release --no-build -- documents validate --document $document
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            } elseif (-not (Get-ChildItem -LiteralPath $entry.FullName -Recurse -File -Filter '*.cs' | Select-Object -First 1)) {
+              throw "Expected strategy.json or C# strategy source in $($entry.Name)."
+            }
+          }
+
       - name: Test
         run: dotnet test --no-build --configuration Release --logger "trx;LogFileName=test-results.trx"
 
