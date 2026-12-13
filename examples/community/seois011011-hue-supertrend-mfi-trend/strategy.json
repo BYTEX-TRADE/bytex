@@ -1,0 +1,74 @@
+{
+  "schemaVersion": "2.0",
+  "id": "community-seois011011-hue-supertrend-mfi-trend",
+  "name": "Supertrend Regime + HMA Breakout + MFI Volume Filter",
+  "description": "Enters long on SIM BTCUSDT 1-minute bars when Supertrend signals a bullish regime (direction > 0), price crosses above Hull Moving Average (HMA 21), and Money Flow Index (MFI 14) confirms positive volume-weighted momentum. Protects every position with an ATR stop loss, R-multiple target, 1R breakeven trail, and a bar time stop.",
+  "metadata": {
+    "template": false,
+    "tags": ["community", "trend", "supertrend", "hma", "mfi", "atr"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending",
+    "author": "seois011011-hue"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "supertrendPeriod", "type": "int", "label": "Supertrend ATR period", "value": "10", "min": "5", "max": "50", "step": "1" },
+    { "name": "supertrendMultiplier", "type": "decimal", "label": "Supertrend ATR multiplier", "value": "2.5", "min": "1.0", "max": "6.0", "step": "0.1" },
+    { "name": "hmaPeriod", "type": "int", "label": "Hull MA period", "value": "21", "min": "5", "max": "100", "step": "1" },
+    { "name": "mfiPeriod", "type": "int", "label": "MFI period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "mfiThreshold", "type": "decimal", "label": "Minimum MFI threshold", "value": "50", "min": "20", "max": "80", "step": "5" },
+    { "name": "atrPeriod", "type": "int", "label": "Exit ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "atrStopMultiple", "type": "decimal", "label": "Stop distance (x ATR)", "value": "1.8", "min": "0.5", "max": "6.0", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Target (R multiple)", "value": "2.2", "min": "0.5", "max": "5.0", "step": "0.1" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "80", "min": "0", "max": "1440", "step": "5" },
+    { "name": "tradeSize", "type": "decimal", "label": "Order size (BTC)", "value": "0.25", "min": "0.01", "max": "10", "step": "0.05" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "supertrend", "type": "ind.supertrend", "params": { "period": { "$param": "supertrendPeriod" }, "multiplier": { "$param": "supertrendMultiplier" } } },
+    { "id": "hma", "type": "ind.hma", "params": { "period": { "$param": "hmaPeriod" }, "priceType": "last" } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": { "$param": "mfiPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "bullishRegime", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "hmaCross", "type": "cond.cross", "params": { "direction": "above" } },
+    { "id": "mfiStrong", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "mfiThreshold" } } },
+    { "id": "canEnter", "type": "risk.maxPositions", "params": { "max": 1, "thisInstrumentOnly": true } },
+    { "id": "entrySignal", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": true, "sizing": { "mode": "fixed", "value": { "$param": "tradeSize" } } } },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "atrStopMultiple" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": 1.0, "to": "breakeven", "value": 0.0 },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "supertrend:bars" },
+    { "from": "bars:bars", "to": "hma:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "supertrend:direction", "to": "bullishRegime:a" },
+    { "from": "bars:close", "to": "hmaCross:value" },
+    { "from": "hma:value", "to": "hmaCross:reference" },
+    { "from": "mfi:value", "to": "mfiStrong:a" },
+    { "from": "bullishRegime:out", "to": "entrySignal:a" },
+    { "from": "hmaCross:out", "to": "entrySignal:b" },
+    { "from": "mfiStrong:out", "to": "entrySignal:c" },
+    { "from": "canEnter:ok", "to": "entrySignal:d" },
+    { "from": "entrySignal:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "repeat": { "enabled": true }
+}
