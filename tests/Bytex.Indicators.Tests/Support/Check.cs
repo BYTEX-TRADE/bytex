@@ -23,6 +23,7 @@ internal static class Check
     public static decimal[] Outputs(IIndicator indicator) => indicator switch
     {
         MovingAverage ma => [ma.Value],
+        KaufmanAdaptiveMovingAverage kama => [kama.Value, kama.Efficiency],
         VolumeWeightedAveragePrice vwap => [vwap.Value],
         RelativeStrengthIndex rsi => [rsi.Value],
         MovingAverageConvergenceDivergence macd => [macd.Value, macd.Signal, macd.Histogram],
