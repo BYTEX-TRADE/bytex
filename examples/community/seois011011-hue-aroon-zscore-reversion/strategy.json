@@ -1,0 +1,74 @@
+{
+  "schemaVersion": "2.0",
+  "id": "community-seois011011-hue-aroon-zscore-reversion",
+  "name": "Aroon Bull Regime + Rolling Z-Score Pullback + EMA Trend + ATR Exit",
+  "description": "Enters long on SIM BTCUSDT 1-minute bars when Aroon Up (25) leads Aroon Down and price remains above EMA(100) while rolling 50-bar Z-score dips below -0.5 to catch intra-trend pullbacks. Protects every entry with a 2.0x ATR stop loss, 2.5R profit target, 1.2R breakeven trail, and an 80-bar time stop.",
+  "metadata": {
+    "template": false,
+    "tags": ["community", "aroon", "zscore", "ema", "pullback", "atr"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "pullback",
+    "author": "seois011011-hue"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "aroonPeriod", "type": "int", "label": "Aroon period", "value": "25", "min": "5", "max": "100", "step": "1" },
+    { "name": "zscorePeriod", "type": "int", "label": "Z-score rolling period", "value": "50", "min": "10", "max": "250", "step": "5" },
+    { "name": "zscoreMax", "type": "decimal", "label": "Maximum Z-score at entry", "value": "-0.5", "min": "-4.0", "max": "0.5", "step": "0.1" },
+    { "name": "emaPeriod", "type": "int", "label": "EMA trend filter period", "value": "100", "min": "20", "max": "300", "step": "10" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "atrStopMultiple", "type": "decimal", "label": "Stop distance (x ATR)", "value": "2.0", "min": "0.5", "max": "6.0", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Target (R multiple)", "value": "2.5", "min": "0.5", "max": "5.0", "step": "0.1" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "80", "min": "0", "max": "1440", "step": "5" },
+    { "name": "tradeSize", "type": "decimal", "label": "Order size (BTC)", "value": "0.25", "min": "0.01", "max": "10", "step": "0.05" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "aroon", "type": "ind.aroon", "params": { "period": { "$param": "aroonPeriod" } } },
+    { "id": "zscore", "type": "ind.zscore", "params": { "period": { "$param": "zscorePeriod" } } },
+    { "id": "ema", "type": "ind.ema", "params": { "period": { "$param": "emaPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "aroonBull", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "zscorePullback", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "zscoreMax" } } },
+    { "id": "aboveEma", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "canEnter", "type": "risk.maxPositions", "params": { "max": 1, "thisInstrumentOnly": true } },
+    { "id": "entrySignal", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": true, "sizing": { "mode": "fixed", "value": { "$param": "tradeSize" } } } },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "atrStopMultiple" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": 1.2, "to": "breakeven", "value": 0.0 },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "aroon:bars" },
+    { "from": "bars:close", "to": "zscore:value" },
+    { "from": "bars:bars", "to": "ema:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "aroon:up", "to": "aroonBull:a" },
+    { "from": "aroon:down", "to": "aroonBull:b" },
+    { "from": "zscore:value", "to": "zscorePullback:a" },
+    { "from": "bars:close", "to": "aboveEma:a" },
+    { "from": "ema:value", "to": "aboveEma:b" },
+    { "from": "aroonBull:out", "to": "entrySignal:a" },
+    { "from": "zscorePullback:out", "to": "entrySignal:b" },
+    { "from": "aboveEma:out", "to": "entrySignal:c" },
+    { "from": "canEnter:ok", "to": "entrySignal:d" },
+    { "from": "entrySignal:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "repeat": { "enabled": true }
+}
