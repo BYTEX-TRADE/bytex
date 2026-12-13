@@ -142,6 +142,7 @@ internal static class DataNodes
         private long _openedAtIndex = -1;
         private int _adds;
         private PositionId? _tracked;
+        private decimal _trackedQuantity;
         private decimal? _pendingExitPrice;
         private long? _pendingExitTsNanos;
 
@@ -159,17 +160,19 @@ internal static class DataNodes
 
             switch (e)
             {
-                case PositionOpened:
-                    _tracked = e.PositionId;
+                case PositionOpened opened:
+                    _tracked = opened.PositionId;
+                    _trackedQuantity = opened.Quantity.Value;
                     _adds = 1;
                     break;
                 case PositionChanged changed when changed.PositionId == _tracked:
                     // A fill that grew the position; one that reduced it leaves the count alone.
-                    if (changed.Quantity.Value > changed.PeakQuantity.Value - changed.Quantity.Value)
+                    if (changed.Quantity.Value > _trackedQuantity)
                     {
                         _adds++;
                     }
 
+                    _trackedQuantity = changed.Quantity.Value;
                     break;
                 case PositionClosed closed when closed.PositionId == _tracked:
                     _pendingExitPrice = closed.AvgPxClose ?? closed.LastPx.Value;
@@ -177,6 +180,7 @@ internal static class DataNodes
                     // The venue's own closing time when it gave one, rather than the moment this node heard about it.
                     _pendingExitTsNanos = (closed.TsClosed ?? closed.EventTime).Value;
                     _tracked = null;
+                    _trackedQuantity = 0m;
                     break;
             }
         }
@@ -188,6 +192,7 @@ internal static class DataNodes
             lastExitTs = _lastExitTsNanos,
             openedAt = _openedAtIndex,
             adds = _adds,
+            trackedQuantity = _trackedQuantity,
         });
 
         public void LoadState(JsonElement state)
@@ -201,6 +206,7 @@ internal static class DataNodes
             _lastExitTsNanos = state.TryGetProperty("lastExitTs", out JsonElement exitTs) && exitTs.ValueKind == JsonValueKind.Number ? exitTs.GetInt64() : -1;
             _openedAtIndex = state.TryGetProperty("openedAt", out JsonElement opened) && opened.ValueKind == JsonValueKind.Number ? opened.GetInt64() : -1;
             _adds = state.TryGetProperty("adds", out JsonElement adds) && adds.ValueKind == JsonValueKind.Number ? adds.GetInt32() : 0;
+            _trackedQuantity = state.TryGetProperty("trackedQuantity", out JsonElement qty) && qty.ValueKind == JsonValueKind.Number ? qty.GetDecimal() : 0m;
         }
 
         public override void Evaluate(EvalContext ctx)
@@ -212,6 +218,7 @@ internal static class DataNodes
                 _lastExitTsNanos = _pendingExitTsNanos ?? Services.Clock.Timestamp.Value;
                 _openedAtIndex = -1;
                 _adds = 0;
+                _trackedQuantity = 0m;
                 _pendingExitPrice = null;
                 _pendingExitTsNanos = null;
             }
@@ -230,6 +237,15 @@ internal static class DataNodes
                     _openedAtIndex = ctx.Index;
                     _adds = Math.Max(_adds, 1);
                     _tracked ??= position!.Id;
+                    _trackedQuantity = position!.Quantity.Value;
+                }
+                else if (_tracked is null)
+                {
+                    _tracked = position!.Id;
+                    if (_trackedQuantity == 0m)
+                    {
+                        _trackedQuantity = position.Quantity.Value;
+                    }
                 }
 
                 Price last = ctx.Bar.Close;

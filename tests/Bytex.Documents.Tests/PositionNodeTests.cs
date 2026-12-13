@@ -309,4 +309,104 @@ public sealed class PositionNodeTests
         Assert.DoesNotContain(restarted.Decisions, d => d.Kind == "close");
         Assert.Equal(price, restarted.LastValues["pos:lastExitPrice"]);
     }
+
+    [Fact]
+    public void Scaling_out_does_not_increment_adds_and_adding_after_reduction_does()
+    {
+        // Open 1.0 BTC, scale out 25% (remaining 0.75 BTC > half of peak 1.0), then scale out 60% of the remainder
+        // (remaining 0.30 BTC < half of peak 1.0), and finally add 0.10 BTC (remaining 0.40 BTC, still below peak).
+        // Only fills that grow the open quantity should increment pos:adds.
+        const string ScaleAndAdd = """
+            {
+              "schemaVersion": "2.0",
+              "id": "scale-and-add",
+              "name": "Scale out and add back",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "enter", "type": "cond.compare", "params": { "op": "gte", "value": "101" } },
+                { "id": "enterOnce", "type": "cond.once" },
+                { "id": "buy1", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "1.0" }, "onlyWhenFlat": true } },
+                { "id": "trim1Cond", "type": "cond.compare", "params": { "op": "gte", "value": "102" } },
+                { "id": "trim1Once", "type": "cond.once" },
+                { "id": "trim1", "type": "act.scaleOut", "params": { "fraction": "25" } },
+                { "id": "trim2Cond", "type": "cond.compare", "params": { "op": "gte", "value": "103" } },
+                { "id": "trim2Once", "type": "cond.once" },
+                { "id": "trim2", "type": "act.scaleOut", "params": { "fraction": "60" } },
+                { "id": "addCond", "type": "cond.compare", "params": { "op": "gte", "value": "104" } },
+                { "id": "addOnce", "type": "cond.once" },
+                { "id": "buy2", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.1" }, "onlyWhenFlat": false } },
+                { "id": "pos", "type": "data.position" }
+              ],
+              "edges": [
+                { "from": "bars:close", "to": "enter:a" },
+                { "from": "enter:out", "to": "enterOnce:in" },
+                { "from": "enterOnce:out", "to": "buy1:trigger" },
+                { "from": "bars:close", "to": "trim1Cond:a" },
+                { "from": "trim1Cond:out", "to": "trim1Once:in" },
+                { "from": "trim1Once:out", "to": "trim1:trigger" },
+                { "from": "bars:close", "to": "trim2Cond:a" },
+                { "from": "trim2Cond:out", "to": "trim2Once:in" },
+                { "from": "trim2Once:out", "to": "trim2:trigger" },
+                { "from": "bars:close", "to": "addCond:a" },
+                { "from": "addCond:out", "to": "addOnce:in" },
+                { "from": "addOnce:out", "to": "buy2:trigger" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        Instrument instrument = Fixtures.BtcUsdt();
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+        UnixNanos start = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        long minute = 60_000_000_000L;
+        Bar MakeBar(int i, decimal price)
+        {
+            UnixNanos ts = start.AddNanos(i * minute);
+            Price px = instrument.MakePrice(price);
+            return new Bar(series, px, px, px, px, instrument.MakeQuantity(100m), ts, ts);
+        }
+
+        StrategyDocument doc = DocumentJson.Deserialize(ScaleAndAdd);
+
+        // Phase 1: open 1.0 BTC, then scale out 25% -> remaining 0.75 BTC. Still only 1 fill grew the position.
+        {
+            using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "pos-adds-trim1" });
+            engine.AddInstrument(instrument);
+            engine.AddVenue(new SimulatedVenueConfig
+            {
+                Venue = Fixtures.Sim,
+                AccountType = AccountType.Cash,
+                StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
+            });
+            engine.AddData(new IData[] { MakeBar(0, 100m), MakeBar(1, 101m), MakeBar(2, 102m), MakeBar(3, 102m) });
+            DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = doc, StrategyId = new StrategyId("Doc-001") });
+            engine.AddStrategy(strategy);
+            engine.Run();
+
+            Assert.Equal(instrument.MakeQuantity(0.75m), strategy.LastValues["pos:quantity"]);
+            Assert.Equal(1m, strategy.LastValues["pos:adds"]);
+        }
+
+        // Phase 2: continue with 60% scale-out (0.75 -> 0.30 BTC), then add 0.10 BTC (0.30 -> 0.40 BTC, still < peak 1.0).
+        // Total fills that grew the position must be 2 (initial buy + final add).
+        {
+            using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "pos-adds-trim-then-add" });
+            engine.AddInstrument(instrument);
+            engine.AddVenue(new SimulatedVenueConfig
+            {
+                Venue = Fixtures.Sim,
+                AccountType = AccountType.Cash,
+                StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
+            });
+            engine.AddData(new IData[] { MakeBar(0, 100m), MakeBar(1, 101m), MakeBar(2, 102m), MakeBar(3, 103m), MakeBar(4, 104m), MakeBar(5, 104m) });
+            DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = doc, StrategyId = new StrategyId("Doc-001") });
+            engine.AddStrategy(strategy);
+            engine.Run();
+
+            Assert.Equal(instrument.MakeQuantity(0.40m), strategy.LastValues["pos:quantity"]);
+            Assert.Equal(2m, strategy.LastValues["pos:adds"]);
+        }
+    }
 }
