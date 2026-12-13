@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "2.0",
+  "id": "community-seois011011-hue-dema-roc-breakout",
+  "name": "DEMA Crossover + Rate of Change Momentum + Daily Loss Guard ATR Exit",
+  "description": "Enters long on SIM BTCUSDT 1-minute bars when fast DEMA(12) crosses above slow DEMA(36) while 10-bar Rate of Change exceeds 0.05%, gated by single-position limit and 500 USDT daily loss limit. Protects every entry with a 2.0x ATR stop loss, 2.5R profit target, 1.2R breakeven trail, and a 90-bar time stop.",
+  "metadata": {
+    "template": false,
+    "tags": ["community", "dema", "roc", "crossover", "momentum", "risk"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending",
+    "author": "seois011011-hue"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "demaFastPeriod", "type": "int", "label": "Fast DEMA period", "value": "12", "min": "3", "max": "50", "step": "1" },
+    { "name": "demaSlowPeriod", "type": "int", "label": "Slow DEMA period", "value": "36", "min": "10", "max": "200", "step": "1" },
+    { "name": "rocPeriod", "type": "int", "label": "ROC period", "value": "10", "min": "2", "max": "50", "step": "1" },
+    { "name": "minRoc", "type": "decimal", "label": "Minimum ROC (%)", "value": "0.05", "min": "-5.0", "max": "5.0", "step": "0.05" },
+    { "name": "dailyLossLimit", "type": "decimal", "label": "Daily loss limit (USDT)", "value": "500", "min": "50", "max": "50000", "step": "50" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "atrStopMultiple", "type": "decimal", "label": "Stop distance (x ATR)", "value": "2.0", "min": "0.5", "max": "6.0", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Target (R multiple)", "value": "2.5", "min": "0.5", "max": "5.0", "step": "0.1" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "90", "min": "0", "max": "1440", "step": "5" },
+    { "name": "tradeSize", "type": "decimal", "label": "Order size (BTC)", "value": "0.25", "min": "0.01", "max": "10", "step": "0.05" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "demaFast", "type": "ind.dema", "params": { "period": { "$param": "demaFastPeriod" } } },
+    { "id": "demaSlow", "type": "ind.dema", "params": { "period": { "$param": "demaSlowPeriod" } } },
+    { "id": "roc", "type": "ind.roc", "params": { "period": { "$param": "rocPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "demaCross", "type": "cond.cross", "params": { "direction": "above" } },
+    { "id": "rocPos", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "minRoc" } } },
+    { "id": "canEnter", "type": "risk.maxPositions", "params": { "max": 1, "thisInstrumentOnly": true } },
+    { "id": "dailyLossOk", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossLimit" }, "unit": "quote" } },
+    { "id": "entrySignal", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": true, "sizing": { "mode": "fixed", "value": { "$param": "tradeSize" } } } },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "atrStopMultiple" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": 1.2, "to": "breakeven", "value": 0.0 },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "demaFast:bars" },
+    { "from": "bars:bars", "to": "demaSlow:bars" },
+    { "from": "bars:bars", "to": "roc:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "demaFast:value", "to": "demaCross:value" },
+    { "from": "demaSlow:value", "to": "demaCross:reference" },
+    { "from": "roc:value", "to": "rocPos:a" },
+    { "from": "demaCross:out", "to": "entrySignal:a" },
+    { "from": "rocPos:out", "to": "entrySignal:b" },
+    { "from": "canEnter:ok", "to": "entrySignal:c" },
+    { "from": "dailyLossOk:ok", "to": "entrySignal:d" },
+    { "from": "entrySignal:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "repeat": { "enabled": true }
+}
