@@ -61,13 +61,13 @@
     },
     {
       "name": "fromHour",
-      "type": "time",
+      "type": "string",
       "label": "Window opens (UTC)",
       "value": "07:00"
     },
     {
       "name": "toHour",
-      "type": "time",
+      "type": "string",
       "label": "Window closes (UTC)",
       "value": "16:00"
     },
