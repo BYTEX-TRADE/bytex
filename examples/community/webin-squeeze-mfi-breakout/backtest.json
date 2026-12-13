@@ -1,0 +1,37 @@
+{
+  "engine": {
+    "runId": "webin-squeeze-mfi-breakout-2025",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Volatility Squeeze MFI Breakout",
+      "payload": {
+        "documentPath": "examples/community/webin-squeeze-mfi-breakout/strategy.json",
+        "strategyId": "SqueezeMfiBreakout-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
