@@ -262,9 +262,104 @@ public sealed class BacktestSearchTests : IDisposable
         // losing one.
         Func<BacktestBatchRow, decimal> fitness = new BacktestSearchObjective { Figure = "ulcer", Currency = "USDT", Custom = ["ulcer"] }.Fitness();
 
-        Assert.Equal(decimal.MinValue, fitness(Row(4m, ulcer: null)));
+        Assert.Equal(decimal.MinValue, fitness(Row(4m, ulcer: null, withUlcer: true)));
         Assert.Equal(decimal.MinValue, fitness(Row(4m)));
         Assert.Equal(-3m, fitness(Row(4m, ulcer: -3m)));
+    }
+
+    [Fact]
+    public void A_candidate_whose_own_figure_had_nothing_to_say_is_still_the_worst_one_when_minimizing()
+    {
+        // Negating the decimal.MinValue sentinel would turn an unmeasurable run into decimal.MaxValue (the best
+        // candidate). Unmeasurable runs must remain strictly worse than every measurable candidate in both directions.
+        Func<BacktestBatchRow, decimal> fitness = new BacktestSearchObjective
+        {
+            Figure = "ulcer",
+            Currency = "USDT",
+            Custom = ["ulcer"],
+            Minimize = true,
+        }.Fitness();
+
+        decimal nullScore = fitness(Row(4m, ulcer: null, withUlcer: true));
+        decimal missingScore = fitness(Row(4m));
+        decimal negTen = fitness(Row(4m, ulcer: -10m));
+        decimal negThree = fitness(Row(4m, ulcer: -3m));
+        decimal zero = fitness(Row(4m, ulcer: 0m));
+        decimal two = fitness(Row(4m, ulcer: 2m));
+        decimal nine = fitness(Row(4m, ulcer: 9m));
+
+        Assert.Equal(decimal.MinValue, nullScore);
+        Assert.Equal(decimal.MinValue, missingScore);
+        Assert.Equal(10m, negTen);
+        Assert.Equal(3m, negThree);
+        Assert.Equal(0m, zero);
+        Assert.Equal(-2m, two);
+        Assert.Equal(-9m, nine);
+        Assert.True(negTen > negThree && negThree > zero && zero > two && two > nine);
+        Assert.True(nine > nullScore);
+        Assert.True(nine > missingScore);
+
+        BacktestSearchGeneration generation = new()
+        {
+            Index = 0,
+            Candidates =
+            [
+                Judged("null", nullScore, 0),
+                Judged("missing", missingScore, 1),
+                Judged("9", nine, 2),
+                Judged("2", two, 3),
+                Judged("-3", negThree, 4),
+            ],
+        };
+
+        Assert.NotNull(generation.Best);
+        Assert.Equal("-3", generation.Best!.Point.Values["tradeSize"]);
+        Assert.Equal(3m, generation.Best.Fitness);
+    }
+
+    [Fact]
+    public async Task A_minimizing_search_over_a_custom_figure_does_not_pick_an_unmeasurable_candidate()
+    {
+        await WriteCatalogAsync();
+
+        // Candidates with tradeSize <= 2 produce an unmeasurable (null) custom statistic; tradeSize 3 and 4 report
+        // their trade size, so minimizing must select tradeSize=3 (fitness -3) rather than an unmeasurable run.
+        PerformanceStatistic customStat = new("ulcer", input =>
+        {
+            decimal? peakQty = input.Closed.FirstOrDefault()?.PeakQuantity.Value;
+            return peakQty is <= 2m ? null : peakQty;
+        });
+
+        BacktestRunConfig baseRun = Run("min-custom");
+        BacktestSearchConfig search = Search("min-custom") with
+        {
+            Run = baseRun with { Engine = baseRun.Engine with { Statistics = [customStat] } },
+            Space = [new BacktestSearchParameter { Path = "tradeSize", Min = 1m, Max = 4m, Step = 1m }],
+            Population = 10,
+            Generations = 3,
+            Elites = 1,
+            MutationRate = 0.5,
+            Seed = 7,
+            Objective = new BacktestSearchObjective
+            {
+                Figure = "ulcer",
+                Currency = "USDT",
+                Custom = ["ulcer"],
+                Minimize = true,
+            },
+        };
+
+        BacktestSearch searched = await Node().RunSearchAsync(search);
+
+        Assert.Contains(searched.Candidates, c => c.Point.Values["tradeSize"] is "1" or "2");
+        Assert.Contains(searched.Candidates, c => c.Point.Values["tradeSize"] == "3");
+        Assert.Contains(searched.Candidates, c => c.Point.Values["tradeSize"] == "4");
+        Assert.All(
+            searched.Candidates.Where(c => c.Point.Values["tradeSize"] is "1" or "2"),
+            c => Assert.Equal(decimal.MinValue, c.Fitness));
+        Assert.NotNull(searched.Best);
+        Assert.Equal("tradeSize=3", searched.Best!.PointText);
+        Assert.Equal(-3m, searched.Best.Fitness);
     }
 
     [Fact]
