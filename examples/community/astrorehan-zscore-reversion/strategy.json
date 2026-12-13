@@ -1,0 +1,171 @@
+{
+  "schemaVersion": "2.0",
+  "id": "astrorehan-zscore-reversion",
+  "name": "Z-Score Band-to-Band Mean Reversion",
+  "description": "Three-phase statistical mean-reversion strategy for spot BTCUSDT (4h). Arms on deep oversold capitulation (50-bar close Z-score <= -2.4 with oversold RSI and volume-weighted MFI); enters in the armed phase on a bullish close reclaiming the lower Bollinger Band under loss-cooldown and daily-loss guards; sizes via riskPercent with a 50% free-balance ceiling; scales out 40% on reversion to the Bollinger middle band and targets the upper Bollinger Band with a 2.5x ATR stop, breakeven+0.25% lock-in trail at +1.0R, and a 42-bar (7-day) time stop.",
+  "metadata": {
+    "tags": ["mean-reversion", "zscore", "bollinger", "rsi", "mfi", "spot"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "zPeriod", "type": "int", "label": "Z-score rolling window (bars)", "value": "50", "min": "20", "max": "200", "step": "5" },
+    { "name": "zEntry", "type": "decimal", "label": "Oversold Z-score threshold", "value": "-2.4", "min": "-4.0", "max": "-1.0", "step": "0.1" },
+    { "name": "bbPeriod", "type": "int", "label": "Bollinger period", "value": "20", "min": "10", "max": "100", "step": "1" },
+    { "name": "bbMult", "type": "decimal", "label": "Bollinger std-dev multiplier", "value": "2.0", "min": "1.0", "max": "3.5", "step": "0.1" },
+    { "name": "rsiOversold", "type": "decimal", "label": "Oversold RSI threshold", "value": "30", "min": "15", "max": "45", "step": "1" },
+    { "name": "mfiOversold", "type": "decimal", "label": "Oversold MFI threshold", "value": "30", "min": "10", "max": "50", "step": "1" },
+    { "name": "armTimeoutBars", "type": "int", "label": "Armed timeout (bars)", "value": "12", "min": "2", "max": "48", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Stop distance (ATR)", "value": "2.5", "min": "1.0", "max": "6.0", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1.0", "min": "0.2", "max": "5.0", "step": "0.1" },
+    { "name": "maxAllocPct", "type": "decimal", "label": "Max allocation (% free balance)", "value": "50", "min": "10", "max": "95", "step": "5" },
+    { "name": "scaleOutPct", "type": "decimal", "label": "Mean-reversion scale-out (%)", "value": "40", "min": "10", "max": "75", "step": "5" },
+    { "name": "trailAfterR", "type": "decimal", "label": "Breakeven lock-in after (R)", "value": "1.0", "min": "0.3", "max": "2.5", "step": "0.1" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "42", "min": "12", "max": "240", "step": "6" },
+    { "name": "cooldownBars", "type": "int", "label": "Loss cooldown (bars)", "value": "8", "min": "1", "max": "72", "step": "1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily realized loss cap (%)", "value": "3.0", "min": "0.5", "max": "10.0", "step": "0.5" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "zscore", "type": "ind.zscore", "params": { "period": { "$param": "zPeriod" } } },
+    { "id": "bb", "type": "ind.bbands", "params": { "period": { "$param": "bbPeriod" }, "k": { "$param": "bbMult" } } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": 14 } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": 14 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+
+    { "id": "stopDist", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtr" } } },
+    { "id": "stopPrice", "type": "ind.math", "params": { "op": "subtract" } },
+
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "riskOk", "type": "cond.all" },
+
+    { "id": "zOversold", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "zEntry" } } },
+    { "id": "rsiLow", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "rsiOversold" } } },
+    { "id": "mfiLow", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "mfiOversold" } } },
+    { "id": "flushSetup", "type": "cond.all" },
+
+    { "id": "armTimeout", "type": "flow.timer", "params": { "everyBars": { "$param": "armTimeoutBars" }, "fireImmediately": false } },
+    { "id": "bullBar", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "insideLower", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "belowMid", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "reboundSignal", "type": "cond.all" },
+    { "id": "entryGate", "type": "flow.gate" },
+
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": { "$param": "maxAllocPct" }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "price", "value": "0" } },
+        "target": { "unit": "level", "value": "0" },
+        "trail": { "enabled": true, "afterR": { "$param": "trailAfterR" }, "to": "breakeven", "value": "0.25" },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    },
+
+    { "id": "reachedMean", "type": "cond.compare", "params": { "op": "gte" } },
+    { "id": "scaleOnce", "type": "cond.once", "params": { "resetOnPhaseEntry": true } },
+    { "id": "scaleOut", "type": "act.scaleOut", "params": { "fraction": { "$param": "scaleOutPct" } } }
+  ],
+  "edges": [
+    { "from": "bars:close", "to": "zscore:value" },
+    { "from": "bars:bars", "to": "bb:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+
+    { "from": "atr:value", "to": "stopDist:a" },
+    { "from": "bars:close", "to": "stopPrice:a" },
+    { "from": "stopDist:value", "to": "stopPrice:b" },
+
+    { "from": "cooldown:ok", "to": "riskOk:a" },
+    { "from": "dailyLoss:ok", "to": "riskOk:b" },
+
+    { "from": "zscore:value", "to": "zOversold:a" },
+    { "from": "rsi:value", "to": "rsiLow:a" },
+    { "from": "mfi:value", "to": "mfiLow:a" },
+    { "from": "zOversold:out", "to": "flushSetup:a" },
+    { "from": "rsiLow:out", "to": "flushSetup:b" },
+    { "from": "mfiLow:out", "to": "flushSetup:c" },
+
+    { "from": "bars:close", "to": "bullBar:a" },
+    { "from": "bars:open", "to": "bullBar:b" },
+    { "from": "bars:close", "to": "insideLower:a" },
+    { "from": "bb:lower", "to": "insideLower:b" },
+    { "from": "bars:close", "to": "belowMid:a" },
+    { "from": "bb:middle", "to": "belowMid:b" },
+    { "from": "bullBar:out", "to": "reboundSignal:a" },
+    { "from": "insideLower:out", "to": "reboundSignal:b" },
+    { "from": "belowMid:out", "to": "reboundSignal:c" },
+    { "from": "reboundSignal:out", "to": "entryGate:in" },
+    { "from": "riskOk:out", "to": "entryGate:enable" },
+
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "stopPrice:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "stopPrice:value", "to": "protect:stopLevel" },
+    { "from": "bb:upper", "to": "protect:targetLevel" },
+    { "from": "atr:value", "to": "protect:atr" },
+
+    { "from": "bars:close", "to": "reachedMean:a" },
+    { "from": "bb:middle", "to": "reachedMean:b" },
+    { "from": "reachedMean:out", "to": "scaleOnce:in" },
+    { "from": "scaleOnce:out", "to": "scaleOut:trigger" }
+  ],
+  "phases": [
+    {
+      "id": "scan",
+      "name": "Scan for oversold flush",
+      "nodes": ["zOversold", "rsiLow", "mfiLow", "flushSetup"],
+      "initial": true
+    },
+    {
+      "id": "armed",
+      "name": "Armed for rebound",
+      "nodes": ["armTimeout", "bullBar", "insideLower", "belowMid", "reboundSignal", "entryGate"]
+    },
+    {
+      "id": "manage",
+      "name": "Manage reversion",
+      "nodes": ["reachedMean", "scaleOnce"]
+    }
+  ],
+  "transitions": [
+    { "from": "scan", "to": "armed", "on": "flushSetup:out" },
+    { "from": "armed", "to": "manage", "on": "buy:filled" },
+    { "from": "armed", "to": "scan", "on": "armTimeout:tick" },
+    { "from": "armed", "to": "scan", "on": "buy:rejected" },
+    { "from": "manage", "to": "scan", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}
