@@ -295,3 +295,78 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Triple Exponential Average (TRIX): one-period percentage rate of change of a triple-smoothed EMA.
+/// </summary>
+public sealed class TripleExponentialAverage : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 15;
+
+    private readonly ExponentialMovingAverage _ema1;
+    private readonly ExponentialMovingAverage _ema2;
+    private readonly ExponentialMovingAverage _ema3;
+    private decimal _previousEma3;
+    private bool _hasPreviousEma3;
+
+    public TripleExponentialAverage(int period = DefaultPeriod, PriceType priceType = PriceType.Last)
+        : base($"TRIX({period})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _ema1 = new ExponentialMovingAverage(period);
+        _ema2 = new ExponentialMovingAverage(period);
+        _ema3 = new ExponentialMovingAverage(period);
+    }
+
+    public int Period { get; }
+
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        HasInputs = true;
+
+        _ema1.UpdateRaw(value);
+        if (!_ema1.IsInitialized)
+        {
+            return;
+        }
+
+        _ema2.UpdateRaw(_ema1.Value);
+        if (!_ema2.IsInitialized)
+        {
+            return;
+        }
+
+        _ema3.UpdateRaw(_ema2.Value);
+        if (!_ema3.IsInitialized)
+        {
+            return;
+        }
+
+        decimal currentEma3 = _ema3.Value;
+        if (_hasPreviousEma3)
+        {
+            Value = _previousEma3 == 0m
+                ? 0m
+                : (currentEma3 - _previousEma3) / _previousEma3 * Scales.Percent;
+            IsInitialized = true;
+        }
+
+        _previousEma3 = currentEma3;
+        _hasPreviousEma3 = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema1.Reset();
+        _ema2.Reset();
+        _ema3.Reset();
+        _previousEma3 = 0m;
+        _hasPreviousEma3 = false;
+        Value = 0m;
+    }
+}
