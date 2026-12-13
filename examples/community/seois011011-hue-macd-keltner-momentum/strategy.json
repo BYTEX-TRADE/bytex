@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "2.0",
+  "id": "community-seois011011-hue-macd-keltner-momentum",
+  "name": "Keltner Upper Breakout + MACD Histogram Momentum + ATR Exit",
+  "description": "Enters long on SIM BTCUSDT 1-minute bars when close breaks above the Keltner upper ATR channel while MACD line leads its signal line and MACD histogram is positive. Protects every entry with an ATR stop loss, R-multiple profit target, 1R breakeven trail, and a bar time stop.",
+  "metadata": {
+    "template": false,
+    "tags": ["community", "momentum", "keltner", "macd", "atr", "breakout"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending",
+    "author": "seois011011-hue"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "keltnerPeriod", "type": "int", "label": "Keltner EMA period", "value": "20", "min": "10", "max": "100", "step": "1" },
+    { "name": "keltnerWidth", "type": "decimal", "label": "Keltner width (x ATR)", "value": "1.5", "min": "0.5", "max": "4.0", "step": "0.1" },
+    { "name": "macdFast", "type": "int", "label": "MACD fast EMA", "value": "12", "min": "3", "max": "50", "step": "1" },
+    { "name": "macdSlow", "type": "int", "label": "MACD slow EMA", "value": "26", "min": "10", "max": "100", "step": "1" },
+    { "name": "macdSignal", "type": "int", "label": "MACD signal EMA", "value": "9", "min": "2", "max": "30", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "atrStopMultiple", "type": "decimal", "label": "Stop distance (x ATR)", "value": "2.0", "min": "0.5", "max": "6.0", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Target (R multiple)", "value": "2.0", "min": "0.5", "max": "5.0", "step": "0.1" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "75", "min": "0", "max": "1440", "step": "5" },
+    { "name": "tradeSize", "type": "decimal", "label": "Order size (BTC)", "value": "0.25", "min": "0.01", "max": "10", "step": "0.05" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "keltner", "type": "ind.keltner", "params": { "period": { "$param": "keltnerPeriod" }, "k": { "$param": "keltnerWidth" }, "atrPeriod": { "$param": "atrPeriod" } } },
+    { "id": "macd", "type": "ind.macd", "params": { "fast": { "$param": "macdFast" }, "slow": { "$param": "macdSlow" }, "signal": { "$param": "macdSignal" }, "priceType": "last" } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "aboveKeltner", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "macdBullish", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "histPositive", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "canEnter", "type": "risk.maxPositions", "params": { "max": 1, "thisInstrumentOnly": true } },
+    { "id": "entrySignal", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": true, "sizing": { "mode": "fixed", "value": { "$param": "tradeSize" } } } },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "atrStopMultiple" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": 1.0, "to": "breakeven", "value": 0.0 },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "keltner:bars" },
+    { "from": "bars:bars", "to": "macd:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "aboveKeltner:a" },
+    { "from": "keltner:upper", "to": "aboveKeltner:b" },
+    { "from": "macd:value", "to": "macdBullish:a" },
+    { "from": "macd:signal", "to": "macdBullish:b" },
+    { "from": "macd:histogram", "to": "histPositive:a" },
+    { "from": "aboveKeltner:out", "to": "entrySignal:a" },
+    { "from": "macdBullish:out", "to": "entrySignal:b" },
+    { "from": "histPositive:out", "to": "entrySignal:c" },
+    { "from": "canEnter:ok", "to": "entrySignal:d" },
+    { "from": "entrySignal:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "repeat": { "enabled": true }
+}
