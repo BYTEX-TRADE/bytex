@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "webin-keltner-cci-divergence-2025",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath",
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Keltner Band CCI Bullish Divergence Reversal",
+      "payload": {
+        "documentPath": "examples/community/webin-keltner-cci-divergence/strategy.json",
+        "strategyId": "KeltnerCciDivergence-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
