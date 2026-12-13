@@ -1,0 +1,276 @@
+{
+  "schemaVersion": "2.0",
+  "id": "simsue-labs-quiet-dip",
+  "name": "Quiet dip",
+  "description": "Buys a dip below the mean only while price is still above its long average, stops at a multiple of ATR, takes 1.5R and moves the stop to breakeven after 1R. The long average is the regime test: dips below the mean inside an uptrend are entries, dips in a downtrend are not.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "mean-reversion",
+      "trend-filter",
+      "atr"
+    ],
+    "createdWith": "bytex/0.10.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "zPeriod",
+      "type": "int",
+      "label": "Z-score period (bars)",
+      "value": "60",
+      "min": "10",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "zEntry",
+      "type": "decimal",
+      "label": "Entry z-score",
+      "value": "-2.0",
+      "min": "-6",
+      "max": "-0.5",
+      "step": "0.1"
+    },
+    {
+      "name": "trendPeriod",
+      "type": "int",
+      "label": "Regime EMA (bars)",
+      "value": "200",
+      "min": "20",
+      "max": "1000",
+      "step": "1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop (x ATR)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "1.5",
+      "min": "0.3",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.05",
+      "min": "0.001",
+      "max": "1",
+      "step": "0.001"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "z",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      }
+    },
+    {
+      "id": "regime",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "dip",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "zEntry"
+        }
+      }
+    },
+    {
+      "id": "uptrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:close",
+      "to": "z:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "regime:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "z:value",
+      "to": "dip:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "uptrend:a"
+    },
+    {
+      "from": "regime:value",
+      "to": "uptrend:b"
+    },
+    {
+      "from": "dip:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "uptrend:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "dip",
+        "uptrend",
+        "setup"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
