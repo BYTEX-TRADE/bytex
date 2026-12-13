@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Bytex.Backtest;
+using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Primitives;
 using Bytex.Core.Serialization;
 using Bytex.Live;
 
@@ -69,10 +71,86 @@ public sealed class ShippedExampleTests
     public void Every_shipped_example_loads_through_the_call_the_cli_makes(string relative)
     {
         string json = File.ReadAllText(Path.Combine(Examples().FullName, relative));
+        LoadShippedExample(relative, json);
+    }
 
+    [Fact]
+    public void A_saved_backtest_result_json_is_accepted_as_a_shipped_example()
+    {
+        BacktestResult result = new()
+        {
+            RunId = "community-sample-run",
+            ModuleHostId = new ModuleHostId("BACKTESTER-001"),
+            Elapsed = TimeSpan.FromSeconds(1),
+            Iterations = 10,
+            TotalEvents = 2,
+            TotalOrders = 1,
+            TotalPositions = 1,
+            Currencies = [],
+            Trades = new TradeStatistics(1, 1, 0, 1, 0, 0, 1m, 10m, 0m, 10m, 0m, 0.01m, TimeSpan.FromMinutes(5), 1, 0),
+            EquityCurves = new Dictionary<Currency, IReadOnlyList<EquityPoint>>(),
+            Orders = [],
+            Fills = [],
+            Positions = [],
+            Accounts = [],
+            Funding = [],
+            Liquidations = [],
+            ModuleCharges = [],
+            Simulation = [],
+            Applied = [],
+            MarginSources = [],
+            Leverages = [],
+            Participation = new ParticipationSummary(null, 0, 0m),
+        };
+
+        string json = ReportWriter.ToJson(result);
+        LoadShippedExample("community/sample/result.json", json);
+
+        using JsonDocument doc = JsonDocument.Parse(json);
+        Assert.Equal("community-sample-run", doc.RootElement.GetProperty("runId").GetString());
+    }
+
+    [Fact]
+    public void A_malformed_backtest_result_json_fails_validation()
+    {
+        const string incomplete = """
+            {
+              "runId": "broken-run",
+              "currencies": [],
+              "trades": {}
+            }
+            """;
+
+        Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => LoadShippedExample("community/sample/result.json", incomplete));
+    }
+
+    [Fact]
+    public void A_malformed_strategy_document_still_fails_loading()
+    {
+        const string unknownProperty = """
+            {
+              "schemaVersion": "2.0",
+              "name": "Broken",
+              "unexpectedField": true
+            }
+            """;
+
+        const string strayRunId = """
+            {
+              "runId": "not-a-full-result"
+            }
+            """;
+
+        Assert.Throws<JsonException>(() => LoadShippedExample("community/sample/strategy.json", unknownProperty));
+        Assert.Throws<JsonException>(() => LoadShippedExample("community/sample/strategy.json", strayRunId));
+    }
+
+    private static void LoadShippedExample(string relative, string json)
+    {
         // The shape decides the reader, the way the CLI decides it: a node configuration names its clients, a run
         // names its venues, a search names a run and the space to vary it in, a batch names the instruments it
-        // sweeps, a reference backtest names what it expects, and anything else in the folder is a strategy document.
+        // sweeps, a reference backtest names what it expects, a saved backtest result reports runId, currencies and
+        // trades, and anything else in the folder is a strategy document.
         using JsonDocument doc = JsonDocument.Parse(json);
         JsonElement root = doc.RootElement;
 
@@ -126,8 +204,41 @@ public sealed class ShippedExampleTests
             return;
         }
 
+        if (root.TryGetProperty("runId", out JsonElement runId)
+            && root.TryGetProperty("currencies", out JsonElement currencies)
+            && root.TryGetProperty("trades", out JsonElement trades))
+        {
+            Assert.Equal(JsonValueKind.String, runId.ValueKind);
+            Assert.False(string.IsNullOrWhiteSpace(runId.GetString()), $"{relative} is a backtest result with no runId");
+            Assert.True(
+                root.TryGetProperty("moduleHostId", out JsonElement moduleHostId)
+                && moduleHostId.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(moduleHostId.GetString()),
+                $"{relative} is a backtest result with no moduleHostId");
+            Assert.Equal(JsonValueKind.Array, currencies.ValueKind);
+            Assert.Equal(JsonValueKind.Object, trades.ValueKind);
+            AssertPropertyKind(root, "equityCurves", JsonValueKind.Object, relative);
+            AssertPropertyKind(root, "orders", JsonValueKind.Array, relative);
+            AssertPropertyKind(root, "fills", JsonValueKind.Array, relative);
+            AssertPropertyKind(root, "positions", JsonValueKind.Array, relative);
+            AssertPropertyKind(root, "accounts", JsonValueKind.Array, relative);
+            AssertPropertyKind(root, "iterations", JsonValueKind.Number, relative);
+            AssertPropertyKind(root, "totalOrders", JsonValueKind.Number, relative);
+            AssertPropertyKind(root, "totalPositions", JsonValueKind.Number, relative);
+            AssertPropertyKind(root, "elapsedSeconds", JsonValueKind.Number, relative);
+            AssertPropertyKind(root, "participation", JsonValueKind.Object, relative);
+            return;
+        }
+
         Documents.Schema.StrategyDocument document = Documents.Schema.DocumentJson.Deserialize(json);
         Assert.False(string.IsNullOrWhiteSpace(document.Name), $"{relative} is a document with no name");
+    }
+
+    private static void AssertPropertyKind(JsonElement root, string name, JsonValueKind expected, string relative)
+    {
+        Assert.True(
+            root.TryGetProperty(name, out JsonElement value) && value.ValueKind == expected,
+            $"{relative} is a backtest result missing required {expected.ToString().ToLowerInvariant()} property '{name}'");
     }
 
     [Fact]
