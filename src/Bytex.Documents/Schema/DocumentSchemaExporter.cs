@@ -18,14 +18,14 @@ public static class DocumentSchemaExporter
         JsonObject schema = new()
         {
             ["$schema"] = "https://json-schema.org/draft/2020-12/schema",
-            ["$id"] = "https://bytex.trade/schemas/strategy-document/1.0.json",
+            ["$id"] = "https://bytex.trade/schemas/strategy-document/2.0.json",
             ["title"] = "BYTEX strategy document",
             ["type"] = "object",
             ["required"] = new JsonArray("schemaVersion", "name", "instruments", "candleSeriesDefinitions", "nodes"),
             ["additionalProperties"] = false,
             ["properties"] = new JsonObject
             {
-                ["schemaVersion"] = new JsonObject { ["type"] = "string", ["pattern"] = "^1\\.[0-9]+$" },
+                ["schemaVersion"] = new JsonObject { ["type"] = "string", ["pattern"] = "^2\\.[0-9]+$" },
                 ["id"] = new JsonObject { ["type"] = "string" },
                 ["name"] = new JsonObject { ["type"] = "string", ["minLength"] = 1 },
                 ["description"] = new JsonObject { ["type"] = "string" },
@@ -71,7 +71,7 @@ public static class DocumentSchemaExporter
                     {
                         ["type"] = "object",
                         ["required"] = new JsonArray("ref", "marketKey"),
-                        ["properties"] = new JsonObject { ["ref"] = new JsonObject { ["type"] = "string" }, ["marketKey"] = new JsonObject { ["type"] = "string", ["pattern"] = "^[A-Za-z0-9_\\-.]+\\.[A-Z0-9_]+$" } },
+                        ["properties"] = new JsonObject { ["ref"] = new JsonObject { ["type"] = "string" }, ["marketKey"] = new JsonObject { ["type"] = "string", ["pattern"] = "^bx-market:v2/(?:[A-Za-z0-9_~-]|%[0-9A-F]{2})+/(?:[A-Za-z0-9_~.-]|%[0-9A-F]{2})+$" } },
                     },
                 },
                 ["candleSeriesDefinitions"] = new JsonObject
