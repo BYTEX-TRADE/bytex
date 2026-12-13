@@ -197,7 +197,7 @@
   ],
   "edges": [
     {
-      "from": "bars:bars",
+      "from": "bars:close",
       "to": "z:value"
     },
     {
