@@ -1,0 +1,44 @@
+{
+  "engine": {
+    "runId": "driftwork-dev-squeeze-momentum-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "OKX",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1.0,
+      "probSlippage": 0.0,
+      "fillModelSeed": 42,
+      "feeModel": {
+        "kind": "percent",
+        "rate": 0.001
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/BTC-USDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Squeeze Momentum Breakout (BTC-USDT 4h)",
+      "payload": {
+        "documentPath": "examples/community/driftwork-dev-squeeze-momentum-breakout/strategy.json",
+        "strategyId": "SqueezeMomentum-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
