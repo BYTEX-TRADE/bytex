@@ -431,4 +431,193 @@ public sealed class TickEvaluationTests
         Assert.Equal(2, onQuotes.BarFrames);
         Assert.Equal(2, onTrades.BarFrames);
     }
+
+    [Fact]
+    public void Rolling_window_indicators_do_not_advance_on_tick_frames()
+    {
+        // R13.7 promises that indicators and rolling windows move only at the bar close. Z-score and slope keep
+        // their own History inside Evaluate() rather than IBarObserver, so tick frames must not push duplicate
+        // samples into their windows.
+        const string DocJson = """
+            {
+              "schemaVersion": "2.0",
+              "id": "tick-rolling-windows",
+              "name": "Tick rolling windows",
+              "evaluation": "trade",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "z", "type": "ind.zscore", "params": { "period": 4 } },
+                { "id": "sl", "type": "ind.slope", "params": { "lookback": 3 } },
+                { "id": "recZ", "type": "test.recorder" },
+                { "id": "recS", "type": "test.recorder" },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.01" }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "bars:close", "to": "z:value" },
+                { "from": "bars:close", "to": "sl:value" },
+                { "from": "z:value", "to": "recZ:value" },
+                { "from": "sl:value", "to": "recS:value" },
+                { "from": "recZ:out", "to": "buy:trigger" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        Instrument instrument = Instrument();
+        CandleSeries candleSeries = Bars(instrument);
+        List<IData> data = BarsAndTrades(instrument, candleSeries, bars: 6);
+
+        StrategyDocument onTicksDoc = DocumentJson.Deserialize(DocJson);
+        StrategyDocument onCloseDoc = onTicksDoc with { Evaluation = EvaluationModes.BarClose };
+
+        List<Seen> closeSeen = [];
+        List<Seen> tickSeen = [];
+        Run(onCloseDoc, data, CatalogWith(closeSeen));
+        Run(onTicksDoc, data, CatalogWith(tickSeen));
+
+        // Both recorders append to the same list in order: recZ then recS per frame.
+        List<Seen> closeZ = closeSeen.Where((_, i) => i % 2 == 0).ToList();
+        List<Seen> closeS = closeSeen.Where((_, i) => i % 2 == 1).ToList();
+        List<Seen> tickZ = tickSeen.Where((_, i) => i % 2 == 0).ToList();
+        List<Seen> tickS = tickSeen.Where((_, i) => i % 2 == 1).ToList();
+
+        // Z-score(4) and Slope(3) must be unready for the first 3 bars (indices 0, 1, 2) even with 3 ticks per bar,
+        // and must match bar-close values identically on every bar close and every intra-bar tick frame.
+        for (int b = 0; b < 6; b++)
+        {
+            decimal? expectedZ = closeZ[b].Value;
+            decimal? expectedS = closeS[b].Value;
+            Assert.All(tickZ.Where(s => s.Index == b), s => Assert.Equal(expectedZ, s.Value));
+            Assert.All(tickS.Where(s => s.Index == b), s => Assert.Equal(expectedS, s.Value));
+        }
+    }
+
+    [Fact]
+    public void Bar_counting_nodes_count_bars_not_tick_frames()
+    {
+        // holdFor, flow.timer, and cond.time.session (open phase) count bars.
+        // With 3 trades after each bar, none of them may advance on intra-bar tick frames.
+        const string DocJson = """
+            {
+              "schemaVersion": "2.0",
+              "id": "tick-bar-counters",
+              "name": "Tick bar counters",
+              "evaluation": "trade",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "pos", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+                { "id": "held", "type": "cond.holdFor", "params": { "bars": 4 } },
+                { "id": "timer", "type": "flow.timer", "params": { "everyBars": 3, "fireImmediately": false } },
+                { "id": "sess", "type": "cond.time.session", "params": { "start": "00:00", "end": "23:59", "phase": "open", "bars": 5 } },
+                { "id": "recHeld", "type": "test.recorder" },
+                { "id": "recTimer", "type": "test.recorder" },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.01" }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "bars:close", "to": "pos:a" },
+                { "from": "pos:out", "to": "held:in" },
+                { "from": "held:count", "to": "recHeld:value" },
+                { "from": "timer:count", "to": "recTimer:value" },
+                { "from": "recHeld:out", "to": "buy:trigger" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        Instrument instrument = Instrument();
+        CandleSeries candleSeries = Bars(instrument);
+        List<IData> data = BarsAndTrades(instrument, candleSeries, bars: 5);
+
+        StrategyDocument onTicksDoc = DocumentJson.Deserialize(DocJson);
+        StrategyDocument onCloseDoc = onTicksDoc with { Evaluation = EvaluationModes.BarClose };
+
+        List<Seen> closeSeen = [];
+        List<Seen> tickSeen = [];
+        (_, DocumentStrategy closeStrat) = Run(onCloseDoc, data, CatalogWith(closeSeen));
+        (_, DocumentStrategy tickStrat) = Run(onTicksDoc, data, CatalogWith(tickSeen));
+
+        List<Seen> closeHeld = closeSeen.Where((_, i) => i % 2 == 0).ToList();
+        List<Seen> closeTimer = closeSeen.Where((_, i) => i % 2 == 1).ToList();
+        List<Seen> tickHeld = tickSeen.Where((_, i) => i % 2 == 0).ToList();
+        List<Seen> tickTimer = tickSeen.Where((_, i) => i % 2 == 1).ToList();
+
+        for (int b = 0; b < 5; b++)
+        {
+            Assert.All(tickHeld.Where(s => s.Index == b), s => Assert.Equal(closeHeld[b].Value, s.Value));
+            Assert.All(tickTimer.Where(s => s.Index == b), s => Assert.Equal(closeTimer[b].Value, s.Value));
+        }
+
+        Assert.Equal(closeStrat.LastValues["held:out"], tickStrat.LastValues["held:out"]);
+        Assert.Equal(true, closeStrat.LastValues["sess:out"]);
+        Assert.Equal(true, tickStrat.LastValues["sess:out"]);
+    }
+
+    [Fact]
+    public void Divergence_lookback_window_counts_bars_not_tick_frames()
+    {
+        // Bullish divergence over lookback=4: bars 0..3 have lows [100, 95, 98, 97] with osc [50, 20, 40, 35],
+        // then bar 4 makes a lower price (94 < 95) with a higher oscillator (30 > 20).
+        // If tick frames push duplicates into the 4-sample window during bars 2..3, bar 1's low (95) and osc (20)
+        // get evicted before bar 4 arrives, breaking divergence detection.
+        const string DocJson = """
+            {
+              "schemaVersion": "2.0",
+              "id": "tick-divergence",
+              "name": "Tick divergence",
+              "evaluation": "trade",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "div", "type": "cond.pattern.divergence", "params": { "type": "bullish", "lookback": 4 } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.01" }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "bars:close", "to": "div:price" },
+                { "from": "bars:volume", "to": "div:oscillator" },
+                { "from": "div:out", "to": "buy:trigger" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        Instrument instrument = Instrument();
+        CandleSeries series = Bars(instrument);
+        Bar MakeBar(int i, decimal close, decimal vol)
+        {
+            UnixNanos ts = _start.AddNanos(i * Minute);
+            Price px = instrument.MakePrice(close);
+            return new Bar(series, px, px, px, px, instrument.MakeQuantity(vol), ts, ts);
+        }
+
+        List<IData> data =
+        [
+            MakeBar(0, 100m, 50m),
+            Trade(instrument, 0, Minute / 4, 100m),
+            Trade(instrument, 0, Minute / 2, 100m),
+            MakeBar(1, 95m, 20m),
+            Trade(instrument, 1, Minute / 4, 95m),
+            Trade(instrument, 1, Minute / 2, 95m),
+            MakeBar(2, 98m, 40m),
+            Trade(instrument, 2, Minute / 4, 98m),
+            Trade(instrument, 2, Minute / 2, 98m),
+            MakeBar(3, 97m, 35m),
+            Trade(instrument, 3, Minute / 4, 97m),
+            Trade(instrument, 3, Minute / 2, 97m),
+            MakeBar(4, 94m, 30m),
+        ];
+
+        StrategyDocument onTicksDoc = DocumentJson.Deserialize(DocJson);
+        StrategyDocument onCloseDoc = onTicksDoc with { Evaluation = EvaluationModes.BarClose };
+
+        (_, DocumentStrategy closeStrat) = Run(onCloseDoc, data);
+        (_, DocumentStrategy tickStrat) = Run(onTicksDoc, data);
+
+        Assert.Equal(true, closeStrat.LastValues["div:out"]);
+        Assert.Equal(true, tickStrat.LastValues["div:out"]);
+    }
 }

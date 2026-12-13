@@ -349,7 +349,11 @@ internal static class ConditionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            _count = ctx.Bool("in") ? _count + 1 : 0;
+            if (ctx.IsBarClose)
+            {
+                _count = ctx.Bool("in") ? _count + 1 : 0;
+            }
+
             ctx.Set("count", (decimal)_count);
             ctx.Set("out", _count >= P.Int("bars", 3));
         }
@@ -425,6 +429,7 @@ internal static class ConditionNodes
     {
         private readonly History _price;
         private readonly History _osc;
+        private bool _lastResult;
 
         public DivergenceNode(NodeBuildContext ctx)
             : base(ctx)
@@ -436,8 +441,15 @@ internal static class ConditionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
+            if (!ctx.IsBarClose)
+            {
+                ctx.Set("out", _lastResult);
+                return;
+            }
+
             if (ctx.Dec("price") is not { } p || ctx.Dec("oscillator") is not { } o)
             {
+                _lastResult = false;
                 ctx.Set("out", false);
                 return;
             }
@@ -458,6 +470,7 @@ internal static class ConditionNodes
 
             _price.Add(p);
             _osc.Add(o);
+            _lastResult = result;
             ctx.Set("out", result);
         }
     }
@@ -507,7 +520,7 @@ internal static class ConditionNodes
                 _barsSinceStart = 0;
             }
 
-            if (inside)
+            if (inside && ctx.IsBarClose)
             {
                 _barsSinceStart++;
             }

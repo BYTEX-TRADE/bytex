@@ -339,13 +339,17 @@ internal static class IndicatorNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            if (ctx.Dec("value") is not { } v)
+            if (ctx.IsBarClose)
             {
-                ctx.Set("ready", false);
-                return;
+                if (ctx.Dec("value") is not { } v)
+                {
+                    ctx.Set("ready", false);
+                    return;
+                }
+
+                _history.Add(v);
             }
 
-            _history.Add(v);
             bool ready = _history.Count > _lookback;
             ctx.Set("ready", ready);
             if (!ready)
@@ -353,8 +357,9 @@ internal static class IndicatorNodes
                 return;
             }
 
+            decimal latest = _history.Latest;
             decimal older = _history.Back(_lookback);
-            decimal slope = (v - older) / _lookback;
+            decimal slope = (latest - older) / _lookback;
             ctx.Set("value", _percent && older != 0m ? slope / older * 100m : slope);
         }
     }
@@ -433,13 +438,17 @@ internal static class IndicatorNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            if (ctx.Dec("value") is not { } v)
+            if (ctx.IsBarClose)
             {
-                ctx.Set("ready", false);
-                return;
+                if (ctx.Dec("value") is not { } v)
+                {
+                    ctx.Set("ready", false);
+                    return;
+                }
+
+                _history.Add(v);
             }
 
-            _history.Add(v);
             ctx.Set("ready", _history.IsFull);
             if (!_history.IsFull)
             {
@@ -447,7 +456,7 @@ internal static class IndicatorNodes
             }
 
             decimal sd = _history.StandardDeviation();
-            ctx.Set("value", sd == 0m ? 0m : (v - _history.Average) / sd);
+            ctx.Set("value", sd == 0m ? 0m : (_history.Latest - _history.Average) / sd);
         }
     }
 }
