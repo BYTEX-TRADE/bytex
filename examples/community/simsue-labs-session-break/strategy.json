@@ -60,18 +60,6 @@
       "step": "1"
     },
     {
-      "name": "fromHour",
-      "type": "string",
-      "label": "Window opens (UTC)",
-      "value": "07:00"
-    },
-    {
-      "name": "toHour",
-      "type": "string",
-      "label": "Window closes (UTC)",
-      "value": "16:00"
-    },
-    {
       "name": "stopAtr",
       "type": "decimal",
       "label": "Stop (x ATR)",
@@ -153,12 +141,9 @@
       "id": "session",
       "type": "cond.time.window",
       "params": {
-        "from": {
-          "$param": "fromHour"
-        },
-        "to": {
-          "$param": "toHour"
-        }
+        "from": "07:00",
+        "to": "16:00",
+        "days": "mon,tue,wed,thu,fri"
       }
     },
     {
