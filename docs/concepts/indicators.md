@@ -15,6 +15,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | WMA | `WeightedMovingAverage(period)` | `Value` |
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |
 | HMA | `HullMovingAverage(period)` | `Value` |
+| KAMA | `KaufmanAdaptiveMovingAverage(lookback, fast, slow)` | `Value`, `Efficiency` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
@@ -35,6 +36,11 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
+
+KAMA is seeded with the mean of the first `lookback` inputs: `IsInitialized` turns true on that input and the
+first adaptive value arrives on the next one. Efficiency is the absolute change over the lookback divided by
+the sum of the absolute changes in the same window, so a window that moved nowhere has efficiency 0 and the
+average holds its previous value more strongly.
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
