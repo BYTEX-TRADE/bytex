@@ -1,0 +1,37 @@
+{
+  "engine": {
+    "runId": "webin-linreg-r2-momentum-2025",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Linear Regression R-Squared Momentum Continuation",
+      "payload": {
+        "documentPath": "examples/community/webin-linreg-r2-momentum/strategy.json",
+        "strategyId": "LinRegR2Momentum-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
