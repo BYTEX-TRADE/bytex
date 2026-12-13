@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "2.0",
+  "id": "community-seois011011-hue-linreg-cmo-momentum",
+  "name": "Linear Regression R-Squared Trend + Chande Momentum + Cooldown ATR Exit",
+  "description": "Enters long on SIM BTCUSDT 1-minute bars when 20-bar Linear Regression slope is positive with fit R-squared above 0.20 and Chande Momentum Oscillator (14) exceeds 20, gated by single-position limit and 10-bar post-loss cooldown. Protects every entry with a 1.8x ATR stop loss, 2.2R profit target, 1.0R breakeven trail, and a 75-bar time stop.",
+  "metadata": {
+    "template": false,
+    "tags": ["community", "linreg", "rsquared", "cmo", "momentum", "atr"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending",
+    "author": "seois011011-hue"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "linregPeriod", "type": "int", "label": "Linear regression period", "value": "20", "min": "5", "max": "100", "step": "1" },
+    { "name": "minRSquared", "type": "decimal", "label": "Minimum R-squared fit", "value": "0.20", "min": "0.0", "max": "0.95", "step": "0.05" },
+    { "name": "cmoPeriod", "type": "int", "label": "CMO period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "minCmo", "type": "decimal", "label": "Minimum CMO momentum", "value": "20", "min": "0", "max": "90", "step": "5" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown bars after loss", "value": "10", "min": "1", "max": "240", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "atrStopMultiple", "type": "decimal", "label": "Stop distance (x ATR)", "value": "1.8", "min": "0.5", "max": "6.0", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Target (R multiple)", "value": "2.2", "min": "0.5", "max": "5.0", "step": "0.1" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "75", "min": "0", "max": "1440", "step": "5" },
+    { "name": "tradeSize", "type": "decimal", "label": "Order size (BTC)", "value": "0.25", "min": "0.01", "max": "10", "step": "0.05" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "linreg", "type": "ind.linreg", "params": { "period": { "$param": "linregPeriod" } } },
+    { "id": "cmo", "type": "ind.cmo", "params": { "period": { "$param": "cmoPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "slopePos", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "rSqStrong", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "minRSquared" } } },
+    { "id": "cmoStrong", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "minCmo" } } },
+    { "id": "canEnter", "type": "risk.maxPositions", "params": { "max": 1, "thisInstrumentOnly": true } },
+    { "id": "cooldownOk", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "riskGate", "type": "cond.all" },
+    { "id": "entrySignal", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": true, "sizing": { "mode": "fixed", "value": { "$param": "tradeSize" } } } },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "atrStopMultiple" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": 1.0, "to": "breakeven", "value": 0.0 },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "linreg:bars" },
+    { "from": "bars:bars", "to": "cmo:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "linreg:slope", "to": "slopePos:a" },
+    { "from": "linreg:rSquared", "to": "rSqStrong:a" },
+    { "from": "cmo:value", "to": "cmoStrong:a" },
+    { "from": "canEnter:ok", "to": "riskGate:a" },
+    { "from": "cooldownOk:ok", "to": "riskGate:b" },
+    { "from": "slopePos:out", "to": "entrySignal:a" },
+    { "from": "rSqStrong:out", "to": "entrySignal:b" },
+    { "from": "cmoStrong:out", "to": "entrySignal:c" },
+    { "from": "riskGate:out", "to": "entrySignal:d" },
+    { "from": "entrySignal:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "repeat": { "enabled": true }
+}
