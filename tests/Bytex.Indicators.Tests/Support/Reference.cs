@@ -188,6 +188,26 @@ internal static class Reference
         return (k, d);
     }
 
+    /// <summary>Williams %R: -100 * (HH - close) / (HH - LL) over the last <paramref name="period"/> bars, or -50 when flat.</summary>
+    public static decimal?[] WilliamsPercentR(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal?[] result = new decimal?[bars.Count];
+        for (int i = period - 1; i < bars.Count; i++)
+        {
+            decimal highest = decimal.MinValue;
+            decimal lowest = decimal.MaxValue;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                highest = Math.Max(highest, bars[j].High);
+                lowest = Math.Min(lowest, bars[j].Low);
+            }
+
+            result[i] = highest == lowest ? -50m : -100m * (highest - bars[i].Close) / (highest - lowest);
+        }
+
+        return result;
+    }
+
     /// <summary>Granville's OBV: add the volume on an up close, subtract it on a down close, starting from zero.</summary>
     public static decimal[] Obv(IReadOnlyList<Ohlcv> bars)
     {
