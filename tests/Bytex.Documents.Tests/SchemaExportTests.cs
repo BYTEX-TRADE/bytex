@@ -1,6 +1,8 @@
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Bytex.Core.Model.Identifiers;
 using Bytex.Documents.Catalog;
 using Bytex.Documents.Schema;
 
@@ -104,5 +106,82 @@ public class SchemaExportTests
         Assert.Equal("https://json-schema.org/draft/2020-12/schema", doc.RootElement.GetProperty("$schema").GetString());
         Assert.Equal("object", doc.RootElement.GetProperty("type").GetString());
         Assert.Contains("schemaVersion", doc.RootElement.GetProperty("required").EnumerateArray().Select(r => r.GetString()));
+    }
+
+    [Theory]
+    [InlineData("ema-cross")]
+    [InlineData("breakout-retest")]
+    [InlineData("support-bounce")]
+    public void The_schema_patterns_match_every_shipped_example_document(string name)
+    {
+        JsonObject schema = Schema();
+        Assert.EndsWith("/2.0.json", schema["$id"]!.GetValue<string>(), StringComparison.Ordinal);
+
+        string versionPattern = schema["properties"]!["schemaVersion"]!["pattern"]!.GetValue<string>();
+        string marketKeyPattern = schema["properties"]!["instruments"]!["items"]!["properties"]!["marketKey"]!["pattern"]!.GetValue<string>();
+
+        StrategyDocument example = Fixtures.Example(name);
+        Assert.Matches(new Regex(versionPattern, RegexOptions.None, TimeSpan.FromSeconds(1)), example.SchemaVersion);
+        Assert.NotEmpty(example.Instruments);
+        foreach (InstrumentRef instrument in example.Instruments)
+        {
+            Assert.Matches(new Regex(marketKeyPattern, RegexOptions.None, TimeSpan.FromSeconds(1)), instrument.MarketKey);
+        }
+    }
+
+    [Fact]
+    public void The_market_key_pattern_accepts_canonical_v2_keys_and_rejects_invalid_ones()
+    {
+        string pattern = Schema()["properties"]!["instruments"]!["items"]!["properties"]!["marketKey"]!["pattern"]!.GetValue<string>();
+        Regex regex = new(pattern, RegexOptions.None, TimeSpan.FromSeconds(1));
+
+        string[] valid =
+        [
+            new MarketKey(new Symbol("BTCUSDT"), new Venue("SIM")).Value,
+            new MarketKey(new Symbol("BTCUSDT-PERP"), new Venue("BYBIT")).Value,
+            new MarketKey(new Symbol("BTC-USDT-SWAP"), new Venue("OKX")).Value,
+            new MarketKey(new Symbol("BTC.USDT"), new Venue("BINANCE")).Value,
+            new MarketKey(new Symbol("BTC/USD"), new Venue("KRAKEN")).Value,
+            new MarketKey(new Symbol("ETH_USD"), new Venue("BINANCE_US")).Value,
+        ];
+
+        foreach (string key in valid)
+        {
+            Assert.True(MarketKey.TryParse(key, out _), $"expected MarketKey.TryParse to accept '{key}'");
+            Assert.Matches(regex, key);
+        }
+
+        string[] invalid =
+        [
+            "BTCUSDT.BINANCE",
+            "BTCUSDT",
+            "bx-market:v1/SIM/BTCUSDT",
+            "bx-market:v2/SIM.EX/BTCUSDT",
+            "bx-market:v2/SIM/",
+            "bx-market:v2//BTCUSDT",
+            "bx-market:v2/SIM/BTC/USDT",
+            "bx-market:v2/SIM/BTC%2fUSD",
+            "bx-market:v2/SIM/BTC USDT",
+        ];
+
+        foreach (string key in invalid)
+        {
+            Assert.False(MarketKey.TryParse(key, out _), $"expected MarketKey.TryParse to reject '{key}'");
+            Assert.DoesNotMatch(regex, key);
+        }
+    }
+
+    [Fact]
+    public void The_schema_version_pattern_matches_v2_and_rejects_other_major_versions()
+    {
+        string pattern = Schema()["properties"]!["schemaVersion"]!["pattern"]!.GetValue<string>();
+        Regex regex = new(pattern, RegexOptions.None, TimeSpan.FromSeconds(1));
+
+        Assert.Matches(regex, StrategyDocument.CurrentSchemaVersion);
+        Assert.Matches(regex, "2.7");
+        Assert.DoesNotMatch(regex, "1.0");
+        Assert.DoesNotMatch(regex, "3.0");
+        Assert.DoesNotMatch(regex, "2.");
+        Assert.DoesNotMatch(regex, "2.x");
     }
 }
