@@ -1,0 +1,48 @@
+{
+  "engine": {
+    "runId": "webin-vol-target-trend-2025",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath",
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Webin.Community.VolTargetDonchianTrend",
+      "payload": {
+        "strategyId": "VolTargetDonchianTrend-001",
+        "marketKey": "bx-market:v2/BINANCE/BNBUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/BNBUSDT/hour/4/last/provider",
+        "entryChannelPeriod": 20,
+        "exitChannelPeriod": 10,
+        "macroEmaPeriod": 100,
+        "atrPeriod": 14,
+        "adxPeriod": 14,
+        "minAdx": 18,
+        "riskPerTradeFraction": 0.015,
+        "maxPositionFraction": 0.50,
+        "initialStopAtr": 3.0,
+        "tightTrailAtr": 2.0,
+        "tightenAfterR": 1.5,
+        "lossCooldownBars": 4
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
