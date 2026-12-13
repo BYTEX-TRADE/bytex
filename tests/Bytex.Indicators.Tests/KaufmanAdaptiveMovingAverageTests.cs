@@ -9,12 +9,12 @@ namespace Bytex.Indicators.Tests;
 public class KaufmanAdaptiveMovingAverageTests
 {
     [Theory]
-    // lookback 2, fast 2, slow 3: seed mean(10, 10) = 10; the window 10 -> 10 -> 14 has efficiency 1 and
+    // lookback 2, fast 2, slow 3: nothing is reported before the seed; seed mean(10, 10) = 10 at the second input; the window 10 -> 10 -> 14 has efficiency 1 and
     // constant (1 * (2/3 - 1/2) + 1/2)^2 = 4/9, so the value is 10 + 4/9 * 4 = 10 + 16/9.
-    [InlineData("10 10 14", "10 10 11.777777777777777777777777778")]
+    [InlineData("10 10 14", "0 10 11.777777777777777777777777778")]
     // seed mean(10, 12) = 11; the window 10 -> 12 -> 10 nets nowhere, efficiency 0 and constant (1/2)^2 = 1/4,
     // so the value is 11 + 1/4 * (10 - 11) = 10.75.
-    [InlineData("10 12 10", "10 11 10.75")]
+    [InlineData("10 12 10", "0 11 10.75")]
     public void Values_match_a_hand_computed_table(string inputs, string expected)
     {
         KaufmanAdaptiveMovingAverage kama = new(lookback: 2, fastPeriod: 2, slowPeriod: 3);
