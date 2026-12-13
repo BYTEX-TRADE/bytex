@@ -236,6 +236,7 @@ public sealed class VolumeWeightedAveragePrice : Indicator
         base.Reset();
         _priceVolume = 0m;
         _volume = 0m;
+        _day = default;
         Value = 0m;
     }
 }

@@ -134,6 +134,23 @@ public class VolumeWeightedAveragePriceTests
     }
 
     [Fact]
+    public void Reset_clears_the_tracked_day_so_replay_matches_a_fresh_instance()
+    {
+        VolumeWeightedAveragePrice vwap = new();
+
+        vwap.UpdateRaw(100m);
+        vwap.Update(Make.Trade(price: 200m, size: 1m, ts: Day1));
+        decimal firstRun = vwap.Value;
+        Assert.Equal(200m, firstRun);
+
+        vwap.Reset();
+
+        vwap.UpdateRaw(100m);
+        vwap.Update(Make.Trade(price: 200m, size: 1m, ts: Day1));
+        Assert.Equal(firstRun, vwap.Value);
+    }
+
+    [Fact]
     public void It_matches_a_from_scratch_computation_over_the_bar_series()
     {
         VolumeWeightedAveragePrice vwap = new();
