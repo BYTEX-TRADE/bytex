@@ -1,0 +1,122 @@
+{
+  "schemaVersion": "2.0",
+  "id": "webin-linreg-r2-momentum",
+  "name": "Linear Regression R-Squared Trend Pullback",
+  "description": "Two-phase trend-quality pullback strategy on Binance ETHUSDT 4h bars: requires an orderly macro uptrend (close above EMA 100, rolling linear regression R-squared above threshold with positive slope, and Aroon bullish dominance), then enters when a bullish close reclaims the regression line after a shallow pullback with positive Chande Momentum Oscillator confirmation.",
+  "metadata": {
+    "tags": ["trend", "linear-regression", "aroon", "cmo", "pullback"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/ETHUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 4, "aggregation": "hour", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "regPeriod", "type": "int", "label": "Linear regression period", "value": "30", "min": "12", "max": "120", "step": "2" },
+    { "name": "minRSquared", "type": "decimal", "label": "Minimum R-squared fit", "value": "0.45", "min": "0.10", "max": "0.95", "step": "0.05" },
+    { "name": "macroPeriod", "type": "int", "label": "Macro EMA period", "value": "100", "min": "50", "max": "300", "step": "10" },
+    { "name": "aroonPeriod", "type": "int", "label": "Aroon period", "value": "25", "min": "10", "max": "60", "step": "1" },
+    { "name": "cmoPeriod", "type": "int", "label": "CMO period", "value": "14", "min": "5", "max": "40", "step": "1" },
+    { "name": "cmoMin", "type": "decimal", "label": "Minimum CMO confirmation", "value": "15", "min": "-20", "max": "60", "step": "5" },
+    { "name": "stopAtr", "type": "decimal", "label": "Initial stop distance (ATR)", "value": "2.5", "min": "0.5", "max": "5.0", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R multiples)", "value": "3.0", "min": "1.0", "max": "6.0", "step": "0.25" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "48", "min": "12", "max": "180", "step": "6" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after loss (bars)", "value": "4", "min": "1", "max": "24", "step": "1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1.0", "min": "0.25", "max": "3.0", "step": "0.25" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "linreg", "type": "ind.linreg", "params": { "period": { "$param": "regPeriod" } } },
+    { "id": "emaMacro", "type": "ind.ema", "params": { "period": { "$param": "macroPeriod" } } },
+    { "id": "aroon", "type": "ind.aroon", "params": { "period": { "$param": "aroonPeriod" } } },
+    { "id": "cmo", "type": "ind.cmo", "params": { "period": { "$param": "cmoPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "stopDist", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtr" } } },
+    { "id": "stopRef", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": "2.5", "unit": "percentOfBalance" } },
+
+    { "id": "r2Ok", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "minRSquared" } } },
+    { "id": "slopeUp", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "aboveMacro", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "aroonBull", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "cmoOk", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "cmoMin" } } },
+    { "id": "reclaim", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "regime", "type": "cond.all" },
+    { "id": "confirm", "type": "cond.all" },
+    { "id": "entryGate", "type": "cond.all" },
+
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "40" },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopAtr" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1.2", "to": "breakeven", "value": "0.25" },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "linreg:bars" },
+    { "from": "bars:bars", "to": "emaMacro:bars" },
+    { "from": "bars:bars", "to": "aroon:bars" },
+    { "from": "bars:bars", "to": "cmo:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "atr:value", "to": "stopDist:a" },
+    { "from": "bars:close", "to": "stopRef:a" },
+    { "from": "stopDist:value", "to": "stopRef:b" },
+
+    { "from": "linreg:rSquared", "to": "r2Ok:a" },
+    { "from": "linreg:slope", "to": "slopeUp:a" },
+    { "from": "bars:close", "to": "aboveMacro:a" },
+    { "from": "emaMacro:value", "to": "aboveMacro:b" },
+    { "from": "aroon:up", "to": "aroonBull:a" },
+    { "from": "aroon:down", "to": "aroonBull:b" },
+    { "from": "cmo:value", "to": "cmoOk:a" },
+    { "from": "bars:close", "to": "reclaim:value" },
+    { "from": "linreg:value", "to": "reclaim:reference" },
+
+    { "from": "r2Ok:out", "to": "regime:a" },
+    { "from": "slopeUp:out", "to": "regime:b" },
+    { "from": "aboveMacro:out", "to": "regime:c" },
+    { "from": "aroonBull:out", "to": "regime:d" },
+
+    { "from": "regime:out", "to": "confirm:a" },
+    { "from": "cmoOk:out", "to": "confirm:b" },
+    { "from": "reclaim:out", "to": "confirm:c" },
+
+    { "from": "confirm:out", "to": "entryGate:a" },
+    { "from": "cooldown:ok", "to": "entryGate:b" },
+    { "from": "dailyLoss:ok", "to": "entryGate:c" },
+
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "stopRef:value", "to": "buy:stop" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Scan trend pullback reclaim", "nodes": ["r2Ok", "slopeUp", "aboveMacro", "aroonBull", "cmoOk", "reclaim", "regime", "confirm", "entryGate"], "initial": true },
+    { "id": "manage", "name": "Manage open position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}
