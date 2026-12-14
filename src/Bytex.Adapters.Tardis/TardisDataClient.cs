@@ -388,7 +388,9 @@ public sealed class TardisDataClient : DataClientBase
         List<IData> result = new();
         ulong sequence = 0;
         ulong orderId = 0;
-        await foreach (string[] row in RowsAsync(instrument, "incremental_book_L2", start, end, ct).ConfigureAwait(false))
+        bool inSnapshot = false;
+        DateOnly? lastDay = null;
+        await foreach ((DateOnly day, string[] row) in DatedRowsAsync(instrument, "incremental_book_L2", start, end, ct).ConfigureAwait(false))
         {
             // exchange,symbol,timestamp,local_timestamp,is_snapshot,side,price,amount
             UnixNanos ts = UnixNanos.FromMicroseconds(long.Parse(row[2], CultureInfo.InvariantCulture));
@@ -404,6 +406,14 @@ public sealed class TardisDataClient : DataClientBase
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
             bool snapshot = row[4] == "true";
+            if (snapshot && result.Count > 0 && (!inSnapshot || lastDay != day))
+            {
+                result.Add(OrderBookDelta.Clear(instrument.Id, ++sequence, ts, local));
+            }
+
+            inSnapshot = snapshot;
+            lastDay = day;
+
             decimal amount = Dec(row[7]);
             BookAction action = amount == 0m ? BookAction.Delete : snapshot ? BookAction.Add : BookAction.Update;
             result.Add(new OrderBookDelta(instrument.Id, action, new BookOrder(row[5] == "bid" ? OrderSide.Buy : OrderSide.Sell, instrument.MakePrice(Dec(row[6])), instrument.MakeQuantity(amount), ++orderId),
@@ -433,6 +443,14 @@ public sealed class TardisDataClient : DataClientBase
             + "under a guessed name is answered with silence rather than an error.");
 
     private async IAsyncEnumerable<string[]> RowsAsync(Instrument instrument, string dataType, UnixNanos? start, UnixNanos? end, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        await foreach ((_, string[] row) in DatedRowsAsync(instrument, dataType, start, end, ct).ConfigureAwait(false))
+        {
+            yield return row;
+        }
+    }
+
+    private async IAsyncEnumerable<(DateOnly Day, string[] Row)> DatedRowsAsync(Instrument instrument, string dataType, UnixNanos? start, UnixNanos? end, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         string exchange = ExchangeFor(instrument);
         string symbol = instrument.RawSymbol.Value;
@@ -464,7 +482,7 @@ public sealed class TardisDataClient : DataClientBase
                     continue;
                 }
 
-                yield return line.Split(',');
+                yield return (day, line.Split(','));
             }
         }
     }
