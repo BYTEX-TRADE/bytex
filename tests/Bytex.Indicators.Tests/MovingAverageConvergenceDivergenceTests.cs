@@ -55,6 +55,8 @@ public class MovingAverageConvergenceDivergenceTests
     [InlineData(3, 6, 4, 6)]
     [InlineData(2, 4, 9, 9)]
     [InlineData(12, 26, 9, 26)]
+    [InlineData(8, 3, 4, 8)]
+    [InlineData(10, 5, 5, 10)]
     public void It_becomes_initialized_when_the_longest_period_has_been_seen(int fast, int slow, int signal, int expectedInputs)
     {
         MovingAverageConvergenceDivergence macd = new(fast, slow, signal);
