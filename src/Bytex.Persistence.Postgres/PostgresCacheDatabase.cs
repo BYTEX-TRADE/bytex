@@ -71,15 +71,44 @@ public sealed class PostgresCacheDatabase : ICacheDatabase, IDisposable
     private readonly KeyValueCacheDatabase _store;
 
     public PostgresCacheDatabase(PostgresCacheConfig config, ILoggerFactory? loggerFactory = null)
+        : this(config, NpgsqlDataSource.Create, loggerFactory)
+    {
+    }
+
+    internal PostgresCacheDatabase(PostgresCacheConfig config, Func<string, NpgsqlDataSource> createDataSource, ILoggerFactory? loggerFactory = null)
     {
         ArgumentNullException.ThrowIfNull(config);
-        _owned = new PostgresStore(NpgsqlDataSource.Create(config.ConnectionString), config.TablePrefix);
-        if (config.CreateSchema)
-        {
-            _owned.EnsureSchema();
-        }
+        ArgumentNullException.ThrowIfNull(createDataSource);
+        ArgumentException.ThrowIfNullOrWhiteSpace(config.KeyPrefix);
+        ArgumentException.ThrowIfNullOrWhiteSpace(config.ModuleHostId);
+        PostgresStore.ValidateTablePrefix(config.TablePrefix);
 
-        _store = Build(config, _owned, loggerFactory);
+        NpgsqlDataSource source = createDataSource(config.ConnectionString);
+        PostgresStore? owned = null;
+        try
+        {
+            owned = new PostgresStore(source, config.TablePrefix);
+            if (config.CreateSchema)
+            {
+                owned.EnsureSchema();
+            }
+
+            _store = Build(config, owned, loggerFactory);
+            _owned = owned;
+        }
+        catch
+        {
+            if (owned is not null)
+            {
+                owned.Dispose();
+            }
+            else
+            {
+                source.Dispose();
+            }
+
+            throw;
+        }
     }
 
     internal PostgresCacheDatabase(PostgresCacheConfig config, IKeyValueStore store, ILoggerFactory? loggerFactory = null)
@@ -88,11 +117,15 @@ public sealed class PostgresCacheDatabase : ICacheDatabase, IDisposable
         _store = Build(config, store ?? throw new ArgumentNullException(nameof(store)), loggerFactory);
     }
 
-    private static KeyValueCacheDatabase Build(PostgresCacheConfig config, IKeyValueStore store, ILoggerFactory? loggerFactory) =>
-        new(
+    private static KeyValueCacheDatabase Build(PostgresCacheConfig config, IKeyValueStore store, ILoggerFactory? loggerFactory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(config.KeyPrefix);
+        ArgumentException.ThrowIfNullOrWhiteSpace(config.ModuleHostId);
+        return new KeyValueCacheDatabase(
             store,
             $"{config.KeyPrefix}:{config.ModuleHostId}",
             loggerFactory?.CreateLogger<PostgresCacheDatabase>() ?? NullLogger<PostgresCacheDatabase>.Instance);
+    }
 
     public void Flush() => _store.Flush();
 
