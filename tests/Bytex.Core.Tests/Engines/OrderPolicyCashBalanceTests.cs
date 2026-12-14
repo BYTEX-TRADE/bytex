@@ -167,6 +167,27 @@ public class OrderPolicyCashBalanceTests
     }
 
     [Fact]
+    public void Quote_quantity_market_buy_without_market_data_still_requires_free_quote_balance()
+    {
+        RiskHarness h = Harness(usdtTotal: 1_500m, usdtLocked: 500m, btcTotal: 0m, btcLocked: 0m);
+
+        h.Submit(TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1000.01", quoteQuantity: true));
+
+        AssertInsufficient(h);
+    }
+
+    [Fact]
+    public void Quote_quantity_market_buy_without_market_data_can_spend_exactly_the_free_balance()
+    {
+        RiskHarness h = Harness(usdtTotal: 1_500m, usdtLocked: 500m, btcTotal: 0m, btcLocked: 0m);
+
+        SubmitOrder command = h.Submit(TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1000.00", quoteQuantity: true));
+
+        Assert.Same(command, Assert.Single(h.Forwarded));
+        Assert.Empty(h.Denied);
+    }
+
+    [Fact]
     public void Quote_quantity_buy_is_costed_at_its_quantity_in_quote_currency()
     {
         // quoteQuantity means the quantity is already expressed in USDT: the order costs 1,000 USDT of 10,000 free.

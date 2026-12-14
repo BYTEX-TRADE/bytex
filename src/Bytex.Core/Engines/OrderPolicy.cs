@@ -576,11 +576,9 @@ public sealed class OrderPolicy : Component
             }
         }
 
-        Price? reference = ReferencePrice(order);
-        if (reference is { } refPx)
+        // A quote-quantity order names its notional even before the first market price arrives.
+        if (Notional(instrument, order) is { } notional)
         {
-            // The quote quantity already IS the notional; converting it again multiplied money by a price.
-            Money notional = Notional(instrument, order)!.Value;
             if (instrument.MaxNotional is { } maxNotional && notional.Currency.Equals(maxNotional.Currency) && notional.Amount > maxNotional.Amount)
             {
                 return $"NOTIONAL_EXCEEDS_MAX: {notional} > {maxNotional}";
@@ -598,13 +596,19 @@ public sealed class OrderPolicy : Component
 
             if (_config.CheckCashBalance && _cache.AccountForVenue(order.MarketKey.Venue) is CashAccount cash && !order.IsReduceOnly)
             {
-                // A quote-quantity buy costs exactly the amount it names; a sell of that much quote currency has to
-                // deliver the base it converts to at the reference price.
-                Money required = order.IsQuoteQuantity
-                    ? order.IsBuy
-                        ? new Money(order.Quantity.Value, instrument.QuoteCurrency)
-                        : cash.CalculateBalanceLocked(instrument, order.Side, instrument.MakeQuantity(order.Quantity.Value / refPx.Value), refPx)
-                    : cash.CalculateBalanceLocked(instrument, order.Side, order.Quantity, refPx);
+                Money required = notional;
+                if (order.IsSell)
+                {
+                    // A quote-sized sell needs a price to determine how much base it must deliver.
+                    if (ReferencePrice(order) is not { } sellPrice)
+                    {
+                        return null;
+                    }
+
+                    Quantity size = order.IsQuoteQuantity ? instrument.MakeQuantity(order.Quantity.Value / sellPrice.Value) : order.Quantity;
+                    required = cash.CalculateBalanceLocked(instrument, order.Side, size, sellPrice);
+                }
+
                 Money free = cash.BalanceFree(required.Currency) ?? Money.Zero(required.Currency);
                 if (free.Amount < required.Amount)
                 {
@@ -617,7 +621,7 @@ public sealed class OrderPolicy : Component
             // free of it, and an order that needs more than that is one the account cannot carry. Anything that
             // reduces is let through, because closing a position gives margin back rather than asking for more.
             if (_config.CheckMargin && _cache.AccountForVenue(order.MarketKey.Venue) is MarginAccount marginAccount
-                && !order.IsReduceOnly && !WouldReduce(order))
+                && !order.IsReduceOnly && !WouldReduce(order) && ReferencePrice(order) is { } refPx)
             {
                 Quantity size = order.IsQuoteQuantity ? instrument.MakeQuantity(order.Quantity.Value / refPx.Value) : order.Quantity;
                 Money required = marginAccount.CalculateInitialMargin(instrument, size, refPx);
