@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bytex.Adapters.Gate;
 using Bytex.Adapters.Tests.Fixtures;
 using Bytex.Adapters.Tests.Support;
@@ -111,6 +112,25 @@ public sealed class GateInstrumentProviderTests
 
         Instrument only = Assert.Single(provider.GetAll());
         Assert.Equal("BTC_USDT", only.RawSymbol!.Value);
+    }
+
+    [Theory]
+    [InlineData("POOLX_USDT")]
+    [InlineData("MAG7XON_USDT")]
+    public async Task Loading_one_spot_pair_by_name_excludes_untradable_and_sell_only_pairs(string symbol)
+    {
+        using JsonDocument pairs = JsonDocument.Parse(GatePayloads.CurrencyPairs);
+        JsonElement pair = pairs.RootElement.EnumerateArray().Single(p => p.GetProperty("id").GetString() == symbol);
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", "/api/v4/spot/currency_pairs/" + symbol, pair.GetRawText())
+            .Handle);
+        using GateHttp http = new(new GateDataClientConfig { BaseUrlHttp = server.HttpBase });
+        GateInstrumentProvider provider = new(http);
+        MarketKey id = GateVenue.ToMarketKey(symbol);
+
+        await provider.LoadAsync(id, CancellationToken.None);
+
+        Assert.Null(provider.Find(id));
     }
 
     // ----- perpetual futures -----

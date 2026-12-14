@@ -659,7 +659,7 @@ public sealed class GateInstrumentProvider : InstrumentProviderBase
         int notTradable = 0;
         foreach (JsonElement item in data.EnumerateArray())
         {
-            if (!item.Str("trade_status").Equals(GateVenue.SpotTradable, StringComparison.Ordinal))
+            if (!IsTradable(item))
             {
                 notTradable++;
                 continue;
@@ -704,11 +704,14 @@ public sealed class GateInstrumentProvider : InstrumentProviderBase
             return;
         }
 
-        if (item.ValueKind == JsonValueKind.Object && Parse(item) is { } instrument && instrument.Id == id)
+        if (item.ValueKind == JsonValueKind.Object && IsTradable(item) && Parse(item) is { } instrument && instrument.Id == id)
         {
             Add(instrument);
         }
     }
+
+    private static bool IsTradable(JsonElement item) =>
+        item.Str("trade_status").Equals(GateVenue.SpotTradable, StringComparison.Ordinal);
 
     private static Instrument? Parse(JsonElement item)
     {
