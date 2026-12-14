@@ -97,22 +97,15 @@ public static class GateHistory
         {
             long windowEnd = Math.Min(lastOpenSeconds, cursor + (span * intervalSeconds));
             JsonElement data = await CandlesAsync(http, candleSeries, cursor, windowEnd, ct).ConfigureAwait(false);
-            int count = 0;
             foreach (JsonElement row in data.EnumerateArray())
             {
-                count++;
                 long openSeconds = spot ? row[0].LongValue() : row.Long("t");
                 UnixNanos close = new((openSeconds * UnixNanos.NanosPerSecond) + interval);
                 bars.Add(spot ? SpotBar(row, candleSeries, instrument, close) : DerivativeBar(row, candleSeries, instrument, close));
             }
 
-            // Nothing in this window means the venue holds nothing before it either: it writes a flat candle for
-            // every interval a listed contract has existed through, so an empty answer is the start of its history.
-            if (count == 0)
-            {
-                break;
-            }
-
+            // Advance across empty early windows (e.g., before an instrument was listed or across an outage) rather
+            // than breaking on an empty page; cursor strictly advances past lastOpenSeconds.
             cursor = windowEnd + intervalSeconds;
         }
 
