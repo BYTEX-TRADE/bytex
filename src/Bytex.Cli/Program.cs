@@ -90,6 +90,16 @@ internal static class Program
                 Console.WriteLine(searched.Summary());
                 Console.WriteLine();
 
+                List<string> searchFaulted = searched.Candidates
+                    .Where(c => !c.Reused && c.Run.Result is not null)
+                    .SelectMany(c => c.Run.Result!.FaultedStrategies.Select(s => $"{c.Run.RunId}/{s}"))
+                    .ToList();
+                if (searchFaulted.Count > 0)
+                {
+                    Console.Error.WriteLine($"Strategies that faulted and did not trade: {string.Join(", ", searchFaulted)}");
+                    return 1;
+                }
+
                 if (searched.Best is not { } best)
                 {
                     Console.Error.WriteLine($"None of the {searched.Candidates.Count} candidate(s) of the search produced a result.");
@@ -115,6 +125,16 @@ internal static class Program
                 {
                     Console.WriteLine(done.Summary(currency));
                     Console.WriteLine();
+                }
+
+                List<string> batchFaulted = done.Runs
+                    .Where(r => r.Result is not null)
+                    .SelectMany(r => r.Result!.FaultedStrategies.Select(s => $"{r.RunId}/{s}"))
+                    .ToList();
+                if (batchFaulted.Count > 0)
+                {
+                    Console.Error.WriteLine($"Strategies that faulted and did not trade: {string.Join(", ", batchFaulted)}");
+                    return 1;
                 }
 
                 if (done.Completed == 0)
@@ -157,18 +177,36 @@ internal static class Program
     /// The configuration as a search, or null when it is not one. A search is an object that names both the run to
     /// vary and the space to vary it in; without a space it is a batch or a run, as it always was.
     /// </summary>
+    private static bool HasPropertyIgnoreCase(JsonElement element, string name)
+    {
+        foreach (JsonProperty prop in element.EnumerateObject())
+        {
+            if (prop.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static BacktestSearchConfig? ParseSearch(string json, string path)
     {
         using JsonDocument doc = JsonDocument.Parse(json);
         if (doc.RootElement.ValueKind != JsonValueKind.Object
-            || !doc.RootElement.TryGetProperty("run", out _)
-            || !doc.RootElement.TryGetProperty("space", out _))
+            || !HasPropertyIgnoreCase(doc.RootElement, "run")
+            || !HasPropertyIgnoreCase(doc.RootElement, "space"))
         {
             return null;
         }
 
         BacktestSearchConfig search = ReadConfig<BacktestSearchConfig>(json, path)
             ?? throw new InvalidOperationException("The search configuration could not be read.");
+
+        if (search.Run is null)
+        {
+            throw new InvalidOperationException("The search configuration requires a non-null 'run' object.");
+        }
 
         // A file cannot carry a function, so a search described in one has to say which figure it is looking for.
         // Saying nothing would leave the engine to decide what better means, which is not its judgement to make.
@@ -185,13 +223,17 @@ internal static class Program
     private static BacktestBatchConfig? ParseBatch(string json, string path)
     {
         using JsonDocument doc = JsonDocument.Parse(json);
-        if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("run", out _))
+        if (doc.RootElement.ValueKind != JsonValueKind.Object || !HasPropertyIgnoreCase(doc.RootElement, "run"))
         {
             return null;
         }
 
-        return ReadConfig<BacktestBatchConfig>(json, path)
+        BacktestBatchConfig batch = ReadConfig<BacktestBatchConfig>(json, path)
             ?? throw new InvalidOperationException("The batch configuration could not be read.");
+
+        return batch.Run is null
+            ? throw new InvalidOperationException("The batch configuration requires a non-null 'run' object.")
+            : batch;
     }
 
     /// <summary>
