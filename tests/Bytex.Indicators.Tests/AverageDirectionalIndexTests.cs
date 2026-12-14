@@ -159,6 +159,60 @@ public class AverageDirectionalIndexTests
         Assert.Equal((0m, 0m, 0m), (adx.Value, adx.PlusDi, adx.MinusDi));
     }
 
+    [Fact]
+    public void A_flat_series_initializes_at_2N_bars_with_zero_outputs()
+    {
+        AverageDirectionalIndex adx = new(3);
+        for (int i = 0; i < 5; i++)
+        {
+            adx.Update(Make.Bar(high: 5m, low: 5m, close: 5m));
+            Assert.False(adx.IsInitialized, $"after {i + 1} flat bars");
+        }
+
+        adx.Update(Make.Bar(high: 5m, low: 5m, close: 5m));
+
+        Assert.True(adx.IsInitialized);
+        Assert.Equal((0m, 0m, 0m), (adx.Value, adx.PlusDi, adx.MinusDi));
+    }
+
+    [Fact]
+    public void Period_one_flat_bar_after_trend_resets_DI_and_ADX_to_zero()
+    {
+        AverageDirectionalIndex adx = new(1);
+        adx.Update(Make.Bar(high: 10m, low: 8m, close: 9m));
+        adx.Update(Make.Bar(high: 12m, low: 9m, close: 11m)); // +DI = 200/3, ADX = 100
+        Check.Close(200m / 3m, adx.PlusDi);
+        Check.Close(100m, adx.Value);
+
+        // With period = 1, a zero-range bar at the prior close drops smoothed TR to 0.
+        adx.Update(Make.Bar(high: 11m, low: 11m, close: 11m));
+
+        Assert.True(adx.IsInitialized);
+        Assert.Equal((0m, 0m, 0m), (adx.Value, adx.PlusDi, adx.MinusDi));
+    }
+
+    [Fact]
+    public void Flat_bars_during_initial_period_contribute_zero_DX_to_the_ADX_seed()
+    {
+        // N = 3: bars 1-4 are flat (move 3 completes the initial TR sum of 0 -> DX_1 = 0).
+        // Bar 5 (12, 10, 11) -> +DM = 2, TR = 2 -> +DI = 100, -DI = 0 -> DX_2 = 100.
+        // Bar 6 (14, 12, 13) -> +DM = 2, TR = 3 -> +DI > 0, -DI = 0 -> DX_3 = 100.
+        // Seed ADX on bar 6 (2N) = (0 + 100 + 100) / 3 = 200/3.
+        AverageDirectionalIndex adx = new(3);
+        for (int i = 0; i < 4; i++)
+        {
+            adx.Update(Make.Bar(high: 10m, low: 10m, close: 10m));
+        }
+
+        adx.Update(Make.Bar(high: 12m, low: 10m, close: 11m));
+        Assert.False(adx.IsInitialized);
+
+        adx.Update(Make.Bar(high: 14m, low: 12m, close: 13m));
+
+        Assert.True(adx.IsInitialized);
+        Check.Close(200m / 3m, adx.Value);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-14)]

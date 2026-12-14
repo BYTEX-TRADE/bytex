@@ -320,11 +320,14 @@ public sealed class AverageDirectionalIndex : Indicator
 
         if (_smoothedTr == 0m)
         {
-            return;
+            PlusDi = 0m;
+            MinusDi = 0m;
         }
-
-        PlusDi = _smoothedPlusDm / _smoothedTr * Scales.Percent;
-        MinusDi = _smoothedMinusDm / _smoothedTr * Scales.Percent;
+        else
+        {
+            PlusDi = _smoothedPlusDm / _smoothedTr * Scales.Percent;
+            MinusDi = _smoothedMinusDm / _smoothedTr * Scales.Percent;
+        }
         if (_count < _period)
         {
             // The directional movement sums are still filling, so the DI pair they give is not the real one yet and
