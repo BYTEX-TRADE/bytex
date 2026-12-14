@@ -515,4 +515,63 @@ public class OrderBookTests
         Assert.Empty(book.SimulateFills(OrderSide.Sell, Quantity.Parse("0")));
         Assert.Empty(book.SimulateFills(OrderSide.Buy, Quantity.Parse("0"), Price.Parse("200.00")));
     }
+
+    [Fact]
+    public void An_L3_delete_removes_a_resting_order_by_id_when_side_is_unspecified()
+    {
+        OrderBook book = new(_btc, BookType.L3);
+        book.Apply(Delta(BookAction.Add, OrderSide.Buy, "100.00", "1.5", orderId: 1));
+        book.Apply(Delta(BookAction.Add, OrderSide.Buy, "100.00", "2.25", orderId: 2));
+        book.Apply(Delta(BookAction.Add, OrderSide.Sell, "100.50", "4.0", orderId: 3));
+
+        // MBO delete messages often identify the order solely by OrderId (side omitted / default).
+        book.Apply(Delta(BookAction.Delete, default, "0.00", "0", orderId: 1));
+
+        BookLevel remainingBid = Assert.Single(book.Bids());
+        Assert.Equal(2.25m, remainingBid.Size.Value);
+        Assert.Equal(1, remainingBid.Count);
+        Assert.Equal(4.0m, Assert.Single(book.Asks()).Size.Value);
+
+        book.Apply(Delta(BookAction.Delete, default, "0.00", "0", orderId: 2));
+
+        Assert.Equal(0, book.BidLevelCount);
+        Assert.Null(book.BestBidPrice);
+    }
+
+    [Fact]
+    public void An_L3_add_for_an_existing_order_id_at_a_new_price_removes_it_from_the_old_level()
+    {
+        OrderBook book = new(_btc, BookType.L3);
+        book.Apply(Delta(BookAction.Add, OrderSide.Buy, "100.00", "1.5", orderId: 1));
+        book.Apply(Delta(BookAction.Add, OrderSide.Buy, "100.00", "2.0", orderId: 2));
+
+        book.Apply(Delta(BookAction.Add, OrderSide.Buy, "100.25", "3.0", orderId: 1));
+
+        Assert.Equal([100.25m, 100.00m], book.Bids().Select(l => l.Price.Value));
+        Assert.Equal([3.0m, 2.0m], book.Bids().Select(l => l.Size.Value));
+        Assert.Equal([1, 1], book.Bids().Select(l => l.Count));
+
+        book.Apply(Delta(BookAction.Delete, OrderSide.Buy, "100.25", "0", orderId: 1));
+
+        BookLevel remaining = Assert.Single(book.Bids());
+        Assert.Equal(100.00m, remaining.Price.Value);
+        Assert.Equal(2.0m, remaining.Size.Value);
+        Assert.Equal(1, remaining.Count);
+    }
+
+    [Fact]
+    public void An_L3_update_changing_side_at_the_same_price_removes_the_order_from_the_old_side()
+    {
+        OrderBook book = new(_btc, BookType.L3);
+        book.Apply(Delta(BookAction.Add, OrderSide.Buy, "100.00", "2.5", orderId: 1));
+
+        book.Apply(Delta(BookAction.Update, OrderSide.Sell, "100.00", "2.5", orderId: 1));
+
+        Assert.Equal(0, book.BidLevelCount);
+        Assert.Null(book.BestBidPrice);
+        BookLevel ask = Assert.Single(book.Asks());
+        Assert.Equal(100.00m, ask.Price.Value);
+        Assert.Equal(2.5m, ask.Size.Value);
+        Assert.Equal(1, ask.Count);
+    }
 }

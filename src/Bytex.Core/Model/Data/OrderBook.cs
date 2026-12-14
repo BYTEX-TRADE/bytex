@@ -137,6 +137,12 @@ public sealed class OrderBook
             return;
         }
 
+        if (BookType == BookType.L3 && _orderIndex.TryGetValue(order.OrderId, out (OrderSide Side, decimal Price) existing)
+            && (existing.Side != order.Side || existing.Price != order.Price.Value))
+        {
+            Delete(order);
+        }
+
         SortedDictionary<decimal, Level> side = SideOf(order.Side);
         if (BookType == BookType.L1)
         {
@@ -170,34 +176,33 @@ public sealed class OrderBook
             return;
         }
 
-        if (BookType == BookType.L3 && _orderIndex.TryGetValue(order.OrderId, out (OrderSide Side, decimal Price) existing) && existing.Price != order.Price.Value)
-        {
-            Delete(new BookOrder(existing.Side, new Price(existing.Price, order.Price.Precision), order.Size, order.OrderId));
-        }
-
         Add(order);
     }
 
     private void Delete(BookOrder order)
     {
-        SortedDictionary<decimal, Level> side = SideOf(order.Side);
         if (BookType == BookType.L3)
         {
-            if (_orderIndex.TryGetValue(order.OrderId, out (OrderSide Side, decimal Price) existing) && side.TryGetValue(existing.Price, out Level? l3))
+            if (_orderIndex.TryGetValue(order.OrderId, out (OrderSide Side, decimal Price) existing))
             {
-                l3.Orders.Remove(order.OrderId);
-                _orderIndex.Remove(order.OrderId);
-                l3.Recompute();
-                if (l3.Orders.Count == 0)
+                SortedDictionary<decimal, Level> existingSide = SideOf(existing.Side);
+                if (existingSide.TryGetValue(existing.Price, out Level? l3))
                 {
-                    side.Remove(existing.Price);
+                    l3.Orders.Remove(order.OrderId);
+                    l3.Recompute();
+                    if (l3.Orders.Count == 0)
+                    {
+                        existingSide.Remove(existing.Price);
+                    }
                 }
+
+                _orderIndex.Remove(order.OrderId);
             }
 
             return;
         }
 
-        side.Remove(order.Price.Value);
+        SideOf(order.Side).Remove(order.Price.Value);
     }
 
     private SortedDictionary<decimal, Level> SideOf(OrderSide side) => side == OrderSide.Buy ? _bids : _asks;
