@@ -922,4 +922,37 @@ public sealed class OkxExecutionClientTests
         // Netting, because this client never sends a position side - which is what the venue's net mode means.
         Assert.Equal(OmsType.Netting, rig.Client.OmsType);
     }
+
+    [Fact]
+    public async Task Position_reports_ignore_rows_from_other_margin_modes_for_the_same_instrument()
+    {
+        string mixedPositions = OkxPayloads.Envelope("""
+            [
+              {"instId":"BTC-USDT-SWAP","mgnMode":"cross","pos":"300","avgPx":"50000","uTime":"1790358274804"},
+              {"instId":"BTC-USDT-SWAP","mgnMode":"isolated","pos":"0","avgPx":"0","uTime":"1790358274900"}
+            ]
+            """);
+
+        await using Rig cross = new(OkxInstrumentType.Swap, margin: OkxMarginMode.Cross);
+        await cross.ConnectAsync();
+        cross.Routes.On("GET", PositionsPath, mixedPositions);
+
+        IReadOnlyList<PositionStatusReport> crossReports = await cross.Client
+            .GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None)
+            .WaitAsync(Wait.Timeout);
+        PositionStatusReport crossReport = Assert.Single(crossReports);
+        Assert.Equal(PositionSide.Long, crossReport.PositionSide);
+        Assert.Equal(300m * Contract, crossReport.Quantity.Value);
+
+        await using Rig isolated = new(OkxInstrumentType.Swap, margin: OkxMarginMode.Isolated);
+        await isolated.ConnectAsync();
+        isolated.Routes.On("GET", PositionsPath, mixedPositions);
+
+        IReadOnlyList<PositionStatusReport> isoReports = await isolated.Client
+            .GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None)
+            .WaitAsync(Wait.Timeout);
+        PositionStatusReport isoReport = Assert.Single(isoReports);
+        Assert.Equal(PositionSide.Flat, isoReport.PositionSide);
+        Assert.Equal(0m, isoReport.Quantity.Value);
+    }
 }
