@@ -486,11 +486,31 @@ public sealed class OkxDataClient : DataClientBase
         foreach (JsonElement d in Rows(data))
         {
             bool snapshot = action.Length == 0 || string.Equals(action, BookSnapshot, StringComparison.Ordinal);
-            ulong sequence = (ulong)d.Long("seqId");
-            List<OrderBookDelta> deltas = [];
-            ulong orderId = 0;
-            UnixNanos ts = d.Ms("ts");
+            bool hasBids = d.Has("bids") && d.GetProperty("bids").GetArrayLength() > 0;
+            bool hasAsks = d.Has("asks") && d.GetProperty("asks").GetArrayLength() > 0;
+            if (!hasBids && !hasAsks)
+            {
+                continue;
+            }
 
+            // The venue's own sequence, where it sends one. The shallow channel carries a seqId and the venue's
+            // documentation does not promise one on every message, so a count of our own covers the gap rather than
+            // a run of zeroes reaching a consumer that reads the sequence.
+            ulong sequence = (ulong)d.Long("seqId");
+            if (sequence == 0)
+            {
+                sequence = (ulong)Interlocked.Increment(ref _bookSequence);
+            }
+
+            UnixNanos ts = d.Ms("ts");
+            UnixNanos now = Clock.Timestamp;
+            List<OrderBookDelta> deltas = [];
+            if (snapshot)
+            {
+                deltas.Add(OrderBookDelta.Clear(instrument.Id, sequence, ts, now));
+            }
+
+            ulong orderId = 0;
             foreach ((string side, OrderSide bookSide) in new[] { ("bids", OrderSide.Buy), ("asks", OrderSide.Sell) })
             {
                 if (!d.Has(side))
@@ -508,21 +528,8 @@ public sealed class OkxDataClient : DataClientBase
                         RecordFlags.None,
                         sequence,
                         ts,
-                        Clock.Timestamp));
+                        now));
                 }
-            }
-
-            if (deltas.Count == 0)
-            {
-                continue;
-            }
-
-            // The venue's own sequence, where it sends one. The shallow channel carries a seqId and the venue's
-            // documentation does not promise one on every message, so a count of our own covers the gap rather than
-            // a run of zeroes reaching a consumer that reads the sequence.
-            if (sequence == 0)
-            {
-                sequence = (ulong)Interlocked.Increment(ref _bookSequence);
             }
 
             HandleData(new OrderBookDeltas(
@@ -531,7 +538,7 @@ public sealed class OkxDataClient : DataClientBase
                 snapshot ? RecordFlags.Snapshot | RecordFlags.Last : RecordFlags.Last,
                 sequence,
                 ts,
-                Clock.Timestamp));
+                now));
         }
     }
 

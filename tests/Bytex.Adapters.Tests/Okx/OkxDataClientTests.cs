@@ -294,9 +294,10 @@ public sealed class OkxDataClientTests
         OrderBookDeltas deltas = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
 
         Assert.True(deltas.IsSnapshot);
-        Assert.Equal(10, deltas.Deltas.Count);
+        Assert.Equal(11, deltas.Deltas.Count);
         Assert.Equal(81_625_379_489UL, deltas.Sequence);
-        Assert.All(deltas.Deltas, d => Assert.Equal(BookAction.Add, d.Action));
+        Assert.Equal(BookAction.Clear, deltas.Deltas[0].Action);
+        Assert.All(deltas.Deltas.Skip(1), d => Assert.Equal(BookAction.Add, d.Action));
     }
 
     [Fact]
@@ -318,6 +319,90 @@ public sealed class OkxDataClientTests
         Assert.False(update.IsSnapshot);
         Assert.Contains(update.Deltas, d => d.Action == BookAction.Delete && d.Order.Price.Value == 83802m);
         Assert.Contains(update.Deltas, d => d.Action == BookAction.Update && d.Order.Size.Value == 1.25m);
+    }
+
+    [Fact]
+    public async Task Consecutive_five_level_snapshots_replace_stale_levels_without_crossing_the_book()
+    {
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Book(_pair, depth: 5), CancellationToken.None);
+
+        OrderBook book = new(_pair, BookType.L2);
+
+        await rig.Public.SendTextAsync(OkxPayloads.SpotBooks5);
+        OrderBookDeltas first = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        book.Apply(first);
+
+        Assert.Equal(83774.1m, book.BestBidPrice!.Value);
+        Assert.Equal(83774.2m, book.BestAskPrice!.Value);
+
+        const string secondSnapshot = """
+            {"arg":{"channel":"books5","instId":"BTC-USDT"},"data":[{"asks":[["83760.5","0.3","0","2"],["83761.0","0.5","0","1"]],"bids":[["83760.0","0.4","0","3"],["83759.5","0.2","0","1"]],"instId":"BTC-USDT","ts":"1790358565306","seqId":81625379490}]}
+            """;
+
+        await rig.Public.SendTextAsync(secondSnapshot);
+        OrderBookDeltas second = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        book.Apply(second);
+
+        Assert.True(second.IsSnapshot);
+        Assert.Equal(BookAction.Clear, second.Deltas[0].Action);
+        Assert.Equal(83760.0m, book.BestBidPrice!.Value);
+        Assert.Equal(83760.5m, book.BestAskPrice!.Value);
+        Assert.Equal(0.5m, book.Spread);
+        Assert.Equal(2, book.BidLevelCount);
+        Assert.Equal(2, book.AskLevelCount);
+        Assert.Equal(0m, book.SizeAt(OrderSide.Buy, 83774.1m));
+    }
+
+    [Fact]
+    public async Task Deep_book_snapshot_clears_previous_levels_on_resync()
+    {
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Book(_pair), CancellationToken.None);
+
+        OrderBook book = new(_pair, BookType.L2);
+
+        await rig.Public.SendTextAsync(OkxPayloads.SpotBooksSnapshot);
+        book.Apply(Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync()));
+
+        const string resyncSnapshot = """
+            {"arg":{"channel":"books","instId":"BTC-USDT"},"action":"snapshot","data":[{"asks":[["83790.5","2.0","0","4"]],"bids":[["83790.0","1.5","0","5"]],"instId":"BTC-USDT","ts":"1790358605106","seqId":81625399100}]}
+            """;
+
+        await rig.Public.SendTextAsync(resyncSnapshot);
+        OrderBookDeltas resync = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        book.Apply(resync);
+
+        Assert.True(resync.IsSnapshot);
+        Assert.Equal(BookAction.Clear, resync.Deltas[0].Action);
+        Assert.Equal(83790.0m, book.BestBidPrice!.Value);
+        Assert.Equal(83790.5m, book.BestAskPrice!.Value);
+        Assert.Equal(1, book.BidLevelCount);
+        Assert.Equal(1, book.AskLevelCount);
+    }
+
+    [Fact]
+    public async Task Snapshot_without_seqId_assigns_fallback_sequence_to_every_delta()
+    {
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Book(_pair, depth: 5), CancellationToken.None);
+
+        const string noSeqSnapshot = """
+            {"arg":{"channel":"books5","instId":"BTC-USDT"},"data":[{"asks":[["83760.5","0.3","0","2"]],"bids":[["83760.0","0.4","0","3"]],"instId":"BTC-USDT","ts":"1790358565306"}]}
+            """;
+
+        await rig.Public.SendTextAsync(noSeqSnapshot);
+        OrderBookDeltas deltas = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+
+        OrderBook book = new(_pair, BookType.L2);
+        book.Apply(deltas);
+
+        Assert.True(deltas.Sequence > 0);
+        Assert.All(deltas.Deltas, d => Assert.Equal(deltas.Sequence, d.Sequence));
+        Assert.Equal(deltas.Sequence, book.Sequence);
     }
 
     // ----- candles -----
