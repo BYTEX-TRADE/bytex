@@ -247,7 +247,12 @@ public sealed class MarketDataService : Component, IDataClientSink
         switch (command)
         {
             case SubscribeBars bars when bars.CandleSeries.IsComputed:
-                StartAggregator(bars);
+                if (!StartAggregator(bars))
+                {
+                    _subscriptionCounts.Remove(key);
+                    _subscriptions.Remove(key);
+                }
+
                 return;
             case SubscribeOrderBookDeltas deltas:
                 _bookTypes[deltas.MarketKey] = deltas.BookType;
@@ -361,14 +366,14 @@ public sealed class MarketDataService : Component, IDataClientSink
 
     // ----- Aggregation -----
 
-    private void StartAggregator(SubscribeBars command)
+    private bool StartAggregator(SubscribeBars command)
     {
         CandleSeries candleSeries = command.CandleSeries;
         Instrument? instrument = _cache.Instrument(candleSeries.MarketKey);
         if (instrument is null)
         {
             Log.LogError("Cannot aggregate {CandleSeries}: instrument not found in cache", candleSeries);
-            return;
+            return false;
         }
 
         BarAggregator aggregator = candleSeries.Spec.Aggregation switch
@@ -395,6 +400,7 @@ public sealed class MarketDataService : Component, IDataClientSink
             ? new SubscribeTradeTicks(candleSeries.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime)
             : new SubscribeQuoteTicks(candleSeries.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime);
         HandleSubscribe(source);
+        return true;
     }
 
     private void StopAggregator(CandleSeries candleSeries)

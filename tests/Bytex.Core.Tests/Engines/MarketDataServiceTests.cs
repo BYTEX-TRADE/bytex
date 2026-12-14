@@ -554,6 +554,22 @@ public class MarketDataServiceTests
     }
 
     [Fact]
+    public void Internal_bars_can_be_subscribed_after_a_failed_attempt_once_the_instrument_is_cached()
+    {
+        Harness h = new();
+        CandleSeries candleSeries = CandleSeries.Parse("bx-candle:v2/BINANCE/ETHUSDT/tick/2/last/computed");
+
+        h.Execute(new SubscribeBars(candleSeries, null, Guid.NewGuid(), TestOrders.T0));
+        Assert.Empty(h.Engine.SubscribedTopics);
+
+        h.Cache.AddInstrument(TestInstruments.EthUsdt());
+        h.Execute(new SubscribeBars(candleSeries, null, Guid.NewGuid(), TestOrders.T0));
+
+        Assert.IsType<SubscribeTradeTicks>(Assert.Single(h.Client.Subscriptions));
+        Assert.Contains(Topics.Bars(candleSeries), h.Engine.SubscribedTopics);
+    }
+
+    [Fact]
     public void External_minute_bars_feed_a_larger_internal_time_bar()
     {
         Harness h = new();
