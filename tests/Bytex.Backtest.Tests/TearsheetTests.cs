@@ -286,11 +286,47 @@ public sealed class TearsheetTests
         }
     }
 
-    /// <summary>A result with one part replaced, for the two cases a scripted run cannot produce.</summary>
+    [Fact]
+    public void Ending_balance_table_uses_the_last_state_at_the_final_timestamp_and_matches_the_end_card()
+    {
+        // In StatisticsScenario, trade 4 posts margin (1,000,002.00 total, 999,997.00 free) and immediately pays the
+        // 1.00 USDT entry fee (1,000,001.00 total, 999,996.00 free) at the same timestamp. The ending balance table
+        // must show the final settled state rather than the earlier pre-fill state at that timestamp.
+        BacktestResult result = Result();
+
+        XDocument page = Parse(TearsheetWriter.ToHtml(result));
+        XElement accountsSection = page.Descendants().Single(e => e.Attribute("data-field")?.Value == "Accounts");
+        XElement row = Assert.Single(accountsSection.Descendants().Where(e => e.Name.LocalName == "tbody").SelectMany(b => b.Elements()));
+        string[] cells = [.. row.Elements().Select(td => td.Value)];
+
+        Assert.Equal(["SIM-001", "USDT", "1,000,001.00", "5.00", "999,996.00"], cells);
+    }
+
+    [Fact]
+    public void Ending_balance_table_selects_the_last_row_when_multiple_states_share_the_maximum_timestamp()
+    {
+        Bytex.Core.Model.Identifiers.AccountId accountId = new("SIM-001");
+        AccountReportRow[] accounts =
+        [
+            new(accountId, UnixNanos.FromMilliseconds(1_000), Currencies.USDT, 1_000m, 0m, 1_000m),
+            new(accountId, UnixNanos.FromMilliseconds(2_000), Currencies.USDT, 1_000m, 100m, 900m),
+            new(accountId, UnixNanos.FromMilliseconds(2_000), Currencies.USDT, 1_008m, 0m, 1_008m),
+        ];
+
+        XDocument page = Parse(TearsheetWriter.ToHtml(Rewrite(Result(), accounts: accounts)));
+        XElement accountsSection = page.Descendants().Single(e => e.Attribute("data-field")?.Value == "Accounts");
+        XElement row = Assert.Single(accountsSection.Descendants().Where(e => e.Name.LocalName == "tbody").SelectMany(b => b.Elements()));
+        string[] cells = [.. row.Elements().Select(td => td.Value)];
+
+        Assert.Equal(["SIM-001", "USDT", "1,008.00", "0.00", "1,008.00"], cells);
+    }
+
+    /// <summary>A result with one part replaced, for the cases a scripted run cannot produce.</summary>
     private static BacktestResult Rewrite(
         BacktestResult r,
         IReadOnlyList<string>? faulted = null,
-        IReadOnlyDictionary<Currency, IReadOnlyList<EquityPoint>>? curves = null) => new()
+        IReadOnlyDictionary<Currency, IReadOnlyList<EquityPoint>>? curves = null,
+        IReadOnlyList<AccountReportRow>? accounts = null) => new()
         {
             RunId = r.RunId,
             ModuleHostId = r.ModuleHostId,
@@ -310,7 +346,7 @@ public sealed class TearsheetTests
             Orders = r.Orders,
             Fills = r.Fills,
             Positions = r.Positions,
-            Accounts = r.Accounts,
+            Accounts = accounts ?? r.Accounts,
             Funding = r.Funding,
             Liquidations = r.Liquidations,
             ModuleCharges = r.ModuleCharges,
