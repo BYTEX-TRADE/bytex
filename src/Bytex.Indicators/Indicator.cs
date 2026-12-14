@@ -48,6 +48,7 @@ public sealed class RollingWindow
 {
     private readonly decimal[] _buffer;
     private int _head;
+    private int _nonZeroCount;
 
     public RollingWindow(int capacity)
     {
@@ -67,7 +68,13 @@ public sealed class RollingWindow
     {
         if (IsFull)
         {
-            Sum -= _buffer[_head];
+            decimal outgoing = _buffer[_head];
+            if (outgoing != 0m)
+            {
+                _nonZeroCount--;
+                // Decimal addition can round. Once the last nonzero value leaves, any remainder is rounding error.
+                Sum = _nonZeroCount == 0 ? 0m : Sum - outgoing;
+            }
         }
         else
         {
@@ -75,7 +82,12 @@ public sealed class RollingWindow
         }
 
         _buffer[_head] = value;
-        Sum += value;
+        if (value != 0m)
+        {
+            _nonZeroCount++;
+            Sum += value;
+        }
+
         _head = (_head + 1) % _buffer.Length;
     }
 
@@ -144,6 +156,7 @@ public sealed class RollingWindow
     {
         Count = 0;
         _head = 0;
+        _nonZeroCount = 0;
         Sum = 0m;
         Array.Clear(_buffer);
     }
