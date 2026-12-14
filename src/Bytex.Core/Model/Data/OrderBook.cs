@@ -245,6 +245,7 @@ public sealed class OrderBook
         SortedDictionary<decimal, Level> levels = side == OrderSide.Buy ? _asks : _bids;
         List<(Price, Quantity)> fills = new();
         decimal remaining = quantity.Value;
+        byte precision = quantity.Precision;
         foreach (Level level in levels.Values)
         {
             if (limitPrice is { } limit)
@@ -256,8 +257,10 @@ public sealed class OrderBook
                 }
             }
 
+            // A fractional fill can leave a fractional remainder even at a later whole-unit level.
+            precision = Math.Max(precision, level.Size.Precision);
             decimal take = Math.Min(remaining, level.Size.Value);
-            fills.Add((level.Price, new Quantity(take, quantity.Precision)));
+            fills.Add((level.Price, new Quantity(take, precision)));
             remaining -= take;
             if (remaining <= 0m)
             {
