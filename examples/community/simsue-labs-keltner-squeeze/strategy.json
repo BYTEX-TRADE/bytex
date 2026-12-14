@@ -1,0 +1,413 @@
+{
+  "schemaVersion": "2.0",
+  "id": "simsue-labs-keltner-squeeze",
+  "name": "Bollinger-inside-Keltner squeeze breakout",
+  "description": "A Bollinger channel that sits inside the Keltner channel is a squeeze: realised range has shrunk below what recent volatility would justify, which is what happens before a move rather than during one. The strategy arms itself on that overlap and buys the first close above the upper Bollinger band while armed. The entry is on the expansion side only; the stop is two ATR below the fill, the target three R, and the stop trails in ATR once the trade is two R in profit.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "breakout",
+      "volatility-squeeze",
+      "bollinger",
+      "keltner"
+    ],
+    "createdWith": "bytex/0.10.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "expansion"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "bbandPeriod",
+      "type": "int",
+      "label": "Bollinger period",
+      "value": "20",
+      "min": "5",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "bbandK",
+      "type": "decimal",
+      "label": "Bollinger deviations",
+      "value": "2.0",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "keltnerPeriod",
+      "type": "int",
+      "label": "Keltner period",
+      "value": "20",
+      "min": "5",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "keltnerK",
+      "type": "decimal",
+      "label": "Keltner ATR multiples",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "keltnerAtrPeriod",
+      "type": "int",
+      "label": "Keltner ATR period",
+      "value": "10",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "Risk ATR period",
+      "value": "14",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a close (bars)",
+      "value": "30",
+      "min": "0",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop (x ATR)",
+      "value": "2.0",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "3.0",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "trailFromR",
+      "type": "decimal",
+      "label": "Start trailing after (R)",
+      "value": "2.0",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "trailAtr",
+      "type": "decimal",
+      "label": "Trail behind the close (x ATR)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "300",
+      "min": "0",
+      "max": "5000",
+      "step": "1"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.05",
+      "min": "0.001",
+      "max": "1",
+      "step": "0.001"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "bbands",
+      "type": "ind.bbands",
+      "params": {
+        "period": {
+          "$param": "bbandPeriod"
+        },
+        "k": {
+          "$param": "bbandK"
+        }
+      }
+    },
+    {
+      "id": "keltner",
+      "type": "ind.keltner",
+      "params": {
+        "period": {
+          "$param": "keltnerPeriod"
+        },
+        "k": {
+          "$param": "keltnerK"
+        },
+        "atrPeriod": {
+          "$param": "keltnerAtrPeriod"
+        }
+      }
+    },
+    {
+      "id": "insideTop",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "insideBottom",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "squeeze",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "armed",
+      "type": "flow.latch",
+      "params": {}
+    },
+    {
+      "id": "breakout",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "gate",
+      "type": "flow.gate",
+      "params": {}
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": {
+            "$param": "trailFromR"
+          },
+          "to": "atr",
+          "value": {
+            "$param": "trailAtr"
+          }
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bbands:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "keltner:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bbands:upper",
+      "to": "insideTop:a"
+    },
+    {
+      "from": "keltner:upper",
+      "to": "insideTop:b"
+    },
+    {
+      "from": "bbands:lower",
+      "to": "insideBottom:a"
+    },
+    {
+      "from": "keltner:lower",
+      "to": "insideBottom:b"
+    },
+    {
+      "from": "insideTop:out",
+      "to": "squeeze:a"
+    },
+    {
+      "from": "insideBottom:out",
+      "to": "squeeze:b"
+    },
+    {
+      "from": "squeeze:out",
+      "to": "armed:set"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:a"
+    },
+    {
+      "from": "bbands:upper",
+      "to": "breakout:b"
+    },
+    {
+      "from": "breakout:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "armed:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "gate:in"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "gate:enable"
+    },
+    {
+      "from": "gate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "insideTop",
+        "insideBottom",
+        "squeeze",
+        "armed",
+        "breakout",
+        "setup",
+        "gate"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
