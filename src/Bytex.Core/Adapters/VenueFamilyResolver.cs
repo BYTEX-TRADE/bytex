@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -37,7 +38,7 @@ public sealed class VenueFamilyResolver
 
     /// <summary>
     /// The family that lists this instrument and the instrument as that family describes it, or null when no family
-    /// of this venue has it.
+    /// of this venue has it. If a lookup fails and no family finds the instrument, the first lookup error is rethrown.
     /// <para>
     /// Families are asked in the order the venue declares them, and the first that answers wins. Asking stops there:
     /// an instrument belongs to one family, and a venue that listed the same id in two would be ambiguous in a way
@@ -56,6 +57,7 @@ public sealed class VenueFamilyResolver
             return null;
         }
 
+        ExceptionDispatchInfo? firstFailure = null;
         foreach (VenueFamily family in _venue.Families)
         {
             if (!family.Capabilities.LoadOneInstrument)
@@ -72,9 +74,8 @@ public sealed class VenueFamilyResolver
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                // A family that could not be asked is not a family that answered no. Carry on to the next one and
-                // let the caller see "no family has it" only when every family really was asked and said so - a
-                // venue being briefly unreachable must not read as an instrument that does not exist.
+                // A later family may still find the instrument. Otherwise the lookup remains inconclusive.
+                firstFailure ??= ExceptionDispatchInfo.Capture(e);
                 continue;
             }
 
@@ -84,6 +85,7 @@ public sealed class VenueFamilyResolver
             }
         }
 
+        firstFailure?.Throw();
         return null;
     }
 

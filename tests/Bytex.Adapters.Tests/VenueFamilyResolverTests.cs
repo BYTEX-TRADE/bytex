@@ -66,7 +66,7 @@ public sealed class VenueFamilyResolverTests
     /// <summary>What the venue says about a symbol it does not list, on each family's own route.</summary>
     private static Routes WithNotFound(Routes routes) => routes
         .On("GET", "/api/v2/symbols/NOTACOIN-USDT", KucoinPayloads.Error("900001", "Trading pair NOTACOIN-USDT does not exist."))
-        .On("GET", "/api/v1/contracts/NOTACOINM", KucoinPayloads.Error("404000", "The contract information you requested does not exist."));
+        .On("GET", "/api/v1/contracts/NOTACOIN-USDT", KucoinPayloads.Error("404000", "The contract information you requested does not exist."));
 
     [Fact]
     public async Task A_spot_pair_resolves_to_the_spot_family()
@@ -123,6 +123,36 @@ public sealed class VenueFamilyResolverTests
             .ResolveAsync(MarketKey.Parse("bx-market:v2/KUCOIN/NOTACOIN-USDT"));
 
         Assert.Null(match);
+        Assert.Equal(["spot", "futures"], asked);
+    }
+
+    [Fact]
+    public async Task A_failed_lookup_followed_by_a_missing_contract_is_not_a_confirmed_miss()
+    {
+        Routes routes = WithNotFound(Venue())
+            .On("GET", "/api/v2/symbols/NOTACOIN-USDT", KucoinPayloads.Error("429000", "Too many requests"));
+        await using LoopbackServer server = new(routes.Handle);
+        List<string> asked = [];
+
+        KucoinApiException failure = await Assert.ThrowsAsync<KucoinApiException>(() =>
+            Resolver(server, asked).ResolveAsync(MarketKey.Parse("bx-market:v2/KUCOIN/NOTACOIN-USDT")));
+
+        Assert.Equal("429000", failure.Code);
+        Assert.Equal(["spot", "futures"], asked);
+    }
+
+    [Fact]
+    public async Task When_every_family_fails_the_first_error_reaches_the_caller()
+    {
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", "/api/v2/symbols/XBTUSDT-PERP", KucoinPayloads.Error("429000", "Too many requests"))
+            .On("GET", "/api/v1/contracts/XBTUSDTM", KucoinPayloads.Error("500000", "Internal server error"))
+            .Handle);
+        List<string> asked = [];
+
+        KucoinApiException failure = await Assert.ThrowsAsync<KucoinApiException>(() => Resolver(server, asked).ResolveAsync(_perp));
+
+        Assert.Equal("429000", failure.Code);
         Assert.Equal(["spot", "futures"], asked);
     }
 
