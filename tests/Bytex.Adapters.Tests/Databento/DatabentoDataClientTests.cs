@@ -233,4 +233,68 @@ public sealed class DatabentoDataClientTests
 
         Assert.Contains("price", refused.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Connect_and_disconnect_update_connection_state_and_notify_the_sink()
+    {
+        using TestTradingRuntime tradingRuntime = new();
+        RecordingDataSink sink = new();
+        DatabentoDataClient client = new(
+            new ClientId("DATABENTO"),
+            new DatabentoDataClientConfig { ApiKey = "test-key", Dataset = "GLBX.MDP3" },
+            tradingRuntime.Services);
+        client.AttachSink(sink);
+
+        await client.ConnectAsync(CancellationToken.None);
+
+        Assert.True(client.IsConnected);
+        Assert.Equal("connected", await sink.NextConnectionEventAsync());
+
+        await client.DisconnectAsync(CancellationToken.None);
+
+        Assert.False(client.IsConnected);
+        Assert.StartsWith("disconnected:", await sink.NextConnectionEventAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_base_url_with_a_path_prefix_is_preserved_for_requests()
+    {
+        await using LoopbackServer server = new(new Routes()
+            .On("POST", "/proxy/databento/v0/timeseries.get_range", TradesCsv)
+            .Handle);
+
+        using TestTradingRuntime tradingRuntime = new();
+        tradingRuntime.TradingRuntime.Cache.AddInstrument(Future());
+        DatabentoDataClient client = new(
+            new ClientId("DATABENTO"),
+            new DatabentoDataClientConfig
+            {
+                ApiKey = "test-key",
+                BaseUrl = server.HttpBase.ToString().TrimEnd('/') + "/proxy/databento",
+                Dataset = "GLBX.MDP3",
+            },
+            tradingRuntime.Services);
+
+        IReadOnlyList<TradeTick> trades = await client.LoadTradesAsync(_instrument, "ESZ4", new UnixNanos(1), new UnixNanos(2));
+
+        Assert.Equal(3, trades.Count);
+        Assert.Single(server.RequestsTo("/proxy/databento/v0/timeseries.get_range"));
+    }
+
+    [Fact]
+    public async Task Crlf_blank_lines_and_utf8_bom_do_not_break_csv_parsing()
+    {
+        string csvWithBomAndCrlf = "\uFEFF" + TradesCsv.Replace("\n", "\r\n", StringComparison.Ordinal) + "\r\n   \r\n";
+
+        await using LoopbackServer server = new(new Routes()
+            .On("POST", "/v0/timeseries.get_range", csvWithBomAndCrlf)
+            .Handle);
+
+        (_, DatabentoDataClient client) = Client(server);
+        IReadOnlyList<TradeTick> trades = await client.LoadTradesAsync(_instrument, "ESZ4", new UnixNanos(1), new UnixNanos(2));
+
+        Assert.Equal(3, trades.Count);
+        Assert.Equal(4750.25m, trades[0].Price.Value);
+        Assert.Equal(new UnixNanos(1704067200500000000), trades[0].CreatedTime);
+    }
 }
