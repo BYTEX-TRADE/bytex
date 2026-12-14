@@ -355,6 +355,51 @@ public sealed class BybitDataClientTests
         Assert.Equal("unsubscribe publicTrade.BTCUSDT", await rig.NextControlMessageAsync());
     }
 
+    [Fact]
+    public async Task Unsubscribing_order_book_deltas_unsubscribes_depth_topics_without_stopping_quotes()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Quotes(_perp), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Book(_perp, depth: 25), CancellationToken.None);
+        Assert.Equal("subscribe orderbook.1.BTCUSDT", await rig.NextControlMessageAsync());
+        Assert.Equal("subscribe orderbook.50.BTCUSDT", await rig.NextControlMessageAsync());
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeOrderBookDeltas(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+
+        Assert.Equal("unsubscribe orderbook.50.BTCUSDT", await rig.NextControlMessageAsync());
+
+        rig.Session.Drop();
+        WsSession second = await rig.Server.NextSessionAsync();
+        Assert.Equal("subscribe orderbook.1.BTCUSDT", await rig.NextControlMessageAsync(second));
+    }
+
+    [Fact]
+    public async Task Shared_tickers_topic_stays_active_until_the_last_consumer_unsubscribes()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Mark(_perp), CancellationToken.None);
+        await rig.Client.SubscribeAsync(new SubscribeIndexPrices(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.SubscribeAsync(new SubscribeFundingRates(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("subscribe tickers.BTCUSDT", await rig.NextControlMessageAsync());
+
+        // Dropping mark and index while funding is still active must not tear down the shared topic.
+        await rig.Client.UnsubscribeAsync(new UnsubscribeMarkPrices(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.UnsubscribeAsync(new UnsubscribeIndexPrices(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+
+        // Sending a sentinel subscribe proves no premature unsubscribe was emitted on the wire.
+        await rig.Client.SubscribeAsync(Commands.Trades(_perp), CancellationToken.None);
+        Assert.Equal("subscribe publicTrade.BTCUSDT", await rig.NextControlMessageAsync());
+
+        // Dropping funding — the last consumer — unsubscribes tickers.BTCUSDT.
+        await rig.Client.UnsubscribeAsync(new UnsubscribeFundingRates(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("unsubscribe tickers.BTCUSDT", await rig.NextControlMessageAsync());
+
+        // Reconnect verifies tickers.BTCUSDT is no longer re-subscribed.
+        rig.Session.Drop();
+        WsSession second = await rig.Server.NextSessionAsync();
+        Assert.Equal("subscribe publicTrade.BTCUSDT", await rig.NextControlMessageAsync(second));
+    }
+
     // ----- History -----
 
     [Fact]
