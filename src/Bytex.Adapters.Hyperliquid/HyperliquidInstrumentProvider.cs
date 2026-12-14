@@ -77,18 +77,16 @@ public sealed record HyperliquidAsset
     /// </summary>
     public decimal RoundPrice(decimal price)
     {
-        decimal byDecimals = Math.Round(price, PriceDecimals, MidpointRounding.ToEven);
-        if (byDecimals == decimal.Truncate(byDecimals))
+        if (price == decimal.Truncate(price))
         {
-            return byDecimals;
+            return price;
         }
 
-        // The exponent of the leading digit, so that the number of places to keep leaves five figures standing.
-        int exponent = (int)Math.Floor(Math.Log10((double)Math.Abs(byDecimals)));
+        // Round the original price once at the stricter precision. Rounding to the asset's decimal
+        // limit first can turn a price just below or above the midpoint into an exact tie.
+        int exponent = (int)Math.Floor(Math.Log10((double)Math.Abs(price)));
         int places = HyperliquidVenue.MaxPriceSignificantFigures - 1 - exponent;
-        return places >= PriceDecimals
-            ? byDecimals
-            : Math.Round(byDecimals, Math.Max(0, places), MidpointRounding.ToEven);
+        return Math.Round(price, Math.Clamp(places, 0, PriceDecimals), MidpointRounding.ToEven);
     }
 
     /// <summary>Ten to the minus <paramref name="decimals"/>, as a decimal with that many places and no fewer.</summary>

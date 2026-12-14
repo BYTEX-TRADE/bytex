@@ -157,6 +157,23 @@ public sealed class HyperliquidInstrumentTests
         Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), rounded);
     }
 
+    [Theory]
+    [InlineData("9999.5", 10499)] // 10499.475
+    [InlineData("9998.6", 10499)] // 10498.530
+    [InlineData("9970.0", 10468)] // 10468.500
+    public async Task A_market_buy_limit_rounds_once_to_the_nearest_valid_price(string ask, int expected)
+    {
+        await using LoopbackServer server = new(MetaRoute().Handle);
+        HyperliquidInstrumentProvider provider = await LoadedAsync(server);
+        HyperliquidAsset btc = HyperliquidAsset.Of(provider.Find(HyperliquidVenue.ToMarketKey("BTC"))!);
+
+        // Slippage takes these valid one-decimal asks above 10000, where BTC trades in whole units.
+        // Rounding to tenths first would turn both near misses into exact halfway cases.
+        decimal limit = decimal.Parse(ask, CultureInfo.InvariantCulture) * (1m + HyperliquidVenue.MarketOrderSlippage);
+
+        Assert.Equal((decimal)expected, btc.RoundPrice(limit));
+    }
+
     [Fact]
     public async Task An_integer_price_is_left_alone_however_many_figures_it_has()
     {
