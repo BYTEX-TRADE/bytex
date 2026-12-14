@@ -9,7 +9,8 @@ One test project per package, named after it:
 | `Bytex.Data.Tests` | Parquet catalog round trips and queries, CSV loaders |
 | `Bytex.Backtest.Tests` | order matching per order type, bar execution, fill / fee / latency models, simulated accounts, determinism, statistics and reports |
 | `Bytex.Live.Tests` | live tradingRuntime loop, sandbox execution, trading node assembly and shutdown, persistence serialisation |
-| `Bytex.Adapters.Tests` | Binance, Bybit and Tardis: payload parsing, mappings, request signing, pagination; offline, from recorded payload shapes |
+| `Bytex.Documents.Tests` | strategy documents: catalog, validator, runtime, schema export, reference backtests |
+| `Bytex.Adapters.Tests` | every venue adapter and data provider: payload parsing, mappings, request signing, pagination; offline, from recorded payload shapes, plus the opt-in live-venue checks |
 | `Bytex.Cli.Tests` | argument parsing, `--env-file`, configuration loading, catalog commands |
 
 ```bash
@@ -38,5 +39,7 @@ CLI tests run the built `bytex` as a child process with all venue credential
 variables removed from its environment.
 
 Package versions for xunit and coverlet are pinned in
-`Directory.Packages.props`. Not here yet: integration tests against venue
-live venues and BenchmarkDotNet performance benchmarks.
+`Directory.Packages.props`. The live-venue checks are opt-in
+(`BYTEX_LIVE_VENUE_TESTS=1`, see
+[docs/integrations/README.md](../docs/integrations/README.md)), and the
+BenchmarkDotNet benchmarks live in `bench/Bytex.Benchmarks`.
