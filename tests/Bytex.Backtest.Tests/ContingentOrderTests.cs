@@ -177,4 +177,42 @@ public sealed class ContingentOrderTests
         Assert.Equal(stopLoss.VenueOrderId, Assert.Single(atVenue, r => r.ClientOrderId == stopLoss.ClientOrderId).VenueOrderId);
         Assert.Equal(takeProfit.VenueOrderId, Assert.Single(atVenue, r => r.ClientOrderId == takeProfit.ClientOrderId).VenueOrderId);
     }
+
+    [Fact]
+    public void Reset_clears_dormant_bracket_children_so_they_cannot_activate_in_a_later_run()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        bool secondRun = false;
+        OrderList? bracket = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s =>
+            {
+                if (!secondRun)
+                {
+                    // Run 1: resting limit entry at 99.00 never fills, leaving exits at 95.00 / 101.00 dormant.
+                    bracket = s.SubmitList(s.Orders.BracketOrder(
+                        sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95.00m), sim.Px(101.00m),
+                        entryPrice: sim.Px(99.00m), entryType: OrderType.Limit));
+                }
+                else
+                {
+                    // Run 2: entry fills immediately at 100.10 with completely different exits (90.00 / 120.00).
+                    bracket = s.SubmitList(s.Orders.BracketOrder(
+                        sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(90.00m), sim.Px(120.00m)));
+                }
+            })
+            .Quote(2000, 101.50m, 101.60m) // Above Run 1's stale 101.00 TP, far below Run 2's 120.00 TP!
+            .Run();
+
+        Assert.Empty(sim.Fills(bracket!.Orders[0]));
+
+        sim.Engine.Reset();
+        sim.ClearRecordedEvents();
+        secondRun = true;
+        sim.Run();
+
+        // Run 2's take-profit is 120.00, so price 101.50 must NOT trigger any exit fill.
+        Assert.Single(sim.Events.OfType<OrderFilled>());
+        Assert.Equal(2, sim.Exchange.OpenOrderCount);
+    }
 }
