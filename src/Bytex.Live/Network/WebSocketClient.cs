@@ -89,8 +89,13 @@ public sealed class WebSocketClient : IAsyncDisposable
             }
 
             _cts?.Cancel();
-            _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            await OpenSocketAsync(_cts.Token, isReconnect: false).ConfigureAwait(false);
+            _cts?.Dispose();
+            _cts = new CancellationTokenSource();
+            using (CancellationTokenSource connectCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token, ct))
+            {
+                await OpenSocketAsync(connectCts.Token, isReconnect: false).ConfigureAwait(false);
+            }
+
             _receiveLoop = Task.Run(() => ReceiveLoopAsync(_cts.Token), CancellationToken.None);
             _sendLoop = Task.Run(() => SendLoopAsync(_cts.Token), CancellationToken.None);
             _pingLoop = Task.Run(() => PingLoopAsync(_cts.Token), CancellationToken.None);
