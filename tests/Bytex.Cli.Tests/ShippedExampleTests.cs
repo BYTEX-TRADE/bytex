@@ -117,6 +117,15 @@ public sealed class ShippedExampleTests
             return;
         }
 
+        if (root.TryGetProperty("runId", out _) && root.TryGetProperty("currencies", out JsonElement currencies))
+        {
+            // A community strategy's result.json is a backtest run output, not a strategy document:
+            // it only has to parse and report at least one currency.
+            Assert.Equal(JsonValueKind.Array, currencies.ValueKind);
+            Assert.NotEmpty(currencies.EnumerateArray());
+            return;
+        }
+
         if (root.TryGetProperty("expect", out _))
         {
             // A reference backtest has its own tests to run it; all that is asked here is that it names a document.
