@@ -509,7 +509,7 @@ public sealed class OrderPolicy : Component
         {
             if (command.Quantity is { } quantity)
             {
-                string? qtyReason = CheckQuantity(instrument, quantity);
+                string? qtyReason = order.IsQuoteQuantity ? CheckQuoteQuantity(instrument, quantity) : CheckQuantity(instrument, quantity);
                 if (qtyReason is not null)
                 {
                     RejectModify(order, qtyReason);
