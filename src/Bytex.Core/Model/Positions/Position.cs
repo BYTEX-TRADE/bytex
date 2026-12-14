@@ -290,15 +290,27 @@ public sealed class Position
         return notional == 0m ? 0m : RealizedPnl.Amount / notional;
     }
 
-    private static decimal WeightedAverage(decimal currentAvg, decimal currentQty, decimal newPx, decimal newQty)
+    private decimal WeightedAverage(decimal currentAvg, decimal currentQty, decimal newPx, decimal newQty)
     {
-        decimal total = Math.Abs(currentQty) + newQty;
-        if (total == 0m)
+        decimal absCurrent = Math.Abs(currentQty);
+        decimal total = absCurrent + newQty;
+        if (total == 0m || absCurrent == 0m)
         {
             return newPx;
         }
 
-        return ((currentAvg * Math.Abs(currentQty)) + (newPx * newQty)) / total;
+        if (newQty == 0m)
+        {
+            return currentAvg;
+        }
+
+        if (Instrument.IsInverse && currentAvg != 0m && newPx != 0m)
+        {
+            decimal inverseNotional = (absCurrent / currentAvg) + (newQty / newPx);
+            return inverseNotional == 0m ? newPx : total / inverseNotional;
+        }
+
+        return ((currentAvg * absCurrent) + (newPx * newQty)) / total;
     }
 
     /// <summary>
