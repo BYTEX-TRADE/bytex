@@ -30,9 +30,9 @@ public class CatalogTests
         Assert.Equal(14, byKind[NodeKind.Condition]);
         Assert.Equal(13, byKind[NodeKind.Action]);
         Assert.Equal(8, byKind[NodeKind.Risk]);
-        Assert.Equal(6, byKind[NodeKind.Flow]);
+        Assert.Equal(7, byKind[NodeKind.Flow]);
         Assert.Equal(2, byKind[NodeKind.Event]);
-        Assert.Equal(88, Catalog.Types.Count);
+        Assert.Equal(89, Catalog.Types.Count);
 
         // A plugin's own types are the ninth kind and none are built in.
         Assert.False(byKind.ContainsKey(NodeKind.Custom));
