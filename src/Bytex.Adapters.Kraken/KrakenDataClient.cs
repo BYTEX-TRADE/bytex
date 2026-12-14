@@ -509,6 +509,13 @@ public sealed class KrakenDataClient : DataClientBase
 
             side[price] = qty;
         }
+
+        // Kraken sends no deletion for levels pushed beyond the subscribed depth. Both sides are
+        // best first. Trim only after the whole update, since insertions can precede removals.
+        while (side.Count > KrakenStream.BookDepth)
+        {
+            side.Remove(side.Last().Key);
+        }
     }
 
     /// <summary>

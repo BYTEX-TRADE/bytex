@@ -281,6 +281,38 @@ public sealed class KrakenDataClientTests
     }
 
     [Fact]
+    public async Task Prices_pushed_out_of_the_spot_book_cannot_return_as_the_best_quote()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Book(_btc), CancellationToken.None);
+        JsonElement request = await rig.NextRequestAsync();
+        Assert.Equal(10, request.GetProperty("params").GetProperty("depth").GetInt32());
+
+        async Task<QuoteTick> BookAsync(string type, IEnumerable<object> bids, IEnumerable<object> asks)
+        {
+            var row = new { symbol = "BTC/USD", bids, asks, timestamp = "2026-09-25T17:48:25Z" };
+            await rig.Session.SendTextAsync(JsonSerializer.Serialize(new { channel = "book", type, data = new[] { row } }));
+            return Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        }
+
+        static IEnumerable<object> Levels(int first, int step, int qty) =>
+            Enumerable.Range(0, 10).Select(i => new { price = first + i * step, qty });
+
+        QuoteTick snapshot = await BookAsync("snapshot", Levels(109, -1, 1), Levels(121, 1, 1));
+        Assert.Equal((109m, 121m), (snapshot.Bid.Value, snapshot.Ask.Value));
+
+        // The bid at 100 and ask at 130 fall outside the subscription without explicit deletions.
+        QuoteTick improved = await BookAsync("update", [new { price = 110, qty = 1 }], [new { price = 120, qty = 1 }]);
+        Assert.Equal((110m, 120m), (improved.Bid.Value, improved.Ask.Value));
+
+        // Replace all ten visible levels. New prices can precede removals in the same message.
+        QuoteTick replaced = await BookAsync("update",
+            Levels(99, -1, 2).Concat(Levels(110, -1, 0)),
+            Levels(131, 1, 2).Concat(Levels(120, 1, 0)));
+        Assert.Equal((99m, 131m), (replaced.Bid.Value, replaced.Ask.Value));
+    }
+
+    [Fact]
     public async Task A_spot_bar_is_stamped_with_the_close_the_venue_itself_published()
     {
         // Kraken spot is the only venue here whose candle messages carry the END of the interval. So the bar's
