@@ -236,6 +236,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     {
         _positionCounters.Clear();
         _positionSequence = 0;
+        _reconciledPositions = 0;
         CommandCount = 0;
         EventCount = 0;
         ReconciliationCount = 0;
@@ -245,6 +246,8 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         LastReconciliationError = null;
         LastReconciliationFailure = null;
         _emulated.Clear();
+        _routed.Clear();
+        _cancelOnArrival.Clear();
     }
 
     protected override void OnDispose()
@@ -749,21 +752,14 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             _cancelOnArrival.Add(order.ClientOrderId);
         }
 
-        if (e is OrderAccepted && _cancelOnArrival.Remove(order.ClientOrderId))
-        {
-            Log.LogInformation("Cancelling {ClientOrderId} on arrival: the cancel its owner sent arrived before it did", order.ClientOrderId);
-            CancelOrder cancel = new(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, e.VenueOrderId, null, Guid.NewGuid(), Clock.Timestamp);
-            Route(cancel, (c, ct) => c.CancelOrderAsync(cancel, ct));
-        }
-
-        if (order.IsClosed)
-        {
-            _cancelOnArrival.Remove(order.ClientOrderId);
-        }
-
         if (e is OrderFilled fill)
         {
             HandleFill(order, fill);
+            if (order.IsClosed)
+            {
+                _cancelOnArrival.Remove(order.ClientOrderId);
+            }
+
             return;
         }
 
@@ -775,12 +771,19 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         _cache.UpdateOrder(order);
         if (order.IsClosed)
         {
-            // An order that is done is not one this engine is still holding for a trigger. Dropped the moment it is
-            // done rather than when the next price happens to arrive, so what the engine says it holds is what it holds.
+            // An order that is done is not one this engine is still holding for a trigger or owing a cancel to.
+            _cancelOnArrival.Remove(order.ClientOrderId);
             NoLongerHeld(order);
         }
 
         Publish(order, e);
+
+        if (e is OrderAccepted && _cancelOnArrival.Remove(order.ClientOrderId))
+        {
+            Log.LogInformation("Cancelling {ClientOrderId} on arrival: the cancel its owner sent arrived before it did", order.ClientOrderId);
+            CancelOrder cancel = new(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, e.VenueOrderId, null, Guid.NewGuid(), Clock.Timestamp);
+            Route(cancel, (c, ct) => c.CancelOrderAsync(cancel, ct));
+        }
     }
 
     /// <summary>
