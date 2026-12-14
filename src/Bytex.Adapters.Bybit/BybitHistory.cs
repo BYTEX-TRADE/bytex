@@ -186,7 +186,7 @@ public static class BybitHistory
 
             if (rates.Count == before
                 || list.GetArrayLength() < BybitVenue.FundingPage
-                || (limit is { } wanted && rates.Count >= wanted)
+                || (startMs is null && limit is { } wanted && rates.Count >= wanted)
                 || oldest == long.MaxValue)
             {
                 break;
@@ -197,6 +197,11 @@ public static class BybitHistory
         }
 
         rates.Reverse();
+        if (limit is { } cap && rates.Count > cap)
+        {
+            return startMs is null ? [.. rates.TakeLast(Math.Max(0, cap))] : [.. rates.Take(Math.Max(0, cap))];
+        }
+
         return rates;
     }
 }

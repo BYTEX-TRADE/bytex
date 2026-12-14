@@ -464,6 +464,24 @@ public sealed class BybitDataClientTests
         Assert.Equal(3, rig.Server.RequestsTo("/v5/market/funding/history").Count);
     }
 
+    [Fact]
+    public async Task A_funding_request_with_limit_counts_from_the_end_the_caller_anchored()
+    {
+        await using Rig rig = new(fundingAtVenue: 450);
+
+        DataResponse newestResp = await rig.RequestAsync(Commands.RequestFundingRates(_perp, null, UnixNanos.FromMilliseconds(FundingAt(449)), 5));
+        List<FundingRateUpdate> newest = newestResp.Data.Cast<FundingRateUpdate>().ToList();
+        Assert.Equal(5, newest.Count);
+        Assert.Equal(UnixNanos.FromMilliseconds(FundingAt(445)), newest[0].EventTime);
+        Assert.Equal(UnixNanos.FromMilliseconds(FundingAt(449)), newest[^1].EventTime);
+
+        DataResponse oldestResp = await rig.RequestAsync(Commands.RequestFundingRates(_perp, UnixNanos.FromMilliseconds(FundingAt(10)), UnixNanos.FromMilliseconds(FundingAt(449)), 5));
+        List<FundingRateUpdate> oldest = oldestResp.Data.Cast<FundingRateUpdate>().ToList();
+        Assert.Equal(5, oldest.Count);
+        Assert.Equal(UnixNanos.FromMilliseconds(FundingAt(10)), oldest[0].EventTime);
+        Assert.Equal(UnixNanos.FromMilliseconds(FundingAt(14)), oldest[^1].EventTime);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
