@@ -223,6 +223,41 @@ public class ExtendedIndicatorTests
     }
 
     [Fact]
+    public void Ichimoku_does_not_report_initialized_on_bar_equal_to_displacement_before_first_cloud_dequeues()
+    {
+        // When spanBPeriod <= displacement, bar N (= displacement) fills both _ahead and _pastCloses to count N
+        // without ever dequeuing the first cloud or chikou value, leaving CloudTop, CloudBottom, and ChikouReference at 0.
+        Ichimoku ichimoku = new(conversionPeriod: 2, basePeriod: 2, spanBPeriod: 2, displacement: 3);
+
+        ichimoku.Update(Make.Bar(10m, 8m, 9m));
+        ichimoku.Update(Make.Bar(12m, 10m, 11m));
+        ichimoku.Update(Make.Bar(14m, 12m, 13m));
+
+        Assert.Equal(0m, ichimoku.CloudTop);
+        Assert.Equal(0m, ichimoku.CloudBottom);
+        Assert.Equal(0m, ichimoku.ChikouReference);
+        Assert.False(ichimoku.IsInitialized);
+
+        ichimoku.Update(Make.Bar(16m, 14m, 15m));
+
+        Assert.True(ichimoku.IsInitialized);
+        Assert.Equal(9m, ichimoku.CloudTop);
+        Assert.Equal(9m, ichimoku.CloudBottom);
+        Assert.Equal(9m, ichimoku.ChikouReference);
+
+        // Reset must clear cloud readiness so the exact same bar-count gate holds on replay.
+        ichimoku.Reset();
+        ichimoku.Update(Make.Bar(10m, 8m, 9m));
+        ichimoku.Update(Make.Bar(12m, 10m, 11m));
+        ichimoku.Update(Make.Bar(14m, 12m, 13m));
+        Assert.False(ichimoku.IsInitialized);
+
+        ichimoku.Update(Make.Bar(16m, 14m, 15m));
+        Assert.True(ichimoku.IsInitialized);
+        Assert.Equal(9m, ichimoku.CloudTop);
+    }
+
+    [Fact]
     public void Ichimoku_refuses_a_single_value()
     {
         Ichimoku ichimoku = new();
