@@ -231,6 +231,21 @@ public class ExtendedIndicatorTests
         Assert.Throws<NotSupportedException>(() => ichimoku.Update(Make.Quote(10m, 11m)));
     }
 
+    [Fact]
+    public void Ichimoku_waits_for_the_longest_line_even_when_span_b_is_shorter()
+    {
+        Ichimoku ichimoku = new(conversionPeriod: 2, basePeriod: 5, spanBPeriod: 3, displacement: 2);
+
+        for (int i = 0; i < 4; i++)
+        {
+            ichimoku.Update(Make.Bar(10m + i, 8m + i, 9m + i));
+            Assert.False(ichimoku.IsInitialized, $"should not initialize before basePeriod (bar {i + 1})");
+        }
+
+        ichimoku.Update(Make.Bar(14m, 12m, 13m));
+        Assert.True(ichimoku.IsInitialized);
+    }
+
     // ----- Supertrend -----
 
     [Fact]

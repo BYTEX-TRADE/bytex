@@ -112,7 +112,7 @@ public sealed class Ichimoku : Indicator
 
         // Ready when the longest line is full AND the cloud over this bar exists: an Ichimoku without its cloud is not
         // one, and a strategy waiting on IsInitialized is waiting for the whole of it.
-        IsInitialized = _highs.Count >= _spanB && _ahead.Count == _displacement && _pastCloses.Count == _displacement;
+        IsInitialized = _highs.IsFull && _ahead.Count == _displacement && _pastCloses.Count == _displacement;
     }
 
     public override void UpdateRaw(decimal value) =>
