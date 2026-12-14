@@ -884,9 +884,18 @@ public sealed class DocumentValidator
 
         foreach (IGrouping<string, (string Source, string Op, decimal Value, string NodeId)> group in compares.GroupBy(c => c.Source, StringComparer.Ordinal))
         {
-            decimal? lowerBound = group.Where(c => c.Op is "gt" or "gte").Select(c => (decimal?)c.Value).Max();
-            decimal? upperBound = group.Where(c => c.Op is "lt" or "lte").Select(c => (decimal?)c.Value).Min();
-            if (lowerBound is { } lo && upperBound is { } hi && lo >= hi)
+            List<(string Source, string Op, decimal Value, string NodeId)> lowers = group.Where(c => c.Op is "gt" or "gte").ToList();
+            List<(string Source, string Op, decimal Value, string NodeId)> uppers = group.Where(c => c.Op is "lt" or "lte").ToList();
+            if (lowers.Count == 0 || uppers.Count == 0)
+            {
+                continue;
+            }
+
+            decimal lo = lowers.Max(c => c.Value);
+            decimal hi = uppers.Min(c => c.Value);
+            bool lowerStrict = lowers.Any(c => c.Value == lo && c.Op == "gt");
+            bool upperStrict = uppers.Any(c => c.Value == hi && c.Op == "lt");
+            if (lo > hi || (lo == hi && (lowerStrict || upperStrict)))
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.Contradiction, $"Node '{all.Id}' requires {group.Key} to be above {DocumentJson.FormatDecimal(lo)} and below {DocumentJson.FormatDecimal(hi)} at once; it can never fire.", all.Id, Fix: "Loosen one of the comparisons."));
             }
@@ -921,6 +930,13 @@ public sealed class DocumentValidator
 
         IReadOnlyDictionary<string, decimal> parameters = ResolveParameters(doc, null);
         IReadOnlyDictionary<string, string> texts = ResolveTextParameters(doc);
+        HashSet<string> activeIds = doc.Nodes.Where(n => !n.Disabled).Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> quantityWired = doc.Edges
+            .Where(e => activeIds.Contains(EdgeDef.Split(e.From).NodeId))
+            .Select(e => EdgeDef.Split(e.To))
+            .Where(t => string.Equals(t.Port, "quantity", StringComparison.Ordinal))
+            .Select(t => t.NodeId)
+            .ToHashSet(StringComparer.Ordinal);
         Instrument primary = instruments[doc.Instruments[0].Ref]!;
         int warmup = 0;
         foreach (NodeDef n in doc.Nodes.Where(n => !n.Disabled))
@@ -944,7 +960,7 @@ public sealed class DocumentValidator
                 }
             }
 
-            if (n.Type is "act.order" or "act.bracket" or "act.ladder" or "risk.sizing")
+            if ((n.Type is "act.order" or "act.bracket" or "act.ladder" && !quantityWired.Contains(n.Id)) || n.Type == "risk.sizing")
             {
                 NodeParams sizing = p.Obj("sizing");
                 string mode = sizing.Str("mode", "fixed");
@@ -1011,7 +1027,7 @@ public sealed class DocumentValidator
                 continue;
             }
 
-            bool opensOnly = n.Type == "act.bracket" || (n.Type == "act.order" && p.Bool("onlyWhenFlat", true) && !p.Bool("reduceOnly", false));
+            bool opensOnly = n.Type is "act.bracket" or "act.grid" || (n.Type == "act.order" && p.Bool("onlyWhenFlat", true) && !p.Bool("reduceOnly", false));
             bool canHold = entries.Any(e => e.Side == "buy" && e.Instrument.Id == instrument.Id);
             if (opensOnly || !canHold)
             {
