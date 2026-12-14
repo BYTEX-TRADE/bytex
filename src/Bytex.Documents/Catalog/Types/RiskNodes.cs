@@ -549,14 +549,22 @@ internal static class RiskNodes
 
             if (_stopOrder is { } stopId && Services.Cache.Order(stopId) is { IsOpen: true } stopOrder && _stop is { } stopPrice)
             {
-                Services.ModifyOrder(stopOrder, triggerPrice: instrument.MakePrice(stopPrice));
+                Quantity stopWanted = new(stopOrder.FilledQuantity.Value + position.Quantity.Value, position.Quantity.Precision);
+                Services.ModifyOrder(
+                    stopOrder,
+                    quantity: stopWanted != stopOrder.Quantity ? stopWanted : null,
+                    triggerPrice: instrument.MakePrice(stopPrice));
             }
 
             if (_targetOrder is { } targetId && Services.Cache.Order(targetId) is { IsOpen: true } targetOrder)
             {
                 if (_target is { } targetPrice)
                 {
-                    Services.ModifyOrder(targetOrder, price: instrument.MakePrice(targetPrice));
+                    Quantity targetWanted = new(targetOrder.FilledQuantity.Value + position.Quantity.Value, position.Quantity.Precision);
+                    Services.ModifyOrder(
+                        targetOrder,
+                        quantity: targetWanted != targetOrder.Quantity ? targetWanted : null,
+                        price: instrument.MakePrice(targetPrice));
                 }
                 else
                 {
@@ -604,10 +612,13 @@ internal static class RiskNodes
 
         private void Manage(EvalContext ctx, Instrument instrument, Position position)
         {
-            Resize(ctx, position);
             if (P.Str("anchor", "entry") == "averageEntry" && position.AvgPxOpen != _entry)
             {
                 Reprice(ctx, instrument, position);
+            }
+            else
+            {
+                Resize(ctx, position);
             }
 
             // The price the frame is about (R13.7): on a bar close the bar's close, on a tick the tick itself, which
@@ -652,7 +663,7 @@ internal static class RiskNodes
             }
 
             Order? stopOrder = Services.Cache.Order(stopId);
-            if (stopOrder is { IsOpen: true })
+            if (stopOrder is { IsOpen: true, IsPending: false })
             {
                 Services.ModifyOrder(stopOrder, triggerPrice: instrument.MakePrice(candidate));
                 _stop = candidate;
