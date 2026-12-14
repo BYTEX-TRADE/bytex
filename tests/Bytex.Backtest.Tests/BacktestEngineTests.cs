@@ -1,7 +1,10 @@
 using Bytex.Backtest.Tests.Support;
+using Bytex.Core.Messaging;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
+using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
@@ -285,6 +288,109 @@ public sealed class BacktestEngineTests
         sim.Run();
 
         Assert.Equal([Scripted.Ms(60_000), Scripted.Ms(120_000)], received.Select(b => b.EventTime));
+    }
+
+    [Fact]
+    public void Historical_funding_rate_request_returns_past_rates_for_instrument_with_funding_rate_data_type()
+    {
+        using SimHarness sim = SimHarness.Perp();
+        CurrencyPair other = TestInstruments.EthSpot();
+        sim.Engine.AddInstrument(other);
+        sim.Engine.AddData(
+        [
+            Scripted.Funding(sim.Instrument, 60_000, 0.0001m),
+            Scripted.Funding(other, 60_000, 0.0099m),
+            Scripted.Funding(sim.Instrument, 120_000, 0.0002m),
+            Scripted.Funding(sim.Instrument, 180_000, 0.0003m),
+            Scripted.Funding(sim.Instrument, 240_000, 0.0004m),
+        ]);
+
+        List<DataResponse> responses = [];
+        RuntimeModuleId requester = new("FundingProbe-001");
+        sim.Engine.TradingRuntime.MessageBus.Subscribe(Topics.DataResponses(requester), m => responses.Add((DataResponse)m));
+        sim.At(150_000, _ =>
+        {
+            RequestFundingRates allPast = new(sim.Id, null, null, null, null, Guid.NewGuid(), sim.Engine.Clock.Timestamp) { Requester = requester };
+            RequestFundingRates anchored = new(sim.Id, Scripted.Ms(60_000), null, 1, null, Guid.NewGuid(), sim.Engine.Clock.Timestamp) { Requester = requester };
+            sim.Engine.TradingRuntime.MessageBus.Send(Endpoints.MarketDataServiceRequest, allPast);
+            sim.Engine.TradingRuntime.MessageBus.Send(Endpoints.MarketDataServiceRequest, anchored);
+        });
+
+        sim.Run();
+
+        Assert.Equal(2, responses.Count);
+        Assert.Equal(typeof(FundingRateUpdate), responses[0].DataType);
+        Assert.Equal(
+            [Scripted.Ms(60_000), Scripted.Ms(120_000)],
+            responses[0].Data.Cast<FundingRateUpdate>().Select(f => f.EventTime));
+        Assert.Equal([0.0001m, 0.0002m], responses[0].Data.Cast<FundingRateUpdate>().Select(f => f.Rate));
+
+        Assert.Equal(typeof(FundingRateUpdate), responses[1].DataType);
+        FundingRateUpdate single = Assert.Single(responses[1].Data.Cast<FundingRateUpdate>());
+        Assert.Equal(Scripted.Ms(60_000), single.EventTime);
+        Assert.Equal(0.0001m, single.Rate);
+    }
+
+    [Fact]
+    public void Historical_request_with_start_and_limit_anchors_at_start_and_without_start_takes_newest()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        CandleSeries series = Scripted.MinuteBars(sim.Instrument);
+        sim.Bar(60_000, 100.00m, 101.00m, 99.00m, 100.50m)
+            .Bar(120_000, 100.50m, 102.00m, 100.00m, 101.50m)
+            .Bar(180_000, 101.50m, 103.00m, 101.00m, 102.50m)
+            .Bar(240_000, 102.50m, 104.00m, 102.00m, 103.50m)
+            .Bar(300_000, 103.50m, 105.00m, 103.00m, 104.50m);
+
+        List<DataResponse> responses = [];
+        RuntimeModuleId requester = new("WindowProbe-001");
+        sim.Engine.TradingRuntime.MessageBus.Subscribe(Topics.DataResponses(requester), m => responses.Add((DataResponse)m));
+        sim.At(250_000, _ =>
+        {
+            RequestBars fromStart = new(series, Scripted.Ms(60_000), null, 2, null, Guid.NewGuid(), sim.Engine.Clock.Timestamp) { Requester = requester };
+            RequestBars newest = new(series, null, null, 2, null, Guid.NewGuid(), sim.Engine.Clock.Timestamp) { Requester = requester };
+            RequestBars zeroLimit = new(series, Scripted.Ms(60_000), null, 0, null, Guid.NewGuid(), sim.Engine.Clock.Timestamp) { Requester = requester };
+            sim.Engine.TradingRuntime.MessageBus.Send(Endpoints.MarketDataServiceRequest, fromStart);
+            sim.Engine.TradingRuntime.MessageBus.Send(Endpoints.MarketDataServiceRequest, newest);
+            sim.Engine.TradingRuntime.MessageBus.Send(Endpoints.MarketDataServiceRequest, zeroLimit);
+        });
+
+        sim.Run();
+
+        Assert.Equal(3, responses.Count);
+        Assert.Equal([Scripted.Ms(60_000), Scripted.Ms(120_000)], responses[0].Data.Cast<Bar>().Select(b => b.EventTime));
+        Assert.Equal([Scripted.Ms(180_000), Scripted.Ms(240_000)], responses[1].Data.Cast<Bar>().Select(b => b.EventTime));
+        Assert.Empty(responses[2].Data);
+    }
+
+    [Fact]
+    public void Historical_quote_and_trade_requests_with_start_and_limit_anchor_at_start()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        sim.Quote(1_000, 100.00m, 100.10m)
+            .Quote(2_000, 101.00m, 101.10m)
+            .Quote(3_000, 102.00m, 102.10m)
+            .Trade(1_000, 100.05m)
+            .Trade(2_000, 101.05m)
+            .Trade(3_000, 102.05m)
+            .Quote(4_000, 103.00m, 103.10m);
+
+        List<DataResponse> responses = [];
+        RuntimeModuleId requester = new("TickWindowProbe-001");
+        sim.Engine.TradingRuntime.MessageBus.Subscribe(Topics.DataResponses(requester), m => responses.Add((DataResponse)m));
+        sim.At(3_500, _ =>
+        {
+            RequestQuoteTicks quotes = new(sim.Id, Scripted.Ms(1_000), null, 2, null, Guid.NewGuid(), sim.Engine.Clock.Timestamp) { Requester = requester };
+            RequestTradeTicks trades = new(sim.Id, Scripted.Ms(1_000), null, 2, null, Guid.NewGuid(), sim.Engine.Clock.Timestamp) { Requester = requester };
+            sim.Engine.TradingRuntime.MessageBus.Send(Endpoints.MarketDataServiceRequest, quotes);
+            sim.Engine.TradingRuntime.MessageBus.Send(Endpoints.MarketDataServiceRequest, trades);
+        });
+
+        sim.Run();
+
+        Assert.Equal(2, responses.Count);
+        Assert.Equal([Scripted.Ms(1_000), Scripted.Ms(2_000)], responses[0].Data.Cast<QuoteTick>().Select(q => q.EventTime));
+        Assert.Equal([Scripted.Ms(1_000), Scripted.Ms(2_000)], responses[1].Data.Cast<TradeTick>().Select(t => t.EventTime));
     }
 
     [Fact]
