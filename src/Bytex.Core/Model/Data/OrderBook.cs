@@ -97,12 +97,12 @@ public sealed class OrderBook
 
         foreach (BookLevel level in bids)
         {
-            Add(new BookOrder(OrderSide.Buy, level.Price, level.Size, id++));
+            Add(new BookOrder(OrderSide.Buy, level.Price, level.Size, id++), level.Count);
         }
 
         foreach (BookLevel level in asks)
         {
-            Add(new BookOrder(OrderSide.Sell, level.Price, level.Size, id++));
+            Add(new BookOrder(OrderSide.Sell, level.Price, level.Size, id++), level.Count);
         }
 
         Sequence = depth.Sequence;
@@ -129,7 +129,7 @@ public sealed class OrderBook
         _orderIndex.Clear();
     }
 
-    private void Add(BookOrder order)
+    private void Add(BookOrder order, int count = 1)
     {
         if (order.Size.IsZero)
         {
@@ -152,13 +152,13 @@ public sealed class OrderBook
 
         if (BookType == BookType.L3)
         {
-            level.Orders[order.OrderId] = order.Size;
+            level.Orders[order.OrderId] = (order.Size, count);
             _orderIndex[order.OrderId] = (order.Side, order.Price.Value);
             level.Recompute();
         }
         else
         {
-            level.Set(order.Size);
+            level.Set(order.Size, count);
         }
     }
 
@@ -291,23 +291,30 @@ public sealed class OrderBook
 
         public Quantity Size { get; private set; }
 
-        public int Count => Orders.Count == 0 ? 1 : Orders.Count;
+        public int Count { get; private set; }
 
-        public Dictionary<ulong, Quantity> Orders { get; } = new();
+        // One synthetic L3 entry from a depth snapshot can represent several resting orders.
+        public Dictionary<ulong, (Quantity Size, int Count)> Orders { get; } = new();
 
-        public void Set(Quantity size) => Size = size;
+        public void Set(Quantity size, int count)
+        {
+            Size = size;
+            Count = count;
+        }
 
         public void Recompute()
         {
             decimal total = 0m;
+            int count = 0;
             byte precision = 0;
-            foreach (Quantity q in Orders.Values)
+            foreach ((Quantity size, int orders) in Orders.Values)
             {
-                total += q.Value;
-                precision = Math.Max(precision, q.Precision);
+                total += size.Value;
+                count += orders;
+                precision = Math.Max(precision, size.Precision);
             }
 
-            Size = new Quantity(total, precision);
+            Set(new Quantity(total, precision), count);
         }
     }
 }
