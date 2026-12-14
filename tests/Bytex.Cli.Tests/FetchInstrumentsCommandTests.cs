@@ -233,4 +233,62 @@ public sealed class FetchInstrumentsCommandTests
         Assert.Contains("/fapi/v1/exchangeInfo", venue.Requests.Select(r => r.Path));
         Assert.DoesNotContain("/dapi/v1/exchangeInfo", venue.Requests.Select(r => r.Path));
     }
+
+    [Theory]
+    [InlineData("CoinM")]
+    [InlineData("99")]
+    public async Task An_unknown_instrument_type_for_binance_is_refused_without_contacting_the_venue(string badType)
+    {
+        using TempDirectory temp = new();
+        await using LoopbackServer venue = new(_ => StubResponse.Json(SpotExchangeInfo));
+        string catalog = temp.Combine("catalog");
+
+        CliResult result = await CliRunner.RunAsync(
+            ["catalog", "fetch-instruments", "--path", catalog, "--venue", "BINANCE", "--instrument-type", badType, "--base-url", venue.HttpBase]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains(badType, result.StdErr, StringComparison.Ordinal);
+        Assert.Contains("CoinMFutures", result.StdErr, StringComparison.Ordinal);
+        Assert.Empty(venue.Requests);
+        Assert.Empty(new MarketArchive(catalog).Instruments());
+    }
+
+    [Theory]
+    [InlineData("perp")]
+    [InlineData("99")]
+    public async Task An_unknown_or_numeric_instrument_type_for_okx_is_refused_without_contacting_the_venue(string badType)
+    {
+        using TempDirectory temp = new();
+        await using LoopbackServer venue = new(_ => StubResponse.Json("""{"code":"0","msg":"","data":[]}"""));
+        string catalog = temp.Combine("catalog");
+
+        CliResult result = await CliRunner.RunAsync(
+            ["catalog", "fetch-instruments", "--path", catalog, "--venue", "OKX", "--instrument-type", badType, "--base-url", venue.HttpBase]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains(badType, result.StdErr, StringComparison.Ordinal);
+        Assert.Contains("Futures", result.StdErr, StringComparison.Ordinal);
+        Assert.DoesNotContain("ArgumentOutOfRangeException", result.AllOutput, StringComparison.Ordinal);
+        Assert.Empty(venue.Requests);
+        Assert.Empty(new MarketArchive(catalog).Instruments());
+    }
+
+    [Theory]
+    [InlineData("BYBIT")]
+    [InlineData("KUCOIN")]
+    public async Task An_instrument_type_for_a_venue_without_one_is_refused_without_contacting_the_venue(string venueName)
+    {
+        using TempDirectory temp = new();
+        await using LoopbackServer venue = new(_ => StubResponse.Json("{}"));
+        string catalog = temp.Combine("catalog");
+
+        CliResult result = await CliRunner.RunAsync(
+            ["catalog", "fetch-instruments", "--path", catalog, "--venue", venueName, "--instrument-type", "Inverse", "--base-url", venue.HttpBase]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("--instrument-type", result.StdErr, StringComparison.Ordinal);
+        Assert.Contains("--futures", result.StdErr, StringComparison.Ordinal);
+        Assert.Empty(venue.Requests);
+        Assert.Empty(new MarketArchive(catalog).Instruments());
+    }
 }

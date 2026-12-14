@@ -688,6 +688,7 @@ internal static class Program
             Dictionary<string, string>? filters = parseResult.GetValue(quote) is { } q ? new Dictionary<string, string> { ["quote"] = q } : null;
             bool useFutures = parseResult.GetValue(futures);
             string? restBase = parseResult.GetValue(fetchBaseUrl);
+            string? requestedType = parseResult.GetValue(instrumentType);
             IReadOnlyList<Instrument> instruments;
             switch (parseResult.GetValue(venue)!.ToUpperInvariant())
             {
@@ -697,13 +698,19 @@ internal static class Program
                         // own. Its USD-margined contracts are what --futures means on every other venue here; its
                         // coin-margined ones are asked for with --instrument-type, which names the venue's own word
                         // for the market, exactly as OKX's third market is below.
-                        // IsDefined as well as TryParse: this parse accepts any number, so "--instrument-type 99"
-                        // would otherwise become an account type the adapter has no host for and fail somewhere
-                        // further in than the flag that caused it.
-                        BinanceAccountType account = Enum.TryParse(parseResult.GetValue(instrumentType), ignoreCase: true, out BinanceAccountType chosen)
-                            && Enum.IsDefined(chosen)
-                                ? chosen
-                                : useFutures ? BinanceAccountType.UsdMFutures : BinanceAccountType.Spot;
+                        BinanceAccountType account;
+                        if (requestedType is not null)
+                        {
+                            if (!TryParseNamedEnum(requestedType, out account))
+                            {
+                                Console.Error.WriteLine($"Unknown --instrument-type '{requestedType}' for BINANCE; expected Spot, UsdMFutures or CoinMFutures.");
+                                return 1;
+                            }
+                        }
+                        else
+                        {
+                            account = useFutures ? BinanceAccountType.UsdMFutures : BinanceAccountType.Spot;
+                        }
 
                         BinanceDataClientConfig cfg = new() { AccountType = account, BaseUrlHttp = restBase };
                         using BinanceHttp http = new(cfg, loggerFactory.CreateLogger("binance"));
@@ -715,6 +722,12 @@ internal static class Program
 
                 case "BYBIT":
                     {
+                        if (requestedType is not null)
+                        {
+                            Console.Error.WriteLine("--instrument-type is not supported for BYBIT; use --futures for linear perpetuals or omit it for spot.");
+                            return 1;
+                        }
+
                         BybitDataClientConfig cfg = new() { ProductType = useFutures ? BybitProductType.Linear : BybitProductType.Spot, BaseUrlHttp = restBase };
                         using BybitHttp http = new(cfg, loggerFactory.CreateLogger("bybit"));
                         BybitInstrumentProvider provider = new(http, cfg.ProductType, null, loggerFactory.CreateLogger("bybit"));
@@ -725,6 +738,12 @@ internal static class Program
 
                 case "KUCOIN":
                     {
+                        if (requestedType is not null)
+                        {
+                            Console.Error.WriteLine("--instrument-type is not supported for KUCOIN; use --futures for perpetuals or omit it for spot.");
+                            return 1;
+                        }
+
                         KucoinDataClientConfig cfg = new() { ProductType = useFutures ? KucoinProductType.Futures : KucoinProductType.Spot, BaseUrlHttp = restBase };
                         using KucoinHttp http = new(cfg, loggerFactory.CreateLogger("kucoin"));
                         InstrumentProviderBase provider = useFutures
@@ -740,9 +759,19 @@ internal static class Program
                         // OKX has three markets rather than two, so --futures cannot select between them on its own.
                         // Its perpetuals are what --futures means on every other venue here; its dated contracts are
                         // asked for with --instrument-type, which names the venue's own word for the market.
-                        OkxInstrumentType type = Enum.TryParse(parseResult.GetValue(instrumentType), ignoreCase: true, out OkxInstrumentType named)
-                            ? named
-                            : useFutures ? OkxInstrumentType.Swap : OkxInstrumentType.Spot;
+                        OkxInstrumentType type;
+                        if (requestedType is not null)
+                        {
+                            if (!TryParseNamedEnum(requestedType, out type))
+                            {
+                                Console.Error.WriteLine($"Unknown --instrument-type '{requestedType}' for OKX; expected Spot, Swap or Futures.");
+                                return 1;
+                            }
+                        }
+                        else
+                        {
+                            type = useFutures ? OkxInstrumentType.Swap : OkxInstrumentType.Spot;
+                        }
 
                         OkxDataClientConfig cfg = new() { InstrumentType = type, BaseUrlHttp = restBase };
                         using OkxHttp http = new(cfg, loggerFactory.CreateLogger("okx"));
@@ -760,6 +789,17 @@ internal static class Program
             await cat.WriteInstrumentsAsync(instruments, ct).ConfigureAwait(false);
             Console.WriteLine($"Stored {instruments.Count} instruments");
             return 0;
+
+            static bool TryParseNamedEnum<TEnum>(string value, out TEnum parsed) where TEnum : struct, Enum
+            {
+                if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+                {
+                    parsed = default;
+                    return false;
+                }
+
+                return Enum.TryParse(value, ignoreCase: true, out parsed) && Enum.IsDefined(parsed);
+            }
         });
 
         catalog.Subcommands.Add(list);
