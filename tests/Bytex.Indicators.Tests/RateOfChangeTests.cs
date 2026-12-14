@@ -96,6 +96,24 @@ public class RateOfChangeTests
     }
 
     [Fact]
+    public void A_zero_base_price_after_initialization_clears_IsInitialized_until_a_nonzero_base_rotates_in()
+    {
+        RateOfChange roc = new(2);
+        roc.UpdateRaw(10m);
+        roc.UpdateRaw(0m);
+        roc.UpdateRaw(15m); // base 10 -> +50%
+        Assert.True(roc.IsInitialized);
+        Assert.Equal(50m, roc.Value);
+
+        roc.UpdateRaw(25m); // base 0 -> undefined; must not claim to be initialized with stale 50%
+        Assert.False(roc.IsInitialized);
+
+        roc.UpdateRaw(30m); // base 15 -> +100%
+        Assert.True(roc.IsInitialized);
+        Assert.Equal(100m, roc.Value);
+    }
+
+    [Fact]
     public void A_negative_period_is_rejected()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new RateOfChange(-1));

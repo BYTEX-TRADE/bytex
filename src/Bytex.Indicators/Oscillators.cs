@@ -111,7 +111,7 @@ public sealed class MovingAverageConvergenceDivergence : Indicator
         _signal.UpdateRaw(Value);
         Signal = _signal.Value;
         HasInputs = true;
-        IsInitialized = _slow.IsInitialized && _signal.IsInitialized;
+        IsInitialized = _fast.IsInitialized && _slow.IsInitialized && _signal.IsInitialized;
     }
 
     public override void Reset()
@@ -149,10 +149,17 @@ public sealed class RateOfChange : Indicator
     {
         _window.Add(value);
         HasInputs = true;
-        if (_window.IsFull && _window.Oldest != 0m)
+        if (_window.IsFull)
         {
-            Value = (value - _window.Oldest) / _window.Oldest * Scales.Percent;
-            IsInitialized = true;
+            if (_window.Oldest != 0m)
+            {
+                Value = (value - _window.Oldest) / _window.Oldest * Scales.Percent;
+                IsInitialized = true;
+            }
+            else
+            {
+                IsInitialized = false;
+            }
         }
     }
 
