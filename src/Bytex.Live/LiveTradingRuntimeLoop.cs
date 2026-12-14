@@ -21,16 +21,22 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
     /// <summary>How long a stop waits for the queue to drain before the loop is cancelled outright.</summary>
     public static readonly TimeSpan DefaultDrainTimeout = TimeSpan.FromSeconds(10);
 
-    private readonly Channel<Action> _queue;
+    private readonly record struct WorkItem(Action Work, Action? Cancel);
+
+    private readonly Channel<WorkItem> _queue;
     private readonly ILogger _log;
     private readonly Thread _thread;
     private readonly CancellationTokenSource _cts = new();
     private readonly TaskCompletionSource _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly object _lifecycleGate = new();
     private bool _started;
+    private bool _running;
+    private bool _disposed;
+    private bool _ctsDisposed;
 
     public LiveTradingRuntimeLoop(int capacity = DefaultCapacity, ILoggerFactory? loggerFactory = null, string threadName = "bytex-tradingRuntime")
     {
-        _queue = Channel.CreateBounded<Action>(new BoundedChannelOptions(capacity) { SingleReader = true, SingleWriter = false, FullMode = BoundedChannelFullMode.Wait });
+        _queue = Channel.CreateBounded<WorkItem>(new BoundedChannelOptions(capacity) { SingleReader = true, SingleWriter = false, FullMode = BoundedChannelFullMode.Wait });
         _log = loggerFactory?.CreateLogger<LiveTradingRuntimeLoop>() ?? NullLogger<LiveTradingRuntimeLoop>.Instance;
         _thread = new Thread(Run) { Name = threadName, IsBackground = true };
     }
@@ -45,12 +51,17 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
 
     public void Start()
     {
-        if (_started)
+        lock (_lifecycleGate)
         {
-            return;
+            if (_started || _disposed)
+            {
+                return;
+            }
+
+            _started = true;
+            _running = true;
         }
 
-        _started = true;
         _thread.Start();
     }
 
@@ -60,16 +71,7 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
     public void Post(Action action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        if (IsOnLoopThread)
-        {
-            action();
-            return;
-        }
-
-        if (!_queue.Writer.TryWrite(action))
-        {
-            _queue.Writer.WriteAsync(action).AsTask().GetAwaiter().GetResult();
-        }
+        Enqueue(new WorkItem(action, null));
     }
 
     /// <summary>
@@ -80,23 +82,32 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
         ArgumentNullException.ThrowIfNull(action);
         if (IsOnLoopThread)
         {
-            action();
-            return Task.CompletedTask;
-        }
-
-        TaskCompletionSource tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        Post(() =>
-        {
             try
             {
                 action();
-                tcs.TrySetResult();
+                return Task.CompletedTask;
             }
             catch (Exception e)
             {
-                tcs.TrySetException(e);
+                return Task.FromException(e);
             }
-        });
+        }
+
+        TaskCompletionSource tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Enqueue(new WorkItem(
+            () =>
+            {
+                try
+                {
+                    action();
+                    tcs.TrySetResult();
+                }
+                catch (Exception e)
+                {
+                    tcs.TrySetException(e);
+                }
+            },
+            () => tcs.TrySetCanceled()));
         return tcs.Task;
     }
 
@@ -104,32 +115,58 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
     {
         ArgumentNullException.ThrowIfNull(func);
         TaskCompletionSource<T> tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        Post(() =>
-        {
-            try
+        Enqueue(new WorkItem(
+            () =>
             {
-                tcs.TrySetResult(func());
-            }
-            catch (Exception e)
-            {
-                tcs.TrySetException(e);
-            }
-        });
+                try
+                {
+                    tcs.TrySetResult(func());
+                }
+                catch (Exception e)
+                {
+                    tcs.TrySetException(e);
+                }
+            },
+            () => tcs.TrySetCanceled()));
         return tcs.Task;
+    }
+
+    private void Enqueue(WorkItem item)
+    {
+        if (IsOnLoopThread)
+        {
+            item.Work();
+            return;
+        }
+
+        if (_queue.Writer.TryWrite(item))
+        {
+            return;
+        }
+
+        try
+        {
+            _queue.Writer.WriteAsync(item).AsTask().GetAwaiter().GetResult();
+        }
+        catch (ChannelClosedException) when (item.Cancel is not null)
+        {
+            item.Cancel();
+        }
     }
 
     private void Run()
     {
+        CancellationToken token = _cts.Token;
         try
         {
-            while (!_cts.IsCancellationRequested)
+            while (!token.IsCancellationRequested)
             {
-                Action action;
+                WorkItem item;
                 try
                 {
-                    if (!_queue.Reader.TryRead(out action!))
+                    if (!_queue.Reader.TryRead(out item))
                     {
-                        if (!_queue.Reader.WaitToReadAsync(_cts.Token).AsTask().GetAwaiter().GetResult())
+                        if (!_queue.Reader.WaitToReadAsync(token).AsTask().GetAwaiter().GetResult())
                         {
                             break;
                         }
@@ -144,7 +181,7 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
 
                 try
                 {
-                    action();
+                    item.Work();
                 }
                 catch (Exception e)
                 {
@@ -156,6 +193,18 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
         }
         finally
         {
+            _queue.Writer.TryComplete();
+            DrainCanceled();
+            lock (_lifecycleGate)
+            {
+                _running = false;
+                if (_disposed && !_ctsDisposed)
+                {
+                    _ctsDisposed = true;
+                    _cts.Dispose();
+                }
+            }
+
             _stopped.TrySetResult();
         }
     }
@@ -165,8 +214,16 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
     /// </summary>
     public async Task StopAsync(TimeSpan? timeout = null)
     {
-        if (!_started)
+        bool started;
+        lock (_lifecycleGate)
         {
+            started = _started;
+        }
+
+        if (!started)
+        {
+            _queue.Writer.TryComplete();
+            DrainCanceled();
             return;
         }
 
@@ -175,16 +232,59 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
         if (await Task.WhenAny(wait, Task.Delay(timeout ?? DefaultDrainTimeout)).ConfigureAwait(false) != wait)
         {
             _log.LogWarning("TradingRuntime loop did not drain in time; cancelling");
-            _cts.Cancel();
+            CancelLoop();
             await wait.ConfigureAwait(false);
         }
     }
 
     public void Dispose()
     {
-        _cts.Cancel();
-        _queue.Writer.TryComplete();
-        _cts.Dispose();
+        bool drainNow = false;
+        lock (_lifecycleGate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            if (!_ctsDisposed)
+            {
+                _cts.Cancel();
+            }
+
+            _queue.Writer.TryComplete();
+            if (!_running && !_ctsDisposed)
+            {
+                _ctsDisposed = true;
+                _cts.Dispose();
+                drainNow = true;
+            }
+        }
+
+        if (drainNow)
+        {
+            DrainCanceled();
+        }
+    }
+
+    private void CancelLoop()
+    {
+        lock (_lifecycleGate)
+        {
+            if (!_ctsDisposed)
+            {
+                _cts.Cancel();
+            }
+        }
+    }
+
+    private void DrainCanceled()
+    {
+        while (_queue.Reader.TryRead(out WorkItem remaining))
+        {
+            remaining.Cancel?.Invoke();
+        }
     }
 }
 
