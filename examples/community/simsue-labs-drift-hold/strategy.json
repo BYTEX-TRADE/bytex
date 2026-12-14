@@ -1,0 +1,235 @@
+{
+  "schemaVersion": "2.0",
+  "id": "simsue-labs-drift-hold",
+  "name": "Slow-regime long with a re-entry delay",
+  "description": "A long-only time-in-market strategy. It buys once when the close is above a slow EMA, stays in until the close falls back below it, and then waits a fixed number of bars before it may buy again. The re-entry delay is the point of the design: on this data a round trip costs 0.2 percent while a bar of drift is worth 0.004 percent, so the number of round trips, not the entry rule, decides whether the strategy ends the run up or down. The same document with the delay at 0 lost 148.66 USDT to fees; at 480 the run ends at +193.34 with a third of the fees.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "trend-following",
+      "regime",
+      "long-only",
+      "time-in-market",
+      "ema"
+    ],
+    "createdWith": "bytex/0.10.0",
+    "difficulty": "beginner",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "emaPeriod",
+      "type": "int",
+      "label": "Regime EMA (bars)",
+      "value": "240",
+      "min": "20",
+      "max": "2000",
+      "step": "1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Re-entry delay (bars)",
+      "value": "480",
+      "min": "0",
+      "max": "5000",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop (x ATR)",
+      "value": "6.0",
+      "min": "0.5",
+      "max": "20",
+      "step": "0.1"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.05",
+      "min": "0.001",
+      "max": "1",
+      "step": "0.001"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "ema",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      }
+    },
+    {
+      "id": "above",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "below",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "flat",
+      "type": "act.close",
+      "params": {}
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false
+        },
+        "timeStopBars": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "above:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "above:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "below:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "below:b"
+    },
+    {
+      "from": "above:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "below:out",
+      "to": "flat:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
