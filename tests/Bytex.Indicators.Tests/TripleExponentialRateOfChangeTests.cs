@@ -13,8 +13,9 @@ public class TripleExponentialRateOfChangeTests
     // the second seeds from the first two of those (2.5, 3.5) at input 4 and walks 4.0, 5.0, ...; the third seeds
     // from the second two (4.0, 5.0) at input 6 (4.5) and then reaches 5.5 and 6.5. So TRIX is 1/4.5 and 1/5.5.
     [InlineData(2, "1 2 3 4 5 6 7 8", "0 0 0 0 0 0 22.222222222222222222222222 18.181818181818181818181818")]
-    // period 1, alpha 1: every average IS the input, so TRIX is the plain one-bar rate of change, 1 -> 2 is +100%.
-    [InlineData(1, "1 2 5", "0 100 150")]
+    // period 1, alpha 1: every average IS the input, so TRIX is the plain one-bar rate of change; the three seeds still
+    // take one input each before the third average has a previous value, so the first value lands on input 4.
+    [InlineData(1, "1 2 5 10 25", "0 0 0 100 150")]
     public void Values_match_a_hand_computed_table(int period, string inputs, string expected)
     {
         TripleExponentialRateOfChange trix = new(period);
