@@ -275,6 +275,9 @@ public abstract class Order
             case OrderAccepted:
                 TsAccepted ??= e.EventTime;
                 break;
+            case OrderTriggered triggered:
+                OnTriggered(triggered);
+                break;
             case OrderFilled f:
                 ApplyFilled(f);
                 break;
@@ -362,6 +365,10 @@ public abstract class Order
     /// Lets subclasses apply price/trigger changes from an update event.
     /// </summary>
     protected virtual void OnUpdated(OrderUpdated updated)
+    {
+    }
+
+    internal virtual void OnTriggered(OrderTriggered triggered)
     {
     }
 
