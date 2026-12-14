@@ -1,0 +1,44 @@
+{
+  "engine": {
+    "runId": "atr-flush-snapback-sample",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "ATR flush snapback",
+      "payload": {
+        "documentPath": "./examples/community/zero-bots-atr-flush-snapback/strategy.json",
+        "strategyId": "AtrFlushSnapback-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
