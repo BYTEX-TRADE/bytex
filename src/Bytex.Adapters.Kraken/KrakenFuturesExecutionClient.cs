@@ -784,29 +784,40 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
             }
 
             decimal size = o.Dec("unfilledSize") + o.Dec("filledSize");
+            decimal limitPrice = o.Dec("limitPrice");
+            decimal stopPrice = o.Dec("stopPrice");
+            string rawType = o.Str("orderType");
+            Core.Model.OrderType orderType = rawType switch
+            {
+                "mkt" or "market" => Core.Model.OrderType.Market,
+                "stp" or "stop" => limitPrice > 0m ? Core.Model.OrderType.StopLimit : Core.Model.OrderType.StopMarket,
+                "take_profit" => limitPrice > 0m ? Core.Model.OrderType.LimitIfTouched : Core.Model.OrderType.MarketIfTouched,
+                _ => Core.Model.OrderType.Limit,
+            };
+            Core.Model.TimeInForce tif = rawType == KrakenFuturesOrders.ImmediateOrCancel
+                ? Core.Model.TimeInForce.Ioc
+                : Core.Model.TimeInForce.Gtc;
+            bool postOnly = rawType == KrakenFuturesOrders.PostOnly;
+            UnixNanos updated = o.Has("lastUpdateTime") ? o.Iso("lastUpdateTime") : at;
+
             reports.Add(new OrderStatusReport(
                 AccountId,
                 instrument.Id,
                 o.Str("cliOrdId") is { Length: > 0 } clientOid ? new ClientOrderId(clientOid) : null,
                 new VenueOrderId(o.Str("order_id")),
                 o.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
-                o.Str("orderType") switch
-                {
-                    "mkt" or "market" => Core.Model.OrderType.Market,
-                    "stp" or "stop" => Core.Model.OrderType.StopMarket,
-                    "take_profit" => Core.Model.OrderType.MarketIfTouched,
-                    _ => Core.Model.OrderType.Limit,
-                },
-                Core.Model.TimeInForce.Gtc,
+                orderType,
+                tif,
                 KrakenFuturesOrders.Status(o.Str("status")),
                 instrument.MakeQuantity(size > 0m ? size : o.Dec("size")),
                 instrument.MakeQuantity(o.Dec("filledSize")),
                 at,
-                at,
+                updated,
                 Clock.Timestamp,
                 Guid.NewGuid(),
-                Price: o.Dec("limitPrice") > 0m ? instrument.MakePrice(o.Dec("limitPrice")) : null,
-                TriggerPrice: o.Dec("stopPrice") > 0m ? instrument.MakePrice(o.Dec("stopPrice")) : null,
+                Price: limitPrice > 0m ? instrument.MakePrice(limitPrice) : null,
+                TriggerPrice: stopPrice > 0m ? instrument.MakePrice(stopPrice) : null,
+                PostOnly: postOnly,
                 ReduceOnly: o.Bool("reduceOnly")));
         }
 

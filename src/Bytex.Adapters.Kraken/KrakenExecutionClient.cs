@@ -842,7 +842,40 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         decimal volume = o.Dec("vol");
         decimal executed = o.Dec("vol_exec");
         UnixNanos opened = new((long)(o.Dec("opentm") * UnixNanos.NanosPerSecond));
+        UnixNanos updated = o.Dec("closetm") > 0m ? new((long)(o.Dec("closetm") * UnixNanos.NanosPerSecond)) : opened;
         string kind = descr.Str("ordertype");
+        Core.Model.OrderType orderType = kind switch
+        {
+            "market" => Core.Model.OrderType.Market,
+            "limit" => Core.Model.OrderType.Limit,
+            "stop-loss" => Core.Model.OrderType.StopMarket,
+            "stop-loss-limit" => Core.Model.OrderType.StopLimit,
+            "take-profit" => Core.Model.OrderType.MarketIfTouched,
+            "take-profit-limit" => Core.Model.OrderType.LimitIfTouched,
+            _ => Core.Model.OrderType.Limit,
+        };
+
+        // On Kraken spot trigger orders, `descr.price` is the trigger price and `descr.price2` is the limit price.
+        decimal rawPrice = descr.Dec("price");
+        decimal rawPrice2 = descr.Dec("price2");
+        bool isTriggerOrder = orderType is Core.Model.OrderType.StopMarket
+            or Core.Model.OrderType.StopLimit
+            or Core.Model.OrderType.MarketIfTouched
+            or Core.Model.OrderType.LimitIfTouched;
+        Price? limitPrice = isTriggerOrder
+            ? (rawPrice2 > 0m ? instrument.MakePrice(rawPrice2) : null)
+            : (orderType == Core.Model.OrderType.Limit && rawPrice > 0m ? instrument.MakePrice(rawPrice) : null);
+        Price? triggerPrice = isTriggerOrder && rawPrice > 0m ? instrument.MakePrice(rawPrice) : null;
+
+        Core.Model.TimeInForce tif = o.Str("timeinforce").ToUpperInvariant() switch
+        {
+            "IOC" => Core.Model.TimeInForce.Ioc,
+            "GTD" => Core.Model.TimeInForce.Gtd,
+            _ => Core.Model.TimeInForce.Gtc,
+        };
+        bool postOnly = o.Str("oflags")
+            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Contains(KrakenSpot.PostOnlyFlag, StringComparer.OrdinalIgnoreCase);
 
         return new OrderStatusReport(
             AccountId,
@@ -850,25 +883,18 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             o.Str("cl_ord_id") is { Length: > 0 } clientOid ? new ClientOrderId(clientOid) : null,
             new VenueOrderId(venueOrderId),
             descr.Str("type") == "buy" ? OrderSide.Buy : OrderSide.Sell,
-            kind switch
-            {
-                "market" => Core.Model.OrderType.Market,
-                "limit" => Core.Model.OrderType.Limit,
-                "stop-loss" => Core.Model.OrderType.StopMarket,
-                "stop-loss-limit" => Core.Model.OrderType.StopLimit,
-                "take-profit" => Core.Model.OrderType.MarketIfTouched,
-                "take-profit-limit" => Core.Model.OrderType.LimitIfTouched,
-                _ => Core.Model.OrderType.Limit,
-            },
-            Core.Model.TimeInForce.Gtc,
+            orderType,
+            tif,
             KrakenSpot.Status(o.Str("status")),
             instrument.MakeQuantity(volume),
             instrument.MakeQuantity(executed),
             opened,
-            opened,
+            updated,
             Clock.Timestamp,
             Guid.NewGuid(),
-            Price: descr.Dec("price") > 0m ? instrument.MakePrice(descr.Dec("price")) : null,
-            AvgPx: o.Dec("price") > 0m ? o.Dec("price") : null);
+            Price: limitPrice,
+            TriggerPrice: triggerPrice,
+            AvgPx: o.Dec("price") > 0m ? o.Dec("price") : null,
+            PostOnly: postOnly);
     }
 }
