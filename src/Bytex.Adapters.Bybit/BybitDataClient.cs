@@ -29,6 +29,11 @@ public sealed class BybitDataClient : DataClientBase
     /// underlying, so dropping it when a single contract unsubscribes would stop the trades of all the others.
     /// </summary>
     private readonly HashSet<MarketKey> _optionTradeSubscribers = new();
+
+    /// <summary>
+    /// Active consumers sharing a <c>tickers.&lt;symbol&gt;</c> topic (mark, index, funding, and option quotes).
+    /// </summary>
+    private readonly HashSet<(MarketKey MarketKey, string Kind)> _tickerSubscribers = new();
     private WebSocketClient? _ws;
 
     public BybitDataClient(ClientId clientId, BybitDataClientConfig config, TradingRuntimeServices services)
@@ -121,9 +126,15 @@ public sealed class BybitDataClient : DataClientBase
                 // Options take their top of book from the tickers topic, because this venue's orderbook.1 topic
                 // does not serve them: measured, the option socket accepts orderbook.1, lists it under
                 // successTopics and delivers nothing for it, while tickers carries bid, ask and both sizes.
-                AddTopic(_config.ProductType == BybitProductType.Option
-                    ? $"tickers.{Raw(q.MarketKey)}"
-                    : $"orderbook.{BybitVenue.TopOfBookDepth}.{Raw(q.MarketKey)}");
+                if (_config.ProductType == BybitProductType.Option)
+                {
+                    SubscribeTicker(q.MarketKey, "quote");
+                }
+                else
+                {
+                    AddTopic($"orderbook.{BybitVenue.TopOfBookDepth}.{Raw(q.MarketKey)}");
+                }
+
                 break;
             case SubscribeTradeTicks t when _config.ProductType == BybitProductType.Option:
                 {
@@ -160,12 +171,14 @@ public sealed class BybitDataClient : DataClientBase
             case SubscribeOrderBookDeltas d:
                 AddTopic($"orderbook.{BookDepth(d.Depth)}.{Raw(d.MarketKey)}");
                 break;
-            case SubscribeMarkPrices when _config.ProductType != BybitProductType.Spot:
-            case SubscribeIndexPrices when _config.ProductType != BybitProductType.Spot:
-                AddTopic($"tickers.{Raw(InstrumentOf(command))}");
+            case SubscribeMarkPrices m when _config.ProductType != BybitProductType.Spot:
+                SubscribeTicker(m.MarketKey, "mark");
                 break;
-            case SubscribeFundingRates when BybitVenue.PaysFunding(_config.ProductType):
-                AddTopic($"tickers.{Raw(InstrumentOf(command))}");
+            case SubscribeIndexPrices i when _config.ProductType != BybitProductType.Spot:
+                SubscribeTicker(i.MarketKey, "index");
+                break;
+            case SubscribeFundingRates f when BybitVenue.PaysFunding(_config.ProductType):
+                SubscribeTicker(f.MarketKey, "funding");
                 break;
             default:
                 Sink.OnSubscriptionFailed(ClientId, command, $"{command.GetType().Name} is not supported by the Bybit {_config.ProductType} data client");
@@ -180,12 +193,13 @@ public sealed class BybitDataClient : DataClientBase
     /// </summary>
     private int BookDepth(int requested)
     {
-        (int small, int large) = _config.ProductType == BybitProductType.Option
-            ? (BybitVenue.SmallOptionBookDepth, BybitVenue.LargeOptionBookDepth)
-            : (BybitVenue.SmallBookDepth, BybitVenue.LargeBookDepth);
-
+        (int small, int large) = BookDepthPair();
         return requested <= 0 || requested <= small ? small : large;
     }
+
+    private (int Small, int Large) BookDepthPair() => _config.ProductType == BybitProductType.Option
+        ? (BybitVenue.SmallOptionBookDepth, BybitVenue.LargeOptionBookDepth)
+        : (BybitVenue.SmallBookDepth, BybitVenue.LargeBookDepth);
 
     /// <summary>
     /// The coin an option is written on, as the instrument states it - never read off the symbol. Null when this
@@ -194,13 +208,11 @@ public sealed class BybitDataClient : DataClientBase
     private string? Underlying(MarketKey id) =>
         (_instruments.Find(id) ?? Services.Cache.Instrument(id))?.BaseCurrency?.Code;
 
-    private static MarketKey InstrumentOf(SubscribeCommand command) => command switch
+    private void SubscribeTicker(MarketKey id, string kind)
     {
-        SubscribeMarkPrices m => m.MarketKey,
-        SubscribeIndexPrices i => i.MarketKey,
-        SubscribeFundingRates f => f.MarketKey,
-        _ => throw new ArgumentOutOfRangeException(nameof(command)),
-    };
+        _tickerSubscribers.Add((id, kind));
+        AddTopic($"tickers.{Raw(id)}");
+    }
 
     public override Task UnsubscribeAsync(UnsubscribeCommand command, CancellationToken ct)
     {
@@ -209,20 +221,83 @@ public sealed class BybitDataClient : DataClientBase
             return UnsubscribeOptionTradesAsync(ut);
         }
 
+        if (command is UnsubscribeOrderBookDeltas uob)
+        {
+            return UnsubscribeBookDepthAsync(uob.MarketKey);
+        }
+
+        if (command is UnsubscribeQuoteTicks uq && _config.ProductType == BybitProductType.Option)
+        {
+            return UnsubscribeTickerAsync(uq.MarketKey, "quote");
+        }
+
+        if (command is UnsubscribeMarkPrices um)
+        {
+            return UnsubscribeTickerAsync(um.MarketKey, "mark");
+        }
+
+        if (command is UnsubscribeIndexPrices ui)
+        {
+            return UnsubscribeTickerAsync(ui.MarketKey, "index");
+        }
+
+        if (command is UnsubscribeFundingRates uf)
+        {
+            return UnsubscribeTickerAsync(uf.MarketKey, "funding");
+        }
+
         string? topic = command switch
         {
-            UnsubscribeQuoteTicks q => _config.ProductType == BybitProductType.Option
-                ? $"tickers.{Raw(q.MarketKey)}"
-                : $"orderbook.{BybitVenue.TopOfBookDepth}.{Raw(q.MarketKey)}",
+            UnsubscribeQuoteTicks q => $"orderbook.{BybitVenue.TopOfBookDepth}.{Raw(q.MarketKey)}",
             UnsubscribeTradeTicks t => $"publicTrade.{Raw(t.MarketKey)}",
             UnsubscribeBars b => $"kline.{BybitVenue.Interval(b.CandleSeries.Spec)}.{Raw(b.CandleSeries.MarketKey)}",
-            UnsubscribeMarkPrices m => $"tickers.{Raw(m.MarketKey)}",
             _ => null,
         };
 
         if (topic is not null && _topics.Remove(topic))
         {
             _klineTopics.Remove(topic);
+            Send(new { op = "unsubscribe", args = new[] { topic } });
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private Task UnsubscribeBookDepthAsync(MarketKey id)
+    {
+        (int small, int large) = BookDepthPair();
+        string raw = Raw(id);
+        List<string> removed = new(2);
+        string smallTopic = $"orderbook.{small}.{raw}";
+        if (_topics.Remove(smallTopic))
+        {
+            removed.Add(smallTopic);
+        }
+
+        string largeTopic = $"orderbook.{large}.{raw}";
+        if (_topics.Remove(largeTopic))
+        {
+            removed.Add(largeTopic);
+        }
+
+        if (removed.Count > 0)
+        {
+            Send(new { op = "unsubscribe", args = removed });
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private Task UnsubscribeTickerAsync(MarketKey id, string kind)
+    {
+        if (!_tickerSubscribers.Remove((id, kind)) || _tickerSubscribers.Any(s => s.MarketKey == id))
+        {
+            return Task.CompletedTask;
+        }
+
+        string topic = $"tickers.{Raw(id)}";
+        if (_topics.Remove(topic))
+        {
             Send(new { op = "unsubscribe", args = new[] { topic } });
         }
 
