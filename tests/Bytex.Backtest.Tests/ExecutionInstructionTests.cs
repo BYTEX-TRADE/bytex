@@ -45,6 +45,104 @@ public sealed class ExecutionInstructionTests
     }
 
     [Fact]
+    public void Post_only_stop_limit_crossing_current_book_is_accepted_and_rests_as_maker_after_trigger()
+    {
+        // Market is 100.00 / 100.10. A sell stop-limit triggered at 95.00 with limit 95.50 has a limit below the current
+        // bid, which would cross today's book, yet the order does not rest until the bid drops to 95.00. Once triggered
+        // at 95.00 / 95.60, its 95.50 offer sits above the 95.00 bid and rests as a maker.
+        using SimHarness sim = SimHarness.Spot();
+        StopLimitOrder? order = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.StopLimit(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(95.50m), sim.Px(95.00m), postOnly: true)))
+            .At(1600, s => s.Note("submitted " + order!.Status))
+            .Quote(2000, 95.00m, 95.60m) // triggers at bid 95.00; offer 95.50 > bid 95.00 -> rests
+            .At(2500, s => s.Note("triggered " + order!.Status))
+            .Quote(3000, 95.60m, 95.70m) // bid rises through 95.50 -> fills as maker
+            .Run();
+
+        Assert.Contains("1600|submitted Accepted", sim.Strategy.Journal);
+        Assert.Contains("2500|triggered Triggered", sim.Strategy.Journal);
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(sim.Px(95.50m), fill.LastPx);
+        Assert.Equal(LiquiditySide.Maker, fill.LiquiditySide);
+    }
+
+    [Fact]
+    public void Post_only_stop_limit_that_crosses_when_triggered_is_canceled_instead_of_filling_as_taker()
+    {
+        // Sell stop-limit trigger 95.00, limit 94.50, post-only. When bid drops to 95.00, limit 94.50 crosses the 95.00
+        // bid and must be canceled rather than filled as a taker.
+        using SimHarness sim = SimHarness.Spot();
+        StopLimitOrder? order = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.StopLimit(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(94.50m), sim.Px(95.00m), postOnly: true)))
+            .At(1600, s => s.Note("submitted " + order!.Status))
+            .Quote(2000, 95.00m, 95.10m)
+            .Run();
+
+        Assert.Contains("1600|submitted Accepted", sim.Strategy.Journal);
+        Assert.Equal(OrderStatus.Canceled, order!.Status);
+        Assert.Contains(order.Events, e => e is OrderTriggered);
+        Assert.Empty(sim.Fills(order));
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
+
+    [Fact]
+    public void Post_only_limit_if_touched_that_crosses_when_triggered_is_canceled_instead_of_filling_as_taker()
+    {
+        // Buy LIT trigger 98.00, limit 98.50, post-only. When ask drops to 98.00, limit 98.50 crosses the 98.00 ask
+        // and must be canceled rather than filled as a taker.
+        using SimHarness sim = SimHarness.Spot();
+        LimitIfTouchedOrder? order = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.LimitIfTouched(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(98.50m), sim.Px(98.00m), postOnly: true)))
+            .Quote(2000, 97.90m, 98.00m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Canceled, order!.Status);
+        Assert.Contains(order.Events, e => e is OrderTriggered);
+        Assert.Empty(sim.Fills(order));
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
+
+    [Fact]
+    public void Post_only_trailing_stop_limit_that_crosses_when_triggered_is_canceled_instead_of_filling_as_taker()
+    {
+        // Sell trailing stop-limit with trail 1.00 and limit 0.20 below trigger (post-only). At bid 100.00, trigger is
+        // 99.00 and limit is 98.80. When bid drops to 98.95 it triggers and 98.80 crosses the 98.95 bid -> must cancel.
+        using SimHarness sim = SimHarness.Spot();
+        TrailingStopLimitOrder? order = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.TrailingStopLimit(sim.Id, OrderSide.Sell, sim.Qty(1m), 1.00m, 0.20m, postOnly: true)))
+            .Quote(2000, 98.95m, 99.05m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Canceled, order!.Status);
+        Assert.Contains(order.Events, e => e is OrderTriggered);
+        Assert.Empty(sim.Fills(order));
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
+
+    [Fact]
+    public void Post_only_stop_limit_can_be_modified_while_untriggered_but_not_into_crossing_once_triggered()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        StopLimitOrder? order = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.StopLimit(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(100.50m), sim.Px(95.00m), postOnly: true)))
+            .At(1600, s => s.Modify(order!, price: sim.Px(95.50m))) // below current bid 100.00, still untriggered -> allowed
+            .Quote(2000, 95.00m, 95.60m) // triggers; 95.50 rests above bid 95.00
+            .At(2500, s => s.Modify(order!, price: sim.Px(94.90m))) // now resting and crosses bid 95.00 -> rejected
+            .Quote(3000, 95.00m, 95.60m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Triggered, order!.Status);
+        Assert.Equal(sim.Px(95.50m), order.Price);
+        OrderModifyRejected rejected = Assert.Single(order.Events.OfType<OrderModifyRejected>());
+        Assert.Equal("post-only modification would have crossed the book", rejected.Reason);
+    }
+
+    [Fact]
     public void Reduce_only_order_without_a_position_is_rejected()
     {
         using SimHarness sim = SimHarness.Perp();
