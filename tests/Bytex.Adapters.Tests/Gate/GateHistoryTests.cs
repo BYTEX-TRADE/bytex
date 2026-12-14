@@ -596,4 +596,41 @@ public sealed class GateHistoryTests
             history.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static),
             m => m.Name == nameof(GateHistory.FetchFundingRatesAsync));
     }
+
+    [Fact]
+    public async Task An_empty_early_page_before_listing_does_not_abort_later_pages_in_the_window()
+    {
+        // GateHistory walks chronologically forward from start to end. When the first page falls before an
+        // instrument was listed (or crosses an empty stretch), Gate returns []; breaking on count == 0 skips
+        // every subsequent page and returns zero bars.
+        await using LoopbackServer server = new(request =>
+        {
+            if (request.Path == "/api/v4/futures/usdt/candlesticks")
+            {
+                long to = long.Parse(request.Query("to")!, CultureInfo.InvariantCulture);
+                return StubResponse.Json(to < FirstOpen ? "[]" : GatePayloads.FuturesCandles);
+            }
+
+            return StubResponse.Error(404, "not found");
+        });
+
+        using GateHttp http = new(new GateDataClientConfig { ProductType = GateProductType.Futures, BaseUrlHttp = server.HttpBase });
+        Instrument instrument = Derivative();
+        long start = FirstOpen - (2500 * Minute);
+        long end = FirstOpen + (5 * Minute);
+
+        IReadOnlyList<Bar> bars = await GateHistory.FetchBarsAsync(
+            http,
+            instrument,
+            CandleSeriesFor(instrument),
+            UnixNanos.FromSeconds(start),
+            UnixNanos.FromSeconds(end),
+            null,
+            UnixNanos.FromSeconds(end + Minute),
+            CancellationToken.None);
+
+        Assert.Equal(2, server.RequestsTo("/api/v4/futures/usdt/candlesticks").Count);
+        Assert.NotEmpty(bars);
+        Assert.Equal(UnixNanos.FromSeconds(FirstOpen + Minute), bars[0].EventTime);
+    }
 }
