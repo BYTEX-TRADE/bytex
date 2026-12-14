@@ -213,6 +213,32 @@ public class CacheOwnOrderBookTests
         Assert.Equal(2, cache.OwnOrders.QueuePosition(second.ClientOrderId));
     }
 
+    [Fact]
+    public void Two_orders_joining_at_the_same_timestamp_keep_distinct_queue_positions()
+    {
+        Cache cache = WithBook();
+        LimitOrder first = Resting(cache, "O-1", OrderSide.Buy, 49_000m);
+        LimitOrder second = Resting(cache, "O-2", OrderSide.Buy, 49_000m);
+
+        Assert.Equal(1, cache.OwnOrders.QueuePosition(first.ClientOrderId));
+        Assert.Equal(2, cache.OwnOrders.QueuePosition(second.ClientOrderId));
+
+        // Clearing the market queue ahead of both still preserves their arrival order.
+        cache.AddTradeTick(Trade(49_000m, 5m, AggressorSide.Seller));
+        Assert.Equal(1, cache.OwnOrders.QueuePosition(first.ClientOrderId));
+        Assert.Equal(2, cache.OwnOrders.QueuePosition(second.ClientOrderId));
+
+        // Repricing the first order away and back at the same timestamp moves it behind the second.
+        first.Apply(TestEvents.Updated(first, "1.000", "48500.00"));
+        cache.UpdateOrder(first);
+        first.Apply(TestEvents.Updated(first, "1.000", "49000.00"));
+        cache.UpdateOrder(first);
+        cache.AddTradeTick(Trade(49_000m, 5m, AggressorSide.Seller));
+
+        Assert.Equal(1, cache.OwnOrders.QueuePosition(second.ClientOrderId));
+        Assert.Equal(2, cache.OwnOrders.QueuePosition(first.ClientOrderId));
+    }
+
     private static OrderBook Applied(Cache cache, params (OrderSide Side, decimal Price, decimal Size, ulong Id)[] rows)
     {
         OrderBook book = cache.GetOrCreateOrderBook(Btc.Id, BookType.L2);
