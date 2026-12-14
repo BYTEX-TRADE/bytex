@@ -383,7 +383,7 @@ internal static class ActionNodes
             _order.Refresh(Services);
             bool fire = _edge.Rising(ctx.Bool("trigger"));
             bool onlyWhenFlat = P.Bool("onlyWhenFlat", true);
-            if (fire && onlyWhenFlat && !Services.Portfolio.IsFlat(instrument.Id))
+            if (fire && onlyWhenFlat && Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId).Count > 0)
             {
                 fire = false;
                 ctx.Emit("skip", "trigger ignored: position already open");
@@ -580,7 +580,7 @@ internal static class ActionNodes
             Instrument instrument = RequireInstrument();
             _entry.Refresh(Services);
             bool fire = _edge.Rising(ctx.Bool("trigger"));
-            if (fire && P.Bool("onlyWhenFlat", true) && !Services.Portfolio.IsFlat(instrument.Id))
+            if (fire && P.Bool("onlyWhenFlat", true) && Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId).Count > 0)
             {
                 fire = false;
                 ctx.Emit("skip", "trigger ignored: position already open");
@@ -1243,7 +1243,7 @@ internal static class ActionNodes
         {
             _order.Refresh(Services);
             bool fire = _edge.Rising(ctx.Bool("trigger"));
-            if (fire && !Services.Portfolio.IsFlat(Ctx.MarketKey))
+            if (fire && Services.Cache.PositionsOpen(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId).Count > 0)
             {
                 Close(ctx);
             }
@@ -1268,21 +1268,24 @@ internal static class ActionNodes
         private void Close(EvalContext ctx)
         {
             Instrument instrument = RequireInstrument();
-            decimal net = Services.Portfolio.NetPosition(instrument.Id);
-            OrderSide side = net > 0m ? OrderSide.Sell : OrderSide.Buy;
-            Quantity quantity = instrument.MakeQuantity(Math.Abs(net));
-            if (quantity.IsZero)
+            IReadOnlyList<Core.Model.Positions.Position> open = Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId);
+            foreach (Core.Model.Positions.Position position in open)
             {
-                ctx.Emit("skip", "trigger ignored: the position is smaller than one size step");
-                return;
-            }
+                Quantity quantity = instrument.MakeQuantity(position.Quantity.Value);
+                if (quantity.IsZero)
+                {
+                    ctx.Emit("skip", "trigger ignored: the position is smaller than one size step");
+                    continue;
+                }
 
-            MarketOrder order = Services.OrderFactory.Market(instrument.Id, side, quantity, reduceOnly: true, tags: ["exit:close", "node:" + NodeId]);
-            // Track before submitting: with zero latency the simulated venue fills synchronously.
-            _order.Track(order, ctx.Index);
-            ctx.Emit("close", $"closing {quantity} at market",
-                new Dictionary<string, string>(StringComparer.Ordinal) { ["clientOrderId"] = order.ClientOrderId.Value, ["quantity"] = F(quantity.Value) });
-            Services.SubmitOrder(order);
+                OrderSide side = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
+                MarketOrder order = Services.OrderFactory.Market(instrument.Id, side, quantity, reduceOnly: true, tags: ["exit:close", "node:" + NodeId]);
+                // Track before submitting: with zero latency the simulated venue fills synchronously.
+                _order.Track(order, ctx.Index);
+                ctx.Emit("close", $"closing {quantity} at market",
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["clientOrderId"] = order.ClientOrderId.Value, ["quantity"] = F(quantity.Value) });
+                Services.SubmitOrder(order);
+            }
         }
     }
 

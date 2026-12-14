@@ -210,4 +210,51 @@ public sealed class CloseNodeTests
         Assert.Equal(before, restarted.LastValues["closer:fillPrice"]);
         Assert.Equal(false, restarted.LastValues["closer:filled"]);
     }
+
+    [Fact]
+    public void Close_and_onlyWhenFlat_scope_to_the_strategys_own_position_not_account_wide_net()
+    {
+        // Strategy A (manual) holds a 0.05 BTC short on the same instrument while Strategy B (document) buys 0.05 BTC
+        // long. Account-wide Portfolio.NetPosition is 0 (IsFlat == true), yet Strategy B must still close its own long
+        // and must not be blocked from opening by Strategy A's short.
+        StrategyDocument document = DocumentJson.Deserialize(BuyThenClose);
+        Instrument instrument = Fixtures.BtcUsdt();
+        CandleSeries candleSeries = Fixtures.MinuteBars(instrument);
+
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "close-strategy-scope" });
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Margin,
+            OmsType = OmsType.Hedging,
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT)],
+        });
+        engine.AddData(Fixtures.RandomWalkBars(instrument, candleSeries, 400).Cast<IData>());
+        engine.AddStrategy(new ShortHolderStrategy(instrument.Id, candleSeries));
+        DocumentStrategy docStrategy = new(new DocumentStrategyConfig { Document = document, StrategyId = new StrategyId("Doc-Scoped") });
+        engine.AddStrategy(docStrategy);
+        engine.Run();
+
+        IReadOnlyList<Order> docCloses = engine.TradingRuntime.Cache
+            .Orders(marketKey: instrument.Id, strategyId: docStrategy.StrategyId)
+            .Where(o => o.Tags.Contains("exit:close"))
+            .ToList();
+        Assert.NotEmpty(docCloses);
+        Assert.All(docCloses, o => Assert.Equal(0.05m, o.Quantity.Value));
+    }
+
+    private sealed class ShortHolderStrategy(MarketKey marketKey, CandleSeries series)
+        : Bytex.Core.Trading.Strategy(new Bytex.Core.Trading.StrategyConfig { StrategyId = new StrategyId("Holder-Short") })
+    {
+        private bool _entered;
+        protected override void OnStart() => SubscribeBars(series);
+        protected override void OnBar(Bar bar)
+        {
+            if (_entered) { return; }
+            _entered = true;
+            Instrument inst = Cache.Instrument(marketKey)!;
+            SubmitOrder(OrderFactory.Market(marketKey, OrderSide.Sell, inst.MakeQuantity(0.05m)));
+        }
+    }
 }
