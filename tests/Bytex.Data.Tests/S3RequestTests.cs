@@ -165,4 +165,128 @@ public sealed class S3RequestTests
 
         Assert.Empty(wire.Requests);
     }
+
+    [Fact]
+    public async Task Endpoint_base_path_is_included_in_sigv4_canonical_path_for_keys_and_listing()
+    {
+        Recorder wire = new() { Response = "<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>" };
+        S3Credentials credentials = new("key", "secret");
+        S3ObjectStore store = new(
+            new S3ObjectStoreConfig
+            {
+                Bucket = "bucket",
+                Prefix = "catalog",
+                Region = "eu-west-1",
+                Endpoint = "https://storage.example.com/s3-proxy/",
+            },
+            credentials,
+            new HttpClient(wire));
+
+        using (store)
+        {
+            await store.WriteAsync("bars/A/1.parquet", s => s.WriteAsync(Encoding.UTF8.GetBytes("{}")).AsTask());
+            Assert.Empty(store.List("bars"));
+        }
+
+        Assert.Equal(2, wire.Requests.Count);
+        Assert.Equal("https://storage.example.com/s3-proxy/bucket/catalog/bars/A/1.parquet", wire.Requests[0].RequestUri!.ToString());
+        Assert.StartsWith("https://storage.example.com/s3-proxy/bucket?", wire.Requests[1].RequestUri!.ToString(), StringComparison.Ordinal);
+
+        Assert.Equal(ExpectedSigV4Authorization(wire.Requests[0], wire.Bodies[0], credentials, "eu-west-1"), wire.Requests[0].Headers.Authorization!.Parameter);
+        Assert.Equal(ExpectedSigV4Authorization(wire.Requests[1], wire.Bodies[1], credentials, "eu-west-1"), wire.Requests[1].Headers.Authorization!.Parameter);
+    }
+
+    [Fact]
+    public void Moving_a_key_to_itself_does_not_delete_the_object()
+    {
+        (S3ObjectStore store, Recorder wire) = Store();
+
+        using (store)
+        {
+            store.Move("bars/A/1.parquet", "/bars/A/1.parquet");
+        }
+
+        HttpRequestMessage request = Assert.Single(wire.Requests);
+        Assert.Equal(HttpMethod.Head, request.Method);
+        Assert.Equal("https://storage.example.com/bucket/catalog/bars/A/1.parquet", request.RequestUri!.ToString());
+    }
+
+    [Fact]
+    public void Moving_a_missing_key_to_itself_throws_not_found()
+    {
+        S3ObjectStore store = new(
+            new S3ObjectStoreConfig
+            {
+                Bucket = "bucket",
+                Prefix = "catalog",
+                Region = "eu-west-1",
+                Endpoint = "https://storage.example.com",
+            },
+            new S3Credentials("key", "secret"),
+            new HttpClient(new NotFoundHandler()));
+
+        using (store)
+        {
+            InvalidOperationException ex = Assert.Throws<InvalidOperationException>(() =>
+                store.Move("bars/A/missing.parquet", "bars/A/missing.parquet"));
+            Assert.Contains("404", ex.Message, StringComparison.Ordinal);
+        }
+    }
+
+    private sealed class NotFoundHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+    }
+
+    private static string ExpectedSigV4Authorization(HttpRequestMessage request, byte[] body, S3Credentials credentials, string region)
+    {
+        Uri uri = request.RequestUri!;
+        string amzDate = HeaderOf(request, "x-amz-date");
+        string dateStamp = amzDate[..8];
+        string payloadHash = Convert.ToHexStringLower(SHA256.HashData(body));
+        string host = uri.IsDefaultPort ? uri.Host : $"{uri.Host}:{uri.Port}";
+        SortedDictionary<string, string> headers = new(StringComparer.Ordinal) { ["host"] = host };
+        foreach (KeyValuePair<string, IEnumerable<string>> h in request.Headers)
+        {
+            if (!string.Equals(h.Key, "Authorization", StringComparison.OrdinalIgnoreCase))
+            {
+                headers[h.Key.ToLowerInvariant()] = string.Join(",", h.Value.Select(v => v.Trim()));
+            }
+        }
+
+        if (request.Content is not null)
+        {
+            foreach (KeyValuePair<string, IEnumerable<string>> h in request.Content.Headers)
+            {
+                headers[h.Key.ToLowerInvariant()] = string.Join(",", h.Value.Select(v => v.Trim()));
+            }
+        }
+
+        string canonicalHeaders = string.Concat(headers.Select(h => $"{h.Key}:{h.Value}\n"));
+        string signedHeaders = string.Join(";", headers.Keys);
+        string query = uri.Query.TrimStart('?');
+        string canonicalQuery = query.Length == 0
+            ? string.Empty
+            : string.Join('&', query.Split('&', StringSplitOptions.RemoveEmptyEntries)
+                .Select(p =>
+                {
+                    int eq = p.IndexOf('=', StringComparison.Ordinal);
+                    return eq < 0 ? (K: p, V: string.Empty) : (K: p[..eq], V: p[(eq + 1)..]);
+                })
+                .OrderBy(p => p.K, StringComparer.Ordinal)
+                .ThenBy(p => p.V, StringComparer.Ordinal)
+                .Select(p => $"{p.K}={p.V}"));
+
+        string canonicalRequest = string.Join('\n', request.Method.Method, uri.AbsolutePath, canonicalQuery, canonicalHeaders, signedHeaders, payloadHash);
+        string scope = $"{dateStamp}/{region}/s3/aws4_request";
+        string stringToSign = string.Join('\n', "AWS4-HMAC-SHA256", amzDate, scope, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonicalRequest))));
+
+        byte[] kDate = HMACSHA256.HashData(Encoding.UTF8.GetBytes("AWS4" + credentials.SecretKey), Encoding.UTF8.GetBytes(dateStamp));
+        byte[] kRegion = HMACSHA256.HashData(kDate, Encoding.UTF8.GetBytes(region));
+        byte[] kService = HMACSHA256.HashData(kRegion, Encoding.UTF8.GetBytes("s3"));
+        byte[] kSigning = HMACSHA256.HashData(kService, Encoding.UTF8.GetBytes("aws4_request"));
+        string sig = Convert.ToHexStringLower(HMACSHA256.HashData(kSigning, Encoding.UTF8.GetBytes(stringToSign)));
+        return $"Credential={credentials.AccessKey}/{scope}, SignedHeaders={signedHeaders}, Signature={sig}";
+    }
 }

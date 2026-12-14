@@ -78,6 +78,8 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     private readonly bool _ownsClient;
     private readonly string _prefix;
     private readonly bool _pathStyle;
+    private readonly string _endpointRoot;
+    private readonly string _endpointBasePath;
 
     public S3ObjectStore(S3ObjectStoreConfig config, S3Credentials? credentials = null, HttpClient? http = null)
     {
@@ -92,6 +94,26 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         _http = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
         _prefix = config.Prefix.Trim('/');
         _pathStyle = config.UsePathStyle ?? config.Endpoint is not null;
+
+        if (config.Endpoint is not null)
+        {
+            if (!Uri.TryCreate(config.Endpoint.TrimEnd('/'), UriKind.Absolute, out Uri? endpointUri)
+                || (endpointUri.Scheme != Uri.UriSchemeHttp && endpointUri.Scheme != Uri.UriSchemeHttps))
+            {
+                throw new ArgumentException($"Invalid S3 endpoint '{config.Endpoint}'.", nameof(config));
+            }
+
+            _endpointRoot = endpointUri.GetLeftPart(UriPartial.Authority);
+            string basePath = endpointUri.AbsolutePath.TrimEnd('/');
+            _endpointBasePath = basePath == "/" ? string.Empty : basePath;
+        }
+        else
+        {
+            _endpointRoot = _pathStyle
+                ? $"https://s3.{config.Region}.amazonaws.com"
+                : $"https://{config.Bucket}.s3.{config.Region}.amazonaws.com";
+            _endpointBasePath = string.Empty;
+        }
     }
 
     public string Location => _prefix.Length == 0 ? $"s3://{_config.Bucket}" : $"s3://{_config.Bucket}/{_prefix}";
@@ -290,8 +312,18 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     /// </summary>
     private async Task MoveAsync(string fromKey, string toKey, CancellationToken ct)
     {
+        string qualifiedFrom = Qualify(fromKey);
+        string qualifiedTo = Qualify(toKey);
+        if (string.Equals(qualifiedFrom, qualifiedTo, StringComparison.Ordinal))
+        {
+            using HttpRequestMessage head = new(HttpMethod.Head, Address(fromKey));
+            using HttpResponseMessage headResponse = await SendAsync(head, KeyPath(fromKey), SigV4.EmptyPayloadHash, ct).ConfigureAwait(false);
+            await EnsureAsync(headResponse, "MOVE", fromKey, ct).ConfigureAwait(false);
+            return;
+        }
+
         using HttpRequestMessage copy = new(HttpMethod.Put, Address(toKey));
-        copy.Headers.TryAddWithoutValidation("x-amz-copy-source", SigV4.EncodePath($"/{_config.Bucket}/{Qualify(fromKey)}"));
+        copy.Headers.TryAddWithoutValidation("x-amz-copy-source", SigV4.EncodePath($"/{_config.Bucket}/{qualifiedFrom}"));
         using HttpResponseMessage response = await SendAsync(copy, KeyPath(toKey), SigV4.EmptyPayloadHash, ct).ConfigureAwait(false);
         await EnsureAsync(response, "COPY", toKey, ct).ConfigureAwait(false);
         await DeleteAsync(fromKey, ct).ConfigureAwait(false);
@@ -358,20 +390,19 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     private string Relative(string key) =>
         _prefix.Length > 0 && key.StartsWith(_prefix + "/", StringComparison.Ordinal) ? key[(_prefix.Length + 1)..] : key;
 
-    private string Host => _config.Endpoint?.TrimEnd('/')
-        ?? (_pathStyle ? $"https://s3.{_config.Region}.amazonaws.com" : $"https://{_config.Bucket}.s3.{_config.Region}.amazonaws.com");
-
     /// <summary>The path a request is signed over: the bucket is part of it where the bucket is in the path.</summary>
-    private string BucketPath() => _pathStyle ? SigV4.EncodePath($"/{_config.Bucket}") : "/";
+    private string BucketPath() => _pathStyle
+        ? _endpointBasePath + SigV4.EncodePath($"/{_config.Bucket}")
+        : (_endpointBasePath.Length == 0 ? "/" : _endpointBasePath + "/");
 
     private string KeyPath(string key) => _pathStyle
-        ? SigV4.EncodePath($"/{_config.Bucket}/{Qualify(key)}")
-        : SigV4.EncodePath($"/{Qualify(key)}");
+        ? _endpointBasePath + SigV4.EncodePath($"/{_config.Bucket}/{Qualify(key)}")
+        : _endpointBasePath + SigV4.EncodePath($"/{Qualify(key)}");
 
-    private string BucketAddress() => _pathStyle ? $"{Host}/{_config.Bucket}" : Host;
+    private string BucketAddress() => _endpointRoot + BucketPath();
 
     /// <summary>The URI, whose path is the same encoded string the signature covers.</summary>
-    private string Address(string key) => Host + KeyPath(key);
+    private string Address(string key) => _endpointRoot + KeyPath(key);
 
     private Stream TemporaryFile() => new FileStream(
         Path.Combine(Path.GetTempPath(), "bytex-s3-" + Guid.NewGuid().ToString("N")),
