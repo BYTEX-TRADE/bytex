@@ -7,6 +7,10 @@ change public APIs; a patch version only fixes.
 
 ## [Unreleased]
 
+### Added
+
+- TEMA (triple exponential moving average) indicator: `TripleExponentialMovingAverage` in Bytex.Indicators, the `TEMA` factory name, and the `ind.tema` document node.
+
 The 0.11.0 candidate below is awaiting review and owner acceptance; it has not
 been published.
 
