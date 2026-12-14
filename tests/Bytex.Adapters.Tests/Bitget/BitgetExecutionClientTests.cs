@@ -772,6 +772,31 @@ public sealed class BitgetExecutionClientTests
         Assert.Equal("t-9", filled.TradeId.Value);
     }
 
+    [Fact]
+    public async Task A_stream_fill_uses_fillTime_when_present_and_falls_back_to_uTime_when_absent()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m));
+        await rig.SubmitAsync(order);
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+
+        await rig.Session.SendTextAsync($$"""
+            {"action":"snapshot","arg":{"instType":"SPOT","channel":"orders","instId":"default"},
+             "data":[{"instId":"BTCUSDT","orderId":"1","clientOid":"{{order.ClientOrderId.Value}}","price":"50000",
+                      "size":"0.01","orderType":"limit","force":"gtc","side":"buy","status":"partially_filled",
+                      "fillPrice":"50000","tradeId":"t-fill-time","baseVolume":"0.004","fillFee":"-0.02",
+                      "fillFeeCoin":"USDT","tradeScope":"maker","fillTime":"1695797773286",
+                      "cTime":"1695797773257","uTime":"1695797773326"}],"ts":1695797773326}
+            """);
+
+        OrderFilled withFillTime = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal(1695797773286L, withFillTime.EventTime.ToMilliseconds());
+
+        await rig.Session.SendTextAsync(Fill(order.ClientOrderId.Value, "t-fallback", "0.006"));
+        OrderFilled withoutFillTime = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal(1790358274900L, withoutFillTime.EventTime.ToMilliseconds());
+    }
+
     // ----- balances and reports -----
 
     [Fact]
