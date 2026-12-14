@@ -1,0 +1,348 @@
+{
+  "schemaVersion": "2.0",
+  "id": "swing-structure-breakout",
+  "name": "Swing structure breakout",
+  "description": "Market-structure breakout: buys when the close crosses a small buffer above the last confirmed swing high (a pivot with 13 lower bars on both sides), that pivot itself sits above a slow 800-period EMA (about eight days of 15-minute bars), and price is above the same EMA. Unlike a rolling Donchian channel, the level is a single confirmed pivot that stays put until a new pivot forms, so the break is a structure shift, not a window artifact. ATR stop, 2R target, breakeven trail after 1.5R, five-day time stop, long cooldown after a losing trade.",
+  "metadata": {
+    "tags": [
+      "breakout",
+      "structure",
+      "swing"
+    ],
+    "difficulty": "medium",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/OKX/BTC-USDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 15,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "swingStrength",
+      "type": "int",
+      "label": "Swing pivot strength (bars each side)",
+      "value": "13",
+      "min": "2",
+      "max": "20",
+      "step": "1"
+    },
+    {
+      "name": "trendPeriod",
+      "type": "int",
+      "label": "Trend EMA period",
+      "value": "800",
+      "min": "50",
+      "max": "1000",
+      "step": "10"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "2",
+      "min": "1",
+      "max": "6",
+      "step": "0.5"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "1",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "swing",
+      "type": "level.swing",
+      "params": {
+        "strength": {
+          "$param": "swingStrength"
+        }
+      }
+    },
+    {
+      "id": "trend",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "breakout",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "aboveTrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 240,
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "gate",
+      "type": "flow.gate"
+    },
+    {
+      "id": "stopDistance",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "atrMult"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "25"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1.5",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 480
+      }
+    },
+    {
+      "id": "bufferedLevel",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "1.002"
+      }
+    },
+    {
+      "id": "levelAboveTrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "swing:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveTrend:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "aboveTrend:b"
+    },
+    {
+      "from": "breakout:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "aboveTrend:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "gate:in"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "gate:enable"
+    },
+    {
+      "from": "gate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopDistance:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "stopDistance:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "swing:high",
+      "to": "bufferedLevel:a"
+    },
+    {
+      "from": "bufferedLevel:value",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "swing:high",
+      "to": "levelAboveTrend:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "levelAboveTrend:b"
+    },
+    {
+      "from": "levelAboveTrend:out",
+      "to": "setup:c"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "breakout",
+        "aboveTrend",
+        "levelAboveTrend",
+        "setup",
+        "gate"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
