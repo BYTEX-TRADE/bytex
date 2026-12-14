@@ -142,6 +142,48 @@ public sealed class HeldBracketTests
     }
 
     [Fact]
+    public async Task A_fill_before_the_entry_submit_response_releases_both_exits_once()
+    {
+        TradingRuntimeServices services = Services(out _, out MessageBus bus);
+        TaskCompletionSource response = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        RecordingExecutionClient client = new(services, TestIds.Binance) { SubmitResponse = response.Task };
+        client.AttachSink(new Sink());
+        List<SubmitOrder> released = WatchTheEngine(bus);
+        (MarketOrder entry, StopMarketOrder stopLoss, LimitOrder takeProfit) = Bracket();
+
+        Task submission = client.SubmitOrderListAsync(Submit(List(entry, stopLoss, takeProfit)), CancellationToken.None);
+        Assert.Same(entry, Assert.Single(client.Received<SubmitOrder>()).Order);
+        Assert.Empty(released);
+
+        // The private stream can report the fill while the REST request is still in flight.
+        client.EmitFilled(entry, "T-1", "1.000", "50000.00");
+        response.SetResult();
+        await submission;
+
+        Assert.Equal(new Order[] { stopLoss, takeProfit }, released.Select(r => r.Order));
+        client.EmitFilled(entry, "T-1", "1.000", "50000.00");
+        Assert.Equal(2, released.Count);
+    }
+
+    [Fact]
+    public async Task A_failed_entry_submission_does_not_leave_exits_for_a_retry()
+    {
+        TradingRuntimeServices services = Services(out _, out MessageBus bus);
+        RecordingExecutionClient client = new(services, TestIds.Binance) { ThrowOnSubmit = true };
+        client.AttachSink(new Sink());
+        List<SubmitOrder> released = WatchTheEngine(bus);
+        (MarketOrder entry, StopMarketOrder stopLoss, LimitOrder takeProfit) = Bracket();
+        SubmitOrderList command = Submit(List(entry, stopLoss, takeProfit));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => client.SubmitOrderListAsync(command, CancellationToken.None));
+        client.ThrowOnSubmit = false;
+        await client.SubmitOrderListAsync(command, CancellationToken.None);
+        client.EmitFilled(entry, "T-1", "1.000", "50000.00");
+
+        Assert.Equal(new Order[] { stopLoss, takeProfit }, released.Select(r => r.Order));
+    }
+
+    [Fact]
     public async Task The_fill_is_reported_before_the_exits_go_out()
     {
         // Order matters to anything watching: the entry must be seen as on before the orders that protect it appear,
