@@ -244,8 +244,14 @@ public abstract class Order
                 ApplyUpdated(updated);
                 break;
             case OrderModifyRejected:
+                if (Status == OrderStatus.PendingUpdate)
+                {
+                    Status = _previousStatus;
+                }
+
+                break;
             case OrderCancelRejected:
-                if (IsPending)
+                if (Status == OrderStatus.PendingCancel)
                 {
                     Status = _previousStatus;
                 }
@@ -280,7 +286,11 @@ public abstract class Order
                 break;
         }
 
-        if (IsClosed)
+        if (!IsClosed)
+        {
+            TsClosed = null;
+        }
+        else if (e is not (OrderCancelRejected or OrderModifyRejected))
         {
             TsClosed = e.EventTime;
         }
@@ -314,7 +324,12 @@ public abstract class Order
 
     private void ApplyUpdated(OrderUpdated updated)
     {
-        if (IsPending)
+        if (IsClosed || Status == OrderStatus.Initialized)
+        {
+            throw new InvalidOrderTransitionException(ClientOrderId, Status, nameof(OrderUpdated));
+        }
+
+        if (Status == OrderStatus.PendingUpdate)
         {
             Status = _previousStatus;
         }
