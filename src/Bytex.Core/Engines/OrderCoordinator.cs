@@ -151,6 +151,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         {
             _routing.Remove(venue);
         }
+
+        if (ReferenceEquals(_defaultClient, client))
+        {
+            _defaultClient = null;
+        }
     }
 
     public void RegisterOmsType(StrategyId strategyId, OmsType omsType) => _omsTypes[strategyId] = omsType;
