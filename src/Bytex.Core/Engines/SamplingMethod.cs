@@ -325,6 +325,8 @@ public sealed class TimeBarAggregator : BarAggregator
             Clock.CancelTimer(_timerName);
             _started = false;
         }
+
+        Builder.Reset();
     }
 
     protected override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime)
