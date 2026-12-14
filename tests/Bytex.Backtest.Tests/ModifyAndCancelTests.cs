@@ -1,3 +1,5 @@
+using Bytex.Core.Model.Accounts;
+using Bytex.Core.Model.Primitives;
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
@@ -235,5 +237,39 @@ public sealed class ModifyAndCancelTests
         Core.Model.Reports.PositionStatusReport positionReport = Assert.Single(status.PositionReports);
         Assert.Equal(PositionSide.Short, positionReport.PositionSide);
         Assert.Equal(sim.Qty(2m), positionReport.Quantity);
+    }
+
+    [Fact]
+    public void Modifying_a_cash_order_to_more_than_the_account_can_afford_is_rejected()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BypassRisk = true, StartingBalances = [new Money(500m, Currencies.USDT)] });
+        LimitOrder? order = null;
+        sim.Quote(1000, 99.90m, 100.00m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(4m), sim.Px(90.00m))))
+            .At(1600, s => s.Modify(order!, quantity: sim.Qty(10m))) // 900 + fee > 500 balance
+            .Quote(2000, 89.00m, 90.00m, size: 20m)
+            .Run();
+
+        OrderModifyRejected rejected = Assert.Single(order!.Events.OfType<OrderModifyRejected>());
+        Assert.Contains("insufficient", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(sim.Qty(4m), order.FilledQuantity);
+        Assert.True(sim.Balance(Currencies.USDT) >= 0m, $"USDT balance went negative: {sim.Balance(Currencies.USDT)}");
+    }
+
+    [Fact]
+    public void Modifying_a_margin_order_to_more_margin_than_free_balance_is_rejected()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { AccountType = AccountType.Margin, BypassRisk = true, StartingBalances = [new Money(100m, Currencies.USDT)], DefaultLeverage = 10m });
+        LimitOrder? order = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(5m), sim.Px(100.00m)))) // 50 USDT initial margin
+            .At(1600, s => s.Modify(order!, quantity: sim.Qty(20m))) // 200 USDT initial margin > 100 free
+            .Quote(2000, 100.00m, 100.10m)
+            .Run();
+
+        OrderModifyRejected rejected = Assert.Single(order!.Events.OfType<OrderModifyRejected>());
+        Assert.Contains("insufficient margin", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(sim.Qty(5m), order.Quantity);
+        Assert.True((sim.Account.BalanceFree(Currencies.USDT)?.Amount ?? 0m) >= 0m);
     }
 }
