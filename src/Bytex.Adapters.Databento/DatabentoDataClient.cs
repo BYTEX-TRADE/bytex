@@ -73,9 +73,9 @@ public sealed class DatabentoDataClient : DataClientBase
         _apiKey = Secrets.Require(config.ApiKey, EnvApiKey);
     }
 
-    public override Task ConnectAsync(CancellationToken ct) => Task.CompletedTask;
+    public override Task ConnectAsync(CancellationToken ct) => base.ConnectAsync(ct);
 
-    public override Task DisconnectAsync(CancellationToken ct) => Task.CompletedTask;
+    public override Task DisconnectAsync(CancellationToken ct) => base.DisconnectAsync(ct);
 
     /// <summary>
     /// Trades for one symbol over a period.
@@ -216,7 +216,7 @@ public sealed class DatabentoDataClient : DataClientBase
             throw new InvalidOperationException("This vendor serves many datasets and assumes none, so one has to be named: GLBX.MDP3, XNAS.ITCH and so on.");
         }
 
-        using HttpClient client = new() { BaseAddress = new Uri(baseUrl), Timeout = TimeSpan.FromMinutes(5) };
+        using HttpClient client = new() { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromMinutes(5) };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Basic",
             Convert.ToBase64String(Encoding.ASCII.GetBytes(apiKey + ":")));
@@ -233,7 +233,7 @@ public sealed class DatabentoDataClient : DataClientBase
             ["compression"] = "none",
         });
 
-        using HttpResponseMessage response = await client.PostAsync("/v0/timeseries.get_range", form, ct).ConfigureAwait(false);
+        using HttpResponseMessage response = await client.PostAsync("v0/timeseries.get_range", form, ct).ConfigureAwait(false);
         string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
 
         if (!response.IsSuccessStatusCode)
@@ -244,16 +244,17 @@ public sealed class DatabentoDataClient : DataClientBase
                 $"Databento answered {(int)response.StatusCode} for {schema} on {dataset}: {Trim(body)}");
         }
 
-        string[] lines = body.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        string[] lines = body.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (lines.Length == 0)
         {
             yield break;
         }
 
-        string[] header = [.. lines[0].Trim().Split(',')];
+        string[] header = [.. lines[0].TrimStart('\uFEFF').Split(',')];
         foreach (string line in lines.Skip(1))
         {
-            string[] values = line.Trim().Split(',');
+            ct.ThrowIfCancellationRequested();
+            string[] values = line.Split(',');
             Dictionary<string, string> row = new(StringComparer.Ordinal);
             for (int i = 0; i < header.Length && i < values.Length; i++)
             {
@@ -261,7 +262,6 @@ public sealed class DatabentoDataClient : DataClientBase
             }
 
             yield return row;
-            ct.ThrowIfCancellationRequested();
         }
     }
 
