@@ -1,0 +1,42 @@
+{
+  "engine": {
+    "runId": "0xfani-linreg-cmo-channel-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1.0,
+      "probSlippage": 0.0,
+      "fillModelSeed": 42,
+      "feeModel": {
+        "kind": "percent",
+        "rate": 0.0005
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Regression Channel Pullback with CMO Momentum Filter",
+      "payload": {
+        "documentPath": "examples/community/0xfani-linreg-cmo-channel-pullback/strategy.json",
+        "strategyId": "LinRegCmoChannelPullback-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
