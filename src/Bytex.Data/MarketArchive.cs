@@ -530,6 +530,20 @@ public sealed class MarketArchive
         try
         {
             using Stream stream = _store.OpenReadAsync(key).GetAwaiter().GetResult();
+            return RowsIn(stream);
+        }
+#pragma warning disable CA1031 // A listing must not fail because one file is unreadable; catalog check reports that.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            return 0;
+        }
+    }
+
+    private static long RowsIn(Stream stream)
+    {
+        try
+        {
             Parquet.ParquetReader reader = Parquet.ParquetReader.CreateAsync(stream).GetAwaiter().GetResult();
             try
             {
@@ -566,22 +580,34 @@ public sealed class MarketArchive
             foreach (string key in _store.List(kind).Select(o => Segment(o.Key, kind))
                 .OfType<string>().Select(UnsafeName).Distinct(StringComparer.Ordinal))
             {
-                List<(string File, long Start, long End)> ranges = new();
+                IReadOnlyList<ArchiveSegment> segments;
                 try
                 {
-                    foreach (ArchiveSegment segment in Segments(kind, key))
-                    {
-                        using Stream stream = _journal.OpenVerifiedAsync(segment, CancellationToken.None).GetAwaiter().GetResult();
-                        if (RowsIn(segment.ObjectKey) != segment.Rows)
-                        {
-                            problems.Add(new CatalogProblem(label, key, NameOf(segment.ObjectKey), "Segment row count differs from its manifest."));
-                        }
-                        ranges.Add((NameOf(segment.ObjectKey), segment.Start, segment.End));
-                    }
+                    segments = Segments(kind, key);
                 }
-                catch (Exception error) when (error is InvalidDataException or System.Text.Json.JsonException or IOException or FormatException)
+                catch (Exception error) when (error is InvalidDataException or System.Text.Json.JsonException or IOException or FormatException or InvalidOperationException)
                 {
                     problems.Add(new CatalogProblem(label, key, "manifest", error.Message));
+                    continue;
+                }
+
+                List<(string File, long Start, long End)> ranges = new(segments.Count);
+                foreach (ArchiveSegment segment in segments)
+                {
+                    string file = NameOf(segment.ObjectKey);
+                    ranges.Add((file, segment.Start, segment.End));
+                    try
+                    {
+                        using Stream stream = _journal.OpenVerifiedAsync(segment, CancellationToken.None).GetAwaiter().GetResult();
+                        if (RowsIn(stream) != segment.Rows)
+                        {
+                            problems.Add(new CatalogProblem(label, key, file, "Segment row count differs from its manifest."));
+                        }
+                    }
+                    catch (Exception error) when (error is InvalidDataException or IOException or InvalidOperationException)
+                    {
+                        problems.Add(new CatalogProblem(label, key, file, error.Message));
+                    }
                 }
 
                 foreach ((string File, long Start, long End) earlier in ranges)
