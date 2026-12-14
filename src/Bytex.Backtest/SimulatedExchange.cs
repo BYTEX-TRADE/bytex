@@ -290,6 +290,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         _owners.Clear();
         _reserved.Clear();
         _locked.Clear();
+        _pendingChildren.Clear();
         _announcedChildren.Clear();
         foreach (Money balance in _config.StartingBalances)
         {
