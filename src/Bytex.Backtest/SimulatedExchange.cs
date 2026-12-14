@@ -1379,8 +1379,21 @@ public sealed class SimulatedExchange : IMatchingEngineHost
 
             if (SignedQuantity == 0m || Math.Sign(SignedQuantity) == Math.Sign(signed))
             {
-                decimal total = Math.Abs(SignedQuantity) + qty;
-                AvgPx = total == 0m ? px : (AvgPx * Math.Abs(SignedQuantity) + px * qty) / total;
+                decimal existingQty = Math.Abs(SignedQuantity);
+                decimal total = existingQty + qty;
+                if (existingQty == 0m || total == 0m)
+                {
+                    AvgPx = px;
+                }
+                else if (instrument.IsInverse && AvgPx > 0m && px > 0m)
+                {
+                    AvgPx = total / ((existingQty / AvgPx) + (qty / px));
+                }
+                else
+                {
+                    AvgPx = (AvgPx * existingQty + px * qty) / total;
+                }
+
                 SignedQuantity += signed;
                 return 0m;
             }

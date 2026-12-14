@@ -5,6 +5,7 @@ using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Model.Reports;
 
 namespace Bytex.Backtest.Tests;
 
@@ -194,5 +195,77 @@ public sealed class InverseContractMoneyTests
         Liquidation liquidation = Assert.Single(sim.Exchange.Liquidations);
         Assert.Equal(Currencies.BTC, liquidation.Equity.Currency);
         Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+    }
+
+    [Fact]
+    public void Scaling_into_an_inverse_long_averages_entry_price_harmonically_for_balance_margin_and_mass_status()
+    {
+        // 10 000 @ 50 000 (0.2 BTC) + 15 000 @ 75 000 (0.2 BTC) = 25 000 contracts costing 0.4 BTC.
+        // Harmonic average entry is 25 000 / 0.4 = 62 500 (not arithmetic 65 000).
+        using SimHarness sim = Harness();
+        sim.Quote(1000, 50_000.0m, 50_000.0m, size: 1_000_000m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(10_000m))))
+            .Quote(2000, 75_000.0m, 75_000.0m, size: 1_000_000m)
+            .At(2500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(15_000m))))
+            .Quote(3000, 75_000.0m, 75_000.0m, size: 1_000_000m)
+            .Run();
+
+        PositionStatusReport openReport = Assert.Single(sim.Exchange.GenerateMassStatus().PositionReports);
+        Assert.Equal(62_500m, openReport.AvgPxOpen);
+
+        MarginBalance margin = Assert.Single(sim.Events.OfType<AccountState>().Last().Margins);
+        Assert.Equal(0.4m * 0.05m, margin.Initial.Amount);
+        Assert.Equal(0.4m * TestInstruments.InversePerp().MarginMaint, margin.Maintenance.Amount);
+
+        // Closing all 25 000 @ 100 000 realizes (1/50 000 - 1/100 000)*10 000 + (1/75 000 - 1/100 000)*15 000 = 0.15 BTC.
+        using SimHarness closingSim = Harness();
+        closingSim.Quote(1000, 50_000.0m, 50_000.0m, size: 1_000_000m)
+            .At(1500, s => s.Submit(s.Orders.Market(closingSim.Id, OrderSide.Buy, closingSim.Qty(10_000m))))
+            .Quote(2000, 75_000.0m, 75_000.0m, size: 1_000_000m)
+            .At(2500, s => s.Submit(s.Orders.Market(closingSim.Id, OrderSide.Buy, closingSim.Qty(15_000m))))
+            .Quote(3000, 100_000.0m, 100_000.0m, size: 1_000_000m)
+            .At(3500, s => s.Submit(s.Orders.Market(closingSim.Id, OrderSide.Sell, closingSim.Qty(25_000m))))
+            .Quote(4000, 100_000.0m, 100_000.0m, size: 1_000_000m)
+            .Run();
+
+        Assert.Equal(1m + 0.15m, closingSim.Balance(Currencies.BTC));
+    }
+
+    [Fact]
+    public void Scaling_into_an_inverse_short_averages_entry_price_harmonically()
+    {
+        // Sell 10 000 @ 50 000 + Sell 15 000 @ 75 000 -> harmonic avg = 62 500.
+        // Closing all 25 000 @ 50 000 realizes 0 + -(1/75 000 - 1/50 000)*15 000 = +0.10 BTC.
+        using SimHarness sim = Harness();
+        sim.Quote(1000, 50_000.0m, 50_000.0m, size: 1_000_000m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(10_000m))))
+            .Quote(2000, 75_000.0m, 75_000.0m, size: 1_000_000m)
+            .At(2500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(15_000m))))
+            .Quote(3000, 50_000.0m, 50_000.0m, size: 1_000_000m)
+            .At(3500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(25_000m))))
+            .Quote(4000, 50_000.0m, 50_000.0m, size: 1_000_000m)
+            .Run();
+
+        Assert.Equal(1m + 0.10m, sim.Balance(Currencies.BTC));
+    }
+
+    [Fact]
+    public void Scaled_inverse_long_at_harmonic_breakeven_is_not_falsely_liquidated()
+    {
+        // 0.024 BTC balance carries 0.4 BTC notional (initial 0.02 BTC, maintenance 0.01 BTC).
+        // At 62 500 the scaled position is at exact breakeven, so equity stays 0.024 BTC (> 0.01 BTC maintenance).
+        using SimHarness sim = SimHarness.For(
+            TestInstruments.InversePerp(),
+            Inverse(liquidate: true) with { StartingBalances = [new Money(0.024m, Currencies.BTC)] });
+        sim.Quote(1000, 50_000.0m, 50_000.0m, size: 1_000_000m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(10_000m))))
+            .Quote(2000, 75_000.0m, 75_000.0m, size: 1_000_000m)
+            .At(2500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(15_000m))))
+            .Quote(3000, 62_500.0m, 62_500.0m, size: 1_000_000m)
+            .Quote(4000, 62_500.0m, 62_500.0m, size: 1_000_000m)
+            .Run();
+
+        Assert.Empty(sim.Exchange.Liquidations);
+        Assert.Equal(25_000m, sim.Exchange.NetPosition(sim.Id));
     }
 }
