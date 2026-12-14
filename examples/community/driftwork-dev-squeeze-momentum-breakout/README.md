@@ -46,7 +46,7 @@ const rows = new Map();
 let cursor = endMs;
 
 while (cursor > startMs) {
-  const url = `[https://www.okx.com/api/v5/market/history-candles?instId=BTC-USDT&bar=4H&after=$](https://www.okx.com/api/v5/market/history-candles?instId=BTC-USDT&bar=4H&after=$){cursor}&limit=100`;
+  const url = `https://www.okx.com/api/v5/market/history-candles?instId=BTC-USDT&bar=4H&after=${cursor}&limit=100`;
   const res = await fetch(url, { headers: { 'User-Agent': 'bytex-community-strategy/1.0' } });
   const data = await res.json();
   if (data.code !== '0') throw new Error(`OKX API error: ${JSON.stringify(data)}`);
