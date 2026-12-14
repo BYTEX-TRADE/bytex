@@ -359,7 +359,8 @@ public abstract class Strategy : RuntimeModule
             return;
         }
 
-        List<CancelOrder> cancels = new();
+        Dictionary<MarketKey, List<CancelOrder>> byMarket = new();
+        List<MarketKey> orderOfMarkets = new();
         foreach (Order order in orders)
         {
             if (order.IsClosed || order.Status == OrderStatus.PendingCancel)
@@ -367,15 +368,20 @@ public abstract class Strategy : RuntimeModule
                 continue;
             }
 
+            if (!byMarket.TryGetValue(order.MarketKey, out List<CancelOrder>? cancels))
+            {
+                cancels = new List<CancelOrder>();
+                byMarket[order.MarketKey] = cancels;
+                orderOfMarkets.Add(order.MarketKey);
+            }
+
             cancels.Add(new CancelOrder(ModuleHostId, StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, clientId, Guid.NewGuid(), Clock.Timestamp));
         }
 
-        if (cancels.Count == 0)
+        foreach (MarketKey marketKey in orderOfMarkets)
         {
-            return;
+            SendTradingCommand(new BatchCancelOrders(ModuleHostId, StrategyId, marketKey, byMarket[marketKey], clientId, Guid.NewGuid(), Clock.Timestamp));
         }
-
-        SendTradingCommand(new BatchCancelOrders(ModuleHostId, StrategyId, cancels[0].MarketKey, cancels, clientId, Guid.NewGuid(), Clock.Timestamp));
     }
 
     protected void CancelAllOrders(MarketKey marketKey, OrderSide? side = null, ClientId? clientId = null)

@@ -483,4 +483,46 @@ public class StrategyTests
         Assert.EndsWith("-001-042-1", order.ClientOrderId.Value, StringComparison.Ordinal);
         Assert.Contains("OnOrderAccepted", strategy.Calls);
     }
+
+    [Fact]
+    public void Cancel_orders_across_multiple_venues_routes_each_order_to_its_own_venue_client()
+    {
+        using TradingRuntimeHarness h = new();
+        h.Cache.AddInstrument(TestInstruments.BtcUsdtOnBybit());
+        RecordingExecutionClient bybit = new(h.TradingRuntime.Services, TestIds.Bybit);
+        h.TradingRuntime.AddExecutionClient(bybit);
+        ProbeStrategy strategy = h.StartWithStrategy();
+
+        LimitOrder binanceOrder = strategy.Factory.Limit(TestIds.BtcUsdt, OrderSide.Buy, _one, Price.Parse("50000.00"));
+        LimitOrder bybitOrder = strategy.Factory.Limit(TestIds.BtcUsdtBybit, OrderSide.Buy, _one, Price.Parse("50000.00"));
+        strategy.DoSubmit(binanceOrder);
+        strategy.DoSubmit(bybitOrder);
+        h.Accept(binanceOrder);
+        bybit.EmitAccepted(bybitOrder, "V-2");
+        h.Client.Commands.Clear();
+        bybit.Commands.Clear();
+
+        strategy.DoCancelOrders([binanceOrder, bybitOrder]);
+
+        Assert.Equal([binanceOrder.ClientOrderId], h.Client.Received<CancelOrder>().Select(c => c.ClientOrderId));
+        Assert.Equal([bybitOrder.ClientOrderId], bybit.Received<CancelOrder>().Select(c => c.ClientOrderId));
+    }
+
+    [Fact]
+    public void Cancel_orders_cancels_emulated_orders_locally_so_they_never_trigger()
+    {
+        using TradingRuntimeHarness h = new();
+        ProbeStrategy strategy = h.StartWithStrategy();
+        StopMarketOrder emulated = strategy.Factory.StopMarket(
+            TestIds.BtcUsdt, OrderSide.Sell, _one, Price.Parse("45000.00"), emulationTrigger: TriggerType.LastPrice);
+        strategy.DoSubmit(emulated);
+        Assert.Equal(OrderStatus.Emulated, emulated.Status);
+        h.Client.Commands.Clear();
+
+        strategy.DoCancelOrders([emulated]);
+
+        Assert.Equal(OrderStatus.Canceled, emulated.Status);
+        Assert.Empty(h.Client.Commands);
+        Assert.Equal(0, h.TradingRuntime.OrderCoordinator.OrdersHeldLocally);
+    }
 }
