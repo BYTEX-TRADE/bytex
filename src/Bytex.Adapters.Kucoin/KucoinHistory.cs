@@ -65,33 +65,69 @@ public static class KucoinHistory
         int take = BarWindow.Wanted(limit, start, Page);
 
         List<Bar> bars = new();
-        while (bars.Count < take)
+        if (startAt is { } fromStart)
         {
-            long pageStart = Math.Max(startAt ?? 0, endAt - Page * intervalSeconds);
-            JsonElement data = await CandlesAsync(http, candleSeries, pageStart, endAt, ct).ConfigureAwait(false);
-            int count = 0;
-            long oldest = long.MaxValue;
-            foreach (JsonElement k in data.EnumerateArray())
+            // With a start, a limit counts forwards from it (BarWindow.Capped), so paging walks forwards from startAt.
+            // Each request spans at most Page - 1 intervals so that even inclusive endpoints never exceed KuCoin's
+            // 1,500-row cap and drop the oldest candle of the page.
+            long pageSpan = (Page - 1L) * intervalSeconds;
+            long cursor = fromStart;
+            long earliestOpen = long.MaxValue;
+            HashSet<long> seen = new();
+            while (cursor < endAt && bars.Count < take)
             {
-                count++;
-                long open = k[0].LongValue();
-                oldest = Math.Min(oldest, open);
-                UnixNanos close = new(open * UnixNanos.NanosPerSecond + interval);
-                if (open * UnixNanos.NanosPerSecond > lastOpen || close > now || (start is { } from && close < from))
+                long pageEnd = Math.Min(endAt, cursor + pageSpan);
+                JsonElement data = await CandlesAsync(http, candleSeries, cursor, pageEnd, ct).ConfigureAwait(false);
+                foreach (JsonElement k in data.EnumerateArray())
                 {
-                    continue;
+                    long open = k[0].LongValue();
+                    UnixNanos close = new(open * UnixNanos.NanosPerSecond + interval);
+                    if (open * UnixNanos.NanosPerSecond > lastOpen || close > now || (start is { } from && close < from) || !seen.Add(open))
+                    {
+                        continue;
+                    }
+
+                    earliestOpen = Math.Min(earliestOpen, open);
+                    bars.Add(ToBar(k, candleSeries, instrument, close));
                 }
 
-                bars.Add(ToBar(k, candleSeries, instrument, close));
+                cursor = pageEnd;
+                if (bars.Count > 0 && (cursor - earliestOpen) / intervalSeconds >= take)
+                {
+                    break;
+                }
             }
-
-            // No rows, the start of the range reached, or an answer that goes no further back than the last one.
-            if (count == 0 || pageStart <= (startAt ?? 0) || oldest >= endAt)
+        }
+        else
+        {
+            while (bars.Count < take)
             {
-                break;
-            }
+                long pageStart = Math.Max(0, endAt - Page * intervalSeconds);
+                JsonElement data = await CandlesAsync(http, candleSeries, pageStart, endAt, ct).ConfigureAwait(false);
+                int count = 0;
+                long oldest = long.MaxValue;
+                foreach (JsonElement k in data.EnumerateArray())
+                {
+                    count++;
+                    long open = k[0].LongValue();
+                    oldest = Math.Min(oldest, open);
+                    UnixNanos close = new(open * UnixNanos.NanosPerSecond + interval);
+                    if (open * UnixNanos.NanosPerSecond > lastOpen || close > now)
+                    {
+                        continue;
+                    }
 
-            endAt = oldest;
+                    bars.Add(ToBar(k, candleSeries, instrument, close));
+                }
+
+                // No rows, the start of the range reached, or an answer that goes no further back than the last one.
+                if (count == 0 || pageStart <= 0 || oldest >= endAt)
+                {
+                    break;
+                }
+
+                endAt = oldest;
+            }
         }
 
         List<Bar> ordered = bars.DistinctBy(b => b.EventTime).OrderBy(b => b.EventTime).ToList();

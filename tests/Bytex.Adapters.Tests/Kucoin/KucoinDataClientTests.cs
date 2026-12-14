@@ -633,4 +633,78 @@ public sealed class KucoinDataClientTests
         Assert.Equal(FormingStart * UnixNanos.NanosPerSecond, bars[^1].EventTime.Value);
         Assert.All(bars.Zip(bars.Skip(1)), pair => Assert.Equal(Minute * UnixNanos.NanosPerSecond, pair.Second.EventTime.Value - pair.First.EventTime.Value));
     }
+
+    [Fact]
+    public async Task A_limit_with_a_start_spanning_more_than_one_page_returns_real_bars_from_start()
+    {
+        // A 2,500-minute window exceeds KuCoin's 1,500-row page. With start + limit=3, the bars must be the three
+        // oldest bars starting at `from`, not tail bars from 1,500 minutes before `end` and not flat zero-volume
+        // bars fabricated from CloseBeforeAsync because the backward paging loop stopped after one page.
+        long from = FormingStart - (2500 * Minute);
+        long earliest = from - (10 * Minute);
+        await using Rig rig = await new Rig(r =>
+        {
+            long startAt = long.Parse(r.Query("startAt")!, CultureInfo.InvariantCulture);
+            long endAt = long.Parse(r.Query("endAt")!, CultureInfo.InvariantCulture);
+            long newest = Math.Min(FormingStart, (endAt - 1) / Minute * Minute);
+            long floor = Math.Max(earliest, startAt);
+            List<string> rows = new();
+            for (long s = newest; s >= floor && rows.Count < 1500; s -= Minute)
+            {
+                long offset = (s - earliest) / Minute;
+                decimal px = 100m + offset;
+                string pxText = px.ToString(CultureInfo.InvariantCulture);
+                rows.Add($"[\"{s.ToString(CultureInfo.InvariantCulture)}\",\"{pxText}\",\"{pxText}\",\"{pxText}\",\"{pxText}\",\"2\",\"200\"]");
+            }
+
+            return StubResponse.Json(KucoinPayloads.Envelope("[" + string.Join(",", rows) + "]"));
+        }).ConnectAsync();
+
+        await rig.Client.RequestAsync(
+            Commands.RequestBars(_candleSeries, At(from), At(FormingStart - Minute), 3),
+            CancellationToken.None);
+
+        List<Bar> bars = (await rig.Sink.NextResponseAsync()).Data.Cast<Bar>().ToList();
+        Assert.Equal(
+            [from, from + Minute, from + (2 * Minute)],
+            bars.Select(b => b.EventTime.Value / UnixNanos.NanosPerSecond));
+        // Closes at `from`, `from+1m`, `from+2m` open at `from-1m`, `from`, `from+1m` (offsets 9, 10, 11 from earliest).
+        Assert.Equal([109m, 110m, 111m], bars.Select(b => b.Close.Value));
+        Assert.Equal([2m, 2m, 2m], bars.Select(b => b.Volume.Value));
+    }
+
+    [Fact]
+    public async Task A_limit_with_a_start_and_no_end_spanning_more_than_one_page_fetches_forward_from_start()
+    {
+        long from = FormingStart - (2500 * Minute);
+        long firstOpen = from - Minute;
+        await using Rig rig = await new Rig(r =>
+        {
+            long startAt = long.Parse(r.Query("startAt")!, CultureInfo.InvariantCulture);
+            long endAt = long.Parse(r.Query("endAt")!, CultureInfo.InvariantCulture);
+            long newest = Math.Min(FormingStart, (endAt - 1) / Minute * Minute);
+            long floor = Math.Max(firstOpen, startAt);
+            List<string> rows = new();
+            for (long s = newest; s >= floor && rows.Count < 1500; s -= Minute)
+            {
+                long offset = (s - firstOpen) / Minute;
+                decimal px = 200m + offset;
+                string pxText = px.ToString(CultureInfo.InvariantCulture);
+                rows.Add($"[\"{s.ToString(CultureInfo.InvariantCulture)}\",\"{pxText}\",\"{pxText}\",\"{pxText}\",\"{pxText}\",\"3\",\"600\"]");
+            }
+
+            return StubResponse.Json(KucoinPayloads.Envelope("[" + string.Join(",", rows) + "]"));
+        }).ConnectAsync();
+
+        await rig.Client.RequestAsync(
+            Commands.RequestBars(_candleSeries, At(from), null, 3),
+            CancellationToken.None);
+
+        List<Bar> bars = (await rig.Sink.NextResponseAsync()).Data.Cast<Bar>().ToList();
+        Assert.Equal(
+            [from, from + Minute, from + (2 * Minute)],
+            bars.Select(b => b.EventTime.Value / UnixNanos.NanosPerSecond));
+        Assert.Equal([200m, 201m, 202m], bars.Select(b => b.Close.Value));
+        Assert.Equal([3m, 3m, 3m], bars.Select(b => b.Volume.Value));
+    }
 }
