@@ -44,6 +44,7 @@ public sealed class BitgetDataClient : DataClientBase
     private readonly BitgetHttp _http;
     private readonly BitgetInstrumentProvider _instruments;
     private readonly HashSet<Subscription> _subscriptions = [];
+    private readonly Dictionary<Subscription, HashSet<string>> _sharedTickerKinds = [];
     private readonly Dictionary<Subscription, CandleSeries> _candleSubscriptions = [];
     private readonly Dictionary<CandleSeries, Candle> _forming = [];
     private readonly Dictionary<MarketKey, Dictionary<decimal, decimal>> _bids = [];
@@ -179,7 +180,7 @@ public sealed class BitgetDataClient : DataClientBase
             // The ticker channel carries the best bid and ask with their sizes on every market, which is a quote and
             // nothing else. The trade channel is separate, so a quote here does not move on every trade.
             case SubscribeQuoteTicks q:
-                Add(Channel(TickerChannel, q.MarketKey));
+                AddShared(Channel(TickerChannel, q.MarketKey), "quote");
                 break;
             case SubscribeTradeTicks t:
                 Add(Channel(TradeChannel, t.MarketKey));
@@ -203,13 +204,13 @@ public sealed class BitgetDataClient : DataClientBase
             // The derivative ticker carries the mark price, the index price, the funding rate and the time of the next
             // settlement, so any of the three subscriptions asks for the same channel. Spot has none of them.
             case SubscribeMarkPrices m when BitgetVenue.IsFutures(_config):
-                Add(Channel(TickerChannel, m.MarketKey));
+                AddShared(Channel(TickerChannel, m.MarketKey), "mark");
                 break;
             case SubscribeIndexPrices i when BitgetVenue.IsFutures(_config):
-                Add(Channel(TickerChannel, i.MarketKey));
+                AddShared(Channel(TickerChannel, i.MarketKey), "index");
                 break;
             case SubscribeFundingRates f when BitgetVenue.IsFutures(_config):
-                Add(Channel(TickerChannel, f.MarketKey));
+                AddShared(Channel(TickerChannel, f.MarketKey), "funding");
                 break;
             default:
                 Sink.OnSubscriptionFailed(
@@ -248,14 +249,25 @@ public sealed class BitgetDataClient : DataClientBase
             return Task.CompletedTask;
         }
 
+        (Subscription Subscription, string Kind)? shared = command switch
+        {
+            UnsubscribeQuoteTicks q => (Channel(TickerChannel, q.MarketKey), "quote"),
+            UnsubscribeMarkPrices m => (Channel(TickerChannel, m.MarketKey), "mark"),
+            UnsubscribeIndexPrices i => (Channel(TickerChannel, i.MarketKey), "index"),
+            UnsubscribeFundingRates f => (Channel(TickerChannel, f.MarketKey), "funding"),
+            _ => null,
+        };
+
+        if (shared is { } st)
+        {
+            RemoveShared(st.Subscription, st.Kind);
+            return Task.CompletedTask;
+        }
+
         Subscription? subscription = command switch
         {
-            UnsubscribeQuoteTicks q => Channel(TickerChannel, q.MarketKey),
             UnsubscribeTradeTicks t => Channel(TradeChannel, t.MarketKey),
             UnsubscribeBars b => Channel(CandleChannelPrefix + BitgetVenue.StreamGranularity(b.CandleSeries.Spec), b.CandleSeries.MarketKey),
-            UnsubscribeMarkPrices m => Channel(TickerChannel, m.MarketKey),
-            UnsubscribeIndexPrices i => Channel(TickerChannel, i.MarketKey),
-            UnsubscribeFundingRates f => Channel(TickerChannel, f.MarketKey),
             _ => null,
         };
 
@@ -327,6 +339,49 @@ public sealed class BitgetDataClient : DataClientBase
         if (added)
         {
             Send("subscribe", [subscription]);
+        }
+    }
+
+    private void AddShared(Subscription subscription, string kind)
+    {
+        bool added;
+        lock (_gate)
+        {
+            if (!_sharedTickerKinds.TryGetValue(subscription, out HashSet<string>? kinds))
+            {
+                kinds = new HashSet<string>(StringComparer.Ordinal);
+                _sharedTickerKinds[subscription] = kinds;
+            }
+
+            kinds.Add(kind);
+            added = _subscriptions.Add(subscription);
+        }
+
+        if (added)
+        {
+            Send("subscribe", [subscription]);
+        }
+    }
+
+    private void RemoveShared(Subscription subscription, string kind)
+    {
+        bool removed = false;
+        lock (_gate)
+        {
+            if (_sharedTickerKinds.TryGetValue(subscription, out HashSet<string>? kinds))
+            {
+                kinds.Remove(kind);
+                if (kinds.Count == 0)
+                {
+                    _sharedTickerKinds.Remove(subscription);
+                    removed = _subscriptions.Remove(subscription);
+                }
+            }
+        }
+
+        if (removed)
+        {
+            Send("unsubscribe", [subscription]);
         }
     }
 

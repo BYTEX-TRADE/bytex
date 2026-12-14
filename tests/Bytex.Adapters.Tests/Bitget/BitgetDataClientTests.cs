@@ -516,4 +516,27 @@ public sealed class BitgetDataClientTests
         Assert.True(trades[0].EventTime < trades[1].EventTime);
         Assert.Equal(AggressorSide.Seller, trades[0].Aggressor);
     }
+
+    [Fact]
+    public async Task Unsubscribing_one_shared_ticker_data_type_keeps_the_channel_open_until_the_last_one_leaves()
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+
+        await rig.Client.SubscribeAsync(Commands.Quotes(_perp), CancellationToken.None);
+        Assert.Equal("subscribe USDT-FUTURES/ticker/BTCUSDT", await rig.NextControlMessageAsync());
+
+        await rig.Client.SubscribeAsync(new SubscribeMarkPrices(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.SubscribeAsync(new SubscribeFundingRates(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+
+        // Dropping mark and quotes leaves funding active on the shared ticker channel.
+        await rig.Client.UnsubscribeAsync(new UnsubscribeMarkPrices(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.UnsubscribeAsync(new UnsubscribeQuoteTicks(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+
+        // Verify no wire unsubscribe was sent yet by subscribing to trades next and seeing subscribe first.
+        await rig.Client.SubscribeAsync(Commands.Trades(_perp), CancellationToken.None);
+        Assert.Equal("subscribe USDT-FUTURES/trade/BTCUSDT", await rig.NextControlMessageAsync());
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeFundingRates(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("unsubscribe USDT-FUTURES/ticker/BTCUSDT", await rig.NextControlMessageAsync());
+    }
 }
