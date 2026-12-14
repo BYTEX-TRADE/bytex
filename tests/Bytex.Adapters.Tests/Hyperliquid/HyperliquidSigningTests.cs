@@ -161,6 +161,26 @@ public sealed class HyperliquidSigningTests
         Assert.Contains("a161cd0100", Packed(256), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(15, "af")]
+    [InlineData(16, "b0")]
+    [InlineData(20, "b4")]
+    [InlineData(31, "bf")]
+    [InlineData(32, "d920")]
+    public void Strings_up_to_31_bytes_pack_as_canonical_fixstr_and_32_bytes_as_str8(int length, string expectedHeaderHex)
+    {
+        // Per the MessagePack specification, fixstr uses 5 length bits (0xa0..0xbf, 0..31 bytes), whereas fixmap and
+        // fixarray use 4 bits (0..15). Canonical encoders (including Rust rmp_serde on the venue) emit a 1-byte fixstr
+        // header for 16..31-byte strings and str8 (0xd9) starting at 32 bytes.
+        string size = "1" + new string('0', length - 1);
+        HyperliquidAction action = HyperliquidActions.Order([Limit() with { Size = size }]);
+        string hex = Convert.ToHexStringLower(action.Packed);
+        string sizeHex = Convert.ToHexStringLower(Encoding.UTF8.GetBytes(size));
+
+        // Field key "s" (0xa1 0x73) immediately followed by the canonical string header and UTF-8 bytes.
+        Assert.Contains("a173" + expectedHeaderHex + sizeHex, hex, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void The_connection_id_appends_the_nonce_and_a_vault_byte()
     {
