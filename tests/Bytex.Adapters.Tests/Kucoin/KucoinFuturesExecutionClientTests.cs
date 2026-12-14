@@ -421,6 +421,21 @@ public sealed class KucoinFuturesExecutionClientTests
     }
 
     [Fact]
+    public async Task A_refused_cancel_emits_pending_cancel_and_cancel_rejected()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("DELETE", "/api/v1/orders/client-order/O-1", _ => StubResponse.Json(KucoinPayloads.Error("100001", "Order cannot be canceled")));
+
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Contract.Id, new ClientOrderId("O-1"), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.Contains(rig.Sink.AllOrderEvents, e => e is OrderPendingCancel);
+        OrderCancelRejected rejected = Assert.IsType<OrderCancelRejected>(Assert.Single(rig.Sink.AllOrderEvents, e => e is OrderCancelRejected));
+        Assert.Contains("Order cannot be canceled", rejected.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task An_order_read_back_over_rest_reports_its_sizes_in_base_currency()
     {
         await using Rig rig = await new Rig().ConnectAsync();

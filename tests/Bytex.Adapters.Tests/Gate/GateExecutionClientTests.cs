@@ -599,6 +599,23 @@ public sealed class GateExecutionClientTests
         Assert.Equal("BTC_USDT", sent.Query("contract"));
     }
 
+    [Theory]
+    [InlineData(GateProductType.Spot)]
+    [InlineData(GateProductType.Futures)]
+    public async Task A_refused_cancel_emits_pending_cancel_and_cancel_rejected(GateProductType product)
+    {
+        await using Rig rig = await new Rig(product).ConnectAsync();
+        rig.Routes.On("DELETE", $"{rig.Prefix}/orders/t-O-1", _ => new StubResponse(404, GatePayloads.Error("ORDER_NOT_FOUND", "order not found")));
+
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Traded.Id, new ClientOrderId("O-1"), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.Contains(rig.Sink.AllOrderEvents, e => e is OrderPendingCancel);
+        OrderCancelRejected rejected = Assert.IsType<OrderCancelRejected>(Assert.Single(rig.Sink.AllOrderEvents, e => e is OrderCancelRejected));
+        Assert.Equal("order not found", rejected.Reason);
+    }
+
     // ----- reports -----
 
     [Fact]

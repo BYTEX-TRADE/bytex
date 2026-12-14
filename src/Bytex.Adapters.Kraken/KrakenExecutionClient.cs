@@ -670,6 +670,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             ["txid"] = command.VenueOrderId?.Value ?? command.ClientOrderId.Value,
         };
 
+        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
             await _http.PostSignedAsync(KrakenSpot.CancelOrderPath, form, ct).ConfigureAwait(false);
@@ -677,6 +678,11 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         catch (KrakenApiException e)
         {
             Log.LogWarning("Kraken spot refused a cancel of {ClientOrderId}: {Reason}", command.ClientOrderId, e.Code);
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Code, Clock.Timestamp);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
         }
     }
 
