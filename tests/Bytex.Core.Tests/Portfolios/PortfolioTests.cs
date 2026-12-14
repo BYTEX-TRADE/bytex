@@ -171,6 +171,41 @@ public class PortfolioTests
     }
 
     [Fact]
+    public void Portfolio_margins_release_closed_instruments_after_subsequent_account_updates()
+    {
+        Fixture f = new();
+        AccountState openBoth = new(
+            TestIds.BybitAccount, AccountType.Margin, null, true,
+            [AccountBalance.Unlocked(Money.Parse("5000 USDT"))],
+            [
+                new MarginBalance(Money.Parse("100 USDT"), Money.Parse("40 USDT"), TestIds.BtcPerp),
+                new MarginBalance(Money.Parse("50 USDT"), Money.Parse("20 USDT"), TestIds.BtcUsdtBybit),
+            ],
+            new Dictionary<string, string>(), Guid.NewGuid(), TestOrders.T0, TestOrders.T0);
+        f.Portfolio.UpdateAccount(openBoth);
+
+        AccountState onlyOne = new(
+            TestIds.BybitAccount, AccountType.Margin, null, true,
+            [AccountBalance.Unlocked(Money.Parse("5000 USDT"))],
+            [new MarginBalance(Money.Parse("50 USDT"), Money.Parse("20 USDT"), TestIds.BtcUsdtBybit)],
+            new Dictionary<string, string>(), Guid.NewGuid(), TestOrders.T0.AddNanos(1), TestOrders.T0.AddNanos(1));
+        f.Portfolio.UpdateAccount(onlyOne);
+
+        Assert.Equal(Money.Parse("50 USDT"), f.Portfolio.MarginsInit(TestIds.Bybit)[Currencies.USDT]);
+        Assert.Equal(Money.Parse("20 USDT"), f.Portfolio.MarginsMaint(TestIds.Bybit)[Currencies.USDT]);
+
+        AccountState flat = new(
+            TestIds.BybitAccount, AccountType.Margin, null, true,
+            [AccountBalance.Unlocked(Money.Parse("5000 USDT"))],
+            [],
+            new Dictionary<string, string>(), Guid.NewGuid(), TestOrders.T0.AddNanos(2), TestOrders.T0.AddNanos(2));
+        f.Portfolio.UpdateAccount(flat);
+
+        Assert.Empty(f.Portfolio.MarginsInit(TestIds.Bybit));
+        Assert.Empty(f.Portfolio.MarginsMaint(TestIds.Bybit));
+    }
+
+    [Fact]
     public void Long_is_marked_at_the_bid_and_short_at_the_ask()
     {
         Fixture f = new();

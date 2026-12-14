@@ -139,6 +139,66 @@ public sealed class MarginAccountTests
 
         Assert.Empty(states[3].Margins);
         Assert.Equal(Money.Zero(Currencies.USDT), Assert.Single(states[3].Balances).Locked);
+
+        MarginAccount account = Assert.IsType<MarginAccount>(sim.Account);
+        Assert.Empty(account.Margins);
+        Assert.Empty(sim.Engine.TradingRuntime.Portfolio.MarginsInit(sim.Id.Venue));
+        Assert.Empty(sim.Engine.TradingRuntime.Portfolio.MarginsMaint(sim.Id.Venue));
+    }
+
+    [Fact]
+    public void Placing_and_canceling_a_resting_order_while_a_position_is_open_preserves_open_position_margins()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions { Leverages = new Dictionary<MarketKey, decimal> { [TestInstruments.Perp().Id] = 20m } });
+        Core.Model.Orders.LimitOrder? resting = null;
+        IReadOnlyDictionary<MarketKey, MarginBalance>? marginsWhileResting = null;
+        IReadOnlyDictionary<Currency, Money>? initWhileResting = null;
+        IReadOnlyDictionary<Currency, Money>? maintWhileResting = null;
+        IReadOnlyDictionary<MarketKey, MarginBalance>? marginsAfterCancel = null;
+        IReadOnlyDictionary<Currency, Money>? initAfterCancel = null;
+        IReadOnlyDictionary<Currency, Money>? maintAfterCancel = null;
+
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 50_000.0m, 50_000.0m)
+            .At(2500, s => resting = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(40_000.0m))))
+            .Quote(2700, 50_000.0m, 50_000.0m)
+            .At(2800, _ =>
+            {
+                MarginAccount acc = Assert.IsType<MarginAccount>(sim.Account);
+                marginsWhileResting = new Dictionary<MarketKey, MarginBalance>(acc.Margins);
+                initWhileResting = new Dictionary<Currency, Money>(sim.Engine.TradingRuntime.Portfolio.MarginsInit(sim.Id.Venue));
+                maintWhileResting = new Dictionary<Currency, Money>(sim.Engine.TradingRuntime.Portfolio.MarginsMaint(sim.Id.Venue));
+            })
+            .At(3500, s => s.Cancel(resting!))
+            .Quote(3700, 50_000.0m, 50_000.0m)
+            .At(3800, _ =>
+            {
+                MarginAccount acc = Assert.IsType<MarginAccount>(sim.Account);
+                marginsAfterCancel = new Dictionary<MarketKey, MarginBalance>(acc.Margins);
+                initAfterCancel = new Dictionary<Currency, Money>(sim.Engine.TradingRuntime.Portfolio.MarginsInit(sim.Id.Venue));
+                maintAfterCancel = new Dictionary<Currency, Money>(sim.Engine.TradingRuntime.Portfolio.MarginsMaint(sim.Id.Venue));
+            })
+            .At(4500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(1m))))
+            .Quote(5000, 50_000.0m, 50_000.0m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Canceled, resting!.Status);
+
+        MarginBalance expected = new(new Money(2_500m, Currencies.USDT), new Money(1_250m, Currencies.USDT), sim.Id);
+
+        Assert.Equal(expected, Assert.Single(marginsWhileResting!).Value);
+        Assert.Equal(expected.Initial, initWhileResting![Currencies.USDT]);
+        Assert.Equal(expected.Maintenance, maintWhileResting![Currencies.USDT]);
+
+        Assert.Equal(expected, Assert.Single(marginsAfterCancel!).Value);
+        Assert.Equal(expected.Initial, initAfterCancel![Currencies.USDT]);
+        Assert.Equal(expected.Maintenance, maintAfterCancel![Currencies.USDT]);
+
+        MarginAccount finalAccount = Assert.IsType<MarginAccount>(sim.Account);
+        Assert.Empty(finalAccount.Margins);
+        Assert.Empty(sim.Engine.TradingRuntime.Portfolio.MarginsInit(sim.Id.Venue));
+        Assert.Empty(sim.Engine.TradingRuntime.Portfolio.MarginsMaint(sim.Id.Venue));
     }
 
     [Fact]

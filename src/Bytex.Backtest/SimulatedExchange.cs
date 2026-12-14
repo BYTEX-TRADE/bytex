@@ -1217,7 +1217,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
     {
         if (changed)
         {
-            Client.RaiseAccountState(BuildBalances(), [], reported: true, ts);
+            Client.RaiseAccountState(BuildBalances(), _config.AccountType == AccountType.Margin ? BuildMargins() : [], reported: true, ts);
         }
     }
 
