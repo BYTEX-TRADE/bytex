@@ -1,9 +1,13 @@
 using Bytex.Core.Caching;
+using Bytex.Core.Messaging;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
+using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Portfolios;
 using Bytex.Core.Tests.Support;
 
 namespace Bytex.Core.Tests.Caching;
@@ -156,6 +160,59 @@ public class CacheMarketDataTests
         Assert.Equal(Price.Parse("42.00"), onlyBars.Price(TestIds.BtcUsdt, PriceType.Last));
         Assert.Equal(Price.Parse("43.00"), onlyTrades.Price(TestIds.BtcUsdt, PriceType.Ask));
         Assert.Null(new Cache().Price(TestIds.BtcUsdt, PriceType.Mid));
+    }
+
+    [Fact]
+    public void Price_falls_back_to_the_most_recent_bar_across_multiple_candle_series()
+    {
+        CandleSeries hourly = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider");
+        Cache cache = new();
+
+        // Register the slower series first so dictionary insertion order disagrees with recency.
+        cache.AddBar(MinuteBar(hourly, "50000.00", 3600));
+        cache.AddBar(MinuteBar(BtcMinute, "52000.00", 3660));
+
+        Assert.Equal(Price.Parse("52000.00"), cache.Price(TestIds.BtcUsdt, PriceType.Last));
+        Assert.Equal(Price.Parse("52000.00"), cache.Price(TestIds.BtcUsdt, PriceType.Mid));
+        Assert.Equal(Price.Parse("52000.00"), cache.Price(TestIds.BtcUsdt, PriceType.Bid));
+        Assert.Equal(Price.Parse("52000.00"), cache.Price(TestIds.BtcUsdt, PriceType.Ask));
+
+        cache.AddBar(MinuteBar(hourly, "54000.00", 7200));
+
+        Assert.Equal(Price.Parse("54000.00"), cache.Price(TestIds.BtcUsdt, PriceType.Last));
+    }
+
+    [Fact]
+    public void Price_breaks_same_event_time_bar_ties_by_created_time()
+    {
+        CandleSeries hourly = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider");
+        Cache cache = new();
+
+        cache.AddBar(new Bar(hourly, Price.Parse("50000.00"), Price.Parse("50000.00"), Price.Parse("50000.00"), Price.Parse("50000.00"), Quantity.Parse("1.000"), Sec(3600), Sec(3600)));
+        cache.AddBar(new Bar(BtcMinute, Price.Parse("50100.00"), Price.Parse("50100.00"), Price.Parse("50100.00"), Price.Parse("50100.00"), Quantity.Parse("1.000"), Sec(3600), Sec(3601)));
+
+        Assert.Equal(Price.Parse("50100.00"), cache.Price(TestIds.BtcUsdt, PriceType.Last));
+    }
+
+    [Fact]
+    public void Portfolio_valuation_uses_the_most_recent_bar_across_candle_series()
+    {
+        CandleSeries hourly = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider");
+        Cache cache = new();
+        MessageBus bus = new(TestIds.ModuleHost);
+        Portfolio portfolio = new(cache, bus);
+        Instrument btc = TestInstruments.BtcUsdt();
+        cache.AddInstrument(btc);
+
+        MarketOrder order = TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Buy, "2.000");
+        Position position = new(btc, TestEvents.Filled(order, "T-1", "2.000", "50000.00", positionId: new PositionId("P-1")));
+        cache.AddPosition(position);
+
+        cache.AddBar(MinuteBar(hourly, "50000.00", 3600));
+        cache.AddBar(MinuteBar(BtcMinute, "52000.00", 3660));
+
+        Assert.Equal(Money.Parse("4000 USDT"), portfolio.UnrealizedPnl(TestIds.BtcUsdt));
+        Assert.Equal(Money.Parse("104000 USDT"), portfolio.NetExposure(TestIds.BtcUsdt));
     }
 
     [Fact]

@@ -587,13 +587,25 @@ public sealed class Cache : ICache
                 break;
         }
 
-        // Fall back to the most recent bar close for any price type.
-        foreach (CandleSeries candleSeries in _bars.Keys)
+        // Fall back to the most recent bar close across all series for this instrument.
+        Bar? latestBar = null;
+        foreach ((CandleSeries candleSeries, Window<Bar> window) in _bars)
         {
-            if (candleSeries.MarketKey == id && _bars[candleSeries].Count > 0)
+            if (candleSeries.MarketKey == id && window.Count > 0)
             {
-                return _bars[candleSeries][0].Close;
+                Bar candidate = window[0];
+                if (latestBar is null
+                    || candidate.EventTime > latestBar.Value.EventTime
+                    || (candidate.EventTime == latestBar.Value.EventTime && candidate.CreatedTime > latestBar.Value.CreatedTime))
+                {
+                    latestBar = candidate;
+                }
             }
+        }
+
+        if (latestBar is { } mostRecent)
+        {
+            return mostRecent.Close;
         }
 
         if (priceType != PriceType.Last && TradeTick(id) is { } lastTrade)
