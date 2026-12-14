@@ -89,4 +89,67 @@ public sealed class CsvEdgeCaseTests : IDisposable
 
         Assert.Single(CsvLoader.LoadBars(path, TestInstruments.BtcUsdt(), Sample.BtcMinute));
     }
+
+    [Fact]
+    public void LoadBars_treats_empty_optional_volume_cell_as_zero()
+    {
+        string path = _temp.WriteLines(
+            "bars-empty-vol.csv",
+            "timestamp,open,high,low,close,volume",
+            "2026-09-27T00:00:00Z,100.0,110.0,90.0,105.0,",
+            "2026-09-27T00:01:00Z,105.0,115.0,95.0,110.0,   ");
+
+        IReadOnlyList<Bar> bars = CsvLoader.LoadBars(path, TestInstruments.BtcUsdt(), Sample.BtcMinute);
+
+        Assert.Equal(2, bars.Count);
+        Assert.Equal(0m, bars[0].Volume.Value);
+        Assert.Equal(0m, bars[1].Volume.Value);
+    }
+
+    [Fact]
+    public void LoadQuoteTicks_treats_empty_optional_size_cells_as_one()
+    {
+        string path = _temp.WriteLines(
+            "quotes-empty-sizes.csv",
+            "timestamp,bid,ask,bid_size,ask_size",
+            "2026-09-27T00:00:00Z,100.0,100.5,,",
+            "2026-09-27T00:00:01Z,100.0,100.5,2.5, ");
+
+        IReadOnlyList<QuoteTick> ticks = CsvLoader.LoadQuoteTicks(path, TestInstruments.BtcUsdt());
+
+        Assert.Equal(2, ticks.Count);
+        Assert.Equal(1m, ticks[0].BidSize.Value);
+        Assert.Equal(1m, ticks[0].AskSize.Value);
+        Assert.Equal(2.5m, ticks[1].BidSize.Value);
+        Assert.Equal(1m, ticks[1].AskSize.Value);
+    }
+
+    [Fact]
+    public void LoadTradeTicks_generates_trade_id_when_optional_trade_id_cell_is_empty()
+    {
+        string path = _temp.WriteLines(
+            "trades-empty-id.csv",
+            "timestamp,price,size,side,trade_id",
+            "2026-09-27T00:00:00Z,100.0,1.5,B,",
+            "2026-09-27T00:00:01Z,100.5,2.0,S,ex-42",
+            "2026-09-27T00:00:02Z,101.0,0.5,,   ");
+
+        IReadOnlyList<TradeTick> ticks = CsvLoader.LoadTradeTicks(path, TestInstruments.BtcUsdt());
+
+        Assert.Equal(3, ticks.Count);
+        Assert.Equal("1", ticks[0].TradeId.Value);
+        Assert.Equal("ex-42", ticks[1].TradeId.Value);
+        Assert.Equal("2", ticks[2].TradeId.Value);
+    }
+
+    [Fact]
+    public void Empty_required_column_cell_still_fails_with_FormatException()
+    {
+        string path = _temp.WriteLines(
+            "bars-empty-close.csv",
+            "timestamp,open,high,low,close,volume",
+            "2026-09-27T00:00:00Z,100.0,110.0,90.0,,12.5");
+
+        Assert.Throws<FormatException>(() => CsvLoader.LoadBars(path, TestInstruments.BtcUsdt(), Sample.BtcMinute));
+    }
 }
