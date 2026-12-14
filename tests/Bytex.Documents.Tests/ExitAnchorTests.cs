@@ -1,4 +1,11 @@
 using Bytex.Backtest;
+using Bytex.Core.Adapters;
+using Bytex.Core.Messaging;
+using Bytex.Core.Model.Commands;
+using Bytex.Core.Model.Events;
+using Bytex.Core.Engines;
+using Bytex.Core.Timing;
+using Bytex.Core.TradingRuntime;
 using Bytex.Core.Caching;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
@@ -149,6 +156,125 @@ public sealed class ExitAnchorTests
         Assert.True(position.PeakQuantity.Value > 0.05m, "the document should have added to the position at least once");
         decimal stop = Resting(run, "exit:stop").TriggerPrice!.Value.Value;
         return (position.AvgPxOpen - stop) / position.AvgPxOpen;
+    }
+
+    private sealed class AsyncPendingModifyClient : ExecutionClientBase
+    {
+        public AsyncPendingModifyClient(TradingRuntimeServices services)
+            : base(new ClientId("SIM"), Fixtures.Sim, new AccountId("SIM-001"), AccountType.Cash, Currencies.USDT, OmsType.Netting, services)
+        {
+        }
+
+        public List<ModifyOrder> Modifies { get; } = [];
+
+        public override Task ConnectAsync(CancellationToken ct) { NotifyConnected(); return Task.CompletedTask; }
+        public override Task DisconnectAsync(CancellationToken ct) { NotifyDisconnected("stop"); return Task.CompletedTask; }
+        public override Task CancelOrderAsync(CancelOrder command, CancellationToken ct) => Task.CompletedTask;
+
+        public override Task SubmitOrderAsync(SubmitOrder command, CancellationToken ct)
+        {
+            Order o = command.Order;
+            GenerateOrderSubmitted(o.StrategyId, o.MarketKey, o.ClientOrderId, Clock.Timestamp);
+            VenueOrderId vid = new("V-" + o.ClientOrderId.Value);
+            GenerateOrderAccepted(o.StrategyId, o.MarketKey, o.ClientOrderId, vid, Clock.Timestamp);
+            if (o.Type == OrderType.Market)
+            {
+                Price px = Services.Cache.QuoteTick(o.MarketKey)?.Bid ?? Price.Parse("50000.00");
+                GenerateOrderFilled(o.StrategyId, o.MarketKey, o.ClientOrderId, vid, null, new TradeId("T-" + o.ClientOrderId.Value),
+                    o.Side, o.Type, o.Quantity, px, Currencies.USDT, Money.Zero(Currencies.USDT), LiquiditySide.Taker, Clock.Timestamp);
+            }
+            return Task.CompletedTask;
+        }
+
+        public override Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct)
+        {
+            Modifies.Add(command);
+            GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public void Scaling_in_with_average_entry_anchor_combines_resize_and_reprice_into_one_modify()
+    {
+        string docJson = """
+            {
+              "schemaVersion": "2.0",
+              "id": "average-down-async",
+              "name": "Add to position",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "clock", "type": "flow.timer", "params": { "everyBars": 2, "fireImmediately": true } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.05" }, "onlyWhenFlat": false } },
+                { "id": "protect", "type": "risk.exit", "params": {
+                    "stop": { "anchor": "percent", "offset": { "unit": "percent", "value": "1" } },
+                    "target": { "unit": "r", "value": "2" },
+                    "trail": { "enabled": false },
+                    "anchor": "averageEntry"
+                  } }
+              ],
+              "edges": [
+                { "from": "clock:tick", "to": "buy:trigger" },
+                { "from": "buy:position", "to": "protect:position" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        Instrument instrument = Fixtures.BtcUsdt();
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+        UnixNanos t0 = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        TestClock clock = new(t0);
+        using TradingRuntime runtime = new(
+            new TradingRuntimeConfig
+            {
+                Environment = TradingEnvironment.Backtest,
+                OrderPolicy = new OrderPolicyConfig { CheckCashBalance = false },
+            },
+            clock);
+        runtime.Cache.AddInstrument(instrument);
+        AsyncPendingModifyClient client = new(runtime.Services);
+        runtime.OrderCoordinator.RegisterClient(client);
+        List<OrderModifyRejected> rejections = [];
+        runtime.MessageBus.Subscribe("events.order.*", m =>
+        {
+            if (m is OrderModifyRejected r)
+            {
+                rejections.Add(r);
+            }
+        });
+
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = DocumentJson.Deserialize(docJson), StrategyId = new StrategyId("Doc-001") });
+        runtime.ModuleHost.AddStrategy(strategy);
+        runtime.Start();
+        void PushBar(decimal price, UnixNanos ts)
+        {
+            Price p = instrument.MakePrice(price);
+            QuoteTick q = new(instrument.Id, p, p, Quantity.Parse("10"), Quantity.Parse("10"), ts, ts);
+            runtime.Cache.AddQuoteTick(q);
+            runtime.MessageBus.Publish(Topics.Bars(series), new Bar(series, p, p, p, p, Quantity.Parse("10"), ts, ts));
+        }
+
+        // Bar 1: opens 0.05 @ 50000 and places initial stop & target.
+        PushBar(50_000m, t0);
+        // Bar 2: timer off, resets rising edge.
+        clock.SetTime(t0 + TimeSpan.FromMinutes(1));
+        PushBar(49_500m, t0 + TimeSpan.FromMinutes(1));
+        // Bar 3: adds 0.05 @ 48000 (average entry moves 50000 -> 49000, size 0.05 -> 0.10).
+        clock.SetTime(t0 + TimeSpan.FromMinutes(2));
+        PushBar(48_000m, t0 + TimeSpan.FromMinutes(2));
+
+        Assert.Empty(rejections);
+        Assert.Equal(0, runtime.OrderPolicy.DeniedCount);
+        // Exactly one ModifyOrder for stop (quantity + triggerPrice) and one for target (quantity + price).
+        Assert.Equal(2, client.Modifies.Count);
+        ModifyOrder stopModify = Assert.Single(client.Modifies, m => m.TriggerPrice is not null);
+        ModifyOrder targetModify = Assert.Single(client.Modifies, m => m.Price is not null);
+        Assert.Equal(instrument.MakeQuantity(0.10m), stopModify.Quantity);
+        Assert.Equal(instrument.MakePrice(49_000m * 0.99m), stopModify.TriggerPrice);
+        Assert.Equal(instrument.MakeQuantity(0.10m), targetModify.Quantity);
     }
 
     [Fact]
