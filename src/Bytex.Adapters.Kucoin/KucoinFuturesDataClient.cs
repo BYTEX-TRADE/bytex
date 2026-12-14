@@ -34,6 +34,7 @@ public sealed class KucoinFuturesDataClient : DataClientBase
     private readonly KucoinHttp _http;
     private readonly KucoinFuturesInstrumentProvider _instruments;
     private readonly HashSet<string> _topics = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _sharedTopicKinds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CandleSeries> _candleTopics = new(StringComparer.Ordinal);
     private readonly Dictionary<CandleSeries, Candle> _forming = new();
     private readonly object _gate = new();
@@ -192,10 +193,10 @@ public sealed class KucoinFuturesDataClient : DataClientBase
 
             // One topic carries both, under two subjects, so either subscription asks for the same thing.
             case SubscribeMarkPrices m:
-                AddTopic($"/contract/instrument:{Raw(m.MarketKey)}");
+                AddSharedTopic($"/contract/instrument:{Raw(m.MarketKey)}", "mark");
                 break;
             case SubscribeFundingRates f:
-                AddTopic($"/contract/instrument:{Raw(f.MarketKey)}");
+                AddSharedTopic($"/contract/instrument:{Raw(f.MarketKey)}", "funding");
                 break;
             default:
                 Sink.OnSubscriptionFailed(ClientId, command, $"{command.GetType().Name} is not supported by the KuCoin futures data client");
@@ -205,14 +206,25 @@ public sealed class KucoinFuturesDataClient : DataClientBase
 
     public override Task UnsubscribeAsync(UnsubscribeCommand command, CancellationToken ct)
     {
+        (string Topic, string Kind)? shared = command switch
+        {
+            UnsubscribeMarkPrices m => ($"/contract/instrument:{Raw(m.MarketKey)}", "mark"),
+            UnsubscribeFundingRates f => ($"/contract/instrument:{Raw(f.MarketKey)}", "funding"),
+            _ => null,
+        };
+
+        if (shared is { } sh)
+        {
+            RemoveSharedTopic(sh.Topic, sh.Kind);
+            return Task.CompletedTask;
+        }
+
         string? topic = command switch
         {
             UnsubscribeQuoteTicks q => $"/contractMarket/tickerV2:{Raw(q.MarketKey)}",
             UnsubscribeTradeTicks t => $"/contractMarket/execution:{Raw(t.MarketKey)}",
             UnsubscribeBars b => $"/contractMarket/limitCandle:{Raw(b.CandleSeries.MarketKey)}_{Candles(b.CandleSeries.Spec)}",
             UnsubscribeOrderBookDeltas d => $"/contractMarket/level2Depth50:{Raw(d.MarketKey)}",
-            UnsubscribeMarkPrices m => $"/contract/instrument:{Raw(m.MarketKey)}",
-            UnsubscribeFundingRates f => $"/contract/instrument:{Raw(f.MarketKey)}",
             _ => null,
         };
 
@@ -256,6 +268,49 @@ public sealed class KucoinFuturesDataClient : DataClientBase
         if (added)
         {
             _ws?.SendText(KucoinStream.Subscribe(topic, privateChannel: false));
+        }
+    }
+
+    private void AddSharedTopic(string topic, string kind)
+    {
+        bool added;
+        lock (_gate)
+        {
+            if (!_sharedTopicKinds.TryGetValue(topic, out HashSet<string>? kinds))
+            {
+                kinds = new HashSet<string>(StringComparer.Ordinal);
+                _sharedTopicKinds[topic] = kinds;
+            }
+
+            kinds.Add(kind);
+            added = _topics.Add(topic);
+        }
+
+        if (added)
+        {
+            _ws?.SendText(KucoinStream.Subscribe(topic, privateChannel: false));
+        }
+    }
+
+    private void RemoveSharedTopic(string topic, string kind)
+    {
+        bool removed = false;
+        lock (_gate)
+        {
+            if (_sharedTopicKinds.TryGetValue(topic, out HashSet<string>? kinds))
+            {
+                kinds.Remove(kind);
+                if (kinds.Count == 0)
+                {
+                    _sharedTopicKinds.Remove(topic);
+                    removed = _topics.Remove(topic);
+                }
+            }
+        }
+
+        if (removed)
+        {
+            _ws?.SendText(KucoinStream.Subscribe(topic, privateChannel: false, subscribe: false));
         }
     }
 

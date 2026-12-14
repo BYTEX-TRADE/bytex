@@ -1,3 +1,4 @@
+using Bytex.Core.Model.Commands;
 using System.Text.Json;
 using Bytex.Adapters.Kucoin;
 using Bytex.Adapters.Tests.Fixtures;
@@ -390,5 +391,29 @@ public sealed class KucoinFuturesDataClientTests
             missing.Length == 0,
             $"the KuCoin futures data client does not implement {string.Join(", ", missing)}, which the spot client "
             + "does. The base class would answer with a completed task and a caller would wait for nothing.");
+    }
+
+    [Fact]
+    public async Task Shared_instrument_topic_stays_subscribed_until_both_mark_and_funding_unsubscribe()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        await rig.Client.SubscribeAsync(new SubscribeMarkPrices(_btc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        JsonElement sub = await rig.NextControlAsync();
+        Assert.Equal("subscribe", sub.GetProperty("type").GetString());
+        Assert.Equal("/contract/instrument:XBTUSDTM", sub.GetProperty("topic").GetString());
+
+        await rig.Client.SubscribeAsync(new SubscribeFundingRates(_btc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeMarkPrices(_btc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Trades(_btc), CancellationToken.None);
+        JsonElement next = await rig.NextControlAsync();
+        Assert.Equal("subscribe", next.GetProperty("type").GetString());
+        Assert.Equal("/contractMarket/execution:XBTUSDTM", next.GetProperty("topic").GetString());
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeFundingRates(_btc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        JsonElement unsub = await rig.NextControlAsync();
+        Assert.Equal("unsubscribe", unsub.GetProperty("type").GetString());
+        Assert.Equal("/contract/instrument:XBTUSDTM", unsub.GetProperty("topic").GetString());
     }
 }
