@@ -232,7 +232,7 @@ internal sealed class OrderMatchingEngine
         if (_barMode == BarExecutionMode.CloseOnly)
         {
             SetPrice(bar.Close.Value);
-            Iterate();
+            Iterate(isBarOpen: false, isBarClose: true);
             return;
         }
 
@@ -552,7 +552,7 @@ internal sealed class OrderMatchingEngine
 
         if (order.Type == OrderType.Market || order.Type == OrderType.MarketToLimit)
         {
-            if (order.TimeInForce is TimeInForce.AtTheOpen or TimeInForce.AtTheClose)
+            if (IsAuction(order))
             {
                 _orders.Add(order);
                 Accept();
@@ -573,7 +573,7 @@ internal sealed class OrderMatchingEngine
             InitializeTrailing(order);
         }
 
-        if (AwaitingActivation(order))
+        if (AwaitingActivation(order) || IsAuction(order))
         {
             return;
         }
@@ -665,7 +665,10 @@ internal sealed class OrderMatchingEngine
             _trailingTriggers[order.ClientOrderId] = triggerPrice.Value.Value;
         }
 
-        MatchOrder(order, aggressive: true);
+        if (!IsAuction(order))
+        {
+            MatchOrder(order, aggressive: true);
+        }
     }
 
     public void ProcessCancel(Order order, UnixNanos ts)
@@ -748,7 +751,7 @@ internal sealed class OrderMatchingEngine
     /// </summary>
     private decimal? RestingPrice(Order order)
     {
-        if (order.Price is not { } price || AwaitingActivation(order))
+        if (order.Price is not { } price || AwaitingActivation(order) || IsAuction(order))
         {
             return null;
         }
@@ -805,9 +808,14 @@ internal sealed class OrderMatchingEngine
                 continue;
             }
 
-            if (order.TimeInForce == TimeInForce.AtTheOpen && isBarOpen || order.TimeInForce == TimeInForce.AtTheClose && isBarClose)
+            if (IsAuction(order))
             {
-                FillAtTheBell(order);
+                if ((order.TimeInForce == TimeInForce.AtTheOpen && isBarOpen)
+                    || (order.TimeInForce == TimeInForce.AtTheClose && isBarClose))
+                {
+                    FillAtTheBell(order);
+                }
+
                 continue;
             }
 
@@ -1068,6 +1076,13 @@ internal sealed class OrderMatchingEngine
         // The walk is over and the order is not done: it has eaten everything it could reach. What becomes of the
         // rest is the same rule as anywhere else - a market order and an immediate-or-cancel order give it up, a
         // market-to-limit order rests it at the price it got, a limit order goes on resting at its own.
+        if (IsAuction(order))
+        {
+            Close(order);
+            _host.OnExpired(order, _now);
+            return;
+        }
+
         if (order.Type == OrderType.Market || order.TimeInForce == TimeInForce.Ioc)
         {
             Close(order);
@@ -1153,17 +1168,24 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
+        bool auction = IsAuction(order);
         if (fill.IsZero)
         {
-            // Nothing to be had here. An immediate-or-cancel order does not wait, and neither does a market order
-            // against a book that has run out. A market order working at a participation rate does wait: the bar it
-            // arrived on had nothing left of its share, or it arrived between bars, and the next bar is its turn.
-            if (!walking && (order.TimeInForce == TimeInForce.Ioc || (order.Type == OrderType.Market && !participating)))
+            // Nothing to be had here. An auction order has no later bell to wait for and expires; an immediate-or-cancel
+            // order does not wait, and neither does a market order against a book that has run out. A market order
+            // working at a participation rate does wait: the bar it arrived on had nothing left of its share, or it
+            // arrived between bars, and the next bar is its turn.
+            if (!walking && auction)
+            {
+                Close(order);
+                _host.OnExpired(order, _now);
+            }
+            else if (!walking && (order.TimeInForce == TimeInForce.Ioc || (order.Type == OrderType.Market && !participating)))
             {
                 Close(order);
                 Cancel(order);
             }
-            else if (order.Type is OrderType.MarketToLimit or OrderType.Market && !_orders.Contains(order))
+            else if (!auction && order.Type is OrderType.MarketToLimit or OrderType.Market && !_orders.Contains(order))
             {
                 _orders.Add(order);
             }
@@ -1171,14 +1193,16 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        // What becomes of what is left. A market order bounded by a book it has run out of never rests anywhere: it
-        // takes what was on offer and gives up the rest, as a venue does. One bounded by a share of a bar's volume is
-        // a different thing - the bound is a rate of participation over time, not a book - so it goes on working and
-        // takes its share of the next bar, until it is filled or something cancels it. A market-to-limit order stays
-        // either way: the remainder becomes a limit order at the price it got, which is the point of the type.
+        // What becomes of what is left. An auction order takes what is available at the bell and expires any unfilled
+        // remainder. A market order bounded by a book it has run out of never rests anywhere: it takes what was on
+        // offer and gives up the rest, as a venue does. One bounded by a share of a bar's volume is a different thing -
+        // the bound is a rate of participation over time, not a book - so it goes on working and takes its share of the
+        // next bar, until it is filled or something cancels it. A market-to-limit order stays either way: the remainder
+        // becomes a limit order at the price it got, which is the point of the type.
         bool whole = fill.Value >= order.LeavesQuantity.Value;
         bool givesUp = !walking
-            && ((order.Type == OrderType.Market && !participating)
+            && (auction
+                || (order.Type == OrderType.Market && !participating)
                 || order.TimeInForce == TimeInForce.Ioc
                 || (cancelRemainder && fill.Value >= wanted));
         bool done = whole || givesUp;
@@ -1204,11 +1228,20 @@ internal sealed class OrderMatchingEngine
         _host.OnFilled(order, fill, _instrument.MakePrice(price), liquiditySide, _now);
         if (done && !whole && !order.IsClosed)
         {
-            // Part of it went in and the rest never will: what a reduce-only order could not close, what an
-            // immediate-or-cancel order could not take at once, what the book did not have for a market order.
-            Cancel(order);
+            // Part of it went in and the rest never will: an auction order expires its unfilled remainder at the bell,
+            // while a reduce-only, immediate-or-cancel or book-exhausted market order cancels it.
+            if (auction && !(cancelRemainder && fill.Value >= wanted))
+            {
+                _host.OnExpired(order, _now);
+            }
+            else
+            {
+                Cancel(order);
+            }
         }
     }
+
+    private static bool IsAuction(Order order) => order.TimeInForce is TimeInForce.AtTheOpen or TimeInForce.AtTheClose;
 
     /// <summary>The venue has no more to do with this order: it leaves the book and its working state goes with it.</summary>
     private void Close(Order order)
