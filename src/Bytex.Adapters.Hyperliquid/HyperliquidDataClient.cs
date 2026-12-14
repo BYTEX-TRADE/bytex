@@ -448,10 +448,17 @@ public sealed class HyperliquidDataClient : DataClientBase
         Bar? previous = null;
         lock (_gate)
         {
-            if (_formingOpen.TryGetValue(candleSeries, out long formingOpen) && openMs > formingOpen
-                && _lastForming.TryGetValue(candleSeries, out Bar held))
+            if (_formingOpen.TryGetValue(candleSeries, out long formingOpen))
             {
-                previous = held;
+                if (openMs < formingOpen)
+                {
+                    return;
+                }
+
+                if (openMs > formingOpen && _lastForming.TryGetValue(candleSeries, out Bar held))
+                {
+                    previous = held;
+                }
             }
 
             _formingOpen[candleSeries] = openMs;
@@ -562,7 +569,12 @@ public sealed class HyperliquidDataClient : DataClientBase
                 ct)
             .ConfigureAwait(false);
 
-        return [.. (request.Limit is { } limit ? rates.TakeLast(limit) : rates).Cast<IData>()];
+        if (request.Limit is { } limit && rates.Count > limit)
+        {
+            rates = request.Start is null ? [.. rates.TakeLast(limit)] : [.. rates.Take(limit)];
+        }
+
+        return [.. rates.Cast<IData>()];
     }
 }
 
