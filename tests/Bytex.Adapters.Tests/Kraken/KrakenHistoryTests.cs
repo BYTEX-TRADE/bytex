@@ -354,6 +354,68 @@ public sealed class KrakenHistoryTests
         Assert.Equal(400, refusal.HttpStatus);
     }
 
+    [Fact]
+    public async Task A_futures_limit_larger_than_one_page_with_no_start_pages_across_multiple_requests()
+    {
+        const int totalBars = 3000;
+        const int pageLimit = 2000;
+        const long firstOpenSec = 1_700_000_000L;
+        const long stepSec = 3600L;
+        UnixNanos now = UnixNanos.FromSeconds(firstOpenSec + (totalBars * stepSec) + 60);
+
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", CandlesPath, r =>
+            {
+                long from = long.Parse(r.Query("from")!, CultureInfo.InvariantCulture);
+                long to = long.Parse(r.Query("to")!, CultureInfo.InvariantCulture);
+                List<int> matching = Enumerable.Range(0, totalBars)
+                    .Where(i =>
+                    {
+                        long openSec = firstOpenSec + (i * stepSec);
+                        return openSec >= from && openSec <= to;
+                    })
+                    .ToList();
+                bool more = matching.Count > pageLimit;
+                IEnumerable<int> slice = more ? matching.Take(pageLimit) : matching;
+                System.Text.StringBuilder rows = new();
+                foreach (int i in slice)
+                {
+                    if (rows.Length > 0)
+                    {
+                        rows.Append(',');
+                    }
+
+                    long openMs = (firstOpenSec + (i * stepSec)) * 1000L;
+                    rows.Append(CultureInfo.InvariantCulture, $"{{\"time\":{openMs},\"open\":\"{10_000 + i}\",\"high\":\"{10_001 + i}\",\"low\":\"{9_999 + i}\",\"close\":\"{10_000 + i}\",\"volume\":\"1.0\"}}");
+                }
+
+                return StubResponse.Json($"{{\"candles\":[{rows}],\"more_candles\":{(more ? "true" : "false")}}}");
+            })
+            .Handle);
+
+        using KrakenHttp http = FuturesHttp(server);
+
+        IReadOnlyList<Bar> bars = await KrakenHistory.FetchBarsAsync(
+            http, Futures(), _futuresBars, null, null, 2500, now, CancellationToken.None);
+
+        Assert.Equal(2, server.RequestsTo(CandlesPath).Count);
+        Assert.Equal(2500, bars.Count);
+        Assert.Equal(Enumerable.Range(500, 2500).Select(i => 10_000m + i), bars.Select(b => b.Open.Value));
+    }
+
+    [Fact]
+    public async Task A_non_time_candle_series_throws_ArgumentException()
+    {
+        await using LoopbackServer server = new(new Routes().On("GET", "/0/public/OHLC", KrakenPayloads.Ohlc).Handle);
+        using KrakenHttp http = SpotHttp(server);
+        CandleSeries tickSeries = new(Spot().Id, new SamplingRule(100, SamplingMethod.Tick, PriceType.Last), CandleOrigin.Provider);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => KrakenHistory.FetchBarsAsync(
+            http, Spot(), tickSeries, null, null, null, _spotNow, CancellationToken.None));
+
+        Assert.Empty(server.RequestsTo("/0/public/OHLC"));
+    }
+
     // ----- funding -----
 
     private const string FundingPath = "/derivatives/api/v4/historicalfundingrates";
