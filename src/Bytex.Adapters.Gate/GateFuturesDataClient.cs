@@ -31,7 +31,7 @@ public class GateFuturesDataClient : DataClientBase
     private readonly GateHttp _http;
     private readonly InstrumentProviderBase _instruments;
     private readonly GateCandles _candles = new();
-    private readonly Dictionary<string, IReadOnlyList<string>> _subscriptions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string Channel, IReadOnlyList<string> Payload)> _subscriptions = new(StringComparer.Ordinal);
     private readonly object _gate = new();
     private WebSocketClient? _ws;
 
@@ -89,10 +89,10 @@ public class GateFuturesDataClient : DataClientBase
             {
                 if (isReconnect)
                 {
-                    List<KeyValuePair<string, IReadOnlyList<string>>> again;
+                    List<(string Channel, IReadOnlyList<string> Payload)> again;
                     lock (_gate)
                     {
-                        again = _subscriptions.ToList();
+                        again = _subscriptions.Values.ToList();
                     }
 
                     foreach ((string channel, IReadOnlyList<string> payload) in again)
@@ -361,7 +361,7 @@ public class GateFuturesDataClient : DataClientBase
         bool added;
         lock (_gate)
         {
-            added = _subscriptions.TryAdd(Key(channel, payload), payload);
+            added = _subscriptions.TryAdd(Key(channel, payload), (channel, payload));
         }
 
         if (added)

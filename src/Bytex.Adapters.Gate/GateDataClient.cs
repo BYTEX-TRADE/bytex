@@ -27,7 +27,7 @@ public sealed class GateDataClient : DataClientBase
     private readonly GateHttp _http;
     private readonly GateInstrumentProvider _instruments;
     private readonly GateCandles _candles;
-    private readonly Dictionary<string, IReadOnlyList<string>> _subscriptions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string Channel, IReadOnlyList<string> Payload)> _subscriptions = new(StringComparer.Ordinal);
     private readonly object _gate = new();
     private WebSocketClient? _ws;
 
@@ -75,10 +75,10 @@ public sealed class GateDataClient : DataClientBase
                     // A reconnected socket carries no subscriptions, so they are asked for again; and the client was
                     // marked disconnected by the drop, so it has to be marked back or the mark stays for good while
                     // data flows.
-                    List<KeyValuePair<string, IReadOnlyList<string>>> again;
+                    List<(string Channel, IReadOnlyList<string> Payload)> again;
                     lock (_gate)
                     {
-                        again = _subscriptions.ToList();
+                        again = _subscriptions.Values.ToList();
                     }
 
                     foreach ((string channel, IReadOnlyList<string> payload) in again)
@@ -316,7 +316,7 @@ public sealed class GateDataClient : DataClientBase
         bool added;
         lock (_gate)
         {
-            added = _subscriptions.TryAdd(Key(channel, payload), payload);
+            added = _subscriptions.TryAdd(Key(channel, payload), (channel, payload));
         }
 
         if (added)
