@@ -572,6 +572,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
     public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
+        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
             await _http
@@ -581,6 +582,11 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         catch (KucoinApiException e)
         {
             Log.LogWarning("KuCoin futures refused a cancel of {ClientOrderId}: {Reason}", command.ClientOrderId, e.Msg);
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Msg.Length > 0 ? e.Msg : e.Message, Clock.Timestamp);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
         }
     }
 

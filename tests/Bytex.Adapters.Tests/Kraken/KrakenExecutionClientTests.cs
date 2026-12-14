@@ -482,6 +482,21 @@ public sealed class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task A_refused_spot_cancel_emits_pending_cancel_and_cancel_rejected()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        rig.Routes.On("POST", "/0/private/CancelOrder", _ => StubResponse.Json(KrakenPayloads.Error("EOrder:Unknown order")));
+
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, _btc, new ClientOrderId("O-1"), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Contains(rig.Sink.AllOrderEvents, e => e is OrderPendingCancel);
+        OrderCancelRejected rejected = Assert.IsType<OrderCancelRejected>(Assert.Single(rig.Sink.AllOrderEvents, e => e is OrderCancelRejected));
+        Assert.Contains("Unknown order", rejected.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_cancel_all_on_one_instrument_cancels_that_instruments_orders_one_by_one()
     {
         // The venue's own CancelAll takes no symbol and cancels the whole account, and a cancel-all command always
@@ -924,6 +939,21 @@ public sealed class KrakenExecutionClientTests
             CancellationToken.None).WaitAsync(Wait.Timeout);
 
         Assert.Equal("PF_XBTUSD", Form(rig.Server.RequestsTo("/derivatives/api/v3/cancelallorders").Single())["symbol"]);
+    }
+
+    [Fact]
+    public async Task A_refused_futures_cancel_emits_pending_cancel_and_cancel_rejected()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        rig.Routes.On("POST", "/derivatives/api/v3/cancelorder", _ => StubResponse.Json("{\"result\":\"success\",\"cancelStatus\":{\"status\":\"notFound\"}}"));
+
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, _perp, new ClientOrderId("O-1"), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Contains(rig.Sink.AllOrderEvents, e => e is OrderPendingCancel);
+        OrderCancelRejected rejected = Assert.IsType<OrderCancelRejected>(Assert.Single(rig.Sink.AllOrderEvents, e => e is OrderCancelRejected));
+        Assert.Contains("notFound", rejected.Reason, StringComparison.Ordinal);
     }
 
     // ----- futures: the socket challenge -----

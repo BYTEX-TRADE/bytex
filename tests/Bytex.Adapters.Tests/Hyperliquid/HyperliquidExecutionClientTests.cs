@@ -669,6 +669,23 @@ public sealed class HyperliquidExecutionClientTests
     }
 
     [Fact]
+    public async Task A_refused_cancel_emits_pending_cancel_and_cancel_rejected()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Server.Handler = request => request.Path == HyperliquidVenue.ExchangePath
+            ? StubResponse.Json(HyperliquidPayloads.ExchangeBadSignature)
+            : StubResponse.Json(HyperliquidPayloads.Meta);
+
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Btc.Id, new ClientOrderId("O-1"), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.Contains(rig.Sink.AllOrderEvents, e => e is OrderPendingCancel);
+        OrderCancelRejected rejected = Assert.IsType<OrderCancelRejected>(Assert.Single(rig.Sink.AllOrderEvents, e => e is OrderCancelRejected));
+        Assert.NotEmpty(rejected.Reason);
+    }
+
+    [Fact]
     public async Task An_amendment_replaces_the_whole_order_because_that_is_what_the_venue_takes()
     {
         // The venue really has an amend, and it is a replacement rather than a patch: price, size, side, time in

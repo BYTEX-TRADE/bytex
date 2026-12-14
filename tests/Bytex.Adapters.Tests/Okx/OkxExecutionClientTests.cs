@@ -888,6 +888,22 @@ public sealed class OkxExecutionClientTests
     }
 
     [Fact]
+    public async Task A_refused_cancel_emits_pending_cancel_and_cancel_rejected()
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        rig.Routes.On("POST", CancelPath, _ => StubResponse.Json(OkxPayloads.Error("51400", "Cancellation failed as the order does not exist")));
+
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, _pair, new ClientOrderId("O1"), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Contains(rig.Sink.AllOrderEvents, e => e is OrderPendingCancel);
+        OrderCancelRejected rejected = Assert.IsType<OrderCancelRejected>(Assert.Single(rig.Sink.AllOrderEvents, e => e is OrderCancelRejected));
+        Assert.Contains("does not exist", rejected.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_refused_cancel_does_not_throw_at_the_caller()
     {
         // The usual reason is an order that has already gone - filled or cancelled - and a node shutting down must

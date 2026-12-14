@@ -810,10 +810,12 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         if (instrument is null)
         {
             Log.LogWarning("Hyperliquid cannot cancel {ClientOrderId}: {Instrument} is unknown to this client", command.ClientOrderId, command.MarketKey);
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, $"instrument {command.MarketKey} unknown to the Hyperliquid client", Clock.Timestamp);
             return;
         }
 
         HyperliquidAsset asset = HyperliquidAsset.Of(instrument);
+        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
             await _http.ExchangeAsync(
@@ -824,6 +826,11 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         catch (HyperliquidApiException e)
         {
             Log.LogWarning("Hyperliquid refused a cancel of {ClientOrderId}: {Reason}", command.ClientOrderId, e.Detail);
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Detail, Clock.Timestamp);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
         }
     }
 
