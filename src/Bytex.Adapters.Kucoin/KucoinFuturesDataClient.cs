@@ -601,6 +601,9 @@ public sealed class KucoinFuturesDataClient : DataClientBase
                 case RequestTradeTicks rt:
                     SendResponse(rt, typeof(TradeTick), await FetchTradesAsync(rt, ct).ConfigureAwait(false));
                     break;
+                case RequestFundingRates rf:
+                    SendResponse(rf, typeof(FundingRateUpdate), await FetchFundingAsync(rf, ct).ConfigureAwait(false));
+                    break;
                 case RequestInstrument ri:
                     await _instruments.LoadAsync(ri.MarketKey, ct).ConfigureAwait(false);
                     if (_instruments.Find(ri.MarketKey) is { } inst)
@@ -672,5 +675,28 @@ public sealed class KucoinFuturesDataClient : DataClientBase
         }
 
         return [.. trades.OrderBy(t => t.EventTime.Value).TakeLast(request.Limit ?? trades.Count).Cast<IData>()];
+    }
+
+    private async Task<IReadOnlyList<IData>> FetchFundingAsync(RequestFundingRates request, CancellationToken ct)
+    {
+        IReadOnlyList<FundingRateUpdate> rates = await KucoinHistory
+            .FetchFundingRatesAsync(
+                _http,
+                request.MarketKey,
+                request.Start?.ToMilliseconds(),
+                (request.End ?? Clock.Timestamp).ToMilliseconds(),
+                ct)
+            .ConfigureAwait(false);
+
+        IEnumerable<FundingRateUpdate> filtered = rates.Where(r =>
+            (request.Start is not { } from || r.EventTime >= from)
+            && (request.End is not { } to || r.EventTime <= to));
+
+        if (request.Limit is { } limit)
+        {
+            filtered = request.Start is null ? filtered.TakeLast(limit) : filtered.Take(limit);
+        }
+
+        return [.. filtered.Cast<IData>()];
     }
 }
