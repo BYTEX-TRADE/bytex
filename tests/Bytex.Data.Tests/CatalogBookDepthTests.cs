@@ -234,4 +234,27 @@ public sealed class CatalogBookDepthTests : IDisposable
 
         Assert.Equal(deltas, await new MarketArchive(_temp.Root).OrderBookDeltasAsync(Sample.Btc));
     }
+
+    [Fact]
+    public async Task A_snapshot_stays_between_standalone_deltas_at_the_same_timestamp()
+    {
+        OrderBookDelta ask = Sample.Delta(0, 1, side: OrderSide.Sell);
+        OrderBookDelta clear = OrderBookDelta.Clear(Sample.Btc, 2, Sample.At(-5), Sample.At(0));
+        OrderBookDelta bid = Sample.Delta(0, 2, flags: RecordFlags.Snapshot | RecordFlags.Last);
+        OrderBookDeltas snapshot = new(Sample.Btc, [clear, bid], bid.Flags, 2, bid.EventTime, bid.CreatedTime);
+        OrderBookDelta delete = Sample.Delta(0, 3, BookAction.Delete);
+
+        await new MarketArchive(_temp.Root).WriteAsync([ask, snapshot, delete]);
+
+        MarketArchive reader = new(_temp.Root);
+        OrderBook book = new(Sample.Btc, BookType.L2);
+        await foreach (OrderBookDelta delta in reader.StreamOrderBookDeltasAsync(Sample.Btc))
+        {
+            book.Apply(delta);
+        }
+
+        Assert.Null(book.BestBidPrice);
+        Assert.Null(book.BestAskPrice);
+        Assert.Equal([ask, clear, bid, delete], await reader.OrderBookDeltasAsync(Sample.Btc));
+    }
 }
