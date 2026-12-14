@@ -207,6 +207,49 @@ public class ValidatorTests
         Assert.True(Check(referencing with { Parameters = [new ParameterDef { Name = "length", Type = "int", Value = "20" }] }).IsValid);
     }
 
+    [Theory]
+    [InlineData("enum", "fast")]
+    [InlineData("string", "twenty")]
+    [InlineData("bool", "true")]
+    public void A_numeric_node_parameter_refuses_a_non_numeric_document_parameter(string parameterType, string parameterValue)
+    {
+        StrategyDocument doc = Sound();
+        NodeDef avg = doc.Nodes[1] with { Params = Json("""{ "period": { "$param": "mode" } }""") };
+        StrategyDocument referencing = doc with
+        {
+            Parameters = [new ParameterDef { Name = "mode", Type = parameterType, Value = parameterValue }],
+            Nodes = [doc.Nodes[0], avg, doc.Nodes[2], doc.Nodes[3]],
+        };
+
+        ValidationReport withoutContext = Validator.Validate(referencing);
+        Assert.False(withoutContext.IsValid);
+        Assert.Equal("structural", withoutContext.StoppedAt);
+        Finding structuralFinding = Assert.Single(withoutContext.Blocks, b => b.Code == Codes.ParamInvalid);
+        Assert.Equal("avg", structuralFinding.NodeId);
+        Assert.Contains("mode", structuralFinding.Message, StringComparison.Ordinal);
+        Assert.Contains(parameterType, structuralFinding.Message, StringComparison.Ordinal);
+
+        Finding withContext = Block(referencing, Codes.ParamInvalid);
+        Assert.Equal("avg", withContext.NodeId);
+    }
+
+    [Fact]
+    public void A_decimal_node_parameter_refuses_a_non_numeric_document_parameter()
+    {
+        StrategyDocument doc = Sound();
+        NodeDef buy = doc.Nodes[3] with { Params = Json("""{ "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": { "$param": "mode" } } }""") };
+        StrategyDocument referencing = doc with
+        {
+            Parameters = [new ParameterDef { Name = "mode", Type = "enum", Value = "fast" }],
+            Nodes = [.. doc.Nodes.Take(3), buy],
+        };
+
+        Finding finding = Block(referencing, Codes.ParamInvalid);
+        Assert.Equal("buy", finding.NodeId);
+        Assert.Contains("sizing.value", finding.Message, StringComparison.Ordinal);
+        Assert.Contains("mode", finding.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void An_edge_joins_two_ports_that_exist_and_can_carry_the_same_thing()
     {
