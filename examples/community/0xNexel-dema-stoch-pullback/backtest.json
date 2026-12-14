@@ -1,0 +1,40 @@
+{
+  "engine": {
+    "runId": "0xNexel-dema-stoch-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.10,
+      "feeModel": {
+        "kind": "makerTaker"
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-btc-4h",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Dual-DEMA Stochastics Pullback",
+      "payload": {
+        "documentPath": "examples/community/0xNexel-dema-stoch-pullback/strategy.json",
+        "strategyId": "DemaStochPullback-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
