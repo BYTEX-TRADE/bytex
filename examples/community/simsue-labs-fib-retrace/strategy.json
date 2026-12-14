@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "simsue-labs-fib-retrace",
   "name": "Fibonacci 38.2-61.8 retracement continuation",
-  "description": "Buys the first bar that takes out the previous bar's high while price sits in the 38.2 to 61.8 percent retracement band of the last confirmed swing and above its long EMA. The pullback has already given back a third to two thirds of the last leg, the failed lower high says it stopped, and the stop is ATR under the fill with the swing high as the target.",
+  "description": "Buys the first bar that takes out the previous bar's high while price sits in the 38.2 to 61.8 percent retracement band of the last confirmed swing and above its long EMA, then stands aside for a while after every closed trade. The pullback has already given back a third to two thirds of the last leg, the failed lower high says it stopped, and the stop is ATR under the fill with the swing high as the target.",
   "metadata": {
     "template": false,
     "tags": [
@@ -80,6 +80,15 @@
       "step": "1"
     },
     {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a closed trade (bars)",
+      "value": "60",
+      "min": "0",
+      "max": "5000",
+      "step": "1"
+    },
+    {
       "name": "size",
       "type": "decimal",
       "label": "Trade size (BTC)",
@@ -148,6 +157,16 @@
       "type": "cond.compare",
       "params": {
         "op": "gt"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": true
       }
     },
     {
@@ -272,6 +291,10 @@
       "to": "gate:b"
     },
     {
+      "from": "cooldown:ok",
+      "to": "gate:c"
+    },
+    {
       "from": "gate:out",
       "to": "setup:a"
     },
@@ -304,6 +327,7 @@
         "uptrend",
         "inZone",
         "tookHigh",
+        "cooldown",
         "gate",
         "setup"
       ],
