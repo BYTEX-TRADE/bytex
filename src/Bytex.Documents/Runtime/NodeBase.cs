@@ -117,7 +117,15 @@ internal static class Sizing
     /// is no ceiling at all - a document written before they existed sizes exactly as it did.
     /// </para>
     /// </summary>
-    public static Quantity? Compute(IStrategyServices services, Instrument instrument, NodeParams sizing, decimal entryPrice, decimal? stopPrice, Action<string>? onCapped = null)
+    public static Quantity? Compute(
+        IStrategyServices services,
+        Instrument instrument,
+        NodeParams sizing,
+        decimal entryPrice,
+        decimal? stopPrice,
+        Action<string>? onCapped = null,
+        OrderSide? side = null,
+        bool reduceOnly = false)
     {
         ArgumentNullException.ThrowIfNull(sizing);
         string mode = sizing.Str("mode", "fixed");
@@ -168,9 +176,37 @@ internal static class Sizing
         }
 
         // Never size beyond what the account could actually carry at the entry price.
-        if (entryPrice > 0m && BuyingPower(services, instrument) is { } affordable && affordable > 0m)
+        // Reduce-only orders release balance or margin rather than consuming quote buying power;
+        // spot sells on a cash account consume base currency rather than quote currency;
+        // and non-reduce-only orders that oppose an open position only need buying power for the excess beyond closing it.
+        if (!reduceOnly && entryPrice > 0m)
         {
-            raw = Math.Min(raw, affordable * FeeHeadroom / entryPrice);
+            Core.Model.Accounts.Account? account = services.Cache.AccountForVenue(instrument.Venue);
+            if (account is Core.Model.Accounts.CashAccount && side == OrderSide.Sell)
+            {
+                if (instrument.BaseCurrency is { } baseCurrency && account.BalanceFree(baseCurrency) is { } freeBase && freeBase.Amount > 0m)
+                {
+                    decimal multiplier = instrument.Multiplier.Value;
+                    if (multiplier > 0m)
+                    {
+                        raw = Math.Min(raw, freeBase.Amount / multiplier);
+                    }
+                }
+            }
+            else if (BuyingPower(services, instrument) is { } affordable && affordable > 0m)
+            {
+                decimal reducing = 0m;
+                if (side is { } orderSide)
+                {
+                    decimal net = services.Portfolio.NetPosition(instrument.Id);
+                    if ((net > 0m && orderSide == OrderSide.Sell) || (net < 0m && orderSide == OrderSide.Buy))
+                    {
+                        reducing = Math.Abs(net);
+                    }
+                }
+
+                raw = Math.Min(raw, reducing + affordable * FeeHeadroom / entryPrice);
+            }
         }
 
         if (instrument.MaxQuantity is { } max && raw > max.Value)
