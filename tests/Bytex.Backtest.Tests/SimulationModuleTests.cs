@@ -229,6 +229,30 @@ public sealed class SimulationModuleTests
         Assert.Equal(100_000m - 10m, sim.Balance(Currencies.USDT));
     }
 
+    [Fact]
+    public void Module_charges_flow_into_equity_curve_realized_pnl_and_drawdown()
+    {
+        using SimHarness sim = SimHarness.Perp(WithRollover(0.0002m, 0.0002m));
+        sim.Quote(OneSecond, 50_000.0m, 50_000.0m)
+            .At(OneSecond + 500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(JustAfterRollover, 50_000.0m, 50_000.0m)
+            .Quote(JustAfterRollover + 86_400_000L, 50_000.0m, 50_000.0m)
+            .Run();
+
+        BacktestResult result = sim.Engine.GetResult();
+        CurrencyStatistics usdt = Assert.Single(result.Currencies, c => c.Currency.Equals(Currencies.USDT));
+        IReadOnlyList<EquityPoint> curve = result.EquityCurves[Currencies.USDT];
+
+        Assert.Equal([100_000m, 99_990m, 99_980m], curve.Select(p => p.Equity));
+        Assert.Equal(-20m, usdt.RealizedPnl);
+        Assert.Equal(0m, usdt.UnrealizedPnl);
+        Assert.Equal(-20m, usdt.TotalPnl);
+        Assert.Equal(99_980m, usdt.EndingBalance);
+        Assert.Equal(-0.02m, usdt.ReturnPercent);
+        Assert.Equal(20m, usdt.MaxDrawdown);
+        Assert.Equal(0.02m, usdt.MaxDrawdownPercent);
+    }
+
     // ----- the boundary a behaviour may not cross -----
 
     [Fact]

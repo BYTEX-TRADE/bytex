@@ -239,17 +239,32 @@ public sealed class BacktestResult
             }
         }
 
+        Dictionary<Currency, decimal> cashflows = new();
+        foreach (SimulatedExchange exchange in engine.Exchanges.Values)
+        {
+            foreach (FundingPayment payment in exchange.FundingPayments)
+            {
+                cashflows[payment.Amount.Currency] = cashflows.GetValueOrDefault(payment.Amount.Currency) + payment.Amount.Amount;
+            }
+
+            foreach (ModuleCharge charge in exchange.ModuleCharges)
+            {
+                cashflows[charge.Amount.Currency] = cashflows.GetValueOrDefault(charge.Amount.Currency) + charge.Amount.Amount;
+            }
+        }
+
         Dictionary<Currency, IReadOnlyList<EquityPoint>> curves = new();
         List<CurrencyStatistics> currencyStats = new();
         IEnumerable<Currency> touched = positions.Select(p => p.SettlementCurrency)
             .Concat(positions.SelectMany(p => p.Commissions.Keys))
+            .Concat(cashflows.Keys)
             .Concat(starting.Keys)
             .Concat(ending.Keys)
             .Distinct();
         foreach (Currency currency in touched)
         {
             List<Position> byCurrency = positions.Where(p => p.SettlementCurrency.Equals(currency)).ToList();
-            decimal realized = byCurrency.Sum(p => p.RealizedPnl.Amount);
+            decimal realized = byCurrency.Sum(p => p.RealizedPnl.Amount) + cashflows.GetValueOrDefault(currency);
             decimal unrealized = 0m;
             foreach (Position open in byCurrency.Where(p => p.IsOpen))
             {
@@ -399,15 +414,23 @@ public sealed class BacktestResult
             .Select(s => new EquityPoint(s.Timestamp, starting + s.Total))
             .ToList();
 
-        return sampled.Count > 0 ? sampled : BuildEquityCurve(positions, starting);
+        return sampled.Count > 0 ? sampled : BuildEquityCurve(engine, currency, positions, starting);
     }
 
-    private static List<EquityPoint> BuildEquityCurve(IReadOnlyList<Position> positions, decimal starting)
+    private static List<EquityPoint> BuildEquityCurve(BacktestEngine engine, Currency currency, IReadOnlyList<Position> positions, decimal starting)
     {
         List<EquityPoint> curve = new();
         decimal equity = starting;
         IEnumerable<(UnixNanos Ts, decimal Pnl)> events = positions
             .SelectMany(p => p.Events.Select((f, i) => (f.EventTime, PnlDelta(p, i))))
+            .Concat(engine.Exchanges.Values
+                .SelectMany(x => x.FundingPayments)
+                .Where(p => p.Amount.Currency.Equals(currency))
+                .Select(p => (p.EventTime, p.Amount.Amount)))
+            .Concat(engine.Exchanges.Values
+                .SelectMany(x => x.ModuleCharges)
+                .Where(c => c.Amount.Currency.Equals(currency))
+                .Select(c => (c.EventTime, c.Amount.Amount)))
             .OrderBy(x => x.EventTime);
         foreach ((UnixNanos ts, decimal pnl) in events)
         {

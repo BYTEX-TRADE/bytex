@@ -236,4 +236,35 @@ public sealed class FundingTests
         AccountState state = sim.Events.OfType<AccountState>().Last();
         Assert.Equal(100_000m - 5m, state.Balances.Single(b => b.Currency == Currencies.USDT).Total.Amount);
     }
+
+    [Fact]
+    public void Funding_payments_flow_into_equity_curve_realized_pnl_and_drawdown()
+    {
+        const long day = 86_400_000L;
+        using SimHarness sim = SimHarness.Perp(NoFees);
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 50_000.0m, 50_000.0m)
+            .Funding(2500, Rate)                  // -5 USDT
+            .Funding(day + 2500, Rate)            // -5 USDT
+            .Funding((2 * day) + 2500, -Rate)     // +5 USDT
+            .At((2 * day) + 3000, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(1m))))
+            .Quote((2 * day) + 3500, 50_000.0m, 50_000.0m)
+            .Run();
+
+        BacktestResult result = sim.Engine.GetResult();
+        CurrencyStatistics usdt = Assert.Single(result.Currencies, c => c.Currency.Equals(Currencies.USDT));
+        IReadOnlyList<EquityPoint> curve = result.EquityCurves[Currencies.USDT];
+
+        Assert.Equal([100_000m, 100_000m, 99_995m, 99_990m, 99_995m, 99_995m], curve.Select(p => p.Equity));
+        Assert.Equal(-5m, usdt.RealizedPnl);
+        Assert.Equal(0m, usdt.UnrealizedPnl);
+        Assert.Equal(-5m, usdt.TotalPnl);
+        Assert.Equal(99_995m, usdt.EndingBalance);
+        Assert.Equal(-0.005m, usdt.ReturnPercent);
+        Assert.Equal(10m, usdt.MaxDrawdown);
+        Assert.Equal(0.01m, usdt.MaxDrawdownPercent);
+        Assert.NotEqual(0d, usdt.SharpeRatio);
+        Assert.NotEqual(0d, usdt.SortinoRatio);
+    }
 }

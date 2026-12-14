@@ -577,6 +577,16 @@ public sealed class BacktestEngine : IDisposable
 
         foreach (SimulatedExchange exchange in _exchanges.Values)
         {
+            foreach (FundingPayment payment in exchange.FundingPayments)
+            {
+                totals[payment.Amount.Currency] = totals.GetValueOrDefault(payment.Amount.Currency) + payment.Amount.Amount;
+            }
+
+            foreach (ModuleCharge charge in exchange.ModuleCharges)
+            {
+                totals[charge.Amount.Currency] = totals.GetValueOrDefault(charge.Amount.Currency) + charge.Amount.Amount;
+            }
+
             foreach ((Currency currency, Money unrealized) in _tradingRuntime.Portfolio.UnrealizedPnls(exchange.Venue))
             {
                 totals[currency] = totals.GetValueOrDefault(currency) + unrealized.Amount;
