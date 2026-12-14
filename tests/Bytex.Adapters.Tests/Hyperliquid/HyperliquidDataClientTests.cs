@@ -407,4 +407,68 @@ public sealed class HyperliquidDataClientTests
         await client.DisconnectAsync(CancellationToken.None);
         client.Dispose();
     }
+
+    [Fact]
+    public async Task A_candle_older_than_the_one_being_built_is_ignored()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Bars(new CandleSeries(rig.Btc, _minute)), CancellationToken.None);
+        await rig.NextSubscriptionAsync();
+
+        string thirdCandle = """
+            {"channel":"candle","data":{"t":1790358720000,"T":1790358779999,"s":"BTC","i":"1m","o":"83801.0","c":"83820.0","h":"83830.0","l":"83795.0","v":"0.9000","n":42}}
+            """;
+
+        // Build minute T1, then deliver a stale/out-of-order frame for T0, then roll to T2.
+        await rig.Session.SendTextAsync(HyperliquidPayloads.CandleChannelNext);
+        await rig.Session.SendTextAsync(HyperliquidPayloads.CandleChannel);
+        await rig.Session.SendTextAsync(thirdCandle);
+
+        Bar closed = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.Equal(UnixNanos.FromMilliseconds(1790358660000L + 60000L), closed.EventTime);
+        Assert.Equal(83801m, closed.Close.Value);
+    }
+
+    [Fact]
+    public async Task A_funding_request_limit_counts_from_the_end_the_caller_anchored()
+    {
+        await using LoopbackServer server = new(request =>
+        {
+            using JsonDocument doc = JsonDocument.Parse(request.Body);
+            return doc.RootElement.GetProperty("type").GetString() switch
+            {
+                HyperliquidReads.Meta => StubResponse.Json(HyperliquidPayloads.Meta),
+                HyperliquidReads.FundingHistory => StubResponse.Json(HyperliquidPayloads.BtcFunding),
+                _ => StubResponse.Error(422, HyperliquidPayloads.InfoUnknownType),
+            };
+        });
+
+        using TestTradingRuntime tradingRuntime = new();
+        RecordingDataSink sink = new();
+        HyperliquidDataClient client = new(new ClientId("HYPERLIQUID"), new HyperliquidDataClientConfig
+        {
+            BaseUrlHttp = server.HttpBase,
+            BaseUrlWs = server.WsBase,
+            InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
+        }, tradingRuntime.Services);
+
+        client.AttachSink(sink);
+        await client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        _ = await server.NextSessionAsync();
+
+        MarketKey btc = MarketKey.Parse("bx-market:v2/HYPERLIQUID/BTC-PERP");
+
+        await client.RequestAsync(Commands.RequestFundingRates(btc, null, null, 1), CancellationToken.None);
+        DataResponse unanchored = await sink.NextResponseAsync();
+        FundingRateUpdate newest = Assert.IsType<FundingRateUpdate>(Assert.Single(unanchored.Data));
+        Assert.Equal(UnixNanos.FromMilliseconds(1790359200046L), newest.EventTime);
+
+        await client.RequestAsync(Commands.RequestFundingRates(btc, UnixNanos.FromMilliseconds(1790352000015L), null, 1), CancellationToken.None);
+        DataResponse anchored = await sink.NextResponseAsync();
+        FundingRateUpdate oldest = Assert.IsType<FundingRateUpdate>(Assert.Single(anchored.Data));
+        Assert.Equal(UnixNanos.FromMilliseconds(1790352000015L), oldest.EventTime);
+
+        await client.DisconnectAsync(CancellationToken.None);
+        client.Dispose();
+    }
 }
