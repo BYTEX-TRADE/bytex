@@ -115,7 +115,7 @@ Removing a type or changing what its parameters mean is a new catalog version.
 - One description serves the palette, the inspector, the validator, the
   runtime and the assistant; a type that is wrong in one is wrong in all, which
   is why the catalog's own tests check every descriptor rather than sampling.
-- Version 1 holds 80 types in eight families. A type's name carries its family,
+- Version 1 holds 88 types in eight families. A type's name carries its family,
   and a family may group its types further (`cond.pattern.pinBar`).
 - A host that only edits documents needs `Bytex.Documents` and nothing else.
 - A plugin's node types appear in the export beside the built-in ones, so
