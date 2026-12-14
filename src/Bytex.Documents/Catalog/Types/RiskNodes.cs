@@ -735,26 +735,56 @@ internal static class RiskNodes
         }
     }
 
-    private sealed class DailyLossNode : NodeBase
+    private sealed class DailyLossNode : NodeBase, IPositionEventObserver
     {
         private DateOnly? _day;
         private decimal _baseline;
+        private decimal _lastRealized;
 
         public DailyLossNode(NodeBuildContext ctx)
             : base(ctx)
         {
+            _lastRealized = Services.Portfolio.RealizedPnl(Ctx.MarketKey)?.Amount ?? 0m;
+        }
+
+        public void OnPositionEvent(PositionEvent e)
+        {
+            if (e.MarketKey != Ctx.MarketKey)
+            {
+                return;
+            }
+
+            decimal realized = Services.Portfolio.RealizedPnl(Ctx.MarketKey)?.Amount ?? 0m;
+            DateOnly eventDay = DateOnly.FromDateTime(e.EventTime.ToDateTimeUtc());
+            if (_day is null || eventDay > _day)
+            {
+                _day = eventDay;
+                _baseline = _lastRealized;
+            }
+            else if (eventDay < _day)
+            {
+                _baseline += realized - _lastRealized;
+            }
+
+            _lastRealized = realized;
         }
 
         public override void Evaluate(EvalContext ctx)
         {
             decimal realized = Services.Portfolio.RealizedPnl(Ctx.MarketKey)?.Amount ?? 0m;
             DateOnly day = DateOnly.FromDateTime(BarMath.Time(ctx.Bar).UtcDateTime);
-            if (_day != day)
+            if (_day is null)
             {
                 _day = day;
                 _baseline = realized;
             }
+            else if (day > _day)
+            {
+                _day = day;
+                _baseline = _lastRealized;
+            }
 
+            _lastRealized = realized;
             decimal today = realized - _baseline;
             decimal limit = P.Dec("limit", 100m);
             if (P.Str("unit", "quote") == "percentOfBalance" && Instrument is { } instrument && Sizing.FreeBalance(Services, instrument) is { } balance)
