@@ -271,4 +271,92 @@ public class OrderEmulationTests
         Assert.False(stop.IsEmulated);
         Assert.Empty(h.OrderEvents.Messages.OfType<OrderEmulated>());
     }
+
+    private static void TradedOn(ExecHarness h, MarketKey marketKey, string price)
+    {
+        TradeTick tick = new(marketKey, Price.Parse(price), Quantity.Parse("1.000"), AggressorSide.Buyer, new TradeId($"T-{marketKey.Symbol}-{price}"), h.Clock.Timestamp, h.Clock.Timestamp);
+        h.Cache.AddTradeTick(tick);
+        h.Bus.Publish(Topics.Trades(marketKey), tick);
+    }
+
+    [Fact]
+    public void A_cross_instrument_emulated_order_triggers_on_updates_for_its_trigger_market_key()
+    {
+        ExecHarness h = new();
+        h.Cache.AddInstrument(TestInstruments.EthUsdt());
+        OrderParams parameters = TestOrders.Params("O-CROSS-1", TestIds.EthUsdt, OrderSide.Buy, "2.000") with
+        {
+            EmulationTrigger = TriggerType.LastPrice,
+            TriggerMarketKey = TestIds.BtcUsdt,
+        };
+        StopMarketOrder stop = StopMarketOrder.Create(parameters, Price.Parse("51000.00"));
+
+        h.Submit(stop);
+        Assert.Empty(h.Client.Commands);
+        Assert.Equal(1, h.Engine.OrdersHeldLocally);
+
+        // Trades on the order's own instrument do not satisfy the trigger on BTCUSDT.
+        TradedOn(h, TestIds.EthUsdt, "52000.00");
+        Assert.Empty(h.Client.Commands);
+
+        // A BTCUSDT trade below the trigger keeps the order held.
+        TradedOn(h, TestIds.BtcUsdt, "50900.00");
+        Assert.Empty(h.Client.Commands);
+
+        // A BTCUSDT trade at the trigger releases the ETHUSDT order immediately.
+        TradedOn(h, TestIds.BtcUsdt, "51000.00");
+
+        Order released = Routed(h);
+        Assert.Equal(TestIds.EthUsdt, released.MarketKey);
+        Assert.Equal(OrderType.Market, released.Type);
+        Assert.Equal(new ClientOrderId("O-CROSS-1"), released.ClientOrderId);
+        Assert.Equal(Quantity.Parse("2.000"), released.Quantity);
+        Assert.Equal(0, h.Engine.OrdersHeldLocally);
+    }
+
+    [Fact]
+    public void Cancelling_a_cross_instrument_emulated_order_clears_it_from_the_trigger_market_book()
+    {
+        ExecHarness h = new();
+        h.Cache.AddInstrument(TestInstruments.EthUsdt());
+        OrderParams parameters = TestOrders.Params("O-CROSS-CANCEL", TestIds.EthUsdt, OrderSide.Buy, "2.000") with
+        {
+            EmulationTrigger = TriggerType.LastPrice,
+            TriggerMarketKey = TestIds.BtcUsdt,
+        };
+        StopMarketOrder stop = StopMarketOrder.Create(parameters, Price.Parse("51000.00"));
+
+        h.Submit(stop);
+        Assert.Equal(1, h.Engine.OrdersHeldLocally);
+
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute, new CancelOrder(stop.ModuleHostId, stop.StrategyId, stop.MarketKey, stop.ClientOrderId, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+
+        Assert.Equal(OrderStatus.Canceled, stop.Status);
+        Assert.Equal(0, h.Engine.OrdersHeldLocally);
+
+        TradedOn(h, TestIds.BtcUsdt, "52000.00");
+        Assert.Empty(h.Client.Received<SubmitOrder>());
+    }
+
+    [Fact]
+    public void A_cross_instrument_emulated_gtd_order_expires_on_trigger_market_updates()
+    {
+        ExecHarness h = new();
+        h.Cache.AddInstrument(TestInstruments.EthUsdt());
+        UnixNanos expiry = h.Clock.Timestamp + TimeSpan.FromMinutes(5);
+        OrderParams parameters = TestOrders.Params("O-CROSS-EXP", TestIds.EthUsdt, OrderSide.Buy, "2.000", timeInForce: TimeInForce.Gtd) with
+        {
+            EmulationTrigger = TriggerType.LastPrice,
+            TriggerMarketKey = TestIds.BtcUsdt,
+        };
+        StopMarketOrder stop = StopMarketOrder.Create(parameters, Price.Parse("51000.00"), expireTime: expiry);
+
+        h.Submit(stop);
+        h.Clock.SetTime(expiry + TimeSpan.FromSeconds(1));
+        TradedOn(h, TestIds.BtcUsdt, "50000.00");
+
+        Assert.Equal(OrderStatus.Expired, h.Cache.Order(new ClientOrderId("O-CROSS-EXP"))!.Status);
+        Assert.Empty(h.Client.Received<SubmitOrder>());
+        Assert.Equal(0, h.Engine.OrdersHeldLocally);
+    }
 }
