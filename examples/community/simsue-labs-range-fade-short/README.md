@@ -1,30 +1,14 @@
-# Upper-range fade in a flat regime (short)
+**Result (measured, not hoped for).** `result.json` in this folder is the output of `bytex-strategy-run` on this branch (run [49417421071](https://github.com/simsue-labs/ext-f-audit/actions/runs/49417421071)). It is a loss: **7 positions, 21 orders, 0 wins and 7 losses, net -40.73 USDT** on the sample catalogue.
 
-**Idea.** In a trending market the top of a range is a door. In a flat market it is a wall. This strategy only trades the wall, and it trades it from the short side: when price closes above the high of the last 240 one-minute bars **and** a 60-bar linear regression says the market is not trending (R-squared under 0.15), it sells the sweep and bets on a return inside the range.
+That number is the honest end of the experiment, and it says something specific. Every one of the seven fades was stopped or timed out; none reached its 1.0 R target. With 0.05 BTC per trade, a 1.0 ATR stop and a 1.0 R target, the fee on each round trip is a large share of the possible win, so the strategy needs a hit rate well above one in three just to break even, and on this sample it has none. That is the known failure mode of a small-target mean reversion, and the data says this configuration is in it.
 
-**Market / timeframe.** `SIM/BTCUSDT`, 1-minute bars, continuous (no session gate).
+What I would change next, in order: (1) a **maker entry** at the range high instead of a market sell after the close, which removes the fee from the edge calculation and stops paying the spread on every attempt; (2) a **2.0 R target with a 1.5 ATR stop**, because a fade that works should pay more than it risks once the fee is subtracted; (3) widen `maxRSquared` to 0.25, since at 0.15 the gate may be so strict that the seven trades are a sample of near-random bars rather than a sample of ranges. The committed parameters are the version that was judged, not a version tuned until the number looked good, because a tuned number on a synthetic catalogue is not evidence.
 
-**Rules.**
+**What I expect to be wrong with it.** The sample catalogue is short and synthetic, so the fee line dominates: 1.0 R on a 1.0 ATR stop is a small target, and a small target pays the fee more often per unit of edge than a trend strategy does. Here the run is negative before any tuning, which points at the entry, not only the fees.
 
-| step | rule |
-| --- | --- |
-| regime | 60-bar regression R-squared **< 0.15** (no trend worth riding) |
-| trigger | bar close **>** the high of the previous 240 bars (excluding the current bar) |
-| order | market **sell**, fixed size 0.05 BTC, only when flat |
-| stop | 1.0 x ATR(14) above the entry |
-| target | 1.0 R (a reward equal to the risk, because a fade that needs a bigger target is a fade against the regime) |
-| time stop | 45 bars |
-| trail | off on purpose: a trail on a mean-reversion trade turns a small win into a small loss |
-
-**Why the regression gate and not a plain range trade.** A range high is only a wall while the market is flat. The same chart position inside an uptrend is a breakout, and shorting it is how range fades bleed. R-squared is the cheapest honest measure of "flat" that the engine already computes, so the gate costs one node and removes the trades that lose.
-
-**Why this is not a copy of another community entry.** The other entries in this folder trade breakouts, sweeps, squeezes and Fibonacci retracements from the long side with a trending gate; this one is the mirror image: a **short** taken only when the trend gate is **absent**. The two ideas cannot fire on the same bar.
-
-**Result.** The committed `result.json` is the run output of `bytex-strategy-run` on this branch (workflow run link in the pull request). Reproduce with:
+**Reproduce.**
 
 ```bash
 dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/simsue-labs-range-fade-short/strategy.json
 dotnet run --project src/Bytex.Cli -- backtest --config examples/community/simsue-labs-range-fade-short/backtest.json --output ./reports
 ```
-
-**What I expect to be wrong with it.** The sample catalogue is short and synthetic, so the fee line will dominate: 1.0 R on a 1.0 ATR stop is a small target, and a small target pays the fee more often per unit of edge than a trend strategy does. If this shows a negative net with a positive gross, the honest conclusion is that the fade needs a wider target or a maker entry, not that the idea is wrong — the README will say which one the numbers support, and the numbers are in `result.json`.
