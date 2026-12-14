@@ -87,7 +87,7 @@ public static class GateHistory
         // With a start the window is given. Without one the caller wants the newest `take`, so the walk begins that
         // many intervals before the end; a limit large enough to overflow the multiplication means "as much as there
         // is", and walking back to the epoch answers that without arithmetic nobody can check.
-        long back = take > int.MaxValue / 2 ? lastOpenSeconds : take * intervalSeconds;
+        long back = take > int.MaxValue / 2 ? lastOpenSeconds : ((long)take + 1L) * intervalSeconds;
         long cursor = start is { } from
             ? Math.Max(0, (from.Value / UnixNanos.NanosPerSecond) - intervalSeconds)
             : Math.Max(0, lastOpenSeconds - back);
