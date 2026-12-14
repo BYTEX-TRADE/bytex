@@ -335,7 +335,7 @@ public sealed class ParabolicSar : Indicator
             if (bar.Low.Value < sar)
             {
                 Direction = -1;
-                sar = _extreme;
+                sar = Math.Max(_extreme, bar.High.Value);
                 _extreme = bar.Low.Value;
                 _acceleration = _step;
             }
@@ -351,7 +351,7 @@ public sealed class ParabolicSar : Indicator
             if (bar.High.Value > sar)
             {
                 Direction = 1;
-                sar = _extreme;
+                sar = Math.Min(_extreme, bar.Low.Value);
                 _extreme = bar.High.Value;
                 _acceleration = _step;
             }
