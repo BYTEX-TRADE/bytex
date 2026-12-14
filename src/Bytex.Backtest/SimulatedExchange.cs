@@ -944,15 +944,29 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         Money commission = _feeModel.Commission(instrument, order, lastQty, lastPx, liquiditySide);
         TradeId tradeId = NextTradeId();
 
-        // The reservation gives way to the real movement the fill makes.
-        Release(order);
-
         ApplyFillToAccount(instrument, order, lastQty, lastPx, commission);
-        _orders.Remove(order.ClientOrderId);
         Client.RaiseFilled(order, tradeId, lastQty, lastPx, commission, liquiditySide, ts);
+
+        // A resting partial fill still has open leaves at the matching engine: keep the order tracked and hold only
+        // what the remaining leaves require, rather than dropping it from _orders and firing OTO/OCO on a partial fill.
+        bool stillOpen = _engines.TryGetValue(order.MarketKey, out OrderMatchingEngine? engine)
+            && engine.OpenOrders.Contains(order);
+        if (stillOpen && order.LeavesQuantity.Value > 0m)
+        {
+            Reserve(order, order.LeavesQuantity);
+        }
+        else
+        {
+            Release(order);
+            _orders.Remove(order.ClientOrderId);
+        }
+
         Client.RaiseAccountState(BuildBalances(), _config.AccountType == AccountType.Margin ? BuildMargins() : [], reported: true, ts);
 
-        HandleContingencyOnFill(order, ts);
+        if (!stillOpen && order.Status == OrderStatus.Filled)
+        {
+            HandleContingencyOnFill(order, ts);
+        }
     }
 
     // ----- Contingencies -----

@@ -1,3 +1,4 @@
+using Bytex.Core.Model.Primitives;
 using Bytex.Backtest;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
@@ -359,5 +360,67 @@ public sealed class PartialFillTests
             .Run();
 
         Assert.Equal(sim.Qty(2m), Assert.Single(sim.Positions).Quantity);
+    }
+
+    [Fact]
+    public void A_partially_filled_resting_limit_order_can_still_be_cancelled_and_releases_remaining_hold()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BypassRisk = true, StartingBalances = [new Money(1000m, Currencies.USDT)] });
+        LimitOrder? order = null;
+        sim.Quote(1000, 99.90m, 100.00m, size: 2m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(5m), sim.Px(100.00m))))
+            .At(1800, s => s.Note($"locked={sim.Account.BalanceLocked(Currencies.USDT)?.Amount}"))
+            .At(2000, s => s.Cancel(order!))
+            .Quote(2500, 99.90m, 100.00m, size: 5m)
+            .Run();
+
+        Assert.Equal(sim.Qty(2m), order!.FilledQuantity);
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+        Assert.Empty(order.Events.OfType<OrderCancelRejected>());
+        Assert.Equal(0m, sim.Account.BalanceLocked(Currencies.USDT)?.Amount ?? 0m);
+        // 3 remaining units * 100.00 + taker fee (0.2%): 300.60 USDT must remain locked before cancel
+        Assert.Contains(sim.Strategy.Journal, j => j.StartsWith("1800|locked=", StringComparison.Ordinal) && !j.EndsWith("locked=0", StringComparison.Ordinal) && !j.EndsWith("locked=", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_partially_filled_resting_limit_order_keeps_remaining_balance_locked_against_double_spend()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BypassRisk = true, StartingBalances = [new Money(600m, Currencies.USDT)] });
+        LimitOrder? first = null;
+        LimitOrder? second = null;
+        sim.Quote(1000, 99.90m, 100.00m, size: 2m)
+            .At(1500, s => first = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(5m), sim.Px(100.00m))))
+            .At(2000, s => second = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(3m), sim.Px(99.00m))))
+            .Quote(2500, 99.90m, 100.00m, size: 5m)
+            .Run();
+
+        // First filled 2 at 100.00 (~200.40 spent, ~399.60 left) and still rests for 3 (~300.60 needed),
+        // leaving ~99.00 free — not enough for a 3 @ 99.00 (297.59) second order.
+        Assert.Equal(OrderStatus.Rejected, second!.Status);
+        Assert.Equal(OrderStatus.Filled, first!.Status);
+        Assert.Equal(sim.Qty(5m), first.FilledQuantity);
+    }
+
+    [Fact]
+    public void A_partially_filled_bracket_entry_keeps_exits_dormant_until_entry_is_fully_filled()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? bracket = null;
+        sim.Quote(1000, 100.00m, 100.10m, size: 1m)
+            .At(1500, s => bracket = s.SubmitList(s.Orders.BracketOrder(sim.Id, OrderSide.Buy, sim.Qty(3m), sim.Px(95.00m), sim.Px(110.00m), entryPrice: sim.Px(99.00m), entryType: OrderType.Limit)))
+            .Quote(1800, 98.90m, 99.00m, size: 1m)  // entry partially fills 1 of 3 while exits are pending
+            .Quote(2000, 110.50m, 110.60m, size: 5m) // hits take-profit price while entry only filled 1 of 3
+            .At(2500, s => s.Note($"tpFills={sim.Fills(bracket!.Orders[2]).Count}"))
+            .Quote(3000, 98.90m, 99.00m, size: 5m)  // finishes entry (remaining 2)
+            .Quote(4000, 110.50m, 110.60m, size: 5m) // now take-profit should fill full 3
+            .Run();
+
+        Order entry = bracket!.Orders[0];
+        Order takeProfit = bracket.Orders[2];
+        Assert.Equal(sim.Qty(3m), entry.FilledQuantity);
+        Assert.Equal(OrderStatus.Filled, entry.Status);
+        Assert.Contains("2500|tpFills=0", sim.Strategy.Journal);
+        Assert.Equal(sim.Qty(3m), takeProfit.FilledQuantity);
+        Assert.Equal(OrderStatus.Filled, takeProfit.Status);
     }
 }
