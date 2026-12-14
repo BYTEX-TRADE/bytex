@@ -1,0 +1,100 @@
+{
+  "schemaVersion": "2.0",
+  "id": "xieyangbaba-lab-vwap-bbands-reversion",
+  "name": "VWAP Bollinger ADX Mean Reversion",
+  "description": "Buys when price reclaims the lower Bollinger Band while trading below daily VWAP in a non-runaway ADX regime and RSI below cap, gated by post-loss cooldown and protected with an ATR stop, VWAP profit target, breakeven trail at 1R, and 90-bar time stop.",
+  "metadata": {
+    "tags": ["mean-reversion", "vwap", "bollinger", "adx", "community"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "bbPeriod", "type": "int", "label": "Bollinger period", "value": "20", "min": "10", "max": "60", "step": "1" },
+    { "name": "bbStd", "type": "decimal", "label": "Bollinger stddev", "value": "2", "min": "1", "max": "4", "step": "0.1" },
+    { "name": "adxMax", "type": "decimal", "label": "Max ADX regime filter", "value": "32", "min": "15", "max": "60", "step": "1" },
+    { "name": "rsiMax", "type": "decimal", "label": "Max RSI filter", "value": "55", "min": "30", "max": "80", "step": "1" },
+    { "name": "atrStopMult", "type": "decimal", "label": "Stop distance (ATR)", "value": "1.5", "min": "0.5", "max": "5", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "0.25", "min": "0.1", "max": "5", "step": "0.05" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "range", "type": "level.range", "params": { "lookback": 20, "excludeCurrent": false } },
+    { "id": "bb", "type": "ind.bbands", "params": { "period": { "$param": "bbPeriod" }, "k": { "$param": "bbStd" } } },
+    { "id": "vwap", "type": "ind.vwap" },
+    { "id": "adx", "type": "ind.adx", "params": { "period": 14 } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": 14 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "reclaimLower", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "belowVwap", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "adxOk", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "adxMax" } } },
+    { "id": "rsiOk", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "rsiMax" } } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": 6, "afterAnyClose": false } },
+    { "id": "signalCore", "type": "cond.all" },
+    { "id": "entryGate", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "2.5" },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "atrStopMult" } } },
+        "target": { "unit": "level", "value": "0" },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": 90
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "range:bars" },
+    { "from": "bars:bars", "to": "bb:bars" },
+    { "from": "bars:bars", "to": "vwap:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "reclaimLower:value" },
+    { "from": "bb:lower", "to": "reclaimLower:reference" },
+    { "from": "bars:close", "to": "belowVwap:a" },
+    { "from": "vwap:value", "to": "belowVwap:b" },
+    { "from": "adx:value", "to": "adxOk:a" },
+    { "from": "rsi:value", "to": "rsiOk:a" },
+    { "from": "reclaimLower:out", "to": "signalCore:a" },
+    { "from": "belowVwap:out", "to": "signalCore:b" },
+    { "from": "adxOk:out", "to": "signalCore:c" },
+    { "from": "rsiOk:out", "to": "signalCore:d" },
+    { "from": "signalCore:out", "to": "entryGate:a" },
+    { "from": "cooldown:ok", "to": "entryGate:b" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "range:low", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "range:low", "to": "protect:stopLevel" },
+    { "from": "vwap:value", "to": "protect:targetLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["reclaimLower", "belowVwap", "adxOk", "rsiOk", "signalCore", "entryGate"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
