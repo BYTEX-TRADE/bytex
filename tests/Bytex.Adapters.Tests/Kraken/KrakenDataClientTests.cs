@@ -606,4 +606,31 @@ public sealed class KrakenDataClientTests
         Assert.NotNull(response.Error);
         Assert.Contains("Kraken futures data client", response.Error!, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task The_futures_client_keeps_shared_ticker_open_until_all_logical_subscriptions_unsubscribe()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+
+        await rig.Client.SubscribeAsync(Commands.Quotes(_perp), CancellationToken.None);
+        JsonElement sub = await rig.NextRequestAsync();
+        Assert.Equal("subscribe", sub.Str("event"));
+        Assert.Equal("ticker", sub.Str("feed"));
+
+        await rig.Client.SubscribeAsync(new SubscribeMarkPrices(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.SubscribeAsync(new SubscribeFundingRates(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeQuoteTicks(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.UnsubscribeAsync(new UnsubscribeMarkPrices(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+
+        await rig.Client.SubscribeAsync(Commands.Trades(_perp), CancellationToken.None);
+        JsonElement tradesSub = await rig.NextRequestAsync();
+        Assert.Equal("subscribe", tradesSub.Str("event"));
+        Assert.Equal("trade", tradesSub.Str("feed"));
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeFundingRates(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        JsonElement unsub = await rig.NextRequestAsync();
+        Assert.Equal("unsubscribe", unsub.Str("event"));
+        Assert.Equal("ticker", unsub.Str("feed"));
+    }
 }

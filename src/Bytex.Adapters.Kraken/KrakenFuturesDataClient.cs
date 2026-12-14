@@ -72,6 +72,7 @@ public sealed class KrakenFuturesDataClient : DataClientBase
     private readonly KrakenHttp _http;
     private readonly KrakenFuturesInstrumentProvider _instruments;
     private readonly Dictionary<string, (string Feed, string? ProductId)> _subscriptions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _sharedTickerKinds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CandleSeries> _candleBars = new(StringComparer.Ordinal);
     private readonly Dictionary<CandleSeries, Candle> _forming = new();
     private readonly Dictionary<MarketKey, Book> _books = new();
@@ -202,13 +203,13 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             // One feed answers four commands, because the venue puts the quote, the mark price, the index price and
             // the funding rate on it together. Asking for any of them asks for the same feed once.
             case SubscribeQuoteTicks q:
-                Add(KrakenFuturesStream.TickerFeed, Raw(q.MarketKey));
+                AddShared(KrakenFuturesStream.TickerFeed, Raw(q.MarketKey), "quote");
                 break;
             case SubscribeMarkPrices m:
-                Add(KrakenFuturesStream.TickerFeed, Raw(m.MarketKey));
+                AddShared(KrakenFuturesStream.TickerFeed, Raw(m.MarketKey), "mark");
                 break;
             case SubscribeFundingRates f:
-                Add(KrakenFuturesStream.TickerFeed, Raw(f.MarketKey));
+                AddShared(KrakenFuturesStream.TickerFeed, Raw(f.MarketKey), "funding");
                 break;
 
             case SubscribeTradeTicks t:
@@ -240,11 +241,22 @@ public sealed class KrakenFuturesDataClient : DataClientBase
     public override Task UnsubscribeAsync(UnsubscribeCommand command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
+        (string ProductId, string Kind)? shared = command switch
+        {
+            UnsubscribeQuoteTicks q => (Raw(q.MarketKey), "quote"),
+            UnsubscribeMarkPrices m => (Raw(m.MarketKey), "mark"),
+            UnsubscribeFundingRates f => (Raw(f.MarketKey), "funding"),
+            _ => null,
+        };
+
+        if (shared is { } sh)
+        {
+            RemoveShared(KrakenFuturesStream.TickerFeed, sh.ProductId, sh.Kind);
+            return Task.CompletedTask;
+        }
+
         (string Feed, string ProductId)? target = command switch
         {
-            UnsubscribeQuoteTicks q => (KrakenFuturesStream.TickerFeed, Raw(q.MarketKey)),
-            UnsubscribeMarkPrices m => (KrakenFuturesStream.TickerFeed, Raw(m.MarketKey)),
-            UnsubscribeFundingRates f => (KrakenFuturesStream.TickerFeed, Raw(f.MarketKey)),
             UnsubscribeTradeTicks t => (KrakenFuturesStream.TradeFeed, Raw(t.MarketKey)),
             UnsubscribeOrderBookDeltas d => (KrakenFuturesStream.BookFeed, Raw(d.MarketKey)),
             UnsubscribeBars b => (KrakenFuturesStream.CandleFeed(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)),
@@ -293,6 +305,51 @@ public sealed class KrakenFuturesDataClient : DataClientBase
         if (added)
         {
             _ws?.SendText(KrakenFuturesStream.Subscribe(feed, productId));
+        }
+    }
+
+    private void AddShared(string feed, string productId, string kind)
+    {
+        string key = CandleKey(feed, productId);
+        bool added;
+        lock (_gate)
+        {
+            if (!_sharedTickerKinds.TryGetValue(key, out HashSet<string>? kinds))
+            {
+                kinds = new HashSet<string>(StringComparer.Ordinal);
+                _sharedTickerKinds[key] = kinds;
+            }
+
+            kinds.Add(kind);
+            added = _subscriptions.TryAdd(key, (feed, productId));
+        }
+
+        if (added)
+        {
+            _ws?.SendText(KrakenFuturesStream.Subscribe(feed, productId));
+        }
+    }
+
+    private void RemoveShared(string feed, string productId, string kind)
+    {
+        string key = CandleKey(feed, productId);
+        bool removed = false;
+        lock (_gate)
+        {
+            if (_sharedTickerKinds.TryGetValue(key, out HashSet<string>? kinds))
+            {
+                kinds.Remove(kind);
+                if (kinds.Count == 0)
+                {
+                    _sharedTickerKinds.Remove(key);
+                    removed = _subscriptions.Remove(key);
+                }
+            }
+        }
+
+        if (removed)
+        {
+            _ws?.SendText(KrakenFuturesStream.Subscribe(feed, productId, subscribe: false));
         }
     }
 
