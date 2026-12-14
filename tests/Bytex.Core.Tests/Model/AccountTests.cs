@@ -205,6 +205,17 @@ public class AccountTests
     }
 
     [Fact]
+    public void An_open_sell_on_an_instrument_without_a_base_currency_does_not_lock_quote_cash()
+    {
+        CashAccount account = MultiCurrencyCash();
+        Equity stock = new(EsFutureSpec() with { Id = MarketKey.Parse("bx-market:v2/XNAS/AAPL"), Multiplier = null, PriceIncrement = new Price(0.01m, 2) });
+
+        Money sellLock = account.CalculateBalanceLocked(stock, OrderSide.Sell, Quantity.Parse("10"), Price.Parse("150.25"));
+
+        Assert.Equal(Money.Zero(Currencies.USD), sellLock);
+    }
+
+    [Fact]
     public void Commission_is_the_instrument_fee_rate_on_the_fill_notional()
     {
         CashAccount account = MultiCurrencyCash();

@@ -1080,8 +1080,10 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         }
 
         Quantity qty = quantity ?? order.Quantity;
-        Currency baseCurrency = instrument.BaseCurrency ?? instrument.QuoteCurrency;
-        Currency received = order.IsBuy ? baseCurrency : instrument.QuoteCurrency;
+        Currency? baseCurrency = instrument.BaseCurrency;
+        // What the fill hands back to this account. A buy receives the base asset only when the instrument has one;
+        // an equity or index has none, so everything it costs - notional and fee alike - is paid from quote cash.
+        Currency? received = order.IsBuy ? baseCurrency : instrument.QuoteCurrency;
         decimal? px = (price ?? order.Price)?.Value ?? (order.IsBuy ? engine.BestAsk : engine.BestBid) ?? engine.LastPrice;
 
         Dictionary<Currency, decimal> required = new();
@@ -1094,9 +1096,9 @@ public sealed class SimulatedExchange : IMatchingEngineHost
 
             required[instrument.QuoteCurrency] = qty.Value * px.Value * instrument.Multiplier.Value;
         }
-        else
+        else if (baseCurrency is { } baseToLock)
         {
-            required[baseCurrency] = qty.Value * instrument.Multiplier.Value;
+            required[baseToLock] = qty.Value * instrument.Multiplier.Value;
         }
 
         if (px is { } commissionPx)
@@ -1104,7 +1106,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
             // The fee has to fit as well: a buy for the whole balance used to be accepted and then took the balance
             // below zero when the commission was charged.
             Money commission = _feeModel.Commission(instrument, order, qty, instrument.MakePrice(commissionPx), LiquiditySide.Taker);
-            if (commission.Amount > 0m && !commission.Currency.Equals(received))
+            if (commission.Amount > 0m && !(received is { } receivedCurrency && commission.Currency.Equals(receivedCurrency)))
             {
                 required[commission.Currency] = required.GetValueOrDefault(commission.Currency) + commission.Amount;
             }
@@ -1246,16 +1248,21 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         if (_config.AccountType == AccountType.Cash)
         {
             decimal notional = qty * px * instrument.Multiplier.Value;
-            Currency baseCurrency = instrument.BaseCurrency ?? instrument.QuoteCurrency;
             if (order.IsBuy)
             {
                 Adjust(instrument.QuoteCurrency, -notional);
-                Adjust(baseCurrency, qty * instrument.Multiplier.Value);
             }
             else
             {
                 Adjust(instrument.QuoteCurrency, notional);
-                Adjust(baseCurrency, -qty * instrument.Multiplier.Value);
+            }
+
+            // Only an instrument with a base asset moves one. An equity or index has no base balance: crediting the
+            // quote currency a second time as a stand-in turned a 1,000 USD buy of ten shares into a 10 USD gain.
+            if (instrument.BaseCurrency is { } baseCurrency)
+            {
+                decimal baseAmount = qty * instrument.Multiplier.Value;
+                Adjust(baseCurrency, order.IsBuy ? baseAmount : -baseAmount);
             }
         }
         else

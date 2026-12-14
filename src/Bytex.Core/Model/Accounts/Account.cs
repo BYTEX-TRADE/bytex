@@ -156,8 +156,13 @@ public sealed class CashAccount : Account
             return notional;
         }
 
-        Currency lockCurrency = instrument.BaseCurrency ?? instrument.QuoteCurrency;
-        return new Money(quantity.Value * instrument.Multiplier.Value, lockCurrency);
+        // An instrument with no base currency - an equity, say - has no base balance for a sell to lock. The fallback
+        // to the quote currency here used to lock cash equal to the share count, which refused sells the account held
+        // and reported phantom locked dollars in the portfolio.
+        Currency? lockCurrency = instrument.BaseCurrency;
+        return lockCurrency is null
+            ? Money.Zero(instrument.QuoteCurrency)
+            : new Money(quantity.Value * instrument.Multiplier.Value, lockCurrency);
     }
 }
 

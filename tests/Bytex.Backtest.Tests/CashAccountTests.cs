@@ -2,6 +2,8 @@ using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Events;
+using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 
@@ -359,5 +361,84 @@ public sealed class CashAccountTests
         // 2 * 99.00 = 198 plus the 0.396 fee, not the 891 the order was submitted for.
         Assert.Equal(new Money(198.396m, Currencies.USDT), sim.Account.BalanceLocked(Currencies.USDT));
         Assert.Equal(new Money(801.604m, Currencies.USDT), sim.Account.BalanceFree(Currencies.USDT));
+    }
+
+    [Fact]
+    public void Cash_equity_buy_only_debits_quote_currency_and_sell_does_not_require_quote_cash()
+    {
+        Equity aapl = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("AAPL"), TestInstruments.Sim),
+            AssetClass = AssetClass.Equity,
+            InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USD,
+            BaseCurrency = null,
+            PricePrecision = 2,
+            SizePrecision = 0,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(1m, 0),
+            MakerFee = 0m,
+            TakerFee = 0m,
+        });
+
+        using SimHarness sim = SimHarness.For(aapl, new SimOptions
+        {
+            AccountType = AccountType.Cash,
+            StartingBalances = [new Money(1_000m, Currencies.USD)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USD)),
+        });
+
+        decimal balanceAfterBuy = -1m;
+        MarketOrder? sell = null;
+        sim.Quote(1000, 100.00m, 100.00m, size: 100m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(10m))))
+            .Quote(2000, 100.00m, 100.00m, size: 100m)
+            .At(2500, s =>
+            {
+                balanceAfterBuy = sim.Balance(Currencies.USD);
+                sell = s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(10m)));
+            })
+            .Quote(3000, 100.00m, 100.00m, size: 100m)
+            .Run();
+
+        Assert.Equal(0m, balanceAfterBuy);
+        Assert.Equal(OrderStatus.Filled, sell!.Status);
+        Assert.Equal(1_000m, sim.Balance(Currencies.USD));
+    }
+
+    [Fact]
+    public void Cash_equity_buy_reserves_buy_commission_so_balance_cannot_go_negative()
+    {
+        Equity aapl = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("AAPL"), TestInstruments.Sim),
+            AssetClass = AssetClass.Equity,
+            InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USD,
+            BaseCurrency = null,
+            PricePrecision = 2,
+            SizePrecision = 0,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(1m, 0),
+            MakerFee = 0.001m,
+            TakerFee = 0.002m,
+        });
+
+        // 1,000 USD covers 10 shares @ 100.00 notional, but not the 2.00 USD taker commission.
+        using SimHarness sim = SimHarness.For(aapl, new SimOptions
+        {
+            BypassRisk = true,
+            AccountType = AccountType.Cash,
+            StartingBalances = [new Money(1_000m, Currencies.USD)],
+        });
+
+        MarketOrder? buy = null;
+        sim.Quote(1000, 100.00m, 100.00m, size: 100m)
+            .At(1500, s => buy = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(10m))))
+            .Quote(2000, 100.00m, 100.00m, size: 100m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Rejected, buy!.Status);
+        Assert.Equal(1_000m, sim.Balance(Currencies.USD));
     }
 }
