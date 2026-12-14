@@ -838,6 +838,10 @@ internal sealed class OrderMatchingEngine
                     Trigger(order);
                     FillStopMarket(order);
                 }
+                else if (triggered)
+                {
+                    FillMarket(order, LiquiditySide.Taker);
+                }
 
                 break;
 
@@ -874,8 +878,11 @@ internal sealed class OrderMatchingEngine
                 if (!triggered && IsTouched(order.Side, order.TriggerPrice!.Value.Value, order.TriggerType))
                 {
                     Trigger(order);
-                    _orders.Remove(order);
                     FillMarket(order, LiquiditySide.Taker, order.TriggerPrice!.Value.Value);
+                }
+                else if (triggered)
+                {
+                    FillMarket(order, LiquiditySide.Taker);
                 }
 
                 break;
@@ -973,7 +980,7 @@ internal sealed class OrderMatchingEngine
         decimal? opposite = order.IsBuy ? _ask : _bid;
         if (opposite is null)
         {
-            _orders.Remove(order);
+            Close(order);
             _host.OnRejected(order, "no market price available", _now);
             return;
         }
@@ -1068,7 +1075,7 @@ internal sealed class OrderMatchingEngine
         // The walk is over and the order is not done: it has eaten everything it could reach. What becomes of the
         // rest is the same rule as anywhere else - a market order and an immediate-or-cancel order give it up, a
         // market-to-limit order rests it at the price it got, a limit order goes on resting at its own.
-        if (order.Type == OrderType.Market || order.TimeInForce == TimeInForce.Ioc)
+        if (IsMarketExecution(order) || order.TimeInForce == TimeInForce.Ioc)
         {
             Close(order);
             Cancel(order);
@@ -1158,12 +1165,12 @@ internal sealed class OrderMatchingEngine
             // Nothing to be had here. An immediate-or-cancel order does not wait, and neither does a market order
             // against a book that has run out. A market order working at a participation rate does wait: the bar it
             // arrived on had nothing left of its share, or it arrived between bars, and the next bar is its turn.
-            if (!walking && (order.TimeInForce == TimeInForce.Ioc || (order.Type == OrderType.Market && !participating)))
+            if (!walking && (order.TimeInForce == TimeInForce.Ioc || (IsMarketExecution(order) && !participating)))
             {
                 Close(order);
                 Cancel(order);
             }
-            else if (order.Type is OrderType.MarketToLimit or OrderType.Market && !_orders.Contains(order))
+            else if ((order.Type == OrderType.MarketToLimit || IsMarketExecution(order)) && !_orders.Contains(order))
             {
                 _orders.Add(order);
             }
@@ -1178,7 +1185,7 @@ internal sealed class OrderMatchingEngine
         // either way: the remainder becomes a limit order at the price it got, which is the point of the type.
         bool whole = fill.Value >= order.LeavesQuantity.Value;
         bool givesUp = !walking
-            && ((order.Type == OrderType.Market && !participating)
+            && ((IsMarketExecution(order) && !participating)
                 || order.TimeInForce == TimeInForce.Ioc
                 || (cancelRemainder && fill.Value >= wanted));
         bool done = whole || givesUp;
@@ -1188,7 +1195,7 @@ internal sealed class OrderMatchingEngine
             // event is the last thing anyone sees of the order.
             Close(order);
         }
-        else if (order.Type is OrderType.MarketToLimit or OrderType.Market && !_orders.Contains(order))
+        else if ((order.Type == OrderType.MarketToLimit || IsMarketExecution(order)) && !_orders.Contains(order))
         {
             // A market order working at a participation rate has to be in the book to take its share of the next bar.
             _orders.Add(order);
@@ -1216,6 +1223,9 @@ internal sealed class OrderMatchingEngine
         _orders.Remove(order);
         Cleanup(order);
     }
+
+    private static bool IsMarketExecution(Order order) =>
+        order.Type is OrderType.Market or OrderType.StopMarket or OrderType.TrailingStopMarket or OrderType.MarketIfTouched;
 
     private void Cancel(Order order) => _host.OnCanceled(order, _now);
 
