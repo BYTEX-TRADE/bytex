@@ -145,6 +145,7 @@ public class IndicatorContractTests
     [InlineData("RSI", "period=5", 6)]
     [InlineData("ROC", "period=5", 6)]
     [InlineData("AROON", "period=5", 6)]
+    [InlineData("UO", "short=2;medium=4;long=6", 7)]
     // Cumulative indicators are usable from the first bar.
     [InlineData("VWAP", "", 1)]
     [InlineData("OBV", "", 1)]
