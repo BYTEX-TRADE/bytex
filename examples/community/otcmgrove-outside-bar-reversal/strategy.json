@@ -1,0 +1,458 @@
+{
+  "schemaVersion": "2.0",
+  "id": "otcmgrove-outside-bar-reversal",
+  "name": "Outside bar reversal",
+  "description": "Buys a bullish outside bar (higher high and lower low than the bar before, closing in the upper part of its range) that prints at a fresh multi-bar low while price is under its short average, and protects the trade with a stop under the outside bar's low.",
+  "metadata": {
+    "tags": [
+      "reversal",
+      "price action",
+      "community"
+    ],
+    "createdWith": "bytex/0.11.0",
+    "difficulty": "simple",
+    "runMode": "constant",
+    "marketRegime": "any"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "lookback",
+      "type": "int",
+      "label": "Low lookback (bars)",
+      "value": "20",
+      "min": "5",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "avgPeriod",
+      "type": "int",
+      "label": "Average period (bars)",
+      "value": "20",
+      "min": "5",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "closePos",
+      "type": "decimal",
+      "label": "Close must be in the top share of the bar",
+      "value": "0.6",
+      "min": "0.5",
+      "max": "0.95",
+      "step": "0.05"
+    },
+    {
+      "name": "bufferAtr",
+      "type": "decimal",
+      "label": "Stop buffer under the outside bar low (ATR)",
+      "value": "0.25",
+      "min": "0",
+      "max": "2",
+      "step": "0.05"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "2",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "timeStop",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "60",
+      "min": "5",
+      "max": "500",
+      "step": "5"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a loss (bars)",
+      "value": "10",
+      "min": "1",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.25",
+      "min": "0.001",
+      "max": "10",
+      "step": "0.05"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "prev",
+      "type": "level.prevBar",
+      "params": {
+        "back": 1
+      }
+    },
+    {
+      "id": "range",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "lookback"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "avg",
+      "type": "ind.sma",
+      "params": {
+        "period": {
+          "$param": "avgPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "higherHigh",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "lowerLow",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "upBar",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "barRange",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "closeAboveLow",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "closePosition",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "closedHigh",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "closePos"
+        }
+      }
+    },
+    {
+      "id": "atLow",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte"
+      }
+    },
+    {
+      "id": "belowAvg",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      }
+    },
+    {
+      "id": "shape",
+      "type": "cond.all"
+    },
+    {
+      "id": "context",
+      "type": "cond.all"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "bufferAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeStop"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "prev:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "avg:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:high",
+      "to": "higherHigh:a"
+    },
+    {
+      "from": "prev:high",
+      "to": "higherHigh:b"
+    },
+    {
+      "from": "bars:low",
+      "to": "lowerLow:a"
+    },
+    {
+      "from": "prev:low",
+      "to": "lowerLow:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "upBar:a"
+    },
+    {
+      "from": "bars:open",
+      "to": "upBar:b"
+    },
+    {
+      "from": "bars:high",
+      "to": "barRange:a"
+    },
+    {
+      "from": "bars:low",
+      "to": "barRange:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "closeAboveLow:a"
+    },
+    {
+      "from": "bars:low",
+      "to": "closeAboveLow:b"
+    },
+    {
+      "from": "closeAboveLow:value",
+      "to": "closePosition:a"
+    },
+    {
+      "from": "barRange:value",
+      "to": "closePosition:b"
+    },
+    {
+      "from": "closePosition:value",
+      "to": "closedHigh:a"
+    },
+    {
+      "from": "bars:low",
+      "to": "atLow:a"
+    },
+    {
+      "from": "range:low",
+      "to": "atLow:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "belowAvg:a"
+    },
+    {
+      "from": "avg:value",
+      "to": "belowAvg:b"
+    },
+    {
+      "from": "higherHigh:out",
+      "to": "shape:a"
+    },
+    {
+      "from": "lowerLow:out",
+      "to": "shape:b"
+    },
+    {
+      "from": "upBar:out",
+      "to": "shape:c"
+    },
+    {
+      "from": "closedHigh:out",
+      "to": "shape:d"
+    },
+    {
+      "from": "atLow:out",
+      "to": "context:a"
+    },
+    {
+      "from": "belowAvg:out",
+      "to": "context:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "context:c"
+    },
+    {
+      "from": "shape:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "context:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "bars:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "higherHigh",
+        "lowerLow",
+        "upBar",
+        "closedHigh",
+        "atLow",
+        "belowAvg",
+        "cooldown",
+        "shape",
+        "context",
+        "setup"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
