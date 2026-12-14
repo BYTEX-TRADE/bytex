@@ -587,6 +587,12 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
     public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
+        if (command.OrderSide is not null)
+        {
+            await base.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
+            return;
+        }
+
         Dictionary<string, string> query = new(StringComparer.Ordinal) { ["symbol"] = Raw(command.MarketKey) };
         try
         {

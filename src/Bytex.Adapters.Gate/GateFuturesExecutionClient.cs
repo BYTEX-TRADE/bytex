@@ -694,6 +694,12 @@ public class GateFuturesExecutionClient : ExecutionClientBase
     public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
+        if (command.OrderSide is not null)
+        {
+            await base.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
+            return;
+        }
+
         try
         {
             await _http

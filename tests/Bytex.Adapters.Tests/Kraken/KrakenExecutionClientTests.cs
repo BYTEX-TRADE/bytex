@@ -926,6 +926,29 @@ public sealed class KrakenExecutionClientTests
         Assert.Equal("PF_XBTUSD", Form(rig.Server.RequestsTo("/derivatives/api/v3/cancelallorders").Single())["symbol"]);
     }
 
+    [Fact]
+    public async Task Futures_cancel_all_with_order_side_only_cancels_orders_on_that_side()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        LimitOrder buy = rig.Orders.Limit(_perp, OrderSide.Buy, rig.Instrument.MakeQuantity(0.05m), rig.Instrument.MakePrice(80_000m), clientOrderId: new ClientOrderId("O-BUY"));
+        LimitOrder sell = rig.Orders.Limit(_perp, OrderSide.Sell, rig.Instrument.MakeQuantity(0.05m), rig.Instrument.MakePrice(90_000m), clientOrderId: new ClientOrderId("O-SELL"));
+        foreach (LimitOrder order in new[] { buy, sell })
+        {
+            rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+            order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+            order.Apply(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId("V-" + order.ClientOrderId.Value), rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+            rig.TradingRuntime.TradingRuntime.Cache.UpdateOrder(order);
+        }
+
+        await rig.Client.CancelAllOrdersAsync(
+            new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, _strategy, _perp, OrderSide.Buy, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Empty(rig.Server.RequestsTo("/derivatives/api/v3/cancelallorders"));
+        RecordedRequest single = Assert.Single(rig.Server.RequestsTo("/derivatives/api/v3/cancelorder"));
+        Assert.Equal("V-O-BUY", Form(single)["order_id"]);
+    }
+
     // ----- futures: the socket challenge -----
 
     [Fact]

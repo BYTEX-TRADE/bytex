@@ -599,6 +599,30 @@ public sealed class GateExecutionClientTests
         Assert.Equal("BTC_USDT", sent.Query("contract"));
     }
 
+    [Theory]
+    [InlineData(GateProductType.Spot)]
+    [InlineData(GateProductType.Futures)]
+    public async Task Cancel_all_with_order_side_only_cancels_orders_on_that_side(GateProductType product)
+    {
+        await using Rig rig = await new Rig(product).ConnectAsync();
+        LimitOrder buy = rig.Track(rig.Orders.Limit(rig.Traded.Id, OrderSide.Buy, rig.Qty(0.05m), rig.Px(80_000m), clientOrderId: new ClientOrderId("O-BUY")));
+        LimitOrder sell = rig.Track(rig.Orders.Limit(rig.Traded.Id, OrderSide.Sell, rig.Qty(0.05m), rig.Px(90_000m), clientOrderId: new ClientOrderId("O-SELL")));
+        foreach (LimitOrder order in new[] { buy, sell })
+        {
+            order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+            order.Apply(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId("V-" + order.ClientOrderId.Value), rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+            rig.TradingRuntime.TradingRuntime.Cache.UpdateOrder(order);
+        }
+
+        await rig.Client.CancelAllOrdersAsync(
+            new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Traded.Id, OrderSide.Buy, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.DoesNotContain(rig.Server.RequestsTo(rig.Prefix + "/orders"), r => r.Method == "DELETE");
+        Assert.Single(rig.Server.RequestsTo($"{rig.Prefix}/orders/V-O-BUY"));
+        Assert.Empty(rig.Server.RequestsTo($"{rig.Prefix}/orders/V-O-SELL"));
+    }
+
     // ----- reports -----
 
     [Fact]
