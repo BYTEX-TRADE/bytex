@@ -35,16 +35,41 @@ internal sealed class PostgresStore : IKeyValueStore, IDisposable
     private readonly string _list;
     private readonly string _hash;
 
+    /// <summary>
+    /// PostgreSQL truncates unquoted identifiers at 63 bytes (NAMEDATALEN - 1), and the longest name derived from the
+    /// prefix is <c>{table}_list_key_seq</c> (+13 bytes).
+    /// </summary>
+    private const int MaxTablePrefixLength = 50;
+
     /// <param name="source">A pooled data source; this store owns it and disposes it.</param>
     /// <param name="table">The prefix every table takes, so two engines can share a database without sharing rows.</param>
     public PostgresStore(NpgsqlDataSource source, string table)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(table);
+        ValidateTablePrefix(table);
         _source = source ?? throw new ArgumentNullException(nameof(source));
         _kv = table + "_kv";
         _set = table + "_set";
         _list = table + "_list";
         _hash = table + "_hash";
+    }
+
+    internal static void ValidateTablePrefix(string table)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(table);
+        if (table.Length > MaxTablePrefixLength)
+        {
+            throw new ArgumentException(
+                $"Table prefix '{table}' exceeds the maximum length of {MaxTablePrefixLength} characters.",
+                nameof(table));
+        }
+
+        if (!(char.IsAsciiLetter(table[0]) || table[0] == '_')
+            || !table.All(static c => char.IsAsciiLetterOrDigit(c) || c == '_'))
+        {
+            throw new ArgumentException(
+                $"Table prefix '{table}' must be a valid unquoted PostgreSQL identifier (ASCII letters, digits, and underscores, starting with a letter or underscore).",
+                nameof(table));
+        }
     }
 
     /// <summary>
