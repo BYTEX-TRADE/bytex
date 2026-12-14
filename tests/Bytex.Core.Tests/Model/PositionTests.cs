@@ -62,6 +62,28 @@ public class PositionTests
     }
 
     [Fact]
+    public void Realized_return_includes_the_opening_commission_immediately()
+    {
+        CryptoPerpetual perp = EthPerp();
+        Position position = new(perp, Fill(perp, OrderSide.Buy, "10.000", "2000.00", "T-1", Usdt("4.00")));
+
+        Assert.Equal(Usdt("-4.00"), position.RealizedPnl);
+        Assert.Equal(-4m / 20_000m, position.RealizedReturn);
+    }
+
+    [Fact]
+    public void Realized_return_uses_the_new_peak_quantity_when_adding_to_a_short()
+    {
+        CryptoPerpetual perp = EthPerp();
+        Position position = new(perp, Fill(perp, OrderSide.Sell, "2.000", "2000.00", "T-1", Usdt("2.00")));
+
+        position.Apply(Fill(perp, OrderSide.Sell, "6.000", "2000.00", "T-2", Usdt("6.00")));
+
+        Assert.Equal(Usdt("-8.00"), position.RealizedPnl);
+        Assert.Equal(-8m / 16_000m, position.RealizedReturn);
+    }
+
+    [Fact]
     public void Adding_to_a_long_moves_the_average_entry_price_by_size()
     {
         CurrencyPair spot = BtcUsdt();

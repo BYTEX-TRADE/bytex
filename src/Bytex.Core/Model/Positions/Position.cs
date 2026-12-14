@@ -176,6 +176,7 @@ public sealed class Position
             PeakQuantity = Quantity;
         }
 
+        RealizedReturn = CalculateReturn();
         Side = _signedQuantity > 0m ? PositionSide.Long : _signedQuantity < 0m ? PositionSide.Short : PositionSide.Flat;
         TsLast = fill.EventTime;
 
@@ -214,7 +215,6 @@ public sealed class Position
         }
 
         _signedQuantity += lastQty;
-        RealizedReturn = CalculateReturn();
     }
 
     private void HandleSell(decimal lastQty, decimal lastPx, OrderFilled fill)
@@ -240,7 +240,6 @@ public sealed class Position
         }
 
         _signedQuantity -= lastQty;
-        RealizedReturn = CalculateReturn();
     }
 
     private void ApplyCommissionOnly(Money commission)
