@@ -187,4 +187,20 @@ public sealed class DeterminismAndResetTests
 
         Assert.Equal(first, sim.Engine.GetResult().Orders.Select(o => o.ClientOrderId.Value).ToList());
     }
+
+    [Fact]
+    public void Run_after_reset_reproduces_the_equity_curve_and_result_document_of_the_first_run()
+    {
+        using SimHarness sim = BuildScenario(randomFills: false).Run();
+        BacktestResult firstResult = sim.Engine.GetResult();
+        IReadOnlyList<EquityPoint> firstCurve = firstResult.EquityCurves[Currencies.USDT];
+        Assert.NotEmpty(firstCurve);
+
+        sim.Engine.Reset();
+        sim.Run();
+        BacktestResult secondResult = sim.Engine.GetResult();
+
+        Assert.Equal(firstCurve, secondResult.EquityCurves[Currencies.USDT]);
+        Assert.Equal(StableJson(firstResult), StableJson(secondResult));
+    }
 }
