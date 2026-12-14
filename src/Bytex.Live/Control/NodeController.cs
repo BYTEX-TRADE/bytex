@@ -129,32 +129,56 @@ public sealed class NodeController
         return await AddAsync(strategy).ConfigureAwait(false);
     }
 
-    public Task<ControllerOutcome> StartAsync(StrategyId id) => _node.Loop.InvokeAsync(() =>
+    public async Task<ControllerOutcome> StartAsync(StrategyId id)
     {
-        if (Find(id) is not { } strategy)
-        {
-            return ControllerOutcome.No($"This node has no strategy called {id}.", Statuses());
-        }
+        IDictionary<string, byte[]>? diskState = _node.Store is { RestoresState: true } store
+            ? store.LoadState(new RuntimeModuleId(id.Value))
+            : null;
 
-        if (strategy.State is ComponentState.Running or ComponentState.Degraded)
+        return await _node.Loop.InvokeAsync(() =>
         {
-            return ControllerOutcome.No($"{id} is already {strategy.State}.", Statuses());
-        }
+            if (Find(id) is not { } strategy)
+            {
+                return ControllerOutcome.No($"This node has no strategy called {id}.", Statuses());
+            }
 
-        try
-        {
-            strategy.Start();
-        }
-        catch (Exception e) when (e is not OutOfMemoryException)
-        {
-            // A strategy that throws on start has not started, and the node goes on running without it.
-            _log.LogError(e, "Strategy {StrategyId} failed to start", id);
-            return ControllerOutcome.No($"{id} did not start: {e.Message}", Statuses());
-        }
+            if (strategy.State is ComponentState.Running or ComponentState.Degraded)
+            {
+                return ControllerOutcome.No($"{id} is already {strategy.State}.", Statuses());
+            }
 
-        _log.LogWarning("Strategy {StrategyId} started while the node runs", id);
-        return ControllerOutcome.Ok(Statuses());
-    });
+            if (_node.TradingRuntime.Config.LoadState)
+            {
+                if (_node.TradingRuntime.Cache.LoadRuntimeModuleState(strategy.RuntimeModuleId) is null && diskState is not null)
+                {
+                    _node.TradingRuntime.Cache.SaveRuntimeModuleState(strategy.RuntimeModuleId, diskState);
+                }
+
+                try
+                {
+                    strategy.Load();
+                }
+                catch (Exception e) when (e is not OutOfMemoryException)
+                {
+                    _log.LogError(e, "Saved state of {StrategyId} could not be restored; it starts without it", id);
+                }
+            }
+
+            try
+            {
+                strategy.Start();
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                // A strategy that throws on start has not started, and the node goes on running without it.
+                _log.LogError(e, "Strategy {StrategyId} failed to start", id);
+                return ControllerOutcome.No($"{id} did not start: {e.Message}", Statuses());
+            }
+
+            _log.LogWarning("Strategy {StrategyId} started while the node runs", id);
+            return ControllerOutcome.Ok(Statuses());
+        }).ConfigureAwait(false);
+    }
 
     /// <summary>
     /// Stops a strategy, having first done whatever was asked about what it is holding.
@@ -164,46 +188,57 @@ public sealed class NodeController
     /// to it. Stopping first would leave its last fills to a strategy that is no longer listening.
     /// </para>
     /// </summary>
-    public Task<ControllerOutcome> StopAsync(StrategyId id, bool cancelOrders = false, bool closePositions = false) => _node.Loop.InvokeAsync(() =>
+    public async Task<ControllerOutcome> StopAsync(StrategyId id, bool cancelOrders = false, bool closePositions = false)
     {
-        if (Find(id) is not { } strategy)
+        (ControllerOutcome outcome, RuntimeModuleId? moduleId, IDictionary<string, byte[]>? savedState) = await _node.Loop.InvokeAsync(() =>
         {
-            return ControllerOutcome.No($"This node has no strategy called {id}.", Statuses());
+            if (Find(id) is not { } strategy)
+            {
+                return (ControllerOutcome.No($"This node has no strategy called {id}.", Statuses()), (RuntimeModuleId?)null, (IDictionary<string, byte[]>?)null);
+            }
+
+            if (strategy.State is not (ComponentState.Running or ComponentState.Degraded))
+            {
+                return (ControllerOutcome.No($"{id} is {strategy.State}, not running.", Statuses()), (RuntimeModuleId?)null, (IDictionary<string, byte[]>?)null);
+            }
+
+            if (cancelOrders || closePositions)
+            {
+                ShutdownHelper.Flatten(strategy, _node.TradingRuntime, cancelOrders, closePositions);
+            }
+
+            try
+            {
+                strategy.Stop();
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                _log.LogError(e, "Strategy {StrategyId} failed to stop cleanly", id);
+                return (ControllerOutcome.No($"{id} did not stop cleanly: {e.Message}", Statuses()), (RuntimeModuleId?)null, (IDictionary<string, byte[]>?)null);
+            }
+
+            // Saved on the way out, so a strategy started again is the one that was stopped rather than a fresh one.
+            IDictionary<string, byte[]>? state = null;
+            try
+            {
+                state = strategy.Save();
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                _log.LogError(e, "Strategy {StrategyId} stopped but its state was not saved", id);
+            }
+
+            _log.LogWarning("Strategy {StrategyId} stopped (cancelOrders={Cancel}, closePositions={Close})", id, cancelOrders, closePositions);
+            return (ControllerOutcome.Ok(Statuses()), (RuntimeModuleId?)strategy.RuntimeModuleId, state);
+        }).ConfigureAwait(false);
+
+        if (savedState is not null && moduleId is { } savedId && _node.Store is { } store)
+        {
+            store.SaveState(savedId, savedState);
         }
 
-        if (strategy.State is not (ComponentState.Running or ComponentState.Degraded))
-        {
-            return ControllerOutcome.No($"{id} is {strategy.State}, not running.", Statuses());
-        }
-
-        if (cancelOrders || closePositions)
-        {
-            ShutdownHelper.Flatten(strategy, _node.TradingRuntime, cancelOrders, closePositions);
-        }
-
-        try
-        {
-            strategy.Stop();
-        }
-        catch (Exception e) when (e is not OutOfMemoryException)
-        {
-            _log.LogError(e, "Strategy {StrategyId} failed to stop cleanly", id);
-            return ControllerOutcome.No($"{id} did not stop cleanly: {e.Message}", Statuses());
-        }
-
-        // Saved on the way out, so a strategy started again is the one that was stopped rather than a fresh one.
-        try
-        {
-            strategy.Save();
-        }
-        catch (Exception e) when (e is not OutOfMemoryException)
-        {
-            _log.LogError(e, "Strategy {StrategyId} stopped but its state was not saved", id);
-        }
-
-        _log.LogWarning("Strategy {StrategyId} stopped (cancelOrders={Cancel}, closePositions={Close})", id, cancelOrders, closePositions);
-        return ControllerOutcome.Ok(Statuses());
-    });
+        return outcome;
+    }
 
     /// <summary>
     /// Takes a strategy off the node.
