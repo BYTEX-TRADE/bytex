@@ -6,6 +6,7 @@
 | [Strategies](strategies.md) | the RuntimeModule/Strategy programming model and its guarantees |
 | [Orders](orders.md) | order types, time in force, instructions, contingencies, state machine |
 | [Data](data.md) | market data types, subscriptions, bar aggregation, the catalog |
+| [Archive v2](archive-v2.md) | the manifest-backed archive layout, conversion, recovery and maintenance |
 | [Backtesting](backtesting.md) | simulated venues, fill and latency models, results |
 | [Live trading](live.md) | trading node, reconciliation, sandbox, persistence |
 | [Risk](risk.md) | pre-trade checks and trading state |
