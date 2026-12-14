@@ -1,0 +1,48 @@
+{
+  "engine": {
+    "runId": "zoe-leaf-twap-obv-wma-accumulator",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "1 BTC"
+      ],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1.0,
+      "probSlippage": 0.0,
+      "fillModelSeed": 42,
+      "rejectStopOrdersAtMarket": true
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "TWAP OBV-WMA Pullback Accumulator",
+      "payload": {
+        "documentPath": "examples/community/zoe-leaf-twap-obv-wma-accumulator/strategy.json",
+        "strategyId": "TwapObvWma-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
