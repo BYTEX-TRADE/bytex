@@ -526,6 +526,7 @@ interface Bytex.Backtest.ISimulatedVenueState
 interface Bytex.Backtest.ISimulationModule
     Name : System.String { get; }
     OnTime(Bytex.Core.Model.Primitives.UnixNanos now, Bytex.Backtest.ISimulatedVenueState venue) -> System.Void
+    Reset() -> System.Void
 interface Bytex.Backtest.ISimulationModuleFactory
     Create(System.String name, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> parameters) -> Bytex.Backtest.ISimulationModule
     Names : System.Collections.Generic.IReadOnlyList<System.String> { get; }
@@ -742,6 +743,7 @@ class Bytex.Backtest.RolloverInterestModule : Bytex.Backtest.ISimulationModule
     .ctor(System.TimeSpan rolloverTimeOfDay, System.Decimal longDailyRate, System.Decimal shortDailyRate)
     Name : System.String { get; }
     OnTime(Bytex.Core.Model.Primitives.UnixNanos now, Bytex.Backtest.ISimulatedVenueState venue) -> System.Void
+    Reset() -> System.Void
 class Bytex.Backtest.SimulatedExchange
     .ctor(Bytex.Backtest.SimulatedVenueConfig config, Bytex.Core.Adapters.TradingRuntimeServices services)
     AccountId : Bytex.Core.Model.Identifiers.AccountId { get; }

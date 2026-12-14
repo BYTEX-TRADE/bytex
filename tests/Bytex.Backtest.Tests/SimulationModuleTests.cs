@@ -476,6 +476,26 @@ public sealed class SimulationModuleTests
         Assert.Single(venue.Charges);
     }
 
+    [Fact]
+    public void Reset_clears_module_charges_and_replays_rollover_interest_on_second_run()
+    {
+        using SimHarness sim = SimHarness.Perp(WithRollover(0.0002m, 0.0002m));
+        sim.Quote(OneSecond, 50_000.0m, 50_000.0m)
+            .At(OneSecond + 500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(JustAfterRollover, 50_000.0m, 50_000.0m)
+            .Run();
+
+        Assert.Single(sim.Exchange.ModuleCharges);
+        Assert.Equal(99_990m, sim.Balance(Currencies.USDT));
+
+        sim.Engine.Reset();
+        Assert.Empty(sim.Exchange.ModuleCharges);
+
+        sim.Run();
+        Assert.Single(sim.Exchange.ModuleCharges);
+        Assert.Equal(99_990m, sim.Balance(Currencies.USDT));
+    }
+
     private static UnixNanos At(int day, int hour, int minute) =>
         UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, day, hour, minute, 0, TimeSpan.Zero));
 

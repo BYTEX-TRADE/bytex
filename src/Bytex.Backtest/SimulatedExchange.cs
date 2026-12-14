@@ -300,6 +300,12 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         _orders.Clear();
         _restoredLinks.Clear();
         _inflight.Clear();
+        _moduleCharges.Clear();
+        _moduleClock = 0;
+        foreach (ISimulationModule module in _config.Modules)
+        {
+            module.Reset();
+        }
         _venueOrderCount = 0;
         _tradeCount = 0;
     }
