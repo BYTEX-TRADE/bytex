@@ -433,6 +433,8 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     /// on a venue that has no stops, and a trigger that is this engine's business rather than something a strategy has
     /// to poll for. Returns false when the order was denied instead, and then there is nothing left to do with it.
     /// </summary>
+    private static MarketKey EmulationKey(Order order) => order.TriggerMarketKey ?? order.MarketKey;
+
     private bool Hold(SubmitOrder command)
     {
         Order order = command.Order;
@@ -456,10 +458,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return false;
         }
 
-        if (!_emulated.TryGetValue(order.MarketKey, out HashSet<ClientOrderId>? held))
+        MarketKey triggerKey = EmulationKey(order);
+        if (!_emulated.TryGetValue(triggerKey, out HashSet<ClientOrderId>? held))
         {
             held = new HashSet<ClientOrderId>();
-            _emulated[order.MarketKey] = held;
+            _emulated[triggerKey] = held;
         }
 
         held.Add(order.ClientOrderId);
@@ -467,16 +470,17 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         // A trigger the market has already reached is reached now: a stop submitted through the market does not wait
         // for the next tick to notice what it could see when it arrived.
-        Review(order.MarketKey);
+        Review(triggerKey);
         return true;
     }
 
     /// <summary>Forgets an order the engine was holding: it was cancelled, it expired, or it has been released.</summary>
     private void NoLongerHeld(Order order)
     {
-        if (_emulated.TryGetValue(order.MarketKey, out HashSet<ClientOrderId>? held) && held.Remove(order.ClientOrderId) && held.Count == 0)
+        MarketKey triggerKey = EmulationKey(order);
+        if (_emulated.TryGetValue(triggerKey, out HashSet<ClientOrderId>? held) && held.Remove(order.ClientOrderId) && held.Count == 0)
         {
-            _emulated.Remove(order.MarketKey);
+            _emulated.Remove(triggerKey);
         }
     }
 
@@ -555,7 +559,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return null;
         }
 
-        MarketKey id = order.TriggerMarketKey ?? order.MarketKey;
+        MarketKey id = EmulationKey(order);
         Price? seen = order.EmulationTrigger switch
         {
             TriggerType.LastPrice => _cache.Price(id, PriceType.Last),
