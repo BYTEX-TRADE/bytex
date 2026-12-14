@@ -1,0 +1,68 @@
+{
+  "engine": {
+    "runId": "zoe-leaf-mtf-ichimoku-bracket",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "1 BTC"
+      ],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1.0,
+      "probSlippage": 0.0,
+      "fillModelSeed": 42,
+      "rejectStopOrdersAtMarket": true
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "ZoeLeaf.MtfIchimokuBracket.MtfIchimokuBracketStrategy",
+      "payload": {
+        "strategyId": "MtfIchimokuBracket-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "manageContingentOrders": false,
+        "htfMinutes": 15,
+        "ichimokuConversionPeriod": 9,
+        "ichimokuBasePeriod": 26,
+        "ichimokuSpanBPeriod": 52,
+        "ichimokuDisplacement": 26,
+        "htfAtrPeriod": 14,
+        "stochKPeriod": 14,
+        "stochDPeriod": 3,
+        "stochOversold": 35,
+        "minStopHtfAtrMultiple": 0.9,
+        "maxStopHtfAtrMultiple": 1.6,
+        "rewardToRisk": 2.2,
+        "minRewardToFeeMultiple": 3.0,
+        "riskPerTradeFraction": 0.005,
+        "maxQuoteFraction": 0.25,
+        "maxOrderQuantity": 0.095,
+        "baseCooldownBars": 15,
+        "lossCooldownBars": 45
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
