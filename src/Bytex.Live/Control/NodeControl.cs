@@ -624,11 +624,11 @@ public sealed class NodeControlServer : IAsyncDisposable
                     {
                         limits = JsonSerializer.Deserialize<RiskLimits>(payload.GetRawText(), BytexJson.Options);
                     }
-                    catch (JsonException e)
+                    catch (Exception e) when (e is JsonException or FormatException or ArgumentException or InvalidOperationException or OverflowException)
                     {
                         // A host that sent nonsense is told nothing changed rather than left to guess from a status.
                         _log.LogError(e, "Control channel: the limits could not be read; nothing changed");
-                        _outbox.Writer.TryWrite(ControlMessage.Of(ControlProtocol.Status, StatusPayload(), Now()));
+                        SendFromLoop(ControlProtocol.Status, StatusPayload);
                         break;
                     }
 

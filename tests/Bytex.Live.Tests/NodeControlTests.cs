@@ -881,4 +881,33 @@ public sealed class NodeControlTests
         Assert.False(reconciliation.TryGetProperty("lastFailureTs", out JsonElement lastFailure) && lastFailure.ValueKind != JsonValueKind.Null,
             "a node whose checks have all succeeded reports no time for a failure");
     }
+
+    [Theory]
+    [InlineData("not-a-limit")]
+    [InlineData("0%")]
+    [InlineData("")]
+    public async Task A_malformed_limits_value_returns_unchanged_status_and_keeps_the_control_channel_alive(string badLimit)
+    {
+        await using Rig rig = await StartAsync();
+        await using (NodeControlClient client = await NodeControlClient.ConnectAsync(rig.Channel, _timeout))
+        {
+            using CancellationTokenSource limit = new(_timeout);
+            await using IAsyncEnumerator<ControlMessage> messages = client.ReadAsync(limit.Token).GetAsyncEnumerator();
+            await NextAsync(messages, ControlProtocol.Hello);
+
+            await client.SendAsync(ControlProtocol.CmdLimits, new { maxLossPerPeriod = badLimit });
+            JsonElement status = await NextAsync(messages, ControlProtocol.Status);
+            Assert.False(status.GetProperty("limits").TryGetProperty("maxLossPerPeriod", out _));
+
+            await client.RequestStatusAsync();
+            JsonElement followUp = await NextAsync(messages, ControlProtocol.Status);
+            Assert.True(followUp.GetProperty("running").GetBoolean());
+        }
+
+        await using NodeControlClient reconnected = await NodeControlClient.ConnectAsync(rig.Channel, TimeSpan.FromSeconds(5));
+        using CancellationTokenSource limit2 = new(_timeout);
+        await using IAsyncEnumerator<ControlMessage> messages2 = reconnected.ReadAsync(limit2.Token).GetAsyncEnumerator();
+        JsonElement hello2 = await NextAsync(messages2, ControlProtocol.Hello);
+        Assert.Equal("TESTER-001", hello2.GetProperty("moduleHostId").GetString());
+    }
 }
