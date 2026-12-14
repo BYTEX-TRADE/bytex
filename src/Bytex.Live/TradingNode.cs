@@ -491,13 +491,17 @@ public sealed class TradingNode : IAsyncDisposable
         // What has connected so far. A start that fails leaves the node as it was found, which means closing these:
         // until now a node whose second client timed out kept the first one's socket open, and neither StopAsync nor
         // DisposeAsync would close it, because a node that never finished starting was never "running".
+        List<IDataClient> startedData = new();
         List<IDataClient> connectedData = new();
+        List<IExecutionClient> startedExecution = new();
         List<IExecutionClient> connectedExecution = new();
+        bool runtimeStarted = false;
         try
         {
             foreach (IDataClient client in _dataClients)
             {
                 await _loop.InvokeAsync(() => StartComponent(client)).ConfigureAwait(false);
+                startedData.Add(client);
                 await client.ConnectAsync(timeout.Token).ConfigureAwait(false);
                 connectedData.Add(client);
             }
@@ -505,13 +509,14 @@ public sealed class TradingNode : IAsyncDisposable
             foreach (IExecutionClient client in _executionClients)
             {
                 await _loop.InvokeAsync(() => StartComponent(client)).ConfigureAwait(false);
+                startedExecution.Add(client);
                 await client.ConnectAsync(timeout.Token).ConfigureAwait(false);
                 connectedExecution.Add(client);
             }
 
             if (_store is not null)
             {
-                JournalEvents();
+                await _loop.InvokeAsync(JournalEvents).ConfigureAwait(false);
             }
 
             if (_config.ReconcileOnStart)
@@ -535,6 +540,7 @@ public sealed class TradingNode : IAsyncDisposable
             }
 
             await _loop.InvokeAsync(_tradingRuntime.Start).ConfigureAwait(false);
+            runtimeStarted = true;
             if (_config.DisplayPrices)
             {
                 await _loop.InvokeAsync(SubscribeDisplayPrices).ConfigureAwait(false);
@@ -566,7 +572,7 @@ public sealed class TradingNode : IAsyncDisposable
         catch (Exception e)
         {
             _log.LogError(e, "Trading node {ModuleHostId} failed to start; disconnecting what had connected", ModuleHostId);
-            await AbandonStartAsync(connectedData, connectedExecution).ConfigureAwait(false);
+            await AbandonStartAsync(startedData, connectedData, startedExecution, connectedExecution, runtimeStarted).ConfigureAwait(false);
             throw;
         }
 
@@ -580,11 +586,52 @@ public sealed class TradingNode : IAsyncDisposable
     /// a caller may well try to start again; disposing the node ends it. Nothing here throws - the caller is already
     /// carrying an exception, and a failure to clean up is logged rather than hiding what went wrong first.
     /// </summary>
-    private async Task AbandonStartAsync(List<IDataClient> connectedData, List<IExecutionClient> connectedExecution)
+    private async Task AbandonStartAsync(
+        List<IDataClient> startedData,
+        List<IDataClient> connectedData,
+        List<IExecutionClient> startedExecution,
+        List<IExecutionClient> connectedExecution,
+        bool runtimeStarted)
     {
         _clock.CancelTimer("node-heartbeat");
         _clock.CancelTimer(ReconcileTimer);
         _clock.CancelTimer(SaveTimer);
+
+        if (_displayPrices.Count > 0)
+        {
+            try
+            {
+                await _loop.InvokeAsync(UnsubscribeDisplayPrices).ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                _log.LogWarning(e, "Display prices failed to unsubscribe after a failed start");
+            }
+        }
+
+        if (_journalTopics.Count > 0)
+        {
+            try
+            {
+                await _loop.InvokeAsync(UnsubscribeJournalEvents).ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                _log.LogWarning(e, "Journal subscriptions failed to clean up after a failed start");
+            }
+        }
+
+        if (runtimeStarted)
+        {
+            try
+            {
+                await _loop.InvokeAsync(_tradingRuntime.Stop).ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                _log.LogWarning(e, "TradingRuntime failed to stop after a failed start");
+            }
+        }
 
         foreach (IExecutionClient client in connectedExecution)
         {
@@ -595,6 +642,18 @@ public sealed class TradingNode : IAsyncDisposable
             catch (Exception e)
             {
                 _log.LogWarning(e, "Execution client {ClientId} failed to disconnect after a failed start", client.ClientId);
+            }
+        }
+
+        foreach (IExecutionClient client in startedExecution)
+        {
+            try
+            {
+                await _loop.InvokeAsync(() => StopComponent(client)).ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                _log.LogWarning(e, "Execution client {ClientId} failed to stop after a failed start", client.ClientId);
             }
         }
 
@@ -610,6 +669,17 @@ public sealed class TradingNode : IAsyncDisposable
             }
         }
 
+        foreach (IDataClient client in startedData)
+        {
+            try
+            {
+                await _loop.InvokeAsync(() => StopComponent(client)).ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                _log.LogWarning(e, "Data client {ClientId} failed to stop after a failed start", client.ClientId);
+            }
+        }
     }
 
     private static void StartComponent(Core.Common.IComponent component)
@@ -617,6 +687,14 @@ public sealed class TradingNode : IAsyncDisposable
         if (component.State is ComponentState.Ready or ComponentState.Stopped)
         {
             component.Start();
+        }
+    }
+
+    private static void StopComponent(Core.Common.IComponent component)
+    {
+        if (component.State is ComponentState.Running or ComponentState.Degraded)
+        {
+            component.Stop();
         }
     }
 
@@ -740,6 +818,16 @@ public sealed class TradingNode : IAsyncDisposable
                 return null;
             }
         }
+    }
+
+    private void UnsubscribeJournalEvents()
+    {
+        foreach ((string topic, Action<object> handler) in _journalTopics)
+        {
+            _tradingRuntime.MessageBus.Unsubscribe(topic, handler);
+        }
+
+        _journalTopics.Clear();
     }
 
     /// <summary>
@@ -909,12 +997,7 @@ public sealed class TradingNode : IAsyncDisposable
                 _store.SaveState(id, state);
             }
 
-            foreach ((string topic, Action<object> handler) in _journalTopics)
-            {
-                _tradingRuntime.MessageBus.Unsubscribe(topic, handler);
-            }
-
-            _journalTopics.Clear();
+            await _loop.InvokeAsync(UnsubscribeJournalEvents).ConfigureAwait(false);
         }
 
         await _loop.InvokeAsync(_tradingRuntime.Stop).ConfigureAwait(false);

@@ -11,6 +11,7 @@ using Bytex.Core.Model.Primitives;
 using Bytex.Core.Model.Reports;
 using Bytex.Core.Plugins;
 using Bytex.Core.Serialization;
+using Bytex.Live.Persistence;
 using Bytex.Live.Sandbox;
 using Bytex.Live.Tests.Support;
 
@@ -554,6 +555,67 @@ public sealed class TradingNodeTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => logs.WaitForAsync("Heartbeat:", TimeSpan.FromMilliseconds(150)));
         Assert.False(node.IsRunning);
         await node.DisposeAsync().AsTask().WaitAsync(_timeout);
+    }
+
+    [Fact]
+    public async Task A_retried_start_after_reconciliation_cancellation_does_not_duplicate_journal_records()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "bytex-abandon-journal-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Rig rig = new(exec =>
+            {
+                exec.MarketFillPrice = 50_000m;
+                exec.MassStatusFailure = new OperationCanceledException("reconciliation timed out");
+            });
+            TradingNodeConfig config = Rig.Config() with
+            {
+                Store = new NodeStoreConfig { Directory = directory },
+            };
+            await using TradingNode node = rig.Node(config);
+            ProbeStrategy strategy = new(journal: rig.Journal);
+            node.AddStrategy(strategy);
+
+            await Assert.ThrowsAsync<OperationCanceledException>(() => node.StartAsync().WaitAsync(_timeout));
+            Assert.False(node.IsRunning);
+
+            rig.Exec.MassStatusFailure = null;
+            await node.StartAsync().WaitAsync(_timeout);
+
+            await node.Loop.InvokeAsync(() =>
+            {
+                MarketOrder order = strategy.Orders.Market(rig.Instrument.Id, OrderSide.Buy, rig.Instrument.MakeQuantity(0.1m));
+                strategy.Submit(order);
+            }).WaitAsync(_timeout);
+            await WaitUntilAsync(() => node.TradingRuntime.Cache.PositionsOpenCount() == 1);
+
+            await node.StopAsync().WaitAsync(_timeout);
+
+            await using NodeStore store = new(new NodeStoreConfig { Directory = directory });
+            List<JournalRecord> records = store.Read().ToList();
+            Assert.Single(records, r => r.Kind == "orderEvent" && r.Source == "OrderFilled");
+            Assert.Single(records, r => r.Kind == "positionEvent" && r.Source == "PositionOpened");
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_failed_start_stops_clients_that_were_started_before_failure()
+    {
+        Rig rig = new(exec => exec.FailConnectTimes = 1);
+        await using TradingNode node = rig.Node();
+
+        await Assert.ThrowsAsync<IOException>(() => node.StartAsync().WaitAsync(_timeout));
+
+        Assert.False(node.IsRunning);
+        Assert.Equal(ComponentState.Stopped, rig.Data.State);
+        Assert.Equal(ComponentState.Stopped, rig.Exec.State);
     }
 // Why: R10.8. A node that checked itself against its venue once, at start-up, was right once. Everything that
     // happens afterwards - a fill whose event never arrived, an order cancelled at the venue, a position somebody
