@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bytex.Adapters.Gate;
 using Bytex.Adapters.Tests.Fixtures;
 using Bytex.Adapters.Tests.Support;
@@ -520,5 +521,35 @@ public sealed class GateDataClientTests
         Assert.IsType<GateDataClient>(factory.Create(new ClientId("GATE"), new GateDataClientConfig(), tradingRuntime.Services));
         Assert.IsType<GateFuturesDataClient>(factory.Create(new ClientId("GATE"), new GateDataClientConfig { ProductType = GateProductType.Futures }, tradingRuntime.Services));
         Assert.IsType<GateDeliveryDataClient>(factory.Create(new ClientId("GATE"), new GateDataClientConfig { ProductType = GateProductType.Delivery }, tradingRuntime.Services));
+    }
+
+    [Theory]
+    [InlineData(GateProductType.Spot, "bx-market:v2/GATE/BTC_USDT", "spot.book_ticker", "BTC_USDT")]
+    [InlineData(GateProductType.Futures, "bx-market:v2/GATE/BTC_USDT", "futures.book_ticker", "BTC_USDT")]
+    [InlineData(GateProductType.Delivery, "bx-market:v2/GATE/BTC_USDT_20260626", "futures.book_ticker", "BTC_USDT_20260626")]
+    public async Task Reconnecting_resubscribes_with_the_channel_name_rather_than_the_composite_key(
+        GateProductType product,
+        string marketKeyText,
+        string expectedChannel,
+        string expectedSymbol)
+    {
+        await using Rig rig = await ConnectAsync(product);
+        await Client(rig).SubscribeAsync(Commands.Quotes(MarketKey.Parse(marketKeyText)), CancellationToken.None);
+
+        string initial = await rig.Session.ReceiveTextAsync();
+        using (JsonDocument doc = JsonDocument.Parse(initial))
+        {
+            Assert.Equal(expectedChannel, doc.RootElement.GetProperty("channel").GetString());
+        }
+
+        rig.Session.Drop();
+        WsSession reconnected = await rig.Server.NextSessionAsync();
+        string resubscribe = await reconnected.ReceiveTextAsync();
+
+        using JsonDocument resubDoc = JsonDocument.Parse(resubscribe);
+        Assert.Equal(expectedChannel, resubDoc.RootElement.GetProperty("channel").GetString());
+        Assert.Equal("subscribe", resubDoc.RootElement.GetProperty("event").GetString());
+        string[] payload = resubDoc.RootElement.GetProperty("payload").EnumerateArray().Select(e => e.GetString()!).ToArray();
+        Assert.Equal([expectedSymbol], payload);
     }
 }
