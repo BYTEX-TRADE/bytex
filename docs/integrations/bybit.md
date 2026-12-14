@@ -68,6 +68,23 @@ category at all — only for `linear`, under a symbol this adapter would have to
 assume is the same index. That assumption is why this is a bound and not a
 number.
 
+## Spot sandbox
+
+[`sandbox-bybit-ema-cross.json`](../../examples/configs/sandbox-bybit-ema-cross.json)
+builds one-minute candles from public BTC/USDT spot trades. The 5/13 EMA
+crossover trades 0.01 BTC at a time. Only the local `SANDBOX` client handles
+orders, using a simulated cash account with 100000 USDT and 1 BTC. No API
+keys are needed.
+
+From the repository root, run the example and stop it with Ctrl+C.
+
+```sh
+dotnet build examples/Bytex.Examples
+mkdir -p ./plugins
+cp examples/Bytex.Examples/bin/Debug/net10.0/Bytex.Examples.dll ./plugins/
+dotnet run --project src/Bytex.Cli -- --plugins ./plugins run --config examples/configs/sandbox-bybit-ema-cross.json
+```
+
 ## Configuration
 
 ```json
