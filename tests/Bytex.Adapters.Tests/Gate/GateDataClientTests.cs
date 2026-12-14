@@ -521,4 +521,28 @@ public sealed class GateDataClientTests
         Assert.IsType<GateFuturesDataClient>(factory.Create(new ClientId("GATE"), new GateDataClientConfig { ProductType = GateProductType.Futures }, tradingRuntime.Services));
         Assert.IsType<GateDeliveryDataClient>(factory.Create(new ClientId("GATE"), new GateDataClientConfig { ProductType = GateProductType.Delivery }, tradingRuntime.Services));
     }
+
+    [Fact]
+    public async Task Futures_client_keeps_shared_tickers_open_until_both_mark_and_funding_unsubscribe()
+    {
+        await using Rig rig = await ConnectAsync(GateProductType.Futures);
+        MarketKey perp = MarketKey.Parse("bx-market:v2/GATE/BTC_USDT");
+
+        await Client(rig).SubscribeAsync(new SubscribeMarkPrices(perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        string sub = await rig.Session.ReceiveTextAsync(Wait.Timeout);
+        Assert.Contains("\"channel\":\"futures.tickers\"", sub, StringComparison.Ordinal);
+        Assert.Contains("\"event\":\"subscribe\"", sub, StringComparison.Ordinal);
+
+        await Client(rig).SubscribeAsync(new SubscribeFundingRates(perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+
+        await Client(rig).UnsubscribeAsync(new UnsubscribeMarkPrices(perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await Client(rig).SubscribeAsync(Commands.Trades(perp), CancellationToken.None);
+        string next = await rig.Session.ReceiveTextAsync(Wait.Timeout);
+        Assert.Contains("\"channel\":\"futures.trades\"", next, StringComparison.Ordinal);
+
+        await Client(rig).UnsubscribeAsync(new UnsubscribeFundingRates(perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        string unsub = await rig.Session.ReceiveTextAsync(Wait.Timeout);
+        Assert.Contains("\"channel\":\"futures.tickers\"", unsub, StringComparison.Ordinal);
+        Assert.Contains("\"event\":\"unsubscribe\"", unsub, StringComparison.Ordinal);
+    }
 }

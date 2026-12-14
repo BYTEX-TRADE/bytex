@@ -32,6 +32,7 @@ public class GateFuturesDataClient : DataClientBase
     private readonly InstrumentProviderBase _instruments;
     private readonly GateCandles _candles = new();
     private readonly Dictionary<string, IReadOnlyList<string>> _subscriptions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _sharedTickerKinds = new(StringComparer.Ordinal);
     private readonly object _gate = new();
     private WebSocketClient? _ws;
 
@@ -188,11 +189,11 @@ public class GateFuturesDataClient : DataClientBase
             // One channel carries the mark price, the index price and the funding rate, so all three subscriptions
             // ask for the same thing and whichever arrives first opens it.
             case SubscribeMarkPrices m:
-                Add(GateStream.FuturesPrefix + GateStream.Tickers, [Raw(m.MarketKey)]);
+                AddShared(GateStream.FuturesPrefix + GateStream.Tickers, [Raw(m.MarketKey)], "mark");
                 break;
 
             case SubscribeFundingRates f when Product == GateProductType.Futures:
-                Add(GateStream.FuturesPrefix + GateStream.Tickers, [Raw(f.MarketKey)]);
+                AddShared(GateStream.FuturesPrefix + GateStream.Tickers, [Raw(f.MarketKey)], "funding");
                 break;
 
             default:
@@ -203,14 +204,25 @@ public class GateFuturesDataClient : DataClientBase
 
     public override Task UnsubscribeAsync(UnsubscribeCommand command, CancellationToken ct)
     {
+        (string RawSymbol, string Kind)? shared = command switch
+        {
+            UnsubscribeMarkPrices m => (Raw(m.MarketKey), "mark"),
+            UnsubscribeFundingRates f => (Raw(f.MarketKey), "funding"),
+            _ => null,
+        };
+
+        if (shared is { } sh)
+        {
+            RemoveShared(GateStream.FuturesPrefix + GateStream.Tickers, [sh.RawSymbol], sh.Kind);
+            return Task.CompletedTask;
+        }
+
         (string Channel, IReadOnlyList<string> Payload)? topic = command switch
         {
             UnsubscribeQuoteTicks q => (GateStream.FuturesPrefix + GateStream.BookTicker, (IReadOnlyList<string>)[Raw(q.MarketKey)]),
             UnsubscribeTradeTicks t => (GateStream.FuturesPrefix + GateStream.Trades, [Raw(t.MarketKey)]),
             UnsubscribeBars b => (GateStream.FuturesPrefix + GateStream.Candlesticks, [GateVenue.Interval(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)]),
             UnsubscribeOrderBookDeltas d => (GateStream.FuturesPrefix + GateStream.OrderBook, [Raw(d.MarketKey), GateStream.DepthLevels, GateStream.FuturesDepthInterval]),
-            UnsubscribeMarkPrices m => (GateStream.FuturesPrefix + GateStream.Tickers, [Raw(m.MarketKey)]),
-            UnsubscribeFundingRates f => (GateStream.FuturesPrefix + GateStream.Tickers, [Raw(f.MarketKey)]),
             _ => null,
         };
 
@@ -367,6 +379,51 @@ public class GateFuturesDataClient : DataClientBase
         if (added)
         {
             _ws?.SendText(GateStream.Subscribe(channel, payload, _http.NowSeconds()));
+        }
+    }
+
+    private void AddShared(string channel, IReadOnlyList<string> payload, string kind)
+    {
+        string key = Key(channel, payload);
+        bool added;
+        lock (_gate)
+        {
+            if (!_sharedTickerKinds.TryGetValue(key, out HashSet<string>? kinds))
+            {
+                kinds = new HashSet<string>(StringComparer.Ordinal);
+                _sharedTickerKinds[key] = kinds;
+            }
+
+            kinds.Add(kind);
+            added = _subscriptions.TryAdd(key, payload);
+        }
+
+        if (added)
+        {
+            _ws?.SendText(GateStream.Subscribe(channel, payload, _http.NowSeconds()));
+        }
+    }
+
+    private void RemoveShared(string channel, IReadOnlyList<string> payload, string kind)
+    {
+        string key = Key(channel, payload);
+        bool removed = false;
+        lock (_gate)
+        {
+            if (_sharedTickerKinds.TryGetValue(key, out HashSet<string>? kinds))
+            {
+                kinds.Remove(kind);
+                if (kinds.Count == 0)
+                {
+                    _sharedTickerKinds.Remove(key);
+                    removed = _subscriptions.Remove(key);
+                }
+            }
+        }
+
+        if (removed)
+        {
+            _ws?.SendText(GateStream.Subscribe(channel, payload, _http.NowSeconds(), subscribe: false));
         }
     }
 
