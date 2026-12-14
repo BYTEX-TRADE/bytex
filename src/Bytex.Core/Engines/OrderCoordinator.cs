@@ -838,7 +838,10 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             Money openCommission = fill.Commission - closeCommission;
 
             OrderFilled closeFill = fill with { LastQty = closeQty, Commission = closeCommission, PositionId = positionId, TradeId = new TradeId(fill.TradeId.Value + SplitCloseSuffix), EventId = Guid.NewGuid() };
-            ApplyFill(order, instrument, closeFill, position);
+            if (!ApplyFill(order, instrument, closeFill, position))
+            {
+                return;
+            }
 
             PositionId newId = NextNettingPositionId(order);
             OrderFilled openFill = fill with { LastQty = openQty, Commission = openCommission, PositionId = newId, TradeId = new TradeId(fill.TradeId.Value + SplitOpenSuffix), EventId = Guid.NewGuid() };
@@ -856,9 +859,13 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         ApplyFill(order, instrument, fill with { PositionId = positionId }, position);
     }
 
-    private void ApplyFill(Order order, Instrument instrument, OrderFilled fill, Position? position)
+    private bool ApplyFill(Order order, Instrument instrument, OrderFilled fill, Position? position)
     {
-        ApplyEvent(order, fill);
+        if (!ApplyEvent(order, fill))
+        {
+            return false;
+        }
+
         order.AssignPosition(fill.PositionId!.Value);
         _cache.UpdateOrder(order);
 
@@ -897,6 +904,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         Publish(order, fill);
         _bus.Publish(Topics.PositionEvents(position.StrategyId), positionEvent);
+        return true;
     }
 
     private OmsType ResolveOms(StrategyId strategyId, Venue venue)
@@ -1048,6 +1056,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
 
         // Bring the order to the reported status, generating the events that were missed.
+        if (order.Status == OrderStatus.Released)
+        {
+            Process(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.AccountId, Guid.NewGuid(), report.TsAccepted, Clock.Timestamp));
+        }
+
         if (order.Status == OrderStatus.Initialized || order.Status == OrderStatus.Submitted)
         {
             if (report.OrderStatus != OrderStatus.Rejected)
