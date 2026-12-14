@@ -187,14 +187,22 @@ public static class BinanceHistory
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(http);
+        if (limit is <= 0)
+        {
+            return [];
+        }
+
         List<FundingRateUpdate> rates = new();
         long? from = startMs;
         while (true)
         {
+            int pageLimit = limit is { } remaining
+                ? Math.Min(BinanceVenue.FundingPage, Math.Max(1, remaining - rates.Count))
+                : BinanceVenue.FundingPage;
             Dictionary<string, string> query = new()
             {
                 ["symbol"] = BinanceVenue.ToRawSymbol(marketKey),
-                ["limit"] = BinanceVenue.FundingPage.ToString(CultureInfo.InvariantCulture),
+                ["limit"] = pageLimit.ToString(CultureInfo.InvariantCulture),
             };
             if (from is { } begins)
             {
@@ -218,13 +226,18 @@ public static class BinanceHistory
                 rates.Add(new FundingRateUpdate(marketKey, r.Dec("fundingRate"), null, ts, ts));
             }
 
-            if (page < BinanceVenue.FundingPage || (limit is { } wanted && rates.Count >= wanted) || newest == long.MinValue)
+            if (page < pageLimit || (limit is { } wanted && rates.Count >= wanted) || newest == long.MinValue)
             {
                 break;
             }
 
             // One millisecond after the newest of this page, or the same page comes back for ever.
             from = newest + 1L;
+        }
+
+        if (limit is { } cap && rates.Count > cap)
+        {
+            return startMs is null ? [.. rates.TakeLast(cap)] : [.. rates.Take(cap)];
         }
 
         return rates;
