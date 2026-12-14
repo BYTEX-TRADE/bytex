@@ -676,6 +676,64 @@ public sealed class TradingNodeTests
         await node.StopAsync().WaitAsync(_timeout);
     }
 
+    [Fact]
+    public async Task A_failing_startup_reconciliation_records_the_failure_on_the_order_coordinator()
+    {
+        Rig rig = new(exec => exec.MassStatusFailure = new IOException("venue unreachable"));
+        await using TradingNode node = rig.Node();
+
+        await node.StartAsync().WaitAsync(_timeout);
+
+        Assert.True(node.IsRunning);
+        Assert.Equal(0, node.TradingRuntime.OrderCoordinator.ReconciliationCount);
+        Assert.Equal(1, node.TradingRuntime.OrderCoordinator.ReconciliationFailures);
+        Assert.Contains("venue unreachable", node.TradingRuntime.OrderCoordinator.LastReconciliationError, StringComparison.Ordinal);
+        Assert.NotNull(node.TradingRuntime.OrderCoordinator.LastReconciliationFailure);
+        await node.StopAsync().WaitAsync(_timeout);
+    }
+
+    [Fact]
+    public async Task A_failing_periodic_reconciliation_accumulates_failures_without_counting_as_a_check()
+    {
+        Rig rig = new(exec => exec.MassStatusFailure = new IOException("signed request refused"));
+        await using TradingNode node = rig.Node(Rig.Config() with { ReconciliationInterval = TimeSpan.FromMilliseconds(50) });
+
+        await node.StartAsync().WaitAsync(_timeout);
+        await WaitUntilAsync(() => rig.Exec.MassStatusSince.Count >= 4);
+        await node.StopAsync().WaitAsync(_timeout);
+
+        Assert.Equal(0, node.TradingRuntime.OrderCoordinator.ReconciliationCount);
+        Assert.True(node.TradingRuntime.OrderCoordinator.ReconciliationFailures >= 3,
+            $"expected at least 3 recorded reconciliation failures, got {node.TradingRuntime.OrderCoordinator.ReconciliationFailures}");
+        Assert.Contains("signed request refused", node.TradingRuntime.OrderCoordinator.LastReconciliationError, StringComparison.Ordinal);
+        Assert.NotNull(node.TradingRuntime.OrderCoordinator.LastReconciliationFailure);
+    }
+
+    [Fact]
+    public async Task A_failed_reconciliation_does_not_advance_the_lookback_watermark()
+    {
+        Rig rig = new(exec => exec.MassStatusFailure = new IOException("venue unreachable"));
+        await using TradingNode node = rig.Node(Rig.Config() with
+        {
+            ReconciliationLookback = TimeSpan.FromDays(1),
+            ReconciliationInterval = TimeSpan.FromMilliseconds(100),
+        });
+
+        await node.StartAsync().WaitAsync(_timeout);
+
+        // The venue recovers after startup failed; the next periodic check must still cover the full lookback rather
+        // than advancing past the window that was never reconciled.
+        rig.Exec.MassStatus = new ExecutionMassStatus(rig.Exec.ClientId, rig.Exec.AccountId, rig.Exec.Venue, [], [], [], UnixNanos.FromSeconds(1_700_000_001), Guid.NewGuid());
+        rig.Exec.MassStatusFailure = null;
+        await WaitUntilAsync(() => node.TradingRuntime.OrderCoordinator.ReconciliationCount >= 1);
+        await node.StopAsync().WaitAsync(_timeout);
+
+        List<UnixNanos?> asked = rig.Exec.MassStatusSince.ToList();
+        Assert.True(asked.Count >= 2);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        Assert.InRange(asked[1]!.Value.ToDateTimeOffset(), now.AddDays(-1).AddMinutes(-1), now.AddDays(-1).AddMinutes(1));
+    }
+
     /// <summary>Waits for a condition the tradingRuntime or a venue call will bring about, or fails the test.</summary>
     /// <summary>
     /// The value a counter comes to rest at: sampled until two readings a quarter of a second apart agree. How long
