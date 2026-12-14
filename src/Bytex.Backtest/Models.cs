@@ -82,17 +82,18 @@ public abstract class FeeModel
             return null;
         }
 
-        if (settings.IsCustom && settings.Maker is { } maker && settings.Taker is { } taker)
+        IReadOnlyList<string> problems = settings.Problems();
+        if (problems.Count > 0)
         {
-            return new RateFeeModel(maker, taker);
+            throw new ArgumentException("Invalid fee settings: " + string.Join(" ", problems), nameof(settings));
         }
 
-        if (settings.IsFixed && settings.PerFill is { } perFill)
+        if (settings.IsCustom)
         {
-            return new FixedQuoteFeeModel(perFill);
+            return new RateFeeModel(settings.Maker!.Value, settings.Taker!.Value);
         }
 
-        throw new ArgumentException("Incomplete fee settings: " + string.Join(" ", settings.Problems()), nameof(settings));
+        return new FixedQuoteFeeModel(settings.PerFill!.Value);
     }
 }
 
