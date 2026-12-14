@@ -180,4 +180,176 @@ public sealed class LeverageReportTests
         Assert.True(row.GetProperty("capped").GetBoolean());
         Assert.Equal("venueWideDefault", row.GetProperty("marginSource").GetString());
     }
+
+    [Fact]
+    public void An_inverse_contract_with_a_price_increment_above_one_does_not_divide_by_zero()
+    {
+        CryptoPerpetual inverse = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSD-INV"), TestInstruments.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USD,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = Currencies.BTC,
+            IsInverse = true,
+            PricePrecision = 0,
+            SizePrecision = 0,
+            PriceIncrement = new Price(5m, 0),
+            SizeIncrement = new Quantity(1m, 0),
+            MarginInit = 0.05m,
+            MarginMaint = 0.025m,
+            MakerFee = 0.0002m,
+            TakerFee = 0.0005m,
+            MarginSource = MarginSource.VenuePerContract,
+        });
+
+        using SimHarness sim = SimHarness.For(inverse, new SimOptions
+        {
+            AccountType = AccountType.Margin,
+            StartingBalances = [new Money(10m, Currencies.BTC)],
+            DefaultLeverage = 50m,
+        });
+
+        sim.Quote(1000, 50_000m, 50_000m, size: 100m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(100m))))
+            .Quote(2000, 50_100m, 50_100m, size: 100m)
+            .Run();
+
+        LeverageReportRow row = Assert.Single(sim.Engine.GetResult().Leverages);
+
+        Assert.Equal(50m, row.Requested);
+        Assert.Equal(20m, row.Applied);
+        Assert.True(row.Capped);
+    }
+
+    [Fact]
+    public void Small_size_increments_in_low_precision_currencies_still_report_exact_applied_leverage()
+    {
+        CryptoPerpetual usdCapped = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("ETHUSD-PERP"), TestInstruments.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USD,
+            BaseCurrency = Currencies.ETH,
+            SettlementCurrency = Currencies.USD,
+            PricePrecision = 2,
+            SizePrecision = 2,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(0.01m, 2),
+            MarginInit = 0.05m,
+            MarginMaint = 0.025m,
+            MakerFee = 0.0002m,
+            TakerFee = 0.0005m,
+        });
+
+        LeverageReportRow? cappedRow = LeverageReportRow.For(usdCapped, requested: 50m);
+        Assert.NotNull(cappedRow);
+        Assert.Equal(20m, cappedRow.Applied);
+        Assert.True(cappedRow.Capped);
+
+        CryptoPerpetual usdUncapped = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("SOLUSD-PERP"), TestInstruments.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USD,
+            BaseCurrency = Currencies.SOL,
+            SettlementCurrency = Currencies.USD,
+            PricePrecision = 2,
+            SizePrecision = 1,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(0.1m, 1),
+            MarginInit = 0.01m,
+            MarginMaint = 0.005m,
+            MakerFee = 0.0002m,
+            TakerFee = 0.0005m,
+        });
+
+        LeverageReportRow? uncappedRow = LeverageReportRow.For(usdUncapped, requested: 15m);
+        Assert.NotNull(uncappedRow);
+        Assert.Equal(15m, uncappedRow.Applied);
+        Assert.False(uncappedRow.Capped);
+    }
+
+    [Fact]
+    public void Tiered_margin_model_uses_first_tier_rate_even_when_min_size_notional_rounds_to_zero()
+    {
+        CryptoPerpetual microUsd = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSD-MICRO"), TestInstruments.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USD,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = Currencies.USD,
+            PricePrecision = 2,
+            SizePrecision = 3,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(0.001m, 3),
+            MarginInit = 0.05m,
+            MarginMaint = 0.025m,
+            MakerFee = 0.0002m,
+            TakerFee = 0.0005m,
+        });
+
+        TieredMarginModel tiered = new([
+            new MarginTier(0m, 0.10m, 0.05m),
+            new MarginTier(50_000m, 0.25m, 0.125m),
+        ]);
+
+        LeverageReportRow? row = LeverageReportRow.For(microUsd, requested: 20m, tiered);
+        Assert.NotNull(row);
+        Assert.Equal(10m, row.Applied);
+        Assert.True(row.Capped);
+        Assert.Equal("tiered", row.MarginModel);
+    }
+
+    [Fact]
+    public void Custom_margin_model_uses_positive_probe_price_when_price_increment_exceeds_one()
+    {
+        CryptoPerpetual inverse = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSD-CUSTOM"), TestInstruments.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USD,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = Currencies.BTC,
+            IsInverse = true,
+            PricePrecision = 0,
+            SizePrecision = 0,
+            PriceIncrement = new Price(5m, 0),
+            SizeIncrement = new Quantity(1m, 0),
+            MarginInit = 0.05m,
+            MarginMaint = 0.025m,
+            MakerFee = 0.0002m,
+            TakerFee = 0.0005m,
+        });
+
+        LeverageReportRow? row = LeverageReportRow.For(inverse, requested: 50m, new FixedFloorMarginModel(0.10m));
+        Assert.NotNull(row);
+        Assert.Equal(10m, row.Applied);
+        Assert.True(row.Capped);
+        Assert.Equal("fixed-floor", row.MarginModel);
+    }
+
+    private sealed class FixedFloorMarginModel(decimal floorRate) : IMarginModel
+    {
+        public string Name => "fixed-floor";
+
+        public Money Initial(in MarginRequest request)
+        {
+            Money notional = request.Notional;
+            decimal rate = Math.Max(floorRate, request.Leverage <= 0m ? 1m : 1m / request.Leverage);
+            return new Money(notional.Amount * rate, notional.Currency);
+        }
+
+        public Money Maintenance(in MarginRequest request)
+        {
+            Money notional = request.Notional;
+            return new Money(notional.Amount * (floorRate / 2m), notional.Currency);
+        }
+    }
 }
