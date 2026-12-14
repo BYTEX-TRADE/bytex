@@ -1,0 +1,32 @@
+{
+  "engine": {
+    "runId": "btc-gated-eth-strength",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    { "catalogPath": "./data/btc-eth-4h/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/btc-eth-4h/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "BTC-gated ETH relative strength",
+      "payload": {
+        "documentPath": "examples/community/88subarno88-btc-gated-eth-strength/strategy.json",
+        "strategyId": "BtcGatedEthStrength-001"
+      }
+    }
+  ],
+  "start": "2023-01-01T04:00:00Z",
+  "end": "2026-01-01T00:00:00Z",
+  "outputDirectory": "./reports"
+}
