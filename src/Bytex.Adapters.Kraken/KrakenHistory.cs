@@ -44,7 +44,7 @@ public static class KrakenHistory
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(instrument);
 
-        if (candleSeries.Spec.IntervalNanos <= 0)
+        if (!candleSeries.Spec.IsTimeAggregated || candleSeries.Spec.IntervalNanos <= 0)
         {
             throw new ArgumentException($"Bar type {candleSeries} is not time-aggregated; Kraken history has time bars only.", nameof(candleSeries));
         }
@@ -171,9 +171,18 @@ public static class KrakenHistory
         // With a start the window is given. Without one the caller wants the newest `take`, so the window is walked
         // back far enough to hold them - and one interval further, because a candle is filtered by its open and the
         // one covering the boundary starts before it.
-        long fromSeconds = start is { } s
-            ? Math.Max(0, (s.Value / UnixNanos.NanosPerSecond) - intervalSeconds)
-            : Math.Max(0, toSeconds - ((Math.Min(take, KrakenFuturesVenue.CandlePage) + 1L) * intervalSeconds));
+        long fromSeconds;
+        if (start is { } s)
+        {
+            fromSeconds = Math.Max(0, (s.Value / UnixNanos.NanosPerSecond) - intervalSeconds);
+        }
+        else
+        {
+            long barsNeeded = (long)take + 1L;
+            fromSeconds = intervalSeconds > 0 && barsNeeded <= toSeconds / intervalSeconds
+                ? toSeconds - (barsNeeded * intervalSeconds)
+                : 0;
+        }
 
         List<Bar> bars = new();
         long cursor = fromSeconds;
@@ -209,7 +218,13 @@ public static class KrakenHistory
                 break;
             }
 
-            cursor = (newest / 1000L) + intervalSeconds;
+            long next = (newest / 1000L) + intervalSeconds;
+            if (next <= cursor)
+            {
+                break;
+            }
+
+            cursor = next;
         }
 
         return BarWindow.Capped(BarWindow.Closed(bars, candleSeries, start, end, now), start, take);
