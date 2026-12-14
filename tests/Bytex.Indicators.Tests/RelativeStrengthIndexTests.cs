@@ -96,6 +96,26 @@ public class RelativeStrengthIndexTests
     }
 
     [Fact]
+    public void A_gain_after_a_long_flat_run_with_a_prior_loss_does_not_overflow()
+    {
+        RelativeStrengthIndex rsi = new(3);
+        rsi.UpdateRaw(60_001m);
+        for (int i = 0; i < 200; i++)
+        {
+            rsi.UpdateRaw(60_000m);
+        }
+
+        // The smoothed loss settles at 1e-28. A gain of 27 gives an average gain of 9.
+        rsi.UpdateRaw(60_027m);
+        Assert.True(rsi.IsInitialized);
+        Assert.Equal(100m, rsi.Value);
+
+        // A loss of 18 brings both averages to 6.
+        rsi.UpdateRaw(60_009m);
+        Assert.Equal(50m, rsi.Value);
+    }
+
+    [Fact]
     public void A_strictly_falling_series_gives_0()
     {
         RelativeStrengthIndex rsi = new(5);
