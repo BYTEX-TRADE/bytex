@@ -28,6 +28,8 @@ dotnet add package Bytex.Adapters.Databento
 dotnet add package Bytex.Adapters.Tardis
 dotnet add package Bytex.Persistence.Redis
 dotnet add package Bytex.Persistence.S3
+dotnet add package Bytex.Documents   # strategy documents: catalog, validator, runtime
+dotnet add package Bytex.Persistence.Postgres
 ```
 
 ## Command-line tool
