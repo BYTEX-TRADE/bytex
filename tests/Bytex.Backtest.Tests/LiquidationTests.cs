@@ -50,6 +50,28 @@ public sealed class LiquidationTests
     }
 
     [Fact]
+    public void A_funding_debit_that_breaches_maintenance_liquidates_before_the_next_quote()
+    {
+        // At 48 620 the long has 1 220 USDT of equity against 1 215.50 of maintenance.
+        // Funding costs 4.862 USDT. The next quote recovers, so waiting for it would miss the breach.
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 48_620.0m, 48_620.0m)
+            .Funding(2500, 0.0001m)
+            .Quote(3000, 50_000.0m, 50_000.0m)
+            .Run();
+
+        Assert.Equal(-4.862m, Assert.Single(sim.Exchange.FundingPayments).Amount.Amount);
+        Liquidation liquidation = Assert.Single(sim.Exchange.Liquidations);
+        Assert.Equal(Scripted.Ms(2500), liquidation.EventTime);
+        Assert.Equal(1_215.138m, liquidation.Equity.Amount);
+        Assert.Equal(1_215.50m, liquidation.MaintenanceMargin.Amount);
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+        Assert.True(Assert.Single(sim.Positions).IsClosed);
+    }
+
+    [Fact]
     public void The_closing_order_is_the_venues_own_and_says_so()
     {
         using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());

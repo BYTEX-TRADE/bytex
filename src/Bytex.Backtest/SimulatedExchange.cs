@@ -442,6 +442,11 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         _funding.Add(new FundingPayment(update.MarketKey, update.Rate, position.SignedQuantity, instrument.MakePrice(price), payment, update.EventTime));
         _log.LogInformation("Funding {Rate} on {Quantity} {MarketKey} at {Price}: {Payment}", update.Rate, position.SignedQuantity, update.MarketKey, price, payment);
         Client.RaiseAccountState(BuildBalances(), _config.AccountType == AccountType.Margin ? BuildMargins() : [], reported: true, update.EventTime);
+
+        if (payment.IsNegative)
+        {
+            CheckMargin(update.EventTime);
+        }
     }
 
     /// <summary>Every funding payment this venue has applied, oldest first.</summary>
@@ -536,8 +541,8 @@ public sealed class SimulatedExchange : IMatchingEngineHost
     /// are up or down at the price the venue last saw, against the maintenance margin those positions require at that
     /// same price. Below it, the venue closes them - R8.16.
     /// <para>
-    /// One check per currency and per price the venue sees, because that is when an account gets into trouble. A cash
-    /// account cannot be liquidated: it owns what it bought.
+    /// Check each currency on price updates and funding debits. Either can push equity below maintenance.
+    /// A cash account cannot be liquidated: it owns what it bought.
     /// </para>
     /// </summary>
     private void CheckMargin(UnixNanos ts)
