@@ -1,0 +1,146 @@
+{
+  "schemaVersion": "2.0",
+  "id": "killdabeat91-hma-fib-obv-pullback",
+  "name": "HMA Trend Swing-Fibonacci OBV Pullback",
+  "description": "Long-only ETHUSDT 4h spot trend-pullback strategy: requires a rising Hull Moving Average (HMA 100) with bullish directional flow (+DI > -DI), a bullish bar closing inside the 23.6%-61.8% Fibonacci retracement zone of the latest confirmed swing impulse, and rising On-Balance Volume, protected by ATR-buffered swing-low stops, risk-percent sizing capped by balance share, ATR trailing stop, time stop, post-loss cooldown, and daily loss guard.",
+  "metadata": {
+    "tags": ["trend", "pullback", "fibonacci", "hma", "obv", "adx", "ethusdt"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/ETHUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "hmaPeriod", "type": "int", "label": "Hull MA trend period", "value": "100", "min": "30", "max": "300", "step": "10" },
+    { "name": "hmaSlopeLookback", "type": "int", "label": "HMA slope lookback (bars)", "value": "6", "min": "1", "max": "20", "step": "1" },
+    { "name": "adxPeriod", "type": "int", "label": "Directional Index (ADX/DI) period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "swingStrength", "type": "int", "label": "Swing pivot strength (bars each side)", "value": "3", "min": "1", "max": "10", "step": "1" },
+    { "name": "obvSlopeLookback", "type": "int", "label": "OBV slope lookback (bars)", "value": "4", "min": "1", "max": "20", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "stopAtrBuffer", "type": "decimal", "label": "Stop buffer below swing low (ATR)", "value": "1.0", "min": "0.1", "max": "3", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Take-profit target (R)", "value": "2.5", "min": "1", "max": "6", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1.0", "min": "0.2", "max": "3.0", "step": "0.1" },
+    { "name": "maxBalancePct", "type": "decimal", "label": "Max free balance per trade (%)", "value": "35", "min": "10", "max": "80", "step": "5" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after losing trade (bars)", "value": "6", "min": "1", "max": "30", "step": "1" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "48", "min": "6", "max": "120", "step": "6" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "hma", "type": "ind.hma", "params": { "period": { "$param": "hmaPeriod" } } },
+    { "id": "hmaSlope", "type": "ind.slope", "params": { "lookback": { "$param": "hmaSlopeLookback" }, "percent": true } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": { "$param": "adxPeriod" } } },
+    { "id": "swing", "type": "level.swing", "params": { "strength": { "$param": "swingStrength" } } },
+    { "id": "fib", "type": "level.fib", "params": { "direction": "up" } },
+    { "id": "obv", "type": "ind.obv" },
+    { "id": "obvSlope", "type": "ind.slope", "params": { "lookback": { "$param": "obvSlopeLookback" }, "percent": false } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": "3", "unit": "percentOfBalance" } },
+    { "id": "hmaRising", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "diBullish", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "inFibZone", "type": "cond.inBand", "params": { "inclusive": true } },
+    { "id": "obvRising", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "bullCandle", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "trendOk", "type": "cond.all" },
+    { "id": "setupOk", "type": "cond.all" },
+    { "id": "riskOk", "type": "cond.all" },
+    { "id": "entry", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": { "$param": "maxBalancePct" }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtrBuffer" } }
+        },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1.2", "to": "atr", "value": "2.0" },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "hma:bars" },
+    { "from": "hma:value", "to": "hmaSlope:value" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "swing:bars" },
+    { "from": "swing:high", "to": "fib:high" },
+    { "from": "swing:low", "to": "fib:low" },
+    { "from": "bars:bars", "to": "obv:bars" },
+    { "from": "obv:value", "to": "obvSlope:value" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "hmaSlope:value", "to": "hmaRising:a" },
+    { "from": "adx:plusDi", "to": "diBullish:a" },
+    { "from": "adx:minusDi", "to": "diBullish:b" },
+    { "from": "bars:close", "to": "inFibZone:value" },
+    { "from": "fib:r618", "to": "inFibZone:lower" },
+    { "from": "fib:r236", "to": "inFibZone:upper" },
+    { "from": "obvSlope:value", "to": "obvRising:a" },
+    { "from": "bars:close", "to": "bullCandle:a" },
+    { "from": "bars:open", "to": "bullCandle:b" },
+    { "from": "hmaRising:out", "to": "trendOk:a" },
+    { "from": "diBullish:out", "to": "trendOk:b" },
+    { "from": "inFibZone:out", "to": "setupOk:a" },
+    { "from": "obvRising:out", "to": "setupOk:b" },
+    { "from": "bullCandle:out", "to": "setupOk:c" },
+    { "from": "cooldown:ok", "to": "riskOk:a" },
+    { "from": "dailyLoss:ok", "to": "riskOk:b" },
+    { "from": "trendOk:out", "to": "entry:a" },
+    { "from": "setupOk:out", "to": "entry:b" },
+    { "from": "riskOk:out", "to": "entry:c" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "swing:low", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "swing:low", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "scan",
+      "name": "Scan pullback",
+      "nodes": ["hmaRising", "diBullish", "inFibZone", "obvRising", "bullCandle", "trendOk", "setupOk", "riskOk", "entry"],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "Manage position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "scan", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "scan", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
