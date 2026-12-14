@@ -360,4 +360,108 @@ public sealed class PartialFillTests
 
         Assert.Equal(sim.Qty(2m), Assert.Single(sim.Positions).Quantity);
     }
+
+    [Fact]
+    public void A_triggered_stop_market_order_bounded_by_bar_volume_continues_filling_on_subsequent_bars()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        StopMarketOrder? order = null;
+        sim.Bar(1000, 100m, 101m, 99m, 100m, volume: 100m)
+            .At(1500, s => order = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Buy, sim.Qty(25m), sim.Px(103m))))
+            .Bar(2000, 100m, 105m, 100m, 104m, volume: 100m)
+            .Bar(3000, 104m, 106m, 103m, 105m, volume: 100m)
+            .Bar(4000, 105m, 107m, 104m, 106m, volume: 100m)
+            .Run();
+
+        Assert.Equal(sim.Qty(25m), order!.FilledQuantity);
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        IReadOnlyList<OrderFilled> fills = sim.Fills(order);
+        Assert.Equal(3, fills.Count);
+        Assert.Equal(sim.Qty(10m), fills[0].LastQty);
+        Assert.Equal(sim.Px(103m), fills[0].LastPx);
+        Assert.Equal(sim.Qty(10m), fills[1].LastQty);
+        Assert.Equal(sim.Px(104m), fills[1].LastPx);
+        Assert.Equal(sim.Qty(5m), fills[2].LastQty);
+        Assert.Equal(sim.Px(105m), fills[2].LastPx);
+    }
+
+    [Fact]
+    public void A_triggered_trailing_stop_market_order_bounded_by_bar_volume_continues_filling_on_subsequent_bars()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        TrailingStopMarketOrder? order = null;
+        sim.Bar(1000, 100m, 100m, 100m, 100m, volume: 100m)
+            .At(1500, s => order = s.Submit(s.Orders.TrailingStopMarket(sim.Id, OrderSide.Buy, sim.Qty(25m), 2m, TrailingOffsetType.Price)))
+            .Bar(2000, 100m, 104m, 100m, 103m, volume: 100m)
+            .Bar(3000, 103m, 105m, 102m, 104m, volume: 100m)
+            .Bar(4000, 104m, 106m, 103m, 105m, volume: 100m)
+            .Run();
+
+        Assert.Equal(sim.Qty(25m), order!.FilledQuantity);
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        IReadOnlyList<OrderFilled> fills = sim.Fills(order);
+        Assert.Equal(3, fills.Count);
+        Assert.Equal(sim.Qty(10m), fills[0].LastQty);
+        Assert.Equal(sim.Px(102m), fills[0].LastPx);
+        Assert.Equal(sim.Qty(10m), fills[1].LastQty);
+        Assert.Equal(sim.Px(103m), fills[1].LastPx);
+        Assert.Equal(sim.Qty(5m), fills[2].LastQty);
+        Assert.Equal(sim.Px(104m), fills[2].LastPx);
+    }
+
+    [Fact]
+    public void A_triggered_market_if_touched_order_bounded_by_bar_volume_continues_filling_on_subsequent_bars()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        MarketIfTouchedOrder? order = null;
+        sim.Bar(1000, 100m, 101m, 99m, 100m, volume: 100m)
+            .At(1500, s => order = s.Submit(s.Orders.MarketIfTouched(sim.Id, OrderSide.Buy, sim.Qty(25m), sim.Px(97m))))
+            .Bar(2000, 100m, 100m, 95m, 96m, volume: 100m)
+            .Bar(3000, 96m, 98m, 95m, 97m, volume: 100m)
+            .Bar(4000, 97m, 99m, 96m, 98m, volume: 100m)
+            .Run();
+
+        Assert.Equal(sim.Qty(25m), order!.FilledQuantity);
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        IReadOnlyList<OrderFilled> fills = sim.Fills(order);
+        Assert.Equal(3, fills.Count);
+        Assert.Equal(sim.Qty(10m), fills[0].LastQty);
+        Assert.Equal(sim.Px(97m), fills[0].LastPx);
+        Assert.Equal(sim.Qty(10m), fills[1].LastQty);
+        Assert.Equal(sim.Px(96m), fills[1].LastPx);
+        Assert.Equal(sim.Qty(5m), fills[2].LastQty);
+        Assert.Equal(sim.Px(97m), fills[2].LastPx);
+    }
+
+    [Fact]
+    public void A_triggered_stop_market_order_against_a_thin_quote_cancels_its_unfilled_remainder()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        StopMarketOrder? order = null;
+        sim.Quote(1000, 99.90m, 100.00m, size: 10m)
+            .At(1500, s => order = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Buy, sim.Qty(5m), sim.Px(101.00m))))
+            .Quote(2000, 100.90m, 101.00m, size: 2m)
+            .Quote(3000, 101.00m, 101.10m, size: 10m)
+            .Run();
+
+        Assert.Equal(sim.Qty(2m), order!.FilledQuantity);
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+        Assert.Single(sim.Fills(order));
+    }
+
+    [Fact]
+    public void A_triggered_market_if_touched_order_against_a_thin_quote_cancels_its_unfilled_remainder()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        MarketIfTouchedOrder? order = null;
+        sim.Quote(1000, 99.90m, 100.00m, size: 10m)
+            .At(1500, s => order = s.Submit(s.Orders.MarketIfTouched(sim.Id, OrderSide.Buy, sim.Qty(5m), sim.Px(99.00m))))
+            .Quote(2000, 98.90m, 99.00m, size: 2m)
+            .Quote(3000, 98.80m, 98.90m, size: 10m)
+            .Run();
+
+        Assert.Equal(sim.Qty(2m), order!.FilledQuantity);
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+        Assert.Single(sim.Fills(order));
+    }
 }
