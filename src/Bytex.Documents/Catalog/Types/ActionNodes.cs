@@ -517,10 +517,10 @@ internal static class ActionNodes
             Order order = orderType switch
             {
                 "limit" => Services.OrderFactory.Limit(instrument.Id, side, quantity.Value, price, tif, postOnly: postOnly, reduceOnly: reduceOnly, orderScheduleId: orderScheduleId, orderScheduleParams: orderScheduleParams, tags: tags),
-                "stopMarket" => Services.OrderFactory.StopMarket(instrument.Id, side, quantity.Value, price, reduceOnly: reduceOnly, tags: tags),
-                "stopLimit" => Services.OrderFactory.StopLimit(instrument.Id, side, quantity.Value, price, price, reduceOnly: reduceOnly, tags: tags),
-                "marketIfTouched" => Services.OrderFactory.MarketIfTouched(instrument.Id, side, quantity.Value, price, reduceOnly: reduceOnly, tags: tags),
-                "limitIfTouched" => Services.OrderFactory.LimitIfTouched(instrument.Id, side, quantity.Value, price, price, reduceOnly: reduceOnly, tags: tags),
+                "stopMarket" => Services.OrderFactory.StopMarket(instrument.Id, side, quantity.Value, price, timeInForce: tif, reduceOnly: reduceOnly, tags: tags),
+                "stopLimit" => Services.OrderFactory.StopLimit(instrument.Id, side, quantity.Value, price, price, timeInForce: tif, postOnly: postOnly, reduceOnly: reduceOnly, tags: tags),
+                "marketIfTouched" => Services.OrderFactory.MarketIfTouched(instrument.Id, side, quantity.Value, price, timeInForce: tif, reduceOnly: reduceOnly, tags: tags),
+                "limitIfTouched" => Services.OrderFactory.LimitIfTouched(instrument.Id, side, quantity.Value, price, price, timeInForce: tif, postOnly: postOnly, reduceOnly: reduceOnly, tags: tags),
                 _ => Services.OrderFactory.Market(instrument.Id, side, quantity.Value, tif == TimeInForce.Day ? TimeInForce.Gtc : tif, reduceOnly: reduceOnly, orderScheduleId: orderScheduleId, orderScheduleParams: orderScheduleParams, tags: tags),
             };
 
