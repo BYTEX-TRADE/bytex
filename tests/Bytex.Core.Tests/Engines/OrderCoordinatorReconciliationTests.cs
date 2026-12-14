@@ -295,6 +295,44 @@ public class OrderCoordinatorReconciliationTests
         Assert.Equal(Quantity.Parse("0.700"), order.FilledQuantity);
     }
 
+    [Fact]
+    public void A_partial_fill_history_preserves_the_venues_cumulative_average()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        // The earlier 0.200 at 49,980 falls outside the fill history window.
+        ExecutionMassStatus status = new(
+            h.Client.ClientId, TestIds.BinanceAccount, TestIds.Binance,
+            [Report("V-O-1", OrderStatus.PartiallyFilled, "1.000", "0.800", clientOrderId: "O-1", avgPx: 49_995m)],
+            [Fill("V-O-1", "T-1", "0.600", "50000.00", atSeconds: 5)],
+            [], At(10), Guid.NewGuid());
+
+        h.Engine.ReconcileMassStatus(status);
+
+        Assert.Equal(49_995m, order.AvgPx);
+        Assert.Equal(49_995m, Assert.Single(h.Cache.PositionsOpen()).AvgPxOpen);
+        OrderFilled synthetic = h.OrderEvents.Of<OrderFilled>()[^1];
+        Assert.Equal(Quantity.Parse("0.200"), synthetic.LastQty);
+        Assert.Equal(Price.Parse("49980.00"), synthetic.LastPx);
+    }
+
+    [Fact]
+    public void A_cached_fill_is_excluded_from_the_average_of_missing_fills_between_ticks()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Sell, "1.000", "50000.00"));
+        h.Engine.Process(TestEvents.Filled(order, "T-1", "0.400", "50000.00"));
+        // Two missing fills of 0.200 each at 50,000.01 and 50,000.02 average half a tick apart from either.
+        OrderStatusReport report = Report("V-O-1", OrderStatus.PartiallyFilled, "1.000", "0.800",
+            clientOrderId: "O-1", side: OrderSide.Sell, avgPx: 50_000.0075m);
+
+        h.Engine.ReconcileOrderReport(report, []);
+
+        Assert.Equal(50_000.015m, h.OrderEvents.Of<OrderFilled>()[^1].LastPx.Value);
+        Assert.Equal(report.AvgPx, order.AvgPx);
+        Assert.Equal(report.AvgPx, Assert.Single(h.Cache.PositionsOpen()).AvgPxOpen);
+    }
+
     private static PositionStatusReport PositionReport(PositionSide side, string quantity, decimal? avgPx = 50_000m, MarketKey? marketKey = null) =>
         new(TestIds.BinanceAccount, marketKey ?? TestIds.BtcUsdt, side, Quantity.Parse(quantity), At(9), At(10), Guid.NewGuid(), AvgPxOpen: avgPx);
 

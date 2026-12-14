@@ -1088,9 +1088,9 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         {
             // Fills are missing from the report; synthesise one so quantities match.
             ReconciledDifferences++;
-            Quantity missing = new(report.FilledQuantity.Value - order.FilledQuantity.Value, report.FilledQuantity.Precision);
-            Price fillPx = report.AvgPx is { } avg ? new Price(avg, order.Price?.Precision ?? _cache.Instrument(order.MarketKey)?.PricePrecision ?? 8) : order.Price ?? report.Price ?? Price.Zero(0);
+            Quantity missing = report.FilledQuantity - order.FilledQuantity;
             Instrument? instrument = _cache.Instrument(order.MarketKey);
+            Price fillPx = MissingFillPrice(order, report, missing, instrument);
             Currency currency = instrument?.QuoteCurrency ?? Currencies.USD;
             Process(new OrderFilled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId,
                 new TradeId($"RECON-{report.VenueOrderId}-{order.FilledQuantity}"), null, order.Side, order.Type, missing, fillPx, currency, Money.Zero(currency), LiquiditySide.None,
@@ -1106,6 +1106,25 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 Process(new OrderExpired(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
                 break;
         }
+    }
+
+    private static Price MissingFillPrice(Order order, OrderStatusReport report, Quantity missing, Instrument? instrument)
+    {
+        if (report.AvgPx is not { } average)
+        {
+            return order.Price ?? report.Price ?? Price.Zero(0);
+        }
+
+        // The venue's average covers all fills, including the ones already applied to the order.
+        if (order.AvgPx is { } knownAverage)
+        {
+            decimal knownValue = knownAverage * order.FilledQuantity.Value;
+            average = (average * report.FilledQuantity.Value - knownValue) / missing.Value;
+        }
+
+        // Several missing executions can average to a price between ticks.
+        byte precision = order.Price?.Precision ?? instrument?.PricePrecision ?? 8;
+        return new Price(average, Math.Max(precision, Price.InferPrecision(average)));
     }
 
     private Order? CreateExternalOrder(OrderStatusReport report)
