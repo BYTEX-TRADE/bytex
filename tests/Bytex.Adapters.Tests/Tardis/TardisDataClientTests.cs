@@ -171,6 +171,79 @@ public sealed class TardisDataClientTests : IDisposable
     }
 
     [Fact]
+    public async Task A_reconnect_snapshot_clears_prior_book_levels_so_stale_prices_do_not_cross_the_book()
+    {
+        const string reconnectCsv =
+            "exchange,symbol,timestamp,local_timestamp,is_snapshot,side,price,amount\n" +
+            "binance-futures,BTCUSDT,1585699200245000,1585699200355684,true,bid,6409.8,1.25\n" +
+            "binance-futures,BTCUSDT,1585699200245000,1585699200355684,true,ask,6409.9,2.5\n" +
+            "binance-futures,BTCUSDT,1585699200345000,1585699200455684,false,ask,6410.5,4.0\n" +
+            "binance-futures,BTCUSDT,1585699210000000,1585699210100000,true,bid,6500.0,1.0\n" +
+            "binance-futures,BTCUSDT,1585699210000000,1585699210100000,true,ask,6500.1,2.0\n";
+
+        await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(reconnectCsv)));
+        (TestTradingRuntime tradingRuntime, TardisDataClient client, _) = Client(server);
+        using TestTradingRuntime tradingRuntimeLifetime = tradingRuntime;
+
+        IReadOnlyList<IData> rows = await client.LoadBookDeltasAsync(_perpId, _dayStart, _dayStart.Add(TimeSpan.FromHours(1)), CancellationToken.None).WaitAsync(Wait.Timeout);
+        List<OrderBookDelta> deltas = rows.Cast<OrderBookDelta>().ToList();
+
+        Assert.Equal([BookAction.Add, BookAction.Add, BookAction.Update, BookAction.Clear, BookAction.Add, BookAction.Add], deltas.Select(d => d.Action));
+        Assert.Equal([1UL, 2UL, 3UL, 4UL, 5UL, 6UL], deltas.Select(d => d.Sequence));
+
+        OrderBook book = new(_perpId, BookType.L2);
+        foreach (OrderBookDelta delta in deltas)
+        {
+            book.Apply(delta);
+        }
+
+        Assert.Equal(1, book.BidLevelCount);
+        Assert.Equal(1, book.AskLevelCount);
+        Assert.Equal(new Price(6500.00m, 2), book.BestBidPrice);
+        Assert.Equal(new Price(6500.10m, 2), book.BestAskPrice);
+        Assert.Equal(0.10m, book.Spread);
+        client.Dispose();
+    }
+
+    [Fact]
+    public async Task A_multi_day_book_delta_window_clears_prior_levels_when_the_next_days_snapshot_begins()
+    {
+        const string day1Csv =
+            "exchange,symbol,timestamp,local_timestamp,is_snapshot,side,price,amount\n" +
+            "binance-futures,BTCUSDT,1585699200245000,1585699200355684,true,bid,6409.8,1.25\n" +
+            "binance-futures,BTCUSDT,1585699200245000,1585699200355684,true,ask,6409.9,2.5\n";
+        const string day2Csv =
+            "exchange,symbol,timestamp,local_timestamp,is_snapshot,side,price,amount\n" +
+            "binance-futures,BTCUSDT,1585785600245000,1585785600355684,true,bid,6600.0,3.0\n" +
+            "binance-futures,BTCUSDT,1585785600245000,1585785600355684,true,ask,6600.5,4.0\n";
+
+        await using LoopbackServer server = new(r => r.Path.Contains("/2020/04/02/", StringComparison.Ordinal)
+            ? StubResponse.Binary(Gzip(day2Csv))
+            : StubResponse.Binary(Gzip(day1Csv)));
+        (TestTradingRuntime tradingRuntime, TardisDataClient client, _) = Client(server);
+        using TestTradingRuntime tradingRuntimeLifetime = tradingRuntime;
+
+        IReadOnlyList<IData> rows = await client.LoadBookDeltasAsync(_perpId, _dayStart, _dayStart.Add(TimeSpan.FromDays(1).Add(TimeSpan.FromHours(1))), CancellationToken.None).WaitAsync(Wait.Timeout);
+        List<OrderBookDelta> deltas = rows.Cast<OrderBookDelta>().ToList();
+
+        Assert.Equal([BookAction.Add, BookAction.Add, BookAction.Clear, BookAction.Add, BookAction.Add], deltas.Select(d => d.Action));
+        Assert.Equal([1UL, 2UL, 3UL, 4UL, 5UL], deltas.Select(d => d.Sequence));
+
+        OrderBook book = new(_perpId, BookType.L2);
+        foreach (OrderBookDelta delta in deltas)
+        {
+            book.Apply(delta);
+        }
+
+        Assert.Equal(1, book.BidLevelCount);
+        Assert.Equal(1, book.AskLevelCount);
+        Assert.Equal(new Price(6600.00m, 2), book.BestBidPrice);
+        Assert.Equal(new Price(6600.50m, 2), book.BestAskPrice);
+        Assert.Equal(0.50m, book.Spread);
+        client.Dispose();
+    }
+
+    [Fact]
     public async Task Rows_outside_the_requested_window_are_dropped_and_the_limit_stops_the_read()
     {
         await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(TradesCsv)));
