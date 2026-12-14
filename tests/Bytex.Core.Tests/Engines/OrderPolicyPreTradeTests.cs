@@ -319,6 +319,17 @@ public class OrderPolicyPreTradeTests
     }
 
     [Fact]
+    public void Quote_quantity_market_order_without_market_data_still_obeys_the_per_order_cap()
+    {
+        RiskHarness h = HarnessWith(TestInstruments.BtcUsdt(), new OrderPolicyConfig { MaxNotionalPerOrder = new Dictionary<MarketKey, decimal> { [TestIds.BtcUsdt] = 1_000m } });
+        MarketOrder order = TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1000.01", quoteQuantity: true);
+
+        h.Submit(order);
+
+        AssertDenied(h, order, "NOTIONAL_EXCEEDS_MAX_PER_ORDER");
+    }
+
+    [Fact]
     public void Market_order_with_no_market_data_at_all_cannot_be_valued_and_is_forwarded()
     {
         // There is no price to compute a notional from, so only the quantity checks can run.
