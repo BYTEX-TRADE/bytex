@@ -417,10 +417,8 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         // The venue reports the fee it charged, which is the figure to use: an instrument's published rate is the
         // tier-zero rate and this account may be on a lower one. The instrument's rate stands in only when the
         // message carries no fee at all.
-        decimal fee = e.Dec("fee_usd_equiv") > 0m ? e.Dec("fee_usd_equiv") : e.Dec("fees");
-        Money commission = fee > 0m
-            ? new Money(fee, instrument.QuoteCurrency)
-            : instrument.CalculateCommission(filled, price, liquidity);
+        Money commission = ParseExecutionFee(e, instrument)
+            ?? instrument.CalculateCommission(filled, price, liquidity);
 
         GenerateOrderFilled(
             strategyId,
@@ -460,6 +458,37 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
     /// The currency code an asset id stands for. Falls back to correcting the id itself when the asset list could
     /// not be read, which at least gets the two dead codes right rather than publishing the id verbatim.
     /// </summary>
+    private Money? ParseExecutionFee(JsonElement e, Instrument instrument)
+    {
+        if (e.TryGetProperty("fees", out JsonElement feesEl))
+        {
+            if (feesEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement item in feesEl.EnumerateArray())
+                {
+                    decimal qty = item.Dec("qty");
+                    if (qty > 0m)
+                    {
+                        string asset = item.Str("asset");
+                        Currency currency = asset.Length > 0 ? Currency.FromCode(CodeFor(asset)) : instrument.QuoteCurrency;
+                        return new Money(qty, currency);
+                    }
+                }
+            }
+            else
+            {
+                decimal scalarFee = feesEl.DecValue();
+                if (scalarFee > 0m)
+                {
+                    return new Money(scalarFee, instrument.QuoteCurrency);
+                }
+            }
+        }
+
+        decimal usdFee = e.Dec("fee_usd_equiv");
+        return usdFee > 0m ? new Money(usdFee, Currency.FromCode("USD")) : null;
+    }
+
     private string CodeFor(string assetId) =>
         _assetCodes.TryGetValue(assetId, out string? code) ? code : KrakenVenue.Current(assetId);
 

@@ -525,6 +525,52 @@ public sealed class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task A_spot_fill_on_a_non_usd_pair_does_not_stamp_fee_usd_equiv_in_the_quote_currency()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        MarketKey ethBtc = MarketKey.Parse("bx-market:v2/KRAKEN/ETH-BTC");
+        Instrument instrument = rig.Client.Instruments.Find(ethBtc)!;
+
+        LimitOrder order = rig.Orders.Limit(ethBtc, OrderSide.Buy, instrument.MakeQuantity(1.0m), instrument.MakePrice(0.05m));
+        await rig.SubmitAsync(order);
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+        Assert.IsType<OrderAccepted>(await rig.Sink.NextOrderEventAsync());
+
+        await rig.Session.SendTextAsync($$"""
+            {"channel":"executions","type":"update","data":[{
+              "exec_type":"trade","exec_id":"TRADE-ETHBTC-1","order_id":"O-ETHBTC-1",
+              "cl_ord_id":"{{order.ClientOrderId.Value}}","symbol":"ETH/BTC","side":"buy",
+              "last_qty":1.0,"last_price":0.05,"fee_usd_equiv":12.50,
+              "fees":[{"asset":"BTC","qty":0.00015}],"liquidity_ind":"t","order_status":"filled",
+              "timestamp":"2026-09-25T17:49:05.000000Z"
+            }]}
+            """);
+
+        OrderFilled fill = Assert.IsType<OrderFilled>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal("BTC", fill.Commission.Currency.Code);
+        Assert.Equal(0.00015m, fill.Commission.Amount);
+
+        LimitOrder order2 = rig.Orders.Limit(ethBtc, OrderSide.Buy, instrument.MakeQuantity(1.0m), instrument.MakePrice(0.05m));
+        await rig.SubmitAsync(order2);
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+        Assert.IsType<OrderAccepted>(await rig.Sink.NextOrderEventAsync());
+
+        await rig.Session.SendTextAsync($$"""
+            {"channel":"executions","type":"update","data":[{
+              "exec_type":"trade","exec_id":"TRADE-ETHBTC-2","order_id":"O-ETHBTC-2",
+              "cl_ord_id":"{{order2.ClientOrderId.Value}}","symbol":"ETH/BTC","side":"buy",
+              "last_qty":1.0,"last_price":0.05,"fee_usd_equiv":12.50,
+              "liquidity_ind":"t","order_status":"filled",
+              "timestamp":"2026-09-25T17:49:06.000000Z"
+            }]}
+            """);
+
+        OrderFilled fill2 = Assert.IsType<OrderFilled>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal("USD", fill2.Commission.Currency.Code);
+        Assert.Equal(12.50m, fill2.Commission.Amount);
+    }
+
+    [Fact]
     public async Task A_fill_the_venue_repeats_is_applied_once()
     {
         // The venue sends a snapshot of recent executions when the channel is subscribed and then sends updates, so
