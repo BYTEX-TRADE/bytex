@@ -7,6 +7,7 @@ using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
 using Bytex.Data;
+using Bytex.Documents.Catalog;
 using Bytex.Documents.Runtime;
 using Bytex.Documents.Schema;
 using Bytex.Documents.Validation;
@@ -49,7 +50,7 @@ internal static class DocumentCommands
             // Written where a caller will look for it: with --json the report goes to STDOUT whatever the outcome,
             // because the exit code already carries the failure and `validate --json | jq` has to see something.
             // Prose keeps going to stderr, which is where a person's error messages belong.
-            int Refused(string code, string message, string? fix)
+            int Refused(string code, string message, string? fix, string? name = null, string stoppedAt = "read")
             {
                 Finding finding = new(FindingLevel.Block, code, message, Fix: fix);
                 if (!asJson)
@@ -61,7 +62,7 @@ internal static class DocumentCommands
                 // The same keys the success path writes, so a caller parses one shape whatever happened. There is no
                 // document to name, and nothing was validated, so the name is null and the stage is the one it
                 // stopped at.
-                Console.WriteLine(Report(new { name = (string?)null, valid = false, stoppedAt = "read", findings = new[] { finding } }));
+                Console.WriteLine(Report(new { name, valid = false, stoppedAt, findings = new[] { finding } }));
                 return 1;
             }
 
@@ -91,17 +92,70 @@ internal static class DocumentCommands
             }
 
             string asked = parseResult.GetValue(environment) ?? nameof(TradingEnvironment.Backtest);
-            if (!Enum.TryParse(asked, true, out TradingEnvironment env) || !Enum.IsDefined(env))
+            if (!Enum.GetNames<TradingEnvironment>().Any(n => string.Equals(n, asked, StringComparison.OrdinalIgnoreCase))
+                || !Enum.TryParse(asked, true, out TradingEnvironment env))
             {
                 // Never fall back to a mode the caller did not ask for: the fallback was Backtest, the most
                 // permissive of the three, so a typo in "live" reported a document as fit to trade.
                 return Refused("ENVIRONMENT_UNKNOWN",
                     $"Unknown environment '{asked}'.",
-                    "Use one of: backtest, sandbox, live.");
+                    "Use one of: backtest, sandbox, live.",
+                    name: document.Name);
             }
 
-            IValidationContext context = parseResult.GetValue(catalog) is { } catalogPath ? new CatalogValidationContext(new MarketArchive(catalogPath), env) : new EmptyValidationContext(env);
-            ValidationReport report = new DocumentValidator(PluginNodes.Catalog(parseResult.GetValue(plugins))).Validate(document, context);
+            string? pluginDir = parseResult.GetValue(plugins);
+            NodeCatalog nodeCatalog;
+            try
+            {
+                nodeCatalog = PluginNodes.Catalog(pluginDir);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or InvalidOperationException or BadImageFormatException or FileLoadException or ReflectionTypeLoadException)
+            {
+                return Refused("PLUGINS_UNLOADABLE",
+                    $"The plugins at '{pluginDir}' could not be loaded: {e.Message}",
+                    "Check --plugins and the assemblies in that directory.",
+                    name: document.Name);
+            }
+
+            string? catalogPath = parseResult.GetValue(catalog);
+            CatalogValidationContext? catalogContext = null;
+            IValidationContext context;
+            if (catalogPath is not null)
+            {
+                try
+                {
+                    catalogContext = new CatalogValidationContext(new MarketArchive(catalogPath), env);
+                    context = catalogContext;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or InvalidOperationException)
+                {
+                    return Refused("CATALOG_UNREADABLE",
+                        $"The catalog at '{catalogPath}' could not be opened: {e.Message}",
+                        "Check --catalog (a local directory or a registered store URI such as s3://bucket/prefix).",
+                        name: document.Name);
+                }
+            }
+            else
+            {
+                context = new EmptyValidationContext(env);
+            }
+
+            ValidationReport report;
+            try
+            {
+                using (catalogContext)
+                {
+                    report = new DocumentValidator(nodeCatalog).Validate(document, context);
+                }
+            }
+            catch (CatalogReadException e)
+            {
+                return Refused("CATALOG_UNREADABLE",
+                    $"The catalog at '{catalogPath}' could not be read: {e.Message}",
+                    "Check the catalog contents or run `bytex catalog check`.",
+                    name: document.Name,
+                    stoppedAt: "context");
+            }
             if (asJson)
             {
                 Console.WriteLine(Report(new { name = document.Name, valid = report.IsValid, stoppedAt = report.StoppedAt, findings = report.Findings }));
@@ -162,8 +216,10 @@ internal static class DocumentCommands
         return documents;
     }
 
+    private sealed class CatalogReadException(Exception inner) : Exception(inner.Message, inner);
+
     /// <summary>Validation context backed by a Parquet catalog: instruments and bar data ranges.</summary>
-    private sealed class CatalogValidationContext : IValidationContext
+    private sealed class CatalogValidationContext : IValidationContext, IDisposable
     {
         private readonly MarketArchive _catalog;
         private readonly Lazy<IReadOnlyList<CatalogEntry>> _entries;
@@ -171,7 +227,7 @@ internal static class DocumentCommands
         public CatalogValidationContext(MarketArchive catalog, TradingEnvironment target)
         {
             _catalog = catalog;
-            _entries = new Lazy<IReadOnlyList<CatalogEntry>>(() => catalog.Entries());
+            _entries = new Lazy<IReadOnlyList<CatalogEntry>>(() => ReadCatalog(() => catalog.Entries()));
             TargetEnvironment = target;
         }
 
@@ -179,13 +235,27 @@ internal static class DocumentCommands
 
         public bool ProvidesInstruments => true;
 
-        public Instrument? Instrument(MarketKey id) => _catalog.Instrument(id);
+        public Instrument? Instrument(MarketKey id) => ReadCatalog(() => _catalog.Instrument(id));
 
         public (UnixNanos Start, UnixNanos End)? DataRange(CandleSeries candleSeries)
         {
             string key = candleSeries.ToString();
             CatalogEntry? entry = _entries.Value.FirstOrDefault(e => string.Equals(e.Kind, "bars", StringComparison.OrdinalIgnoreCase) && string.Equals(e.Key, key, StringComparison.OrdinalIgnoreCase));
             return entry is { Start: { } start, End: { } end } ? (start, end) : null;
+        }
+
+        public void Dispose() => (_catalog.Store as IDisposable)?.Dispose();
+
+        private static T ReadCatalog<T>(Func<T> read)
+        {
+            try
+            {
+                return read();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or JsonException or InvalidOperationException)
+            {
+                throw new CatalogReadException(e);
+            }
         }
     }
 
