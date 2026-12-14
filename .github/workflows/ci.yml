@@ -16,8 +16,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
+      # macOS runners are not available to this repository: the macos-latest leg
+      # queued for 15 minutes and was cancelled, which marked every run red even
+      # when Linux and Windows passed. The required gates stay on Linux and Windows.
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
 
     steps:
       - name: Checkout
