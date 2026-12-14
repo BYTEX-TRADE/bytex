@@ -691,4 +691,17 @@ public sealed class VerifyKeysCommandTests
         Assert.Contains("KRAKEN_API_", run.Json.GetProperty("failure").GetProperty("message").GetString(), StringComparison.Ordinal);
         Assert.Empty(run.Requests);
     }
+
+    [Theory]
+    [InlineData("HYPERLIQUID_PRIVATE_KEY=0x1234\n")]
+    [InlineData("HYPERLIQUID_PRIVATE_KEY=0x0000000000000000000000000000000000000000000000000000000000000000\nHYPERLIQUID_ACCOUNT_ADDRESS=0x1111111111111111111111111111111111111111\n")]
+    public async Task Hyperliquid_invalid_or_zero_api_wallet_key_reports_bad_key_and_keyAccepted_false(string env)
+    {
+        Run run = await VerifyAsync("HYPERLIQUID", env, _ => StubResponse.Json("{}"));
+
+        AssertFailure(run, "bad_key", null, null);
+        Assert.False(Fact(run.Json, "keyAccepted"));
+        Assert.DoesNotContain("(Parameter", run.Json.GetProperty("failure").GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.Empty(run.Requests);
+    }
 }
