@@ -317,4 +317,149 @@ public sealed class WarmupAndSnapshotTests
         Assert.True(Condition(entering, "anywhere").Output);
         Assert.Equal("0", Condition(entering, "anywhere").Params["value"]);
     }
+
+    private const string ConditionTransitionPhasedDocument = """
+        {
+          "schemaVersion": "2.0",
+          "id": "warmup-condition-transition",
+          "name": "Warmup condition transition",
+          "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+          "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+          "parameters": [],
+          "nodes": [
+            { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+            { "id": "fast", "type": "ind.ema", "params": { "period": 3 } },
+            { "id": "slow", "type": "ind.ema", "params": { "period": 8 } },
+            { "id": "crossUp", "type": "cond.cross", "params": { "direction": "above" } },
+            { "id": "crossDown", "type": "cond.cross", "params": { "direction": "below" } },
+            { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } },
+            { "id": "closer", "type": "act.close" }
+          ],
+          "edges": [
+            { "from": "bars:bars", "to": "fast:bars" },
+            { "from": "bars:bars", "to": "slow:bars" },
+            { "from": "fast:value", "to": "crossUp:value" },
+            { "from": "slow:value", "to": "crossUp:reference" },
+            { "from": "fast:value", "to": "crossDown:value" },
+            { "from": "slow:value", "to": "crossDown:reference" },
+            { "from": "crossUp:out", "to": "buy:trigger" },
+            { "from": "crossDown:out", "to": "closer:trigger" }
+          ],
+          "phases": [
+            { "id": "entry", "name": "Entry", "nodes": [ "crossUp", "buy" ], "initial": true },
+            { "id": "manage", "name": "Manage", "nodes": [ "crossDown", "closer" ] }
+          ],
+          "transitions": [
+            { "from": "entry", "to": "manage", "on": "crossUp:out" },
+            { "from": "manage", "to": "entry", "on": "closer:done" }
+          ],
+          "repeat": { "enabled": true }
+        }
+        """;
+
+    private const string TimerTransitionPhasedDocument = """
+        {
+          "schemaVersion": "2.0",
+          "id": "warmup-timer-transition",
+          "name": "Warmup timer transition",
+          "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+          "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+          "parameters": [],
+          "nodes": [
+            { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+            { "id": "ema", "type": "ind.ema", "params": { "period": 5 } },
+            { "id": "timer", "type": "flow.timer", "params": { "everyBars": 3, "fireImmediately": false } },
+            { "id": "positive", "type": "cond.compare", "params": { "op": "gt", "value": 0 } },
+            { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } }
+          ],
+          "edges": [
+            { "from": "bars:bars", "to": "ema:bars" },
+            { "from": "ema:value", "to": "positive:a" },
+            { "from": "positive:out", "to": "buy:trigger" }
+          ],
+          "phases": [
+            { "id": "wait", "name": "Wait", "nodes": [ "timer" ], "initial": true },
+            { "id": "active", "name": "Active", "nodes": [ "positive", "buy" ] }
+          ],
+          "transitions": [
+            { "from": "wait", "to": "active", "on": "timer:tick" }
+          ],
+          "repeat": { "enabled": true }
+        }
+        """;
+
+    private static List<Bar> BarsFromCloses(params decimal[] closes)
+    {
+        List<Bar> bars = new(closes.Length);
+        UnixNanos ts = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        long interval = _candleSeries.Spec.IntervalNanos;
+        foreach (decimal close in closes)
+        {
+            ts = ts.AddNanos(interval);
+            Price px = _instrument.MakePrice(close);
+            bars.Add(new Bar(_candleSeries, px, px, px, px, _instrument.MakeQuantity(10m), ts, ts));
+        }
+
+        return bars;
+    }
+
+    [Fact]
+    public void Phase_transitions_do_not_fire_during_warm_up_leaving_the_strategy_in_its_initial_phase_and_able_to_trade_live()
+    {
+        // Warm-up (24 bars): starts high then drops so fast < slow, rallies so fast crosses above slow during warm-up
+        // (firing crossUp:out), then drops back so fast < slow before live begins.
+        // Live (15 bars): 1 flat bar at 90 (no live cross), then 14 rising bars to 120 (fresh live crossUp).
+        decimal[] closes =
+        [
+            120, 120, 120, 120, 115, 110, 105, 100, 95, 90,
+            100, 110, 120, 130, 130, 130, 130,
+            115, 100, 95, 90, 90, 90, 90,
+            90,
+            95, 100, 105, 110, 115, 120, 120, 120, 120, 120, 120, 120, 120, 120,
+        ];
+        List<Bar> all = BarsFromCloses(closes);
+        List<Bar> history = all.Take(24).ToList();
+        List<Bar> live = all.Skip(24).ToList();
+
+        // After the first live bar (no cross), the strategy must still be in its initial phase.
+        (BacktestResult firstBarResult, DocumentStrategy afterFirstLive) = Run(
+            ConditionTransitionPhasedDocument,
+            [live[0]],
+            c => c with { WarmupHistory = history });
+
+        Assert.Equal("entry", afterFirstLive.CurrentPhase);
+        Assert.Equal("entry", afterFirstLive.LastFrame!.Phase);
+        Assert.Empty(firstBarResult.Orders);
+        Assert.DoesNotContain(afterFirstLive.Decisions, d => d.Kind == "transition");
+
+        // Across the live rally, the strategy must place the entry order and transition cleanly into manage.
+        (BacktestResult liveResult, DocumentStrategy afterLive) = Run(
+            ConditionTransitionPhasedDocument,
+            live,
+            c => c with { WarmupHistory = history });
+
+        Assert.NotEmpty(liveResult.Positions);
+        Assert.Equal("manage", afterLive.CurrentPhase);
+        Assert.Contains(afterLive.Decisions, d => d.Kind == "transition" && d.Message == "phase entry → manage");
+    }
+
+    [Fact]
+    public void Flow_timer_transitions_do_not_advance_phase_during_warm_up()
+    {
+        // 15 warm-up bars trigger flow.timer(everyBars=3) five times during warm-up; live bar 0 is count=15? No,
+        // wait: timer ticks when _count % 3 == 0 (indices 3, 6, 9, 12, 15). Pick 14 warm-up bars so live bar 0 has
+        // _count = 14 (14 % 3 != 0, tick = false), while warm-up saw ticks at 3, 6, 9, 12.
+        IReadOnlyList<Bar> all = Bars(15);
+        List<Bar> history = all.Take(14).ToList();
+        Bar firstLive = all[14];
+
+        (_, DocumentStrategy strategy) = Run(
+            TimerTransitionPhasedDocument,
+            [firstLive],
+            c => c with { WarmupHistory = history });
+
+        Assert.Equal("wait", strategy.CurrentPhase);
+        Assert.Equal("wait", strategy.LastFrame!.Phase);
+        Assert.DoesNotContain(strategy.Decisions, d => d.Kind == "transition");
+    }
 }

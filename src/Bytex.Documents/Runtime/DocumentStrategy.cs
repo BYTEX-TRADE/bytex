@@ -870,18 +870,22 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         // A position can open and close inside one bar, so the pulse that leaves a phase may already be in the frame that
         // entered it; it would be gone by the next frame and the phase would never be left. The phase just entered is
         // therefore checked against the same frame. A pulse moves the phase once per frame, which also bounds the walk.
-        HashSet<string>? used = null;
-        while (_phase is { } current && plan.Transitions.TryGetValue(current, out IReadOnlyList<TransitionDef>? transitions))
+        // Warm-up frames do not place orders or log transitions, so they must not advance the phase either.
+        if (!warm)
         {
-            TransitionDef? next = transitions.FirstOrDefault(t => used?.Contains(t.On) != true && _frame.TryGet(t.On, out object? value) && value is true);
-            if (next is null)
+            HashSet<string>? used = null;
+            while (_phase is { } current && plan.Transitions.TryGetValue(current, out IReadOnlyList<TransitionDef>? transitions))
             {
-                break;
-            }
+                TransitionDef? next = transitions.FirstOrDefault(t => used?.Contains(t.On) != true && _frame.TryGet(t.On, out object? value) && value is true);
+                if (next is null)
+                {
+                    break;
+                }
 
-            (used ??= new HashSet<string>(StringComparer.Ordinal)).Add(next.On);
-            Emit("transition", next.On, $"phase {next.From} → {next.To}");
-            EnterPhase(next.To, initial: false);
+                (used ??= new HashSet<string>(StringComparer.Ordinal)).Add(next.On);
+                Emit("transition", next.On, $"phase {next.From} → {next.To}");
+                EnterPhase(next.To, initial: false);
+            }
         }
 
         // Only a closed bar advances the bar index, and only a closed bar counts as a bar (R13.7). A tick frame that
