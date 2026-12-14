@@ -1,6 +1,7 @@
 using Bytex.Adapters.Binance;
 using Bytex.Adapters.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
@@ -182,6 +183,52 @@ public sealed class BinanceExecutionStreamTests
         OrderCanceled canceled = await rig.Sink.NextOrderEventAsync<OrderCanceled>();
         Assert.Equal(order.ClientOrderId, canceled.ClientOrderId);
         Assert.Equal(BinanceExecRig.Strategy, canceled.StrategyId);
+    }
+
+    [Fact]
+    public async Task A_spot_cancel_replace_updates_the_venue_order_id_and_ignores_the_superseded_legs_cancel_report()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        WsSession session = await rig.ConnectAsync(SpotAccount);
+        rig.Routes.On(
+            "POST",
+            "/api/v3/order/cancelReplace",
+            """{"cancelResult":"SUCCESS","newOrderResult":"SUCCESS","cancelResponse":{"orderId":4293153,"origClientOrderId":"O-1","status":"CANCELED"},"newOrderResponse":{"orderId":4293999,"clientOrderId":"O-1","status":"NEW"}}""");
+
+        LimitOrder order = rig.Placed("O-1");
+        order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        order.Apply(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId("4293153"), rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.TradingRuntime.TradingRuntime.Cache.UpdateOrder(order);
+
+        ModifyOrder amend = new(
+            rig.TradingRuntime.Services.ModuleHostId,
+            BinanceExecRig.Strategy,
+            order.MarketKey,
+            order.ClientOrderId,
+            new VenueOrderId("4293153"),
+            null,
+            rig.Px(24_900m),
+            null,
+            null,
+            Guid.NewGuid(),
+            TestTradingRuntime.Now);
+
+        await rig.Client.ModifyOrderAsync(amend, CancellationToken.None).WaitAsync(Wait.Timeout);
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>());
+        OrderUpdated updated = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        Assert.Equal(new VenueOrderId("4293999"), updated.VenueOrderId);
+        order.Apply(updated);
+        rig.TradingRuntime.TradingRuntime.Cache.UpdateOrder(order);
+
+        // User stream delivers CANCELED for old leg 4293153, NEW for replacement 4293999, then TRADE for 4293999.
+        await session.SendTextAsync(ExecutionReport("cancel_req_1", "O-1", "CANCELED", "CANCELED"));
+        await session.SendTextAsync(ExecutionReport("O-1", string.Empty, "NEW", "NEW").Replace("\"i\":4293153", "\"i\":4293999", StringComparison.Ordinal));
+        await session.SendTextAsync(ExecutionReport("O-1", string.Empty, "TRADE", "FILLED", "1.00000000", "24900.00").Replace("\"i\":4293153", "\"i\":4293999", StringComparison.Ordinal));
+
+        OrderEvent next = await rig.Sink.NextOrderEventAsync();
+        OrderFilled fill = Assert.IsType<OrderFilled>(next);
+        Assert.Equal(new VenueOrderId("4293999"), fill.VenueOrderId);
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderCanceled);
     }
 
     [Fact]
