@@ -618,6 +618,12 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (command.Quantity is null && command.Price is null && command.TriggerPrice is null)
+        {
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, "Kraken needs a quantity, price, or trigger price to amend an order", Clock.Timestamp);
+            return;
+        }
+
         Dictionary<string, string> form = new(StringComparer.Ordinal);
         if (command.VenueOrderId is { } venueOrderId)
         {
