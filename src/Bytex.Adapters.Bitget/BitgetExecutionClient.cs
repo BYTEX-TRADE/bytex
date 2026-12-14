@@ -373,8 +373,9 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         }
 
         // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
-        // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(clientOid, o.Str("orderId")) is not { } order)
+        // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere. A spot order
+        // amended via cancel-replace carries ReplacementSuffix on its clientOid and must be translated back.
+        if (OrderPlacedHere(Engine(clientOid), o.Str("orderId")) is not { } order)
         {
             return;
         }
@@ -401,7 +402,24 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         {
             case "live":
             case "new":
-                GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                if (order.Status == OrderStatus.PendingUpdate)
+                {
+                    decimal px = o.Dec("price");
+                    GenerateOrderUpdated(
+                        strategyId,
+                        marketKey,
+                        clientOrderId,
+                        venueOrderId,
+                        instrument.MakeQuantity(o.Dec("size")),
+                        px > 0m ? instrument.MakePrice(px) : null,
+                        null,
+                        ts);
+                }
+                else
+                {
+                    GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                }
+
                 break;
 
             // The venue spells this with one L on one market and two on the other, so both are read rather than
