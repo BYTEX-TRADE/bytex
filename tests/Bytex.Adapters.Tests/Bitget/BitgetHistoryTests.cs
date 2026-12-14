@@ -211,6 +211,27 @@ public sealed class BitgetHistoryTests
     }
 
     [Fact]
+    public async Task A_limit_with_a_start_walks_back_to_start_and_takes_the_oldest_bars()
+    {
+        const int atVenue = 450;
+        await using LoopbackServer server = Venue(barsAtVenue: atVenue);
+        using BitgetHttp http = Http(server);
+
+        IReadOnlyList<Bar> bars = await BitgetHistory.FetchBarsAsync(
+            http,
+            Contract(),
+            _candleSeries,
+            UnixNanos.FromMilliseconds(OpenOf(10)),
+            UnixNanos.FromMilliseconds(OpenOf(atVenue - 1)),
+            50,
+            UnixNanos.FromMilliseconds(OpenOf(atVenue)));
+
+        Assert.Equal(50, bars.Count);
+        Assert.Equal(UnixNanos.FromMilliseconds(OpenOf(9) + MinuteMs), bars[0].EventTime);
+        Assert.Equal(UnixNanos.FromMilliseconds(OpenOf(58) + MinuteMs), bars[^1].EventTime);
+    }
+
+    [Fact]
     public async Task A_limit_with_no_start_is_the_newest_bars()
     {
         await using LoopbackServer server = Venue(barsAtVenue: 50);
