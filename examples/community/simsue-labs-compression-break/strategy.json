@@ -74,7 +74,7 @@
       "name": "cooldownBars",
       "type": "int",
       "label": "Re-entry delay (bars)",
-      "value": "30",
+      "value": "120",
       "min": "0",
       "max": "2000",
       "step": "1"
@@ -83,7 +83,7 @@
       "name": "stopAtr",
       "type": "decimal",
       "label": "Stop (x ATR)",
-      "value": "2.5",
+      "value": "3.0",
       "min": "0.5",
       "max": "10",
       "step": "0.1"
@@ -92,7 +92,7 @@
       "name": "targetR",
       "type": "decimal",
       "label": "Target (R)",
-      "value": "2.0",
+      "value": "4.0",
       "min": "0.5",
       "max": "10",
       "step": "0.1"
@@ -101,7 +101,7 @@
       "name": "timeStopBars",
       "type": "int",
       "label": "Time stop (bars)",
-      "value": "240",
+      "value": "0",
       "min": "0",
       "max": "5000",
       "step": "1"
