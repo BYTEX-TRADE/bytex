@@ -354,4 +354,74 @@ public class OrderCoordinatorRoutingTests
         Assert.Equal(ComponentState.Disposed, h.Client.State);
         Assert.Empty(h.Engine.RegisteredClients);
     }
+
+    [Fact]
+    public void Batch_cancel_cancels_local_and_emulated_orders_locally_and_flags_routed_orders_pending_cancel()
+    {
+        ExecHarness h = new();
+        LimitOrder open = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        StopMarketOrder emulated = StopMarketOrder.Create(
+            TestOrders.Params("O-2", TestIds.BtcUsdt, OrderSide.Sell, "1.000") with { EmulationTrigger = TriggerType.LastPrice },
+            Price.Parse("45000.00"));
+        h.Submit(emulated);
+        LimitOrder unrouted = TestOrders.Limit("O-3", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "48000.00");
+        h.Cache.AddOrder(unrouted);
+        h.Client.Commands.Clear();
+
+        CancelOrder cancelOpen = new(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, open.ClientOrderId, open.VenueOrderId, null, Guid.NewGuid(), h.Clock.Timestamp);
+        CancelOrder cancelEmulated = new(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, emulated.ClientOrderId, null, null, Guid.NewGuid(), h.Clock.Timestamp);
+        CancelOrder cancelUnrouted = new(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, unrouted.ClientOrderId, null, null, Guid.NewGuid(), h.Clock.Timestamp);
+
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute, new BatchCancelOrders(
+            TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, [cancelOpen, cancelEmulated, cancelUnrouted], null, Guid.NewGuid(), h.Clock.Timestamp));
+
+        Assert.Equal(OrderStatus.Canceled, emulated.Status);
+        Assert.Equal(OrderStatus.Canceled, unrouted.Status);
+        Assert.Equal(0, h.Engine.OrdersHeldLocally);
+        Assert.True(h.Cache.IsOrderPendingCancelLocal(open.ClientOrderId));
+        CancelOrder sent = Assert.IsType<CancelOrder>(Assert.Single(h.Client.Commands));
+        Assert.Equal(open.ClientOrderId, sent.ClientOrderId);
+    }
+
+    [Fact]
+    public void Batch_cancel_skips_closed_and_unknown_orders_without_calling_client()
+    {
+        ExecHarness h = new();
+        LimitOrder closed = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        h.Engine.Process(TestEvents.Canceled(closed));
+        h.Client.Commands.Clear();
+
+        CancelOrder cancelClosed = new(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, closed.ClientOrderId, closed.VenueOrderId, null, Guid.NewGuid(), h.Clock.Timestamp);
+        CancelOrder cancelMissing = new(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, new ClientOrderId("O-404"), null, null, Guid.NewGuid(), h.Clock.Timestamp);
+
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute, new BatchCancelOrders(
+            TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, [cancelClosed, cancelMissing], null, Guid.NewGuid(), h.Clock.Timestamp));
+
+        Assert.Empty(h.Client.Commands);
+    }
+
+    [Fact]
+    public void Batch_cancel_with_mixed_venues_routes_each_cancel_to_its_own_venue_client()
+    {
+        ExecHarness h = new();
+        h.Cache.AddInstrument(TestInstruments.BtcUsdtOnBybit());
+        RecordingExecutionClient bybit = new(h.Services, TestIds.Bybit);
+        h.Engine.RegisterClient(bybit);
+
+        LimitOrder binanceOrder = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        LimitOrder bybitOrder = TestOrders.Limit("O-2", TestIds.BtcUsdtBybit, OrderSide.Buy, "1.000", "50000.00");
+        h.Submit(bybitOrder);
+        bybit.EmitAccepted(bybitOrder, "V-2");
+        h.Client.Commands.Clear();
+        bybit.Commands.Clear();
+
+        CancelOrder cancelBinance = new(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, binanceOrder.ClientOrderId, binanceOrder.VenueOrderId, null, Guid.NewGuid(), h.Clock.Timestamp);
+        CancelOrder cancelBybit = new(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdtBybit, bybitOrder.ClientOrderId, bybitOrder.VenueOrderId, null, Guid.NewGuid(), h.Clock.Timestamp);
+
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute, new BatchCancelOrders(
+            TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, [cancelBinance, cancelBybit], null, Guid.NewGuid(), h.Clock.Timestamp));
+
+        Assert.Equal([binanceOrder.ClientOrderId], h.Client.Received<CancelOrder>().Select(c => c.ClientOrderId));
+        Assert.Equal([bybitOrder.ClientOrderId], bybit.Received<CancelOrder>().Select(c => c.ClientOrderId));
+    }
 }

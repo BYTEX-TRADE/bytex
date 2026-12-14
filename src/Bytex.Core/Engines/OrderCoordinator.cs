@@ -287,7 +287,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 HandleCancelAll(cancelAll);
                 break;
             case BatchCancelOrders batch:
-                Route(batch, (c, ct) => c.BatchCancelOrdersAsync(batch, ct));
+                HandleBatchCancel(batch);
                 break;
             case QueryOrder query:
                 Route(query, (c, ct) => c.QueryOrderAsync(query, ct));
@@ -393,6 +393,54 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         _cache.UpdateOrderPendingCancelLocal(order);
         Route(command, (c, ct) => c.CancelOrderAsync(command, ct));
+    }
+
+    private void HandleBatchCancel(BatchCancelOrders batch)
+    {
+        List<CancelOrder>? toRoute = null;
+        foreach (CancelOrder cancel in batch.Cancels)
+        {
+            Order? order = _cache.Order(cancel.ClientOrderId);
+            if (order is null)
+            {
+                Log.LogError("Cannot cancel {ClientOrderId}: order not found", cancel.ClientOrderId);
+                continue;
+            }
+
+            if (order.IsClosed)
+            {
+                Log.LogWarning("Cannot cancel {ClientOrderId}: already {Status}", cancel.ClientOrderId, order.Status);
+                continue;
+            }
+
+            if (order.IsActiveLocal && !_routed.Contains(order.ClientOrderId))
+            {
+                // Never reached a venue; cancel locally.
+                Process(new OrderCanceled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, order.AccountId, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
+                continue;
+            }
+
+            _cache.UpdateOrderPendingCancelLocal(order);
+            (toRoute ??= new List<CancelOrder>()).Add(cancel);
+        }
+
+        if (toRoute is null || toRoute.Count == 0)
+        {
+            return;
+        }
+
+        foreach (IGrouping<(MarketKey MarketKey, ClientId? ClientId), CancelOrder> group in toRoute.GroupBy(c => (c.MarketKey, c.ClientId ?? batch.ClientId)))
+        {
+            BatchCancelOrders routed = new(
+                batch.ModuleHostId,
+                batch.StrategyId,
+                group.Key.MarketKey,
+                group.ToList(),
+                group.Key.ClientId,
+                batch.CommandId,
+                batch.CreatedTime);
+            Route(routed, (c, ct) => c.BatchCancelOrdersAsync(routed, ct));
+        }
     }
 
     private void HandleCancelAll(CancelAllOrders command)
