@@ -250,4 +250,57 @@ public sealed class LiveTradingRuntimeLoopTests
         Assert.Equal([loop.ManagedThreadId], threads.Distinct().ToArray());
         await loop.StopAsync();
     }
+
+    [Fact]
+    public async Task StopAsync_timeout_cancels_pending_InvokeAsync_callers_instead_of_hanging()
+    {
+        using LiveTradingRuntimeLoop loop = new();
+        loop.Start();
+        using ManualResetEventSlim loopBusy = new(false);
+        using ManualResetEventSlim release = new(false);
+
+        loop.Post(() =>
+        {
+            loopBusy.Set();
+            release.Wait(_timeout);
+        });
+        Assert.True(loopBusy.Wait(_timeout));
+
+        Task pendingAction = loop.InvokeAsync(() => { });
+        Task<int> pendingFunc = loop.InvokeAsync(() => 42);
+
+        Task stop = loop.StopAsync(TimeSpan.FromMilliseconds(50));
+        await Task.Delay(TimeSpan.FromMilliseconds(150));
+        release.Set();
+        await stop.WaitAsync(_timeout);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pendingAction.WaitAsync(TimeSpan.FromSeconds(2)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pendingFunc.WaitAsync(TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
+    public void Dispose_is_idempotent_and_cancels_unstarted_InvokeAsync_callers()
+    {
+        LiveTradingRuntimeLoop loop = new();
+        Task<int> pending = loop.InvokeAsync(() => 7);
+
+        loop.Dispose();
+        loop.Dispose();
+
+        Assert.True(pending.IsCanceled);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_action_on_the_loop_thread_returns_a_faulted_task_instead_of_throwing_synchronously()
+    {
+        using LiveTradingRuntimeLoop loop = new();
+        loop.Start();
+
+        Task inner = await loop.InvokeAsync(() => loop.InvokeAsync(() => throw new InvalidOperationException("inline boom"))).WaitAsync(_timeout);
+
+        Assert.True(inner.IsFaulted);
+        InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(() => inner);
+        Assert.Equal("inline boom", ex.Message);
+        await loop.StopAsync();
+    }
 }
