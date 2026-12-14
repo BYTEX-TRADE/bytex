@@ -126,6 +126,15 @@ public sealed class ShippedExampleTests
             return;
         }
 
+        if (relative.StartsWith("community/", StringComparison.Ordinal) && Path.GetFileName(relative) == "result.json")
+        {
+            // What a run wrote rather than something to load: examples/community/README.md asks every entry for it. It
+            // still has to say which run it came from and report figures, so a stray file cannot pass as a result.
+            Assert.False(string.IsNullOrWhiteSpace(root.GetProperty("runId").GetString()), $"{relative} names no run");
+            Assert.NotEmpty(root.GetProperty("currencies").EnumerateArray());
+            return;
+        }
+
         Documents.Schema.StrategyDocument document = Documents.Schema.DocumentJson.Deserialize(json);
         Assert.False(string.IsNullOrWhiteSpace(document.Name), $"{relative} is a document with no name");
     }
