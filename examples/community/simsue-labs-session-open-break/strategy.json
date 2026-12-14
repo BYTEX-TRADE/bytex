@@ -1,0 +1,358 @@
+{
+  "schemaVersion": "2.0",
+  "id": "simsue-labs-session-open-break",
+  "name": "Session opening range breakout with a regression gate",
+  "description": "Trades the break of the last 30-minute range, but only inside the London session, only after the opening half hour has passed, and only while the last hour of closes is a clean straight line (positive regression slope with a high R squared). The gate is the point: a breakout is a statement that the range the market spent half an hour building cannot hold, and that statement is worth trading when the bars behind it are not noise.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "breakout",
+      "session",
+      "opening-range",
+      "regression",
+      "intraday"
+    ],
+    "createdWith": "bytex/0.10.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "warmupBars",
+      "type": "int",
+      "label": "Opening bars to skip",
+      "value": "30",
+      "min": "1",
+      "max": "240",
+      "step": "1"
+    },
+    {
+      "name": "rangeLookback",
+      "type": "int",
+      "label": "Range lookback (bars)",
+      "value": "30",
+      "min": "2",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "regPeriod",
+      "type": "int",
+      "label": "Regression window (bars)",
+      "value": "60",
+      "min": "10",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "minRSquared",
+      "type": "decimal",
+      "label": "Regression fit floor (R²)",
+      "value": "0.25",
+      "min": "0",
+      "max": "1",
+      "step": "0.01"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop (x ATR)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "2.0",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "90",
+      "min": "0",
+      "max": "5000",
+      "step": "1"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.05",
+      "min": "0.001",
+      "max": "1",
+      "step": "0.001"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "inSession",
+      "type": "cond.time.session",
+      "params": {
+        "start": "07:00",
+        "end": "16:00",
+        "phase": "inside"
+      }
+    },
+    {
+      "id": "openingWindow",
+      "type": "cond.time.session",
+      "params": {
+        "start": "07:00",
+        "end": "16:00",
+        "phase": "open",
+        "bars": {
+          "$param": "warmupBars"
+        }
+      }
+    },
+    {
+      "id": "afterOpen",
+      "type": "cond.not",
+      "params": {}
+    },
+    {
+      "id": "range",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "rangeLookback"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "reg",
+      "type": "ind.linreg",
+      "params": {
+        "period": {
+          "$param": "regPeriod"
+        }
+      }
+    },
+    {
+      "id": "slopeUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "cleanFit",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "minRSquared"
+        }
+      }
+    },
+    {
+      "id": "broken",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1.0",
+          "to": "atr",
+          "value": "1.0"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "reg:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "openingWindow:out",
+      "to": "afterOpen:in"
+    },
+    {
+      "from": "reg:slope",
+      "to": "slopeUp:a"
+    },
+    {
+      "from": "reg:rSquared",
+      "to": "cleanFit:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "broken:a"
+    },
+    {
+      "from": "range:high",
+      "to": "broken:b"
+    },
+    {
+      "from": "inSession:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "afterOpen:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "broken:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "slopeUp:out",
+      "to": "setup:d"
+    },
+    {
+      "from": "cleanFit:out",
+      "to": "setup:e"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "inSession",
+        "afterOpen",
+        "broken",
+        "slopeUp",
+        "cleanFit",
+        "setup"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
