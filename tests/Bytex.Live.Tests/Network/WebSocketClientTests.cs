@@ -234,4 +234,31 @@ public sealed class WebSocketClientTests
 
         Assert.False(client.IsConnected);
     }
+
+    [Fact]
+    public async Task Cancelling_the_connect_token_after_connect_returns_does_not_stop_the_session()
+    {
+        await using LoopbackServer server = new();
+        Channel<string> received = Channel.CreateUnbounded<string>();
+        await using WebSocketClient client = new(Config(server))
+        {
+            OnText = text => received.Writer.WriteAsync(text).AsTask(),
+        };
+
+        using CancellationTokenSource connectCts = new();
+        await client.ConnectAsync(connectCts.Token).WaitAsync(_timeout);
+        WsSession session = await server.NextSessionAsync();
+
+        // The connect-attempt token expires once ConnectAsync has returned; the live session must keep running.
+        await connectCts.CancelAsync();
+        await Task.Delay(50);
+
+        client.SendText("outbound-after-connect");
+        await session.SendTextAsync("inbound-after-connect");
+
+        using CancellationTokenSource ioTimeout = new(TimeSpan.FromSeconds(3));
+        Assert.Equal("outbound-after-connect", await session.ReceiveTextAsync(TimeSpan.FromSeconds(3)));
+        Assert.Equal("inbound-after-connect", await received.Reader.ReadAsync(ioTimeout.Token));
+        Assert.True(client.IsConnected);
+    }
 }
