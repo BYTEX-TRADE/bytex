@@ -812,25 +812,37 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         foreach (IReadOnlyDictionary<string, string> market in Markets(marketKey))
         {
             Dictionary<string, string> q = new(market, StringComparer.Ordinal) { ["category"] = Category };
-            JsonElement result = await _http.GetSignedAsync("/v5/position/list", q, ct).ConfigureAwait(false);
-            foreach (JsonElement p in result.GetProperty("list").EnumerateArray())
+            string? cursor = null;
+            do
             {
-                decimal size = p.Dec("size");
-                if (size == 0m)
+                if (cursor is not null)
                 {
-                    continue;
+                    q["cursor"] = cursor;
                 }
 
-                MarketKey posId = BybitVenue.ToMarketKey(p.Str("symbol"), _config.ProductType);
-                Instrument? instrument = _instruments.Find(posId) ?? Services.Cache.Instrument(posId);
-                if (instrument is null)
+                JsonElement result = await _http.GetSignedAsync("/v5/position/list", q, ct).ConfigureAwait(false);
+                foreach (JsonElement p in result.GetProperty("list").EnumerateArray())
                 {
-                    continue;
+                    decimal size = p.Dec("size");
+                    if (size == 0m)
+                    {
+                        continue;
+                    }
+
+                    MarketKey posId = BybitVenue.ToMarketKey(p.Str("symbol"), _config.ProductType);
+                    Instrument? instrument = _instruments.Find(posId) ?? Services.Cache.Instrument(posId);
+                    if (instrument is null)
+                    {
+                        continue;
+                    }
+
+                    reports.Add(new PositionStatusReport(AccountId, posId, p.Str("side") == "Buy" ? PositionSide.Long : PositionSide.Short, instrument.MakeQuantity(size),
+                        p.Ms("updatedTime"), Clock.Timestamp, Guid.NewGuid(), null, p.Dec("avgPrice") > 0m ? p.Dec("avgPrice") : null));
                 }
 
-                reports.Add(new PositionStatusReport(AccountId, posId, p.Str("side") == "Buy" ? PositionSide.Long : PositionSide.Short, instrument.MakeQuantity(size),
-                    p.Ms("updatedTime"), Clock.Timestamp, Guid.NewGuid(), null, p.Dec("avgPrice") > 0m ? p.Dec("avgPrice") : null));
+                cursor = result.Str("nextPageCursor");
             }
+            while (!string.IsNullOrEmpty(cursor));
         }
 
         return reports;
