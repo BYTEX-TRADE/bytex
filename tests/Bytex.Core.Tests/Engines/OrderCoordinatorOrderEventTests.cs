@@ -1,3 +1,4 @@
+using Bytex.Core.Adapters;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Commands;
@@ -266,5 +267,128 @@ public class OrderCoordinatorOrderEventTests
 
         Assert.Equal(0, h.Engine.CommandCount);
         Assert.Equal(0, h.Engine.EventCount);
+    }
+
+    private static OrderCancelRejected CancelRejected(Order order, string reason = "UNKNOWN_ORDER") =>
+        new(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, TestIds.BinanceAccount, reason, Guid.NewGuid(), TestOrders.T0, TestOrders.T0);
+
+    private sealed class ImmediateCancelClient : ExecutionClientBase
+    {
+        public ImmediateCancelClient(TradingRuntimeServices services)
+            : base(new ClientId("BINANCE"), TestIds.Binance, TestIds.BinanceAccount, AccountType.Cash, null, OmsType.Netting, services)
+        {
+        }
+
+        public bool RejectCancels { get; set; }
+
+        public List<CancelOrder> Cancels { get; } = new();
+
+        public override Task SubmitOrderAsync(SubmitOrder command, CancellationToken ct) => Task.CompletedTask;
+
+        public override Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct) => Task.CompletedTask;
+
+        public override Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
+        {
+            Cancels.Add(command);
+            if (RejectCancels)
+            {
+                GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, "UNKNOWN_ORDER", Clock.Timestamp);
+            }
+            else
+            {
+                GenerateOrderCanceled(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public void EmitAccepted(Order order, string venueOrderId) =>
+            GenerateOrderAccepted(order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId(venueOrderId), Clock.Timestamp);
+    }
+
+    [Fact]
+    public void Cancel_on_arrival_applies_and_publishes_accepted_before_routing_deferred_cancel()
+    {
+        ExecHarness h = new(registerClient: false);
+        ImmediateCancelClient client = new(h.Services) { RejectCancels = true };
+        h.Engine.RegisterClient(client);
+
+        LimitOrder order = TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        h.Submit(order);
+        h.Engine.Process(TestEvents.Submitted(order));
+
+        // Cancel overtakes the order at the venue and is rejected; coordinator marks order for cancel-on-arrival.
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute, new CancelOrder(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, order.ClientOrderId, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+        client.RejectCancels = false;
+
+        // Venue now accepts the order; deferred cancel executes synchronously inside CancelOrderAsync.
+        client.EmitAccepted(order, "V-1");
+
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+        Assert.Equal(new VenueOrderId("V-1"), order.VenueOrderId);
+        Assert.NotNull(order.TsAccepted);
+        Assert.Equal(["OrderSubmitted", "OrderCancelRejected", "OrderAccepted", "OrderCanceled"], h.OrderEvents.TypeNames);
+    }
+
+    [Fact]
+    public void Out_of_order_accepted_after_closed_order_does_not_fire_stale_cancel_on_arrival()
+    {
+        ExecHarness h = new();
+        LimitOrder order = TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        h.Submit(order);
+        h.Engine.Process(TestEvents.Submitted(order));
+
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute, new CancelOrder(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, order.ClientOrderId, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+        h.Engine.Process(CancelRejected(order));
+        h.Engine.Process(TestEvents.Rejected(order, "INSUFFICIENT_FUNDS"));
+        h.Client.Commands.Clear();
+
+        // Stray/out-of-order acceptance after rejection must not route a cancel for the already-closed order.
+        h.Engine.Process(TestEvents.Accepted(order, "V-1"));
+
+        Assert.Equal(OrderStatus.Rejected, order.Status);
+        Assert.Empty(h.Client.Received<CancelOrder>());
+    }
+
+    [Fact]
+    public void Reset_clears_cancel_on_arrival_state_for_reused_client_order_ids()
+    {
+        ExecHarness h = new();
+        LimitOrder first = TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        h.Submit(first);
+        h.Engine.Process(TestEvents.Submitted(first));
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute, new CancelOrder(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, first.ClientOrderId, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+        h.Engine.Process(CancelRejected(first));
+
+        h.Engine.Reset();
+        h.Cache.Reset();
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        h.Client.Commands.Clear();
+
+        LimitOrder second = TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        h.SubmitAndAccept(second);
+
+        Assert.Equal(OrderStatus.Accepted, second.Status);
+        Assert.Empty(h.Client.Received<CancelOrder>());
+    }
+
+    [Fact]
+    public void Reset_clears_routed_orders_so_reused_local_ids_can_be_canceled_locally()
+    {
+        ExecHarness h = new();
+        LimitOrder first = TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        h.Submit(first);
+
+        h.Engine.Reset();
+        h.Cache.Reset();
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        h.Client.Commands.Clear();
+
+        LimitOrder local = TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        h.Cache.AddOrder(local);
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute, new CancelOrder(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, local.ClientOrderId, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+
+        Assert.Equal(OrderStatus.Canceled, local.Status);
+        Assert.Empty(h.Client.Received<CancelOrder>());
     }
 }
