@@ -128,6 +128,23 @@ public sealed class SandboxExecutionClientTests
             TradingRuntime.MarketDataService.OnData(TestInstruments.Quote(Instrument, bid, ask, ts));
         }
 
+        public void Bar(decimal open, decimal high, decimal low, decimal close, int minutesAfterStart, Instrument? instrument = null)
+        {
+            Instrument target = instrument ?? Instrument;
+            UnixNanos ts = _t0.Add(TimeSpan.FromMinutes(minutesAfterStart));
+            Clock.SetTime(ts);
+            CandleSeries series = new(target.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last), CandleOrigin.Provider);
+            TradingRuntime.MarketDataService.OnData(new Bar(
+                series,
+                target.MakePrice(open),
+                target.MakePrice(high),
+                target.MakePrice(low),
+                target.MakePrice(close),
+                target.MakeQuantity(10m),
+                ts,
+                ts));
+        }
+
         /// <summary>
         /// One level a side, the way a venue's depth stream builds a book: the deltas go through the data engine, so
         /// the cache maintains the book and the venue matches against what the cache holds - the same route a
@@ -300,6 +317,76 @@ public sealed class SandboxExecutionClientTests
         Assert.Equal(29_500.00m, fill.LastPx.Value);
         Assert.Equal(LiquiditySide.Maker, fill.LiquiditySide);
         Assert.Equal(100_000m - 29_500m, h.Total(Currencies.USDT));
+    }
+
+    [Fact]
+    public async Task A_market_buy_fills_against_incoming_bars_when_no_quotes_or_book_are_streaming()
+    {
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE",
+            StartingBalances = ["100000 USDT", "1 BTC"],
+            MatchAgainstBook = false,
+        });
+        await h.ConnectAsync();
+        h.Bar(open: 29_900.00m, high: 30_100.00m, low: 29_800.00m, close: 30_000.00m, minutesAfterStart: 1);
+
+        MarketOrder order = h.Strategy.Orders.Market(h.Instrument.Id, OrderSide.Buy, h.Instrument.MakeQuantity(0.5m));
+        h.Strategy.Submit(order);
+
+        OrderFilled fill = Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>());
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal(30_000.00m, fill.LastPx.Value);
+        Assert.Equal(0.5m, fill.LastQty.Value);
+        Assert.Equal(100_000m - 15_000m, h.Total(Currencies.USDT));
+        Assert.Equal(1.5m, h.Total(Currencies.BTC));
+    }
+
+    [Fact]
+    public async Task A_resting_limit_buy_fills_when_a_later_bar_trades_through_its_price()
+    {
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE",
+            StartingBalances = ["100000 USDT", "1 BTC"],
+            MatchAgainstBook = false,
+        });
+        await h.ConnectAsync();
+        h.Bar(open: 30_000.00m, high: 30_100.00m, low: 29_900.00m, close: 30_000.00m, minutesAfterStart: 1);
+        LimitOrder order = h.Strategy.Orders.Limit(h.Instrument.Id, OrderSide.Buy, h.Instrument.MakeQuantity(1m), h.Instrument.MakePrice(29_500.00m));
+        h.Strategy.Submit(order);
+
+        h.Bar(open: 29_900.00m, high: 29_950.00m, low: 29_600.00m, close: 29_700.00m, minutesAfterStart: 2);
+        OrderStatus afterNearMiss = order.Status;
+        h.Bar(open: 29_700.00m, high: 29_750.00m, low: 29_400.00m, close: 29_450.00m, minutesAfterStart: 3);
+
+        Assert.Equal(OrderStatus.Accepted, afterNearMiss);
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        OrderFilled fill = Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>());
+        Assert.Equal(29_500.00m, fill.LastPx.Value);
+        Assert.Equal(100_000m - 29_500m, h.Total(Currencies.USDT));
+    }
+
+    [Fact]
+    public async Task Bars_for_another_venue_with_a_shared_prefix_do_not_match_this_sandbox_venue()
+    {
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE",
+            StartingBalances = ["100000 USDT", "1 BTC"],
+            MatchAgainstBook = false,
+        });
+        await h.ConnectAsync();
+        h.Bar(open: 30_000.00m, high: 30_100.00m, low: 29_900.00m, close: 30_000.00m, minutesAfterStart: 1);
+        LimitOrder order = h.Strategy.Orders.Limit(h.Instrument.Id, OrderSide.Buy, h.Instrument.MakeQuantity(1m), h.Instrument.MakePrice(29_500.00m));
+        h.Strategy.Submit(order);
+
+        CurrencyPair otherVenue = TestInstruments.BtcUsdt("BINANCE_US");
+        h.TradingRuntime.Cache.AddInstrument(otherVenue);
+        h.Bar(open: 25_000.00m, high: 25_500.00m, low: 20_000.00m, close: 21_000.00m, minutesAfterStart: 2, instrument: otherVenue);
+
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+        Assert.Empty(h.Strategy.OrderEvents.OfType<OrderFilled>());
     }
 
     [Fact]
