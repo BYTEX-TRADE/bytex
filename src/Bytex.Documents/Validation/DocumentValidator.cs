@@ -927,12 +927,10 @@ public sealed class DocumentValidator
         {
             NodeParams p = new(n.Params, parameters, texts);
             Instrument instrument = p.StrOrNull("instrument") is { } r && instruments.TryGetValue(r, out Instrument? found) && found is not null ? found : primary;
-            foreach (string key in new[] { "lookback", "period", "slow", "k" })
+            int nodeLookback = WarmupPlan.Lookback(_catalog.Find(n.Type), p);
+            if (nodeLookback > warmup)
             {
-                if (p.Has(key) && p.DecOrNull(key) is { } v && v > warmup && v < 1_000_000m)
-                {
-                    warmup = (int)v;
-                }
+                warmup = nodeLookback;
             }
 
             if (n.Type == "level.pinned" && p.Dec("price", 0m) is { } price && price > 0m)

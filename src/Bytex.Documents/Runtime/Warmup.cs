@@ -70,12 +70,84 @@ public sealed record DocumentMonitorFrame(long Index, long BarTs, string? Phase,
 internal static class WarmupPlan
 {
     /// <summary>Parameters that make a node look back over bars; the largest one on a bar type, plus one, is what that bar type needs.</summary>
-    private static readonly string[] _lookbackKeys = ["lookback", "period", "slow", "k", "bars"];
+    private static readonly string[] _lookbackKeys =
+        ["lookback", "period", "slow", "fast", "signal", "atrPeriod", "conversion", "base", "spanB", "back", "k", "bars"];
 
     /// <summary>Exponential averages keep moving well past their period; three times the need lets them settle.</summary>
     private const int ConvergenceFactor = 3;
 
     public const int MaxRequest = 1000;
+
+    public static int Lookback(NodeTypeDescriptor? descriptor, NodeParams p)
+    {
+        bool includeDefaults = descriptor is { Kind: NodeKind.Indicator or NodeKind.Level }
+            || descriptor?.Type is "cond.holdFor" or "cond.pattern.divergence";
+        int max = 0;
+
+        foreach (string key in _lookbackKeys)
+        {
+            ParamSpec? spec = descriptor?.Param(key);
+            if (spec is not null && spec.Type != ParamType.Int)
+            {
+                continue;
+            }
+
+            if (TryLookbackParam(p, spec, key, includeDefaults, out int value) && value > max)
+            {
+                max = value;
+            }
+        }
+
+        if (descriptor?.Type == "level.swing")
+        {
+            if (TryLookbackParam(p, descriptor.Param("strength"), "strength", includeDefaults: true, out int strength)
+                && strength * 2 > max)
+            {
+                max = strength * 2;
+            }
+        }
+        else if (descriptor?.Type == "ind.stoch")
+        {
+            if (TryLookbackParam(p, descriptor.Param("k"), "k", includeDefaults: true, out int k)
+                && TryLookbackParam(p, descriptor.Param("d"), "d", includeDefaults: true, out int d))
+            {
+                int stochLookback = Math.Max(k, k + d - 2);
+                if (stochLookback > max)
+                {
+                    max = stochLookback;
+                }
+            }
+        }
+
+        return max;
+    }
+
+    private static bool TryLookbackParam(NodeParams p, ParamSpec? spec, string key, bool includeDefaults, out int value)
+    {
+        if (p.Has(key))
+        {
+            if (p.DecOrNull(key) is { } v && v > 0m && v < 1_000_000m)
+            {
+                value = (int)v;
+                return true;
+            }
+
+            value = 0;
+            return false;
+        }
+
+        if (includeDefaults
+            && spec?.Default is { } def
+            && decimal.TryParse(def, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal d)
+            && d > 0m && d < 1_000_000m)
+        {
+            value = (int)d;
+            return true;
+        }
+
+        value = 0;
+        return false;
+    }
 
     public static Dictionary<CandleSeries, int> Needed(EvaluationPlan plan)
     {
@@ -84,12 +156,10 @@ internal static class WarmupPlan
         {
             NodeParams p = new(node.Node.Params, plan.Parameters, plan.TextParameters);
             CandleSeries candleSeries = node.SourceCandleSeries ?? plan.PrimaryCandleSeries;
-            foreach (string key in _lookbackKeys)
+            int lookback = Lookback(node.Descriptor, p);
+            if (lookback > needed.GetValueOrDefault(candleSeries))
             {
-                if (p.Has(key) && p.DecOrNull(key) is { } v && v > needed.GetValueOrDefault(candleSeries) && v < 1_000_000m)
-                {
-                    needed[candleSeries] = (int)v;
-                }
+                needed[candleSeries] = lookback;
             }
         }
 
