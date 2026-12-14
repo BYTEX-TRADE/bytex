@@ -587,6 +587,24 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             return;
         }
 
+        // OKX only honors tgtCcy for spot market orders. A limit order's sz always counts base units.
+        if (order.IsQuoteQuantity && order.Type == OrderType.Limit)
+        {
+            const string reason = "OKX spot limit orders require a size in the base currency. Only spot market orders support a quote quantity.";
+            UnixNanos now = Clock.Timestamp;
+            if (order.Status == OrderStatus.Released)
+            {
+                // A locally triggered order can be denied before submission, but cannot yet transition to Rejected.
+                Sink.OnOrderEvent(new OrderDenied(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, reason, Guid.NewGuid(), now, now));
+            }
+            else
+            {
+                GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, reason, now);
+            }
+
+            return;
+        }
+
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
         try
         {
