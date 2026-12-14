@@ -214,7 +214,7 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
 
         Subscribe($"data.quotes.{Venue}.*", m => OnMarketData((IData)m));
         Subscribe($"data.trades.{Venue}.*", m => OnMarketData((IData)m));
-        Subscribe($"data.bars.*.{Venue}-*", m => OnMarketData((IData)m));
+        Subscribe($"data.bars.bx-candle:v2/{Uri.EscapeDataString(Venue.Value)}/*", m => OnMarketData((IData)m));
         Subscribe($"data.instrument.{Venue}.*", m =>
         {
             Instrument instrument = (Instrument)m;
