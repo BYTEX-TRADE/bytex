@@ -633,10 +633,10 @@ internal static class KeyCommands
         report.Checks.Add(new Check("ok", "permissions", (readOnly ? "read-only" : "trade") + (authorities.Count > 0 ? " - " + string.Join(", ", authorities) : string.Empty)));
         report.Checks.Add(new Check(withdraw ? "warn" : "ok", "withdraw", withdraw ? "withdrawal permission PRESENT; create a key without it" : "withdrawal permission absent"));
 
-        string ips = Field(info, "ips");
-        bool restricted = ips.Length > 0;
+        List<string> ips = StringList(info, "ips");
+        bool restricted = ips.Count > 0 && !ips.Contains("*");
         report.IpRestricted = restricted;
-        report.Checks.Add(new Check(restricted ? "ok" : "warn", "ip-allow-list", restricted ? ips : "no IP restriction; restrict the key to this machine"));
+        report.Checks.Add(new Check(restricted ? "ok" : "warn", "ip-allow-list", restricted ? string.Join(", ", ips) : "no IP restriction; restrict the key to this machine"));
 
         bool spot = await BitgetMarketWorksAsync(http, BitgetSpotAssetsPath, null, ct).ConfigureAwait(false);
         report.Spot = spot && !readOnly;
@@ -724,13 +724,13 @@ internal static class KeyCommands
         report.KeyAccepted = true;
         report.Checks.Add(new Check("ok", "auth", $"user {Mask(Field(detail, "user_id"))}"));
 
-        string allowList = Field(detail, "ip_whitelist");
-        bool restricted = allowList.Length > 0 && allowList != "[]";
+        List<string> allowList = StringList(detail, "ip_whitelist");
+        bool restricted = allowList.Count > 0 && !allowList.Contains("*");
         report.IpRestricted = restricted;
         report.Checks.Add(new Check(
             restricted ? "ok" : "warn",
             "ip-allow-list",
-            restricted ? allowList : "no IP restriction; restrict the key to this machine"));
+            restricted ? string.Join(", ", allowList) : "no IP restriction; restrict the key to this machine"));
 
         // Gate publishes no endpoint that lists a key's permissions, so trading rights cannot be reported as a fact.
         // Reading the spot account is the nearest thing the venue offers: it succeeds on a read-only key and fails on
@@ -873,6 +873,24 @@ internal static class KeyCommands
     private static string Field(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out JsonElement p)
         ? p.ValueKind == JsonValueKind.String ? p.GetString() ?? string.Empty : p.ValueKind == JsonValueKind.Number ? p.GetRawText() : string.Empty
         : string.Empty;
+
+    private static List<string> StringList(JsonElement e, string name)
+    {
+        if (e.ValueKind == JsonValueKind.Object
+            && e.TryGetProperty(name, out JsonElement list)
+            && list.ValueKind == JsonValueKind.Array)
+        {
+            return list.EnumerateArray().Select(i => i.ToString().Trim()).Where(i => i.Length > 0).ToList();
+        }
+
+        string raw = Field(e, name).Trim();
+        if (raw.Length == 0 || raw == "[]")
+        {
+            return [];
+        }
+
+        return raw.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+    }
 
     private static Failure Classify(Exception e)
     {
