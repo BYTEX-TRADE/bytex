@@ -1053,9 +1053,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             // A resting order is good till cancelled by definition: an immediate-or-cancel order never rests, and a
             // post-only order that rested is indistinguishable from a plain one once it has.
             TimeInForce.Gtc,
-            status == HyperliquidChannels.StatusOpen
-                ? (original > size ? OrderStatus.PartiallyFilled : OrderStatus.Accepted)
-                : OrderStatus.Canceled,
+            MapOrderStatus(status, original, size),
             instrument.MakeQuantity(original),
             instrument.MakeQuantity(Math.Max(0m, original - size)),
             created,
@@ -1076,6 +1074,17 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             ContingencyType.None,
             null);
     }
+
+    private static OrderStatus MapOrderStatus(string status, decimal original, decimal remaining) => status switch
+    {
+        HyperliquidChannels.StatusOpen => original > remaining ? OrderStatus.PartiallyFilled : OrderStatus.Accepted,
+        HyperliquidChannels.StatusFilled => OrderStatus.Filled,
+        HyperliquidChannels.StatusTriggered => OrderStatus.Triggered,
+        HyperliquidChannels.StatusRejected => OrderStatus.Rejected,
+        _ when status.Contains(HyperliquidChannels.StatusRejected, StringComparison.OrdinalIgnoreCase) => OrderStatus.Rejected,
+        _ when status.Contains(HyperliquidChannels.CanceledMarker, StringComparison.OrdinalIgnoreCase) => OrderStatus.Canceled,
+        _ => OrderStatus.Canceled,
+    };
 
     // The field names of the account and order reads, named once. The venue spells the same thing differently in
     // different reads - a size is "sz" on an order and "szi" on a position, and the position's is SIGNED - so these
