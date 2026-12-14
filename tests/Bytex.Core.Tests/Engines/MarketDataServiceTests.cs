@@ -342,6 +342,26 @@ public class MarketDataServiceTests
     }
 
     [Fact]
+    public void Historical_funding_rate_response_is_cached_and_returned_to_the_requester()
+    {
+        Harness h = new();
+        RuntimeModuleId requester = new("Monitor-001");
+        BusRecorder responses = h.Record(Topics.DataResponses(requester));
+        FundingRateUpdate older = new(TestIds.BtcUsdt, 0.0001m, null, At(0, 1), At(0, 1));
+        FundingRateUpdate newer = new(TestIds.BtcUsdt, 0.00025m, null, At(0, 2), At(0, 2));
+        h.Client.RequestResult = [older, newer];
+        RequestFundingRates request = new(TestIds.BtcUsdt, null, null, 10, null, Guid.NewGuid(), TestOrders.T0) { Requester = requester };
+
+        h.Bus.Send(Endpoints.MarketDataServiceRequest, request);
+
+        Assert.Same(request, Assert.Single(h.Client.Requests));
+        DataResponse response = Assert.IsType<DataResponse>(Assert.Single(responses.Messages));
+        Assert.Equal(request.CommandId, response.CorrelationId);
+        Assert.False(response.IsError);
+        Assert.Equal(newer, h.Cache.FundingRate(TestIds.BtcUsdt));
+    }
+
+    [Fact]
     public void Request_without_a_client_is_answered_with_an_error_response()
     {
         Harness h = new(registerClient: false);

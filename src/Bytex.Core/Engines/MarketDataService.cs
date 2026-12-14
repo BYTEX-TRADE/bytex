@@ -645,6 +645,9 @@ public sealed class MarketDataService : Component, IDataClientSink
                 case Bar b:
                     _cache.AddBar(b);
                     break;
+                case FundingRateUpdate f:
+                    _cache.AddFundingRate(f);
+                    break;
             }
         }
 

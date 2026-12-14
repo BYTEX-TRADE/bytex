@@ -505,6 +505,7 @@ public sealed class BacktestEngine : IDisposable
             RequestBars bars => query.OfType<Bar>().Where(b => b.CandleSeries == bars.CandleSeries).Cast<IData>(),
             RequestQuoteTicks quotes => query.OfType<QuoteTick>().Where(q => q.MarketKey == quotes.MarketKey).Cast<IData>(),
             RequestTradeTicks trades => query.OfType<TradeTick>().Where(t => t.MarketKey == trades.MarketKey).Cast<IData>(),
+            RequestFundingRates funding => query.OfType<FundingRateUpdate>().Where(f => f.MarketKey == funding.MarketKey).Cast<IData>(),
             _ => [],
         };
 
@@ -519,9 +520,19 @@ public sealed class BacktestEngine : IDisposable
         }
 
         List<IData> result = query.ToList();
-        if (request.Limit is { } limit && result.Count > limit)
+        if (request.Limit is { } limit)
         {
-            result = result.Skip(result.Count - limit).ToList();
+            if (limit <= 0)
+            {
+                return [];
+            }
+
+            if (result.Count > limit)
+            {
+                result = request.Start is null
+                    ? result.GetRange(result.Count - limit, limit)
+                    : result.GetRange(0, limit);
+            }
         }
 
         return result;

@@ -113,6 +113,7 @@ public sealed class BacktestDataClient : DataClientBase
             RequestBars => typeof(Bar),
             RequestQuoteTicks => typeof(QuoteTick),
             RequestTradeTicks => typeof(TradeTick),
+            RequestFundingRates => typeof(FundingRateUpdate),
             _ => typeof(IData),
         };
         SendResponse(command, dataType, data);
