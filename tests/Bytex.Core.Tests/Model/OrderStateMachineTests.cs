@@ -374,4 +374,72 @@ public class OrderStateMachineTests
         Assert.Equal(Price.Parse("95.50"), stopLimit.Price);
         Assert.Equal(Price.Parse("96.00"), stopLimit.TriggerPrice);
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Denied")]
+    [InlineData("Submitted,Rejected")]
+    [InlineData("Submitted,Accepted,Canceled")]
+    [InlineData("Submitted,Accepted,Expired")]
+    [InlineData("Submitted,Accepted,Fill")]
+    public void OrderUpdated_on_closed_or_initialized_order_is_rejected_and_leaves_the_order_untouched(string path)
+    {
+        LimitOrder order = Drive(path);
+        OrderStatus statusBefore = order.Status;
+        Quantity quantityBefore = order.Quantity;
+        Quantity leavesBefore = order.LeavesQuantity;
+        Price? priceBefore = order.Price;
+        UnixNanos? tsClosedBefore = order.TsClosed;
+        int eventsBefore = order.EventCount;
+
+        OrderUpdated update = Updated(order, "15.000000", price: "99.00", t: 50);
+
+        Assert.Throws<InvalidOrderTransitionException>(() => order.Apply(update));
+        Assert.Equal(statusBefore, order.Status);
+        Assert.Equal(quantityBefore, order.Quantity);
+        Assert.Equal(leavesBefore, order.LeavesQuantity);
+        Assert.Equal(priceBefore, order.Price);
+        Assert.Equal(tsClosedBefore, order.TsClosed);
+        Assert.Equal(eventsBefore, order.EventCount);
+    }
+
+    [Fact]
+    public void Cross_pending_rejection_or_update_does_not_clear_the_other_pending_state()
+    {
+        LimitOrder pendingCancelModifyRejected = Drive("Submitted,Accepted,PendingCancel");
+        pendingCancelModifyRejected.Apply(ModifyRejected(pendingCancelModifyRejected, t: 50));
+        Assert.Equal(OrderStatus.PendingCancel, pendingCancelModifyRejected.Status);
+
+        LimitOrder pendingCancelUpdated = Drive("Submitted,Accepted,PendingCancel");
+        pendingCancelUpdated.Apply(Updated(pendingCancelUpdated, "8.000000", price: "99.50", t: 50));
+        Assert.Equal(OrderStatus.PendingCancel, pendingCancelUpdated.Status);
+        Assert.Equal(Quantity.Parse("8.000000"), pendingCancelUpdated.Quantity);
+        Assert.Equal(Price.Parse("99.50"), pendingCancelUpdated.Price);
+
+        LimitOrder pendingUpdateCancelRejected = Drive("Submitted,Accepted,PendingUpdate");
+        pendingUpdateCancelRejected.Apply(CancelRejected(pendingUpdateCancelRejected, t: 50));
+        Assert.Equal(OrderStatus.PendingUpdate, pendingUpdateCancelRejected.Status);
+    }
+
+    [Fact]
+    public void TsClosed_is_cleared_on_late_partial_fill_after_cancel_and_preserved_on_late_rejection()
+    {
+        LimitOrder reopened = Drive("Submitted,Accepted,Canceled");
+        Assert.Equal(At(3), reopened.TsClosed);
+
+        reopened.Apply(Fill(reopened, "4.000000", "100.00", "T-LATE-1", t: 4));
+        Assert.Equal(OrderStatus.PartiallyFilled, reopened.Status);
+        Assert.Null(reopened.TsClosed);
+
+        reopened.Apply(Fill(reopened, "6.000000", "100.00", "T-LATE-2", t: 5));
+        Assert.Equal(OrderStatus.Filled, reopened.Status);
+        Assert.Equal(At(5), reopened.TsClosed);
+
+        LimitOrder filled = Drive("Submitted,Accepted,Fill");
+        Assert.Equal(At(3), filled.TsClosed);
+
+        filled.Apply(CancelRejected(filled, t: 50));
+        Assert.Equal(OrderStatus.Filled, filled.Status);
+        Assert.Equal(At(3), filled.TsClosed);
+    }
 }
