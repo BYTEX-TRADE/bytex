@@ -1,0 +1,315 @@
+{
+  "schemaVersion": "2.0",
+  "id": "simsue-labs-compression-break",
+  "name": "Quiet-tape breakout with a fixed-risk exit",
+  "description": "A breakout that is allowed to fire only while the tape is quieter than usual. Entry needs three things at a bar close: the close above the last confirmed swing high (strength 5), the close above EMA(200), and ATR(14) below ATR(100). The third condition is the design: a breakout out of a quiet tape is a different trade from a breakout that is already extended, and the same document with that condition removed takes every extended breakout in the sample. Exits are fixed-risk: a 2.5 x ATR stop, a 2R target, and a 240-bar time stop, so the strategy never holds a trade the thesis has stopped describing.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "breakout",
+      "volatility",
+      "trend-following",
+      "atr",
+      "level"
+    ],
+    "createdWith": "bytex/0.10.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "breakout"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "swingStrength",
+      "type": "int",
+      "label": "Swing strength (bars each side)",
+      "value": "5",
+      "min": "1",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "trendPeriod",
+      "type": "int",
+      "label": "Trend EMA (bars)",
+      "value": "200",
+      "min": "20",
+      "max": "2000",
+      "step": "1"
+    },
+    {
+      "name": "atrFast",
+      "type": "int",
+      "label": "Fast ATR",
+      "value": "14",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "atrSlow",
+      "type": "int",
+      "label": "Slow ATR",
+      "value": "100",
+      "min": "10",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Re-entry delay (bars)",
+      "value": "30",
+      "min": "0",
+      "max": "2000",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop (x ATR)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "2.0",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "240",
+      "min": "0",
+      "max": "5000",
+      "step": "1"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.05",
+      "min": "0.001",
+      "max": "1",
+      "step": "0.001"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "swing",
+      "type": "level.swing",
+      "params": {
+        "strength": {
+          "$param": "swingStrength"
+        }
+      }
+    },
+    {
+      "id": "ema",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      }
+    },
+    {
+      "id": "atrF",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrFast"
+        }
+      }
+    },
+    {
+      "id": "atrS",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrSlow"
+        }
+      }
+    },
+    {
+      "id": "broke",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "trend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "quiet",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": false
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "swing:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atrF:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atrS:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "broke:a"
+    },
+    {
+      "from": "swing:high",
+      "to": "broke:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "trend:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "trend:b"
+    },
+    {
+      "from": "atrF:value",
+      "to": "quiet:a"
+    },
+    {
+      "from": "atrS:value",
+      "to": "quiet:b"
+    },
+    {
+      "from": "broke:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "trend:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "quiet:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "setup:d"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atrF:value",
+      "to": "protect:atr"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
