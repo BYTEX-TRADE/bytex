@@ -221,4 +221,41 @@ public sealed class PhaseAndExitLevelTests
         Assert.NotEmpty(result.Positions);
         Assert.DoesNotContain(strategy.Decisions, d => d.Kind is "skip" or "rejected" && d.Message.Contains("entry", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void A_bracket_whose_connected_quantity_rounds_to_zero_is_skipped_not_submitted()
+    {
+        string json = """
+            {
+              "schemaVersion": "2.0",
+              "id": "bracket-zero-qty",
+              "name": "Bracket with zero connected quantity",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "clock", "type": "flow.timer", "params": { "everyBars": 1, "fireImmediately": true } },
+                { "id": "qty", "type": "level.pinned", "params": { "price": 0.00000001 } },
+                { "id": "stopLevel", "type": "level.pinned", "params": { "price": 200 } },
+                { "id": "targetLevel", "type": "level.pinned", "params": { "price": 10000000 } },
+                { "id": "enter", "type": "act.bracket", "params": { "side": "buy", "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "clock:tick", "to": "enter:trigger" },
+                { "from": "qty:price", "to": "enter:quantity" },
+                { "from": "stopLevel:price", "to": "enter:stop" },
+                { "from": "targetLevel:price", "to": "enter:target" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+        StrategyDocument doc = DocumentJson.Deserialize(json);
+        Assert.True(new DocumentValidator().Validate(doc).IsValid);
+
+        (BacktestResult result, DocumentStrategy strategy) = Fixtures.RunBacktest(doc, bars: 10);
+
+        Assert.Contains(strategy.Decisions, d => d.Kind == "skip" && d.NodeId == "enter" && d.Message.Contains("sizing produced no quantity", StringComparison.Ordinal));
+        Assert.Empty(result.FaultedStrategies);
+        Assert.Empty(result.Orders);
+    }
 }

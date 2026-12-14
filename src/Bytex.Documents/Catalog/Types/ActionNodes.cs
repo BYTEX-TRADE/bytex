@@ -619,7 +619,7 @@ internal static class ActionNodes
                 {
                     ctx.Emit("skip", $"trigger ignored: stop {F(stopPrice)} is not {(isBuy ? "below" : "above")} the entry {F(entryPrice)}");
                 }
-                else if (quantity is null)
+                else if (quantity is null || quantity.Value.Value <= 0m)
                 {
                     ctx.Emit("skip", "trigger ignored: sizing produced no quantity");
                 }
