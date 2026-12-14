@@ -475,6 +475,57 @@ public sealed class GateExecutionClientTests
     }
 
     [Fact]
+    public async Task A_perpetual_amend_confirmation_on_the_stream_emits_OrderUpdated_with_amended_size_and_price()
+    {
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+        WsSession session = await rig.Server.NextSessionAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(
+            rig.Traded.Id, OrderSide.Sell, rig.Qty(0.05m), rig.Px(85_000m), clientOrderId: new ClientOrderId("O-1")));
+
+        await rig.SubmitAsync(order);
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderSubmitted>());
+
+        // Initial open message accepts the resting order.
+        await session.SendTextAsync(
+            "{\"time\":1790350000,\"channel\":\"futures.orders\",\"event\":\"update\",\"result\":["
+            + GatePayloads.FuturesOrder("t-O-1", -500, price: "85000.0", status: "open", left: -500)
+            + "]}");
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderAccepted>());
+
+        // Amend the resting order to 0.03 BTC (-300 contracts) at 84,000.
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(
+                rig.TradingRuntime.Services.ModuleHostId,
+                Rig.Strategy,
+                rig.Traded.Id,
+                order.ClientOrderId,
+                new VenueOrderId("900000001"),
+                rig.Qty(0.03m),
+                rig.Px(84_000m),
+                null,
+                null,
+                Guid.NewGuid(),
+                TestTradingRuntime.Now),
+            CancellationToken.None);
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>());
+
+        // Gate pushes the amended order on futures.orders with status "open".
+        await session.SendTextAsync(
+            "{\"time\":1790350005,\"channel\":\"futures.orders\",\"event\":\"update\",\"result\":["
+            + GatePayloads.FuturesOrder("t-O-1", -300, price: "84000.0", status: "open", left: -300)
+            + "]}");
+
+        OrderEvent next = await rig.Sink.NextOrderEventAsync();
+        OrderUpdated updated = Assert.IsType<OrderUpdated>(next);
+        Assert.Equal(rig.Qty(0.03m), updated.Quantity);
+        Assert.Equal(rig.Px(84_000m), updated.Price);
+        order.Apply(updated);
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+        Assert.Equal(0.03m, order.Quantity.Value);
+        Assert.Equal(84_000m, order.Price!.Value.Value);
+    }
+
+    [Fact]
     public async Task A_spot_order_is_amended_with_a_patch_and_an_amount_in_base_currency()
     {
         await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
