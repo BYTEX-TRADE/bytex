@@ -2,6 +2,7 @@ using Bytex.Backtest;
 using Bytex.Core.Caching;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
@@ -213,5 +214,284 @@ public sealed class DcaNodeTests
         Assert.True(remaining <= 3m);
         Assert.True(placedLadders <= positions, "a ladder was placed more often than a position was opened");
         Assert.DoesNotContain(run.Strategy.Decisions, d => d.Kind == "skip" && d.Message.Contains("still working", StringComparison.Ordinal) && placedLadders == 0);
+    }
+
+    private static Bar MakeBar(Instrument instrument, CandleSeries series, int minuteIndex, decimal open, decimal high, decimal low, decimal close)
+    {
+        UnixNanos ts = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero))
+            .AddNanos(minuteIndex * series.Spec.IntervalNanos);
+        return new Bar(
+            series,
+            instrument.MakePrice(open),
+            instrument.MakePrice(high),
+            instrument.MakePrice(low),
+            instrument.MakePrice(close),
+            instrument.MakeQuantity(10m),
+            ts,
+            ts);
+    }
+
+    private static string ImmediateDcaDocument(int count = 3, decimal firstStepPercent = 1m, decimal stepScale = 2m, decimal volumeScale = 1m, decimal cap = 0m, bool postOnly = false, bool delayDcaByOneBar = false) => $$"""
+        {
+          "schemaVersion": "2.0",
+          "id": "dca-deterministic",
+          "name": "Deterministic DCA test",
+          "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+          "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+          "nodes": [
+            { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+            { "id": "always", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+            { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.05" }, "onlyWhenFlat": true } },
+            {{(delayDcaByOneBar ? """{ "id": "delay", "type": "flow.delay", "params": { "bars": 1 } },""" : string.Empty)}}
+            { "id": "safety", "type": "act.dca", "params": {
+                "count": {{count}},
+                "firstStep": { "unit": "percent", "value": "{{firstStepPercent}}" },
+                "stepScale": "{{stepScale}}",
+                "volumeScale": "{{volumeScale}}",
+                "firstSize": "1",
+                "maxTotalSize": "{{cap}}",
+                "postOnly": {{(postOnly ? "true" : "false")}}
+              } }
+          ],
+          "edges": [
+            { "from": "bars:close", "to": "always:a" },
+            { "from": "always:out", "to": "buy:trigger" },
+            {{(delayDcaByOneBar
+                ? """{ "from": "buy:filled", "to": "delay:in" }, { "from": "delay:out", "to": "safety:trigger" },"""
+                : """{ "from": "buy:filled", "to": "safety:trigger" },""")}}
+            { "from": "buy:position", "to": "safety:position" }
+          ],
+          "repeat": { "enabled": true }
+        }
+        """;
+
+    private static Run GoWithBars(string json, IReadOnlyList<Bar> bars, bool saveState = false)
+    {
+        StrategyDocument document = DocumentJson.Deserialize(json);
+        ValidationReport report = new DocumentValidator().Validate(document);
+        Assert.True(report.IsValid, string.Join("; ", report.Findings.Select(f => f.Code + " " + f.Message)));
+
+        Instrument instrument = Fixtures.BtcUsdt();
+        using BacktestEngine engine = new(new BacktestEngineConfig
+        {
+            RunId = "act-dca-det",
+            TradingRuntime = new Core.TradingRuntime.TradingRuntimeConfig
+            {
+                Environment = TradingEnvironment.Backtest,
+                SaveState = saveState,
+            },
+        });
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Cash,
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
+        });
+        engine.AddData(bars.Cast<IData>());
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = new StrategyId("Doc-001") });
+        engine.AddStrategy(strategy);
+        engine.Run();
+        return new Run(engine.GetResult(), strategy, engine.TradingRuntime.Cache, instrument);
+    }
+
+    [Fact]
+    public void NextPrice_advances_to_the_next_working_rung_as_earlier_rungs_fill()
+    {
+        Instrument instrument = Fixtures.BtcUsdt();
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+        string doc = ImmediateDcaDocument(count: 3, firstStepPercent: 1m, stepScale: 2m, volumeScale: 1m, postOnly: false);
+
+        // Bar 1: entry fills at 100.00 -> rungs at 99.00, 98.00, 96.00.
+        // Bar 2: dips to 98.50 -> fills rung 1 (99.00); rungs 2 (98.00) and 3 (96.00) remain working.
+        // Bar 3: steady at 99.50 -> nextPrice must advance to 98.00.
+        Bar[] afterFirstFill =
+        [
+            MakeBar(instrument, series, 1, 100m, 100m, 100m, 100m),
+            MakeBar(instrument, series, 2, 100m, 100m, 98.50m, 99.50m),
+            MakeBar(instrument, series, 3, 99.50m, 99.50m, 99.50m, 99.50m),
+        ];
+
+        Run run1 = GoWithBars(doc, afterFirstFill);
+        Assert.Equal(1m, (decimal)run1.Strategy.LastValues["safety:filledCount"]!);
+        Assert.Equal(2m, (decimal)run1.Strategy.LastValues["safety:remaining"]!);
+        Assert.Equal(98.00m, ((Price)run1.Strategy.LastValues["safety:nextPrice"]!).Value);
+
+        // Bar 4: dips to 97.50 -> fills rung 2 (98.00); rung 3 (96.00) remains working.
+        // Bar 5: steady at 98.50 -> nextPrice must advance to 96.00.
+        Bar[] afterSecondFill =
+        [
+            .. afterFirstFill,
+            MakeBar(instrument, series, 4, 99.50m, 99.50m, 97.50m, 98.50m),
+            MakeBar(instrument, series, 5, 98.50m, 98.50m, 98.50m, 98.50m),
+        ];
+
+        Run run2 = GoWithBars(doc, afterSecondFill);
+        Assert.Equal(2m, (decimal)run2.Strategy.LastValues["safety:filledCount"]!);
+        Assert.Equal(1m, (decimal)run2.Strategy.LastValues["safety:remaining"]!);
+        Assert.Equal(96.00m, ((Price)run2.Strategy.LastValues["safety:nextPrice"]!).Value);
+    }
+
+    [Fact]
+    public void Restoring_saved_state_preserves_nextPrice_and_does_not_revive_already_filled_rungs()
+    {
+        Instrument instrument = Fixtures.BtcUsdt();
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+        string docJson = ImmediateDcaDocument(count: 3, firstStepPercent: 1m, stepScale: 2m, volumeScale: 1m, postOnly: false);
+
+        // Run 1: open position at 100, place rungs at 99, 98, 96, fill rung 1 at 99, then stop & save state.
+        Bar[] run1Bars =
+        [
+            MakeBar(instrument, series, 1, 100m, 100m, 100m, 100m),
+            MakeBar(instrument, series, 2, 100m, 100m, 98.50m, 99.50m),
+            MakeBar(instrument, series, 3, 99.50m, 99.50m, 99.50m, 99.50m),
+        ];
+        Run run1 = GoWithBars(docJson, run1Bars, saveState: true);
+        IDictionary<string, byte[]> saved = run1.Cache.LoadRuntimeModuleState(run1.Strategy.RuntimeModuleId)!;
+        Assert.NotNull(saved);
+
+        // Run 2: restart with saved state and the existing open position + orders loaded in cache.
+        StrategyDocument document = DocumentJson.Deserialize(docJson);
+        using BacktestEngine restoredEngine = new(new BacktestEngineConfig
+        {
+            RunId = "act-dca-restore",
+            TradingRuntime = new Core.TradingRuntime.TradingRuntimeConfig
+            {
+                Environment = TradingEnvironment.Backtest,
+                LoadState = true,
+                SaveState = false,
+            },
+        });
+        restoredEngine.AddInstrument(instrument);
+        restoredEngine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Cash,
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
+        });
+
+        // Copy open position and all orders from run1 cache into the restarted cache.
+        foreach (Order order in run1.Cache.Orders(marketKey: instrument.Id, strategyId: new StrategyId("Doc-001")))
+        {
+            restoredEngine.TradingRuntime.Cache.AddOrder(order);
+        }
+
+        foreach (Position position in run1.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: new StrategyId("Doc-001")))
+        {
+            restoredEngine.TradingRuntime.Cache.AddPosition(position);
+        }
+
+        restoredEngine.AddData([MakeBar(instrument, series, 4, 99.50m, 99.50m, 99.50m, 99.50m)]);
+        DocumentStrategy restoredStrategy = new(new DocumentStrategyConfig { Document = document, StrategyId = new StrategyId("Doc-001") });
+        restoredEngine.AddStrategy(restoredStrategy);
+        restoredEngine.TradingRuntime.Cache.SaveRuntimeModuleState(restoredStrategy.RuntimeModuleId, saved);
+        restoredEngine.Run();
+
+        Assert.Equal(1m, (decimal)restoredStrategy.LastValues["safety:filledCount"]!);
+        Assert.Equal(2m, (decimal)restoredStrategy.LastValues["safety:remaining"]!);
+        Assert.True(restoredStrategy.LastValues.TryGetValue("safety:nextPrice", out object? nextPriceObj) && nextPriceObj is Price,
+            "Restored DCA node must still publish nextPrice while rungs are working.");
+        Assert.Equal(98.00m, ((Price)nextPriceObj!).Value);
+    }
+
+    [Fact]
+    public void Synchronously_rejected_first_rung_does_not_poison_nextPrice_or_consume_maxTotalSize_cap()
+    {
+        Instrument instrument = Fixtures.BtcUsdt();
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+
+        // Entry fills at 100.00 (size 0.05) on bar 1.
+        // Bar 2 drops to 98.50 -> delayed DCA trigger fires at bar 2 with postOnly=true and cap=0.10 (allows 1 safety rung of 0.05).
+        // Rung 1 at 99.00 is above current market 98.50, so it is synchronously rejected as post-only.
+        // Rung 2 at 98.00 is below 98.50 and must be placed (not blocked by rejected rung 1's size) and reported as nextPrice.
+        string doc = ImmediateDcaDocument(count: 3, firstStepPercent: 1m, stepScale: 2m, volumeScale: 1m, cap: 0.10m, postOnly: true, delayDcaByOneBar: true);
+        Bar[] bars =
+        [
+            MakeBar(instrument, series, 1, 100m, 100m, 100m, 100m),
+            MakeBar(instrument, series, 2, 98.50m, 98.50m, 98.50m, 98.50m),
+            MakeBar(instrument, series, 3, 98.50m, 98.50m, 98.50m, 98.50m),
+        ];
+
+        Run run = GoWithBars(doc, bars);
+
+        Assert.Equal(1m, (decimal)run.Strategy.LastValues["safety:remaining"]!);
+        Assert.True(run.Strategy.LastValues.TryGetValue("safety:nextPrice", out object? nextPriceObj) && nextPriceObj is Price);
+        Assert.Equal(98.00m, ((Price)nextPriceObj!).Value);
+    }
+
+    [Fact]
+    public void Stale_rungs_are_cancelled_when_managed_position_was_replaced_by_another_position()
+    {
+        Instrument instrument = Fixtures.BtcUsdt();
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+        string docJson = ImmediateDcaDocument(count: 2, firstStepPercent: 1m, stepScale: 2m, volumeScale: 1m, postOnly: false);
+
+        // Run 1: open position P1 at 100 and place 2 safety rungs at 99 and 98, then save state.
+        Bar[] run1Bars =
+        [
+            MakeBar(instrument, series, 1, 100m, 100m, 100m, 100m),
+            MakeBar(instrument, series, 2, 100m, 100m, 100m, 100m),
+        ];
+        Run run1 = GoWithBars(docJson, run1Bars, saveState: true);
+        IDictionary<string, byte[]> saved = run1.Cache.LoadRuntimeModuleState(run1.Strategy.RuntimeModuleId)!;
+        Order[] oldRungs = Rungs(run1).ToArray();
+        Assert.Equal(2, oldRungs.Length);
+
+        // Run 2: restart with saved state pointing to P1, old resting rungs still open in cache,
+        // but P1 is gone and a DIFFERENT open position (P-NEW) exists on the same instrument.
+        StrategyDocument document = DocumentJson.Deserialize(docJson);
+        using BacktestEngine restoredEngine = new(new BacktestEngineConfig
+        {
+            RunId = "act-dca-replaced-pos",
+            TradingRuntime = new Core.TradingRuntime.TradingRuntimeConfig
+            {
+                Environment = TradingEnvironment.Backtest,
+                LoadState = true,
+                SaveState = false,
+            },
+        });
+        restoredEngine.AddInstrument(instrument);
+        restoredEngine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Cash,
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
+        });
+
+        foreach (Order order in oldRungs)
+        {
+            restoredEngine.TradingRuntime.Cache.AddOrder(order);
+        }
+
+        UnixNanos ts = MakeBar(instrument, series, 3, 100m, 100m, 100m, 100m).EventTime;
+        OrderFilled replacementFill = new(
+            new ModuleHostId("BACKTESTER-001"),
+            new StrategyId("Doc-001"),
+            instrument.Id,
+            new ClientOrderId("O-REPLACEMENT"),
+            new VenueOrderId("V-REPLACEMENT"),
+            new AccountId("SIM-001"),
+            new TradeId("T-REPLACEMENT"),
+            new PositionId("P-DIFFERENT"),
+            OrderSide.Buy,
+            OrderType.Market,
+            instrument.MakeQuantity(0.05m),
+            instrument.MakePrice(100m),
+            Currencies.USDT,
+            Money.Zero(Currencies.USDT),
+            LiquiditySide.Taker,
+            Guid.NewGuid(),
+            ts,
+            ts);
+        restoredEngine.TradingRuntime.Cache.AddPosition(new Position(instrument, replacementFill));
+
+        restoredEngine.AddData([MakeBar(instrument, series, 4, 100m, 100m, 100m, 100m)]);
+        DocumentStrategy restoredStrategy = new(new DocumentStrategyConfig { Document = document, StrategyId = new StrategyId("Doc-001") });
+        restoredEngine.AddStrategy(restoredStrategy);
+        restoredEngine.TradingRuntime.Cache.SaveRuntimeModuleState(restoredStrategy.RuntimeModuleId, saved);
+        restoredEngine.Run();
+
+        Assert.Equal(0m, (decimal)restoredStrategy.LastValues["safety:remaining"]!);
+        Assert.Contains(restoredStrategy.Decisions, d => d.Kind == "cancel" && d.NodeId == "safety");
     }
 }

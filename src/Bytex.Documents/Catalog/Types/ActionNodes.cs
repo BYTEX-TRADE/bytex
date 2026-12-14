@@ -657,16 +657,22 @@ internal static class ActionNodes
     /// </summary>
     private sealed class DcaNode : NodeBase, IOrderEventObserver, IPositionEventObserver, IStatefulNode
     {
+        private sealed class Rung
+        {
+            public required TrackedOrder Order { get; init; }
+
+            public decimal? Price { get; set; }
+        }
+
         private readonly Edge _edge = new();
 
         public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
 
-        private readonly List<TrackedOrder> _rungs = new();
+        private readonly List<Rung> _rungs = new();
         private PositionId? _managed;
         private int _filled;
         private bool _pendingPlaced;
         private bool _pendingClosed;
-        private decimal? _nextPrice;
 
         public DcaNode(NodeBuildContext ctx)
             : base(ctx)
@@ -675,9 +681,9 @@ internal static class ActionNodes
 
         public void OnOrderEvent(OrderEvent e)
         {
-            foreach (TrackedOrder rung in _rungs)
+            foreach (Rung rung in _rungs)
             {
-                rung.OnOrderEvent(e);
+                rung.Order.OnOrderEvent(e);
             }
         }
 
@@ -693,28 +699,48 @@ internal static class ActionNodes
         {
             managed = _managed?.Value,
             filled = _filled,
-            rungs = _rungs.Select(r => r.Id?.Value).Where(v => v is not null).ToArray(),
+            rungs = _rungs
+                .Where(r => r.Order.IsWorking && r.Order.Id is not null)
+                .Select(r => new
+                {
+                    id = r.Order.Id!.Value.Value,
+                    price = ResolvePrice(r),
+                })
+                .ToArray(),
         });
 
         public void LoadState(JsonElement state)
         {
-            if (state.TryGetProperty("managed", out JsonElement managed) && managed.ValueKind == JsonValueKind.String)
-            {
-                _managed = new PositionId(managed.GetString()!);
-            }
+            _rungs.Clear();
+            _managed = state.TryGetProperty("managed", out JsonElement managed) && managed.ValueKind == JsonValueKind.String
+                ? new PositionId(managed.GetString()!)
+                : null;
 
             _filled = state.TryGetProperty("filled", out JsonElement filled) && filled.ValueKind == JsonValueKind.Number ? filled.GetInt32() : 0;
             if (state.TryGetProperty("rungs", out JsonElement rungs) && rungs.ValueKind == JsonValueKind.Array)
             {
                 foreach (JsonElement rung in rungs.EnumerateArray())
                 {
-                    if (rung.ValueKind != JsonValueKind.String)
+                    if (rung.ValueKind == JsonValueKind.String)
                     {
-                        continue;
+                        _rungs.Add(new Rung
+                        {
+                            Order = new TrackedOrder { Id = new ClientOrderId(rung.GetString()!), IsWorking = true },
+                        });
                     }
-
-                    TrackedOrder tracked = new() { Id = new ClientOrderId(rung.GetString()!), IsWorking = true };
-                    _rungs.Add(tracked);
+                    else if (rung.ValueKind == JsonValueKind.Object
+                        && rung.TryGetProperty("id", out JsonElement idEl)
+                        && idEl.ValueKind == JsonValueKind.String)
+                    {
+                        decimal? price = rung.TryGetProperty("price", out JsonElement priceEl) && priceEl.ValueKind == JsonValueKind.Number
+                            ? priceEl.GetDecimal()
+                            : null;
+                        _rungs.Add(new Rung
+                        {
+                            Order = new TrackedOrder { Id = new ClientOrderId(idEl.GetString()!), IsWorking = true },
+                            Price = price,
+                        });
+                    }
                 }
             }
         }
@@ -722,18 +748,18 @@ internal static class ActionNodes
         public override void Evaluate(EvalContext ctx)
         {
             Instrument instrument = RequireInstrument();
-            foreach (TrackedOrder rung in _rungs)
+            foreach (Rung rung in _rungs)
             {
-                rung.Refresh(Services);
-                if (rung.PendingFilled)
+                rung.Order.Refresh(Services);
+                if (rung.Order.PendingFilled)
                 {
                     _filled++;
-                    rung.PendingFilled = false;
+                    rung.Order.PendingFilled = false;
                 }
             }
 
             Position? position = Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId).FirstOrDefault();
-            if (_pendingClosed || (_managed is not null && position is null))
+            if (_pendingClosed || (_managed is { } managedId && (position is null || position.Id != managedId)))
             {
                 Cancel(ctx, "the position closed");
             }
@@ -745,7 +771,7 @@ internal static class ActionNodes
                 ctx.Emit("skip", "trigger ignored: there is no position to average into");
             }
 
-            if (fire && _rungs.Any(r => r.IsWorking))
+            if (fire && _rungs.Any(r => r.Order.IsWorking))
             {
                 fire = false;
                 ctx.Emit("skip", "trigger ignored: the safety orders of this position are still working");
@@ -757,10 +783,10 @@ internal static class ActionNodes
             }
 
             ctx.Set("placed", _pendingPlaced);
-            ctx.Set("working", _rungs.Any(r => r.IsWorking));
+            ctx.Set("working", _rungs.Any(r => r.Order.IsWorking));
             ctx.Set("filledCount", (decimal)_filled);
-            ctx.Set("remaining", (decimal)_rungs.Count(r => r.IsWorking));
-            if (_nextPrice is { } next && _rungs.Any(r => r.IsWorking))
+            ctx.Set("remaining", (decimal)_rungs.Count(r => r.Order.IsWorking));
+            if (NextWorkingPrice() is { } next)
             {
                 ctx.Set("nextPrice", instrument.MakePrice(next));
             }
@@ -768,12 +794,27 @@ internal static class ActionNodes
             _pendingPlaced = false;
         }
 
+        private decimal? ResolvePrice(Rung rung) =>
+            (rung.Order.Id is { } id ? Services.Cache.Order(id)?.Price?.Value : null) ?? rung.Price;
+
+        private decimal? NextWorkingPrice()
+        {
+            foreach (Rung rung in _rungs)
+            {
+                if (rung.Order.IsWorking && ResolvePrice(rung) is { } price)
+                {
+                    return price;
+                }
+            }
+
+            return null;
+        }
+
         private void Place(EvalContext ctx, Instrument instrument, Position position)
         {
             _managed = position.Id;
             _rungs.Clear();
             _filled = 0;
-            _nextPrice = null;
 
             bool isLong = position.IsLong;
             int away = isLong ? -1 : 1;
@@ -781,6 +822,7 @@ internal static class ActionNodes
             decimal step = ActionNodes.ApplyOffset(P.Obj("firstStep"), instrument, entry, ctx.Dec("atr"), away) - entry;
             if (step == 0m)
             {
+                _managed = null;
                 ctx.Emit("skip", "no safety orders placed: the first step is zero, so every rung would sit on the entry");
                 return;
             }
@@ -790,15 +832,16 @@ internal static class ActionNodes
             decimal size = position.Quantity.Value * P.Dec("firstSize", 1m);
             decimal cap = P.Dec("maxTotalSize", 0m);
             decimal total = position.Quantity.Value;
-            decimal price = entry;
             decimal distance = step;
             OrderSide side = isLong ? OrderSide.Buy : OrderSide.Sell;
             int count = P.Int("count", 3);
             int placed = 0;
+            decimal firstPlacedPrice = 0m;
+            decimal lastPlacedPrice = 0m;
 
             for (int i = 0; i < count; i++)
             {
-                price = entry + distance;
+                decimal price = entry + distance;
                 Quantity quantity = instrument.MakeQuantity(size);
                 if (quantity.IsZero)
                 {
@@ -812,17 +855,36 @@ internal static class ActionNodes
                     break;
                 }
 
-                LimitOrder order = Services.OrderFactory.Limit(instrument.Id, side, quantity, instrument.MakePrice(price), Tif(P.Str("tif", "gtc")),
+                Price limitPrice = instrument.MakePrice(price);
+                LimitOrder order = Services.OrderFactory.Limit(instrument.Id, side, quantity, limitPrice, Tif(P.Str("tif", "gtc")),
                     postOnly: P.Bool("postOnly", true), tags: ["dca:" + (i + 1), "node:" + NodeId]);
                 TrackedOrder tracked = new();
                 tracked.Track(order, ctx.Index);
-                _rungs.Add(tracked);
+                Rung rung = new() { Order = tracked, Price = limitPrice.Value };
+                _rungs.Add(rung);
                 Services.SubmitOrder(order);
-                if (placed == 0)
+                tracked.Refresh(Services);
+
+                if (tracked.PendingRejected)
                 {
-                    _nextPrice = price;
+                    _rungs.Remove(rung);
+                    size *= volumeScale;
+                    distance *= stepScale;
+                    continue;
                 }
 
+                if (tracked.PendingFilled)
+                {
+                    _filled++;
+                    tracked.PendingFilled = false;
+                }
+
+                if (placed == 0)
+                {
+                    firstPlacedPrice = limitPrice.Value;
+                }
+
+                lastPlacedPrice = limitPrice.Value;
                 placed++;
                 total += quantity.Value;
                 size *= volumeScale;
@@ -832,17 +894,21 @@ internal static class ActionNodes
             if (placed > 0)
             {
                 _pendingPlaced = true;
-                ctx.Emit("order", $"{placed} safety {(placed == 1 ? "order" : "orders")} from {F(entry + step)} to {F(price)}, total position at most {F(total)}",
-                    new Dictionary<string, string>(StringComparer.Ordinal) { ["entry"] = F(entry), ["first"] = F(entry + step), ["total"] = F(total) });
+                ctx.Emit("order", $"{placed} safety {(placed == 1 ? "order" : "orders")} from {F(firstPlacedPrice)} to {F(lastPlacedPrice)}, total position at most {F(total)}",
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["entry"] = F(entry), ["first"] = F(firstPlacedPrice), ["total"] = F(total) });
+            }
+            else
+            {
+                _managed = null;
             }
         }
 
         private void Cancel(EvalContext ctx, string why)
         {
             int cancelled = 0;
-            foreach (TrackedOrder rung in _rungs)
+            foreach (Rung rung in _rungs)
             {
-                if (rung.Id is { } id && Services.Cache.Order(id) is { IsOpen: true } order)
+                if (rung.Order.Id is { } id && Services.Cache.Order(id) is { IsOpen: true } order)
                 {
                     Services.CancelOrder(order);
                     cancelled++;
@@ -852,7 +918,6 @@ internal static class ActionNodes
             _rungs.Clear();
             _managed = null;
             _pendingClosed = false;
-            _nextPrice = null;
             if (cancelled > 0)
             {
                 ctx.Emit("cancel", $"{cancelled} safety {(cancelled == 1 ? "order" : "orders")} cancelled: {why}");
