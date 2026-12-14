@@ -24,6 +24,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     private readonly BinanceHttp _http;
     private readonly BinanceInstrumentProvider _instruments;
     private readonly bool _futures;
+    private readonly HashSet<string> _replacedVenueIds = new(StringComparer.Ordinal);
+    private readonly object _gate = new();
     private WebSocketClient? _userStream;
     private string? _listenKey;
     private Task? _keepAlive;
@@ -314,9 +316,18 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         switch (execType)
         {
             case "NEW":
-                GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized or OrderStatus.Triggered)
+                {
+                    GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                }
+
                 break;
             case "CANCELED":
+                if (!_futures && IsSupersededByReplace(venueOrderId, order))
+                {
+                    break;
+                }
+
                 GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 break;
             case "EXPIRED":
@@ -682,8 +693,55 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     ["price"] = Json.Fmt(price.Value),
                     ["newClientOrderId"] = VenueOid(order.ClientOrderId),
                 };
-                using JsonDocument doc = await _http.PostSignedAsync("/api/v3/order/cancelReplace", q, 1, ct).ConfigureAwait(false);
-                GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, quantity, price, null, Clock.Timestamp);
+
+                VenueOrderId? priorVenueId = command.VenueOrderId ?? order.VenueOrderId;
+                if (priorVenueId is { } oldId)
+                {
+                    lock (_gate)
+                    {
+                        _replacedVenueIds.Add(oldId.Value);
+                    }
+                }
+
+                try
+                {
+                    using JsonDocument doc = await _http.PostSignedAsync("/api/v3/order/cancelReplace", q, 1, ct).ConfigureAwait(false);
+                    JsonElement root = doc.RootElement;
+                    if (root.TryGetProperty("cancelResponse", out JsonElement cancelResp) && cancelResp.Has("orderId"))
+                    {
+                        string canceledId = cancelResp.Long("orderId").ToString(CultureInfo.InvariantCulture);
+                        lock (_gate)
+                        {
+                            _replacedVenueIds.Add(canceledId);
+                        }
+                    }
+
+                    VenueOrderId? newVenueId = root.TryGetProperty("newOrderResponse", out JsonElement newResp) && newResp.Has("orderId")
+                        ? new VenueOrderId(newResp.Long("orderId").ToString(CultureInfo.InvariantCulture))
+                        : command.VenueOrderId;
+
+                    if (priorVenueId is { } previous && newVenueId == previous)
+                    {
+                        lock (_gate)
+                        {
+                            _replacedVenueIds.Remove(previous.Value);
+                        }
+                    }
+
+                    GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, newVenueId, quantity, price, null, Clock.Timestamp);
+                }
+                catch
+                {
+                    if (priorVenueId is { } oldIdOnError)
+                    {
+                        lock (_gate)
+                        {
+                            _replacedVenueIds.Remove(oldIdOnError.Value);
+                        }
+                    }
+
+                    throw;
+                }
             }
         }
         catch (VenueHttpException e)
@@ -994,6 +1052,19 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         {
             return e.Message;
         }
+    }
+
+    private bool IsSupersededByReplace(VenueOrderId venueOrderId, Order order)
+    {
+        lock (_gate)
+        {
+            if (_replacedVenueIds.Remove(venueOrderId.Value))
+            {
+                return true;
+            }
+        }
+
+        return order.VenueOrderId is { } current && current != venueOrderId;
     }
 }
 
