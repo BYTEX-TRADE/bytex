@@ -268,4 +268,47 @@ public sealed class TardisDataClientTests : IDisposable
         Assert.Empty(server.Requests);
         client.Dispose();
     }
+
+    [Fact]
+    public async Task Slash_symbols_are_normalized_and_null_start_anchors_relative_to_historical_end()
+    {
+        await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(TradesCsv)));
+        (TestTradingRuntime tradingRuntime, TardisDataClient client, _) = Client(server, _cacheDirectory);
+        using TestTradingRuntime tradingRuntimeLifetime = tradingRuntime;
+
+        MarketKey krakenSpot = MarketKey.Parse("bx-market:v2/KRAKEN/BTC-USD");
+        tradingRuntime.TradingRuntime.Cache.AddInstrument(new CurrencyPair(new InstrumentSpec
+        {
+            Id = krakenSpot,
+            RawSymbol = new Symbol("BTC/USD"),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot,
+            BaseCurrency = Currencies.BTC,
+            QuoteCurrency = Currencies.USD,
+            SettlementCurrency = Currencies.USD,
+            PricePrecision = 1,
+            SizePrecision = 4,
+            PriceIncrement = new Price(0.1m, 1),
+            SizeIncrement = new Quantity(0.0001m, 4),
+            EventTime = TestTradingRuntime.Now,
+            CreatedTime = TestTradingRuntime.Now,
+        }));
+
+        IReadOnlyList<IData> krakenTrades = await client
+            .LoadTradesAsync(krakenSpot, _dayStart, _dayStart.Add(TimeSpan.FromHours(1)), null, CancellationToken.None)
+            .WaitAsync(Wait.Timeout);
+
+        Assert.Equal(3, krakenTrades.Count);
+        Assert.Equal("/v1/kraken/trades/2020/04/01/BTC-USD.csv.gz", Assert.Single(server.Requests).Path);
+        Assert.True(File.Exists(Path.Combine(_cacheDirectory, "kraken", "trades", "2020", "04", "01", "BTC-USD.csv.gz")));
+
+        IReadOnlyList<IData> anchored = await client
+            .LoadTradesAsync(_perpId, start: null, end: _dayStart.Add(TimeSpan.FromHours(1)), limit: 10, CancellationToken.None)
+            .WaitAsync(Wait.Timeout);
+
+        Assert.Equal(6, anchored.Count);
+        Assert.Contains(server.Requests, r => r.Path == "/v1/binance-futures/trades/2020/03/31/BTCUSDT.csv.gz");
+        Assert.Contains(server.Requests, r => r.Path == "/v1/binance-futures/trades/2020/04/01/BTCUSDT.csv.gz");
+        client.Dispose();
+    }
 }

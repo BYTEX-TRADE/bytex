@@ -435,9 +435,11 @@ public sealed class TardisDataClient : DataClientBase
     private async IAsyncEnumerable<string[]> RowsAsync(Instrument instrument, string dataType, UnixNanos? start, UnixNanos? end, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         string exchange = ExchangeFor(instrument);
-        string symbol = instrument.RawSymbol.Value;
-        DateOnly first = DateOnly.FromDateTime((start ?? Clock.Timestamp.Subtract(TimeSpan.FromDays(1))).ToDateTimeUtc());
-        DateOnly last = DateOnly.FromDateTime((end ?? Clock.Timestamp).ToDateTimeUtc());
+        string symbol = Uri.EscapeDataString(instrument.RawSymbol.Value.Replace('/', '-').Replace(':', '-'));
+        UnixNanos endTs = end ?? Clock.Timestamp;
+        UnixNanos startTs = start ?? endTs.Subtract(TimeSpan.FromDays(1));
+        DateOnly first = DateOnly.FromDateTime(startTs.ToDateTimeUtc());
+        DateOnly last = DateOnly.FromDateTime(endTs.ToDateTimeUtc());
         for (DateOnly day = first; day <= last; day = day.AddDays(1))
         {
             string path = $"{exchange}/{dataType}/{day.Year}/{day.Month:00}/{day.Day:00}/{symbol}.csv.gz";
