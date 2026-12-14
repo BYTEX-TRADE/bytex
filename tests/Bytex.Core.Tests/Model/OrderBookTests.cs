@@ -236,6 +236,34 @@ public class OrderBookTests
         Assert.Equal(At(9), book.TsLast);
     }
 
+    [Theory]
+    [InlineData(BookType.L1, 1)]
+    [InlineData(BookType.L2, 1)]
+    [InlineData(BookType.L3, 5)]
+    public void A_depth_snapshot_preserves_order_counts_at_each_price(BookType type, int countAfterAdd)
+    {
+        OrderBook book = new(_btc, type);
+        OrderBookDepth depth = new(
+            _btc,
+            [new BookLevel(Price.Parse("100.00"), Quantity.Parse("8"), Count: 4)],
+            [new BookLevel(Price.Parse("100.50"), Quantity.Parse("12"), Count: 7)],
+            RecordFlags.Snapshot,
+            1,
+            At(1),
+            At(1));
+
+        book.Apply(depth);
+
+        Assert.Equal(4, Assert.Single(book.Bids()).Count);
+        Assert.Equal(7, Assert.Single(book.Asks()).Count);
+
+        // An add replaces an aggregate level, but joins the existing orders in an L3 book.
+        book.Apply(Delta(BookAction.Add, OrderSide.Buy, "100.00", "2", orderId: 42, sequence: 2, t: 2));
+
+        Assert.Equal(countAfterAdd, Assert.Single(book.Bids()).Count);
+        Assert.Equal(7, Assert.Single(book.Asks()).Count);
+    }
+
     [Fact]
     public void An_L1_book_keeps_only_the_latest_level_per_side()
     {
