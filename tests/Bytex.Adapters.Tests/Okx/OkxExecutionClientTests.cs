@@ -9,6 +9,7 @@ using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 using Bytex.Core.Model.Reports;
 using Bytex.Core.Trading;
 
@@ -287,6 +288,45 @@ public sealed class OkxExecutionClientTests
         await rig.SubmitAsync(order);
 
         Assert.Equal("quote_ccy", Body(rig.LastOrder()).GetProperty("tgtCcy").GetString());
+    }
+
+    [Theory]
+    [InlineData(OrderSide.Buy)]
+    [InlineData(OrderSide.Sell)]
+    public async Task A_quote_sized_spot_limit_is_rejected_before_submission(OrderSide side)
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        Instrument instrument = rig.Instrument(_pair);
+        LimitOrder order = rig.Orders.Limit(
+            _pair, side, instrument.MakeQuantity(100m), instrument.MakePrice(50_000m), quoteQuantity: true);
+        rig.Routes.On("POST", OrderPath, OkxPayloads.OrderPlaced(order.ClientOrderId.Value));
+
+        await rig.SubmitAsync(order);
+
+        OrderRejected rejected = Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Contains("base currency", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(rig.Server.RequestsTo(OrderPath));
+    }
+
+    [Fact]
+    public async Task A_quote_sized_spot_limit_released_from_emulation_is_denied_locally()
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        Instrument instrument = rig.Instrument(_pair);
+        LimitOrder order = rig.Orders.Limit(
+            _pair, OrderSide.Sell, instrument.MakeQuantity(100m), instrument.MakePrice(50_000m), quoteQuantity: true);
+        UnixNanos now = TestTradingRuntime.Now;
+        order.Apply(new OrderEmulated(order.ModuleHostId, _strategy, _pair, order.ClientOrderId, Guid.NewGuid(), now, now));
+        order.Apply(new OrderReleased(order.ModuleHostId, _strategy, _pair, order.ClientOrderId, order.Price!.Value, Guid.NewGuid(), now, now));
+        rig.Routes.On("POST", OrderPath, OkxPayloads.OrderPlaced(order.ClientOrderId.Value));
+
+        await rig.SubmitAsync(order);
+
+        order.Apply(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Equal(OrderStatus.Denied, order.Status);
+        Assert.Empty(rig.Server.RequestsTo(OrderPath));
     }
 
     [Fact]
