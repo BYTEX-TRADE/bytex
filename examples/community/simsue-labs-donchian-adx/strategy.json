@@ -1,0 +1,300 @@
+{
+  "schemaVersion": "2.0",
+  "id": "simsue-labs-donchian-adx",
+  "name": "Channel breakout with an ADX gate",
+  "description": "Buys a close above the Donchian channel only when ADX says the market is actually trending, stops two ATR below the fill, aims for 3R and trails the stop in ATR once the trade has made 2R. The channel says where price broke; ADX decides whether a break is worth taking, which is what keeps a breakout system out of a range that keeps poking above its own high.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "breakout",
+      "trend-filter",
+      "donchian",
+      "adx"
+    ],
+    "createdWith": "bytex/0.10.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "channelPeriod",
+      "type": "int",
+      "label": "Donchian period (bars)",
+      "value": "20",
+      "min": "5",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "adxPeriod",
+      "type": "int",
+      "label": "ADX period",
+      "value": "14",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "adxFloor",
+      "type": "decimal",
+      "label": "ADX floor",
+      "value": "22",
+      "min": "5",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop (x ATR)",
+      "value": "2.0",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "3.0",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "trailFromR",
+      "type": "decimal",
+      "label": "Start trailing after (R)",
+      "value": "2.0",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "trailAtr",
+      "type": "decimal",
+      "label": "Trail behind the close (x ATR)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.05",
+      "min": "0.001",
+      "max": "1",
+      "step": "0.001"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "channel",
+      "type": "ind.donchian",
+      "params": {
+        "period": {
+          "$param": "channelPeriod"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "trend",
+      "type": "ind.adx",
+      "params": {
+        "period": {
+          "$param": "adxPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "breakout",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "trending",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxFloor"
+        }
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": {
+            "$param": "trailFromR"
+          },
+          "to": "atr",
+          "value": {
+            "$param": "trailAtr"
+          }
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "channel:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:a"
+    },
+    {
+      "from": "channel:upper",
+      "to": "breakout:b"
+    },
+    {
+      "from": "trend:value",
+      "to": "trending:a"
+    },
+    {
+      "from": "breakout:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "trending:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "breakout",
+        "trending",
+        "setup"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
