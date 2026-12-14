@@ -573,6 +573,35 @@ public sealed class BybitExecutionClientTests
     }
 
     [Fact]
+    public async Task Mass_status_follows_the_position_cursor_even_when_the_first_page_has_no_known_instruments()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        rig.Routes
+            .On("GET", "/v5/order/realtime", BybitPayloads.Envelope("""{"list":[]}"""))
+            .On("GET", "/v5/execution/list", BybitPayloads.Envelope("""{"list":[]}"""))
+            .On("GET", "/v5/position/list", r => StubResponse.Json(BybitPayloads.Envelope(r.Query("cursor") is null
+                ? """{"list":[{"symbol":"ETHUSDT","side":"Buy","size":"1","avgPrice":"1800","updatedTime":"1672282722500"}],"nextPageCursor":"page-2"}"""
+                : """{"list":[{"symbol":"BTCUSDT","side":"Sell","size":"0.400","avgPrice":"25001.0","updatedTime":"1672282722500"}],"nextPageCursor":""}""")));
+
+        ExecutionMassStatus? status = await rig.Client.GenerateMassStatusAsync(null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.NotNull(status);
+        PositionStatusReport position = Assert.Single(status.PositionReports);
+        Assert.Equal(rig.Instrument.Id, position.MarketKey);
+        Assert.Equal(-0.4m, position.SignedQuantity);
+        IReadOnlyList<RecordedRequest> requests = rig.Server.RequestsTo("/v5/position/list");
+        Assert.Equal(2, requests.Count);
+        Assert.Null(requests[0].Query("cursor"));
+        Assert.Equal("page-2", requests[1].Query("cursor"));
+        Assert.All(requests, request =>
+        {
+            Assert.Equal("linear", request.Query("category"));
+            Assert.Equal("USDT", request.Query("settleCoin"));
+            BybitExecRig.AssertSigned(request);
+        });
+    }
+
+    [Fact]
     public async Task Spot_reports_no_positions_without_calling_the_venue()
     {
         await using BybitExecRig rig = new(BybitProductType.Spot);
