@@ -216,9 +216,10 @@ public sealed class OrderFactory
         OrderSide exitSide = side.Opposite();
 
         OrderParams entryParams = Params(marketKey, side, quantity, timeInForce, entryPostOnly, false, quoteQuantity, emulationTrigger, null, ContingencyType.Oto, listId, [slId, tpId], null, entryOrderScheduleId, entryOrderScheduleParams, null, entryTags, entryId);
+        TimeInForce marketEntryTif = timeInForce is TimeInForce.Gtd or TimeInForce.AtTheOpen or TimeInForce.AtTheClose ? TimeInForce.Gtc : timeInForce;
         Order entry = entryType switch
         {
-            OrderType.Market => MarketOrder.Create(entryParams with { TimeInForce = timeInForce == TimeInForce.Gtd ? TimeInForce.Gtc : timeInForce }),
+            OrderType.Market => MarketOrder.Create(entryParams with { TimeInForce = marketEntryTif }),
             OrderType.Limit => LimitOrder.Create(entryParams, entryPrice ?? throw new ArgumentException("Limit entry requires a price.", nameof(entryPrice)), expireTime),
             OrderType.StopLimit => StopLimitOrder.Create(entryParams, entryPrice ?? throw new ArgumentException("Stop-limit entry requires a price.", nameof(entryPrice)), entryTriggerPrice ?? throw new ArgumentException("Stop-limit entry requires a trigger price.", nameof(entryTriggerPrice)), TriggerType.Default, expireTime),
             OrderType.LimitIfTouched => LimitIfTouchedOrder.Create(entryParams, entryPrice ?? throw new ArgumentException("LIT entry requires a price.", nameof(entryPrice)), entryTriggerPrice ?? throw new ArgumentException("LIT entry requires a trigger price.", nameof(entryTriggerPrice)), TriggerType.Default, expireTime),
@@ -226,21 +227,25 @@ public sealed class OrderFactory
             _ => throw new ArgumentException($"Entry order type {entryType} is not supported for bracket orders.", nameof(entryType)),
         };
 
-        OrderParams slParams = Params(marketKey, exitSide, quantity, timeInForce, false, true, quoteQuantity, emulationTrigger, null, ContingencyType.Ouo, listId, [tpId], entryId, null, null, null, stopLossTags, slId);
+        // Immediate and auction TIFs apply to the entry only; resting exits must remain working until filled or canceled.
+        TimeInForce exitTif = timeInForce is TimeInForce.Ioc or TimeInForce.Fok or TimeInForce.AtTheOpen or TimeInForce.AtTheClose ? TimeInForce.Gtc : timeInForce;
+        UnixNanos? exitExpireTime = exitTif == TimeInForce.Gtd ? expireTime : null;
+
+        OrderParams slParams = Params(marketKey, exitSide, quantity, exitTif, false, true, quoteQuantity, emulationTrigger, null, ContingencyType.Ouo, listId, [tpId], entryId, null, null, null, stopLossTags, slId);
         Order stopLoss = stopLossType switch
         {
-            OrderType.StopMarket => StopMarketOrder.Create(slParams, stopLossTrigger, TriggerType.Default, expireTime),
-            OrderType.StopLimit => StopLimitOrder.Create(slParams, stopLossTrigger, stopLossTrigger, TriggerType.Default, expireTime),
-            OrderType.TrailingStopMarket => TrailingStopMarketOrder.Create(slParams, 0m, TrailingOffsetType.Price, stopLossTrigger, null, TriggerType.Default, expireTime),
+            OrderType.StopMarket => StopMarketOrder.Create(slParams, stopLossTrigger, TriggerType.Default, exitExpireTime),
+            OrderType.StopLimit => StopLimitOrder.Create(slParams, stopLossTrigger, stopLossTrigger, TriggerType.Default, exitExpireTime),
+            OrderType.TrailingStopMarket => TrailingStopMarketOrder.Create(slParams, 0m, TrailingOffsetType.Price, stopLossTrigger, null, TriggerType.Default, exitExpireTime),
             _ => throw new ArgumentException($"Stop-loss order type {stopLossType} is not supported for bracket orders.", nameof(stopLossType)),
         };
 
-        OrderParams tpParams = Params(marketKey, exitSide, quantity, timeInForce, takeProfitPostOnly, true, quoteQuantity, emulationTrigger, null, ContingencyType.Ouo, listId, [slId], entryId, null, null, null, takeProfitTags, tpId);
+        OrderParams tpParams = Params(marketKey, exitSide, quantity, exitTif, takeProfitPostOnly, true, quoteQuantity, emulationTrigger, null, ContingencyType.Ouo, listId, [slId], entryId, null, null, null, takeProfitTags, tpId);
         Order takeProfit = takeProfitType switch
         {
-            OrderType.Limit => LimitOrder.Create(tpParams, takeProfitPrice, expireTime),
-            OrderType.LimitIfTouched => LimitIfTouchedOrder.Create(tpParams, takeProfitPrice, takeProfitPrice, TriggerType.Default, expireTime),
-            OrderType.MarketIfTouched => MarketIfTouchedOrder.Create(tpParams, takeProfitPrice, TriggerType.Default, expireTime),
+            OrderType.Limit => LimitOrder.Create(tpParams, takeProfitPrice, exitExpireTime),
+            OrderType.LimitIfTouched => LimitIfTouchedOrder.Create(tpParams, takeProfitPrice, takeProfitPrice, TriggerType.Default, exitExpireTime),
+            OrderType.MarketIfTouched => MarketIfTouchedOrder.Create(tpParams, takeProfitPrice, TriggerType.Default, exitExpireTime),
             _ => throw new ArgumentException($"Take-profit order type {takeProfitType} is not supported for bracket orders.", nameof(takeProfitType)),
         };
 

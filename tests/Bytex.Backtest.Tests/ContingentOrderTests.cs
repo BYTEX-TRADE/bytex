@@ -177,4 +177,30 @@ public sealed class ContingentOrderTests
         Assert.Equal(stopLoss.VenueOrderId, Assert.Single(atVenue, r => r.ClientOrderId == stopLoss.ClientOrderId).VenueOrderId);
         Assert.Equal(takeProfit.VenueOrderId, Assert.Single(atVenue, r => r.ClientOrderId == takeProfit.ClientOrderId).VenueOrderId);
     }
+
+    [Theory]
+    [InlineData(TimeInForce.Ioc)]
+    [InlineData(TimeInForce.Fok)]
+    public void Bracket_with_ioc_or_fok_entry_keeps_exits_working_until_target_fills(TimeInForce tif)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? bracket = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => bracket = s.SubmitList(s.Orders.BracketOrder(
+                sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95.00m), sim.Px(110.00m), timeInForce: tif)))
+            .Quote(2000, 100.00m, 100.10m)
+            .At(2500, s => s.Note($"open {sim.Exchange.OpenOrderCount}"))
+            .Quote(3000, 110.50m, 110.60m)
+            .Run();
+
+        Order entry = bracket!.Orders[0];
+        Order stopLoss = bracket.Orders[1];
+        Order takeProfit = bracket.Orders[2];
+        Assert.Equal(OrderStatus.Filled, entry.Status);
+        Assert.Contains("2500|open 2", sim.Strategy.Journal);
+        Assert.Equal(OrderStatus.Filled, takeProfit.Status);
+        Assert.Equal(sim.Px(110.00m), sim.SingleFill(takeProfit).LastPx);
+        Assert.Equal(OrderStatus.Canceled, stopLoss.Status);
+        Assert.Equal(0m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
+    }
 }

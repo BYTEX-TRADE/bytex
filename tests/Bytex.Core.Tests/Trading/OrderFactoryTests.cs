@@ -314,4 +314,72 @@ public class OrderFactoryTests
         Assert.Equal(1, factory.ListIdCount);
         Assert.Throws<ArgumentException>(() => factory.CreateList([]));
     }
+
+    [Theory]
+    [InlineData(TimeInForce.Ioc)]
+    [InlineData(TimeInForce.Fok)]
+    [InlineData(TimeInForce.AtTheOpen)]
+    [InlineData(TimeInForce.AtTheClose)]
+    public void Bracket_with_immediate_or_auction_entry_tif_keeps_exit_legs_gtc(TimeInForce entryTif)
+    {
+        OrderFactory factory = NewFactory(out _);
+
+        OrderList list = factory.BracketOrder(
+            TestIds.BtcUsdt,
+            OrderSide.Buy,
+            _one,
+            Price.Parse("45000.00"),
+            Price.Parse("55000.00"),
+            entryPrice: Price.Parse("50000.00"),
+            entryType: OrderType.Limit,
+            timeInForce: entryTif);
+
+        Assert.Equal(entryTif, list.Orders[0].TimeInForce);
+        Assert.Equal(TimeInForce.Gtc, list.Orders[1].TimeInForce);
+        Assert.Equal(TimeInForce.Gtc, list.Orders[2].TimeInForce);
+    }
+
+    [Theory]
+    [InlineData(TimeInForce.AtTheOpen, TimeInForce.Gtc)]
+    [InlineData(TimeInForce.AtTheClose, TimeInForce.Gtc)]
+    [InlineData(TimeInForce.Ioc, TimeInForce.Ioc)]
+    [InlineData(TimeInForce.Fok, TimeInForce.Fok)]
+    public void Bracket_with_market_entry_normalizes_unsupported_market_tif_and_keeps_exits_gtc(TimeInForce requested, TimeInForce expectedEntryTif)
+    {
+        OrderFactory factory = NewFactory(out _);
+
+        OrderList list = factory.BracketOrder(
+            TestIds.BtcUsdt,
+            OrderSide.Buy,
+            _one,
+            Price.Parse("45000.00"),
+            Price.Parse("55000.00"),
+            entryType: OrderType.Market,
+            timeInForce: requested);
+
+        Assert.Equal(expectedEntryTif, list.Orders[0].TimeInForce);
+        Assert.Equal(TimeInForce.Gtc, list.Orders[1].TimeInForce);
+        Assert.Equal(TimeInForce.Gtc, list.Orders[2].TimeInForce);
+    }
+
+    [Fact]
+    public void Bracket_with_day_or_gtd_preserves_exit_tif_and_expire_time()
+    {
+        OrderFactory factory = NewFactory(out _);
+        UnixNanos expiry = UnixNanos.FromSeconds(1_704_070_800);
+
+        OrderList dayBracket = factory.BracketOrder(
+            TestIds.BtcUsdt, OrderSide.Buy, _one, Price.Parse("45000.00"), Price.Parse("55000.00"),
+            entryPrice: Price.Parse("50000.00"), entryType: OrderType.Limit, timeInForce: TimeInForce.Day);
+        OrderList gtdBracket = factory.BracketOrder(
+            TestIds.BtcUsdt, OrderSide.Buy, _one, Price.Parse("45000.00"), Price.Parse("55000.00"),
+            entryType: OrderType.Market, timeInForce: TimeInForce.Gtd, expireTime: expiry);
+
+        Assert.All(dayBracket.Orders, o => Assert.Equal(TimeInForce.Day, o.TimeInForce));
+        Assert.Equal(TimeInForce.Gtc, gtdBracket.Orders[0].TimeInForce);
+        Assert.Equal(TimeInForce.Gtd, gtdBracket.Orders[1].TimeInForce);
+        Assert.Equal(TimeInForce.Gtd, gtdBracket.Orders[2].TimeInForce);
+        Assert.Equal(expiry, gtdBracket.Orders[1].ExpireTime);
+        Assert.Equal(expiry, gtdBracket.Orders[2].ExpireTime);
+    }
 }
