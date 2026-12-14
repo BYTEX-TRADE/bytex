@@ -17,13 +17,33 @@ public sealed class S3RequestTests
     {
         public List<HttpRequestMessage> Requests { get; } = new();
 
+        public List<Dictionary<string, string>> RequestHeaders { get; } = new();
+
         public List<byte[]> Bodies { get; } = new();
 
         public string Response { get; set; } = string.Empty;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            Dictionary<string, string> headers = new(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, IEnumerable<string>> h in request.Headers)
+            {
+                if (!string.Equals(h.Key, "Authorization", StringComparison.OrdinalIgnoreCase))
+                {
+                    headers[h.Key.ToLowerInvariant()] = string.Join(",", h.Value.Select(v => v.Trim()));
+                }
+            }
+
+            if (request.Content is { } content)
+            {
+                foreach (KeyValuePair<string, IEnumerable<string>> h in content.Headers)
+                {
+                    headers[h.Key.ToLowerInvariant()] = string.Join(",", h.Value.Select(v => v.Trim()));
+                }
+            }
+
             Requests.Add(request);
+            RequestHeaders.Add(headers);
             Bodies.Add(request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken));
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Response) };
         }
@@ -164,5 +184,110 @@ public sealed class S3RequestTests
         }
 
         Assert.Empty(wire.Requests);
+    }
+
+    [Fact]
+    public async Task A_path_prefixed_endpoint_signs_the_full_request_uri_path_in_path_style()
+    {
+        Recorder wire = new() { Response = "<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>" };
+        S3ObjectStore store = new(
+            new S3ObjectStoreConfig
+            {
+                Bucket = "bucket",
+                Prefix = "catalog",
+                Region = "eu-west-1",
+                Endpoint = "https://proxy.example.com/s3/",
+            },
+            new S3Credentials("key", "secret"),
+            new HttpClient(wire));
+
+        using (store)
+        {
+            await store.WriteTextAsync("bars/A/1.parquet", "payload");
+            _ = store.List("bars");
+            await store.CreateBucketIfMissingAsync();
+        }
+
+        Assert.Equal(3, wire.Requests.Count);
+        Assert.Equal("https://proxy.example.com/s3/bucket/catalog/bars/A/1.parquet", wire.Requests[0].RequestUri!.ToString());
+        Assert.Equal("/s3/bucket", wire.Requests[1].RequestUri!.AbsolutePath);
+        Assert.Equal("https://proxy.example.com/s3/bucket", wire.Requests[2].RequestUri!.ToString());
+
+        for (int i = 0; i < wire.Requests.Count; i++)
+        {
+            AssertSignatureMatchesRequestPath(wire.Requests[i], wire.RequestHeaders[i], "secret", "eu-west-1");
+        }
+    }
+
+    [Fact]
+    public async Task A_path_prefixed_endpoint_signs_the_full_request_uri_path_in_host_style()
+    {
+        Recorder wire = new() { Response = "<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>" };
+        S3ObjectStore store = new(
+            new S3ObjectStoreConfig
+            {
+                Bucket = "bucket",
+                Prefix = "catalog",
+                Region = "eu-west-1",
+                Endpoint = "https://bucket.proxy.example.com/v1/s3/",
+                UsePathStyle = false,
+            },
+            new S3Credentials("key", "secret"),
+            new HttpClient(wire));
+
+        using (store)
+        {
+            await store.WriteTextAsync("bars/A/1.parquet", "payload");
+            _ = store.List("bars");
+        }
+
+        Assert.Equal(2, wire.Requests.Count);
+        Assert.Equal("https://bucket.proxy.example.com/v1/s3/catalog/bars/A/1.parquet", wire.Requests[0].RequestUri!.ToString());
+        Assert.Equal("/v1/s3", wire.Requests[1].RequestUri!.AbsolutePath);
+
+        for (int i = 0; i < wire.Requests.Count; i++)
+        {
+            AssertSignatureMatchesRequestPath(wire.Requests[i], wire.RequestHeaders[i], "secret", "eu-west-1");
+        }
+    }
+
+    private static void AssertSignatureMatchesRequestPath(HttpRequestMessage request, Dictionary<string, string> capturedHeaders, string secretKey, string region)
+    {
+        Uri uri = request.RequestUri!;
+        string amzDate = capturedHeaders["x-amz-date"];
+        string dateStamp = amzDate[..8];
+        string payloadHash = capturedHeaders["x-amz-content-sha256"];
+        string host = uri.IsDefaultPort ? uri.Host : $"{uri.Host}:{uri.Port}";
+
+        SortedDictionary<string, string> headers = new(capturedHeaders, StringComparer.Ordinal) { ["host"] = host };
+
+        string canonicalHeaders = string.Concat(headers.Select(h => $"{h.Key}:{h.Value}\n"));
+        string signedHeaders = string.Join(";", headers.Keys);
+        string canonicalRequest = string.Join('\n',
+            request.Method.Method,
+            uri.AbsolutePath,
+            SigV4.CanonicalQuery(uri),
+            canonicalHeaders,
+            signedHeaders,
+            payloadHash);
+
+        string scope = $"{dateStamp}/{region}/s3/aws4_request";
+        string stringToSign = string.Join('\n',
+            "AWS4-HMAC-SHA256",
+            amzDate,
+            scope,
+            Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonicalRequest))));
+
+        byte[] kDate = HMACSHA256.HashData(Encoding.UTF8.GetBytes("AWS4" + secretKey), Encoding.UTF8.GetBytes(dateStamp));
+        byte[] kRegion = HMACSHA256.HashData(kDate, Encoding.UTF8.GetBytes(region));
+        byte[] kService = HMACSHA256.HashData(kRegion, Encoding.UTF8.GetBytes("s3"));
+        byte[] kSigning = HMACSHA256.HashData(kService, Encoding.UTF8.GetBytes("aws4_request"));
+        string expected = Convert.ToHexStringLower(HMACSHA256.HashData(kSigning, Encoding.UTF8.GetBytes(stringToSign)));
+
+        string parameter = request.Headers.Authorization?.Parameter ?? string.Empty;
+        int start = parameter.IndexOf("Signature=", StringComparison.Ordinal);
+        string actual = start < 0 ? string.Empty : parameter[(start + "Signature=".Length)..];
+
+        Assert.Equal(expected, actual);
     }
 }
