@@ -522,6 +522,67 @@ public sealed class OkxExecutionClientTests
         Assert.Empty(rig.Server.RequestsTo(OkxVenue.AmendOrderPath));
     }
 
+    [Fact]
+    public async Task An_amend_confirmation_on_the_stream_emits_only_OrderUpdated_without_a_spurious_OrderAccepted()
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        rig.Routes
+            .On("POST", OrderPath, r => StubResponse.Json(OkxPayloads.OrderPlaced(Body(r).GetProperty("clOrdId").GetString()!)))
+            .On("POST", OkxVenue.AmendOrderPath, r => StubResponse.Json(OkxPayloads.Amended(Body(r).GetProperty("clOrdId").GetString()!)));
+
+        LimitOrder order = rig.Orders.Limit(_pair, OrderSide.Buy, rig.Instrument(_pair).MakeQuantity(0.01m), rig.Instrument(_pair).MakePrice(100m));
+        await rig.SubmitAsync(order);
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderSubmitted>());
+
+        await rig.Session.SendTextAsync(OkxPayloads.OrderLive(order.ClientOrderId.Value));
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderAccepted>());
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(
+                rig.TradingRuntime.Services.ModuleHostId, _strategy, _pair, order.ClientOrderId, order.VenueOrderId,
+                rig.Instrument(_pair).MakeQuantity(0.02m), rig.Instrument(_pair).MakePrice(99m), null, null,
+                Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>());
+
+        // OKX reports an applied amendment on the orders channel with state="live" and amendResult="0".
+        await rig.Session.SendTextAsync($$"""
+            {"arg":{"channel":"orders","instType":"SPOT"},"data":[{"instType":"SPOT","instId":"BTC-USDT","ordId":"312269865356374016","clOrdId":"{{order.ClientOrderId.Value}}","px":"99","sz":"0.02","ordType":"limit","side":"buy","tdMode":"cash","accFillSz":"0","fillSz":"0","state":"live","amendResult":"0","uTime":"1700000005000","cTime":"1700000000000"}]}
+            """);
+
+        OrderEvent next = await rig.Sink.NextOrderEventAsync();
+        OrderUpdated updated = Assert.IsType<OrderUpdated>(next);
+        Assert.Equal(0.02m, updated.Quantity.Value);
+        Assert.Equal(99m, updated.Price!.Value.Value);
+        Assert.Single(rig.Sink.AllOrderEvents.OfType<OrderAccepted>());
+    }
+
+    [Fact]
+    public async Task An_http_failure_during_amend_emits_OrderModifyRejected_instead_of_leaving_the_order_pending_update()
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        rig.Routes
+            .On("POST", OrderPath, r => StubResponse.Json(OkxPayloads.OrderPlaced(Body(r).GetProperty("clOrdId").GetString()!)))
+            .On("POST", OkxVenue.AmendOrderPath, _ => StubResponse.Error(502, "bad gateway"));
+
+        LimitOrder order = rig.Orders.Limit(_pair, OrderSide.Buy, rig.Instrument(_pair).MakeQuantity(0.01m), rig.Instrument(_pair).MakePrice(100m));
+        await rig.SubmitAsync(order);
+        await rig.Sink.NextOrderEventAsync<OrderSubmitted>();
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(
+                rig.TradingRuntime.Services.ModuleHostId, _strategy, _pair, order.ClientOrderId, null,
+                rig.Instrument(_pair).MakeQuantity(0.02m), rig.Instrument(_pair).MakePrice(99m), null, null,
+                Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>();
+        OrderModifyRejected rejected = await rig.Sink.NextOrderEventAsync<OrderModifyRejected>();
+        Assert.Contains("502", rejected.Reason, StringComparison.Ordinal);
+    }
+
     // ----- leverage -----
 
     [Fact]
