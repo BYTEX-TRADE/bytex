@@ -62,6 +62,20 @@ public class RollingWindowTests
     }
 
     [Fact]
+    public void Evicting_the_last_nonzero_value_removes_rounding_left_in_the_sum()
+    {
+        RollingWindow window = new(2);
+        window.Add(157m / 3m);
+        window.Add(53m);
+        window.Add(0m);
+        window.Add(0m);
+
+        Assert.Equal(0m, window.Sum);
+        Assert.Equal(0m, window.Average);
+        Assert.True(window.IsFull);
+    }
+
+    [Fact]
     public void The_average_of_a_partially_filled_window_divides_by_the_number_of_values_present()
     {
         RollingWindow window = new(10);

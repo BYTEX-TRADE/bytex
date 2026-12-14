@@ -1,3 +1,4 @@
+using Bytex.Core.Model.Primitives;
 using Bytex.Indicators.Tests.Support;
 
 namespace Bytex.Indicators.Tests;
@@ -92,6 +93,26 @@ public class ExtendedIndicatorTests
         // Unchanged: on neither side, so the window is now -30 and nothing.
         mfi.Update(Make.Bar(10m, 10m, 10m, volume: 4m));
         Assert.Equal(0m, mfi.Value);
+    }
+
+    [Theory]
+    [InlineData(51, 53, 100)]
+    [InlineData(54, 52, 0)]
+    public void A_money_flow_index_returns_to_neutral_when_all_directional_flow_expires(int start, int end, int directional)
+    {
+        MoneyFlowIndex mfi = new(2);
+        UnixNanos At(int minute) => Make.Epoch2024.AddNanos(minute * UnixNanos.NanosPerMinute);
+
+        mfi.Update(Make.Bar(start, start, start, ts: At(0)));
+        mfi.Update(Make.Bar(53m, 52m, 52m, ts: At(1))); // Typical price 52 1/3.
+        mfi.Update(Make.Bar(end, end, end, ts: At(2)));
+        mfi.Update(Make.Bar(end, end, end, ts: At(3)));
+        Assert.Equal((decimal)directional, mfi.Value);
+
+        mfi.Update(Make.Bar(end, end, end, ts: At(4)));
+
+        Assert.True(mfi.IsInitialized);
+        Assert.Equal(50m, mfi.Value);
     }
 
     [Fact]
