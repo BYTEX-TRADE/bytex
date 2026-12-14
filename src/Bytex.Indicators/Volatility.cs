@@ -428,3 +428,88 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Vortex indicator: compares upward and downward directional reach (<c>VI+</c> and <c>VI-</c>) against summed true
+/// range over <see cref="Period"/> bar-to-bar transitions.
+/// </summary>
+public sealed class VortexIndicator : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _trueRange;
+    private readonly RollingWindow _plus;
+    private readonly RollingWindow _minus;
+    private decimal _previousHigh;
+    private decimal _previousLow;
+    private decimal _previousClose;
+
+    public VortexIndicator(int period = DefaultPeriod)
+        : base($"VORTEX({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _trueRange = new RollingWindow(period);
+        _plus = new RollingWindow(period);
+        _minus = new RollingWindow(period);
+    }
+
+    public int Period => _trueRange.Capacity;
+
+    /// <summary>Positive vortex movement ratio: sum(|high - prevLow|) / sum(trueRange).</summary>
+    public decimal ViPlus { get; private set; }
+
+    /// <summary>Negative vortex movement ratio: sum(|low - prevHigh|) / sum(trueRange).</summary>
+    public decimal ViMinus { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        if (!HasInputs)
+        {
+            _previousHigh = high;
+            _previousLow = low;
+            _previousClose = close;
+            HasInputs = true;
+            return;
+        }
+
+        decimal trueRange = Math.Max(high - low, Math.Max(Math.Abs(high - _previousClose), Math.Abs(low - _previousClose)));
+        decimal vmPlus = Math.Abs(high - _previousLow);
+        decimal vmMinus = Math.Abs(low - _previousHigh);
+
+        _previousHigh = high;
+        _previousLow = low;
+        _previousClose = close;
+
+        _trueRange.Add(trueRange);
+        _plus.Add(vmPlus);
+        _minus.Add(vmMinus);
+
+        if (!_trueRange.IsFull)
+        {
+            return;
+        }
+
+        decimal sumTr = _trueRange.Sum;
+        ViPlus = sumTr == 0m ? 0m : _plus.Sum / sumTr;
+        ViMinus = sumTr == 0m ? 0m : _minus.Sum / sumTr;
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _trueRange.Clear();
+        _plus.Clear();
+        _minus.Clear();
+        _previousHigh = 0m;
+        _previousLow = 0m;
+        _previousClose = 0m;
+        ViPlus = 0m;
+        ViMinus = 0m;
+    }
+}

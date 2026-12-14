@@ -6,7 +6,9 @@ received), `HasInputs`, `Reset()`, and its values. A period below one is
 refused by the constructor, and `IsInitialized` means the value is the one the
 textbook defines - an indicator built from other averages waits for those to
 fill rather than reporting a value that is still settling. ADX is seeded the
-way Wilder defined it, so its first value is on bar 2N-1.
+way Wilder defined it, so its first value is on bar 2N-1. Vortex requires `period + 1`
+bars (`period` bar-to-bar transitions) and reports `0` on both lines when summed true
+range over the window is zero.
 
 | Name | Class | Values |
 |---|---|---|
@@ -27,6 +29,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
 | ADX | `AverageDirectionalIndex(period)` | `Value`, `PlusDi`, `MinusDi` |
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
+| Vortex | `VortexIndicator(period)` | `ViPlus`, `ViMinus` |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
