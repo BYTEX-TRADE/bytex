@@ -124,9 +124,15 @@ public class ValidatorTests
     [Fact]
     public void A_document_from_a_newer_format_is_refused_by_version_and_not_by_its_contents()
     {
-        Assert.Equal(Codes.SchemaVersion, Block(Sound() with { SchemaVersion = "3.0" }, Codes.SchemaVersion).Code);
+        Finding finding = Block(Sound() with { SchemaVersion = "3.0" }, Codes.SchemaVersion);
+        Assert.Equal(Codes.SchemaVersion, finding.Code);
 
-        // Within 1.x a reader may meet members it does not know, so the version alone is no reason to stop.
+        // The words have to name the format this engine reads: a fix that says "set schemaVersion to 1.0"
+        // sends the reader to a version the same check then refuses.
+        Assert.Contains("reads 2.x", finding.Message, StringComparison.Ordinal);
+        Assert.Contains("set schemaVersion to 2.0", finding.Fix, StringComparison.Ordinal);
+
+        // Within 2.x a reader may meet members it does not know, so the version alone is no reason to stop.
         Assert.True(Check(Sound() with { SchemaVersion = "2.7" }).IsValid);
     }
 

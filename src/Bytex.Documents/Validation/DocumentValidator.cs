@@ -193,7 +193,7 @@ public sealed class DocumentValidator
 
         if (!string.Equals(doc.SchemaVersion, StrategyDocument.CurrentSchemaVersion, StringComparison.Ordinal) && !doc.SchemaVersion.StartsWith("2.", StringComparison.Ordinal))
         {
-            f.Add(new Finding(FindingLevel.Block, Codes.SchemaVersion, $"Schema version '{doc.SchemaVersion}' is not supported; this engine reads 1.x.", Fix: "Open the document in a newer host, or set schemaVersion to 1.0."));
+            f.Add(new Finding(FindingLevel.Block, Codes.SchemaVersion, $"Schema version '{doc.SchemaVersion}' is not supported; this engine reads 2.x.", Fix: $"Open the document in a newer host, or set schemaVersion to {StrategyDocument.CurrentSchemaVersion}."));
         }
 
         if (string.IsNullOrWhiteSpace(doc.Name))
