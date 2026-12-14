@@ -256,6 +256,7 @@ public sealed class KucoinFuturesDataClientTests
               "bids":[["84116.9",3121],["84116.1",7]],"timestamp":1729177117878}}
             """);
 
+        Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
         QuoteTick quote = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
         Assert.Equal(new Price(84116.9m, 1), quote.Bid);
         Assert.Equal(new Price(84117m, 1), quote.Ask);
@@ -264,6 +265,53 @@ public sealed class KucoinFuturesDataClientTests
 
         // Milliseconds here, nanoseconds on the ticker. Read as nanoseconds this stamp would land in 1970.
         Assert.Equal(UnixNanos.FromMilliseconds(1729177117878), quote.EventTime);
+    }
+
+    [Fact]
+    public async Task A_book_subscription_receives_every_depth_snapshot_in_base_units()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Book(_btc), CancellationToken.None);
+        await rig.NextControlAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"topic":"/contractMarket/level2Depth50:XBTUSDTM","type":"message","subject":"level2","data":
+             {"sequence":1747887438793,"asks":[["84117",204],["84122.7",5]],
+              "bids":[["84116.9",3121],["84116.1",7]],"timestamp":1729177117878}}
+            """);
+
+        OrderBookDeltas snapshot = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.Equal(_btc, snapshot.MarketKey);
+        Assert.Equal(RecordFlags.Snapshot | RecordFlags.Last, snapshot.Flags);
+        Assert.Equal(1747887438793UL, snapshot.Sequence);
+        Assert.Equal(UnixNanos.FromMilliseconds(1729177117878), snapshot.EventTime);
+        Assert.Equal(BookAction.Clear, snapshot.Deltas[0].Action);
+
+        OrderBook book = new(_btc, BookType.L2);
+        book.Apply(snapshot);
+        Assert.Equal(2, book.BidLevelCount);
+        Assert.Equal(2, book.AskLevelCount);
+        Assert.Equal(3.121m, book.SizeAt(OrderSide.Buy, 84116.9m));
+        Assert.Equal(0.007m, book.SizeAt(OrderSide.Buy, 84116.1m));
+        Assert.Equal(0.204m, book.SizeAt(OrderSide.Sell, 84117m));
+        Assert.Equal(0.005m, book.SizeAt(OrderSide.Sell, 84122.7m));
+
+        QuoteTick quote = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        OrderBook top = new(_btc, BookType.L1);
+        top.Apply(snapshot);
+        Assert.Equal(quote.Bid, top.BestBidPrice);
+        Assert.Equal(quote.Ask, top.BestAskPrice);
+
+        // An empty side still replaces the book, even though it cannot produce a two-sided quote.
+        await rig.Session.SendTextAsync("""
+            {"topic":"/contractMarket/level2Depth50:XBTUSDTM","type":"message","subject":"level2","data":
+             {"sequence":1747887438795,"asks":[],"bids":[["84115",8]],"timestamp":1729177118078}}
+            """);
+        book.Apply(Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync()));
+        Assert.Equal(1747887438795UL, book.Sequence);
+        Assert.Equal(1, book.BidLevelCount);
+        Assert.Equal(0, book.AskLevelCount);
+        Assert.Equal(0.008m, book.SizeAt(OrderSide.Buy, 84115m));
     }
 
     // ----- the candle, and the layout that is not the REST one -----

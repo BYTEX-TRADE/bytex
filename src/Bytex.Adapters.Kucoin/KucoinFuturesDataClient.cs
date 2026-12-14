@@ -17,8 +17,8 @@ namespace Bytex.Adapters.Kucoin;
 /// price and funding rate a perpetual is priced against. Bars and recent trades come over REST.
 /// <para>
 /// A separate client from the spot one rather than a product switch inside it, because the two markets share only the
-/// key and the shape of the envelope. Different topics, different subjects, a book that arrives as a comma-separated
-/// string, sizes counted in contracts, and timestamps in three different units across four topics on one socket.
+/// key and the shape of the envelope. Different topics, different subjects, sizes counted in contracts, and
+/// timestamps in three different units across four topics on one socket.
 /// </para>
 /// <para>
 /// Every size crossing this boundary is converted. The venue counts in contracts and everything above the adapter
@@ -366,20 +366,44 @@ public sealed class KucoinFuturesDataClient : DataClientBase
 
         JsonElement bids = d.GetProperty("bids");
         JsonElement asks = d.GetProperty("asks");
-        if (bids.GetArrayLength() == 0 || asks.GetArrayLength() == 0)
+        UnixNanos now = Clock.Timestamp;
+        UnixNanos ts = d.Has("timestamp") ? d.Ms("timestamp") : now;
+        ulong sequence = (ulong)d.Long("sequence");
+        List<OrderBookDelta> deltas = new(1 + bids.GetArrayLength() + asks.GetArrayLength())
         {
-            return;
+            OrderBookDelta.Clear(instrument.Id, sequence, ts, now),
+        };
+
+        BookOrder? bid = AddLevels(bids, OrderSide.Buy);
+        BookOrder? ask = AddLevels(asks, OrderSide.Sell);
+        HandleData(new OrderBookDeltas(instrument.Id, deltas, RecordFlags.Snapshot | RecordFlags.Last, sequence, ts, now));
+
+        // Publish the book first so consumers reacting to the quote can already see its depth.
+        if (bid is { } bestBid && ask is { } bestAsk)
+        {
+            HandleData(new QuoteTick(instrument.Id, bestBid.Price, bestAsk.Price, bestBid.Size, bestAsk.Size, ts, now));
         }
 
-        UnixNanos ts = d.Has("timestamp") ? d.Ms("timestamp") : Clock.Timestamp;
-        HandleData(new QuoteTick(
-            instrument.Id,
-            instrument.MakePrice(bids[0][0].DecValue()),
-            instrument.MakePrice(asks[0][0].DecValue()),
-            KucoinFuturesVenue.ToQuantity(instrument, bids[0][1].DecValue()),
-            KucoinFuturesVenue.ToQuantity(instrument, asks[0][1].DecValue()),
-            ts,
-            Clock.Timestamp));
+        BookOrder? AddLevels(JsonElement levels, OrderSide side)
+        {
+            // The venue sends best first. Apply it last because an L1 book keeps the last add on each side.
+            BookOrder? best = null;
+            for (int i = levels.GetArrayLength() - 1; i >= 0; i--)
+            {
+                JsonElement level = levels[i];
+                if (level.GetArrayLength() < 2)
+                {
+                    throw new JsonException("A KuCoin futures book level needs a price and a contract count.");
+                }
+
+                BookOrder order = new(side, instrument.MakePrice(level[0].DecValue()),
+                    KucoinFuturesVenue.ToQuantity(instrument, level[1].DecValue()), (ulong)deltas.Count);
+                deltas.Add(new OrderBookDelta(instrument.Id, BookAction.Add, order, RecordFlags.None, sequence, ts, now));
+                best = order;
+            }
+
+            return best;
+        }
     }
 
     /// <summary>
