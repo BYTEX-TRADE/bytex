@@ -660,7 +660,9 @@ internal sealed class OrderMatchingEngine
         }
 
         _host.OnUpdated(order, newQuantity, price ?? order.Price, triggerPrice ?? order.TriggerPrice, ts);
-        if (triggerPrice is not null && _trailingTriggers.ContainsKey(order.ClientOrderId))
+        if (triggerPrice is not null
+            && order.Type is OrderType.TrailingStopMarket or OrderType.TrailingStopLimit
+            && !_pendingActivation.ContainsKey(order.ClientOrderId))
         {
             _trailingTriggers[order.ClientOrderId] = triggerPrice.Value.Value;
         }
@@ -833,7 +835,7 @@ internal sealed class OrderMatchingEngine
 
             case OrderType.StopMarket:
             case OrderType.TrailingStopMarket:
-                if (!triggered && IsStopTriggered(order.Side, CurrentTrigger(order), order.TriggerType))
+                if (!triggered && HasTrigger(order) && IsStopTriggered(order.Side, CurrentTrigger(order), order.TriggerType))
                 {
                     Trigger(order);
                     FillStopMarket(order);
@@ -843,7 +845,7 @@ internal sealed class OrderMatchingEngine
 
             case OrderType.StopLimit:
             case OrderType.TrailingStopLimit:
-                if (!triggered && IsStopTriggered(order.Side, CurrentTrigger(order), order.TriggerType))
+                if (!triggered && HasTrigger(order) && IsStopTriggered(order.Side, CurrentTrigger(order), order.TriggerType))
                 {
                     Trigger(order);
                     MatchLimit(order, order.Price!.Value.Value, aggressive: true);
@@ -1259,6 +1261,9 @@ internal sealed class OrderMatchingEngine
 
     // ----- Trigger logic -----
 
+    private bool HasTrigger(Order order) =>
+        _trailingTriggers.ContainsKey(order.ClientOrderId) || order.TriggerPrice is not null;
+
     private decimal CurrentTrigger(Order order)
     {
         if (_trailingTriggers.TryGetValue(order.ClientOrderId, out decimal trailing))
@@ -1269,15 +1274,14 @@ internal sealed class OrderMatchingEngine
         return order.TriggerPrice?.Value ?? 0m;
     }
 
-    private decimal TriggerReference(OrderSide side, TriggerType triggerType)
+    private decimal? TrailingReference(OrderSide side, TriggerType triggerType) => triggerType switch
     {
-        decimal? reference = triggerType switch
-        {
-            TriggerType.LastPrice => _last ?? (side == OrderSide.Buy ? _ask : _bid),
-            _ => side == OrderSide.Buy ? _ask ?? _last : _bid ?? _last,
-        };
-        return reference ?? 0m;
-    }
+        TriggerType.LastPrice => _last ?? (side == OrderSide.Buy ? _ask : _bid),
+        _ => side == OrderSide.Buy ? _ask ?? _last : _bid ?? _last,
+    };
+
+    private decimal TriggerReference(OrderSide side, TriggerType triggerType) =>
+        TrailingReference(side, triggerType) ?? 0m;
 
     /// <summary>A buy stop triggers when the market rises to the trigger; a sell stop when it falls to it.</summary>
     private bool IsStopTriggered(OrderSide side, decimal trigger, TriggerType triggerType)
@@ -1335,9 +1339,14 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        decimal offset = TrailingOffsetValue(order);
-        decimal? reference = order.IsBuy ? _ask ?? _last : _bid ?? _last;
-        decimal trigger = order.TriggerPrice?.Value ?? (reference is { } r ? (order.IsBuy ? r + offset : r - offset) : 0m);
+        decimal? reference = TrailingReference(order.Side, order.TriggerType);
+        if (order.TriggerPrice is null && reference is null)
+        {
+            return;
+        }
+
+        decimal offset = TrailingOffsetValue(order, reference);
+        decimal trigger = order.TriggerPrice?.Value ?? (order.IsBuy ? reference!.Value + offset : reference!.Value - offset);
         _trailingTriggers[order.ClientOrderId] = trigger;
         if (order.TriggerPrice is null)
         {
@@ -1382,12 +1391,18 @@ internal sealed class OrderMatchingEngine
 
     private void UpdateTrailing(Order order)
     {
-        if (!_trailingTriggers.TryGetValue(order.ClientOrderId, out decimal trigger) || _triggered.Contains(order.ClientOrderId))
+        if (order.Type is not (OrderType.TrailingStopMarket or OrderType.TrailingStopLimit) || _triggered.Contains(order.ClientOrderId))
         {
             return;
         }
 
-        decimal? reference = order.IsBuy ? _ask ?? _last : _bid ?? _last;
+        if (!_trailingTriggers.TryGetValue(order.ClientOrderId, out decimal trigger))
+        {
+            InitializeTrailing(order);
+            return;
+        }
+
+        decimal? reference = TrailingReference(order.Side, order.TriggerType);
         if (reference is null)
         {
             return;
@@ -1422,7 +1437,7 @@ internal sealed class OrderMatchingEngine
             _ => (0m, TrailingOffsetType.Price),
         };
 
-        decimal basis = reference ?? (order.IsBuy ? _ask ?? _last ?? 0m : _bid ?? _last ?? 0m);
+        decimal basis = reference ?? (TrailingReference(order.Side, order.TriggerType) ?? 0m);
         return type switch
         {
             TrailingOffsetType.BasisPoints => basis * offset / Scales.BasisPoints,
