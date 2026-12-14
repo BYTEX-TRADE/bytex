@@ -756,7 +756,7 @@ internal sealed class OrderMatchingEngine
         return order.Type switch
         {
             OrderType.Limit or OrderType.MarketToLimit => price.Value,
-            OrderType.StopLimit or OrderType.LimitIfTouched => _triggered.Contains(order.ClientOrderId) ? price.Value : null,
+            OrderType.StopLimit or OrderType.LimitIfTouched or OrderType.TrailingStopLimit => _triggered.Contains(order.ClientOrderId) ? price.Value : null,
             _ => null,
         };
     }

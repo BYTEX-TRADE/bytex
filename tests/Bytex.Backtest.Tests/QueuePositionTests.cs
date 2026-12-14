@@ -17,7 +17,7 @@ public sealed class QueuePositionTests
         LimitOrder? order = null;
         sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
             .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(99.99m))))
-            .BookDepth(2000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .BookSnapshot(2000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
             .Run();
 
         Assert.Equal(5m, sim.Exchange.SizeAhead(order!));
@@ -34,7 +34,7 @@ public sealed class QueuePositionTests
         LimitOrder? order = null;
         sim.BookDepth(1000, bid: 99.90m, ask: 100.00m, size: 5m, levels: 3)
             .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(99.95m))))
-            .BookDepth(2000, bid: 99.90m, ask: 100.00m, size: 5m, levels: 3)
+            .BookSnapshot(2000, bid: 99.90m, ask: 100.00m, size: 5m, levels: 3)
             .Run();
 
         Assert.Equal(0m, sim.Exchange.SizeAhead(order!));
@@ -111,7 +111,7 @@ public sealed class QueuePositionTests
         LimitOrder? order = null;
         sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 6m, levels: 3)
             .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(99.99m))))
-            .BookDepth(2000, bid: 99.99m, ask: 100.00m, size: 2m, levels: 3)
+            .BookSnapshot(2000, bid: 99.99m, ask: 100.00m, size: 2m, levels: 3)
             .Run();
 
         Assert.Equal(2m, sim.Exchange.SizeAhead(order!));
@@ -125,7 +125,7 @@ public sealed class QueuePositionTests
         LimitOrder? order = null;
         sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 4m, levels: 3)
             .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(99.99m))))
-            .BookDepth(2000, bid: 99.99m, ask: 100.00m, size: 40m, levels: 3)
+            .BookSnapshot(2000, bid: 99.99m, ask: 100.00m, size: 40m, levels: 3)
             .Run();
 
         Assert.Equal(4m, sim.Exchange.SizeAhead(order!));
@@ -139,7 +139,7 @@ public sealed class QueuePositionTests
         LimitOrder? order = null;
         sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
             .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(99.95m))))
-            .BookDepth(2000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .BookSnapshot(2000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
             .At(2500, s => s.Modify(order!, price: sim.Px(99.99m)))
             .BookDepth(3000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
             .Run();
@@ -155,7 +155,7 @@ public sealed class QueuePositionTests
         LimitOrder? second = null;
         sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
             .At(1500, s => first = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(99.99m))))
-            .BookDepth(2000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .BookSnapshot(2000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
             .At(2500, s => second = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(99.99m))))
             .BookDepth(3000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
             .Run();
@@ -171,7 +171,7 @@ public sealed class QueuePositionTests
         LimitOrder? order = null;
         sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
             .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(99.99m))))
-            .BookDepth(2000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .BookSnapshot(2000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
             .At(2500, s => s.Cancel(order!))
             .BookDepth(3000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
             .Run();
@@ -188,7 +188,7 @@ public sealed class QueuePositionTests
         StopLimitOrder? order = null;
         sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
             .At(1500, s => order = s.Submit(s.Orders.StopLimit(sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(100.50m), sim.Px(100.40m))))
-            .BookDepth(2000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .BookSnapshot(2000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
             .Run();
 
         Assert.Null(sim.Exchange.SizeAhead(order!));
@@ -260,5 +260,30 @@ public sealed class QueuePositionTests
         // Still resting, so still tracked - and nothing is ahead of it, because nothing told the venue there was.
         Assert.Equal(0m, sim.Exchange.SizeAhead(order!));
         Assert.Equal(sim.Qty(3m), order!.FilledQuantity);
+    }
+
+    [Fact]
+    public void A_triggered_trailing_stop_limit_order_joins_the_queue_at_its_limit_price()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        TrailingStopLimitOrder? order = null;
+        decimal? aheadAt2500 = null;
+        int? posAt2500 = null;
+        sim.BookDepth(1000, bid: 100.00m, ask: 100.10m, size: 5m, levels: 3)
+            .At(1500, s => order = s.Submit(s.Orders.TrailingStopLimit(sim.Id, OrderSide.Sell, sim.Qty(2m), 1.00m, 0.20m))) // trigger 99.00, limit 98.80
+            .BookSnapshot(2000, bid: 98.50m, ask: 98.80m, size: 5m, levels: 3) // triggers at bid 98.50 <= 99.00; rests at ask 98.80 behind 5m
+            .At(2500, _ =>
+            {
+                aheadAt2500 = sim.Exchange.SizeAhead(order!);
+                posAt2500 = sim.Exchange.QueuePosition(order!);
+            })
+            .Trade(3000, 98.80m, size: 3m, aggressor: AggressorSide.Buyer) // serves only 3 of 5 ahead at 98.80
+            .Run();
+
+        Assert.Equal(5m, aheadAt2500);
+        Assert.Equal(1, posAt2500);
+        Assert.Equal(OrderStatus.Triggered, order!.Status);
+        Assert.Empty(sim.Fills(order));
+        Assert.Equal(2m, sim.Exchange.SizeAhead(order));
     }
 }
