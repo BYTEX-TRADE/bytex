@@ -92,13 +92,16 @@ public static class BitgetHistory
         // so a page cap with a start given would return the LAST page of the window and silently drop the beginning.
         int wanted = BarWindow.Wanted(limit, start, BitgetVenue.HistoryCandlePage);
         long lastOpen = Math.Min((end ?? now).Value, now.Value);
-        long? startMs = start is { } from ? from.ToMilliseconds() : null;
+        // A bar closes at or after start when its open is up to one interval earlier, so the walk reaches back to
+        // that open before stopping. When start is anchored, paging cannot stop at bars.Count >= wanted on the newest
+        // end of the window; it must walk back to start before BarWindow.Capped takes the oldest wanted bars.
+        long? startMs = start is { } from ? Math.Max(0, (from.Value - interval) / UnixNanos.NanosPerMillisecond) : null;
         // Past the CLOSE of the last candle wanted, not past its open: the venue keeps candles whose close is at or
         // before this, so a bound at the last open asks for the candle before the one asked for.
         long endExclusiveMs = ((lastOpen + interval) / UnixNanos.NanosPerMillisecond) + 1;
 
         List<Bar> bars = [];
-        while (bars.Count < wanted && endExclusiveMs > 0)
+        while ((start is not null || bars.Count < wanted) && endExclusiveMs > 0)
         {
             JsonElement data = await CandlesAsync(http, candleSeries, endExclusiveMs, ct).ConfigureAwait(false);
             int count = 0;
