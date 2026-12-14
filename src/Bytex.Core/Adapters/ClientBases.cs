@@ -202,29 +202,74 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
     /// an entry and the exits that only make sense once it is on: sending the exits with the entry puts working
     /// orders at the venue against a position that does not exist yet.
     /// </summary>
-    private readonly Dictionary<ClientOrderId, List<(Model.Orders.Order Order, SubmitOrderList List)>> _heldChildren = new();
+    private readonly Dictionary<ClientOrderId, List<(Order Order, SubmitOrderList List)>> _heldChildren = new();
 
     public virtual async Task SubmitOrderListAsync(SubmitOrderList command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        // One-triggers-other: the parents go now, the children wait for the fill that triggers them. Any other
-        // contingency - one-cancels-other, one-updates-other - is a set of orders that belong at the venue together.
+        // A private stream can report a fill before the submit request returns. Register both exits before
+        // sending the entry, so the first fill can release the complete bracket.
         bool oto = command.OrderList.Orders.Any(o => o.Contingency == ContingencyType.Oto);
-        foreach (Model.Orders.Order order in command.OrderList.Orders)
+        if (oto)
         {
-            if (oto && order.ParentOrderId is { } parent)
+            HoldChildren(command);
+        }
+
+        foreach (Order order in command.OrderList.Orders)
+        {
+            if (oto && order.ParentOrderId is not null)
             {
-                (_heldChildren.TryGetValue(parent, out List<(Model.Orders.Order, SubmitOrderList)>? held)
-                    ? held
-                    : _heldChildren[parent] = new List<(Model.Orders.Order, SubmitOrderList)>()).Add((order, command));
-                Log.LogInformation(
-                    "Holding {ClientOrderId} at {Venue} until {Parent} fills: a one-triggers-other child is not sent with its parent",
-                    order.ClientOrderId, Venue, parent);
                 continue;
             }
 
-            await SubmitOrderAsync(new SubmitOrder(command.ModuleHostId, command.StrategyId, order, command.PositionId, command.OrderScheduleId, command.ClientId, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
+            try
+            {
+                await SubmitOrderAsync(new SubmitOrder(command.ModuleHostId, command.StrategyId, order, command.PositionId, command.OrderScheduleId, command.ClientId, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
+            }
+            catch when (oto)
+            {
+                // Keep the exits of earlier successful entries, but leave no stale holds for a retry.
+                foreach (Order pending in command.OrderList.Orders.SkipWhile(o => o != order))
+                {
+                    DropHeldChildren(pending.ClientOrderId);
+                }
+
+                throw;
+            }
+        }
+    }
+
+    private void HoldChildren(SubmitOrderList command)
+    {
+        lock (_heldChildren)
+        {
+            foreach (Order order in command.OrderList.Orders)
+            {
+                if (order.ParentOrderId is not { } parent)
+                {
+                    continue;
+                }
+
+                if (!_heldChildren.TryGetValue(parent, out var held))
+                {
+                    _heldChildren[parent] = held = [];
+                }
+
+                held.Add((order, command));
+                Log.LogInformation(
+                    "Holding {ClientOrderId} at {Venue} until {Parent} fills: a one-triggers-other child is not sent with its parent",
+                    order.ClientOrderId, Venue, parent);
+            }
+        }
+    }
+
+    private List<(Order Order, SubmitOrderList List)>? TakeHeldChildren(ClientOrderId parent)
+    {
+        lock (_heldChildren)
+        {
+            _heldChildren.Remove(parent, out var children);
+            return children;
         }
     }
 
@@ -235,12 +280,12 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
     /// </summary>
     private void ReleaseHeldChildren(ClientOrderId parent, UnixNanos ts)
     {
-        if (!_heldChildren.Remove(parent, out List<(Model.Orders.Order Order, SubmitOrderList List)>? children))
+        if (TakeHeldChildren(parent) is not { } children)
         {
             return;
         }
 
-        foreach ((Model.Orders.Order order, SubmitOrderList list) in children)
+        foreach ((Order order, SubmitOrderList list) in children)
         {
             Log.LogInformation("Releasing {ClientOrderId} at {Venue}: {Parent} has filled", order.ClientOrderId, Venue, parent);
             Services.MessageBus.Send(
@@ -252,7 +297,7 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
     /// <summary>Forgets what was waiting on an order that will never fill.</summary>
     private void DropHeldChildren(ClientOrderId parent)
     {
-        if (_heldChildren.Remove(parent, out List<(Model.Orders.Order Order, SubmitOrderList List)>? children))
+        if (TakeHeldChildren(parent) is { } children)
         {
             Log.LogInformation(
                 "Dropping {Count} held child order(s) of {Parent} at {Venue}: the order that would have triggered them is closed",
