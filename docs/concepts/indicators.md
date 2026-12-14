@@ -12,6 +12,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 |---|---|---|
 | SMA | `SimpleMovingAverage(period)` | `Value` |
 | EMA | `ExponentialMovingAverage(period)` | `Value` |
+| KAMA | `KaufmanAdaptiveMovingAverage` (factory defaults `period=10`, `fast=2`, `slow=30`, `priceType=Last`) | `Value` initializes at the mean of the first `period` prices. The next price completes the first path of `period` changes. A flat path has zero efficiency. |
 | WMA | `WeightedMovingAverage(period)` | `Value` |
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |
 | HMA | `HullMovingAverage(period)` | `Value` |

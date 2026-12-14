@@ -13,6 +13,11 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
     {
         ["SMA"] = p => new SimpleMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
         ["EMA"] = p => new ExponentialMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
+        ["KAMA"] = p => new KaufmanAdaptiveMovingAverage(
+            Int(p, "period", KaufmanAdaptiveMovingAverage.DefaultLookback),
+            Int(p, "fast", KaufmanAdaptiveMovingAverage.DefaultFastPeriod),
+            Int(p, "slow", KaufmanAdaptiveMovingAverage.DefaultSlowPeriod),
+            PriceTypeOf(p)),
         ["WMA"] = p => new WeightedMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
         ["DEMA"] = p => new DoubleExponentialMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
         ["HMA"] = p => new HullMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
