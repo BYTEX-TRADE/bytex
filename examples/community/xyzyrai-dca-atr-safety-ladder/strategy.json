@@ -1,0 +1,349 @@
+{
+  "schemaVersion": "2.0",
+  "id": "xyzyrai-dca-atr-safety-ladder",
+  "name": "Trend-Gated MFI Safety Order Ladder",
+  "description": "Enters when EMA(48) sits above EMA(144) and 14-period Money Flow Index drops below 30, places up to 3 post-only ATR-scaled safety orders via act.dca, and protects the scaled position with averageEntry-anchored stop, target, breakeven trail, and 30-bar time stop.",
+  "metadata": {
+    "tags": [
+      "dca",
+      "safety-orders",
+      "mfi",
+      "atr",
+      "average-entry"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/LINKUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "fastEma",
+      "type": "int",
+      "label": "Fast EMA period",
+      "value": "12",
+      "min": "10",
+      "max": "150",
+      "step": "1"
+    },
+    {
+      "name": "slowEma",
+      "type": "int",
+      "label": "Slow EMA period",
+      "value": "36",
+      "min": "20",
+      "max": "400",
+      "step": "1"
+    },
+    {
+      "name": "mfiEntry",
+      "type": "decimal",
+      "label": "MFI oversold threshold",
+      "value": "35",
+      "min": "10",
+      "max": "45",
+      "step": "1"
+    },
+    {
+      "name": "firstStepAtr",
+      "type": "decimal",
+      "label": "First safety step (ATR)",
+      "value": "1.2",
+      "min": "0.5",
+      "max": "5.0",
+      "step": "0.1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "4.5",
+      "min": "2.0",
+      "max": "12.0",
+      "step": "0.5"
+    },
+    {
+      "name": "targetPct",
+      "type": "decimal",
+      "label": "Target above avg entry (%)",
+      "value": "3.0",
+      "min": "0.5",
+      "max": "15.0",
+      "step": "0.25"
+    },
+    {
+      "name": "timeStop",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "30",
+      "min": "0",
+      "max": "500",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "emaFast",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "fastEma"
+        }
+      }
+    },
+    {
+      "id": "emaSlow",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "slowEma"
+        }
+      }
+    },
+    {
+      "id": "mfi",
+      "type": "ind.mfi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "trendUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "mfiDip",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "mfiEntry"
+        }
+      }
+    },
+    {
+      "id": "exposureCap",
+      "type": "risk.exposure",
+      "params": {
+        "maxNotional": "25000"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 6,
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "entryGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "notional",
+          "value": "2500",
+          "maxPercentOfBalance": "10",
+          "maxNotional": "5000"
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "dca",
+      "type": "act.dca",
+      "params": {
+        "count": 3,
+        "firstStep": {
+          "unit": "atr",
+          "value": {
+            "$param": "firstStepAtr"
+          }
+        },
+        "stepScale": "1.4",
+        "volumeScale": "1.5",
+        "firstSize": "1.0",
+        "maxTotalSize": "1200",
+        "tif": "gtc",
+        "postOnly": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "percent",
+          "value": {
+            "$param": "targetPct"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "0.8",
+          "to": "breakeven",
+          "value": "0.2"
+        },
+        "anchor": "averageEntry",
+        "timeStopBars": {
+          "$param": "timeStop"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "emaFast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaSlow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "mfi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "emaSlow:value",
+      "to": "trendUp:b"
+    },
+    {
+      "from": "mfi:value",
+      "to": "mfiDip:a"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "entryGate:a"
+    },
+    {
+      "from": "mfiDip:out",
+      "to": "entryGate:b"
+    },
+    {
+      "from": "exposureCap:ok",
+      "to": "entryGate:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryGate:d"
+    },
+    {
+      "from": "entryGate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:filled",
+      "to": "dca:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "dca:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "dca:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "scan",
+      "name": "Scanning",
+      "nodes": [
+        "trendUp",
+        "mfiDip",
+        "entryGate"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "Averaging",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "scan",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "scan",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
