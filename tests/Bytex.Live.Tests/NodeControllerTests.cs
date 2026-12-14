@@ -6,6 +6,7 @@ using Bytex.Core.Model.Orders;
 using Bytex.Core.Plugins;
 using Bytex.Core.Trading;
 using Bytex.Live.Control;
+using Bytex.Live.Persistence;
 using Bytex.Live.Tests.Support;
 
 namespace Bytex.Live.Tests;
@@ -22,12 +23,12 @@ public sealed class NodeControllerTests
 {
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(20);
 
-    private sealed record Rig(TradingNode Node, NodeController Controller, FakeExecutionClient Exec, Instrument Instrument) : IAsyncDisposable
+    private sealed record Rig(TradingNode Node, NodeController Controller, FakeDataClient Data, FakeExecutionClient Exec, Instrument Instrument) : IAsyncDisposable
     {
         public ValueTask DisposeAsync() => Node.DisposeAsync();
     }
 
-    private static async Task<Rig> StartAsync(Func<string, Strategy>? fromPath = null, Strategy? initial = null)
+    private static async Task<Rig> StartAsync(Func<string, Strategy>? fromPath = null, Strategy? initial = null, NodeStoreConfig? store = null)
     {
         Journal journal = new();
         PluginRegistry registry = new();
@@ -45,6 +46,7 @@ public sealed class NodeControllerTests
             HeartbeatInterval = TimeSpan.Zero,
             ReconciliationInterval = TimeSpan.Zero,
             StrategyFromPath = fromPath,
+            Store = store,
         }, registry);
         node.AddInstrument(instrument);
         if (initial is not null)
@@ -53,7 +55,7 @@ public sealed class NodeControllerTests
         }
 
         await node.StartAsync().WaitAsync(_timeout);
-        return new Rig(node, new NodeController(node), execFactory.Created.Single().Client, instrument);
+        return new Rig(node, new NodeController(node), dataFactory.Created.Single().Client, execFactory.Created.Single().Client, instrument);
     }
 
     private static StrategyStatus Single(ControllerOutcome outcome, string id) =>
@@ -308,6 +310,95 @@ public sealed class NodeControllerTests
         Assert.Equal(1, listed.Single(s => s.Id == "Probe-001").OpenOrders);
         Assert.Equal("Ready", listed.Single(s => s.Id == "Added-001").State);
         Assert.Equal(0, listed.Single(s => s.Id == "Added-001").OpenOrders);
+    }
+
+    // ----- saved state across hot-stop / hot-start -----
+
+    [Fact]
+    public async Task Stopping_and_re_adding_a_strategy_reloads_its_saved_state_on_start()
+    {
+        Instrument instrument = TestInstruments.BtcUsdt("FAKE");
+        CountingStrategy first = new(instrument.Id);
+        await using Rig rig = await StartAsync(initial: first);
+
+        rig.Data.Emit(TestInstruments.Quote(rig.Instrument, 49_999m, 50_001m, rig.Node.TradingRuntime.Clock.Timestamp));
+        Assert.Equal(1, await first.FirstQuote.Task.WaitAsync(_timeout));
+
+        Assert.True((await rig.Controller.StopAsync(first.StrategyId).WaitAsync(_timeout)).Done);
+        Assert.True((await rig.Controller.RemoveAsync(first.StrategyId).WaitAsync(_timeout)).Done);
+
+        CountingStrategy replacement = new(instrument.Id);
+        Assert.True((await rig.Controller.AddAsync(replacement).WaitAsync(_timeout)).Done);
+        Assert.True((await rig.Controller.StartAsync(replacement.StrategyId).WaitAsync(_timeout)).Done);
+
+        Assert.Equal(1, replacement.Seen);
+    }
+
+    [Fact]
+    public async Task Stopping_a_strategy_persists_state_to_node_store_and_hot_start_restores_it()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "bytex-ctrl-store-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Instrument instrument = TestInstruments.BtcUsdt("FAKE");
+            CountingStrategy first = new(instrument.Id);
+            await using (Rig firstRun = await StartAsync(initial: first, store: new NodeStoreConfig { Directory = directory, RestoreState = true }))
+            {
+                firstRun.Data.Emit(TestInstruments.Quote(firstRun.Instrument, 49_999m, 50_001m, firstRun.Node.TradingRuntime.Clock.Timestamp));
+                Assert.Equal(1, await first.FirstQuote.Task.WaitAsync(_timeout));
+
+                Assert.True((await firstRun.Controller.StopAsync(first.StrategyId).WaitAsync(_timeout)).Done);
+                Assert.True((await firstRun.Controller.RemoveAsync(first.StrategyId).WaitAsync(_timeout)).Done);
+                await firstRun.Node.StopAsync().WaitAsync(_timeout);
+            }
+
+            await using Rig secondRun = await StartAsync(store: new NodeStoreConfig { Directory = directory, RestoreState = true });
+            CountingStrategy hotAdded = new(instrument.Id);
+            Assert.True((await secondRun.Controller.AddAsync(hotAdded).WaitAsync(_timeout)).Done);
+            Assert.True((await secondRun.Controller.StartAsync(hotAdded.StrategyId).WaitAsync(_timeout)).Done);
+
+            Assert.Equal(1, hotAdded.Seen);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Hot_start_does_not_restore_from_node_store_when_restore_state_is_disabled()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "bytex-ctrl-norestore-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Instrument instrument = TestInstruments.BtcUsdt("FAKE");
+            CountingStrategy first = new(instrument.Id);
+            await using (Rig firstRun = await StartAsync(initial: first, store: new NodeStoreConfig { Directory = directory, RestoreState = true }))
+            {
+                firstRun.Data.Emit(TestInstruments.Quote(firstRun.Instrument, 49_999m, 50_001m, firstRun.Node.TradingRuntime.Clock.Timestamp));
+                Assert.Equal(1, await first.FirstQuote.Task.WaitAsync(_timeout));
+
+                Assert.True((await firstRun.Controller.StopAsync(first.StrategyId).WaitAsync(_timeout)).Done);
+                await firstRun.Node.StopAsync().WaitAsync(_timeout);
+            }
+
+            await using Rig secondRun = await StartAsync(store: new NodeStoreConfig { Directory = directory, RestoreState = false });
+            CountingStrategy hotAdded = new(instrument.Id);
+            Assert.True((await secondRun.Controller.AddAsync(hotAdded).WaitAsync(_timeout)).Done);
+            Assert.True((await secondRun.Controller.StartAsync(hotAdded.StrategyId).WaitAsync(_timeout)).Done);
+
+            Assert.Equal(0, hotAdded.Seen);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
     }
 
     // ----- rig helpers -----
