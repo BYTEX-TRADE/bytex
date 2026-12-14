@@ -299,6 +299,37 @@ public sealed class BybitExecutionClientTests
         Assert.Equal(new Price(24_900m, 1), updated.Price);
     }
 
+    [Fact]
+    public async Task A_PartiallyFilled_status_after_a_pending_update_confirms_the_amendment_and_preserves_partially_filled_status()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        (WsSession session, _, _) = await rig.ConnectAsync(Wallet);
+        LimitOrder order = rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(1.0m), rig.Px(25_000m));
+        AccountId account = rig.Client.AccountId;
+        VenueOrderId venueId = new("5cf98598-39a7-459e-97bf-76ca765ee020");
+        order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, account, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        order.Apply(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, venueId, account, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        order.Apply(new OrderFilled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, venueId, account, new TradeId("t-1"), null, OrderSide.Buy, OrderType.Limit, rig.Qty(0.4m), rig.Px(25_000m), Currencies.USDT, new Money(1m, Currencies.USDT), LiquiditySide.Maker, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        order.Apply(new OrderPendingUpdate(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, venueId, account, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        rig.Placed("SENTINEL");
+
+        await session.SendTextAsync(OrderMessage("PartiallyFilled", linkId: order.ClientOrderId.Value, qty: "0.800", price: "24950.0"));
+        await session.SendTextAsync(OrderMessage("Cancelled", linkId: "SENTINEL"));
+
+        OrderEvent first = await rig.Sink.NextOrderEventAsync();
+        OrderUpdated updated = Assert.IsType<OrderUpdated>(first);
+        Assert.Equal(order.ClientOrderId, updated.ClientOrderId);
+        Assert.Equal(new Quantity(0.8m, 3), updated.Quantity);
+        Assert.Equal(new Price(24_950m, 1), updated.Price);
+
+        order.Apply(updated);
+        Assert.Equal(OrderStatus.PartiallyFilled, order.Status);
+        Assert.Equal(0.8m, order.Quantity.Value);
+        Assert.Equal(0.4m, order.LeavesQuantity.Value);
+        Assert.Equal(24_950m, order.Price!.Value.Value);
+    }
+
     private static string ExecutionMessage(string execId, string execType = "Trade", string linkId = "O-1", string feeCurrency = "") => $$"""
         {"id":"592324803b2785-26fa-4214-9963-bdd4727f07be","topic":"execution","creationTime":1672364174455,"data":[{"category":"linear","symbol":"BTCUSDT","execFee":"0.0075015","execId":"{{execId}}","execPrice":"25005.0","execQty":"0.500","execType":"{{execType}}","execValue":"12502.5","isMaker":false,"feeRate":"0.0006","orderId":"5cf98598-39a7-459e-97bf-76ca765ee020","orderLinkId":"{{linkId}}","orderPrice":"25010.0","orderQty":"0.500","orderType":"Market","stopOrderType":"UNKNOWN","side":"Sell","execTime":"1672364174443","feeCurrency":"{{feeCurrency}}","closedSize":"0"}]}
         """;

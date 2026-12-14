@@ -274,18 +274,20 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         {
             case "New":
             case "Untriggered":
-                if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized or OrderStatus.PendingUpdate)
+                if (order.Status == OrderStatus.PendingUpdate)
                 {
-                    if (order is { Status: OrderStatus.PendingUpdate } && _instruments.Find(marketKey) is { } instrument)
-                    {
-                        decimal px = o.Dec("price");
-                        decimal tp = o.Dec("triggerPrice");
-                        GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, instrument.MakeQuantity(o.Dec("qty")), px > 0m ? instrument.MakePrice(px) : null, tp > 0m ? instrument.MakePrice(tp) : null, ts);
-                    }
-                    else
-                    {
-                        GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
-                    }
+                    EmitOrderUpdated(o, strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                }
+                else if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized)
+                {
+                    GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                }
+
+                break;
+            case "PartiallyFilled":
+                if (order.Status == OrderStatus.PendingUpdate)
+                {
+                    EmitOrderUpdated(o, strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 }
 
                 break;
@@ -303,6 +305,19 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                 GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 break;
         }
+    }
+
+    private void EmitOrderUpdated(JsonElement o, StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId venueOrderId, UnixNanos ts)
+    {
+        Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
+        if (instrument is null)
+        {
+            return;
+        }
+
+        decimal px = o.Dec("price");
+        decimal tp = o.Dec("triggerPrice");
+        GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, instrument.MakeQuantity(o.Dec("qty")), px > 0m ? instrument.MakePrice(px) : null, tp > 0m ? instrument.MakePrice(tp) : null, ts);
     }
 
     private void HandleExecution(JsonElement x)
