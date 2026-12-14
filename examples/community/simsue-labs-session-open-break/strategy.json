@@ -195,6 +195,11 @@
       }
     },
     {
+      "id": "gate",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
       "id": "setup",
       "type": "cond.all",
       "params": {}
@@ -289,23 +294,27 @@
     },
     {
       "from": "inSession:out",
-      "to": "setup:a"
+      "to": "gate:a"
     },
     {
       "from": "afterOpen:out",
-      "to": "setup:b"
+      "to": "gate:b"
     },
     {
       "from": "broken:out",
-      "to": "setup:c"
+      "to": "gate:c"
     },
     {
       "from": "slopeUp:out",
-      "to": "setup:d"
+      "to": "gate:d"
+    },
+    {
+      "from": "gate:out",
+      "to": "setup:a"
     },
     {
       "from": "cleanFit:out",
-      "to": "setup:e"
+      "to": "setup:b"
     },
     {
       "from": "setup:out",
@@ -329,7 +338,7 @@
         "afterOpen",
         "broken",
         "slopeUp",
-        "cleanFit",
+        "gate",
         "setup"
       ],
       "initial": true
