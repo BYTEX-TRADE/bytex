@@ -62,16 +62,17 @@ public sealed class CommodityChannelIndex : Indicator
 
         decimal average = _typical.Average;
         decimal deviation = 0m;
+        // Summing repeating decimals can round the mean away from every price in a flat window.
+        bool flat = true;
         for (int i = 0; i < _typical.Count; i++)
         {
-            deviation += Math.Abs(_typical[i] - average);
+            decimal price = _typical[i];
+            flat = flat && price == typicalPrice;
+            deviation += Math.Abs(price - average);
         }
 
-        deviation /= _typical.Count;
-
-        // A window with no deviation at all has no scale to measure against, so the index is zero rather than infinite:
-        // a price that has not moved is not far from its average.
-        Value = deviation == 0m ? 0m : (typicalPrice - average) / (Constant * deviation);
+        decimal scale = Constant * (deviation / _typical.Count);
+        Value = flat || scale == 0m ? 0m : (typicalPrice - average) / scale;
         IsInitialized = true;
     }
 }

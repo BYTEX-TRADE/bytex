@@ -45,6 +45,21 @@ public class ExtendedIndicatorTests
         Assert.Equal(0m, cci.Value);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(100)]
+    public void Cci_is_zero_when_identical_bars_have_a_repeating_decimal_typical_price(int price)
+    {
+        CommodityChannelIndex cci = new();
+        for (int i = 0; i < cci.Period; i++)
+        {
+            cci.Update(Make.Bar(price + 0.01m, price, price, ts: Make.Epoch2024 + TimeSpan.FromMinutes(i)));
+        }
+
+        Assert.True(cci.IsInitialized);
+        Assert.Equal(0m, cci.Value);
+    }
+
     // ----- Chande momentum oscillator -----
 
     // CMO = 100 * (sum of up moves - sum of down moves) / (sum of both), over the period's moves.
