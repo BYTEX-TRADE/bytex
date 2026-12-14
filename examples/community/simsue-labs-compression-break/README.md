@@ -18,7 +18,7 @@
 | time stop | none |
 | trailing | off |
 
-**Three runs of the same document, one or two numbers changed.** All three are `bytex-strategy-run` runs on this fork; `backtest.json` and `strategy.json` in this folder reproduce the last one.
+**Three runs of the same document, one or two numbers changed.** All three are `bytex-strategy-run` runs on this fork; `backtest.json` and `strategy.json` in this folder reproduce the last one, and a re-run on the pulled-request head reproduces its figures exactly: [49424489214](https://github.com/simsue-labs/ext-f-audit/actions/runs/49424489214) (11 positions, 60.0% win rate, fees 56.18, PnL +191.84, max DD 0.39%).
 
 | configuration | positions | win rate | fees (USDT) | net PnL (USDT) | max DD | Sharpe | profit factor | run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
