@@ -64,6 +64,12 @@ public sealed class TwapSchedule : OrderSchedule
     /// <summary>The orders being worked in slices at this moment.</summary>
     public IReadOnlyCollection<ClientOrderId> Working => _working.Keys;
 
+    protected override void OnReset()
+    {
+        base.OnReset();
+        _working.Clear();
+    }
+
     protected override void OnOrder(Order order)
     {
         if (order.Type is not (OrderType.Market or OrderType.Limit))
