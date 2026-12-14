@@ -39,6 +39,34 @@ public sealed class TwapScheduleTests
         [.. sim.Engine.TradingRuntime.Cache.Orders().Where(o => o.IsSpawned).OrderBy(o => o.ClientOrderId.Value, StringComparer.Ordinal)];
 
     [Fact]
+    public void A_quote_quantity_order_preserves_quote_quantity_on_each_slice()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)) });
+        sim.Engine.AddOrderSchedule(new TwapSchedule(new TwapScheduleConfig
+        {
+            OrderScheduleId = Twap,
+            Horizon = TimeSpan.FromSeconds(2),
+            Interval = TimeSpan.FromSeconds(1),
+        }));
+
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, new Quantity(1_000m, 2), quoteQuantity: true, orderScheduleId: Twap)))
+            .Quote(2000, 50_000.0m, 50_000.0m)
+            .Quote(3000, 50_000.0m, 50_000.0m)
+            .Run();
+
+        IReadOnlyList<Order> slices = Slices(sim);
+        Assert.Equal(2, slices.Count);
+        Assert.All(slices, o =>
+        {
+            Assert.True(o.IsQuoteQuantity);
+            Assert.Equal(500m, o.Quantity.Value);
+            Assert.Equal(OrderStatus.Filled, o.Status);
+        });
+        Assert.Equal(0.02m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
+    }
+
+    [Fact]
     public void An_order_goes_out_in_equal_slices_that_add_up_to_it()
     {
         using SimHarness sim = Harness(TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(1));
