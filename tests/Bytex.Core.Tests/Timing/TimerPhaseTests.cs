@@ -151,4 +151,24 @@ public sealed class TimerPhaseTests
 
         Assert.Equal(first.NextTime("repeating"), second.NextTime("repeating"));
     }
+
+    [Fact]
+    public void A_resumed_schedule_whose_next_boundary_is_past_stop_is_not_scheduled()
+    {
+        using LiveClock clock = new(handler => handler.Handle());
+        long interval = 4 * Hour;
+        long saved = clock.Timestamp.Value - (3 * Hour);
+        UnixNanos stop = new(clock.Timestamp.Value + (Hour / 2));
+
+        clock.Resume(new Dictionary<string, TimerSchedule>(StringComparer.Ordinal)
+        {
+            ["four-hourly"] = new TimerSchedule(saved, interval),
+        });
+
+        // Next resumed boundary is ~1 hour ahead, already after stop (+30 minutes).
+        clock.SetTimer("four-hourly", TimeSpan.FromHours(4), stop: stop, callback: _ => { });
+
+        Assert.Equal(0, clock.TimerCount);
+        Assert.Null(clock.NextTime("four-hourly"));
+    }
 }

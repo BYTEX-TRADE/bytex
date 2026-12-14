@@ -187,6 +187,12 @@ public sealed class TestClock : IClock
         long intervalNanos = interval.Ticks * UnixNanos.NanosPerTick;
         UnixNanos startTime = start ?? Timestamp;
         UnixNanos first = fireImmediately ? startTime : startTime.AddNanos(intervalNanos);
+        if (stop is { } stopTime && first > stopTime)
+        {
+            _timers.Remove(name);
+            return;
+        }
+
         _timers[name] = new TimerEntry(name, intervalNanos, first, stop, callback ?? _defaultHandler, repeating: true) { Sequence = _sequence++ };
     }
 
@@ -316,14 +322,23 @@ public sealed class LiveClock : IClock, IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(interval, TimeSpan.Zero);
         long intervalNanos = interval.Ticks * UnixNanos.NanosPerTick;
 
+        UnixNanos first;
         if (start is null && Resumption(name, intervalNanos) is { } resumed)
         {
-            Schedule(new TimerEntry(name, intervalNanos, resumed, stop, callback ?? _defaultHandler, repeating: true));
+            first = resumed;
+        }
+        else
+        {
+            UnixNanos startTime = start ?? Timestamp;
+            first = fireImmediately ? startTime : startTime.AddNanos(intervalNanos);
+        }
+
+        if (stop is { } stopTime && first > stopTime)
+        {
+            CancelTimer(name);
             return;
         }
 
-        UnixNanos startTime = start ?? Timestamp;
-        UnixNanos first = fireImmediately ? startTime : startTime.AddNanos(intervalNanos);
         Schedule(new TimerEntry(name, intervalNanos, first, stop, callback ?? _defaultHandler, repeating: true));
     }
 
