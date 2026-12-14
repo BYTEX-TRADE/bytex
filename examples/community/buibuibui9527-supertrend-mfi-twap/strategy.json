@@ -1,0 +1,87 @@
+{
+  "schemaVersion": "2.0",
+  "id": "buibuibui9527-supertrend-mfi-twap",
+  "name": "Supertrend-MFI momentum with TWAP execution",
+  "description": "Buys into bullish Supertrend regimes confirmed by volume-weighted Money Flow Index (MFI > 55) and EMA(50) trend alignment, slicing entries over 3 minutes via TWAP and protecting positions with a Supertrend stop, 2.5R target, and breakeven trail after 1R.",
+  "metadata": {
+    "tags": ["supertrend", "mfi", "twap", "momentum", "community"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "stPeriod", "type": "int", "label": "Supertrend ATR period", "value": "10", "min": "5", "max": "50", "step": "1" },
+    { "name": "stMult", "type": "decimal", "label": "Supertrend multiplier", "value": "3.0", "min": "1.0", "max": "6.0", "step": "0.5" },
+    { "name": "mfiPeriod", "type": "int", "label": "MFI period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "mfiMin", "type": "decimal", "label": "Minimum MFI volume confirmation", "value": "55", "min": "40", "max": "80", "step": "1" },
+    { "name": "notional", "type": "decimal", "label": "Order notional (USDT)", "value": "25000", "min": "1000", "max": "100000", "step": "1000" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "st", "type": "ind.supertrend", "params": { "period": { "$param": "stPeriod" }, "multiplier": { "$param": "stMult" } } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": { "$param": "mfiPeriod" } } },
+    { "id": "ema", "type": "ind.ema", "params": { "period": 50 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "stBull", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "mfiStrong", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "mfiMin" } } },
+    { "id": "aboveEma", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": 12, "afterAnyClose": false } },
+    { "id": "entry", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "notional", "value": { "$param": "notional" }, "maxPercentOfBalance": "10" },
+        "work": { "algorithm": "twap", "horizonMinutes": "3", "intervalMinutes": "1" },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": "0.25" } },
+        "target": { "unit": "r", "value": "2.5" },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0.1" },
+        "timeStopBars": 180
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "st:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "ema:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "st:direction", "to": "stBull:a" },
+    { "from": "mfi:value", "to": "mfiStrong:a" },
+    { "from": "bars:close", "to": "aboveEma:a" },
+    { "from": "ema:value", "to": "aboveEma:b" },
+    { "from": "stBull:out", "to": "entry:a" },
+    { "from": "mfiStrong:out", "to": "entry:b" },
+    { "from": "aboveEma:out", "to": "entry:c" },
+    { "from": "cooldown:ok", "to": "entry:d" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "st:value", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Trend + flow filter", "nodes": ["stBull", "mfiStrong", "aboveEma", "entry"], "initial": true },
+    { "id": "manage", "name": "Manage TWAP position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
