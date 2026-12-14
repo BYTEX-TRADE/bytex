@@ -305,6 +305,23 @@ public sealed class TwapScheduleTests
         Assert.Equal(Fingerprint(first), Fingerprint(second));
     }
 
+    [Fact]
+    public void A_single_slice_order_is_removed_from_Working_immediately_after_dispatch()
+    {
+        // When horizon <= interval (or MinQuantity forces a single slice), OnOrder dispatches the entire quantity on
+        // the first slice with no timer scheduled; the parent order must not remain stuck in Working forever.
+        using SimHarness sim = Harness(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5), out TwapSchedule algorithm);
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(0.5m), orderScheduleId: Twap)))
+            .Quote(2000, 50_000.0m, 50_000.0m)
+            .Run();
+
+        Order slice = Assert.Single(Slices(sim));
+        Assert.Equal(0.5m, slice.Quantity.Value);
+        Assert.Equal(OrderStatus.Filled, slice.Status);
+        Assert.Empty(algorithm.Working);
+    }
+
     private static string Fingerprint(SimHarness sim) => string.Join(
         " | ",
         Slices(sim).Select(o => $"{o.Quantity} {o.Status} {o.AvgPx} {o.InitEvent.CreatedTime.Value}"));
