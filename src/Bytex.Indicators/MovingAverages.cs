@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 
@@ -183,6 +184,90 @@ public sealed class HullMovingAverage : MovingAverage
         _half.Reset();
         _full.Reset();
         _sqrt.Reset();
+    }
+}
+
+/// <summary>
+/// Kaufman's Adaptive Moving Average (KAMA). Adjusts smoothing speed using the efficiency ratio over a lookback window.
+/// Seeded with the simple mean of the first <see cref="Period"/> inputs; initializes on bar <c>Period + 1</c>.
+/// </summary>
+public sealed class KaufmanAdaptiveMovingAverage : Indicator
+{
+    /// <summary>The efficiency-ratio lookback period conventionally used with KAMA.</summary>
+    public const int DefaultPeriod = 10;
+
+    /// <summary>The fast EMA period bound conventionally used with KAMA.</summary>
+    public const int DefaultFastPeriod = 2;
+
+    /// <summary>The slow EMA period bound conventionally used with KAMA.</summary>
+    public const int DefaultSlowPeriod = 30;
+
+    private readonly RollingWindow _prices;
+    private readonly decimal _fastAlpha;
+    private readonly decimal _slowAlpha;
+
+    public KaufmanAdaptiveMovingAverage(
+        int period = DefaultPeriod,
+        int fastPeriod = DefaultFastPeriod,
+        int slowPeriod = DefaultSlowPeriod,
+        PriceType priceType = PriceType.Last)
+        : base(string.Create(CultureInfo.InvariantCulture, $"KAMA({period},{fastPeriod},{slowPeriod})"), priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+
+        Period = period;
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        _prices = new RollingWindow(period + 1);
+        _fastAlpha = 2m / (fastPeriod + 1);
+        _slowAlpha = 2m / (slowPeriod + 1);
+    }
+
+    public int Period { get; }
+
+    public int FastPeriod { get; }
+
+    public int SlowPeriod { get; }
+
+    public decimal Value { get; private set; }
+
+    /// <summary>Efficiency ratio in [0, 1]; zero when the price path over the lookback has zero length.</summary>
+    public decimal EfficiencyRatio { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _prices.Add(value);
+        HasInputs = true;
+
+        if (!_prices.IsFull)
+        {
+            Value = _prices.Average;
+            EfficiencyRatio = 0m;
+            return;
+        }
+
+        decimal direction = Math.Abs(_prices[_prices.Count - 1] - _prices[0]);
+        decimal volatility = 0m;
+        for (int i = 1; i < _prices.Count; i++)
+        {
+            volatility += Math.Abs(_prices[i] - _prices[i - 1]);
+        }
+
+        EfficiencyRatio = volatility == 0m ? 0m : direction / volatility;
+        decimal smoothing = EfficiencyRatio * (_fastAlpha - _slowAlpha) + _slowAlpha;
+        decimal sc = smoothing * smoothing;
+        Value += sc * (value - Value);
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _prices.Clear();
+        Value = 0m;
+        EfficiencyRatio = 0m;
     }
 }
 
