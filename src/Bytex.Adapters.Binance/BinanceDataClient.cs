@@ -506,16 +506,27 @@ public sealed class BinanceDataClient : DataClientBase
         Instrument instrument = RequireLoaded(_instruments.Find(request.MarketKey) ?? Services.Cache.Instrument(request.MarketKey), request.MarketKey);
 
         string path = _http.Prefix + (_config.UseAggTrades ? "/aggTrades" : "/trades");
+        // /trades only takes a count. Fetch the full recent page when filtering locally so newer
+        // trades outside the window cannot consume the caller's limit.
+        bool filterRecent = !_config.UseAggTrades && (request.Start is not null || request.End is not null);
+        int limit = Math.Min(BinanceVenue.TradePage, request.Limit ?? BinanceVenue.TradePage);
         Dictionary<string, string> query = new()
         {
             ["symbol"] = BinanceVenue.ToRawSymbol(request.MarketKey),
-            ["limit"] = Math.Min(BinanceVenue.TradePage, request.Limit ?? BinanceVenue.TradePage).ToString(CultureInfo.InvariantCulture),
+            ["limit"] = (filterRecent ? BinanceVenue.TradePage : limit).ToString(CultureInfo.InvariantCulture),
         };
         if (_config.UseAggTrades)
         {
             if (request.Start is { } s)
             {
-                query["startTime"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
+                // The first eligible millisecond is inclusive, even for a sub-millisecond start.
+                long startMs = (long)Math.Ceiling((decimal)s.Value / UnixNanos.NanosPerMillisecond);
+                if (request.End is { } end && startMs > end.ToMilliseconds())
+                {
+                    return [];
+                }
+
+                query["startTime"] = startMs.ToString(CultureInfo.InvariantCulture);
             }
 
             if (request.End is { } e)
@@ -528,14 +539,24 @@ public sealed class BinanceDataClient : DataClientBase
         List<IData> trades = new();
         foreach (JsonElement t in doc.RootElement.EnumerateArray())
         {
+            UnixNanos ts = t.Has("T") ? t.Ms("T") : t.Ms("time");
+            if ((request.Start is { } from && ts < from) || (request.End is { } to && ts > to))
+            {
+                continue;
+            }
+
             bool buyerIsMaker = t.Bool("m") || t.Bool("isBuyerMaker");
             string id = t.Has("a") ? t.Long("a").ToString(CultureInfo.InvariantCulture) : t.Long("id").ToString(CultureInfo.InvariantCulture);
-            UnixNanos ts = t.Has("T") ? t.Ms("T") : t.Ms("time");
             trades.Add(new TradeTick(instrument.Id, instrument.MakePrice(t.Has("p") ? t.Dec("p") : t.Dec("price")), instrument.MakeQuantity(t.Has("q") ? t.Dec("q") : t.Dec("qty")),
                 buyerIsMaker ? AggressorSide.Seller : AggressorSide.Buyer, new TradeId(id), ts, ts));
         }
 
-        return trades;
+        if (trades.Count <= limit)
+        {
+            return trades;
+        }
+
+        return request.Start is null ? [.. trades.TakeLast(limit)] : [.. trades.Take(limit)];
     }
 }
 
