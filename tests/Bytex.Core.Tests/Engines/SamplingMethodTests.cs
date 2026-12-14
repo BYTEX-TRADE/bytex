@@ -125,6 +125,22 @@ public class SamplingMethodTests
     }
 
     [Fact]
+    public void Volume_bar_preserves_fractional_split_volume_when_tick_quantity_has_coarser_precision()
+    {
+        List<Bar> bars = new();
+        VolumeBarAggregator aggregator = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/volume/10/last"), bars.Add, new TestClock());
+
+        // 9.500 + 0.500 from the whole-unit trade of 1 completes bar one; the remaining 0.500 carries into bar two.
+        aggregator.HandleTradeTick(Trade("100.00", "9.500", At(0, 1)));
+        aggregator.HandleTradeTick(Trade("101.00", "1", At(0, 2)));
+        aggregator.HandleTradeTick(Trade("102.00", "9.500", At(0, 3)));
+
+        Assert.Equal(2, bars.Count);
+        AssertBar(bars[0], "100.00", "101.00", "100.00", "101.00", "10.000", At(0, 2));
+        AssertBar(bars[1], "101.00", "102.00", "101.00", "102.00", "10.000", At(0, 3));
+    }
+
+    [Fact]
     public void Value_bar_closes_on_traded_value_and_splits_a_trade_by_value()
     {
         List<Bar> bars = new();
@@ -138,6 +154,41 @@ public class SamplingMethodTests
         Assert.Equal(2, bars.Count);
         AssertBar(bars[0], "50000.00", "50000.00", "50000.00", "50000.00", "0.020", At(0, 1));
         AssertBar(bars[1], "50000.00", "50000.00", "25000.00", "25000.00", "0.030", At(0, 2));
+    }
+
+    [Fact]
+    public void Value_bar_preserves_split_volume_when_tick_quantity_has_coarser_precision()
+    {
+        List<Bar> bars = new();
+        ValueBarAggregator aggregator = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/value/10000/last"), bars.Add, new TestClock());
+
+        // 1 * 50,000 = 50,000 splits into five 10,000-value bars of 0.200 BTC each.
+        aggregator.HandleTradeTick(Trade("50000.00", "1", At(0, 1)));
+
+        Assert.Equal(5, bars.Count);
+        foreach (Bar bar in bars)
+        {
+            AssertBar(bar, "50000.00", "50000.00", "50000.00", "50000.00", "0.200", At(0, 1));
+        }
+    }
+
+    [Fact]
+    public void Value_bar_accumulates_unrounded_split_volume_before_building()
+    {
+        List<Bar> bars = new();
+        ValueBarAggregator aggregator = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/value/1000/last"), bars.Add, new TestClock());
+
+        // Each trade is 0.500 * 3,000 = 1,500 value.
+        // Bar 1 takes 1,000 (1/3 = 0.3333... -> 0.333); 500 (1/6 = 0.1666...) carries into bar 2.
+        // Bar 2 takes 500 (1/6 = 0.1666...) from trade 2: exact volume 1/6 + 1/6 = 1/3 -> 0.333 (not 0.167 + 0.167 = 0.334).
+        // Bar 3 takes the remaining 1,000 (1/3 -> 0.333).
+        aggregator.HandleTradeTick(Trade("3000.00", "0.500", At(0, 1)));
+        aggregator.HandleTradeTick(Trade("3000.00", "0.500", At(0, 2)));
+
+        Assert.Equal(3, bars.Count);
+        AssertBar(bars[0], "3000.00", "3000.00", "3000.00", "3000.00", "0.333", At(0, 1));
+        AssertBar(bars[1], "3000.00", "3000.00", "3000.00", "3000.00", "0.333", At(0, 2));
+        AssertBar(bars[2], "3000.00", "3000.00", "3000.00", "3000.00", "0.333", At(0, 2));
     }
 
     [Fact]

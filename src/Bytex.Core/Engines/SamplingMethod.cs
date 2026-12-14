@@ -35,7 +35,10 @@ public sealed class BarBuilder
 
     public UnixNanos TsLast { get; private set; }
 
-    public void Update(Price price, Quantity size, UnixNanos eventTime)
+    public void Update(Price price, Quantity size, UnixNanos eventTime) =>
+        Update(price, size.Value, eventTime);
+
+    internal void Update(Price price, decimal size, UnixNanos eventTime)
     {
         decimal p = price.Value;
         if (_open is null)
@@ -58,7 +61,7 @@ public sealed class BarBuilder
         }
 
         _close = p;
-        _volume += size.Value;
+        _volume += size;
         Count++;
         TsLast = eventTime;
     }
@@ -227,7 +230,7 @@ public sealed class VolumeBarAggregator : BarAggregator
         {
             decimal room = step - _cumulative;
             decimal take = Math.Min(room, remaining);
-            Builder.Update(price, new Quantity(take, size.Precision), eventTime);
+            Builder.Update(price, take, eventTime);
             _cumulative += take;
             remaining -= take;
             if (_cumulative >= step)
@@ -257,7 +260,7 @@ public sealed class ValueBarAggregator : BarAggregator
             decimal room = step - _cumulative;
             decimal takeValue = Math.Min(room, remainingValue);
             decimal takeSize = price.Value == 0m ? 0m : takeValue / price.Value;
-            Builder.Update(price, new Quantity(takeSize, size.Precision), eventTime);
+            Builder.Update(price, takeSize, eventTime);
             _cumulative += takeValue;
             remainingValue -= takeValue;
             if (_cumulative >= step)
