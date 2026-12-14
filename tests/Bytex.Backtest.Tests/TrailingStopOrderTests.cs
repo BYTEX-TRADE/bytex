@@ -217,4 +217,74 @@ public sealed class TrailingStopOrderTests
         Assert.Equal(OrderStatus.Accepted, order!.Status);
         Assert.Empty(sim.Fills(order));
     }
+
+    [Fact]
+    public void Buy_trailing_stop_submitted_before_first_market_tick_initializes_on_first_quote_without_immediate_trigger()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        TrailingStopMarketOrder? order = null;
+        sim.At(500, s => order = s.Submit(s.Orders.TrailingStopMarket(sim.Id, OrderSide.Buy, sim.Qty(1m), 1.00m)))
+            .Quote(1000, 100.00m, 100.10m)
+            .Quote(2000, 100.00m, 100.10m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Accepted, order!.Status);
+        Assert.Equal(sim.Px(101.10m), order.TriggerPrice);
+        Assert.Empty(sim.Fills(order));
+        OrderUpdated update = Assert.Single(order.Events.OfType<OrderUpdated>());
+        Assert.Equal(sim.Px(101.10m), update.TriggerPrice);
+    }
+
+    [Fact]
+    public void Sell_trailing_stop_limit_submitted_before_first_market_tick_initializes_cleanly_on_first_quote()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        TrailingStopLimitOrder? order = null;
+        sim.At(500, s => order = s.Submit(s.Orders.TrailingStopLimit(sim.Id, OrderSide.Sell, sim.Qty(1m), 1.00m, 0.20m)))
+            .Quote(1000, 100.00m, 100.10m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Accepted, order!.Status);
+        Assert.Equal(sim.Px(99.00m), order.TriggerPrice);
+        Assert.Equal(sim.Px(98.80m), order.Price);
+        OrderUpdated update = Assert.Single(order.Events.OfType<OrderUpdated>());
+        Assert.Equal(sim.Px(99.00m), update.TriggerPrice);
+        Assert.Equal(sim.Px(98.80m), update.Price);
+    }
+
+    [Fact]
+    public void Trailing_stop_with_last_price_trigger_type_trails_from_trade_prints_instead_of_quotes()
+    {
+        // Wide quote 100.00 / 102.00; trades print inside the spread so bid/ask stay untouched.
+        using SimHarness sim = SimHarness.Spot();
+        TrailingStopMarketOrder? order = null;
+        List<string> triggers = new();
+        sim.Quote(1000, 100.00m, 102.00m)
+            .Trade(1200, 101.50m)
+            .At(1500, s => order = s.Submit(s.Orders.TrailingStopMarket(sim.Id, OrderSide.Sell, sim.Qty(1m), 1.00m, triggerType: TriggerType.LastPrice)))
+            .At(1600, _ => triggers.Add(order!.TriggerPrice.ToString()!)) // 101.50 - 1.00 = 100.50
+            .Trade(2000, 101.80m) // ratchets to 101.80 - 1.00 = 100.80
+            .At(2500, _ => triggers.Add(order!.TriggerPrice.ToString()!))
+            .Trade(3000, 100.70m) // last <= 100.80 triggers even though bid is 100.00
+            .Run();
+
+        Assert.Equal(["100.50", "100.80"], triggers);
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(Scripted.Ms(3000), fill.EventTime);
+    }
+
+    [Fact]
+    public void Basis_point_trailing_stop_with_last_price_trigger_type_computes_offset_from_last_price()
+    {
+        // 1000 bp = 10%. Bid is 100.00, ask is 120.00, last trade is 110.00 -> 110.00 - 11.00 = 99.00.
+        using SimHarness sim = SimHarness.Spot();
+        TrailingStopMarketOrder? order = null;
+        sim.Quote(1000, 100.00m, 120.00m)
+            .Trade(1200, 110.00m)
+            .At(1500, s => order = s.Submit(s.Orders.TrailingStopMarket(sim.Id, OrderSide.Sell, sim.Qty(1m), 1000m, TrailingOffsetType.BasisPoints, triggerType: TriggerType.LastPrice)))
+            .Quote(2000, 100.00m, 120.00m)
+            .Run();
+
+        Assert.Equal(sim.Px(99.00m), order!.TriggerPrice);
+    }
 }
