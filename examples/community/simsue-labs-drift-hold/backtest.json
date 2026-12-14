@@ -1,0 +1,39 @@
+{
+  "engine": {
+    "runId": "simsue-labs-drift-hold",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["10000 USDT"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Slow-regime long (document)",
+      "payload": {
+        "documentPath": "./examples/community/simsue-labs-drift-hold/strategy.json",
+        "strategyId": "DriftHold-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
