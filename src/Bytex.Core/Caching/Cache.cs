@@ -1,6 +1,7 @@
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
@@ -270,6 +271,7 @@ public sealed class Cache : ICache
         _positionSnapshots.Clear();
         _general.Clear();
         _runtimeModuleState.Clear();
+        OwnOrders.Clear();
     }
 
     public void Flush()
@@ -442,9 +444,14 @@ public sealed class Cache : ICache
         : order.Type switch
         {
             OrderType.Limit or OrderType.MarketToLimit => price.Value,
-            OrderType.StopLimit or OrderType.LimitIfTouched or OrderType.TrailingStopLimit => order.Status == OrderStatus.Triggered ? price.Value : null,
+            OrderType.StopLimit or OrderType.LimitIfTouched or OrderType.TrailingStopLimit =>
+                IsTriggeredResting(order) ? price.Value : null,
             _ => null,
         };
+
+    private static bool IsTriggeredResting(Order order) =>
+        order.Status is OrderStatus.Triggered or OrderStatus.PartiallyFilled
+        || order.Events.Any(e => e is OrderTriggered);
 
     public void AddTradeTick(TradeTick tick)
     {
