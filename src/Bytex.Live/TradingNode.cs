@@ -689,7 +689,7 @@ public sealed class TradingNode : IAsyncDisposable
         UnixNanos since = _reconciledTo is { } last && _config.ReconciliationInterval > TimeSpan.Zero
             ? last - _config.ReconciliationInterval
             : now - _config.ReconciliationLookback;
-        _reconciledTo = now;
+        bool allSucceeded = true;
         foreach (IExecutionClient client in _executionClients)
         {
             try
@@ -705,8 +705,22 @@ public sealed class TradingNode : IAsyncDisposable
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
+                allSucceeded = false;
                 _log.LogError(e, "Reconciliation with {ClientId} failed", client.ClientId);
+                try
+                {
+                    await _loop.InvokeAsync(() => _tradingRuntime.OrderCoordinator.RecordReconciliationFailure(e.Message)).ConfigureAwait(false);
+                }
+                catch (Exception loopEx) when (loopEx is InvalidOperationException or OperationCanceledException or ObjectDisposedException)
+                {
+                    _log.LogDebug(loopEx, "Reconciliation failure could not be recorded; the node is stopping");
+                }
             }
+        }
+
+        if (allSucceeded)
+        {
+            _reconciledTo = now;
         }
     }
 
