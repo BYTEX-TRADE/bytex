@@ -1,0 +1,84 @@
+{
+  "engine": {
+    "runId": "slx202-eth-btc-statarb-pairs",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    },
+    "stopOnRuntimeModuleFault": true
+  },
+  "start": "2024-01-01T00:00:00Z",
+  "end": "2026-01-01T00:00:00Z",
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "margin",
+      "baseCurrency": "USDT",
+      "startingBalances": ["100000 USDT"],
+      "defaultLeverage": 3,
+      "marginModel": {
+        "kind": "tiered",
+        "tiers": [
+          { "notionalFrom": 0, "initial": 0.05, "maintenance": 0.025 },
+          { "notionalFrom": 25000, "initial": 0.1, "maintenance": 0.05 },
+          { "notionalFrom": 100000, "initial": 0.2, "maintenance": 0.1 }
+        ]
+      },
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.1,
+      "fillModelSeed": 42,
+      "probSlippage": 1,
+      "feeModel": { "kind": "makerTaker" }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT-PERP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT-PERP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/ETHUSDT-PERP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "slx202.eth-btc-statarb-pairs",
+      "name": "EthBtcPairs",
+      "payload": {
+        "strategyId": "EthBtcPairs-001",
+        "omsType": "netting",
+        "lookback": 84,
+        "fastBars": 6,
+        "maxVolRatio": 1.5,
+        "maxEfficiency": 0.25,
+        "entryZ": 2,
+        "exitZ": 0.5,
+        "stopZ": 3.5,
+        "maxHoldBars": 18,
+        "legFraction": 0.1,
+        "maxDrawdown": 0.08,
+        "flattenAt": "2025-12-31T23:59:59.999Z"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
