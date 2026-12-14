@@ -350,6 +350,68 @@ public class SamplingMethodTests
     }
 
     [Fact]
+    public void Restarting_after_stop_on_a_boundary_does_not_emit_a_phantom_bar_from_pre_stop_ticks()
+    {
+        List<Bar> bars = new();
+        TestClock clock = new(At(0, 0));
+        TimeBarAggregator aggregator = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/1/last"), bars.Add, clock);
+        aggregator.Start();
+        aggregator.HandleTradeTick(Trade("500.00", "10.000", At(0, 20)));
+
+        clock.AdvanceAndRun(At(0, 30));
+        aggregator.Stop();
+
+        clock.AdvanceAndRun(At(5, 0));
+        aggregator.Start();
+        clock.AdvanceAndRun(At(6, 0));
+
+        Assert.Empty(bars);
+    }
+
+    [Fact]
+    public void Restarting_after_stop_on_a_boundary_does_not_leak_pre_stop_ticks_into_the_next_bar()
+    {
+        List<Bar> bars = new();
+        TestClock clock = new(At(0, 0));
+        TimeBarAggregator aggregator = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/1/last"), bars.Add, clock);
+        aggregator.Start();
+        aggregator.HandleTradeTick(Trade("500.00", "10.000", At(0, 20)));
+
+        clock.AdvanceAndRun(At(0, 30));
+        aggregator.Stop();
+
+        clock.AdvanceAndRun(At(5, 0));
+        aggregator.Start();
+        aggregator.HandleTradeTick(Trade("100.00", "1.000", At(5, 10)));
+        aggregator.HandleTradeTick(Trade("101.50", "2.000", At(5, 50)));
+        clock.AdvanceAndRun(At(6, 0));
+
+        Bar bar = Assert.Single(bars);
+        AssertBar(bar, "100.00", "101.50", "100.00", "101.50", "3.000", At(6, 0));
+    }
+
+    [Fact]
+    public void Tick_arriving_on_a_boundary_after_stop_auto_restarts_without_pre_stop_state()
+    {
+        List<Bar> bars = new();
+        TestClock clock = new(At(0, 0));
+        TimeBarAggregator aggregator = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/1/last"), bars.Add, clock);
+        aggregator.Start();
+        aggregator.HandleTradeTick(Trade("500.00", "10.000", At(0, 20)));
+
+        clock.AdvanceAndRun(At(0, 30));
+        aggregator.Stop();
+
+        clock.AdvanceAndRun(At(5, 0));
+        aggregator.HandleTradeTick(Trade("100.00", "1.000", At(5, 0)));
+        aggregator.HandleTradeTick(Trade("102.00", "2.000", At(5, 30)));
+        clock.AdvanceAndRun(At(6, 0));
+
+        Bar bar = Assert.Single(bars);
+        AssertBar(bar, "100.00", "102.00", "100.00", "102.00", "3.000", At(6, 0));
+    }
+
+    [Fact]
     public void Time_aggregator_composes_smaller_bars_into_a_larger_bar()
     {
         List<Bar> bars = new();
