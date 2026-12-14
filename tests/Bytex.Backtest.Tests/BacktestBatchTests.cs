@@ -219,6 +219,36 @@ public sealed class BacktestBatchTests : IDisposable
     }
 
     [Fact]
+    public void Batch_rows_count_only_closed_positions_settled_in_the_requested_currency()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            StartingBalances = [new Money(10_000m, Currencies.USDT), new Money(1m, Currencies.BTC)],
+        });
+        CryptoPerpetual inverse = TestInstruments.InversePerp();
+        sim.Engine.AddInstrument(inverse);
+        sim.Engine.AddData([Scripted.Quote(inverse, 1000, 50_000m, 50_001m)]);
+        sim.Quote(1000, 100m, 101m)
+            .At(1100, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(1200, s => s.Submit(s.Orders.Market(inverse.Id, OrderSide.Buy, inverse.MakeQuantity(5m))))
+            .At(1300, s => s.CloseAll(sim.Id))
+            .At(1400, s => s.CloseAll(inverse.Id))
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 101m, 102m)
+            .Run();
+
+        BacktestResult result = sim.Engine.GetResult();
+        Assert.Equal(2, result.Trades.ClosedPositions);
+        Assert.Equal(1, result.Trades.OpenPositions);
+        BacktestBatch batch = new() { Runs = [new BacktestBatchRun { Index = 0, RunId = result.RunId, Result = result }] };
+
+        Assert.Equal(1, Assert.Single(batch.Rows(Currencies.USDT)).Trades);
+        // The inverse contract is quoted in USD and settles in BTC.
+        Assert.Equal(1, Assert.Single(batch.Rows(Currencies.BTC)).Trades);
+        Assert.Equal(0, Assert.Single(batch.Rows(Currencies.USD)).Trades);
+    }
+
+    [Fact]
     public async Task One_strategy_over_two_instruments_is_two_runs_side_by_side()
     {
         await WriteCatalogAsync();
