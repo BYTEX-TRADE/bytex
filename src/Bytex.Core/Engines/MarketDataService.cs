@@ -482,12 +482,15 @@ public sealed class MarketDataService : Component, IDataClientSink
                 }
 
                 _cache.AddBar(bar);
-                foreach (BarAggregator aggregator in _aggregators.Values)
+                if (bar.CandleSeries.IsProvider && !bar.IsRevision)
                 {
-                    if (aggregator.CandleSeries.MarketKey == bar.CandleSeries.MarketKey && aggregator.CandleSeries.Spec.IsTimeAggregated && bar.CandleSeries.Spec.IsTimeAggregated
-                        && aggregator.CandleSeries.Spec.IntervalNanos > bar.CandleSeries.Spec.IntervalNanos && aggregator.CandleSeries.Spec.PriceType == bar.CandleSeries.Spec.PriceType)
+                    foreach (BarAggregator aggregator in _aggregators.Values)
                     {
-                        aggregator.HandleBar(bar);
+                        if (aggregator.CandleSeries.MarketKey == bar.CandleSeries.MarketKey && aggregator.CandleSeries.Spec.IsTimeAggregated && bar.CandleSeries.Spec.IsTimeAggregated
+                            && aggregator.CandleSeries.Spec.IntervalNanos > bar.CandleSeries.Spec.IntervalNanos && aggregator.CandleSeries.Spec.PriceType == bar.CandleSeries.Spec.PriceType)
+                        {
+                            aggregator.HandleBar(bar);
+                        }
                     }
                 }
 

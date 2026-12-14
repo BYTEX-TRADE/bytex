@@ -571,6 +571,78 @@ public class MarketDataServiceTests
     }
 
     [Fact]
+    public void Computed_minute_bars_do_not_double_count_into_larger_computed_time_bars()
+    {
+        Harness h = new();
+        CandleSeries oneMinute = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/computed");
+        CandleSeries fiveMinutes = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/5/last/computed");
+        BusRecorder fiveMinBars = h.Record(Topics.Bars(fiveMinutes));
+        h.Execute(new SubscribeBars(oneMinute, null, Guid.NewGuid(), TestOrders.T0));
+        h.Execute(new SubscribeBars(fiveMinutes, null, Guid.NewGuid(), TestOrders.T0));
+
+        h.Client.Push(Trade("100.00", "1.000", At(0, 10), "T-1"));
+        h.Clock.AdvanceAndRun(At(1, 0));
+        h.Client.Push(Trade("105.00", "2.000", At(1, 20), "T-2"));
+        h.Clock.AdvanceAndRun(At(2, 0));
+        h.Client.Push(Trade("102.00", "3.000", At(4, 30), "T-3"));
+        h.Clock.AdvanceAndRun(At(5, 0));
+
+        Bar bar = Assert.IsType<Bar>(Assert.Single(fiveMinBars.Messages));
+        Assert.Equal(
+            (Price.Parse("100.00"), Price.Parse("105.00"), Price.Parse("100.00"), Price.Parse("102.00"), Quantity.Parse("6.000")),
+            (bar.Open, bar.High, bar.Low, bar.Close, bar.Volume));
+    }
+
+    [Fact]
+    public void Subscribing_larger_computed_bar_before_smaller_does_not_leak_prior_interval_ohlcv()
+    {
+        Harness h = new();
+        CandleSeries fiveMinutes = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/5/last/computed");
+        CandleSeries oneMinute = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/computed");
+        BusRecorder fiveMinBars = h.Record(Topics.Bars(fiveMinutes));
+        h.Execute(new SubscribeBars(fiveMinutes, null, Guid.NewGuid(), TestOrders.T0));
+        h.Execute(new SubscribeBars(oneMinute, null, Guid.NewGuid(), TestOrders.T0));
+
+        h.Clock.AdvanceAndRun(At(4, 0));
+        h.Client.Push(Trade("100.00", "1.000", At(4, 30), "T-1"));
+        h.Clock.AdvanceAndRun(At(5, 0));
+
+        h.Client.Push(Trade("200.00", "2.000", At(5, 30), "T-2"));
+        h.Clock.AdvanceAndRun(At(10, 0));
+
+        Assert.Equal(2, fiveMinBars.Messages.Count);
+        Bar first = Assert.IsType<Bar>(fiveMinBars.Messages[0]);
+        Bar second = Assert.IsType<Bar>(fiveMinBars.Messages[1]);
+        Assert.Equal((Price.Parse("100.00"), Price.Parse("100.00"), Price.Parse("100.00"), Price.Parse("100.00"), Quantity.Parse("1.000")),
+            (first.Open, first.High, first.Low, first.Close, first.Volume));
+        Assert.Equal((Price.Parse("200.00"), Price.Parse("200.00"), Price.Parse("200.00"), Price.Parse("200.00"), Quantity.Parse("2.000")),
+            (second.Open, second.High, second.Low, second.Close, second.Volume));
+    }
+
+    [Fact]
+    public void Provider_bars_feeding_multiple_computed_timeframes_do_not_cascade_double_counting()
+    {
+        Harness h = new();
+        CandleSeries oneMinute = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider");
+        CandleSeries fiveMinutes = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/5/last/computed");
+        CandleSeries fifteenMinutes = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/15/last/computed");
+        BusRecorder fifteenMinBars = h.Record(Topics.Bars(fifteenMinutes));
+        h.Execute(new SubscribeBars(fiveMinutes, null, Guid.NewGuid(), TestOrders.T0));
+        h.Execute(new SubscribeBars(fifteenMinutes, null, Guid.NewGuid(), TestOrders.T0));
+
+        h.Engine.Process(new Bar(oneMinute, Price.Parse("10.00"), Price.Parse("12.00"), Price.Parse("9.00"), Price.Parse("11.00"), Quantity.Parse("1.000"), At(1, 0), At(1, 0)));
+        h.Engine.Process(new Bar(oneMinute, Price.Parse("11.00"), Price.Parse("15.00"), Price.Parse("10.00"), Price.Parse("14.00"), Quantity.Parse("2.000"), At(2, 0), At(2, 0)));
+        h.Clock.AdvanceAndRun(At(5, 0));
+        h.Engine.Process(new Bar(oneMinute, Price.Parse("14.00"), Price.Parse("16.00"), Price.Parse("13.00"), Price.Parse("15.00"), Quantity.Parse("4.000"), At(6, 0), At(6, 0)));
+        h.Clock.AdvanceAndRun(At(15, 0));
+
+        Bar bar = Assert.IsType<Bar>(Assert.Single(fifteenMinBars.Messages));
+        Assert.Equal(
+            (Price.Parse("10.00"), Price.Parse("16.00"), Price.Parse("9.00"), Price.Parse("15.00"), Quantity.Parse("7.000")),
+            (bar.Open, bar.High, bar.Low, bar.Close, bar.Volume));
+    }
+
+    [Fact]
     public void Book_deltas_build_the_cached_book_and_are_published_as_a_batch()
     {
         Harness h = new();
