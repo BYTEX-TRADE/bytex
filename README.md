@@ -186,6 +186,7 @@ src/Bytex.Backtest           simulated venues, backtest engine and node, reports
 src/Bytex.Live               trading node, tradingRuntime loop, network infrastructure, sandbox execution
 src/Bytex.Adapters.*         Binance, Bitget, Bybit, Databento, Gate, Hyperliquid, Kraken, KuCoin, OKX, Tardis
 src/Bytex.Persistence.Redis  Redis state persistence
+src/Bytex.Persistence.Postgres  a node's state in PostgreSQL
 src/Bytex.Persistence.S3     the data catalog on S3-compatible object storage
 src/Bytex.Cli                the bytex command-line tool
 examples/                    example strategies, configurations and the notebook
