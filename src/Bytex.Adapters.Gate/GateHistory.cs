@@ -265,7 +265,7 @@ public static class GateHistory
                 // Seconds, as everywhere on this venue, and the venue stamps some settlements one second past the
                 // hour - so the stamp is carried as it is rather than snapped to an interval it might not sit on.
                 UnixNanos at = row.Seconds("t");
-                if (at.Value > last * UnixNanos.NanosPerSecond)
+                if ((start is { } fromBound && at < fromBound) || at.Value > last * UnixNanos.NanosPerSecond)
                 {
                     continue;
                 }
