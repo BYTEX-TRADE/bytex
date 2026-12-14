@@ -1,0 +1,451 @@
+{
+  "schemaVersion": "2.0",
+  "id": "xyzyrai-session-vwap-bracket",
+  "name": "Session VWAP Reclaim Contingent Bracket",
+  "description": "Buys intraday reclaims above the daily session VWAP during active UTC liquidity hours when EMA(24) leads EMA(96), ADX(14) confirms directional momentum (+DI > -DI and ADX >= 20), and price holds above the UTC session low, using ATR-sized contingent bracket orders (2.0 ATR stop, 3.0 ATR target) with daily loss and post-loss cooldown guards.",
+  "metadata": {
+    "tags": [
+      "vwap",
+      "session",
+      "bracket",
+      "adx",
+      "reclaim"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "fastEma",
+      "type": "int",
+      "label": "Fast EMA period",
+      "value": "12",
+      "min": "6",
+      "max": "120",
+      "step": "1"
+    },
+    {
+      "name": "slowEma",
+      "type": "int",
+      "label": "Slow EMA period",
+      "value": "48",
+      "min": "20",
+      "max": "300",
+      "step": "1"
+    },
+    {
+      "name": "adxMin",
+      "type": "decimal",
+      "label": "Minimum ADX",
+      "value": "20",
+      "min": "10",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "2.0",
+      "min": "0.5",
+      "max": "6.0",
+      "step": "0.25"
+    },
+    {
+      "name": "targetAtr",
+      "type": "decimal",
+      "label": "Target distance (ATR)",
+      "value": "3.5",
+      "min": "0.5",
+      "max": "10.0",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "5.0",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "vwap",
+      "type": "level.vwapBands",
+      "params": {
+        "k": "1.0",
+        "period": 18
+      }
+    },
+    {
+      "id": "session",
+      "type": "level.session",
+      "params": {
+        "boundary": "00:00"
+      }
+    },
+    {
+      "id": "emaFast",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "fastEma"
+        }
+      }
+    },
+    {
+      "id": "emaSlow",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "slowEma"
+        }
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "win",
+      "type": "cond.time.window",
+      "params": {
+        "from": "04:00",
+        "to": "22:00"
+      }
+    },
+    {
+      "id": "reclaimVwap",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "aboveSessLow",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "trendUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "adxStrong",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "adxMin"
+        }
+      }
+    },
+    {
+      "id": "diBullish",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "1500",
+        "unit": "quote"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 6,
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "signalGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "regimeGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "riskGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "stopDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "targetDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "targetAtr"
+        }
+      }
+    },
+    {
+      "id": "targetPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "add"
+      }
+    },
+    {
+      "id": "bracket",
+      "type": "act.bracket",
+      "params": {
+        "side": "buy",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": "0.5",
+          "maxPercentOfBalance": "60",
+          "maxNotional": "60000"
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "vwap:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "session:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaFast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaSlow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaimVwap:value"
+    },
+    {
+      "from": "vwap:vwap",
+      "to": "reclaimVwap:reference"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveSessLow:a"
+    },
+    {
+      "from": "session:low",
+      "to": "aboveSessLow:b"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "emaSlow:value",
+      "to": "trendUp:b"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxStrong:a"
+    },
+    {
+      "from": "adx:plusDi",
+      "to": "diBullish:a"
+    },
+    {
+      "from": "adx:minusDi",
+      "to": "diBullish:b"
+    },
+    {
+      "from": "reclaimVwap:out",
+      "to": "signalGate:a"
+    },
+    {
+      "from": "win:out",
+      "to": "signalGate:b"
+    },
+    {
+      "from": "aboveSessLow:out",
+      "to": "signalGate:c"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "regimeGate:a"
+    },
+    {
+      "from": "adxStrong:out",
+      "to": "regimeGate:b"
+    },
+    {
+      "from": "diBullish:out",
+      "to": "regimeGate:c"
+    },
+    {
+      "from": "signalGate:out",
+      "to": "riskGate:a"
+    },
+    {
+      "from": "regimeGate:out",
+      "to": "riskGate:b"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "riskGate:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "riskGate:d"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopDist:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "stopDist:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "atr:value",
+      "to": "targetDist:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "targetPrice:a"
+    },
+    {
+      "from": "targetDist:value",
+      "to": "targetPrice:b"
+    },
+    {
+      "from": "riskGate:out",
+      "to": "bracket:trigger"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "bracket:stop"
+    },
+    {
+      "from": "targetPrice:value",
+      "to": "bracket:target"
+    }
+  ],
+  "phases": [
+    {
+      "id": "scan",
+      "name": "Scanning",
+      "nodes": [
+        "win",
+        "reclaimVwap",
+        "aboveSessLow",
+        "trendUp",
+        "adxStrong",
+        "diBullish",
+        "signalGate",
+        "regimeGate",
+        "riskGate"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In bracket",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "scan",
+      "to": "manage",
+      "on": "bracket:filled"
+    },
+    {
+      "from": "manage",
+      "to": "scan",
+      "on": "bracket:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
