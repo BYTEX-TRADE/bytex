@@ -1027,13 +1027,33 @@ public static class ShutdownHelper
 
         if (closePositions)
         {
-            OrderFactory factory = new(moduleHostId, strategy.StrategyId, tradingRuntime.Clock, tradingRuntime.Cache.Orders(strategyId: strategy.StrategyId).Count + 1000);
-            foreach (Core.Model.Positions.Position position in tradingRuntime.Cache.PositionsOpen(strategyId: strategy.StrategyId))
+            IReadOnlyList<Core.Model.Positions.Position> open = tradingRuntime.Cache.PositionsOpen(strategyId: strategy.StrategyId);
+            if (open.Count > 0)
             {
-                Core.Model.Orders.MarketOrder order = factory.Market(position.MarketKey, position.Side.ClosingSide(), position.Quantity, reduceOnly: true, tags: ["SHUTDOWN"]);
-                tradingRuntime.Cache.AddOrder(order, position.Id);
-                tradingRuntime.MessageBus.Send(Core.Model.Commands.Endpoints.OrderPolicyExecute,
-                    new Core.Model.Commands.SubmitOrder(moduleHostId, strategy.StrategyId, order, position.Id, null, null, Guid.NewGuid(), now));
+                bool wasHalted = tradingRuntime.OrderPolicy.TradingState == TradingState.Halted;
+                if (wasHalted)
+                {
+                    tradingRuntime.OrderPolicy.SetTradingState(TradingState.Reducing);
+                }
+
+                try
+                {
+                    OrderFactory factory = new(moduleHostId, strategy.StrategyId, tradingRuntime.Clock, tradingRuntime.Cache.Orders(strategyId: strategy.StrategyId).Count + 1000);
+                    foreach (Core.Model.Positions.Position position in open)
+                    {
+                        Core.Model.Orders.MarketOrder order = factory.Market(position.MarketKey, position.Side.ClosingSide(), position.Quantity, reduceOnly: true, tags: ["SHUTDOWN"]);
+                        tradingRuntime.Cache.AddOrder(order, position.Id);
+                        tradingRuntime.MessageBus.Send(Core.Model.Commands.Endpoints.OrderPolicyExecute,
+                            new Core.Model.Commands.SubmitOrder(moduleHostId, strategy.StrategyId, order, position.Id, null, null, Guid.NewGuid(), now));
+                    }
+                }
+                finally
+                {
+                    if (wasHalted)
+                    {
+                        tradingRuntime.OrderPolicy.SetTradingState(TradingState.Halted);
+                    }
+                }
             }
         }
     }

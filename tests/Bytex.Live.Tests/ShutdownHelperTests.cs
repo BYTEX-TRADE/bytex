@@ -138,4 +138,49 @@ public sealed class ShutdownHelperTests
         Assert.Equal(3, ids.Count);
         Assert.Equal(3, ids.Distinct().Count());
     }
+
+    [Fact]
+    public void Close_closes_open_positions_while_trading_is_halted_and_keeps_trading_halted()
+    {
+        using Rig rig = new();
+        rig.Exec.MarketFillPrice = 30_000m;
+        rig.Mine.Submit(rig.Mine.Orders.Market(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.75m)));
+        Position position = Assert.Single(rig.TradingRuntime.Cache.PositionsOpen(strategyId: rig.Mine.StrategyId));
+        int submittedBefore = rig.Exec.Submitted.Count;
+
+        rig.TradingRuntime.OrderPolicy.SetTradingState(TradingState.Halted);
+
+        ShutdownHelper.Flatten(rig.Mine, rig.TradingRuntime, cancelOrders: false, closePositions: true);
+
+        SubmitOrder command = Assert.Single(rig.Exec.Submitted.Skip(submittedBefore));
+        Assert.Equal(OrderType.Market, command.Order.Type);
+        Assert.Equal(OrderSide.Sell, command.Order.Side);
+        Assert.Equal(0.75m, command.Order.Quantity.Value);
+        Assert.True(command.Order.IsReduceOnly);
+        Assert.Equal(position.Id, command.PositionId);
+        Assert.Empty(rig.TradingRuntime.Cache.PositionsOpen(strategyId: rig.Mine.StrategyId));
+        Assert.Equal(TradingState.Halted, rig.TradingRuntime.OrderPolicy.TradingState);
+
+        MarketOrder blocked = rig.Mine.Orders.Market(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.1m));
+        rig.Mine.Submit(blocked);
+        Assert.Equal(OrderStatus.Denied, blocked.Status);
+    }
+
+    [Fact]
+    public void Cancel_and_close_while_halted_cancels_resting_orders_and_flattens_positions()
+    {
+        using Rig rig = new();
+        rig.Exec.MarketFillPrice = 30_000m;
+        LimitOrder resting = Rig.RestingBuy(rig.Mine, rig.Btc, 20_000m);
+        rig.Mine.Submit(rig.Mine.Orders.Market(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.5m)));
+        Assert.Single(rig.TradingRuntime.Cache.PositionsOpen(strategyId: rig.Mine.StrategyId));
+
+        rig.TradingRuntime.OrderPolicy.SetTradingState(TradingState.Halted);
+
+        ShutdownHelper.Flatten(rig.Mine, rig.TradingRuntime, cancelOrders: true, closePositions: true);
+
+        Assert.Equal(OrderStatus.Canceled, resting.Status);
+        Assert.Empty(rig.TradingRuntime.Cache.PositionsOpen(strategyId: rig.Mine.StrategyId));
+        Assert.Equal(TradingState.Halted, rig.TradingRuntime.OrderPolicy.TradingState);
+    }
 }
