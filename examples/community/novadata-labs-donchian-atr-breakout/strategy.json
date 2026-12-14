@@ -1,0 +1,87 @@
+{
+  "schemaVersion": "2.0",
+  "id": "novadata-labs-donchian-atr-breakout",
+  "name": "Donchian Supertrend ATR Breakout",
+  "description": "Enters long on a completed-bar breakout above the prior N-bar Donchian upper channel only when Supertrend confirms a bullish trend regime and Rate-of-Change momentum is positive. Sizes positions by risk percentage against the Supertrend stop anchor capped at 20% of free balance, takes profit at 2.5R, and trails winning positions using 1.5x ATR after reaching +1R.",
+  "metadata": {
+    "tags": ["breakout", "donchian", "supertrend", "atr-trailing", "community"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "donchianPeriod", "type": "int", "label": "Donchian lookback (bars)", "value": "24", "min": "5", "max": "200", "step": "1" },
+    { "name": "supertrendPeriod", "type": "int", "label": "Supertrend ATR period", "value": "10", "min": "5", "max": "100", "step": "1" },
+    { "name": "supertrendMult", "type": "decimal", "label": "Supertrend ATR multiplier", "value": "2.5", "min": "0.5", "max": "10", "step": "0.25" },
+    { "name": "rocPeriod", "type": "int", "label": "ROC lookback (bars)", "value": "6", "min": "2", "max": "100", "step": "1" },
+    { "name": "atrStopMult", "type": "decimal", "label": "Stop buffer (ATR)", "value": "1.0", "min": "0.25", "max": "5", "step": "0.25" },
+    { "name": "trailAtrMult", "type": "decimal", "label": "Trailing distance (ATR)", "value": "1.5", "min": "0.5", "max": "5", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1", "min": "0.1", "max": "5", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "donchian", "type": "ind.donchian", "params": { "period": { "$param": "donchianPeriod" }, "excludeCurrent": true } },
+    { "id": "supertrend", "type": "ind.supertrend", "params": { "period": { "$param": "supertrendPeriod" }, "multiplier": { "$param": "supertrendMult" } } },
+    { "id": "roc", "type": "ind.roc", "params": { "period": { "$param": "rocPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "breakout", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "bullishRegime", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "positiveMomentum", "type": "cond.compare", "params": { "op": "gt", "value": "0.02" } },
+    { "id": "entryGate", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "20" },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "atrStopMult" } } },
+        "target": { "unit": "r", "value": "2.5" },
+        "trail": { "enabled": true, "afterR": "1", "to": "atr", "value": { "$param": "trailAtrMult" } },
+        "timeStopBars": 180
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "donchian:bars" },
+    { "from": "bars:bars", "to": "supertrend:bars" },
+    { "from": "bars:bars", "to": "roc:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "breakout:value" },
+    { "from": "donchian:upper", "to": "breakout:reference" },
+    { "from": "supertrend:direction", "to": "bullishRegime:a" },
+    { "from": "roc:value", "to": "positiveMomentum:a" },
+    { "from": "breakout:out", "to": "entryGate:a" },
+    { "from": "bullishRegime:out", "to": "entryGate:b" },
+    { "from": "positiveMomentum:out", "to": "entryGate:c" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "supertrend:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "supertrend:value", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["breakout", "bullishRegime", "positiveMomentum", "entryGate"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
