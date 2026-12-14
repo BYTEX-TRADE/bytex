@@ -453,7 +453,12 @@ public sealed class BacktestResult
             if (dd > maxDd)
             {
                 maxDd = dd;
-                maxDdPct = peak == 0m ? 0m : dd / peak * Scales.Percent;
+            }
+
+            decimal ddPct = peak > 0m ? dd / peak * Scales.Percent : 0m;
+            if (ddPct > maxDdPct)
+            {
+                maxDdPct = ddPct;
             }
         }
 
