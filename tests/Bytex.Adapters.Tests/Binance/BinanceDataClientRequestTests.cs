@@ -170,6 +170,19 @@ public sealed class BinanceDataClientRequestTests
     }
 
     [Fact]
+    public async Task A_funding_request_with_limit_caps_the_returned_settlements()
+    {
+        await using Rig rig = new(0, new BinanceDataClientConfig { AccountType = BinanceAccountType.UsdMFutures }, fundingAtVenue: 10);
+        MarketKey btc = MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT");
+
+        DataResponse fromStart = await rig.RequestAsync(Commands.RequestFundingRates(btc, UnixNanos.FromMilliseconds(FundingAt(2)), null, 3));
+        List<FundingRateUpdate> oldest = fromStart.Data.Cast<FundingRateUpdate>().ToList();
+        Assert.Equal(3, oldest.Count);
+        Assert.Equal(UnixNanos.FromMilliseconds(FundingAt(2)), oldest[0].EventTime);
+        Assert.Equal(UnixNanos.FromMilliseconds(FundingAt(4)), oldest[^1].EventTime);
+    }
+
+    [Fact]
     public async Task A_spot_client_has_no_funding_to_give()
     {
         // Spot pays no funding, and the endpoint is not on the spot host: answering with an empty response says so
