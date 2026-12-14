@@ -385,4 +385,56 @@ public class MessageBusTests
         Assert.Equal(["*:1", "a.*:1", "a.?:1", "a.b:1", "*:2", "a.*:2", "a.?:2", "*:3"], first);
         Assert.Equal(first, second);
     }
+
+    [Fact]
+    public void Handler_unsubscribed_during_publish_is_not_invoked_for_the_current_message()
+    {
+        MessageBus bus = NewBus();
+        List<object> later = new();
+        Action<object> laterHandler = later.Add;
+
+        bus.Subscribe("t", _ => bus.Unsubscribe("t", laterHandler), priority: 10);
+        bus.Subscribe("t", laterHandler);
+
+        bus.Publish("t", "msg");
+
+        Assert.Empty(later);
+    }
+
+    [Fact]
+    public void Handler_unsubscribed_and_resubscribed_during_publish_does_not_run_until_the_next_publish()
+    {
+        MessageBus bus = NewBus();
+        List<object> later = new();
+        Action<object> laterHandler = later.Add;
+
+        bus.Subscribe("t", m =>
+        {
+            if (m.Equals("first"))
+            {
+                bus.Unsubscribe("t", laterHandler);
+                bus.Subscribe("t", laterHandler);
+            }
+        }, priority: 10);
+        bus.Subscribe("t", laterHandler);
+
+        bus.Publish("t", "first");
+        bus.Publish("t", "second");
+
+        Assert.Equal(["second"], later);
+    }
+
+    [Fact]
+    public void Request_to_an_unregistered_endpoint_does_not_retain_a_pending_callback()
+    {
+        MessageBus bus = NewBus();
+        int calls = 0;
+        Guid id = Guid.NewGuid();
+
+        bus.Request("missing.endpoint", new Ping(id, "A", UnixNanos.Zero), _ => calls++);
+        bus.Respond(new Pong(id, UnixNanos.Zero, "late"));
+
+        Assert.Equal(0, bus.SentCount);
+        Assert.Equal(0, calls);
+    }
 }

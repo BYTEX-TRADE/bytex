@@ -96,7 +96,15 @@ public sealed class MessageBus : IMessageBus
     {
         if (_subscriptions.TryGetValue(topicPattern, out List<Subscription>? list))
         {
-            list.RemoveAll(s => s.Handler.Equals(handler));
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                if (list[i].Handler.Equals(handler))
+                {
+                    list[i].Active = false;
+                    list.RemoveAt(i);
+                }
+            }
+
             if (list.Count == 0)
             {
                 _subscriptions.Remove(topicPattern);
@@ -118,6 +126,11 @@ public sealed class MessageBus : IMessageBus
         for (int i = 0; i < handlers.Length; i++)
         {
             Subscription subscription = handlers[i];
+            if (!subscription.Active)
+            {
+                continue;
+            }
+
             try
             {
                 subscription.Handler(message);
@@ -166,6 +179,12 @@ public sealed class MessageBus : IMessageBus
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(callback);
+        if (!_endpoints.ContainsKey(endpoint))
+        {
+            Send(endpoint, request);
+            return;
+        }
+
         _pending[request.Id] = callback;
         Send(endpoint, request);
     }
@@ -249,5 +268,7 @@ public sealed class MessageBus : IMessageBus
         public Func<string, bool> Matcher { get; }
 
         public long Sequence { get; }
+
+        public bool Active { get; set; } = true;
     }
 }
