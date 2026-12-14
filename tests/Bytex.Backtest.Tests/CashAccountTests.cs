@@ -360,4 +360,36 @@ public sealed class CashAccountTests
         Assert.Equal(new Money(198.396m, Currencies.USDT), sim.Account.BalanceLocked(Currencies.USDT));
         Assert.Equal(new Money(801.604m, Currencies.USDT), sim.Account.BalanceFree(Currencies.USDT));
     }
+
+    [Fact]
+    public void A_quote_quantity_buy_order_only_requires_the_stated_quote_amount_and_fee()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { StartingBalances = [new Money(1_100m, Currencies.USDT)] });
+        MarketOrder? order = null;
+        sim.Quote(1000, 99.90m, 100.00m)
+            .At(1500, s => order = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1_000m), quoteQuantity: true)))
+            .Quote(2000, 99.90m, 100.00m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Equal(sim.Qty(10m), order.FilledQuantity);
+        Assert.Equal(1_100m - 1_000m - 2m, sim.Balance(Currencies.USDT));
+    }
+
+    [Fact]
+    public void Portfolio_balances_locked_measures_a_resting_quote_quantity_buy_by_its_quote_amount()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { StartingBalances = [new Money(1_500m, Currencies.USDT)] });
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1_000m), sim.Px(99.00m), quoteQuantity: true)))
+            .At(1800, s =>
+            {
+                var locked = sim.Engine.TradingRuntime.Portfolio.BalancesLocked(sim.Exchange.Venue);
+                s.Note(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"portfolioLocked={locked.GetValueOrDefault(Currencies.USDT).Amount:0.##}"));
+            })
+            .Quote(2000, 100.00m, 100.10m)
+            .Run();
+
+        Assert.Contains("1800|portfolioLocked=1000", sim.Strategy.Journal);
+    }
 }

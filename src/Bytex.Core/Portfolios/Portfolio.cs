@@ -117,7 +117,11 @@ public sealed class Portfolio : Component, IPortfolio
                 continue;
             }
 
-            Money amount = cash.CalculateBalanceLocked(instrument, order.Side, order.LeavesQuantity, price.Value);
+            Money amount = order.IsQuoteQuantity
+                ? order.IsBuy
+                    ? new Money(order.LeavesQuantity.Value, instrument.QuoteCurrency)
+                    : cash.CalculateBalanceLocked(instrument, order.Side, instrument.MakeQuantity(order.LeavesQuantity.Value / price.Value.Value), price.Value)
+                : cash.CalculateBalanceLocked(instrument, order.Side, order.LeavesQuantity, price.Value);
             Accumulate(locked, amount);
         }
 

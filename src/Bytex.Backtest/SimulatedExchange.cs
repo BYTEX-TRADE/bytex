@@ -1085,7 +1085,25 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         decimal? px = (price ?? order.Price)?.Value ?? (order.IsBuy ? engine.BestAsk : engine.BestBid) ?? engine.LastPrice;
 
         Dictionary<Currency, decimal> required = new();
-        if (order.IsBuy)
+        Quantity baseQty = qty;
+        if (order.IsQuoteQuantity)
+        {
+            if (px is null || px.Value <= 0m)
+            {
+                return null;
+            }
+
+            baseQty = instrument.MakeQuantity(qty.Value / px.Value);
+            if (order.IsBuy)
+            {
+                required[instrument.QuoteCurrency] = qty.Value;
+            }
+            else
+            {
+                required[baseCurrency] = baseQty.Value * instrument.Multiplier.Value;
+            }
+        }
+        else if (order.IsBuy)
         {
             if (px is null)
             {
@@ -1099,11 +1117,11 @@ public sealed class SimulatedExchange : IMatchingEngineHost
             required[baseCurrency] = qty.Value * instrument.Multiplier.Value;
         }
 
-        if (px is { } commissionPx)
+        if (px is { } commissionPx && baseQty.Value > 0m)
         {
             // The fee has to fit as well: a buy for the whole balance used to be accepted and then took the balance
             // below zero when the commission was charged.
-            Money commission = _feeModel.Commission(instrument, order, qty, instrument.MakePrice(commissionPx), LiquiditySide.Taker);
+            Money commission = _feeModel.Commission(instrument, order, baseQty, instrument.MakePrice(commissionPx), LiquiditySide.Taker);
             if (commission.Amount > 0m && !commission.Currency.Equals(received))
             {
                 required[commission.Currency] = required.GetValueOrDefault(commission.Currency) + commission.Amount;
@@ -1130,14 +1148,16 @@ public sealed class SimulatedExchange : IMatchingEngineHost
             return null;
         }
 
-        if (((price ?? order.Price)?.Value ?? (order.IsBuy ? engine.BestAsk : engine.BestBid) ?? engine.LastPrice) is not { } px)
+        if (((price ?? order.Price)?.Value ?? (order.IsBuy ? engine.BestAsk : engine.BestBid) ?? engine.LastPrice) is not { } px || px <= 0m)
         {
             return null;
         }
 
-        Money notional = instrument.NotionalValue(quantity ?? order.Quantity, instrument.MakePrice(px));
+        Quantity rawQty = quantity ?? order.Quantity;
+        Quantity baseQty = order.IsQuoteQuantity ? instrument.MakeQuantity(rawQty.Value / px) : rawQty;
+        Money notional = instrument.NotionalValue(baseQty, instrument.MakePrice(px));
         Money margin = _config.MarginModel.Initial(new MarginRequest(
-            instrument, quantity ?? order.Quantity, instrument.MakePrice(px), Leverage(order.MarketKey)));
+            instrument, baseQty, instrument.MakePrice(px), Leverage(order.MarketKey)));
         return margin.Amount <= 0m ? null : new Dictionary<Currency, decimal> { [notional.Currency] = margin.Amount };
     }
 
