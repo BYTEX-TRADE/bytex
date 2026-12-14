@@ -301,6 +301,30 @@ public class InformationBarTests
         Assert.Throws<InvalidOperationException>(() => SamplingMethod.Minute.FlowUnit());
     }
 
+    [Fact]
+    public void ResetState_discards_the_in_progress_bar_as_well_as_flow_and_tick_rule_memory()
+    {
+        // A partial bar accumulated before a gap must not bleed its open, range, or volume into the first bar built
+        // after ResetState().
+        (BarAggregator aggregator, List<Bar> bars) = Build(SamplingMethod.TickImbalance, 2);
+        InformationBarAggregator info = (InformationBarAggregator)aggregator;
+
+        info.HandleTradeTick(Trade(100m, 5m, AggressorSide.Buyer, 1));
+        Assert.Empty(bars);
+
+        info.ResetState();
+
+        info.HandleTradeTick(Trade(200m, 1m, AggressorSide.Buyer, 10));
+        info.HandleTradeTick(Trade(210m, 1m, AggressorSide.Buyer, 11));
+
+        Bar bar = Assert.Single(bars);
+        Assert.Equal(200m, bar.Open.Value);
+        Assert.Equal(210m, bar.High.Value);
+        Assert.Equal(200m, bar.Low.Value);
+        Assert.Equal(210m, bar.Close.Value);
+        Assert.Equal(2m, bar.Volume.Value);
+    }
+
     private static QuoteTick Quote(decimal price, decimal size, long seconds) => new(
         _instrument.Id,
         _instrument.MakePrice(price),

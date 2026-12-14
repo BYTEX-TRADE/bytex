@@ -121,6 +121,7 @@ public abstract class InformationBarAggregator : BarAggregator
         _lastSign = 0;
         _lastPrice = 0m;
         _hasLastPrice = false;
+        Builder.Reset();
         ResetFlow();
     }
 }
