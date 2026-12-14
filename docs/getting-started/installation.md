@@ -18,6 +18,13 @@ dotnet build
 dotnet run --project examples/Bytex.Examples -- backtest-ema-cross
 ```
 
+If restore appears to stall in a minimal Linux container, check the .NET SDK
+dependencies for your distribution, including ICU. On a minimal Linux container
+without `libicu`, `dotnet build` stops at `Determining projects to restore...`
+and prints no error, which reads like a hang in this repository. The repository
+sets `InvariantGlobalization` for the engine itself, and that applies to the
+application.
+
 The default branch tracks development. For a reproducible build of a
 published release, check out its tag before building, for example
 `git checkout v1.0.1` for Engine 1.0.1.
