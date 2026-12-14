@@ -114,6 +114,81 @@ public sealed class DocumentValidateJsonTests
         }
     }
 
+    [Fact]
+    public async Task A_numeric_environment_is_refused_as_json()
+    {
+        using TempDirectory temp = new();
+        string path = temp.File("sound.json", Sound);
+
+        CliResult result = await CliRunner.RunAsync(["documents", "validate", "-d", path, "--json", "--environment", "1"]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.False(string.IsNullOrWhiteSpace(result.StdOut), "with --json the refusal must go to stdout");
+        Assert.Contains("1", Finding(result, "a numeric enum value must not be accepted as a valid environment"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_unsupported_catalog_scheme_is_reported_as_json()
+    {
+        using TempDirectory temp = new();
+        string path = temp.File("sound.json", Sound);
+
+        CliResult result = await CliRunner.RunAsync(["documents", "validate", "-d", path, "--catalog", "gcs://bucket/prefix", "--json"]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.False(string.IsNullOrWhiteSpace(result.StdOut), "with --json the refusal must go to stdout");
+        Assert.Contains("gcs://", Finding(result, "an unsupported catalog scheme must answer in JSON rather than throwing"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_catalog_path_pointing_to_a_file_is_reported_as_json()
+    {
+        using TempDirectory temp = new();
+        string path = temp.File("sound.json", Sound);
+        string notADir = temp.File("not-a-directory.txt", "hello");
+
+        CliResult result = await CliRunner.RunAsync(["documents", "validate", "-d", path, "--catalog", notADir, "--json"]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.False(string.IsNullOrWhiteSpace(result.StdOut), "with --json the refusal must go to stdout");
+        Assert.NotEmpty(Finding(result, "an unreadable catalog path must answer in JSON rather than throwing"));
+    }
+
+    [Fact]
+    public async Task A_corrupt_catalog_instrument_is_reported_as_json()
+    {
+        using TempDirectory temp = new();
+        string path = temp.File("sound.json", Sound);
+        string catalogDir = Path.Combine(temp.Path, "catalog");
+        string instrumentsDir = Path.Combine(catalogDir, "instruments");
+        Directory.CreateDirectory(instrumentsDir);
+        File.WriteAllText(
+            Path.Combine(instrumentsDir, Bytex.Core.Serialization.ObjectKeyCodec.Encode("bx-market:v2/SIM/BTCUSDT") + ".json"),
+            "{ not-valid-json");
+
+        CliResult result = await CliRunner.RunAsync(["documents", "validate", "-d", path, "--catalog", catalogDir, "--json"]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.False(string.IsNullOrWhiteSpace(result.StdOut), "with --json the refusal must go to stdout");
+        Assert.NotEmpty(Finding(result, "a corrupt catalog instrument must answer in JSON rather than throwing"));
+    }
+
+    [Fact]
+    public async Task An_unloadable_plugin_assembly_is_reported_as_json()
+    {
+        using TempDirectory temp = new();
+        string path = temp.File("sound.json", Sound);
+        string pluginsDir = Path.Combine(temp.Path, "plugins");
+        Directory.CreateDirectory(pluginsDir);
+        File.WriteAllText(Path.Combine(pluginsDir, "broken.dll"), "not a valid assembly");
+
+        CliResult result = await CliRunner.RunAsync(["--plugins", pluginsDir, "documents", "validate", "-d", path, "--json"]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.False(string.IsNullOrWhiteSpace(result.StdOut), "with --json the refusal must go to stdout");
+        Assert.NotEmpty(Finding(result, "an unloadable plugin must answer in JSON rather than throwing"));
+    }
+
     /// <summary>The whole output, whichever stream it came out on: a caller redirects both or neither.</summary>
     private static string Output(CliResult result) =>
         string.IsNullOrWhiteSpace(result.StdOut) ? result.StdErr : result.StdOut;
