@@ -1,0 +1,48 @@
+{
+  "engine": {
+    "runId": "driftwork-dev-keltner-pullback-trend",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "OKX",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1.0,
+      "probSlippage": 0.0,
+      "fillModelSeed": 42,
+      "feeModel": {
+        "kind": "percent",
+        "rate": 0.001
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/ETH-USDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Driftwork.Strategies.KeltnerPullbackTrend",
+      "payload": {
+        "strategyId": "KeltnerPullback-001",
+        "marketKey": "bx-market:v2/OKX/ETH-USDT",
+        "candleSeries": "bx-candle:v2/OKX/ETH-USDT/hour/4/last/provider"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
