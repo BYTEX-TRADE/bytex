@@ -164,6 +164,37 @@ public sealed class NodeStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task A_strategy_named_node_clock_cannot_overwrite_timer_schedules_on_shutdown()
+    {
+        NodeStoreConfig config = new() { Directory = _directory };
+        RuntimeModuleId id = new("node.clock");
+        const string schedules = """{"rebalance":{"nextNanos":1704067200000000000,"intervalNanos":60000000000}}""";
+        byte[] phase = [3];
+        await using (NodeStore store = new(config))
+        {
+            // TradingNode saves the clock before the strategies on both periodic saves and shutdown.
+            store.SaveComponentState("clock", schedules);
+            store.SaveState(id, new Dictionary<string, byte[]> { ["phase"] = phase });
+        }
+
+        await using NodeStore resumed = new(config);
+        Assert.Equal(schedules, resumed.LoadComponentState("clock"));
+        Assert.Equal(phase, resumed.LoadState(id)!["phase"]);
+    }
+
+    [Fact]
+    public async Task Saving_the_clock_preserves_a_previously_saved_strategy_named_node_clock()
+    {
+        await using NodeStore store = new(new NodeStoreConfig { Directory = _directory });
+        RuntimeModuleId id = new("node.clock");
+        byte[] phase = [3];
+        store.SaveState(id, new Dictionary<string, byte[]> { ["phase"] = phase });
+        store.SaveComponentState("clock", "{}");
+
+        Assert.Equal(phase, store.LoadState(id)!["phase"]);
+    }
+
+    [Fact]
     public async Task A_node_without_a_store_keeps_nothing_and_writes_nowhere()
     {
         PluginRegistry registry = new();
