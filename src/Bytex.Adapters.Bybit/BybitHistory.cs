@@ -67,9 +67,9 @@ public static class BybitHistory
         // shared rule decides what belongs.
         long? from = start is { } widened ? Math.Max(0, widened.ToMilliseconds() - intervalMs) : null;
         long to = (end ?? now).ToMilliseconds();
-        while (bars.Count < count)
+        while (from is not null || bars.Count < count)
         {
-            int asked = Math.Min(BybitVenue.KlinePage, count - bars.Count);
+            int asked = from is not null ? BybitVenue.KlinePage : Math.Min(BybitVenue.KlinePage, count - bars.Count);
             Dictionary<string, string> query = new()
             {
                 ["category"] = http.Category,

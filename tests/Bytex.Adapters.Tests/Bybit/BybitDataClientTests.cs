@@ -474,8 +474,22 @@ public sealed class BybitDataClientTests
 
         DataResponse response = await rig.RequestAsync(Commands.RequestBars(_candleSeries, start, UnixNanos.FromMilliseconds(OpenOf(2899)), 2500));
 
-        Assert.Equal(Enumerable.Range(400, 2500), response.Data.Cast<Bar>().Select(IndexOf));
-        Assert.Equal(["1000", "1000", "500"], rig.Server.RequestsTo("/v5/market/kline").Select(r => r.Query("limit")));
+        Assert.Equal(Enumerable.Range(withStart ? 399 : 400, 2500), response.Data.Cast<Bar>().Select(IndexOf));
+        Assert.Equal(withStart ? ["1000", "1000", "1000"] : ["1000", "1000", "500"], rig.Server.RequestsTo("/v5/market/kline").Select(r => r.Query("limit")));
+    }
+
+    [Fact]
+    public async Task With_a_start_and_a_limit_history_returns_the_oldest_bars_from_start()
+    {
+        await using Rig rig = new(barsAtVenue: 100);
+
+        DataResponse response = await rig.RequestAsync(Commands.RequestBars(
+            _candleSeries,
+            UnixNanos.FromMilliseconds(OpenOf(10)),
+            UnixNanos.FromMilliseconds(OpenOf(50)),
+            limit: 5));
+
+        Assert.Equal([9, 10, 11, 12, 13], response.Data.Cast<Bar>().Select(IndexOf));
     }
 
     [Fact]
