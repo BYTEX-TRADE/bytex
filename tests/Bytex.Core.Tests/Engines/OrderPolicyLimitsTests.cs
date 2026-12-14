@@ -251,4 +251,95 @@ public class OrderPolicyLimitsTests
         Assert.Throws<ArgumentOutOfRangeException>(() => RiskLimit.PercentOfEquity(0m));
         Assert.Throws<ArgumentOutOfRangeException>(() => RiskLimit.PercentOfEquity(-5m));
     }
+
+    [Fact]
+    public void Percentage_loss_limit_activates_once_account_arrives_even_if_checked_before_account_state()
+    {
+        RiskHarness h = new(new OrderPolicyConfig { Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.PercentOfEquity(5m), OnLossLimit = LossLimitBreach.DenyAdds } });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+
+        // First order runs before the venue's AccountState has arrived in cache.
+        h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+        Assert.Single(h.Forwarded);
+
+        // Account state arrives later in the same period (5% of 10,000 = 500 USDT), and the period loses 600 USDT.
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 10_000m, 0m))));
+        Realize(h, -600m);
+
+        h.Forwarded.Clear();
+        h.Events.Clear();
+        h.Submit(TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+
+        OrderDenied denied = AssertDenied(h, "LOSS_LIMIT");
+        Assert.Contains(new Money(500m, Currencies.USDT).ToString(), denied.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Percentage_exposure_limit_activates_once_account_arrives_even_if_checked_before_account_state()
+    {
+        RiskHarness h = new(new OrderPolicyConfig { Limits = new RiskLimits { MaxExposure = RiskLimit.PercentOfEquity(10m) } });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+
+        // Checked before AccountState exists.
+        h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+        Assert.Single(h.Forwarded);
+
+        // Account arrives with 10,000 USDT -> 10% exposure cap is 1,000 USDT.
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 10_000m, 0m))));
+        h.Forwarded.Clear();
+        h.Events.Clear();
+
+        // Order for 1,500 USDT must be denied.
+        h.Submit(TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Buy, "0.030", "50000.00"));
+
+        AssertDenied(h, "EXPOSURE_LIMIT");
+    }
+
+    [Fact]
+    public void Open_loss_watch_stops_trading_once_account_arrives_after_an_earlier_order_created_the_period_mark()
+    {
+        RiskHarness h = new(new OrderPolicyConfig { Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.PercentOfEquity(5m) } });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+
+        // Order creates the period mark before the account is in cache.
+        h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+
+        // Account arrives (5% of 10,000 = 500 USDT) and an open position is down 600 USDT.
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 10_000m, 0m))));
+        h.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Buy, "1.000", "50000.00");
+        h.Cache.AddQuoteTick(new QuoteTick(TestIds.BtcUsdt, Price.Parse("49399.00"), Price.Parse("49401.00"), Quantity.Parse("1.000"), Quantity.Parse("1.000"), TestOrders.T0, TestOrders.T0));
+
+        h.Engine.WatchOpenLoss();
+
+        Assert.Equal(TradingState.Reducing, h.Engine.TradingState);
+    }
+
+    [Fact]
+    public void Percentage_limit_backfills_missing_currency_without_overwriting_already_recorded_opening_equity()
+    {
+        RiskHarness h = new(new OrderPolicyConfig { Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.PercentOfEquity(5m), OnLossLimit = LossLimitBreach.DenyAdds } });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+
+        // Account initially holds only BTC; USDT balance is absent when the period mark is created.
+        CashAccount account = new(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.BTC, 10m, 0m)));
+        h.Cache.AddAccount(account);
+        h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Sell, "0.010", "50000.00"));
+        Assert.Single(h.Forwarded);
+
+        // USDT balance arrives at 10,000 (5% = 500) and the account loses 600 USDT.
+        account.Apply(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.BTC, 10m, 0m), (Currencies.USDT, 10_000m, 0m)));
+        Realize(h, -600m);
+
+        h.Forwarded.Clear();
+        h.Events.Clear();
+        h.Submit(TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+        Assert.Contains(new Money(500m, Currencies.USDT).ToString(), AssertDenied(h, "LOSS_LIMIT").Reason, StringComparison.Ordinal);
+
+        // Once USDT opening equity was captured for the period, a later balance change in the same period must not move it.
+        account.Apply(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.BTC, 10m, 0m), (Currencies.USDT, 20_000m, 0m)));
+        h.Forwarded.Clear();
+        h.Events.Clear();
+        h.Submit(TestOrders.Limit("O-3", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+        Assert.Contains(new Money(500m, Currencies.USDT).ToString(), AssertDenied(h, "LOSS_LIMIT").Reason, StringComparison.Ordinal);
+    }
 }

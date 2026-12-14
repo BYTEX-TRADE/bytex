@@ -1016,8 +1016,10 @@ public sealed class OrderPolicy : Component
     {
         long period = PeriodOf(Clock.Timestamp);
         _startedPeriod ??= period;
+        Account? account = _cache.AccountForVenue(venue);
         if (_marks.TryGetValue(venue, out PeriodMark? mark) && mark.Period == period)
         {
+            mark.BackfillEquity(account);
             return mark;
         }
 
@@ -1026,7 +1028,7 @@ public sealed class OrderPolicy : Component
             period,
             openedFlat ? EmptyMoney : _portfolio.RealizedPnls(venue),
             openedFlat ? EmptyMoney : _portfolio.UnrealizedPnls(venue),
-            _cache.AccountForVenue(venue)?.Balances.ToDictionary(b => b.Key, b => b.Value.Total));
+            account?.Balances.ToDictionary(b => b.Key, b => b.Value.Total));
         _marks[venue] = mark;
         return mark;
     }
@@ -1045,18 +1047,18 @@ public sealed class OrderPolicy : Component
     {
         private readonly IReadOnlyDictionary<Currency, Money> _realized;
         private readonly IReadOnlyDictionary<Currency, Money> _unrealized;
-        private readonly IReadOnlyDictionary<Currency, Money>? _equity;
+        private readonly Dictionary<Currency, Money> _equity;
 
         public PeriodMark(
             long period,
             IReadOnlyDictionary<Currency, Money> realized,
             IReadOnlyDictionary<Currency, Money> unrealized,
-            IReadOnlyDictionary<Currency, Money>? equity)
+            Dictionary<Currency, Money>? equity)
         {
             Period = period;
             _realized = realized;
             _unrealized = unrealized;
-            _equity = equity;
+            _equity = equity ?? new Dictionary<Currency, Money>();
         }
 
         public long Period { get; }
@@ -1065,7 +1067,20 @@ public sealed class OrderPolicy : Component
 
         public decimal Unrealized(Currency currency) => _unrealized.TryGetValue(currency, out Money money) ? money.Amount : 0m;
 
-        public Money? Equity(Currency currency) => _equity is not null && _equity.TryGetValue(currency, out Money money) ? money : null;
+        public Money? Equity(Currency currency) => _equity.TryGetValue(currency, out Money money) ? money : null;
+
+        public void BackfillEquity(Account? account)
+        {
+            if (account is null)
+            {
+                return;
+            }
+
+            foreach (KeyValuePair<Currency, AccountBalance> balance in account.Balances)
+            {
+                _equity.TryAdd(balance.Key, balance.Value.Total);
+            }
+        }
     }
 
     private bool WouldReduce(Order order)
