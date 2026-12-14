@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "hgauss-vwap-mfi-reversion",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "VWAP band reversion with MFI exhaustion",
+      "payload": {
+        "documentPath": "./examples/community/hgauss-vwap-mfi-reversion/strategy.json",
+        "strategyId": "VWAPMFI-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
