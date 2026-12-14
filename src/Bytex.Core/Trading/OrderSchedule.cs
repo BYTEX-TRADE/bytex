@@ -151,7 +151,7 @@ public abstract class OrderSchedule : RuntimeModule
     public override void Register(ModuleHostId moduleHostId, IClock clock, ICache cache, IMessageBus bus, IPortfolio portfolio, ILoggerFactory loggerFactory, Action<Action>? post = null)
     {
         base.Register(moduleHostId, clock, cache, bus, portfolio, loggerFactory, post);
-        bus.Subscribe(Topics.AllOrderEvents, m =>
+        SubscribeTopic(Topics.AllOrderEvents, m =>
         {
             if (m is OrderEvent e && cache.Order(e.ClientOrderId) is { OrderScheduleId: { } alg } && alg == OrderScheduleId)
             {

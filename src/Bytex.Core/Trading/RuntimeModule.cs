@@ -387,7 +387,7 @@ public abstract class RuntimeModule : Component
 
     // ----- Subscriptions -----
 
-    private void SubscribeTopic(string topic, Action<object> handler)
+    internal void SubscribeTopic(string topic, Action<object> handler)
     {
         MessageBus.Subscribe(topic, handler);
         _subscriptions.Add((topic, handler));
