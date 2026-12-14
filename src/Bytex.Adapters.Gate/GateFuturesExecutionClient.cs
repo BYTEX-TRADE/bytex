@@ -350,11 +350,26 @@ public class GateFuturesExecutionClient : ExecutionClientBase
 
         StrategyId strategyId = order.StrategyId;
         VenueOrderId venueOrderId = new(o.Str("id"));
-        UnixNanos ts = o.Has("finish_time") ? o.FractionalSeconds("finish_time") : o.FractionalSeconds("create_time");
+        UnixNanos ts = o.Has("finish_time") ? o.FractionalSeconds("finish_time")
+            : o.Has("update_time") ? o.FractionalSeconds("update_time")
+            : o.FractionalSeconds("create_time");
 
         if (o.Str("status") == "open")
         {
-            GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+            if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized or OrderStatus.Triggered)
+            {
+                GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                return;
+            }
+
+            Quantity size = GateFuturesVenue.ToQuantity(instrument, Math.Abs(o.Dec("size")));
+            decimal rawPrice = o.Dec("price");
+            Price? price = rawPrice > 0m ? instrument.MakePrice(rawPrice) : null;
+            if (order.Status == OrderStatus.PendingUpdate || size != order.Quantity || (price is not null && price != order.Price))
+            {
+                GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, size, price, null, ts);
+            }
+
             return;
         }
 
