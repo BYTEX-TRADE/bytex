@@ -213,9 +213,9 @@ public sealed class MarketArchive
 
             string prefix = $"{kind}/{SafeName(group.Key)}";
             List<ArchiveSegment> segments = [];
-            for (int offset = 0; offset < sorted.Count; offset += _maxRowsPerFile)
+            for (int offset = 0; offset < sorted.Count;)
             {
-                int length = Math.Min(_maxRowsPerFile, sorted.Count - offset);
+                int length = ChunkLength(sorted, offset, item => ts(item).Value);
 
                 // Manifest ranges let a query skip segments outside its window without opening their bytes.
                 long start = ts(sorted[offset]).Value;
@@ -230,6 +230,7 @@ public sealed class MarketArchive
 
                 segments.Add(await _journal.StageAsync(prefix, start, end, length, segments.Count,
                     stream => ParquetSerializer.SerializeAsync(rows, stream, cancellationToken: ct), ct).ConfigureAwait(false));
+                offset += length;
             }
             await _journal.PublishAsync(prefix, segments, [], ct).ConfigureAwait(false);
         }
@@ -694,17 +695,42 @@ public sealed class MarketArchive
         // file would put the whole data set into a single read, which is the thing the bound exists to prevent.
         // So this reduces the FILE COUNT to the fewest the bound allows, rather than to one.
         List<ArchiveSegment> pending = [];
-        for (int offset = 0; offset < all.Count; offset += _maxRowsPerFile)
+        for (int offset = 0; offset < all.Count;)
         {
-            int length = Math.Min(_maxRowsPerFile, all.Count - offset);
+            int length = ChunkLength(all, offset, ts);
             List<TRow> chunk = all.GetRange(offset, length);
             pending.Add(await _journal.StageAsync(prefix, ts(chunk[0]), ts(chunk[^1]), length, pending.Count,
                 stream => ParquetSerializer.SerializeAsync(chunk, stream, cancellationToken: ct), ct).ConfigureAwait(false));
+            offset += length;
         }
 
         await _journal.PublishAsync(prefix, pending, existing, ct).ConfigureAwait(false);
 
         return all.Count;
+    }
+
+    private int ChunkLength<T>(List<T> sorted, int offset, Func<T, long> ts)
+    {
+        int length = Math.Min(_maxRowsPerFile, sorted.Count - offset);
+        int endExclusive = offset + length;
+        if (endExclusive >= sorted.Count)
+        {
+            return length;
+        }
+
+        long boundary = ts(sorted[endExclusive - 1]);
+        if (ts(sorted[endExclusive]) != boundary)
+        {
+            return length;
+        }
+
+        int cut = endExclusive - 1;
+        while (cut > offset && ts(sorted[cut - 1]) == boundary)
+        {
+            cut--;
+        }
+
+        return cut > offset ? cut - offset : length;
     }
 
     /// <summary>
