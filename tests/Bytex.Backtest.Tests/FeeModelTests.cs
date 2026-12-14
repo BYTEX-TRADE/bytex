@@ -124,4 +124,29 @@ public sealed class FeeModelTests
         Assert.Equal(new Money(6m, Currencies.USDT), Assert.Single(sim.Positions).Commissions[Currencies.USDT]);
         Assert.Equal(new Money(-6m, Currencies.USDT), sim.Positions[0].RealizedPnl); // flat round trip, fees only
     }
+
+    [Fact]
+    public void From_rejects_out_of_range_and_negative_fee_settings()
+    {
+        Assert.Throws<ArgumentException>(() => FeeModel.From(new FeeSettings { Mode = FeeSettings.CustomMode, Maker = 0.1m, Taker = 0.001m }));
+        Assert.Throws<ArgumentException>(() => FeeModel.From(new FeeSettings { Mode = FeeSettings.CustomMode, Maker = 0.001m, Taker = 0.1m }));
+        Assert.Throws<ArgumentException>(() => FeeModel.From(new FeeSettings { Mode = FeeSettings.CustomMode, Maker = -0.001m, Taker = 0.001m }));
+        Assert.Throws<ArgumentException>(() => FeeModel.From(new FeeSettings { Mode = FeeSettings.CustomMode, Maker = 0.001m, Taker = -0.001m }));
+        Assert.Throws<ArgumentException>(() => FeeModel.From(new FeeSettings { Mode = FeeSettings.FixedMode, PerFill = -1m }));
+    }
+
+    [Fact]
+    public void From_accepts_valid_venue_custom_and_fixed_fee_settings()
+    {
+        Assert.Null(FeeModel.From(null));
+        Assert.Null(FeeModel.From(new FeeSettings { Mode = FeeSettings.VenueMode }));
+
+        CurrencyPair spot = TestInstruments.Spot();
+        FeeModel custom = Assert.IsType<RateFeeModel>(FeeModel.From(new FeeSettings { Mode = FeeSettings.CustomMode, Maker = 0.0002m, Taker = 0.0005m }));
+        Assert.Equal(new Money(0.04m, Currencies.USDT), custom.Commission(spot, AnyOrder(spot), spot.MakeQuantity(2m), spot.MakePrice(100m), LiquiditySide.Maker));
+        Assert.Equal(new Money(0.10m, Currencies.USDT), custom.Commission(spot, AnyOrder(spot), spot.MakeQuantity(2m), spot.MakePrice(100m), LiquiditySide.Taker));
+
+        FeeModel fixedZero = Assert.IsType<FixedQuoteFeeModel>(FeeModel.From(new FeeSettings { Mode = FeeSettings.FixedMode, PerFill = 0m }));
+        Assert.Equal(new Money(0m, Currencies.USDT), fixedZero.Commission(spot, AnyOrder(spot), spot.MakeQuantity(2m), spot.MakePrice(100m), LiquiditySide.Taker));
+    }
 }
