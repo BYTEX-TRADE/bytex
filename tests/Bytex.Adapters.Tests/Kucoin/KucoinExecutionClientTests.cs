@@ -704,6 +704,89 @@ public sealed class KucoinExecutionClientTests
     }
 
     [Fact]
+    public async Task Querying_a_filled_quote_quantity_market_order_reports_it_filled_at_its_executed_base_size_and_reconciles_the_cached_order()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        MarketOrder order = rig.Track(rig.Orders.Market(rig.Instrument.Id, OrderSide.Buy, rig.Qty(100m), quoteQuantity: true));
+        rig.TradingRuntime.TradingRuntime.OrderCoordinator.Process(new OrderSubmitted(
+            rig.TradingRuntime.Services.ModuleHostId,
+            Rig.Strategy,
+            order.MarketKey,
+            order.ClientOrderId,
+            rig.Client.AccountId,
+            Guid.NewGuid(),
+            TestTradingRuntime.Now,
+            TestTradingRuntime.Now));
+
+        rig.Routes.On("GET", "/api/v1/hf/orders/client-order/" + order.ClientOrderId.Value, KucoinPayloads.Envelope($$"""
+            {"id":"6717422bd51c29000775ea03","clientOid":"{{order.ClientOrderId.Value}}","symbol":"BTC-USDT","opType":"DEAL","type":"market","side":"buy","price":"0","size":"0","funds":"100","dealSize":"0.002","dealFunds":"100","fee":"0.1","feeCurrency":"USDT","timeInForce":"GTC","postOnly":false,"cancelExist":false,"active":false,"createdAt":1729577515470,"lastUpdatedAt":1729577515473}
+            """));
+        rig.Routes.On("GET", "/api/v1/hf/orders/client-order/O-partial-cancel", KucoinPayloads.Envelope("""
+            {"id":"6717422bd51c29000775ea04","clientOid":"O-partial-cancel","symbol":"BTC-USDT","opType":"DEAL","type":"market","side":"buy","price":"0","size":"0","funds":"100","dealSize":"0.0008","dealFunds":"40","fee":"0.04","feeCurrency":"USDT","timeInForce":"GTC","postOnly":false,"cancelExist":true,"active":false,"createdAt":1729577515470,"lastUpdatedAt":1729577515473}
+            """));
+        rig.Routes.On("GET", "/api/v1/hf/fills", KucoinPayloads.Envelope("""
+            {"items":[
+              {"id":19814995255305,"orderId":"6717422bd51c29000775ea03","tradeId":11029373945659392,"symbol":"BTC-USDT","side":"buy","liquidity":"taker","type":"market","price":"50000","size":"0.002","funds":"100","fee":"0.1","feeCurrency":"USDT","createdAt":1729577515473}
+            ],"lastId":19814995255305}
+            """));
+
+        OrderStatusReport? report = await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, order.ClientOrderId, null, CancellationToken.None).WaitAsync(Wait.Timeout);
+        Assert.NotNull(report);
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(rig.Instrument.Id, report.VenueOrderId, null, null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal((OrderStatus.Filled, new Quantity(0.002m, 8), new Quantity(0.002m, 8), 50_000m),
+            (report.OrderStatus, report.Quantity, report.FilledQuantity, report.AvgPx));
+
+        rig.TradingRuntime.TradingRuntime.OrderCoordinator.ReconcileOrderReport(report, fills);
+        Assert.Equal((OrderStatus.Filled, new Quantity(0.002m, 8)), (order.Status, order.FilledQuantity));
+
+        OrderStatusReport? partialCancel = await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, new ClientOrderId("O-partial-cancel"), null, CancellationToken.None).WaitAsync(Wait.Timeout);
+        Assert.NotNull(partialCancel);
+        Assert.Equal((OrderStatus.Canceled, new Quantity(0.002m, 8), new Quantity(0.0008m, 8)),
+            (partialCancel.OrderStatus, partialCancel.Quantity, partialCancel.FilledQuantity));
+    }
+
+    [Fact]
+    public async Task Mass_status_reconciles_cached_orders_and_fills_after_their_symbol_leaves_the_active_symbol_list()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.5m), rig.Px(50_000m)));
+        rig.TradingRuntime.TradingRuntime.OrderCoordinator.Process(new OrderAccepted(
+            rig.TradingRuntime.Services.ModuleHostId,
+            Rig.Strategy,
+            order.MarketKey,
+            order.ClientOrderId,
+            new VenueOrderId("6717422bd51c29000775ea03"),
+            rig.Client.AccountId,
+            Guid.NewGuid(),
+            TestTradingRuntime.Now,
+            TestTradingRuntime.Now));
+        Assert.Single(rig.TradingRuntime.TradingRuntime.Cache.OrdersOpen(KucoinVenue.Venue));
+
+        rig.Routes.On("GET", "/api/v1/hf/orders/active/symbols", KucoinPayloads.Envelope("{\"symbols\":[]}"));
+        rig.Routes.On("GET", "/api/v1/stop-order", KucoinPayloads.Envelope("{\"currentPage\":1,\"pageSize\":500,\"totalNum\":0,\"totalPage\":0,\"items\":[]}"));
+        rig.Routes.On("GET", "/api/v1/hf/orders/client-order/" + order.ClientOrderId.Value, KucoinPayloads.Envelope($$"""
+            {"id":"6717422bd51c29000775ea03","clientOid":"{{order.ClientOrderId.Value}}","symbol":"BTC-USDT","opType":"DEAL","type":"limit","side":"buy","price":"50000","size":"0.5","funds":"25000","dealSize":"0.5","dealFunds":"25000","fee":"25","feeCurrency":"USDT","timeInForce":"GTC","postOnly":false,"cancelExist":false,"active":false,"createdAt":1729577515470,"lastUpdatedAt":1729577515473}
+            """));
+        rig.Routes.On("GET", "/api/v1/hf/fills", KucoinPayloads.Envelope("""
+            {"items":[
+              {"id":19814995255309,"orderId":"6717422bd51c29000775ea03","tradeId":11029373945659399,"symbol":"BTC-USDT","side":"buy","liquidity":"maker","type":"limit","price":"50000","size":"0.5","funds":"25000","fee":"25","feeCurrency":"USDT","createdAt":1729577515473}
+            ],"lastId":19814995255309}
+            """));
+
+        ExecutionMassStatus? status = await rig.Client.GenerateMassStatusAsync(null, CancellationToken.None).WaitAsync(Wait.Timeout);
+        Assert.NotNull(status);
+        OrderStatusReport reconciledOrder = Assert.Single(status.OrderReports);
+        FillReport reconciledFill = Assert.Single(status.FillReports);
+        Assert.Equal(OrderStatus.Filled, reconciledOrder.OrderStatus);
+        Assert.Equal((new TradeId("11029373945659399"), new Money(25m, Currencies.USDT)), (reconciledFill.TradeId, reconciledFill.Commission));
+
+        rig.TradingRuntime.TradingRuntime.OrderCoordinator.ReconcileMassStatus(status);
+        Assert.Equal((OrderStatus.Filled, new Quantity(0.5m, 8)), (order.Status, order.FilledQuantity));
+        Assert.Contains(new TradeId("11029373945659399"), order.TradeIds);
+    }
+
+    [Fact]
     public async Task A_spot_account_reports_no_positions()
     {
         await using Rig rig = await new Rig().ConnectAsync();
