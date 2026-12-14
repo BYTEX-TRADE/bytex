@@ -175,4 +175,67 @@ public sealed class NodeLevelsTests
         Assert.Throws<ArgumentException>(() => levels.Ensure("  "));
         Assert.Throws<ArgumentNullException>(() => levels.Ensure(null!));
     }
+
+    [Fact]
+    public void Mixed_numeric_and_text_keys_sort_identically_regardless_of_insertion_order()
+    {
+        string[][] orders =
+        [
+            ["2", "10", "1a", "01", "1", "b"],
+            ["10", "1a", "2", "1", "b", "01"],
+            ["b", "1a", "01", "10", "2", "1"],
+        ];
+
+        string[] expected = ["01", "1", "2", "10", "1a", "b"];
+        foreach (string[] insertionOrder in orders)
+        {
+            NodeLevels levels = new();
+            foreach (string key in insertionOrder)
+            {
+                levels.Ensure(key);
+            }
+
+            Assert.Equal(expected, levels.All.Select(l => l.Key));
+        }
+
+        // More than 16 mixed keys exercises List<T>.Sort's IntroSort path, which throws ArgumentException
+        // when the comparator violates strict weak ordering.
+        NodeLevels large = new();
+        foreach (string key in new[]
+        {
+            "2", "10", "1a", "3", "20", "2a", "4", "30", "3a",
+            "5", "40", "4a", "6", "50", "5a", "7", "60", "6a", "1", "0a",
+        })
+        {
+            large.Ensure(key);
+        }
+
+        Assert.Equal(
+            ["1", "2", "3", "4", "5", "6", "7", "10", "20", "30", "40", "50", "60", "0a", "1a", "2a", "3a", "4a", "5a", "6a"],
+            large.All.Select(l => l.Key));
+    }
+
+    [Fact]
+    public void Loading_tracked_order_state_clears_stale_nullable_fields_and_pending_flags()
+    {
+        Instrument instrument = Fixtures.BtcUsdt();
+        MarketOrder order = Order(instrument);
+        TrackedOrder tracker = new();
+        tracker.Track(order, index: 5);
+        tracker.OnOrderEvent(Fill(instrument, order, 50_250m));
+        tracker.PendingRejected = true;
+        tracker.LastReason = "stale reason";
+
+        tracker.Load(new TrackedOrder().Save());
+
+        Assert.Null(tracker.Id);
+        Assert.Null(tracker.PositionId);
+        Assert.Null(tracker.FillPrice);
+        Assert.False(tracker.PendingSubmitted);
+        Assert.False(tracker.PendingFilled);
+        Assert.False(tracker.PendingRejected);
+        Assert.Null(tracker.LastReason);
+        Assert.False(tracker.IsWorking);
+        Assert.Equal(0, tracker.SubmittedAt);
+    }
 }
