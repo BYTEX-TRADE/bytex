@@ -1,0 +1,55 @@
+{
+  "engine": {
+    "runId": "slx202-okx-postonly-oco",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "start": "2024-01-01T04:00:00Z",
+  "end": "2026-01-01T00:00:00Z",
+  "venues": [
+    {
+      "venue": "OKX",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.10,
+      "supportContingentOrders": true,
+      "rejectStopOrdersAtMarket": false,
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/BTC-USDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Slx202.OkxPostOnlyOco",
+      "payload": {
+        "strategyId": "OkxPostOnlyOco-001",
+        "series": "bx-candle:v2/OKX/BTC-USDT/hour/4/last/provider",
+        "minAdx": 20,
+        "maxAtrFraction": 0.03,
+        "pullbackAtr": 0.5,
+        "stopAtr": 3,
+        "targetAtr": 6,
+        "entryTtlBars": 4,
+        "riskFraction": 0.005,
+        "maxAllocation": 0.25
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
