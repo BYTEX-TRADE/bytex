@@ -49,10 +49,10 @@ public sealed class TwapScheduleTests
             Interval = TimeSpan.FromSeconds(1),
         }));
 
-        sim.Quote(1000, 50_000.0m, 50_000.0m)
+        sim.Quote(1000, 99.90m, 100.00m)
             .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, new Quantity(1_000m, 2), quoteQuantity: true, orderScheduleId: Twap)))
-            .Quote(2000, 50_000.0m, 50_000.0m)
-            .Quote(3000, 50_000.0m, 50_000.0m)
+            .Quote(2000, 99.90m, 100.00m)
+            .Quote(3000, 99.90m, 100.00m)
             .Run();
 
         IReadOnlyList<Order> slices = Slices(sim);
@@ -60,10 +60,10 @@ public sealed class TwapScheduleTests
         Assert.All(slices, o =>
         {
             Assert.True(o.IsQuoteQuantity);
-            Assert.Equal(500m, o.Quantity.Value);
+            Assert.Equal(5m, o.Quantity.Value);
             Assert.Equal(OrderStatus.Filled, o.Status);
         });
-        Assert.Equal(0.02m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
+        Assert.Equal(10m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
     }
 
     [Fact]
