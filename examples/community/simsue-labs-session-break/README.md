@@ -42,20 +42,27 @@ CI that does exactly this, on the fork this PR comes from:
 
 ## What the number actually says
 
-**It loses, and almost all of the loss is fees.** Gross PnL is −81.43 + 88.91 = **+7.48 USDT**. On this
-catalog the strategy is a scratch before costs: at 0.05 BTC per trade the round trip costs about 5.2
-USDT, and 17 round trips is a bill of 88.91 against a gross seven-and-a-half. A 29.4% win rate is
-enough for a 2.5R target (break-even needs 28.6%) but not enough to also pay 0.10% a side.
+**It loses, and all of the loss is fees.** Gross PnL is −81.43 + 88.91 = **+7.48 USDT**. On this
+catalog the strategy is a scratch before costs. At 0.05 BTC a trade the round trip costs about 5.2
+USDT, and 17 round trips is a bill of 88.91 against a gross seven-and-a-half.
 
-That is the honest reading, and it is the reason to publish the run rather than a tuned rerun: on a
-synthetic random walk any parameter set is noise, so the useful output is the cost structure, not a
-curve. Two things would change the verdict, and both are testable:
+The arithmetic that follows is the useful part, and it is arithmetic, not another run:
 
-1. **Fees.** At 0.04% a side the same trades would have paid about 45 USDT instead of losing 81. The
-   strategy needs a venue where a 2.5R target is not eaten by the round trip.
-2. **A real tape.** The session filter has nothing to find in a catalog with no sessions. On real
-   minute bars the window would cut far more than the 51% of bars it removes here, and the survivors
-   are the ones with a direction.
+| taker rate a side | fees on these 34 fills | PnL |
+|---:|---:|---:|
+| 0.11% (the venue rate this run used) | 88.91 | −81.43 |
+| 0.04% | ≈ 32 | ≈ −25 |
+| 0.01% | ≈ 8 | ≈ 0 |
+
+Break-even sits near **0.01% a side**, which is below what any venue charges. A 29.4% win rate is
+enough for a 2.5R target (28.6% is break-even *before* fees) and nothing else. So the honest verdict
+is not "tune it and try again": this design needs a tape with real trends, where the winners are
+larger than 2.5R and the win rate stays near 30%, or it needs the fee to be almost nothing.
+
+I tried to run the 0.04% case rather than argue it — the fork's `fees` block on the document had no
+effect (the run came back byte-identical at 88.91), so the engine takes fees from the venue, not from
+the document. I removed that unrun variant instead of leaving a number in the table that no run
+produced.
 
 ## What is mine and what is not
 
