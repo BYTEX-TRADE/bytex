@@ -1,7 +1,10 @@
+using Bytex.Core.Engines;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Timing;
 using static Bytex.Core.Tests.Model.ModelFixtures;
 
 namespace Bytex.Core.Tests.Model;
@@ -66,6 +69,33 @@ public class MarketDataTests
         Assert.Equal(Quantity.Parse("1.500000"), quote.ExtractSize(PriceType.Bid));
         Assert.Equal(Quantity.Parse("2.500000"), quote.ExtractSize(PriceType.Ask));
         Assert.Equal(Quantity.Parse("2.000000"), quote.ExtractSize(PriceType.Mid)); // (1.5 + 2.5) / 2
+    }
+
+    [Fact]
+    public void Mid_quote_sizes_keep_half_contracts_until_the_bar_is_built()
+    {
+        FuturesContract instrument = EsFuture();
+        CandleSeries series = new(instrument.Id, new SamplingRule(2, SamplingMethod.Tick, PriceType.Mid), CandleOrigin.Computed);
+        List<Bar> bars = [];
+        TickBarAggregator aggregator = new(instrument, series, bars.Add, new TestClock());
+        QuoteTick quote = Quote("5000.00", "5000.50", "1", "2") with { MarketKey = instrument.Id };
+
+        aggregator.HandleQuoteTick(quote);
+        aggregator.HandleQuoteTick(quote with { EventTime = At(1), CreatedTime = At(2) });
+
+        // Each quote contributes 1.5 contracts. Rounding them separately would give four.
+        Assert.Equal(Quantity.Parse("3"), Assert.Single(bars).Volume);
+    }
+
+    [Theory]
+    [InlineData("1", "1.005", "1.0025")]
+    [InlineData("1.005", "1", "1.0025")]
+    [InlineData("0.000000000000000001", "0.000000000000000002", "0.000000000000000002")]
+    public void Mid_quote_sizes_use_both_precisions_up_to_the_quantity_limit(string bidSize, string askSize, string expected)
+    {
+        QuoteTick quote = Quote("100.00", "100.50", bidSize, askSize);
+
+        Assert.Equal(Quantity.Parse(expected), quote.ExtractSize(PriceType.Mid));
     }
 
     [Fact]

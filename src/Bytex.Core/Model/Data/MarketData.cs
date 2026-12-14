@@ -47,8 +47,16 @@ public readonly record struct QuoteTick(
     {
         PriceType.Bid => BidSize,
         PriceType.Ask => AskSize,
-        _ => new Quantity((BidSize.Value + AskSize.Value) / 2m, BidSize.Precision),
+        _ => MidSize(),
     };
+
+    private Quantity MidSize()
+    {
+        // Keep half a size increment until the bar has accumulated all its quotes.
+        decimal average = (BidSize.Value + AskSize.Value) / 2m;
+        byte precision = Math.Max(BidSize.Precision, AskSize.Precision);
+        return new Quantity(average, Math.Min(Quantity.MaxPrecision, Math.Max(precision, average.Scale)));
+    }
 
     public override string ToString() => $"{MarketKey},{Bid},{Ask},{BidSize},{AskSize},{EventTime}";
 }
