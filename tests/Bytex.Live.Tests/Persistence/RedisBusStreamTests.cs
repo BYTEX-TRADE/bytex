@@ -170,4 +170,108 @@ public sealed class RedisBusStreamTests
         Assert.Single(store.Streams["bytex:TESTER-001:stream:events"]);
         Assert.DoesNotContain("events", bus.Topics);
     }
+
+    [Fact]
+    public async Task Disposing_twice_is_idempotent()
+    {
+        MemoryRedisStore store = new();
+        MessageBus bus = new(new ModuleHostId("TESTER-001"));
+        RedisBusStream stream = new(Config(["events"]), bus, store);
+
+        bus.Publish("events", new Noted("one"));
+        await EventuallyAsync(() => stream.Published, published => published == 1);
+
+        await stream.DisposeAsync();
+        await stream.DisposeAsync();
+
+        Assert.Equal(1, stream.Published);
+        Assert.DoesNotContain("events", bus.Topics);
+    }
+
+    [Fact]
+    public void Publish_that_triggers_disposal_in_an_earlier_handler_does_not_throw_into_the_bus()
+    {
+        MemoryRedisStore store = new();
+        List<Exception> errors = new();
+        MessageBus bus = new(new ModuleHostId("TESTER-001"), onHandlerError: (ex, _, _) => errors.Add(ex));
+        RedisBusStream stream = new(Config(["events"]), bus, store);
+
+        bus.Subscribe("events", _ => stream.DisposeAsync().AsTask().GetAwaiter().GetResult(), priority: 10);
+
+        bus.Publish("events", new Noted("shutdown"));
+
+        Assert.Empty(errors);
+        Assert.Equal(0, stream.Published);
+        Assert.Empty(store.Streams);
+    }
+
+    [Fact]
+    public async Task Burst_publishing_with_small_queue_accounts_for_every_message_as_published_or_dropped()
+    {
+        const int total = 2_000;
+        MemoryRedisStore store = new();
+        MessageBus bus = new(new ModuleHostId("TESTER-001"));
+        RedisBusStream stream = new(Config(["data.quotes"], queue: 1, maxLength: total), bus, store);
+
+        for (int i = 0; i < total; i++)
+        {
+            bus.Publish("data.quotes", new Priced("BTCUSDT", i));
+        }
+
+        await stream.DisposeAsync();
+
+        Assert.Equal(total, stream.Published + stream.Dropped);
+    }
+
+    [Fact]
+    public void Public_constructor_rejects_null_config_with_ArgumentNullException()
+    {
+        MessageBus bus = new(new ModuleHostId("TESTER-001"));
+
+        Assert.Throws<ArgumentNullException>(() => new RedisBusStream(null!, bus));
+    }
+
+    [Fact]
+    public void Public_constructor_validates_bus_and_queue_capacity_before_connecting()
+    {
+        MessageBus bus = new(new ModuleHostId("TESTER-001"));
+
+        Assert.Throws<ArgumentNullException>(() => new RedisBusStream(Config(["events"]), null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RedisBusStream(Config(["events"], queue: 0), bus));
+    }
+
+    [Fact]
+    public async Task Disposing_releases_owned_connection_exactly_once()
+    {
+        MemoryRedisStore store = new();
+        MessageBus bus = new(new ModuleHostId("TESTER-001"));
+        TrackingDisposable connection = new();
+        RedisBusStream stream = new(Config(["events"]), bus, store, ownedConnection: connection);
+
+        await stream.DisposeAsync();
+        await stream.DisposeAsync();
+
+        Assert.Equal(1, connection.DisposeCount);
+    }
+
+    [Fact]
+    public void Constructor_cleans_up_subscriptions_and_owned_connection_when_subscribing_fails()
+    {
+        MemoryRedisStore store = new();
+        MessageBus bus = new(new ModuleHostId("TESTER-001"));
+        TrackingDisposable connection = new();
+
+        Assert.Throws<ArgumentException>(() => new RedisBusStream(Config(["events", ""]), bus, store, ownedConnection: connection));
+        Assert.Empty(bus.Topics);
+        Assert.Equal(1, connection.DisposeCount);
+    }
+
+    private sealed class TrackingDisposable : IDisposable
+    {
+        private int _disposeCount;
+
+        public int DisposeCount => Volatile.Read(ref _disposeCount);
+
+        public void Dispose() => Interlocked.Increment(ref _disposeCount);
+    }
 }
