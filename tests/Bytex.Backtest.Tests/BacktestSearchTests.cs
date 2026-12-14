@@ -268,6 +268,17 @@ public sealed class BacktestSearchTests : IDisposable
     }
 
     [Fact]
+    public void Minimizing_a_custom_figure_keeps_missing_and_null_candidates_worst()
+    {
+        Func<BacktestBatchRow, decimal> fitness = new BacktestSearchObjective { Figure = "ulcer", Currency = "USDT", Custom = ["ulcer"], Minimize = true }.Fitness();
+
+        Assert.Equal(decimal.MinValue, fitness(Row(4m, ulcer: null)));
+        Assert.Equal(decimal.MinValue, fitness(Row(4m)));
+        Assert.True(fitness(Row(4m, ulcer: 5m)) > fitness(Row(4m, ulcer: null)));
+        Assert.Equal(-2m, fitness(Row(4m, ulcer: 2m)));
+    }
+
+    [Fact]
     public void A_custom_figure_the_objective_did_not_declare_is_still_refused()
     {
         // Anything could be the name of somebody's own statistic, so without declaring them a typo would score every

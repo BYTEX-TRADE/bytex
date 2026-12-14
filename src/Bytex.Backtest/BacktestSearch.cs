@@ -90,26 +90,25 @@ public sealed record BacktestSearchObjective
     /// <summary>This objective as the function the search actually uses; higher is always better by the time it is used.</summary>
     public Func<BacktestBatchRow, decimal> Fitness()
     {
-        Func<BacktestBatchRow, decimal> figure;
         if (Figures.TryGetValue(Figure, out Func<BacktestBatchRow, decimal>? built))
         {
-            figure = built;
+            return Minimize ? row => -built(row) : built;
         }
-        else if (Custom.Contains(Figure, StringComparer.Ordinal))
+
+        if (Custom.Contains(Figure, StringComparer.Ordinal))
         {
             // A candidate whose own statistic had nothing to say is the WORST candidate rather than a zero one: zero is a
             // real score, and a search reading "no answer" as zero would rank an unmeasurable run above every losing one.
-            figure = row => row.Custom.TryGetValue(Figure, out decimal? value) ? value ?? decimal.MinValue : decimal.MinValue;
-        }
-        else
-        {
-            throw new InvalidOperationException(
-                $"'{Figure}' is not a figure a run reports. The ones there are: {string.Join(", ", Figures.Keys.Order(StringComparer.Ordinal))}."
-                + " A figure the runs work out themselves has to be named in Custom as well, so that a typo is refused here"
-                + " rather than scoring every candidate as unmeasurable.");
+            // Only measured values are negated so Minimize never turns the sentinel into decimal.MaxValue.
+            return row => row.Custom.TryGetValue(Figure, out decimal? value) && value is { } measured
+                ? (Minimize ? -measured : measured)
+                : decimal.MinValue;
         }
 
-        return Minimize ? row => -figure(row) : figure;
+        throw new InvalidOperationException(
+            $"'{Figure}' is not a figure a run reports. The ones there are: {string.Join(", ", Figures.Keys.Order(StringComparer.Ordinal))}."
+            + " A figure the runs work out themselves has to be named in Custom as well, so that a typo is refused here"
+            + " rather than scoring every candidate as unmeasurable.");
     }
 }
 
