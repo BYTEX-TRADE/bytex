@@ -159,6 +159,27 @@ public class BuiltinIndicatorFactoryTests
         Assert.Throws<ArgumentOutOfRangeException>(() => _factory.Create("EMA", Parameters("period=0")));
     }
 
+    [Theory]
+    [InlineData("BB", "k=2,5")]
+    [InlineData("PSAR", "step=0,02")]
+    [InlineData("EMA", "period=abc")]
+    [InlineData("DC", "excludeCurrent=yes")]
+    [InlineData("SMA", "priceType=999")]
+    [InlineData("SMA", "priceType=typical")]
+    [InlineData("ICHIMOKU", "base=10;displacement=bad")]
+    public void Malformed_or_comma_decimal_parameters_are_rejected_instead_of_silently_misparsed(string name, string parameters)
+    {
+        Assert.Throws<ArgumentException>(() => _factory.Create(name, Parameters(parameters)));
+    }
+
+    [Fact]
+    public void Ichimoku_displacement_defaults_to_the_configured_base_period()
+    {
+        Ichimoku ichimoku = Assert.IsType<Ichimoku>(_factory.Create("ICHIMOKU", Parameters("base=10")));
+        Assert.Equal("ICHIMOKU(9,10,52)", ichimoku.Name);
+        Assert.Equal(10, ichimoku.Displacement);
+    }
+
     private static Dictionary<string, string> Parameters(string text) =>
         text.Split(';', StringSplitOptions.RemoveEmptyEntries)
             .Select(pair => pair.Split('='))

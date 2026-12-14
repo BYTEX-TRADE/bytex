@@ -28,7 +28,15 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
         ["DC"] = p => new DonchianChannel(Int(p, "period", DonchianChannel.DefaultPeriod), Bool(p, "excludeCurrent", false)),
         ["ADX"] = p => new AverageDirectionalIndex(Int(p, "period", AverageDirectionalIndex.DefaultPeriod)),
         ["AROON"] = p => new AroonOscillator(Int(p, "period", AroonOscillator.DefaultPeriod)),
-        ["ICHIMOKU"] = p => new Ichimoku(Int(p, "conversion", Ichimoku.DefaultConversionPeriod), Int(p, "base", Ichimoku.DefaultBasePeriod), Int(p, "spanB", Ichimoku.DefaultSpanBPeriod), p.ContainsKey("displacement") ? Int(p, "displacement", Ichimoku.DefaultBasePeriod) : null),
+        ["ICHIMOKU"] = p =>
+        {
+            int basePeriod = Int(p, "base", Ichimoku.DefaultBasePeriod);
+            return new Ichimoku(
+                Int(p, "conversion", Ichimoku.DefaultConversionPeriod),
+                basePeriod,
+                Int(p, "spanB", Ichimoku.DefaultSpanBPeriod),
+                p.ContainsKey("displacement") ? Int(p, "displacement", basePeriod) : null);
+        },
         ["SUPERTREND"] = p => new Supertrend(Int(p, "period", Supertrend.DefaultPeriod), Dec(p, "multiplier", Supertrend.DefaultMultiplier)),
         ["PSAR"] = p => new ParabolicSar(Dec(p, "step", ParabolicSar.DefaultStep), Dec(p, "maximum", ParabolicSar.DefaultMaximum)),
         ["CCI"] = p => new CommodityChannelIndex(Int(p, "period", CommodityChannelIndex.DefaultPeriod)),
@@ -51,15 +59,68 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
         return builder(parameters ?? new Dictionary<string, string>());
     }
 
-    private static int Int(IReadOnlyDictionary<string, string> p, string key, int fallback) =>
-        p.TryGetValue(key, out string? v) && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i) ? i : fallback;
+    private const NumberStyles DecimalStyle =
+        NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
 
-    private static bool Bool(IReadOnlyDictionary<string, string> p, string key, bool fallback) =>
-        p.TryGetValue(key, out string? v) && bool.TryParse(v, out bool b) ? b : fallback;
+    private static int Int(IReadOnlyDictionary<string, string> p, string key, int fallback)
+    {
+        if (!p.TryGetValue(key, out string? v))
+        {
+            return fallback;
+        }
 
-    private static decimal Dec(IReadOnlyDictionary<string, string> p, string key, decimal fallback) =>
-        p.TryGetValue(key, out string? v) && decimal.TryParse(v, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal d) ? d : fallback;
+        if (int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i))
+        {
+            return i;
+        }
 
-    private static PriceType PriceTypeOf(IReadOnlyDictionary<string, string> p) =>
-        p.TryGetValue("priceType", out string? v) && Enum.TryParse(v, true, out PriceType t) ? t : PriceType.Last;
+        throw new ArgumentException($"Invalid integer parameter '{key}': '{v}'.", nameof(p));
+    }
+
+    private static bool Bool(IReadOnlyDictionary<string, string> p, string key, bool fallback)
+    {
+        if (!p.TryGetValue(key, out string? v))
+        {
+            return fallback;
+        }
+
+        if (bool.TryParse(v, out bool b))
+        {
+            return b;
+        }
+
+        throw new ArgumentException($"Invalid boolean parameter '{key}': '{v}'.", nameof(p));
+    }
+
+    private static decimal Dec(IReadOnlyDictionary<string, string> p, string key, decimal fallback)
+    {
+        if (!p.TryGetValue(key, out string? v))
+        {
+            return fallback;
+        }
+
+        if (decimal.TryParse(v, DecimalStyle, CultureInfo.InvariantCulture, out decimal d))
+        {
+            return d;
+        }
+
+        throw new ArgumentException($"Invalid decimal parameter '{key}': '{v}'. Use invariant dot-decimal format.", nameof(p));
+    }
+
+    private static PriceType PriceTypeOf(IReadOnlyDictionary<string, string> p)
+    {
+        if (!p.TryGetValue("priceType", out string? v))
+        {
+            return PriceType.Last;
+        }
+
+        if (!int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out _)
+            && Enum.TryParse(v, ignoreCase: true, out PriceType t)
+            && Enum.IsDefined(t))
+        {
+            return t;
+        }
+
+        throw new ArgumentException($"Invalid priceType parameter '{v}'.", nameof(p));
+    }
 }
