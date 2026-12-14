@@ -177,7 +177,13 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     public void UpdateAccount(Account account)
     {
         ArgumentNullException.ThrowIfNull(account);
-        _db.ListRightPush(Key("accounts", account.Id.Value), EventSerializer.Serialize(account.LastEvent));
+        string key = Key("accounts", account.Id.Value);
+        long stored = _db.ListLength(key);
+        for (int i = (int)stored; i < account.EventCount; i++)
+        {
+            _db.ListRightPush(key, EventSerializer.Serialize(account.Events[i]));
+        }
+
         _db.SetAdd(IndexKey("accounts"), account.Id.Value);
     }
 

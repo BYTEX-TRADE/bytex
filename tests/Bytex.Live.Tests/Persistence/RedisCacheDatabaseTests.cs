@@ -189,6 +189,75 @@ public sealed class RedisCacheDatabaseTests
     }
 
     [Fact]
+    public void An_updated_account_appends_only_the_events_the_server_does_not_have()
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        AccountId id = new("SIM-001");
+        string key = "bytex:TESTER-001:accounts:" + id.Value;
+        AccountState first = new(id, AccountType.Cash, Currencies.USDT, true, [AccountBalance.Of(new Money(1_000m, Currencies.USDT), Money.Zero(Currencies.USDT))], [], new Dictionary<string, string>(), Guid.NewGuid(), _ts, _ts);
+        AccountState second = first with { Balances = [AccountBalance.Of(new Money(900m, Currencies.USDT), new Money(100m, Currencies.USDT))], EventTime = _ts.AddNanos(1), EventId = Guid.NewGuid() };
+        CashAccount account = new(first);
+        db.AddAccount(account);
+        long afterAdd = store.ListLength(key);
+
+        account.Apply(second);
+        db.UpdateAccount(account);
+        db.UpdateAccount(account);
+
+        Assert.Equal(afterAdd + 1, store.ListLength(key));
+        Account back = Assert.Single(db.LoadAccounts());
+        Assert.Equal(2, back.EventCount);
+        Assert.Equal(900m, back.Balance(Currencies.USDT)!.Total.Amount);
+        Assert.Equal(100m, back.Balance(Currencies.USDT)!.Locked.Amount);
+    }
+
+    [Fact]
+    public void Updating_an_account_with_multiple_unpersisted_events_preserves_earlier_leverage_and_balances()
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        Instrument instrument = Instrument();
+        AccountId id = new("SIM-MARGIN");
+        string key = "bytex:TESTER-001:accounts:" + id.Value;
+        AccountState first = new(
+            id,
+            AccountType.Margin,
+            null,
+            true,
+            [AccountBalance.Unlocked(new Money(1_000m, Currencies.USDT)), AccountBalance.Unlocked(new Money(0.5m, Currencies.BTC))],
+            [],
+            new Dictionary<string, string>(),
+            Guid.NewGuid(),
+            _ts,
+            _ts,
+            Leverages: new Dictionary<MarketKey, decimal> { [instrument.Id] = 10m },
+            DefaultLeverage: 5m);
+        AccountState second = new(
+            id,
+            AccountType.Margin,
+            null,
+            true,
+            [AccountBalance.Of(new Money(950m, Currencies.USDT), new Money(50m, Currencies.USDT))],
+            [],
+            new Dictionary<string, string>(),
+            Guid.NewGuid(),
+            _ts.AddNanos(1),
+            _ts.AddNanos(1));
+        MarginAccount account = new(first);
+        account.Apply(second);
+
+        db.UpdateAccount(account);
+
+        Assert.Equal(2, store.ListLength(key));
+        MarginAccount back = Assert.IsType<MarginAccount>(Assert.Single(db.LoadAccounts()));
+        Assert.Equal(2, back.EventCount);
+        Assert.Equal(5m, back.DefaultLeverage);
+        Assert.Equal(10m, back.Leverage(instrument.Id));
+        Assert.Equal(950m, back.Balance(Currencies.USDT)!.Total.Amount);
+        Assert.Equal(50m, back.Balance(Currencies.USDT)!.Locked.Amount);
+        Assert.Equal(0.5m, back.Balance(Currencies.BTC)!.Total.Amount);
+    }
+
+    [Fact]
     public void RuntimeModule_state_round_trips_and_a_later_save_replaces_the_fields_of_the_earlier_one()
     {
         (RedisCacheDatabase db, _) = New();
