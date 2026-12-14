@@ -61,7 +61,63 @@ public sealed class ArchiveRecoveryTests : IDisposable
         ArchiveSegment segment = Assert.Single(archive.Segments("quotes", Sample.Btc.Value));
         await archive.Store.WriteTextAsync(segment.ObjectKey, "corrupt");
         await Assert.ThrowsAsync<InvalidDataException>(() => archive.QuoteTicksAsync(Sample.Btc));
-        Assert.Contains("integrity", Assert.Single(archive.Check()).Detail, StringComparison.Ordinal);
+        CatalogProblem problem = Assert.Single(archive.Check());
+        Assert.Equal(Path.GetFileName(segment.ObjectKey), problem.File);
+        Assert.Contains("integrity", problem.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Check_reports_every_corrupt_or_missing_segment_by_name_and_keeps_checking_overlap()
+    {
+        MarketArchive archive = new(_temp.Root);
+        await archive.WriteQuoteTicksAsync([Sample.Quote(1_000), Sample.Quote(2_000)]);
+        await archive.WriteQuoteTicksAsync([Sample.Quote(3_000), Sample.Quote(5_000)]);
+        await archive.WriteQuoteTicksAsync([Sample.Quote(4_000), Sample.Quote(6_000)]);
+
+        IReadOnlyList<ArchiveSegment> segments = archive.Segments("quotes", Sample.Btc.Value);
+        Assert.Equal(3, segments.Count);
+        ArchiveSegment first = segments[0];
+        ArchiveSegment second = segments[1];
+
+        await archive.Store.WriteTextAsync(first.ObjectKey, "corrupt");
+        archive.Store.Delete(second.ObjectKey);
+
+        IReadOnlyList<CatalogProblem> problems = archive.Check();
+
+        Assert.DoesNotContain(problems, p => p.File == "manifest");
+        Assert.Contains(problems, p => p.File == Path.GetFileName(first.ObjectKey) && p.Detail.Contains("integrity", StringComparison.Ordinal));
+        Assert.Contains(problems, p => p.File == Path.GetFileName(second.ObjectKey));
+        Assert.Contains(problems, p => p.Detail.Contains("overlap", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Check_reports_missing_segment_when_object_store_throws_InvalidOperationException()
+    {
+        LocalObjectStore inner = new(_temp.Root);
+        MarketArchive writer = new(inner);
+        await writer.WriteQuoteTicksAsync([Sample.Quote(1_000)]);
+        await writer.WriteQuoteTicksAsync([Sample.Quote(2_000)]);
+
+        ArchiveSegment missing = writer.Segments("quotes", Sample.Btc.Value)[0];
+        inner.Delete(missing.ObjectKey);
+
+        MarketArchive archive = new(new S3StyleMissingStore(inner));
+        CatalogProblem problem = Assert.Single(archive.Check());
+
+        Assert.Equal(Path.GetFileName(missing.ObjectKey), problem.File);
+        Assert.Contains("NoSuchKey", problem.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Check_reads_each_verified_segment_once()
+    {
+        LocalObjectStore inner = new(_temp.Root);
+        await new MarketArchive(inner).WriteQuoteTicksAsync([Sample.Quote(1_000)]);
+        string segmentKey = Assert.Single(new MarketArchive(inner).Segments("quotes", Sample.Btc.Value)).ObjectKey;
+
+        CountingReadStore store = new(inner);
+        Assert.Empty(new MarketArchive(store).Check());
+        Assert.Equal(1, store.OpenCount(segmentKey));
     }
 
     [Fact]
@@ -89,5 +145,40 @@ public sealed class ArchiveRecoveryTests : IDisposable
         public Task WriteAsync(string key, Func<Stream, Task> write, CancellationToken ct = default) =>
             FailCommit && key.Contains("/commits/", StringComparison.Ordinal)
                 ? Task.FromException(new IOException("Injected failure before manifest publication.")) : inner.WriteAsync(key, write, ct);
+    }
+
+    private sealed class S3StyleMissingStore(IObjectStore inner) : IObjectStore
+    {
+        public string Location => inner.Location;
+        public IReadOnlyList<StoredObject> List(string prefix) => inner.List(prefix);
+        public bool Exists(string key) => inner.Exists(key);
+        public void Delete(string key) => inner.Delete(key);
+        public void Move(string fromKey, string toKey) => inner.Move(fromKey, toKey);
+        public string ReadText(string key) => inner.ReadText(key);
+        public Task WriteTextAsync(string key, string text, CancellationToken ct = default) => inner.WriteTextAsync(key, text, ct);
+        public Task WriteAsync(string key, Func<Stream, Task> write, CancellationToken ct = default) => inner.WriteAsync(key, write, ct);
+        public Task<Stream> OpenReadAsync(string key, CancellationToken ct = default) =>
+            inner.Exists(key)
+                ? inner.OpenReadAsync(key, ct)
+                : Task.FromException<Stream>(new InvalidOperationException($"Object storage refused GET '{key}' with 404 NotFound (NoSuchKey)."));
+    }
+
+    private sealed class CountingReadStore(IObjectStore inner) : IObjectStore
+    {
+        private readonly Dictionary<string, int> _opens = new(StringComparer.Ordinal);
+        public int OpenCount(string key) => _opens.TryGetValue(key, out int count) ? count : 0;
+        public string Location => inner.Location;
+        public IReadOnlyList<StoredObject> List(string prefix) => inner.List(prefix);
+        public bool Exists(string key) => inner.Exists(key);
+        public void Delete(string key) => inner.Delete(key);
+        public void Move(string fromKey, string toKey) => inner.Move(fromKey, toKey);
+        public string ReadText(string key) => inner.ReadText(key);
+        public Task WriteTextAsync(string key, string text, CancellationToken ct = default) => inner.WriteTextAsync(key, text, ct);
+        public Task WriteAsync(string key, Func<Stream, Task> write, CancellationToken ct = default) => inner.WriteAsync(key, write, ct);
+        public Task<Stream> OpenReadAsync(string key, CancellationToken ct = default)
+        {
+            _opens[key] = OpenCount(key) + 1;
+            return inner.OpenReadAsync(key, ct);
+        }
     }
 }
