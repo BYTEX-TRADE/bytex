@@ -165,4 +165,86 @@ public sealed class ExitAnchorTests
         Assert.DoesNotContain(restarted.Decisions, d => d.Kind == "exit" && d.Message.StartsWith("average entry moved", StringComparison.Ordinal));
         Assert.True(before.Quantity.Value > 0m);
     }
+
+    [Fact]
+    public void Time_stop_keeps_elapsed_bars_across_a_restart_mid_position()
+    {
+        const string json = """
+            {
+              "schemaVersion": "2.0",
+              "id": "time-stop-resume",
+              "name": "Time stop survives restart",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "clock", "type": "flow.timer", "params": { "everyBars": 100, "fireImmediately": true } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.05" }, "onlyWhenFlat": true } },
+                { "id": "protect", "type": "risk.exit", "params": {
+                    "stop": { "anchor": "percent", "offset": { "unit": "percent", "value": "50" } },
+                    "target": { "unit": "percent", "value": "50" },
+                    "trail": { "enabled": false },
+                    "timeStopBars": 10
+                  } }
+              ],
+              "edges": [
+                { "from": "clock:tick", "to": "buy:trigger" },
+                { "from": "buy:position", "to": "protect:position" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        StrategyDocument document = DocumentJson.Deserialize(json);
+        Instrument instrument = Fixtures.BtcUsdt();
+        CandleSeries candleSeries = Fixtures.MinuteBars(instrument);
+        IReadOnlyList<Bar> allBars = Fixtures.RandomWalkBars(instrument, candleSeries, 25);
+
+        // First run: opens position on bar 0/1 and stops after 7 bars (elapsed < 10, so time stop has not fired yet).
+        IDictionary<string, byte[]> saved;
+        Position openBeforeRestart;
+        using (BacktestEngine first = new(new BacktestEngineConfig { RunId = "time-stop-1" }))
+        {
+            first.AddInstrument(instrument);
+            first.AddVenue(new SimulatedVenueConfig
+            {
+                Venue = Fixtures.Sim,
+                AccountType = AccountType.Cash,
+                StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
+            });
+            first.AddData(allBars.Take(7).Cast<IData>());
+            DocumentStrategy s1 = new(new DocumentStrategyConfig { Document = document, StrategyId = new StrategyId("Doc-001") });
+            first.AddStrategy(s1);
+            first.Run();
+
+            openBeforeRestart = Assert.Single(first.TradingRuntime.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: new StrategyId("Doc-001")));
+            Assert.DoesNotContain(s1.Decisions, d => d.Message.Contains("time stop after 10 bars", StringComparison.Ordinal));
+            saved = s1.Save();
+        }
+
+        // Second run: resumes with saved state (index=7, openedAt=0/1) and reconciled open position for 6 more bars (indices 7..12).
+        // With timeStopBars=10, elapsed bars reach 10 at index 10/11 and must fire before bar index 12.
+        using BacktestEngine second = new(new BacktestEngineConfig
+        {
+            RunId = "time-stop-2",
+            TradingRuntime = new Core.TradingRuntime.TradingRuntimeConfig { Environment = TradingEnvironment.Backtest, LoadState = true, SaveState = false },
+        });
+        second.AddInstrument(instrument);
+        second.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Cash,
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
+        });
+        second.AddData(allBars.Skip(7).Take(6).Cast<IData>());
+        DocumentStrategy s2 = new(new DocumentStrategyConfig { Document = document, StrategyId = new StrategyId("Doc-001") });
+        second.AddStrategy(s2);
+        second.TradingRuntime.Cache.SaveRuntimeModuleState(s2.RuntimeModuleId, saved);
+        Core.Model.Events.OrderFilled reconciledFill = openBeforeRestart.Events[0] with { EventTime = UnixNanos.Zero, CreatedTime = UnixNanos.Zero };
+        second.TradingRuntime.Cache.AddPosition(new Position(instrument, reconciledFill));
+        second.Run();
+
+        Assert.Contains(s2.Decisions, d => d.Kind == "exit" && d.Message.Contains("resumed protecting", StringComparison.Ordinal));
+        Assert.Contains(s2.Decisions, d => d.Kind == "exit" && d.Message.Contains("time stop after 10 bars", StringComparison.Ordinal));
+    }
 }

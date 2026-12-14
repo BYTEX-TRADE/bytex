@@ -181,6 +181,7 @@ internal static class RiskNodes
         private ClientOrderId? _stopOrder;
         private ClientOrderId? _targetOrder;
         private long _openedAt;
+        private bool _hasOpenedAt;
         private bool _pendingClosed;
         private bool _trailing;
         private bool _resumed;
@@ -325,7 +326,17 @@ internal static class RiskNodes
             _target = s.TryGetProperty("target", out JsonElement t) && t.ValueKind == JsonValueKind.Number ? t.GetDecimal() : null;
             _stopOrder = s.TryGetProperty("stopOrder", out JsonElement so) && so.ValueKind == JsonValueKind.String ? new ClientOrderId(so.GetString()!) : null;
             _targetOrder = s.TryGetProperty("targetOrder", out JsonElement to) && to.ValueKind == JsonValueKind.String ? new ClientOrderId(to.GetString()!) : null;
-            _openedAt = s.TryGetProperty("openedAt", out JsonElement oa) && oa.ValueKind == JsonValueKind.Number ? oa.GetInt64() : 0;
+            if (s.TryGetProperty("openedAt", out JsonElement oa) && oa.ValueKind == JsonValueKind.Number)
+            {
+                _openedAt = oa.GetInt64();
+                _hasOpenedAt = true;
+            }
+            else
+            {
+                _openedAt = 0;
+                _hasOpenedAt = false;
+            }
+
             _trailing = s.TryGetProperty("trailing", out JsonElement tr) && tr.ValueKind == JsonValueKind.True;
             _resumed = _managed is not null;
             _resumedAt = Services.Clock.Timestamp;
@@ -397,6 +408,7 @@ internal static class RiskNodes
                 _targetOrder = null;
                 _stop = null;
                 _target = null;
+                _hasOpenedAt = false;
                 _trailing = false;
                 return;
             }
@@ -434,7 +446,12 @@ internal static class RiskNodes
                 _risk = Math.Abs(_entry - stopPrice);
             }
 
-            _openedAt = ctx.Index;
+            if (!_hasOpenedAt || _openedAt > ctx.Index)
+            {
+                _openedAt = ctx.Index;
+                _hasOpenedAt = true;
+            }
+
             OrderSide exitSide = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
             bool replaced = false;
             if (_stopOrder is null && _stop is { } wanted)
@@ -467,6 +484,7 @@ internal static class RiskNodes
             _managed = position.Id;
             _entry = position.AvgPxOpen;
             _openedAt = ctx.Index;
+            _hasOpenedAt = true;
             _trailing = false;
             Levels(ctx, instrument, position);
 
@@ -678,6 +696,7 @@ internal static class RiskNodes
             _targetOrder = null;
             _stop = null;
             _target = null;
+            _hasOpenedAt = false;
             _trailing = false;
         }
     }
