@@ -1,0 +1,63 @@
+{
+  "schemaVersion": "2.0",
+  "id": "simsue-labs-range-fade-short",
+  "name": "Upper-range fade in a flat regime (short)",
+  "description": "Shorts a sweep above a long range high, but only while a 60-bar regression says there is no trend to ride. The thesis is the opposite of a breakout: in a flat market, the high of a 240-bar range is where late buyers pay, not where the next leg starts. The regression gate is what makes the short defensible, because fading a range high inside a real uptrend is how range fades lose money.",
+  "metadata": {
+    "template": false,
+    "tags": ["mean-reversion", "range", "short", "regression", "fade"],
+    "createdWith": "bytex/0.10.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "rangeLookback", "type": "int", "label": "Range lookback (bars)", "value": "240", "min": "20", "max": "2000", "step": "1" },
+    { "name": "regPeriod", "type": "int", "label": "Regression window (bars)", "value": "60", "min": "20", "max": "500", "step": "1" },
+    { "name": "maxRSquared", "type": "decimal", "label": "Flat-regime ceiling (R squared)", "value": "0.15", "min": "0", "max": "1", "step": "0.01" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "2", "max": "100", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Stop (x ATR)", "value": "1.0", "min": "0.5", "max": "10", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Target (R)", "value": "1.0", "min": "0.5", "max": "10", "step": "0.1" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "45", "min": "0", "max": "5000", "step": "1" },
+    { "name": "size", "type": "decimal", "label": "Trade size (BTC)", "value": "0.05", "min": "0.001", "max": "1", "step": "0.001" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "range", "type": "level.range", "params": { "lookback": { "$param": "rangeLookback" }, "excludeCurrent": true } },
+    { "id": "reg", "type": "ind.linreg", "params": { "period": { "$param": "regPeriod" } } },
+    { "id": "chop", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "maxRSquared" } } },
+    { "id": "aboveRange", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "setup", "type": "cond.all", "params": {} },
+    { "id": "sell", "type": "act.order", "params": { "side": "sell", "orderType": "market", "sizing": { "mode": "fixed", "value": { "$param": "size" } }, "onlyWhenFlat": true } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopAtr" } } }, "target": { "unit": "r", "value": { "$param": "targetR" } }, "trail": { "enabled": false }, "timeStopBars": { "$param": "timeStopBars" } } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "range:bars" },
+    { "from": "bars:bars", "to": "reg:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "reg:rSquared", "to": "chop:a" },
+    { "from": "bars:close", "to": "aboveRange:a" },
+    { "from": "range:high", "to": "aboveRange:b" },
+    { "from": "chop:out", "to": "setup:a" },
+    { "from": "aboveRange:out", "to": "setup:b" },
+    { "from": "setup:out", "to": "sell:trigger" },
+    { "from": "sell:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["chop", "aboveRange", "setup"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "sell:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}
