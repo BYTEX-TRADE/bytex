@@ -146,4 +146,24 @@ public class LiveClockTests
         Assert.Throws<ArgumentOutOfRangeException>(() => clock.SetTimer("zero", TimeSpan.Zero));
         Assert.Throws<ArgumentException>(() => clock.SetTimer(" ", TimeSpan.FromSeconds(1)));
     }
+
+    [Fact]
+    public void Timer_whose_first_firing_is_after_stop_is_not_registered()
+    {
+        using LiveClock clock = new();
+        UnixNanos now = clock.Timestamp;
+
+        clock.SetTimer("after-stop", TimeSpan.FromHours(1), start: now, stop: now + TimeSpan.FromMinutes(30));
+
+        Assert.Equal(0, clock.TimerCount);
+        Assert.Null(clock.NextTime("after-stop"));
+
+        // Replacing an existing timer with one already past stop cancels the existing one.
+        clock.SetTimer("replace", TimeSpan.FromHours(1));
+        Assert.Equal(1, clock.TimerCount);
+
+        clock.SetTimer("replace", TimeSpan.FromHours(1), start: now, stop: now + TimeSpan.FromMinutes(30));
+        Assert.Equal(0, clock.TimerCount);
+        Assert.Null(clock.NextTime("replace"));
+    }
 }

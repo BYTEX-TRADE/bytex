@@ -145,6 +145,36 @@ public class TestClockTests
     }
 
     [Fact]
+    public void Timer_whose_first_firing_is_after_stop_never_fires_and_is_not_registered()
+    {
+        TestClock clock = new(Sec(0));
+        List<TimeEvent> fired = new();
+
+        // First firing would be at 10s, already past stop at 5s.
+        clock.SetTimer("after-stop", TimeSpan.FromSeconds(10), stop: Sec(5), callback: fired.Add);
+        // Immediate firing would be at 10s, already past stop at 5s.
+        clock.SetTimer("immediate-after-stop", TimeSpan.FromSeconds(10), start: Sec(10), stop: Sec(5), callback: fired.Add, fireImmediately: true);
+
+        Assert.Equal(0, clock.TimerCount);
+        Assert.Null(clock.NextTime("after-stop"));
+        Assert.Null(clock.NextTime("immediate-after-stop"));
+
+        // Replacing an active timer with an already-stopped schedule cancels the active timer.
+        clock.SetTimer("replace", TimeSpan.FromSeconds(10), callback: fired.Add);
+        clock.SetTimer("replace", TimeSpan.FromSeconds(10), stop: Sec(5), callback: fired.Add);
+        Assert.Equal(0, clock.TimerCount);
+
+        clock.AdvanceAndRun(Sec(100));
+        Assert.Empty(fired);
+
+        // Inclusive boundary: first firing equal to stop still fires once.
+        clock.SetTimer("at-stop", TimeSpan.FromSeconds(10), start: Sec(100), stop: Sec(110), callback: fired.Add);
+        clock.AdvanceAndRun(Sec(200));
+        Assert.Equal([Sec(110)], fired.Select(e => e.EventTime));
+        Assert.Equal(0, clock.TimerCount);
+    }
+
+    [Fact]
     public void Due_events_of_different_timers_are_interleaved_by_time()
     {
         TestClock clock = new(Sec(0));
