@@ -210,20 +210,23 @@ sentence naming the rule.
 
 A **derivative** order's `size` is **signed** - positive buys, negative sells -
 and there is no side field at all, so an unsigned size would buy where a
-strategy meant to sell and the venue would fill it. Spot is the other way
-round: a `side` field and an `amount` in base currency.
+strategy meant to sell and the venue would fill it. Spot uses a separate
+`side` field. [Gate's spot API](https://www.gate.com/docs/developers/apiv4/en/spot/)
+reads `amount` in base currency for limit orders and market sells, and in
+quote currency for market buys. The spot client only supports base quantities,
+so it refuses market buys locally. To buy a specific base quantity, use a
+limit order.
 
-The venue has **no market order type**. A derivative market order is a limit
+Gate's derivatives have **no market order type**. A derivative market order is a limit
 order at a price of `0` with `tif: ioc`.
 
-Order types this adapter places: market and limit, on all three markets.
 Triggered orders live on the venue's separate price-trigger endpoints with
 their own shape and are not placed; one asked for is refused rather than
 approximated with a plain order.
 
 | Engine order | Gate |
 |---|---|
-| Market | `price: "0"`, `tif: "ioc"` (derivatives) / `type: "market"`, `time_in_force: "ioc"` (spot) |
+| Market | `price: "0"`, `tif: "ioc"` (derivatives) / `type: "market"`, `time_in_force: "ioc"` (spot sells only) |
 | Limit GTC | `tif`/`time_in_force`: `gtc` |
 | Limit IOC | `ioc` |
 | Limit FOK | `fok` |

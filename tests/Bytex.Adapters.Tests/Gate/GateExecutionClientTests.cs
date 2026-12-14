@@ -211,6 +211,47 @@ public sealed class GateExecutionClientTests
         Assert.Empty(rig.Server.RequestsTo(rig.Prefix + "/orders"));
     }
 
+    [Fact]
+    public async Task A_spot_market_buy_cannot_send_a_base_quantity_as_quote_currency()
+    {
+        await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
+        MarketOrder order = rig.Track(rig.Orders.Market(rig.Traded.Id, OrderSide.Buy, rig.Qty(10m)));
+
+        await rig.SubmitAsync(order);
+
+        OrderRejected rejected = Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Contains("quote", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(rig.Server.RequestsTo(rig.Prefix + "/orders"));
+    }
+
+    [Fact]
+    public async Task A_released_spot_market_buy_closes_locally_without_sending_the_wrong_units()
+    {
+        await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
+        MarketOrder order = rig.Track(rig.Orders.Market(rig.Traded.Id, OrderSide.Buy, rig.Qty(10m)));
+        UnixNanos now = TestTradingRuntime.Now;
+        order.Apply(new OrderEmulated(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, Guid.NewGuid(), now, now));
+        order.Apply(new OrderReleased(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, rig.Px(83_000m), Guid.NewGuid(), now, now));
+
+        await rig.SubmitAsync(order);
+
+        order.Apply(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Equal(OrderStatus.Denied, order.Status);
+        Assert.Empty(rig.Server.RequestsTo(rig.Prefix + "/orders"));
+    }
+
+    [Fact]
+    public async Task A_spot_market_sell_still_sends_the_base_quantity()
+    {
+        await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
+        await rig.SubmitAsync(rig.Track(rig.Orders.Market(rig.Traded.Id, OrderSide.Sell, rig.Qty(0.05m))));
+
+        JsonElement body = rig.Body(rig.Prefix + "/orders");
+        Assert.Equal("market", body.GetProperty("type").GetString());
+        Assert.Equal("sell", body.GetProperty("side").GetString());
+        Assert.Equal(0.05m, decimal.Parse(body.GetProperty("amount").GetString()!, System.Globalization.CultureInfo.InvariantCulture));
+    }
+
     // ----- the signed size, which is the side -----
 
     [Theory]

@@ -380,9 +380,28 @@ public sealed class GateExecutionClient : ExecutionClientBase
             return;
         }
 
+        // Gate reads a market buy's amount as quote currency. A base quantity cannot be sent
+        // unchanged, and pricing it locally would not guarantee the requested fill size.
+        if (order.Type == OrderType.Market && order.IsBuy)
+        {
+            const string reason = "Gate sizes spot market buys in quote currency. This client supports base-sized limit buys only.";
+            UnixNanos now = Clock.Timestamp;
+            if (order.Status == OrderStatus.Released)
+            {
+                // A locally released stop can be denied before submission, but cannot transition to Rejected.
+                Sink.OnOrderEvent(new OrderDenied(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, reason, Guid.NewGuid(), now, now));
+            }
+            else
+            {
+                GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, reason, now);
+            }
+
+            return;
+        }
+
         if (order.IsQuoteQuantity)
         {
-            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Gate spot sizes an order in the base currency, so a quote quantity cannot be sent", Clock.Timestamp);
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Gate spot limit orders and market sells require a base quantity", Clock.Timestamp);
             return;
         }
 
