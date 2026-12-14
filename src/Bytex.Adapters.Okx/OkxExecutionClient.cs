@@ -368,6 +368,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         VenueOrderId venueOrderId = new(o.Str("ordId"));
         UnixNanos ts = o.Filled("uTime") ? o.Ms("uTime") : o.Filled("cTime") ? o.Ms("cTime") : Clock.Timestamp;
         string state = o.Str("state");
+        string amendResult = o.Str("amendResult");
 
         // The trade first, where there is one, so that a fill is reported before the terminal state that follows it.
         if (o.Filled("tradeId") && o.Dec("fillSz") > 0m)
@@ -375,10 +376,28 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             HandleFill(o, order, strategyId, marketKey, clientOrderId, venueOrderId, instrument, ts);
         }
 
+        // An amendment the venue applied, which it reports on the order rather than as an event of its own.
+        if (amendResult == "0")
+        {
+            GenerateOrderUpdated(
+                strategyId,
+                marketKey,
+                clientOrderId,
+                venueOrderId,
+                OkxVenue.FromVenueSize(instrument, o.Dec("sz")),
+                o.Dec("px") > 0m ? instrument.MakePrice(o.Dec("px")) : null,
+                null,
+                ts);
+        }
+
         switch (state)
         {
             case "live":
-                GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                if (amendResult != "0" && order.Status is OrderStatus.Submitted or OrderStatus.Initialized or OrderStatus.Triggered)
+                {
+                    GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                }
+
                 break;
 
             case "canceled":
@@ -394,20 +413,6 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             case "partially_filled":
                 // The fill above is the event; the state only repeats what it already said.
                 break;
-        }
-
-        // An amendment the venue applied, which it reports on the order rather than as an event of its own.
-        if (o.Str("amendResult") == "0")
-        {
-            GenerateOrderUpdated(
-                strategyId,
-                marketKey,
-                clientOrderId,
-                venueOrderId,
-                OkxVenue.FromVenueSize(instrument, o.Dec("sz")),
-                o.Dec("px") > 0m ? instrument.MakePrice(o.Dec("px")) : null,
-                null,
-                ts);
         }
     }
 
@@ -727,6 +732,10 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         catch (OkxApiException e)
         {
             GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Msg.Length > 0 ? e.Msg : e.Message, Clock.Timestamp);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
         }
     }
 
