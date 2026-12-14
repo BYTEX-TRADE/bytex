@@ -148,6 +148,12 @@ public abstract class OrderSchedule : RuntimeModule
         MessageBus.Send(Endpoints.OrderPolicyExecute, new CancelOrder(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, clientId, Guid.NewGuid(), Clock.Timestamp));
     }
 
+    protected override void OnReset()
+    {
+        base.OnReset();
+        _spawnCounts.Clear();
+    }
+
     public override void Register(ModuleHostId moduleHostId, IClock clock, ICache cache, IMessageBus bus, IPortfolio portfolio, ILoggerFactory loggerFactory, Action<Action>? post = null)
     {
         base.Register(moduleHostId, clock, cache, bus, portfolio, loggerFactory, post);

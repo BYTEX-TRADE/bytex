@@ -39,6 +39,26 @@ public sealed class TwapScheduleTests
         [.. sim.Engine.TradingRuntime.Cache.Orders().Where(o => o.IsSpawned).OrderBy(o => o.ClientOrderId.Value, StringComparer.Ordinal)];
 
     [Fact]
+    public void Reset_clears_working_state_and_spawn_counts_so_reruns_produce_identical_slice_ids()
+    {
+        using SimHarness sim = Harness(TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(1), out TwapSchedule algorithm);
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(0.4m), orderScheduleId: Twap)))
+            .Quote(2000, 50_000.0m, 50_000.0m)
+            .Run();
+
+        IReadOnlyList<string> firstRunIds = [.. Slices(sim).Select(o => o.ClientOrderId.Value)];
+        Assert.NotEmpty(algorithm.Working);
+
+        sim.Engine.Reset();
+        Assert.Empty(algorithm.Working);
+
+        sim.Run();
+        IReadOnlyList<string> secondRunIds = [.. Slices(sim).Select(o => o.ClientOrderId.Value)];
+        Assert.Equal(firstRunIds, secondRunIds);
+    }
+
+    [Fact]
     public void An_order_goes_out_in_equal_slices_that_add_up_to_it()
     {
         using SimHarness sim = Harness(TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(1));
