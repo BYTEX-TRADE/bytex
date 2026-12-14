@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 
@@ -245,5 +246,97 @@ public sealed class VolumeWeightedAveragePrice : Indicator
         _volume = 0m;
         _day = default;
         Value = 0m;
+    }
+}
+
+/// <summary>
+/// Kaufman's adaptive moving average (KAMA): scales smoothing speed between a slow and fast EMA constant
+/// by the squared directional efficiency ratio over <see cref="Period"/> steps, seeded with the mean of the
+/// first <see cref="Period"/> observations.
+/// </summary>
+public sealed class KaufmanAdaptiveMovingAverage : Indicator
+{
+    /// <summary>The default efficiency lookback period.</summary>
+    public const int DefaultPeriod = 10;
+
+    /// <summary>The default fast EMA period.</summary>
+    public const int DefaultFastPeriod = 2;
+
+    /// <summary>The default slow EMA period.</summary>
+    public const int DefaultSlowPeriod = 30;
+
+    private readonly RollingWindow _window;
+    private readonly decimal _fastAlpha;
+    private readonly decimal _slowAlpha;
+
+    public KaufmanAdaptiveMovingAverage(
+        int period = DefaultPeriod,
+        int fastPeriod = DefaultFastPeriod,
+        int slowPeriod = DefaultSlowPeriod,
+        PriceType priceType = PriceType.Last)
+        : base(string.Create(CultureInfo.InvariantCulture, $"KAMA({period},{fastPeriod},{slowPeriod})"), priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+        Period = period;
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        _window = new RollingWindow(period + 1);
+        _fastAlpha = 2m / (fastPeriod + 1);
+        _slowAlpha = 2m / (slowPeriod + 1);
+    }
+
+    public int Period { get; }
+
+    public int FastPeriod { get; }
+
+    public int SlowPeriod { get; }
+
+    public decimal Value { get; private set; }
+
+    public decimal EfficiencyRatio { get; private set; }
+
+    public int Count { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _window.Add(value);
+        HasInputs = true;
+        Count++;
+
+        if (Count < Period)
+        {
+            return;
+        }
+
+        if (Count == Period)
+        {
+            Value = _window.Average;
+            return;
+        }
+
+        decimal change = Math.Abs(value - _window.Oldest);
+        decimal volatility = 0m;
+        for (int i = 1; i < _window.Count; i++)
+        {
+            volatility += Math.Abs(_window[i] - _window[i - 1]);
+        }
+
+        decimal er = volatility == 0m ? 0m : change / volatility;
+        EfficiencyRatio = er;
+        decimal smoothing = er * (_fastAlpha - _slowAlpha) + _slowAlpha;
+        decimal factor = smoothing * smoothing;
+        Value += factor * (value - Value);
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _window.Clear();
+        Value = 0m;
+        EfficiencyRatio = 0m;
+        Count = 0;
     }
 }
