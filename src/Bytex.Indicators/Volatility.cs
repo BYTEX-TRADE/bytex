@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Primitives;
@@ -355,6 +356,78 @@ public sealed class AverageDirectionalIndex : Indicator
         _dxCount = 0;
         _count = 0;
         PlusDi = MinusDi = 0m;
+    }
+}
+
+/// <summary>
+/// Vortex ratios over the last <see cref="Period"/> bar-to-bar movements.
+/// The first bar supplies the previous prices. Both lines are zero during warm-up
+/// and whenever the sum of true ranges is zero.
+/// </summary>
+public sealed class VortexIndicator : Indicator
+{
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _positive;
+    private readonly RollingWindow _negative;
+    private readonly RollingWindow _trueRanges;
+    private decimal _lastHigh;
+    private decimal _lastLow;
+    private decimal _lastClose;
+
+    public VortexIndicator(int period = DefaultPeriod)
+        : base(string.Create(CultureInfo.InvariantCulture, $"VORTEX({period})"))
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _positive = new RollingWindow(period);
+        _negative = new RollingWindow(period);
+        _trueRanges = new RollingWindow(period);
+    }
+
+    public int Period => _trueRanges.Capacity;
+
+    /// <summary>VI+ measures movement from the previous low to the current high.</summary>
+    public decimal Positive { get; private set; }
+
+    /// <summary>VI- measures movement from the previous high to the current low.</summary>
+    public decimal Negative { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        if (HasInputs)
+        {
+            _positive.Add(Math.Abs(high - _lastLow));
+            _negative.Add(Math.Abs(low - _lastHigh));
+            _trueRanges.Add(Math.Max(high - low, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose))));
+        }
+
+        _lastHigh = high;
+        _lastLow = low;
+        _lastClose = close;
+        HasInputs = true;
+        IsInitialized = _trueRanges.IsFull;
+        if (!IsInitialized)
+        {
+            return;
+        }
+
+        decimal range = _trueRanges.Sum;
+        Positive = range == 0m ? 0m : _positive.Sum / range;
+        Negative = range == 0m ? 0m : _negative.Sum / range;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _positive.Clear();
+        _negative.Clear();
+        _trueRanges.Clear();
+        _lastHigh = _lastLow = _lastClose = 0m;
+        Positive = Negative = 0m;
     }
 }
 
