@@ -132,7 +132,7 @@ public sealed class DatabentoDataClientTests
         Assert.Equal(4749.00m, bar.Low.Value);
         Assert.Equal(4751.00m, bar.Close.Value);
         Assert.Equal(1234m, bar.Volume.Value);
-        Assert.Equal(new UnixNanos(1704067200000000000), bar.EventTime);
+        Assert.Equal(new UnixNanos(1704067260000000000), bar.EventTime);
         Assert.Equal(bar.EventTime, bar.CreatedTime);
     }
 
@@ -232,5 +232,45 @@ public sealed class DatabentoDataClientTests
             () => client.LoadTradesAsync(_instrument, "ESZ4", new UnixNanos(1), new UnixNanos(2)));
 
         Assert.Contains("price", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task History_bars_are_close_stamped_so_forming_bars_do_not_leak_and_start_is_shifted_back_one_interval()
+    {
+        CandleSeries candleSeries = new(_instrument, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+        long minuteNanos = candleSeries.Spec.IntervalNanos;
+        long nowNanos = UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow).Value;
+        long currentMinuteOpen = (nowNanos / minuteNanos) * minuteNanos;
+        long closedOpen = currentMinuteOpen - (2 * minuteNanos);
+        long formingOpen = currentMinuteOpen;
+
+        string csv =
+            "ts_event,open,high,low,close,volume\n"
+            + $"{closedOpen},4750000000000,4752000000000,4749000000000,4751000000000,100\n"
+            + $"{formingOpen},4751000000000,4753000000000,4750000000000,4752000000000,50\n";
+
+        await using LoopbackServer server = new(new Routes()
+            .On("POST", "/v0/timeseries.get_range", csv)
+            .Handle);
+
+        UnixNanos requestedStart = new(closedOpen + minuteNanos);
+        IReadOnlyList<Bar> bars = await DatabentoHistory.FetchBarsAsync(
+            Future(),
+            candleSeries,
+            "ESZ4",
+            "GLBX.MDP3",
+            start: requestedStart,
+            end: null,
+            limit: null,
+            apiKey: "test-key",
+            baseUrl: server.HttpBase.ToString().TrimEnd('/'),
+            ct: CancellationToken.None);
+
+        Bar closed = Assert.Single(bars);
+        Assert.Equal(new UnixNanos(closedOpen + minuteNanos), closed.EventTime);
+        Assert.Equal(100m, closed.Volume.Value);
+
+        RecordedRequest req = Assert.Single(server.RequestsTo("/v0/timeseries.get_range"));
+        Assert.Contains($"start={closedOpen}", req.Body, StringComparison.Ordinal);
     }
 }

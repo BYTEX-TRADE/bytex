@@ -58,9 +58,14 @@ public static class DatabentoHistory
         // succeeds while answering a different question.
         int take = BarWindow.Wanted(limit, start, int.MaxValue);
 
+        long interval = candleSeries.Spec.IntervalNanos;
+        UnixNanos queryStart = start is { } s ? new UnixNanos(Math.Max(0L, s.Value - interval)) : new UnixNanos(0);
+        UnixNanos effectiveEnd = end is { } e && e < now ? e : now;
+        UnixNanos queryEnd = new(effectiveEnd.Value < long.MaxValue ? effectiveEnd.Value + 1 : long.MaxValue);
+
         List<Bar> bars = new();
         await foreach (IReadOnlyDictionary<string, string> row in DatabentoDataClient
-            .FetchRowsAsync(baseUrl, key, dataset, "raw_symbol", schema, symbol, start ?? new UnixNanos(0), end ?? now, ct)
+            .FetchRowsAsync(baseUrl, key, dataset, "raw_symbol", schema, symbol, queryStart, queryEnd, ct)
             .ConfigureAwait(false))
         {
             bars.Add(DatabentoDataClient.BarFrom(row, instrument, candleSeries));
