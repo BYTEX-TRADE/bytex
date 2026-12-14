@@ -436,10 +436,18 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         switch (order.Type)
         {
             case OrderType.Market:
+            case OrderType.StopMarket:
+            case OrderType.MarketIfTouched:
                 body["orderType"] = "Market";
-                if (order.IsQuoteQuantity && _config.ProductType == BybitProductType.Spot)
+                if (_config.ProductType == BybitProductType.Spot)
                 {
-                    body["marketUnit"] = "quoteCoin";
+                    // Bybit defaults spot market buys to quote value, even when the strategy sized in base units.
+                    body["marketUnit"] = order.IsQuoteQuantity ? "quoteCoin" : "baseCoin";
+                }
+
+                if (order.Type != OrderType.Market)
+                {
+                    AddTrigger(body, order, instrument);
                 }
 
                 break;
@@ -447,11 +455,6 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                 body["orderType"] = "Limit";
                 body["price"] = Json.Fmt(order.Price!.Value.Value);
                 body["timeInForce"] = tif;
-                break;
-            case OrderType.StopMarket:
-            case OrderType.MarketIfTouched:
-                body["orderType"] = "Market";
-                AddTrigger(body, order, instrument);
                 break;
             case OrderType.StopLimit:
             case OrderType.LimitIfTouched:
