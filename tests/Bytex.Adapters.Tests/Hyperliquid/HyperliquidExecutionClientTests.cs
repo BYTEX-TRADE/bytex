@@ -783,4 +783,45 @@ public sealed class HyperliquidExecutionClientTests
         Assert.IsType<HyperliquidExecutionClient>(client);
         client.Dispose();
     }
+
+    [Fact]
+    public async Task A_submit_rejected_in_exchange_statuses_emits_OrderRejected()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        Func<RecordedRequest, StubResponse> baseHandler = rig.Server.Handler;
+        rig.Server.Handler = request => request.Path == HyperliquidVenue.ExchangePath
+            ? StubResponse.Json("""{"status":"ok","response":{"type":"order","data":{"statuses":[{"error":"Order must have minimum value of $10."}]}}}""")
+            : baseHandler(request);
+
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83000m)));
+        await rig.SubmitAsync(order);
+
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+        OrderRejected rejected = await rig.Sink.NextOrderEventAsync<OrderRejected>().WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Contains("minimum value of $10", rejected.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_modify_rejected_in_exchange_statuses_emits_OrderModifyRejected_rather_than_OrderUpdated()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83000m)));
+        VenueOrderId venueId = new("556696349186");
+
+        Func<RecordedRequest, StubResponse> baseHandler = rig.Server.Handler;
+        rig.Server.Handler = request => request.Path == HyperliquidVenue.ExchangePath
+            ? StubResponse.Json("""{"status":"ok","response":{"type":"modify","data":{"statuses":[{"error":"Cannot modify canceled or filled order"}]}}}""")
+            : baseHandler(request);
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(
+                rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Btc.Id, order.ClientOrderId, venueId,
+                rig.Btc.MakeQuantity(0.02m), rig.Btc.MakePrice(82500m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.IsType<OrderPendingUpdate>(await rig.Sink.NextOrderEventAsync());
+        OrderEvent outcome = await rig.Sink.NextOrderEventAsync().WaitAsync(TimeSpan.FromSeconds(3));
+        OrderModifyRejected rejected = Assert.IsType<OrderModifyRejected>(outcome);
+        Assert.Contains("Cannot modify canceled or filled order", rejected.Reason, StringComparison.Ordinal);
+    }
 }

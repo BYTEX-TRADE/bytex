@@ -582,7 +582,11 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
         try
         {
-            await _http.ExchangeAsync(HyperliquidActions.Order([wire]), _http.NextNonce(), ct).ConfigureAwait(false);
+            JsonElement response = await _http.ExchangeAsync(HyperliquidActions.Order([wire]), _http.NextNonce(), ct).ConfigureAwait(false);
+            if (FirstStatusError(response) is { } error)
+            {
+                GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, error, Clock.Timestamp);
+            }
         }
         catch (HyperliquidApiException e)
         {
@@ -782,7 +786,13 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 return;
             }
 
-            await _http.ExchangeAsync(HyperliquidActions.Modify(oid, wire), _http.NextNonce(), ct).ConfigureAwait(false);
+            JsonElement response = await _http.ExchangeAsync(HyperliquidActions.Modify(oid, wire), _http.NextNonce(), ct).ConfigureAwait(false);
+            if (FirstStatusError(response) is { } error)
+            {
+                GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, vid, error, Clock.Timestamp);
+                return;
+            }
+
             GenerateOrderUpdated(
                 strategyId,
                 command.MarketKey,
@@ -793,10 +803,54 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 command.TriggerPrice ?? order.TriggerPrice,
                 Clock.Timestamp);
         }
-        catch (Exception e) when (e is HyperliquidApiException or NotSupportedException)
+        catch (HyperliquidApiException e)
         {
-            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, vid, e is HyperliquidApiException api ? api.Detail : e.Message, Clock.Timestamp);
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, vid, e.Detail, Clock.Timestamp);
         }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, vid, e.Message, Clock.Timestamp);
+        }
+    }
+
+    /// <summary>
+    /// Extracts the first per-order error from an HTTP 200 <c>/exchange</c> response payload (matching-engine
+    /// rejections arrive under <c>response.data.statuses[].error</c> even when top-level <c>status</c> is <c>"ok"</c>).
+    /// </summary>
+    private static string? FirstStatusError(JsonElement response)
+    {
+        if (response.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        if (response.TryGetProperty("error", out JsonElement topError)
+            && topError.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(topError.GetString()))
+        {
+            return topError.GetString();
+        }
+
+        if (!response.TryGetProperty("data", out JsonElement data)
+            || data.ValueKind != JsonValueKind.Object
+            || !data.TryGetProperty("statuses", out JsonElement statuses)
+            || statuses.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        foreach (JsonElement status in statuses.EnumerateArray())
+        {
+            if (status.ValueKind == JsonValueKind.Object
+                && status.TryGetProperty("error", out JsonElement err)
+                && err.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(err.GetString()))
+            {
+                return err.GetString();
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
