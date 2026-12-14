@@ -1,0 +1,156 @@
+{
+  "schemaVersion": "2.0",
+  "id": "driftwork-dev-squeeze-momentum-breakout",
+  "name": "Squeeze Momentum Breakout (BTC-USDT 4h)",
+  "description": "Three-phase volatility compression breakout strategy on OKX BTC-USDT 4-hour spot bars. Identifies Bollinger-inside-Keltner volatility squeezes, arms for upward expansion confirmed by Hull MA trend alignment and Linear Regression slope/R-squared, sizes by ATR risk percent with a balance cap, and manages exits with an ATR stop, 1.5R partial scale-out, and ATR trailing stop.",
+  "metadata": {
+    "tags": ["volatility", "squeeze", "breakout", "bollinger", "keltner", "linreg", "hma", "okx"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/OKX/BTC-USDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 4, "aggregation": "hour", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "squeezePeriod", "type": "int", "label": "BB & Keltner period", "value": "20", "min": "10", "max": "60", "step": "1" },
+    { "name": "bbStdDev", "type": "decimal", "label": "Bollinger band multiplier", "value": "2.0", "min": "1.2", "max": "3.0", "step": "0.1" },
+    { "name": "kcAtrMult", "type": "decimal", "label": "Keltner ATR multiplier", "value": "1.5", "min": "1.0", "max": "3.0", "step": "0.1" },
+    { "name": "squeezeHoldBars", "type": "int", "label": "Minimum bars in squeeze", "value": "3", "min": "2", "max": "20", "step": "1" },
+    { "name": "armedTimeoutBars", "type": "int", "label": "Armed window timeout (bars)", "value": "12", "min": "4", "max": "48", "step": "1" },
+    { "name": "hmaPeriod", "type": "int", "label": "Hull MA trend filter period", "value": "50", "min": "20", "max": "200", "step": "5" },
+    { "name": "linregPeriod", "type": "int", "label": "Linear regression momentum period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "minRSquared", "type": "decimal", "label": "Min linear regression R-squared", "value": "0.35", "min": "0.1", "max": "0.9", "step": "0.05" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Initial stop distance (ATR)", "value": "2.0", "min": "1.0", "max": "5.0", "step": "0.1" },
+    { "name": "trailAtrMult", "type": "decimal", "label": "Trailing stop distance (ATR)", "value": "2.5", "min": "1.0", "max": "5.0", "step": "0.1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1.5", "min": "0.2", "max": "5.0", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "bb", "type": "ind.bbands", "params": { "period": { "$param": "squeezePeriod" }, "k": { "$param": "bbStdDev" } } },
+    { "id": "kc", "type": "ind.keltner", "params": { "period": { "$param": "squeezePeriod" }, "k": { "$param": "kcAtrMult" }, "atrPeriod": 14 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "hma", "type": "ind.hma", "params": { "period": { "$param": "hmaPeriod" } } },
+    { "id": "linreg", "type": "ind.linreg", "params": { "period": { "$param": "linregPeriod" } } },
+
+    { "id": "stopOffset", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtrMult" } } },
+    { "id": "sizingStop", "type": "ind.math", "params": { "op": "subtract" } },
+
+    { "id": "bbUpperInside", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "bbLowerInside", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "inSqueeze", "type": "cond.all" },
+    { "id": "squeezeHeld", "type": "cond.holdFor", "params": { "bars": { "$param": "squeezeHoldBars" } } },
+
+    { "id": "armedTimer", "type": "flow.timer", "params": { "everyBars": { "$param": "armedTimeoutBars" }, "fireImmediately": false } },
+    { "id": "breakDown", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "disarm", "type": "cond.any" },
+
+    { "id": "breakUp", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "aboveHma", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "slopePos", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "r2High", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "minRSquared" } } },
+    { "id": "momentumOk", "type": "cond.all" },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": 6, "afterAnyClose": true } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": "3", "unit": "percentOfBalance" } },
+    { "id": "entrySignal", "type": "cond.all" },
+
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": "50"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtrMult" } }
+        },
+        "target": { "unit": "r", "value": "4.0" },
+        "trail": {
+          "enabled": true,
+          "afterR": "1.2",
+          "to": "atr",
+          "value": { "$param": "trailAtrMult" }
+        },
+        "timeStopBars": 90
+      }
+    },
+    { "id": "hitPartialR", "type": "cond.compare", "params": { "op": "gte", "value": "1.5" } },
+    { "id": "partialOnce", "type": "cond.once", "params": { "resetOnPhaseEntry": true } },
+    { "id": "scaleOut", "type": "act.scaleOut", "params": { "fraction": "40" } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "bb:bars" },
+    { "from": "bars:bars", "to": "kc:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "hma:bars" },
+    { "from": "bars:bars", "to": "linreg:bars" },
+
+    { "from": "atr:value", "to": "stopOffset:a" },
+    { "from": "bars:close", "to": "sizingStop:a" },
+    { "from": "stopOffset:value", "to": "sizingStop:b" },
+
+    { "from": "bb:upper", "to": "bbUpperInside:a" },
+    { "from": "kc:upper", "to": "bbUpperInside:b" },
+    { "from": "bb:lower", "to": "bbLowerInside:a" },
+    { "from": "kc:lower", "to": "bbLowerInside:b" },
+    { "from": "bbUpperInside:out", "to": "inSqueeze:a" },
+    { "from": "bbLowerInside:out", "to": "inSqueeze:b" },
+    { "from": "inSqueeze:out", "to": "squeezeHeld:in" },
+
+    { "from": "bars:close", "to": "breakDown:a" },
+    { "from": "kc:lower", "to": "breakDown:b" },
+    { "from": "armedTimer:tick", "to": "disarm:a" },
+    { "from": "breakDown:out", "to": "disarm:b" },
+
+    { "from": "bars:close", "to": "breakUp:a" },
+    { "from": "kc:upper", "to": "breakUp:b" },
+    { "from": "bars:close", "to": "aboveHma:a" },
+    { "from": "hma:value", "to": "aboveHma:b" },
+    { "from": "linreg:slope", "to": "slopePos:a" },
+    { "from": "linreg:rSquared", "to": "r2High:a" },
+    { "from": "breakUp:out", "to": "momentumOk:a" },
+    { "from": "aboveHma:out", "to": "momentumOk:b" },
+    { "from": "slopePos:out", "to": "momentumOk:c" },
+    { "from": "r2High:out", "to": "momentumOk:d" },
+    { "from": "momentumOk:out", "to": "entrySignal:a" },
+    { "from": "cooldown:ok", "to": "entrySignal:b" },
+    { "from": "dailyLoss:ok", "to": "entrySignal:c" },
+
+    { "from": "entrySignal:out", "to": "buy:trigger" },
+    { "from": "sizingStop:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" },
+
+    { "from": "protect:rMultiple", "to": "hitPartialR:a" },
+    { "from": "hitPartialR:out", "to": "partialOnce:in" },
+    { "from": "partialOnce:out", "to": "scaleOut:trigger" }
+  ],
+  "phases": [
+    { "id": "compression", "name": "Scan Volatility Squeeze", "nodes": ["bbUpperInside", "bbLowerInside", "inSqueeze", "squeezeHeld"], "initial": true },
+    { "id": "armed", "name": "Armed For Expansion", "nodes": ["armedTimer", "breakDown", "disarm", "breakUp", "aboveHma", "slopePos", "r2High", "momentumOk", "entrySignal"] },
+    { "id": "manage", "name": "Manage Position", "nodes": ["hitPartialR", "partialOnce", "scaleOut"] }
+  ],
+  "transitions": [
+    { "from": "compression", "to": "armed", "on": "squeezeHeld:out" },
+    { "from": "armed", "to": "manage", "on": "buy:filled" },
+    { "from": "armed", "to": "compression", "on": "disarm:out" },
+    { "from": "manage", "to": "compression", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}
