@@ -1018,6 +1018,7 @@ internal static class ActionNodes
                 if (level.Entry.PendingFilled)
                 {
                     level.Entry.PendingFilled = false;
+                    level.Entry.Refresh(Services);
                     _pendingFilled = true;
                     Price target = instrument.MakePrice(isLong ? level.Price * (1m + profit) : level.Price * (1m - profit));
                     LimitOrder order = Services.OrderFactory.Limit(instrument.Id, isLong ? OrderSide.Sell : OrderSide.Buy, instrument.MakeQuantity(level.Size), target,
@@ -1030,6 +1031,7 @@ internal static class ActionNodes
                 if (level.Exit.PendingFilled)
                 {
                     level.Exit.PendingFilled = false;
+                    level.Exit.Refresh(Services);
                     level.RoundTrips++;
                     _roundTrips++;
                     _pendingClosed = true;
@@ -1043,6 +1045,13 @@ internal static class ActionNodes
                 {
                     string reason = (level.Entry.PendingRejected ? level.Entry.LastReason : level.Exit.LastReason) ?? "refused";
                     ctx.Emit("reject", $"level {level.Key} at {F(level.Price)} left the grid: {reason}");
+                    dead.Add(level.Key);
+                }
+                else if (!level.IsWorking && !level.Entry.PendingFilled && !level.Exit.PendingFilled)
+                {
+                    // A level whose order was canceled or expired has nothing resting on the venue; leaving it in
+                    // the grid would report armed levels with no working orders and prevent the grid from re-arming.
+                    ctx.Emit("cancel", $"level {level.Key} at {F(level.Price)} left the grid: order is no longer working");
                     dead.Add(level.Key);
                 }
             }
