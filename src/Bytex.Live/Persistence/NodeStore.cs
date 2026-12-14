@@ -331,9 +331,22 @@ public sealed class NodeStore : IAsyncDisposable
         }
     }
 
-    private string StatePath(RuntimeModuleId runtimeModuleId) => Path.Combine(StateDirectory, Sanitize(runtimeModuleId.Value) + ".json");
+    private const string ComponentPrefix = "node.";
 
-    private string ComponentPath(string component) => Path.Combine(StateDirectory, "node." + Sanitize(component) + ".json");
+    private string StatePath(RuntimeModuleId runtimeModuleId)
+    {
+        string name = Sanitize(runtimeModuleId.Value);
+        // Reserve component filenames even on case-insensitive filesystems. Sanitize never produces '~',
+        // so escaping a module such as node.clock cannot displace another module.
+        if (name.StartsWith(ComponentPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            name = "~" + name;
+        }
+
+        return Path.Combine(StateDirectory, name + ".json");
+    }
+
+    private string ComponentPath(string component) => Path.Combine(StateDirectory, ComponentPrefix + Sanitize(component) + ".json");
 
     private static string Sanitize(string value) =>
         string.Concat(value.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.' ? c : '_'));
