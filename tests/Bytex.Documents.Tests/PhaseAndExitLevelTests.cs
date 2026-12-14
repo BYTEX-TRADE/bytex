@@ -221,4 +221,46 @@ public sealed class PhaseAndExitLevelTests
         Assert.NotEmpty(result.Positions);
         Assert.DoesNotContain(strategy.Decisions, d => d.Kind is "skip" or "rejected" && d.Message.Contains("entry", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void A_bracket_with_an_entry_price_places_a_limit_entry_instead_of_a_market_order()
+    {
+        StrategyDocument doc = DocumentJson.Deserialize("""
+            {
+              "schemaVersion": "2.0",
+              "id": "bracket-limit-entry",
+              "name": "Bracket limit entry",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "parameters": [],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "fast", "type": "ind.ema", "params": { "period": 10 } },
+                { "id": "slow", "type": "ind.ema", "params": { "period": 30 } },
+                { "id": "cross", "type": "cond.cross", "params": { "direction": "above" } },
+                { "id": "entryAt", "type": "level.pinned", "params": { "price": 1000 } },
+                { "id": "stopAt", "type": "level.pinned", "params": { "price": 500 } },
+                { "id": "targetAt", "type": "level.pinned", "params": { "price": 2000 } },
+                { "id": "enter", "type": "act.bracket", "params": { "side": "buy", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "bars:bars", "to": "fast:bars" },
+                { "from": "bars:bars", "to": "slow:bars" },
+                { "from": "fast:value", "to": "cross:value" },
+                { "from": "slow:value", "to": "cross:reference" },
+                { "from": "cross:out", "to": "enter:trigger" },
+                { "from": "entryAt:price", "to": "enter:entry" },
+                { "from": "stopAt:price", "to": "enter:stop" },
+                { "from": "targetAt:price", "to": "enter:target" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """);
+        Assert.True(new DocumentValidator().Validate(doc).IsValid);
+
+        (BacktestResult result, DocumentStrategy strategy) = Fixtures.RunBacktest(doc, bars: 3000);
+
+        Assert.Contains(strategy.Decisions, d => d.Kind == "order" && d.NodeId == "enter");
+        Assert.Empty(result.Positions);
+    }
 }

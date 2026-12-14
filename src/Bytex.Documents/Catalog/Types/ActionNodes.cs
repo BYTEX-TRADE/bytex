@@ -626,7 +626,7 @@ internal static class ActionNodes
                 else
                 {
                     OrderList list = Services.OrderFactory.BracketOrder(instrument.Id, side, quantity.Value, instrument.MakePrice(stopValue), instrument.MakePrice(targetValue),
-                        entryValue is { } ep ? instrument.MakePrice(ep) : null, timeInForce: Tif(P.Str("tif", "gtc")));
+                        entryValue is { } ep ? instrument.MakePrice(ep) : null, entryType: entryValue is not null ? OrderType.Limit : OrderType.Market, timeInForce: Tif(P.Str("tif", "gtc")));
                     _entry.Track(list.First, ctx.Index);
                     ctx.Emit("order", $"{side} bracket {quantity.Value}: stop {F(stopValue)}, target {F(targetValue)}",
                         new Dictionary<string, string>(StringComparer.Ordinal) { ["listId"] = list.Id.Value, ["quantity"] = F(quantity.Value.Value) });
