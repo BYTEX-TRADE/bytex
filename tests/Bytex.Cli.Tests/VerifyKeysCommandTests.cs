@@ -691,4 +691,79 @@ public sealed class VerifyKeysCommandTests
         Assert.Contains("KRAKEN_API_", run.Json.GetProperty("failure").GetProperty("message").GetString(), StringComparison.Ordinal);
         Assert.Empty(run.Requests);
     }
+
+    // ----- Gate and Bitget: IP allow-lists can arrive as JSON arrays -----
+
+    private const string GateEnv = $"GATE_API_KEY={Key}\nGATE_API_SECRET={Secret}\n";
+    private const string BitgetEnv = $"BITGET_API_KEY={Key}\nBITGET_API_SECRET={Secret}\nBITGET_API_PASSPHRASE=open-sesame\n";
+
+    private static StubResponse Gate(RecordedRequest request, string ipWhitelistJson) => request.Path switch
+    {
+        "/api/v4/account/detail" => StubResponse.Json($$$"""{"user_id":123456,"ip_whitelist":{{{ipWhitelistJson}}},"currency_pairs":["BTC_USDT"],"key":{"mode":1}}"""),
+        "/api/v4/spot/accounts" => StubResponse.Json("""[{"currency":"USDT","available":"100","locked":"0"}]"""),
+        "/api/v4/futures/usdt/accounts" => StubResponse.Json("""{"user":123456,"currency":"USDT","total":"100","available":"100"}"""),
+        _ => StubResponse.Error(404, """{"label":"NOT_FOUND","message":"not found"}"""),
+    };
+
+    private static StubResponse Bitget(RecordedRequest request, string ipsJson) => request.Path switch
+    {
+        "/api/v2/spot/account/info" => StubResponse.Json($$$"""{"code":"00000","msg":"success","data":{"userId":"987654321","authorities":["spot_trade","futures_trade"],"ips":{{{ipsJson}}}}}"""),
+        "/api/v2/spot/account/assets" => StubResponse.Json("""{"code":"00000","msg":"success","data":[]}"""),
+        "/api/v2/mix/account/accounts" => StubResponse.Json("""{"code":"00000","msg":"success","data":[]}"""),
+        _ => StubResponse.Error(404, """{"code":"40000","msg":"not found"}"""),
+    };
+
+    [Fact]
+    public async Task A_Gate_key_with_an_array_ip_whitelist_is_reported_as_ip_restricted()
+    {
+        Run run = await VerifyAsync("gate", GateEnv, r => Gate(r, """["203.0.113.7","198.51.100.2"]"""));
+
+        Assert.Equal(0, run.Cli.ExitCode);
+        Assert.True(Fact(run.Json, "keyAccepted"));
+        Assert.True(Fact(run.Json, "ipRestricted"));
+        JsonElement check = Assert.Single(run.Json.GetProperty("checks").EnumerateArray(), c => c.GetProperty("name").GetString() == "ip-allow-list");
+        Assert.Equal("ok", check.GetProperty("status").GetString());
+        Assert.Equal("203.0.113.7, 198.51.100.2", check.GetProperty("detail").GetString());
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("""["*"]""")]
+    public async Task A_Gate_key_with_no_ip_restriction_in_its_allow_list_is_warned_about(string ipWhitelistJson)
+    {
+        Run run = await VerifyAsync("gate", GateEnv, r => Gate(r, ipWhitelistJson));
+
+        Assert.Equal(0, run.Cli.ExitCode);
+        Assert.False(Fact(run.Json, "ipRestricted"));
+        JsonElement check = Assert.Single(run.Json.GetProperty("checks").EnumerateArray(), c => c.GetProperty("name").GetString() == "ip-allow-list");
+        Assert.Equal("warn", check.GetProperty("status").GetString());
+    }
+
+    [Theory]
+    [InlineData("""["203.0.113.7","198.51.100.2"]""")]
+    [InlineData("\"203.0.113.7,198.51.100.2\"")]
+    public async Task A_Bitget_key_with_ips_as_array_or_string_is_reported_as_ip_restricted(string ipsJson)
+    {
+        Run run = await VerifyAsync("bitget", BitgetEnv, r => Bitget(r, ipsJson));
+
+        Assert.Equal(0, run.Cli.ExitCode);
+        Assert.True(Fact(run.Json, "keyAccepted"));
+        Assert.True(Fact(run.Json, "ipRestricted"));
+        JsonElement check = Assert.Single(run.Json.GetProperty("checks").EnumerateArray(), c => c.GetProperty("name").GetString() == "ip-allow-list");
+        Assert.Equal("ok", check.GetProperty("status").GetString());
+        Assert.Equal("203.0.113.7, 198.51.100.2", check.GetProperty("detail").GetString());
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("\"\"")]
+    public async Task A_Bitget_key_with_no_ips_is_not_ip_restricted(string ipsJson)
+    {
+        Run run = await VerifyAsync("bitget", BitgetEnv, r => Bitget(r, ipsJson));
+
+        Assert.Equal(0, run.Cli.ExitCode);
+        Assert.False(Fact(run.Json, "ipRestricted"));
+        JsonElement check = Assert.Single(run.Json.GetProperty("checks").EnumerateArray(), c => c.GetProperty("name").GetString() == "ip-allow-list");
+        Assert.Equal("warn", check.GetProperty("status").GetString());
+    }
 }
