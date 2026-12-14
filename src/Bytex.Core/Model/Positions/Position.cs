@@ -286,7 +286,9 @@ public sealed class Position
             return 0m;
         }
 
-        decimal notional = AvgPxOpen * PeakQuantity.Value * Instrument.Multiplier.Value;
+        decimal notional = Instrument.IsInverse
+            ? PeakQuantity.Value * Instrument.Multiplier.Value / AvgPxOpen
+            : AvgPxOpen * PeakQuantity.Value * Instrument.Multiplier.Value;
         return notional == 0m ? 0m : RealizedPnl.Amount / notional;
     }
 
