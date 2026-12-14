@@ -74,7 +74,7 @@
       "name": "cooldownBars",
       "type": "int",
       "label": "Re-entry delay (bars)",
-      "value": "480",
+      "value": "120",
       "min": "0",
       "max": "2000",
       "step": "1"
