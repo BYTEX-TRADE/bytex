@@ -1,4 +1,7 @@
 using System.Text;
+using Bytex.Core.Caching;
+using Bytex.Core.Engines;
+using Bytex.Core.Messaging;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Events;
@@ -11,6 +14,7 @@ using Bytex.Core.Timing;
 using Bytex.Core.Trading;
 using Bytex.Live.Tests.Support;
 using Bytex.Persistence.Redis;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Bytex.Live.Tests.Persistence;
 
@@ -132,6 +136,40 @@ public sealed class RedisCacheDatabaseTests
         Assert.Equal(order.FilledQuantity, back.FilledQuantity);
         Assert.Equal(order.AvgPx, back.AvgPx);
         Assert.Equal(order.Events.Count, back.Events.Count);
+    }
+
+    [Fact]
+    public void Replaying_a_netting_flip_keeps_the_order_on_the_new_position()
+    {
+        (RedisCacheDatabase db, _) = New();
+        Cache cache = new(new CacheConfig { Persist = true }, db);
+        Instrument instrument = Instrument();
+        cache.AddInstrument(instrument);
+        TestClock clock = new(_ts);
+        OrderCoordinator coordinator = new(new MessageBus(_moduleHost), cache);
+        coordinator.Initialize(clock, NullLoggerFactory.Instance);
+        MarketOrder entry = Submitted(instrument, "O-ENTRY");
+        cache.AddOrder(entry);
+        coordinator.Process(Fill(instrument, entry));
+
+        // Selling 0.75 against a long of 0.50 closes it and opens a short of 0.25.
+        OrderFactory factory = new(_moduleHost, _strategy, clock);
+        MarketOrder flip = factory.Market(instrument.Id, OrderSide.Sell, instrument.MakeQuantity(0.75m));
+        cache.AddOrder(flip);
+        coordinator.Process(Fill(instrument, flip) with
+        {
+            TradeId = new TradeId("T-2"), VenueOrderId = new VenueOrderId("V-2"),
+            OrderSide = flip.Side, LastQty = flip.Quantity,
+        });
+
+        Position opened = Assert.Single(cache.PositionsOpen());
+        Assert.Equal(-0.25m, opened.SignedQuantity);
+        Assert.Equal(opened.Id, flip.PositionId);
+        Cache restarted = new(database: db);
+        restarted.LoadFromDatabase();
+
+        Assert.Equal(opened.Id, restarted.Order(flip.ClientOrderId)!.PositionId);
+        Assert.Equal(opened.Id, restarted.PositionIdFor(flip.ClientOrderId));
     }
 
     [Fact]
