@@ -1,6 +1,7 @@
 using Bytex.Core.Caching;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
@@ -211,6 +212,84 @@ public class CacheOwnOrderBookTests
         Assert.Equal(5m, cache.OwnOrders.SizeAhead(second.ClientOrderId));
         Assert.Equal(1, cache.OwnOrders.QueuePosition(first.ClientOrderId));
         Assert.Equal(2, cache.OwnOrders.QueuePosition(second.ClientOrderId));
+    }
+
+    [Fact]
+    public void Reset_clears_own_order_queue_entries_so_reused_ids_measure_the_new_book()
+    {
+        Cache cache = WithBook(bidSize: 5m);
+        LimitOrder first = Resting(cache, "O-1", OrderSide.Buy, 49_000m);
+        cache.AddTradeTick(Trade(49_000m, 4m, AggressorSide.Seller));
+        Assert.Equal(1m, cache.OwnOrders.SizeAhead(first.ClientOrderId));
+
+        cache.Reset();
+
+        Assert.Equal(0, cache.OwnOrders.Count);
+        Assert.Null(cache.OwnOrders.SizeAhead(first.ClientOrderId));
+
+        cache.AddInstrument(Btc);
+        Applied(cache, (OrderSide.Buy, 49_000m, 12m, 1UL));
+        LimitOrder second = Resting(cache, "O-1", OrderSide.Buy, 49_000m);
+
+        Assert.Equal(12m, cache.OwnOrders.SizeAhead(second.ClientOrderId));
+        Assert.Equal(12m, cache.OwnOrders.SizeAheadAtJoin(second.ClientOrderId));
+    }
+
+    [Fact]
+    public void A_triggered_stop_limit_stays_in_its_queue_after_a_partial_fill()
+    {
+        Cache cache = WithBook(bidSize: 5m);
+        StopLimitOrder stop = TestOrders.StopLimit("O-SL", Btc.Id, OrderSide.Buy, "2.000", "49000.00", "48900.00");
+        cache.AddOrder(stop);
+        stop.Apply(TestEvents.Submitted(stop));
+        cache.UpdateOrder(stop);
+        stop.Apply(TestEvents.Accepted(stop, "V-SL"));
+        cache.UpdateOrder(stop);
+        Assert.Null(cache.OwnOrders.SizeAhead(stop.ClientOrderId));
+
+        stop.Apply(new OrderTriggered(stop.ModuleHostId, stop.StrategyId, stop.MarketKey, stop.ClientOrderId, stop.VenueOrderId, stop.AccountId, Guid.NewGuid(), TestOrders.T0, TestOrders.T0));
+        cache.UpdateOrder(stop);
+        Assert.Equal(5m, cache.OwnOrders.SizeAhead(stop.ClientOrderId));
+
+        cache.AddTradeTick(Trade(49_000m, 3m, AggressorSide.Seller));
+        Assert.Equal(2m, cache.OwnOrders.SizeAhead(stop.ClientOrderId));
+
+        stop.Apply(TestEvents.Filled(stop, "T-1", "0.500", "49000.00"));
+        cache.UpdateOrder(stop);
+
+        Assert.Equal(OrderStatus.PartiallyFilled, stop.Status);
+        Assert.Equal(2m, cache.OwnOrders.SizeAhead(stop.ClientOrderId));
+
+        stop.Apply(TestEvents.Filled(stop, "T-2", "1.500", "49000.00"));
+        cache.UpdateOrder(stop);
+
+        Assert.Null(cache.OwnOrders.SizeAhead(stop.ClientOrderId));
+        Assert.Equal(0, cache.OwnOrders.Count);
+    }
+
+    [Fact]
+    public void A_triggered_stop_limit_keeps_its_queue_place_across_a_rejected_modify()
+    {
+        Cache cache = WithBook(bidSize: 5m);
+        StopLimitOrder stop = TestOrders.StopLimit("O-SL", Btc.Id, OrderSide.Buy, "1.000", "49000.00", "48900.00");
+        cache.AddOrder(stop);
+        stop.Apply(TestEvents.Submitted(stop));
+        cache.UpdateOrder(stop);
+        stop.Apply(TestEvents.Accepted(stop, "V-SL"));
+        cache.UpdateOrder(stop);
+        stop.Apply(new OrderTriggered(stop.ModuleHostId, stop.StrategyId, stop.MarketKey, stop.ClientOrderId, stop.VenueOrderId, stop.AccountId, Guid.NewGuid(), TestOrders.T0, TestOrders.T0));
+        cache.UpdateOrder(stop);
+
+        cache.AddTradeTick(Trade(49_000m, 4m, AggressorSide.Seller));
+        Assert.Equal(1m, cache.OwnOrders.SizeAhead(stop.ClientOrderId));
+
+        stop.Apply(TestEvents.PendingUpdate(stop));
+        cache.UpdateOrder(stop);
+        Assert.Equal(1m, cache.OwnOrders.SizeAhead(stop.ClientOrderId));
+
+        stop.Apply(new OrderModifyRejected(stop.ModuleHostId, stop.StrategyId, stop.MarketKey, stop.ClientOrderId, stop.VenueOrderId, stop.AccountId, "REJECTED", Guid.NewGuid(), TestOrders.T0, TestOrders.T0));
+        cache.UpdateOrder(stop);
+        Assert.Equal(1m, cache.OwnOrders.SizeAhead(stop.ClientOrderId));
     }
 
     private static OrderBook Applied(Cache cache, params (OrderSide Side, decimal Price, decimal Size, ulong Id)[] rows)
