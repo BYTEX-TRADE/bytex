@@ -347,4 +347,44 @@ public sealed class BacktestStatisticsTests
         Assert.Equal(50m, usdt.MaxDrawdown);
         Assert.Equal(0.05m, usdt.MaxDrawdownPercent);
     }
+
+    [Fact]
+    public void Largest_winner_is_zero_when_all_closed_trades_lose()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions { FeeModel = new FixedFeeModel(new Money(25m, Currencies.USDT)) });
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 50_000.0m, 50_000.0m)
+            .At(2500, s => s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Sell, sim.Qty(1m))))
+            .Quote(3000, 50_000.0m, 50_000.0m)
+            .Run();
+
+        TradeStatistics trades = sim.Engine.GetResult().Trades;
+
+        Assert.Equal(0, trades.Winners);
+        Assert.Equal(1, trades.Losers);
+        Assert.Equal(0m, trades.AverageWinner);
+        Assert.Equal(0m, trades.LargestWinner);
+        Assert.Equal(-50m, trades.LargestLoser);
+    }
+
+    [Fact]
+    public void Largest_loser_is_zero_when_all_closed_trades_win()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions { FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)) });
+        sim.Quote(1000, 100.0m, 100.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 120.0m, 120.0m)
+            .At(2500, s => s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Sell, sim.Qty(1m))))
+            .Quote(3000, 120.0m, 120.0m)
+            .Run();
+
+        TradeStatistics trades = sim.Engine.GetResult().Trades;
+
+        Assert.Equal(1, trades.Winners);
+        Assert.Equal(0, trades.Losers);
+        Assert.Equal(0m, trades.AverageLoser);
+        Assert.Equal(0m, trades.LargestLoser);
+        Assert.Equal(20m, trades.LargestWinner);
+    }
 }
