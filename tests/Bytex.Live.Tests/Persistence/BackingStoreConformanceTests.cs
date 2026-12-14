@@ -138,6 +138,42 @@ public sealed class BackingStoreConformanceTests
             db.Value.UpdateOrder(order);
             Assert.Single(db.Value.LoadOrders());
 
+            // ACCOUNTS FOLLOW THE SAME EVENT-APPEND RULE: repeated UpdateAccount calls do not duplicate the last
+            // state, and multiple unpersisted states are all appended in order so earlier leverage and balances survive.
+            AccountState initialAccount = new(
+                account,
+                AccountType.Margin,
+                Currencies.USDT,
+                true,
+                [AccountBalance.Unlocked(new Money(1_000m, Currencies.USDT))],
+                [],
+                new Dictionary<string, string>(),
+                Guid.NewGuid(),
+                UnixNanos.FromMilliseconds(1),
+                UnixNanos.FromMilliseconds(1),
+                Leverages: new Dictionary<MarketKey, decimal> { [_btc] = 8m },
+                DefaultLeverage: 4m);
+            AccountState updatedAccount = new(
+                account,
+                AccountType.Margin,
+                Currencies.USDT,
+                true,
+                [AccountBalance.Of(new Money(950m, Currencies.USDT), new Money(50m, Currencies.USDT))],
+                [],
+                new Dictionary<string, string>(),
+                Guid.NewGuid(),
+                UnixNanos.FromMilliseconds(2),
+                UnixNanos.FromMilliseconds(2));
+            MarginAccount marginAccount = new(initialAccount);
+            db.Value.AddAccount(marginAccount);
+            marginAccount.Apply(updatedAccount);
+            db.Value.UpdateAccount(marginAccount);
+            db.Value.UpdateAccount(marginAccount);
+            MarginAccount reloadedAccount = Assert.IsType<MarginAccount>(Assert.Single(db.Value.LoadAccounts()));
+            Assert.Equal(2, reloadedAccount.EventCount);
+            Assert.Equal(8m, reloadedAccount.Leverage(_btc));
+            Assert.Equal(950m, reloadedAccount.Balance(Currencies.USDT)!.Total.Amount);
+
             // ACTOR STATE IS A MAP, AND WRITING SOME OF IT LEAVES THE REST. A strategy's memory is written a key at
             // a time; a store that replaced the whole map would forget everything it was not told again.
             RuntimeModuleId runtimeModule = new("Conformance-RuntimeModule");
