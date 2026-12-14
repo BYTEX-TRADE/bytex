@@ -615,6 +615,9 @@ public sealed class BacktestEngine : IDisposable
         _dispatched = 0;
         _lastDispatchedTs = null;
         _lastDispatchedOrder = -1;
+        _equity.Clear();
+        _realizedPerPosition.Clear();
+        _realized.Clear();
         Iteration = 0;
         RunStarted = null;
         RunFinished = null;
