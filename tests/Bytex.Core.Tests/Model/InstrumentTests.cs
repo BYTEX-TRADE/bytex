@@ -1,6 +1,8 @@
 using Bytex.Core.Model;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
+using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using static Bytex.Core.Tests.Model.ModelFixtures;
 
@@ -287,5 +289,46 @@ public class InstrumentTests
         Money commission = XbtUsdInverse().CalculateCommission(Quantity.Parse("100000"), Price.Parse("50000.0"), LiquiditySide.Taker);
 
         Assert.Equal(new Money(0.0015m, Currencies.BTC), commission);
+    }
+
+    [Fact]
+    public void Inverse_instrument_without_explicit_settlement_currency_defaults_to_base_currency()
+    {
+        CryptoPerpetual inverse = new(XbtUsdInverseSpec() with { SettlementCurrency = null });
+
+        Assert.Equal(Currencies.BTC, inverse.CostCurrency);
+        Assert.Equal(Currencies.BTC, inverse.SettlementCurrency);
+    }
+
+    [Fact]
+    public void Inverse_instrument_keeps_an_explicit_settlement_currency()
+    {
+        CryptoPerpetual quanto = new(XbtUsdInverseSpec() with { SettlementCurrency = Currencies.USDT });
+
+        Assert.Equal(Currencies.USDT, quanto.SettlementCurrency);
+    }
+
+    [Fact]
+    public void Inverse_instrument_without_base_currency_falls_back_to_quote_currency()
+    {
+        FuturesContract inverseWithoutBase = new(EsFutureSpec() with { IsInverse = true, BaseCurrency = null, SettlementCurrency = null }, "ES", T0, At(3600));
+
+        Assert.Equal(Currencies.USD, inverseWithoutBase.CostCurrency);
+        Assert.Equal(Currencies.USD, inverseWithoutBase.SettlementCurrency);
+    }
+
+    [Fact]
+    public void Position_on_inverse_instrument_with_default_settlement_currency_settles_pnl_and_commissions_in_base_currency()
+    {
+        CryptoPerpetual inverse = new(XbtUsdInverseSpec() with { SettlementCurrency = null });
+        Money openFee = inverse.CalculateCommission(Quantity.Parse("100000"), Price.Parse("50000.0"), LiquiditySide.Taker); // 0.0015 BTC
+        Money closeFee = inverse.CalculateCommission(Quantity.Parse("100000"), Price.Parse("100000.0"), LiquiditySide.Taker); // 0.00075 BTC
+
+        Position position = new(inverse, Fill(inverse, OrderSide.Buy, "100000", "50000.0", "T-1", commission: openFee, t: 0));
+        position.Apply(Fill(inverse, OrderSide.Sell, "100000", "100000.0", "T-2", commission: closeFee, t: 60));
+
+        // Gross inverse PnL = (1/50000 - 1/100000) * 100000 = 1 BTC; net of 0.00225 BTC commissions = 0.99775 BTC.
+        Assert.Equal(Currencies.BTC, position.SettlementCurrency);
+        Assert.Equal(new Money(0.99775m, Currencies.BTC), position.RealizedPnl);
     }
 }

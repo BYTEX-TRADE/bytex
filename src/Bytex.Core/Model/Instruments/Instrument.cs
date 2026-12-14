@@ -45,7 +45,7 @@ public abstract class Instrument
         InstrumentClass = spec.InstrumentClass;
         QuoteCurrency = spec.QuoteCurrency;
         BaseCurrency = spec.BaseCurrency;
-        SettlementCurrency = spec.SettlementCurrency ?? spec.QuoteCurrency;
+        SettlementCurrency = spec.SettlementCurrency ?? (spec.IsInverse ? spec.BaseCurrency ?? spec.QuoteCurrency : spec.QuoteCurrency);
         IsInverse = spec.IsInverse;
         PricePrecision = spec.PricePrecision;
         SizePrecision = spec.SizePrecision;
