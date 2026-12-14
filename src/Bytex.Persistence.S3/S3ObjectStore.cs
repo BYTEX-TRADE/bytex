@@ -290,10 +290,26 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     /// </summary>
     private async Task MoveAsync(string fromKey, string toKey, CancellationToken ct)
     {
+        if (string.Equals(Qualify(fromKey), Qualify(toKey), StringComparison.Ordinal))
+        {
+            using HttpRequestMessage head = new(HttpMethod.Head, Address(fromKey));
+            using HttpResponseMessage headResponse = await SendAsync(head, KeyPath(fromKey), SigV4.EmptyPayloadHash, ct).ConfigureAwait(false);
+            await EnsureAsync(headResponse, "HEAD", fromKey, ct).ConfigureAwait(false);
+            return;
+        }
+
         using HttpRequestMessage copy = new(HttpMethod.Put, Address(toKey));
         copy.Headers.TryAddWithoutValidation("x-amz-copy-source", SigV4.EncodePath($"/{_config.Bucket}/{Qualify(fromKey)}"));
         using HttpResponseMessage response = await SendAsync(copy, KeyPath(toKey), SigV4.EmptyPayloadHash, ct).ConfigureAwait(false);
         await EnsureAsync(response, "COPY", toKey, ct).ConfigureAwait(false);
+
+        // S3 CopyObject can report an error inside an HTTP 200 OK XML body; never delete the source if the copy failed.
+        string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        if (TryReadXmlError(body, out string errorCode))
+        {
+            throw Refusal(response.StatusCode, "COPY", toKey, errorCode, body);
+        }
+
         await DeleteAsync(fromKey, ct).ConfigureAwait(false);
     }
 
@@ -330,14 +346,45 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         }
 
         string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        string code = string.Empty;
+        string code = TryReadXmlError(body, out string parsedCode) ? parsedCode : ReadXmlErrorCode(body);
+        throw Refusal(response.StatusCode, what, key, code, body);
+    }
+
+    private static bool TryReadXmlError(string body, out string code)
+    {
+        code = string.Empty;
+        if (body.Length == 0 || !body.TrimStart().StartsWith('<'))
+        {
+            return false;
+        }
+
+        try
+        {
+            XDocument document = XDocument.Parse(body);
+            if (!string.Equals(document.Root?.Name.LocalName, "Error", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            XNamespace ns = document.Root?.GetDefaultNamespace() ?? XNamespace.None;
+            code = document.Descendants(ns + "Code").FirstOrDefault()?.Value ?? string.Empty;
+            return true;
+        }
+        catch (System.Xml.XmlException)
+        {
+            return false;
+        }
+    }
+
+    private static string ReadXmlErrorCode(string body)
+    {
         try
         {
             if (body.Length > 0 && body.TrimStart().StartsWith('<'))
             {
                 XDocument document = XDocument.Parse(body);
                 XNamespace ns = document.Root?.GetDefaultNamespace() ?? XNamespace.None;
-                code = document.Descendants(ns + "Code").FirstOrDefault()?.Value ?? string.Empty;
+                return document.Descendants(ns + "Code").FirstOrDefault()?.Value ?? string.Empty;
             }
         }
         catch (System.Xml.XmlException)
@@ -345,11 +392,14 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
             // A body that is not the error document it claimed to be is reported as it arrived.
         }
 
-        throw new InvalidOperationException(
-            $"Object storage refused {what} '{key}' with {(int)response.StatusCode} {response.StatusCode}"
+        return string.Empty;
+    }
+
+    private static InvalidOperationException Refusal(HttpStatusCode statusCode, string what, string key, string code, string body) =>
+        new(
+            $"Object storage refused {what} '{key}' with {(int)statusCode} {statusCode}"
             + (code.Length > 0 ? $" ({code})" : string.Empty)
             + (body.Length > 0 ? $": {body[..Math.Min(body.Length, 400)]}" : "."));
-    }
 
     // ----- addresses and keys -----
 
