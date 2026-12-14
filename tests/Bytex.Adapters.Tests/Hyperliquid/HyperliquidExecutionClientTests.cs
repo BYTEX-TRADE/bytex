@@ -70,6 +70,8 @@ public sealed class HyperliquidExecutionClientTests
 
         public Instrument Sol => Client.Instruments.Find(MarketKey.Parse("bx-market:v2/HYPERLIQUID/SOL-PERP"))!;
 
+        public Func<string>? OrderStatusJson { get; set; }
+
         /// <summary>One handler for both endpoints, because this venue has exactly two.</summary>
         private StubResponse Handle(RecordedRequest request)
         {
@@ -91,6 +93,7 @@ public sealed class HyperliquidExecutionClientTests
                 HyperliquidReads.FrontendOpenOrders => StubResponse.Json(HyperliquidPayloads.NoOpenOrders),
                 HyperliquidReads.UserFills => StubResponse.Json(HyperliquidPayloads.NoOpenOrders),
                 HyperliquidReads.L2Book => StubResponse.Json(HyperliquidPayloads.BtcBook),
+                HyperliquidReads.OrderStatus when OrderStatusJson is not null => StubResponse.Json(OrderStatusJson()),
                 _ => StubResponse.Error(422, HyperliquidPayloads.InfoUnknownType),
             };
         }
@@ -761,6 +764,53 @@ public sealed class HyperliquidExecutionClientTests
         Assert.DoesNotContain(
             rig.Server.RequestsTo(HyperliquidVenue.InfoPath),
             r => r.Body.Contains(HyperliquidReads.OrderStatus, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("filled", "0", "0.5", OrderStatus.Filled)]
+    [InlineData("triggered", "0.5", "0.5", OrderStatus.Triggered)]
+    [InlineData("rejected", "0.5", "0.5", OrderStatus.Rejected)]
+    [InlineData("badAloPxRejected", "0.5", "0.5", OrderStatus.Rejected)]
+    [InlineData("open", "0.5", "0.5", OrderStatus.Accepted)]
+    [InlineData("open", "0.2", "0.5", OrderStatus.PartiallyFilled)]
+    [InlineData("canceled", "0.5", "0.5", OrderStatus.Canceled)]
+    [InlineData("marginCanceled", "0.5", "0.5", OrderStatus.Canceled)]
+    public async Task An_order_status_query_preserves_filled_triggered_and_rejected_statuses(
+        string venueStatus,
+        string remainingSize,
+        string originalSize,
+        OrderStatus expected)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.5m), rig.Btc.MakePrice(83000m)));
+        await rig.SubmitAsync(order);
+        string cloid = HyperliquidVenue.CloidFor(order.ClientOrderId);
+        rig.OrderStatusJson = () => $$"""
+            {
+              "status": "order",
+              "order": {
+                "order": {
+                  "coin": "BTC",
+                  "side": "B",
+                  "limitPx": "83000",
+                  "sz": "{{remainingSize}}",
+                  "oid": 556696349186,
+                  "timestamp": 1710000000000,
+                  "origSz": "{{originalSize}}",
+                  "cloid": "{{cloid}}"
+                },
+                "status": "{{venueStatus}}",
+                "statusTimestamp": 1710000005000
+              }
+            }
+            """;
+
+        OrderStatusReport? report = await rig.Client.GenerateOrderStatusReportAsync(
+            rig.Btc.Id, order.ClientOrderId, new VenueOrderId("556696349186"), CancellationToken.None);
+
+        Assert.NotNull(report);
+        Assert.Equal(expected, report!.OrderStatus);
+        Assert.Equal(order.ClientOrderId, report.ClientOrderId);
     }
 
     [Fact]
