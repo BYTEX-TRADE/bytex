@@ -46,7 +46,15 @@ internal static class CsvImport
             return columns;
         }
 
-        foreach (string pair in mapping.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        string[] pairs = mapping.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (noHeader && pairs.Length == 0)
+        {
+            throw new ArgumentException(
+                "--no-header needs --columns as well: a file with no header has no names, so each field has to be given its position, for example --columns timestamp=0,open=1,high=2,low=3,close=4,volume=5.",
+                nameof(noHeader));
+        }
+
+        foreach (string pair in pairs)
         {
             string[] parts = pair.Split('=', 2, StringSplitOptions.TrimEntries);
             if (parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0)
@@ -62,14 +70,27 @@ internal static class CsvImport
                     nameof(mapping));
             }
 
-            if (noHeader && !int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+            string source = parts[1];
+            if (noHeader)
             {
-                throw new ArgumentException(
-                    $"'{parts[1]}' is a column name, and a file with no header has none: give {field} its position instead, counting from 0.",
-                    nameof(mapping));
+                if (!int.TryParse(source, NumberStyles.None, CultureInfo.InvariantCulture, out int position))
+                {
+                    if (int.TryParse(source, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+                    {
+                        throw new ArgumentException(
+                            $"'{source}' is not a non-negative column index: give {field} its 0-based position instead.",
+                            nameof(mapping));
+                    }
+
+                    throw new ArgumentException(
+                        $"'{source}' is a column name, and a file with no header has none: give {field} its position instead, counting from 0.",
+                        nameof(mapping));
+                }
+
+                source = position.ToString(CultureInfo.InvariantCulture);
             }
 
-            columns = With(columns, field, parts[1]);
+            columns = With(columns, field, source);
         }
 
         return columns;
