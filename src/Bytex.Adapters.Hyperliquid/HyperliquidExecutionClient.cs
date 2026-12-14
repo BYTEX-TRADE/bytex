@@ -407,20 +407,16 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             return;
         }
 
-        if (Resolve(o.Str(HyperliquidChannels.Cloid)) is not { } placed)
+        ClientOrderId? placed = Resolve(o.Str(HyperliquidChannels.Cloid));
+        string oid = o.Str(HyperliquidChannels.Oid);
+        // An order this node placed (or adopted via reconciliation), or nothing. A stream carries everything that
+        // happens to an ACCOUNT, so an execution for somebody else's order has nothing here to report it against.
+        if (OrderPlacedHere(placed?.Value, oid) is not { } order)
         {
-            // An order on this account that this node did not place. Nothing to report it against, and inventing a
-            // client order id would create an order the cache has never seen.
             return;
         }
 
-        VenueOrderId venueOrderId = new(o.Str(HyperliquidChannels.Oid));
-        // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
-        // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(placed.Value, venueOrderId.Value) is not { } order)
-        {
-            return;
-        }
+        VenueOrderId venueOrderId = new(oid);
 
         ClientOrderId id = order.ClientOrderId;
         StrategyId strategyId = order.StrategyId;
@@ -485,28 +481,26 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             return;
         }
 
+        ClientOrderId? placed = Resolve(f.Str(HyperliquidChannels.Cloid));
+        string oid = f.Str(HyperliquidChannels.Oid);
+        // An order this node placed (or adopted via reconciliation), or nothing. Check ownership BEFORE recording
+        // trade deduplication so an unrelated fill on the same account never poisons _seenTrades.
+        if (OrderPlacedHere(placed?.Value, oid) is not { } order)
+        {
+            return;
+        }
+
         string tradeId = f.Str(HyperliquidChannels.TradeId);
         if (tradeId.Length > 0)
         {
+            string dedupKey = oid.Length > 0 ? oid + ":" + tradeId : tradeId;
             lock (_gate)
             {
-                if (!_seenTrades.Add(tradeId))
+                if (!_seenTrades.Add(dedupKey))
                 {
                     return;
                 }
             }
-        }
-
-        if (Resolve(f.Str(HyperliquidChannels.Cloid)) is not { } placed)
-        {
-            return;
-        }
-
-        // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
-        // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(placed.Value, f.Str(HyperliquidChannels.Oid)) is not { } order)
-        {
-            return;
         }
 
         ClientOrderId id = order.ClientOrderId;
