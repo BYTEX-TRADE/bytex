@@ -1,4 +1,5 @@
 using Bytex.Core.Model;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
@@ -371,5 +372,110 @@ public class ModuleHostTests
 
         Assert.Equal(new byte[] { 42 }, saving.LoadedState!["k"]);
         Assert.Null(failing.LoadedState);
+    }
+
+    [Fact]
+    public void A_shared_strategy_order_schedule_stays_while_another_strategy_still_needs_it()
+    {
+        using TradingRuntimeHarness h = new();
+        NeedyStrategy first = new("S-001", NewTwap);
+        NeedyStrategy second = new("S-002", NewTwap);
+        h.TradingRuntime.ModuleHost.AddStrategies([first, second]);
+        h.TradingRuntime.Start();
+
+        first.Stop();
+        Assert.True(h.TradingRuntime.ModuleHost.RemoveStrategy(first.StrategyId));
+
+        OrderSchedule schedule = Assert.Single(h.TradingRuntime.ModuleHost.OrderSchedules);
+        Assert.Equal(ComponentState.Running, schedule.State);
+        Assert.Equal(1, first.Asked);
+
+        MarketOrder parent = second.Factory.Market(
+            TestIds.BtcUsdt,
+            OrderSide.Buy,
+            Quantity.Parse("1.000"),
+            orderScheduleId: TwapSchedule.DefaultOrderScheduleId);
+        second.DoSubmit(parent);
+
+        Assert.Single(h.Client.Received<SubmitOrder>());
+
+        second.Stop();
+        Assert.True(h.TradingRuntime.ModuleHost.RemoveStrategy(second.StrategyId));
+        Assert.Empty(h.TradingRuntime.ModuleHost.OrderSchedules);
+        Assert.Equal(1, second.Asked);
+    }
+
+    [Fact]
+    public void A_strategy_added_to_a_running_host_starts_its_required_order_schedule()
+    {
+        using TradingRuntimeHarness h = new();
+        h.TradingRuntime.Start();
+
+        NeedyStrategy hotAdded = new("S-HOT-001", NewTwap);
+        h.TradingRuntime.ModuleHost.AddStrategy(hotAdded);
+        hotAdded.Start();
+
+        OrderSchedule schedule = Assert.Single(h.TradingRuntime.ModuleHost.OrderSchedules);
+        Assert.Equal(ComponentState.Running, schedule.State);
+
+        MarketOrder parent = hotAdded.Factory.Market(
+            TestIds.BtcUsdt,
+            OrderSide.Buy,
+            Quantity.Parse("1.000"),
+            orderScheduleId: TwapSchedule.DefaultOrderScheduleId);
+        hotAdded.DoSubmit(parent);
+
+        Assert.Single(h.Client.Received<SubmitOrder>());
+    }
+
+    [Fact]
+    public void Replacing_a_running_strategy_order_schedule_stops_the_standin_and_starts_the_replacement()
+    {
+        using TradingRuntimeHarness h = new();
+        NeedyStrategy strategy = new("S-001", NewTwap);
+        h.TradingRuntime.ModuleHost.AddStrategy(strategy);
+        h.TradingRuntime.Start();
+        OrderSchedule standIn = Assert.Single(h.TradingRuntime.ModuleHost.OrderSchedules);
+
+        TwapSchedule hostOwn = new(new TwapScheduleConfig { Horizon = TimeSpan.FromMinutes(2), Interval = TimeSpan.FromMinutes(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(hostOwn);
+
+        Assert.Equal(ComponentState.Disposed, standIn.State);
+        Assert.Same(hostOwn, Assert.Single(h.TradingRuntime.ModuleHost.OrderSchedules));
+        Assert.Equal(ComponentState.Running, hostOwn.State);
+
+        MarketOrder parent = strategy.Factory.Market(
+            TestIds.BtcUsdt,
+            OrderSide.Buy,
+            Quantity.Parse("1.000"),
+            orderScheduleId: TwapSchedule.DefaultOrderScheduleId);
+        strategy.DoSubmit(parent);
+
+        Assert.Single(h.Client.Received<SubmitOrder>());
+    }
+
+    [Fact]
+    public void Clear_releases_strategy_external_order_claims_and_oms_registrations()
+    {
+        using TradingRuntimeHarness h = new();
+        h.TradingRuntime.ModuleHost.AddStrategy(NewStrategy("First-001", OmsType.Hedging, TestIds.BtcUsdt));
+
+        h.TradingRuntime.ModuleHost.Clear();
+
+        h.TradingRuntime.ModuleHost.AddStrategy(NewStrategy("Second-001", OmsType.Unspecified, TestIds.BtcUsdt));
+        Assert.Single(h.TradingRuntime.ModuleHost.Strategies);
+    }
+
+    [Fact]
+    public void Disposing_an_order_schedule_unsubscribes_its_order_event_handler_from_the_message_bus()
+    {
+        using TradingRuntimeHarness h = new();
+        NeedyStrategy needy = new("S-001", NewTwap);
+        h.TradingRuntime.ModuleHost.AddStrategy(needy);
+        Assert.True(h.TradingRuntime.MessageBus.HasSubscribers(Topics.AllOrderEvents));
+
+        h.TradingRuntime.ModuleHost.RemoveStrategy(needy.StrategyId);
+
+        Assert.False(h.TradingRuntime.MessageBus.HasSubscribers(Topics.AllOrderEvents));
     }
 }
