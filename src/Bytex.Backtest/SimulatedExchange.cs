@@ -1121,13 +1121,21 @@ public sealed class SimulatedExchange : IMatchingEngineHost
     /// </summary>
     private Dictionary<Currency, decimal>? MarginRequirement(Order order, Instrument instrument, OrderMatchingEngine engine, Quantity? quantity, Price? price)
     {
-        // On a netting venue an order against the position closes part of it and gives margin back. On a hedging
-        // venue the same order opens a position of its own, and that one has to be paid for like any other.
+        // On a netting venue an order against the position closes up to the open size without requiring margin,
+        // while any excess opens a position on the opposite side and must post margin. On a hedging venue the
+        // whole opposite-side order opens a position of its own and has to be paid for like any other.
+        Quantity effectiveQty = quantity ?? order.Quantity;
         decimal net = NetPosition(order.MarketKey);
         bool closes = net != 0m && ((net > 0m && order.IsSell) || (net < 0m && order.IsBuy));
         if (closes && _config.OmsType != OmsType.Hedging)
         {
-            return null;
+            decimal excess = effectiveQty.Value - Math.Abs(net);
+            if (excess <= 0m)
+            {
+                return null;
+            }
+
+            effectiveQty = new Quantity(excess, Math.Max(effectiveQty.Precision, instrument.SizePrecision));
         }
 
         if (((price ?? order.Price)?.Value ?? (order.IsBuy ? engine.BestAsk : engine.BestBid) ?? engine.LastPrice) is not { } px)
@@ -1135,10 +1143,9 @@ public sealed class SimulatedExchange : IMatchingEngineHost
             return null;
         }
 
-        Money notional = instrument.NotionalValue(quantity ?? order.Quantity, instrument.MakePrice(px));
         Money margin = _config.MarginModel.Initial(new MarginRequest(
-            instrument, quantity ?? order.Quantity, instrument.MakePrice(px), Leverage(order.MarketKey)));
-        return margin.Amount <= 0m ? null : new Dictionary<Currency, decimal> { [notional.Currency] = margin.Amount };
+            instrument, effectiveQty, instrument.MakePrice(px), Leverage(order.MarketKey)));
+        return margin.Amount <= 0m ? null : new Dictionary<Currency, decimal> { [margin.Currency] = margin.Amount };
     }
 
     /// <summary>Why the account cannot carry the order, or null when it can.</summary>

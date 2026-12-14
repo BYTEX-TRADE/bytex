@@ -110,6 +110,56 @@ public sealed class MarginHoldTests
     }
 
     [Fact]
+    public void Position_flipping_sell_order_on_netting_venue_requires_margin_for_excess_quantity()
+    {
+        using SimHarness sim = SimHarness.Perp(Tight(bypassRisk: true));
+        sim.Quote(1000, 50_000.0m, 50_000.0m, size: 100m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(0.1m))))
+            .Quote(2000, 50_000.0m, 50_000.0m, size: 100m)
+            .At(2500, s => s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(2.0m), sim.Px(51_000.0m))))
+            .Quote(3000, 50_000.0m, 50_000.0m, size: 100m)
+            .Run();
+
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+        OrderRejected rejected = Assert.Single(sim.Events.OfType<OrderRejected>());
+        Assert.Contains("insufficient margin", rejected.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Position_flipping_buy_order_on_netting_venue_requires_margin_for_excess_quantity()
+    {
+        using SimHarness sim = SimHarness.Perp(Tight(bypassRisk: true));
+        sim.Quote(1000, 50_000.0m, 50_000.0m, size: 100m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(0.1m))))
+            .Quote(2000, 50_000.0m, 50_000.0m, size: 100m)
+            .At(2500, s => s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(2.0m), sim.Px(49_000.0m))))
+            .Quote(3000, 50_000.0m, 50_000.0m, size: 100m)
+            .Run();
+
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+        OrderRejected rejected = Assert.Single(sim.Events.OfType<OrderRejected>());
+        Assert.Contains("insufficient margin", rejected.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Position_flipping_order_within_free_margin_holds_margin_for_the_excess_only()
+    {
+        // Long 0.1 BTC at 50 000 uses 250 USDT initial margin (5% at 20x). Selling 1.1 BTC at 51 000 closes 0.1 BTC
+        // and opens 1.0 BTC short (2 550 USDT margin) -> 2 800 USDT total locked on a 3 000 balance.
+        using SimHarness sim = SimHarness.Perp(Tight(bypassRisk: true));
+        sim.Quote(1000, 50_000.0m, 50_000.0m, size: 100m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(0.1m))))
+            .Quote(2000, 50_000.0m, 50_000.0m, size: 100m)
+            .At(2500, s => s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(1.1m), sim.Px(51_000.0m))))
+            .Quote(3000, 50_000.0m, 50_000.0m, size: 100m)
+            .Run();
+
+        Assert.Empty(sim.Events.OfType<OrderRejected>());
+        Assert.Equal(1, sim.Exchange.OpenOrderCount);
+        Assert.Equal(new Money(2_800m, Currencies.USDT), Locked(sim));
+    }
+
+    [Fact]
     public void On_a_hedging_venue_an_order_against_the_position_still_has_to_be_paid_for()
     {
         // The same order that closes a position on a netting venue opens one of its own on a hedging venue, and that
