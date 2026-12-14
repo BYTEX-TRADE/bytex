@@ -157,6 +157,8 @@ public sealed class StopMarketOrder : Order
         }
     }
 
+    internal override void OnTriggered(OrderTriggered triggered) => MarkTriggered(triggered.EventTime);
+
     internal void MarkTriggered(UnixNanos ts)
     {
         IsTriggered = true;
@@ -191,6 +193,8 @@ public sealed class StopLimitOrder : Order
     }
 
     public bool IsTriggered { get; private set; }
+
+    internal override void OnTriggered(OrderTriggered triggered) => MarkTriggered();
 
     internal void MarkTriggered() => IsTriggered = true;
 

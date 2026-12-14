@@ -374,4 +374,49 @@ public class OrderStateMachineTests
         Assert.Equal(Price.Parse("95.50"), stopLimit.Price);
         Assert.Equal(Price.Parse("96.00"), stopLimit.TriggerPrice);
     }
+
+    [Fact]
+    public void Triggering_a_stop_market_order_sets_IsTriggered_and_TsTriggered_including_on_replay()
+    {
+        StopMarketOrder stop = StopMarketOrder.Create(BtcParams(OrderSide.Sell, "10.000000"), Price.Parse("95.00"));
+        Assert.False(stop.IsTriggered);
+        Assert.Null(stop.TsTriggered);
+
+        stop.Apply(Submitted(stop, t: 1));
+        stop.Apply(Accepted(stop, t: 2));
+        stop.Apply(Triggered(stop, t: 3));
+
+        Assert.True(stop.IsTriggered);
+        Assert.Equal(At(3), stop.TsTriggered);
+
+        stop.Apply(Fill(stop, "10.000000", "94.90", "T-1", t: 4));
+
+        Assert.True(stop.IsTriggered);
+        Assert.Equal(At(3), stop.TsTriggered);
+
+        StopMarketOrder replayed = Assert.IsType<StopMarketOrder>(OrderUnpacker.FromEvents(stop.Events));
+        Assert.True(replayed.IsTriggered);
+        Assert.Equal(At(3), replayed.TsTriggered);
+    }
+
+    [Fact]
+    public void Triggering_a_stop_limit_order_sets_IsTriggered_and_keeps_it_across_subsequent_events_and_replay()
+    {
+        StopLimitOrder stopLimit = StopLimitOrder.Create(BtcParams(OrderSide.Sell, "10.000000"), Price.Parse("94.50"), Price.Parse("95.00"));
+        Assert.False(stopLimit.IsTriggered);
+
+        stopLimit.Apply(Submitted(stopLimit, t: 1));
+        stopLimit.Apply(Accepted(stopLimit, t: 2));
+        stopLimit.Apply(Triggered(stopLimit, t: 3));
+
+        Assert.True(stopLimit.IsTriggered);
+
+        stopLimit.Apply(Fill(stopLimit, "4.000000", "94.50", "T-1", t: 4));
+        Assert.Equal(OrderStatus.PartiallyFilled, stopLimit.Status);
+        Assert.True(stopLimit.IsTriggered);
+
+        StopLimitOrder replayed = Assert.IsType<StopLimitOrder>(OrderUnpacker.FromEvents(stopLimit.Events));
+        Assert.True(replayed.IsTriggered);
+        Assert.Equal(OrderStatus.PartiallyFilled, replayed.Status);
+    }
 }
