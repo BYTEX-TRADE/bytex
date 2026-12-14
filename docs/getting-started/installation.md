@@ -46,6 +46,13 @@ dotnet build
 dotnet run --project examples/Bytex.Examples -- backtest-ema-cross
 ```
 
+The build needs the SDK's own prerequisites on the machine, ICU among them. On a
+minimal Linux container without `libicu`, `dotnet build` stops at
+`Determining projects to restore...` and prints no error, which reads like a hang
+in this repository; installing `libicu` (or running the build in the Docker image
+below) makes it proceed. The repository sets `InvariantGlobalization` for the
+engine itself, so the culture handling of prices and dates is unaffected.
+
 ## Docker
 
 ```bash
