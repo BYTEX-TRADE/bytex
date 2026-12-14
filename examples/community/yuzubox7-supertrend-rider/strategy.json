@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "2.0",
+  "id": "supertrend-rider",
+  "name": "Supertrend flip rider",
+  "description": "Rides a SuperTrend flip in the direction of a slow EMA: it goes long when the SuperTrend turns up while price is above the 200-bar EMA, and sells the position on the flip back down. The point of the slow EMA is not to pick the direction but to veto the long side of a downtrend, where every flip up is a bounce and the trailing stop does the rest. Positions last hours, not minutes, so a 10 bp fee is not the same obstacle it is to a bar-to-bar strategy.",
+  "metadata": { "tags": ["trend", "supertrend", "low-frequency"], "createdWith": "bytex/0.11.0", "difficulty": "simple", "runMode": "constant", "marketRegime": "trending" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "atrPeriod", "type": "int", "label": "SuperTrend ATR period", "value": "14", "min": "2", "max": "100", "step": "1" },
+    { "name": "multiplier", "type": "decimal", "label": "SuperTrend multiplier", "value": "3", "min": "0.5", "max": "10", "step": "0.25" },
+    { "name": "trendPeriod", "type": "int", "label": "Trend EMA (bars)", "value": "200", "min": "20", "max": "1000", "step": "10" },
+    { "name": "stopATR", "type": "decimal", "label": "Worst-case stop (ATR)", "value": "4", "min": "1", "max": "10", "step": "0.5" },
+    { "name": "size", "type": "decimal", "label": "Trade size (BTC)", "value": "0.2", "min": "0.001", "max": "5", "step": "0.05" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "st", "type": "ind.supertrend", "params": { "period": { "$param": "atrPeriod" }, "multiplier": { "$param": "multiplier" } } },
+    { "id": "trend", "type": "ind.ema", "params": { "period": { "$param": "trendPeriod" } } },
+    { "id": "flipUp", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "aboveTrend", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "entryOk", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": { "$param": "size" } }, "onlyWhenFlat": true } },
+    { "id": "flipDown", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "exit", "type": "act.close" },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopATR" } } },
+        "target": { "unit": "percent", "value": "100" },
+        "trail": { "enabled": false },
+        "timeStopBars": 0 } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "st:bars" },
+    { "from": "bars:bars", "to": "trend:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "st:direction", "to": "flipUp:a" },
+    { "from": "bars:close", "to": "aboveTrend:a" },
+    { "from": "trend:value", "to": "aboveTrend:b" },
+    { "from": "flipUp:out", "to": "entryOk:a" },
+    { "from": "aboveTrend:out", "to": "entryOk:b" },
+    { "from": "entryOk:out", "to": "buy:trigger" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" },
+    { "from": "st:direction", "to": "flipDown:a" },
+    { "from": "flipDown:out", "to": "exit:trigger" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Waiting for a flip up", "nodes": ["flipUp", "aboveTrend", "entryOk"], "initial": true },
+    { "id": "manage", "name": "Riding the trend", "nodes": ["flipDown"] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}
