@@ -391,6 +391,19 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         UnixNanos ts = o.Has("uTime") ? o.Ms("uTime") : o.Has("cTime") ? o.Ms("cTime") : Clock.Timestamp;
         string status = o.Str("status");
 
+        if (order.Status == OrderStatus.PendingUpdate && (status is "live" or "new" || IsFill(status)))
+        {
+            decimal rawSize = o.Dec("size");
+            decimal rawPrice = o.Dec("price");
+            Quantity updatedQty = rawSize > 0m ? instrument.MakeQuantity(rawSize) : order.Quantity;
+            Price? updatedPx = rawPrice > 0m ? instrument.MakePrice(rawPrice) : order.Price;
+            GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, updatedQty, updatedPx, null, ts);
+            if (!IsFill(status))
+            {
+                return;
+            }
+        }
+
         if (IsFill(status))
         {
             HandleFill(o, order, strategyId, instrument, clientOrderId, venueOrderId, ts);
@@ -824,6 +837,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         if (IsFutures)
         {
             body["productType"] = Market;
+            body["marginCoin"] = instrument.SettlementCurrency.Code;
             body["newClientOid"] = command.ClientOrderId.Value;
             if (command.Quantity is { } size)
             {

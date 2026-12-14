@@ -909,4 +909,53 @@ public sealed class BitgetExecutionClientTests
 
         Assert.Equal("USDT-FUTURES", Assert.Single(rig.Server.RequestsTo(FuturesPositions)).Query("productType"));
     }
+
+    [Fact]
+    public async Task A_derivative_amend_carries_margin_coin_and_stream_confirmations_emit_OrderUpdated()
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m));
+        AccountId account = rig.Client.AccountId;
+        order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, account, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        order.Apply(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId("1"), account, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument, order.ClientOrderId, order.VenueOrderId, rig.Qty(0.02m), rig.At(49000m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        using JsonDocument body = rig.LastBody(FuturesModifyOrder);
+        Assert.Equal("USDT", body.RootElement.GetProperty("marginCoin").GetString());
+
+        OrderPendingUpdate pending = Assert.IsType<OrderPendingUpdate>(await rig.Sink.NextOrderEventAsync());
+        order.Apply(pending);
+        rig.TradingRuntime.TradingRuntime.Cache.UpdateOrder(order);
+
+        await rig.Session.SendTextAsync($$"""
+            {"action":"snapshot","arg":{"instType":"USDT-FUTURES","channel":"orders","instId":"default"},
+             "data":[{"instId":"BTCUSDT","orderId":"1","clientOid":"{{order.ClientOrderId.Value}}","price":"49000",
+                      "size":"0.02","orderType":"limit","force":"gtc","side":"buy","status":"live",
+                      "cTime":"1790358274804","uTime":"1790358274950"}],"ts":1790358274950}
+            """);
+
+        OrderUpdated updated = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        Assert.Equal(0.02m, updated.Quantity.Value);
+        Assert.Equal(49000m, updated.Price!.Value.Value);
+
+        order.Apply(updated);
+        order.Apply(new OrderFilled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId!, account, new TradeId("t-1"), null, OrderSide.Buy, OrderType.Limit, rig.Qty(0.005m), rig.At(49000m), Currencies.USDT, new Money(0.01m, Currencies.USDT), LiquiditySide.Maker, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        order.Apply(new OrderPendingUpdate(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, account, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.TradingRuntime.TradingRuntime.Cache.UpdateOrder(order);
+
+        await rig.Session.SendTextAsync($$"""
+            {"action":"snapshot","arg":{"instType":"USDT-FUTURES","channel":"orders","instId":"default"},
+             "data":[{"instId":"BTCUSDT","orderId":"1","clientOid":"{{order.ClientOrderId.Value}}","price":"48500",
+                      "size":"0.03","orderType":"limit","force":"gtc","side":"buy","status":"partially_filled",
+                      "baseVolume":"0","fillPrice":"0","cTime":"1790358274804","uTime":"1790358275000"}],"ts":1790358275000}
+            """);
+
+        OrderUpdated partialUpdated = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        Assert.Equal(0.03m, partialUpdated.Quantity.Value);
+        Assert.Equal(48500m, partialUpdated.Price!.Value.Value);
+    }
 }
