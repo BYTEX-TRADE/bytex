@@ -926,6 +926,82 @@ public sealed class KrakenExecutionClientTests
         Assert.Equal("PF_XBTUSD", Form(rig.Server.RequestsTo("/derivatives/api/v3/cancelallorders").Single())["symbol"]);
     }
 
+    [Fact]
+    public async Task A_futures_open_orders_removal_emits_OrderCanceled_except_on_full_fill()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+
+        LimitOrder order = rig.Orders.Limit(_perp, OrderSide.Buy, rig.Instrument.MakeQuantity(0.001m), rig.Instrument.MakePrice(50_000m));
+        await rig.SubmitAsync(order);
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderSubmitted>());
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderAccepted>());
+        rig.TradingRuntime.TradingRuntime.Cache.UpdateOrder(order);
+
+        // Full-fill removals must not emit OrderCanceled because the fills feed closes the order.
+        await rig.Session.SendTextAsync("""
+            {"feed":"open_orders","is_cancel":true,"reason":"full_fill","order_id":"179f9af8-e45e-469d-b3e9-2fd4675cb7d0"}
+            """);
+
+        // A user cancel removal must emit OrderCanceled against the matching order.
+        await rig.Session.SendTextAsync("""
+            {"feed":"open_orders","is_cancel":true,"reason":"cancelled_by_user","order_id":"179f9af8-e45e-469d-b3e9-2fd4675cb7d0"}
+            """);
+
+        OrderCanceled canceled = await rig.Sink.NextOrderEventAsync<OrderCanceled>();
+        Assert.Equal(order.ClientOrderId, canceled.ClientOrderId);
+        Assert.Equal(new VenueOrderId("179f9af8-e45e-469d-b3e9-2fd4675cb7d0"), canceled.VenueOrderId);
+        Assert.Single(rig.Sink.AllOrderEvents.OfType<OrderCanceled>());
+    }
+
+    [Fact]
+    public async Task A_futures_amend_confirmation_on_the_stream_emits_OrderUpdated_with_amended_size_and_price()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+
+        LimitOrder order = rig.Orders.Limit(_perp, OrderSide.Buy, rig.Instrument.MakeQuantity(0.001m), rig.Instrument.MakePrice(50_000m));
+        await rig.SubmitAsync(order);
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderSubmitted>());
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderAccepted>());
+        rig.TradingRuntime.TradingRuntime.Cache.UpdateOrder(order);
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(
+                rig.TradingRuntime.Services.ModuleHostId, _strategy, _perp, order.ClientOrderId,
+                new VenueOrderId("179f9af8-e45e-469d-b3e9-2fd4675cb7d0"),
+                rig.Instrument.MakeQuantity(0.002m), rig.Instrument.MakePrice(49_000m), null, null,
+                Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>());
+        rig.TradingRuntime.TradingRuntime.Cache.UpdateOrder(order);
+
+        await rig.Session.SendTextAsync($$"""
+            {
+              "feed": "open_orders",
+              "is_cancel": false,
+              "reason": "edited_by_user",
+              "order": {
+                "instrument": "PF_XBTUSD",
+                "time": 1790359900000,
+                "qty": 0.002,
+                "filled": 0.0,
+                "limit_price": 49000.0,
+                "stop_price": 0.0,
+                "order_id": "179f9af8-e45e-469d-b3e9-2fd4675cb7d0",
+                "cli_ord_id": "{{order.ClientOrderId.Value}}"
+              }
+            }
+            """);
+
+        OrderEvent next = await rig.Sink.NextOrderEventAsync();
+        OrderUpdated updated = Assert.IsType<OrderUpdated>(next);
+        Assert.Equal(rig.Instrument.MakeQuantity(0.002m), updated.Quantity);
+        Assert.Equal(rig.Instrument.MakePrice(49_000m), updated.Price);
+        order.Apply(updated);
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+        Assert.Equal(0.002m, order.Quantity.Value);
+        Assert.Equal(49_000m, order.Price!.Value.Value);
+    }
+
     // ----- futures: the socket challenge -----
 
     [Fact]

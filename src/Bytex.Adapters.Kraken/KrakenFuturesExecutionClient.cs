@@ -368,26 +368,37 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         {
             foreach (JsonElement order in orders.EnumerateArray())
             {
-                ReportOrder(order, accepted: true);
+                ReportOrder(order, reason: null);
             }
 
             return;
         }
 
+        string reason = root.Str("reason");
         if (root.TryGetProperty("order", out JsonElement single))
         {
-            ReportOrder(single, accepted: true);
+            ReportOrder(single, reason);
             return;
         }
 
         // A removal carries the id and the reason and no order at all, which is what a cancel looks like here.
         if (root.Str("order_id") is { Length: > 0 } venueId)
         {
-            Log.LogInformation("Kraken futures dropped order {VenueOrderId}: {Reason}", venueId, root.Str("reason"));
+            Log.LogInformation("Kraken futures dropped order {VenueOrderId}: {Reason}", venueId, reason);
+            if (!string.Equals(reason, "full_fill", StringComparison.OrdinalIgnoreCase)
+                && OrderPlacedHere(root.Str("cli_ord_id"), venueId) is { IsClosed: false } order)
+            {
+                GenerateOrderCanceled(
+                    order.StrategyId,
+                    order.MarketKey,
+                    order.ClientOrderId,
+                    new VenueOrderId(venueId),
+                    root.Has("time") ? root.Ms("time") : Clock.Timestamp);
+            }
         }
     }
 
-    private void ReportOrder(JsonElement o, bool accepted)
+    private void ReportOrder(JsonElement o, string? reason)
     {
         // An order this node never placed. There is nothing to report it against, and inventing an id would attach
         // the venue's activity to an order that does not exist. Both ids are tried; see OrderPlacedHere.
@@ -396,17 +407,42 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
             return;
         }
 
-        if (!accepted)
+        VenueOrderId venueOrderId = new(o.Str("order_id"));
+        UnixNanos ts = o.Has("time") ? o.Ms("time") : Clock.Timestamp;
+
+        if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized or OrderStatus.Triggered)
+        {
+            GenerateOrderAccepted(order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, ts);
+            return;
+        }
+
+        if (Find(order.MarketKey) is not { } instrument)
         {
             return;
         }
 
-        GenerateOrderAccepted(
-            order.StrategyId,
-            order.MarketKey,
-            order.ClientOrderId,
-            new VenueOrderId(o.Str("order_id")),
-            o.Has("time") ? o.Ms("time") : Clock.Timestamp);
+        decimal totalQty = o.Has("qty") ? o.Dec("qty") + o.Dec("filled") : order.Quantity.Value;
+        Quantity quantity = totalQty > 0m ? instrument.MakeQuantity(totalQty) : order.Quantity;
+        Price? limitPrice = o.Dec("limit_price") > 0m ? instrument.MakePrice(o.Dec("limit_price")) : null;
+        Price? stopPrice = o.Dec("stop_price") > 0m ? instrument.MakePrice(o.Dec("stop_price")) : null;
+        bool edited = string.Equals(reason, "edited_by_user", StringComparison.OrdinalIgnoreCase);
+
+        if (order.Status == OrderStatus.PendingUpdate
+            || edited
+            || quantity != order.Quantity
+            || (limitPrice is not null && limitPrice != order.Price)
+            || (stopPrice is not null && stopPrice != order.TriggerPrice))
+        {
+            GenerateOrderUpdated(
+                order.StrategyId,
+                order.MarketKey,
+                order.ClientOrderId,
+                venueOrderId,
+                quantity,
+                limitPrice,
+                stopPrice,
+                ts);
+        }
     }
 
     private void HandleFills(JsonElement root)
