@@ -404,6 +404,30 @@ public class OrderBookTests
     }
 
     [Fact]
+    public void Simulated_fills_keep_a_fractional_remainder_at_a_whole_unit_level()
+    {
+        OrderBook book = new(_btc, BookType.L2);
+        book.Apply(Delta(BookAction.Add, OrderSide.Sell, "100.50", "0.5"));
+        book.Apply(Delta(BookAction.Add, OrderSide.Sell, "101.00", "1"));
+
+        IReadOnlyList<(Price Price, Quantity Size)> fills = book.SimulateFills(OrderSide.Buy, Quantity.Parse("1"));
+
+        Assert.Equal([0.5m, 0.5m], fills.Select(fill => fill.Size.Value));
+    }
+
+    [Fact]
+    public void Simulated_fills_do_not_round_up_fractional_liquidity_at_the_limit()
+    {
+        OrderBook book = new(_btc, BookType.L2);
+        book.Apply(Delta(BookAction.Add, OrderSide.Buy, "100.00", "0.6"));
+        book.Apply(Delta(BookAction.Add, OrderSide.Buy, "99.50", "1"));
+
+        IReadOnlyList<(Price Price, Quantity Size)> fills = book.SimulateFills(OrderSide.Sell, Quantity.Parse("1"), Price.Parse("100.00"));
+
+        Assert.Equal(0.6m, Assert.Single(fills).Size.Value);
+    }
+
+    [Fact]
     public void Simulated_fills_stop_at_the_limit_price()
     {
         OrderBook book = TwoLevelBook();
