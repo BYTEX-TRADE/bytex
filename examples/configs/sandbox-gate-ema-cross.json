@@ -1,0 +1,54 @@
+{
+  "tradingRuntime": {
+    "moduleHostId": "SANDBOX-001",
+    "environment": "sandbox",
+    "loadState": false,
+    "saveState": false
+  },
+  "dataClients": [
+    {
+      "factory": "GATE",
+      "clientId": "GATE",
+      "config": {
+        "productType": "Spot",
+        "instrumentProvider": {
+          "loadIds": [
+            "bx-market:v2/GATE/BTC_USDT"
+          ]
+        }
+      }
+    }
+  ],
+  "executionClients": [
+    {
+      "factory": "SANDBOX",
+      "clientId": "GATE-SANDBOX",
+      "config": {
+        "venue": "GATE",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT",
+          "1 BTC"
+        ]
+      }
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Examples.Strategies.EmaCross",
+      "payload": {
+        "strategyId": "EmaCross-001",
+        "marketKey": "bx-market:v2/GATE/BTC_USDT",
+        "candleSeries": "bx-candle:v2/GATE/BTC_USDT/minute/1/last/computed",
+        "fastPeriod": 2,
+        "slowPeriod": 3,
+        "tradeSize": 0.001
+      }
+    }
+  ],
+  "reconcileOnStart": false,
+  "cancelOrdersOnStop": true,
+  "closePositionsOnStop": false,
+  "heartbeatInterval": "00:01:00"
+}
