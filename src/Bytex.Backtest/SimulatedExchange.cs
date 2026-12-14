@@ -836,6 +836,17 @@ public sealed class SimulatedExchange : IMatchingEngineHost
                 return;
             }
 
+            Quantity? remainingQty = command.Quantity is { } q
+                ? (order.FilledQuantity.Value > 0m
+                    ? new Quantity(Math.Max(0m, q.Value - order.FilledQuantity.Value), q.Precision)
+                    : q)
+                : (order.FilledQuantity.Value > 0m ? order.LeavesQuantity : null);
+            if (Unaffordable(order, remainingQty, command.Price ?? order.Price) is { } why)
+            {
+                Client.RaiseModifyRejectedById(command, why, ts);
+                return;
+            }
+
             engine.ProcessModify(order, command.Quantity, command.Price, command.TriggerPrice, ts);
         });
     }
@@ -929,7 +940,10 @@ public sealed class SimulatedExchange : IMatchingEngineHost
 
     public void OnUpdated(Order order, Quantity quantity, Price? price, Price? triggerPrice, UnixNanos ts)
     {
-        bool changed = Reserve(order, quantity, price);
+        Quantity remaining = order.FilledQuantity.Value > 0m
+            ? new Quantity(Math.Max(0m, quantity.Value - order.FilledQuantity.Value), quantity.Precision)
+            : quantity;
+        bool changed = Reserve(order, remaining, price);
         Client.RaiseUpdated(order, quantity, price, triggerPrice, ts);
         PublishHolds(changed, ts);
     }
@@ -1142,17 +1156,20 @@ public sealed class SimulatedExchange : IMatchingEngineHost
     }
 
     /// <summary>Why the account cannot carry the order, or null when it can.</summary>
-    private string? Unaffordable(Order order)
+    private string? Unaffordable(Order order, Quantity? quantity = null, Price? price = null)
     {
-        Dictionary<Currency, decimal>? required = Requirement(order);
+        Dictionary<Currency, decimal>? required = Requirement(order, quantity, price);
         if (required is null)
         {
             return null;
         }
 
+        _reserved.TryGetValue(order.ClientOrderId, out Dictionary<Currency, decimal>? held);
         foreach ((Currency currency, decimal amount) in required)
         {
-            if (Free(currency) >= amount)
+            decimal free = Free(currency);
+            decimal available = free + (held?.GetValueOrDefault(currency) ?? 0m);
+            if (available >= amount)
             {
                 continue;
             }
@@ -1161,7 +1178,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
                 ? "insufficient balance"
                 : string.Create(
                     CultureInfo.InvariantCulture,
-                    $"insufficient margin: {new Money(amount, currency)} needed at {Leverage(order.MarketKey)}x leverage, {new Money(Free(currency), currency)} free");
+                    $"insufficient margin: {new Money(amount, currency)} needed at {Leverage(order.MarketKey)}x leverage, {new Money(free, currency)} free");
         }
 
         return null;
