@@ -38,6 +38,13 @@ public interface ISimulationModule
     /// boundary has been crossed since it last acted, because only it knows what its boundary is.
     /// </summary>
     void OnTime(UnixNanos now, ISimulatedVenueState venue);
+
+    /// <summary>
+    /// Clears any per-run state when the venue is reset between runs.
+    /// </summary>
+    void Reset()
+    {
+    }
 }
 
 /// <summary>
@@ -163,6 +170,9 @@ public sealed class RolloverInterestModule : ISimulationModule
 
     /// <inheritdoc/>
     public string Name => SimulationCapabilities.RolloverInterest;
+
+    /// <inheritdoc/>
+    public void Reset() => _chargedThrough = null;
 
     /// <inheritdoc/>
     public void OnTime(UnixNanos now, ISimulatedVenueState venue)
