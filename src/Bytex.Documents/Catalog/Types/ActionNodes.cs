@@ -473,11 +473,12 @@ internal static class ActionNodes
             decimal priceValue = ApplyOffset(P.Obj("offset"), instrument, basePrice, ctx.Dec("atr"), direction);
             Price price = instrument.MakePrice(priceValue);
 
+            bool reduceOnly = P.Bool("reduceOnly", false);
             Quantity? quantity = ctx.Dec("quantity") is { } q ? instrument.MakeQuantity(q) : null;
             if (quantity is null)
             {
                 NodeParams sizing = P.Obj("sizing");
-                quantity = Sizing.Compute(Services, instrument, sizing, orderType == "market" ? ctx.Last : price.Value, ctx.Dec("stop"), m => ctx.Emit("sizing", m));
+                quantity = Sizing.Compute(Services, instrument, sizing, orderType == "market" ? ctx.Last : price.Value, ctx.Dec("stop"), m => ctx.Emit("sizing", m), side: side, reduceOnly: reduceOnly);
             }
 
             if (quantity is null || quantity.Value.Value <= 0m)
@@ -487,7 +488,6 @@ internal static class ActionNodes
             }
 
             TimeInForce tif = Tif(P.Str("tif", "gtc"));
-            bool reduceOnly = P.Bool("reduceOnly", false);
             bool postOnly = P.Bool("postOnly", false);
             List<string> tags = P.StrOrNull("tag") is { } tag ? [tag, "node:" + NodeId] : ["node:" + NodeId];
 
@@ -606,7 +606,7 @@ internal static class ActionNodes
                 if (quantity is null)
                 {
                     NodeParams sizing = P.Obj("sizing");
-                    quantity = Sizing.Compute(Services, instrument, sizing, reference, stopValue, m => ctx.Emit("sizing", m));
+                    quantity = Sizing.Compute(Services, instrument, sizing, reference, stopValue, m => ctx.Emit("sizing", m), side: side);
                 }
 
                 // A bracket is an entry with a stop behind it and a target beyond it. A level on the wrong side would fill or be
@@ -1130,7 +1130,7 @@ internal static class ActionNodes
                 int levels = P.Int("levels", 4);
                 OrderSide side = Side(P.Str("side", "buy"));
                 NodeParams sizing = P.Obj("sizing");
-                Quantity? total = ctx.Dec("quantity") is { } q ? instrument.MakeQuantity(q) : Sizing.Compute(Services, instrument, sizing, (from + to) / 2m, null, m => ctx.Emit("sizing", m));
+                Quantity? total = ctx.Dec("quantity") is { } q ? instrument.MakeQuantity(q) : Sizing.Compute(Services, instrument, sizing, (from + to) / 2m, null, m => ctx.Emit("sizing", m), side: side);
                 if (total is null)
                 {
                     ctx.Emit("skip", "trigger ignored: sizing produced no quantity");
