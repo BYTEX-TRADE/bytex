@@ -207,8 +207,9 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             return;
         }
 
+        InstrumentClass expectedClass = ExpectedClass;
         IReadOnlyList<Instrument> tradable =
-            [.. Services.Cache.Instruments(Venue).Concat(_instruments.GetAll()).DistinctBy(i => i.Id)];
+            [.. Services.Cache.Instruments(Venue).Where(i => i.InstrumentClass == expectedClass).Concat(_instruments.GetAll()).DistinctBy(i => i.Id)];
 
         // Before anything is sent. A venue asked for more leverage than it grants does not refuse - it grants
         // what it will and trades on, so the strategy would run at a size it was never tested at.
@@ -243,7 +244,16 @@ public sealed class OkxExecutionClient : ExecutionClientBase
 
     private static string Raw(MarketKey id) => OkxVenue.ToRawSymbol(id);
 
-    private Instrument? Find(MarketKey id) => _instruments.Find(id) ?? Services.Cache.Instrument(id);
+    private InstrumentClass ExpectedClass => _config.InstrumentType switch
+    {
+        OkxInstrumentType.Spot => InstrumentClass.Spot,
+        OkxInstrumentType.Swap => InstrumentClass.Swap,
+        OkxInstrumentType.Futures => InstrumentClass.Future,
+        _ => throw new ArgumentOutOfRangeException(nameof(_config.InstrumentType), _config.InstrumentType, null),
+    };
+
+    private Instrument? Find(MarketKey id) =>
+        _instruments.Find(id) ?? (Services.Cache.Instrument(id) is { } cached && cached.InstrumentClass == ExpectedClass ? cached : null);
 
     private Instrument? FindByRaw(string instId) => Find(OkxVenue.ToMarketKey(instId));
 
