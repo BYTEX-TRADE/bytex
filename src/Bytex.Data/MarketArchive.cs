@@ -185,10 +185,7 @@ public sealed class MarketArchive
         await WriteFundingRatesAsync(list.OfType<FundingRateUpdate>(), ct).ConfigureAwait(false);
         await WriteOrderBookDepthAsync(list.OfType<OrderBookDepth>(), ct).ConfigureAwait(false);
 
-        // A batch of deltas is deltas, so it is flattened into them rather than turned away.
-        await WriteOrderBookDeltasAsync(
-            list.OfType<OrderBookDelta>().Concat(list.OfType<OrderBookDeltas>().SelectMany(b => b.Deltas)),
-            ct).ConfigureAwait(false);
+        await WriteOrderBookDeltasAsync(FlattenDeltas(list), ct).ConfigureAwait(false);
 
         List<IData> unstorable = [.. list.Where(d => d is not (QuoteTick or TradeTick or Bar or FundingRateUpdate or OrderBookDepth or OrderBookDelta or OrderBookDeltas))];
         if (unstorable.Count > 0)
@@ -198,6 +195,25 @@ public sealed class MarketArchive
                 $"This catalog has nowhere to put {kinds}. It stores quotes, trades, bars, funding rates, book deltas "
                 + "and book depth. Nothing was dropped silently - the rest of the batch was written and this is the "
                 + "part that was not, so write these elsewhere or leave them out of the batch.");
+        }
+    }
+
+    // Expand each batch in place so a standalone update at the same timestamp stays after its snapshot.
+    private static IEnumerable<OrderBookDelta> FlattenDeltas(IEnumerable<IData> data)
+    {
+        foreach (IData item in data)
+        {
+            if (item is OrderBookDelta delta)
+            {
+                yield return delta;
+            }
+            else if (item is OrderBookDeltas batch)
+            {
+                foreach (OrderBookDelta member in batch.Deltas)
+                {
+                    yield return member;
+                }
+            }
         }
     }
 
