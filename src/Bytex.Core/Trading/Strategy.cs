@@ -190,7 +190,7 @@ public abstract class Strategy : RuntimeModule
             CancelGtdTimer(e.ClientOrderId);
         }
 
-        if (Config.ManageContingentOrders && e is OrderFilled or OrderCanceled or OrderExpired)
+        if (Config.ManageContingentOrders && e is OrderFilled or OrderCanceled or OrderExpired or OrderRejected or OrderDenied)
         {
             ManageContingencies(e);
         }
@@ -511,9 +511,9 @@ public abstract class Strategy : RuntimeModule
                         {
                             CancelOrder(linked);
                         }
-                        else if (linked.LeavesQuantity != order.LeavesQuantity)
+                        else if (linked.LeavesQuantity > order.LeavesQuantity)
                         {
-                            ModifyOrder(linked, order.LeavesQuantity);
+                            ModifyOrder(linked, new Quantity(linked.FilledQuantity.Value + order.LeavesQuantity.Value, linked.Quantity.Precision));
                         }
                     }
                 }
@@ -532,7 +532,7 @@ public abstract class Strategy : RuntimeModule
                 break;
 
             case ContingencyType.Oto:
-                if (e is OrderCanceled or OrderExpired)
+                if (e is OrderCanceled or OrderExpired or OrderRejected or OrderDenied)
                 {
                     foreach (ClientOrderId linkedId in order.LinkedOrderIds)
                     {

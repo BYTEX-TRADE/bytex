@@ -194,4 +194,94 @@ public class StrategyContingencyTests
 
         Assert.Empty(h.Client.Commands);
     }
+
+    [Fact]
+    public void Oco_rejection_cancels_the_sibling()
+    {
+        using TradingRuntimeHarness h = new();
+        ProbeStrategy strategy = h.StartWithStrategy(Managing());
+        (LimitOrder a, LimitOrder b) = LinkedPair(ContingencyType.Oco);
+        strategy.DoSubmit(a);
+        strategy.DoSubmit(b);
+        h.Client.EmitSubmitted(a);
+        h.Accept(b);
+        h.Client.Commands.Clear();
+
+        h.Client.EmitRejected(a, "post-only would cross");
+
+        Assert.Equal(b.ClientOrderId, Assert.Single(h.Client.Received<CancelOrder>()).ClientOrderId);
+    }
+
+    [Fact]
+    public void Ouo_denial_cancels_the_sibling()
+    {
+        using TradingRuntimeHarness h = new();
+        ProbeStrategy strategy = h.StartWithStrategy(Managing());
+        (LimitOrder a, LimitOrder b) = LinkedPair(ContingencyType.Ouo);
+        strategy.DoSubmit(b);
+        h.Accept(b);
+        h.TradingRuntime.OrderPolicy.SetTradingState(TradingState.Halted);
+        h.Client.Commands.Clear();
+
+        strategy.DoSubmit(a);
+
+        Assert.Equal(OrderStatus.Denied, a.Status);
+        Assert.Equal(b.ClientOrderId, Assert.Single(h.Client.Received<CancelOrder>()).ClientOrderId);
+    }
+
+    [Fact]
+    public void Oto_parent_that_is_rejected_takes_its_children_with_it()
+    {
+        using TradingRuntimeHarness h = new();
+        ProbeStrategy strategy = h.StartWithStrategy(Managing());
+        OrderList bracket = strategy.Factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"), Price.Parse("45000.00"), Price.Parse("55000.00"),
+            entryPrice: Price.Parse("50000.00"), entryType: OrderType.Limit);
+        strategy.DoSubmitList(bracket);
+        h.Client.EmitSubmitted(bracket.First);
+        h.Accept(bracket.Orders[1]);
+        h.Accept(bracket.Orders[2]);
+        h.Client.Commands.Clear();
+
+        h.Client.EmitRejected(bracket.First, "rejected by venue");
+
+        Assert.Equal(
+            [bracket.Orders[1].ClientOrderId, bracket.Orders[2].ClientOrderId],
+            h.Client.Received<CancelOrder>().Select(c => c.ClientOrderId));
+    }
+
+    [Fact]
+    public void Ouo_partial_fill_resizes_a_partially_filled_sibling_to_filled_plus_remaining()
+    {
+        using TradingRuntimeHarness h = new();
+        (_, LimitOrder a, LimitOrder b) = WorkingPair(h, ContingencyType.Ouo);
+
+        // Sibling b partially fills 0.400 (leaves 0.600); a is amended to 0.600 total.
+        h.Client.EmitFilled(b, "T-1", "0.400", "45000.00");
+        h.TradingRuntime.OrderCoordinator.Process(TestEvents.Updated(a, "0.600"));
+        h.Client.Commands.Clear();
+
+        // Now a partially fills 0.300 (leaves 0.300). b already has 0.400 filled, so its new total
+        // quantity must be 0.400 + 0.300 = 0.700 (leaving 0.300 open), not 0.300.
+        h.Client.EmitFilled(a, "T-2", "0.300", "55000.00");
+
+        ModifyOrder modify = Assert.IsType<ModifyOrder>(Assert.Single(h.Client.Commands));
+        Assert.Equal(b.ClientOrderId, modify.ClientOrderId);
+        Assert.Equal(Quantity.Parse("0.700"), modify.Quantity);
+    }
+
+    [Fact]
+    public void Ouo_partial_fill_never_increases_a_sibling_with_fewer_leaves()
+    {
+        using TradingRuntimeHarness h = new();
+        (_, LimitOrder a, LimitOrder b) = WorkingPair(h, ContingencyType.Ouo);
+
+        // b partially fills 0.500 (leaves 0.500), before a's resize has landed (a still has 1.000 leaves).
+        h.Client.EmitFilled(b, "T-1", "0.500", "45000.00");
+        h.Client.Commands.Clear();
+
+        // a partially fills 0.100 (leaves 0.900 > b's 0.500 leaves). b must not be grown up to 0.900 leaves.
+        h.Client.EmitFilled(a, "T-2", "0.100", "55000.00");
+
+        Assert.Empty(h.Client.Received<ModifyOrder>());
+    }
 }
