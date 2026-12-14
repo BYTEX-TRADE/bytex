@@ -195,4 +195,113 @@ public sealed class BacktestNodeTests : IDisposable
         Assert.Equal(TimeSpan.FromMilliseconds(30), venue.LatencyModel.CancelLatency);
         Assert.False(venue.RejectStopOrdersAtMarket);
     }
+
+    [Fact]
+    public async Task Plugin_simulation_module_factory_is_resolved_and_applied_during_run()
+    {
+        await WriteGoldenCatalogAsync();
+        PluginRegistry registry = new();
+        registry.AddPlugin(new FlatFeeModulePlugin());
+        BacktestRunConfig run = new()
+        {
+            Engine = new BacktestEngineConfig { RunId = "plugin-module" },
+            Venues =
+            [
+                new BacktestVenueConfig
+                {
+                    Venue = "SIM",
+                    StartingBalances = ["10000 USDT"],
+                    Modules =
+                    [
+                        new SimulationModuleConfig
+                        {
+                            Name = "flatCustodyFee",
+                            Parameters = new Dictionary<string, string> { ["amount"] = "12.5" },
+                        },
+                        new SimulationModuleConfig
+                        {
+                            Name = SimulationCapabilities.RolloverInterest,
+                            Parameters = new Dictionary<string, string>
+                            {
+                                ["rolloverTimeOfDay"] = "21:00:00",
+                                ["longDailyRate"] = "0.0002",
+                                ["shortDailyRate"] = "0.0002",
+                            },
+                        },
+                    ],
+                },
+            ],
+            Data = [new BacktestDataConfig { CatalogPath = CatalogPath, DataKind = "bars", CandleSeries = Scripted.MinuteBars(_spot) }],
+        };
+
+        BacktestResult result = await new BacktestNode(registry).RunAsync(run);
+
+        Assert.Contains("flatCustodyFee", result.Applied);
+        CurrencyStatistics usdt = result.Currencies.Single(c => c.Currency.Equals(Currencies.USDT));
+        Assert.Equal(9_987.5m, usdt.EndingBalance);
+    }
+
+    [Fact]
+    public async Task Unknown_simulation_module_error_lists_loaded_plugin_modules()
+    {
+        await WriteGoldenCatalogAsync();
+        PluginRegistry registry = new();
+        registry.AddPlugin(new FlatFeeModulePlugin());
+        BacktestRunConfig run = new()
+        {
+            Engine = new BacktestEngineConfig { RunId = "unknown-module" },
+            Venues =
+            [
+                new BacktestVenueConfig
+                {
+                    Venue = "SIM",
+                    StartingBalances = ["10000 USDT"],
+                    Modules = [new SimulationModuleConfig { Name = "doesNotExist" }],
+                },
+            ],
+            Data = [new BacktestDataConfig { CatalogPath = CatalogPath, DataKind = "bars", CandleSeries = Scripted.MinuteBars(_spot) }],
+        };
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => new BacktestNode(registry).RunAsync(run));
+
+        Assert.Contains("flatCustodyFee", error.Message, StringComparison.Ordinal);
+        Assert.Contains(SimulationCapabilities.RolloverInterest, error.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class FlatFeeModulePlugin : IPlugin, ISimulationModuleFactory
+    {
+        public string Id => "test.flat-fee-module";
+
+        public string Version => "1.0.0";
+
+        public void Register(IPluginRegistry registry)
+        {
+        }
+
+        public IReadOnlyList<string> Names => ["flatCustodyFee"];
+
+        public ISimulationModule Create(string name, IReadOnlyDictionary<string, string> parameters)
+        {
+            decimal amount = decimal.Parse(parameters["amount"], System.Globalization.CultureInfo.InvariantCulture);
+            return new FlatFeeModule(name, amount);
+        }
+    }
+
+    private sealed class FlatFeeModule(string name, decimal amount) : ISimulationModule
+    {
+        private bool _charged;
+
+        public string Name => name;
+
+        public void OnTime(UnixNanos now, ISimulatedVenueState venue)
+        {
+            if (_charged)
+            {
+                return;
+            }
+
+            _charged = true;
+            venue.Charge(Name, new Money(-amount, Currencies.USDT), "flat custody fee", now);
+        }
+    }
 }
