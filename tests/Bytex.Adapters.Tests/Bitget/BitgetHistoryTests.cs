@@ -455,6 +455,25 @@ public sealed class BitgetHistoryTests
     }
 
     [Fact]
+    public async Task A_limit_on_funding_counts_from_the_end_the_caller_anchored()
+    {
+        await using LoopbackServer server = Venue(settlementsAtVenue: 250);
+        using BitgetHttp http = Http(server);
+
+        IReadOnlyList<FundingRateUpdate> newest = await BitgetHistory.FetchFundingRatesAsync(
+            http, _perp, null, null, 5);
+        Assert.Equal(5, newest.Count);
+        Assert.Equal(UnixNanos.FromMilliseconds(FundingAt(245)), newest[0].EventTime);
+        Assert.Equal(UnixNanos.FromMilliseconds(FundingAt(249)), newest[^1].EventTime);
+
+        IReadOnlyList<FundingRateUpdate> oldest = await BitgetHistory.FetchFundingRatesAsync(
+            http, _perp, FundingAt(10), FundingAt(249), 5);
+        Assert.Equal(5, oldest.Count);
+        Assert.Equal(UnixNanos.FromMilliseconds(FundingAt(10)), oldest[0].EventTime);
+        Assert.Equal(UnixNanos.FromMilliseconds(FundingAt(14)), oldest[^1].EventTime);
+    }
+
+    [Fact]
     public async Task The_recorded_funding_payload_parses_into_the_settlements_the_venue_really_sent()
     {
         await using LoopbackServer server = new(new Routes()

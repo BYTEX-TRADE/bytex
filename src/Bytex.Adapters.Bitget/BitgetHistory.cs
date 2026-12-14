@@ -233,12 +233,18 @@ public static class BitgetHistory
             if (count < BitgetVenue.FundingPage
                 || oldest == long.MaxValue
                 || (startMs is { } begins && oldest <= begins)
-                || (limit is { } asked && rates.Count >= asked))
+                || (startMs is null && limit is { } asked && rates.Count >= asked))
             {
                 break;
             }
         }
 
-        return [.. rates.DistinctBy(r => r.EventTime).OrderBy(r => r.EventTime.Value)];
+        List<FundingRateUpdate> ordered = [.. rates.DistinctBy(r => r.EventTime).OrderBy(r => r.EventTime.Value)];
+        if (limit is { } wanted && ordered.Count > wanted)
+        {
+            return startMs is null ? [.. ordered.TakeLast(Math.Max(0, wanted))] : [.. ordered.Take(Math.Max(0, wanted))];
+        }
+
+        return ordered;
     }
 }
