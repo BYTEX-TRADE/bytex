@@ -171,10 +171,22 @@ public sealed class NodeLevels
     // text where they are not. Parsed invariantly: the sign and the digit shapes of a level id are the engine's, not
     // the machine's, and a saved order that read differently on another host would restore a ladder rearranged.
     private void Sort() => _order.Sort(static (a, b) =>
-        int.TryParse(a, NumberStyles.Integer, CultureInfo.InvariantCulture, out int left)
-        && int.TryParse(b, NumberStyles.Integer, CultureInfo.InvariantCulture, out int right)
-            ? left.CompareTo(right)
-            : string.CompareOrdinal(a, b));
+    {
+        bool leftIsInt = int.TryParse(a, NumberStyles.Integer, CultureInfo.InvariantCulture, out int left);
+        bool rightIsInt = int.TryParse(b, NumberStyles.Integer, CultureInfo.InvariantCulture, out int right);
+        if (leftIsInt && rightIsInt)
+        {
+            int cmp = left.CompareTo(right);
+            return cmp != 0 ? cmp : string.CompareOrdinal(a, b);
+        }
+
+        if (leftIsInt != rightIsInt)
+        {
+            return leftIsInt ? -1 : 1;
+        }
+
+        return string.CompareOrdinal(a, b);
+    });
 }
 
 /// <summary>
@@ -373,23 +385,21 @@ public sealed class TrackedOrder
 
     public void Load(JsonElement state)
     {
-        if (state.TryGetProperty("id", out JsonElement id) && id.ValueKind == JsonValueKind.String)
-        {
-            Id = new ClientOrderId(id.GetString()!);
-        }
-
+        Id = state.TryGetProperty("id", out JsonElement id) && id.ValueKind == JsonValueKind.String
+            ? new ClientOrderId(id.GetString()!)
+            : null;
         SubmittedAt = state.TryGetProperty("submittedAt", out JsonElement s) && s.ValueKind == JsonValueKind.Number ? s.GetInt64() : 0;
         IsWorking = state.TryGetProperty("working", out JsonElement w) && w.ValueKind == JsonValueKind.True;
-        if (state.TryGetProperty("position", out JsonElement p) && p.ValueKind == JsonValueKind.String)
-        {
-            PositionId = new PositionId(p.GetString()!);
-        }
-
-        if (state.TryGetProperty("fillPrice", out JsonElement fill) && fill.ValueKind == JsonValueKind.Number)
-        {
-            FillPrice = fill.GetDecimal();
-        }
-
+        PositionId = state.TryGetProperty("position", out JsonElement p) && p.ValueKind == JsonValueKind.String
+            ? new PositionId(p.GetString()!)
+            : null;
+        FillPrice = state.TryGetProperty("fillPrice", out JsonElement fill) && fill.ValueKind == JsonValueKind.Number
+            ? fill.GetDecimal()
+            : null;
+        PendingSubmitted = false;
+        PendingFilled = false;
+        PendingRejected = false;
+        LastReason = null;
         IsWorked = state.TryGetProperty("worked", out JsonElement worked) && worked.ValueKind == JsonValueKind.True;
         WorkedQuantity = Number(state, "workedQuantity");
         FilledQuantity = Number(state, "filledQuantity");
