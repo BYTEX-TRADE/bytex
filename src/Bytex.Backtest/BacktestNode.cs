@@ -646,6 +646,19 @@ public sealed class BacktestNode
 
             List<IData> batch = new(chunk);
             bool ran = false;
+
+            void DispatchBatch(bool isFinal)
+            {
+                UnixNanos? chunkEnd = isFinal
+                    ? run.End
+                    : (run.End is { } limit && limit < batch[^1].CreatedTime ? limit : batch[^1].CreatedTime);
+                engine.AddData(batch);
+                engine.Run(run.Start, chunkEnd, streaming: !isFinal);
+                engine.ReleaseDispatched();
+                batch = new List<IData>(chunk);
+                ran = true;
+            }
+
             while (sources.Count > 0)
             {
                 // The earliest head across the sources. With a handful of configs a scan is cheaper than a heap and
@@ -671,19 +684,12 @@ public sealed class BacktestNode
                     continue;
                 }
 
-                engine.AddData(batch);
-                engine.Run(run.Start, run.End, streaming: true);
-                engine.ReleaseDispatched();
-                batch = new List<IData>(chunk);
-                ran = true;
+                DispatchBatch(isFinal: sources.Count == 0);
             }
 
             if (batch.Count > 0)
             {
-                engine.AddData(batch);
-                engine.Run(run.Start, run.End, streaming: true);
-                engine.ReleaseDispatched();
-                ran = true;
+                DispatchBatch(isFinal: true);
             }
 
             if (!ran)

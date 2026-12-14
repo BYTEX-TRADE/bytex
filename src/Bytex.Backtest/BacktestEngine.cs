@@ -125,6 +125,7 @@ public sealed class BacktestEngine : IDisposable
         _sorted.Clear();
         _sortedOrder.Clear();
         _dispatched = 0;
+        _lastDispatchedOrder = -1;
         _dataSorted = false;
 
         return released;
