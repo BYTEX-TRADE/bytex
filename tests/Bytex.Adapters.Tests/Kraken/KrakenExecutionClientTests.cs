@@ -1081,4 +1081,71 @@ public sealed class KrakenExecutionClientTests
 
         Assert.Empty(spot.Except(futures, StringComparer.Ordinal));
     }
+
+    [Fact]
+    public async Task Spot_order_report_separates_trigger_and_limit_prices_and_preserves_post_only_and_tif()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        rig.Routes.On("POST", "/0/private/OpenOrders", KrakenPayloads.Envelope("""
+            {"open":{
+              "O-SL":{"cl_ord_id":"O-SL-1","status":"open","opentm":1790359841.0,"oflags":"fciq","timeinforce":"GTC","descr":{"pair":"BTC/USD","type":"sell","ordertype":"stop-loss-limit","price":"49000.0","price2":"48900.0"},"vol":"0.5","vol_exec":"0.0","price":"0.0"},
+              "O-SM":{"cl_ord_id":"O-SM-1","status":"open","opentm":1790359842.0,"oflags":"","timeinforce":"GTC","descr":{"pair":"BTC/USD","type":"sell","ordertype":"stop-loss","price":"48000.0"},"vol":"0.25","vol_exec":"0.0","price":"0.0"},
+              "O-PO":{"cl_ord_id":"O-PO-1","status":"open","opentm":1790359843.0,"oflags":"post,fciq","timeinforce":"IOC","descr":{"pair":"BTC/USD","type":"buy","ordertype":"limit","price":"47000.0"},"vol":"0.1","vol_exec":"0.0","price":"0.0"}
+            }}
+            """));
+
+        IReadOnlyList<OrderStatusReport> reports = await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, CancellationToken.None);
+        OrderStatusReport stopLimit = reports.Single(r => r.ClientOrderId?.Value == "O-SL-1");
+        OrderStatusReport stopMarket = reports.Single(r => r.ClientOrderId?.Value == "O-SM-1");
+        OrderStatusReport postOnly = reports.Single(r => r.ClientOrderId?.Value == "O-PO-1");
+
+        Assert.Equal(OrderType.StopLimit, stopLimit.OrderType);
+        Assert.Equal(49_000m, stopLimit.TriggerPrice!.Value.Value);
+        Assert.Equal(48_900m, stopLimit.Price!.Value.Value);
+
+        Assert.Equal(OrderType.StopMarket, stopMarket.OrderType);
+        Assert.Equal(48_000m, stopMarket.TriggerPrice!.Value.Value);
+        Assert.Null(stopMarket.Price);
+
+        Assert.Equal(OrderType.Limit, postOnly.OrderType);
+        Assert.Equal(TimeInForce.Ioc, postOnly.TimeInForce);
+        Assert.True(postOnly.PostOnly);
+        Assert.Equal(47_000m, postOnly.Price!.Value.Value);
+    }
+
+    [Fact]
+    public async Task Futures_order_report_distinguishes_stop_limit_take_profit_limit_post_only_and_ioc()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        rig.Routes.On("GET", "/derivatives/api/v3/openorders", _ => StubResponse.Json("""
+            {"result":"success","openOrders":[
+              {"order_id":"V-1","cliOrdId":"C-SL","symbol":"PF_XBTUSD","side":"sell","orderType":"stp","limitPrice":48900,"stopPrice":49000,"unfilledSize":0.01,"filledSize":0,"reduceOnly":true,"status":"untouched","receivedTime":"2026-09-25T18:00:00.000Z","lastUpdateTime":"2026-09-25T18:00:05.000Z"},
+              {"order_id":"V-2","cliOrdId":"C-TP","symbol":"PF_XBTUSD","side":"buy","orderType":"take_profit","limitPrice":52100,"stopPrice":52000,"unfilledSize":0.01,"filledSize":0,"reduceOnly":false,"status":"untouched","receivedTime":"2026-09-25T18:00:00.000Z"},
+              {"order_id":"V-3","cliOrdId":"C-POST","symbol":"PF_XBTUSD","side":"buy","orderType":"post","limitPrice":47000,"unfilledSize":0.01,"filledSize":0,"reduceOnly":false,"status":"untouched","receivedTime":"2026-09-25T18:00:00.000Z"},
+              {"order_id":"V-4","cliOrdId":"C-IOC","symbol":"PF_XBTUSD","side":"buy","orderType":"ioc","limitPrice":50000,"unfilledSize":0.01,"filledSize":0,"reduceOnly":false,"status":"untouched","receivedTime":"2026-09-25T18:00:00.000Z"}
+            ]}
+            """));
+
+        IReadOnlyList<OrderStatusReport> reports = await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, CancellationToken.None);
+        OrderStatusReport stopLimit = reports.Single(r => r.ClientOrderId?.Value == "C-SL");
+        OrderStatusReport takeProfitLimit = reports.Single(r => r.ClientOrderId?.Value == "C-TP");
+        OrderStatusReport postOnly = reports.Single(r => r.ClientOrderId?.Value == "C-POST");
+        OrderStatusReport ioc = reports.Single(r => r.ClientOrderId?.Value == "C-IOC");
+
+        Assert.Equal(OrderType.StopLimit, stopLimit.OrderType);
+        Assert.Equal(49_000m, stopLimit.TriggerPrice!.Value.Value);
+        Assert.Equal(48_900m, stopLimit.Price!.Value.Value);
+        Assert.True(stopLimit.TsLast > stopLimit.TsAccepted);
+
+        Assert.Equal(OrderType.LimitIfTouched, takeProfitLimit.OrderType);
+        Assert.Equal(52_000m, takeProfitLimit.TriggerPrice!.Value.Value);
+        Assert.Equal(52_100m, takeProfitLimit.Price!.Value.Value);
+
+        Assert.Equal(OrderType.Limit, postOnly.OrderType);
+        Assert.True(postOnly.PostOnly);
+
+        Assert.Equal(OrderType.Limit, ioc.OrderType);
+        Assert.Equal(TimeInForce.Ioc, ioc.TimeInForce);
+    }
+
 }
