@@ -307,6 +307,29 @@ public class AccountTests
     }
 
     [Fact]
+    public void Applying_a_new_account_state_clears_margins_absent_from_the_snapshot()
+    {
+        MarketKey eth = EthPerp().Id;
+        MarketKey btc = BtcUsdt().Id;
+        MarginAccount account = UsdtMargin([
+            new MarginBalance(Usdt("200"), Usdt("100"), eth),
+            new MarginBalance(Usdt("50"), Usdt("25"), btc),
+        ]);
+
+        // Only BTC remains open in the next snapshot; ETH closed and must no longer linger.
+        account.Apply(State(AccountType.Margin, Currencies.USDT, [], [new MarginBalance(Usdt("50"), Usdt("25"), btc)], t: 1));
+
+        Assert.False(account.Margins.ContainsKey(eth));
+        Assert.Single(account.Margins);
+        Assert.Equal(Usdt("50"), account.Margins[btc].Initial);
+
+        // All positions closed: snapshot carries no margins.
+        account.Apply(State(AccountType.Margin, Currencies.USDT, [], [], t: 2));
+
+        Assert.Empty(account.Margins);
+    }
+
+    [Fact]
     public void A_margin_fill_that_only_opens_a_position_settles_nothing()
     {
         MarginAccount account = UsdtMargin();

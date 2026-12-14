@@ -203,6 +203,7 @@ public sealed class MarginAccount : Account
     public override void Apply(AccountState state)
     {
         base.Apply(state);
+        _margins.Clear();
         foreach (MarginBalance margin in state.Margins)
         {
             _margins[margin.MarketKey] = margin;
