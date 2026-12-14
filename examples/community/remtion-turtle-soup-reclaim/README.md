@@ -1,0 +1,94 @@
+# Failed breakdown reclaim (turtle soup)
+
+A long-only mean-reversion strategy written as a Bytex strategy document (JSON, no C#).
+It buys the bar that **pierces below the recent range low and closes back above it** while
+momentum is still cool, then protects the trade with a stop under the range low and a 1.5R target.
+
+Market: `SIM/BTCUSDT` spot, 1-minute bars, last price.
+Engine commit used for the figures below: `a0e400c` (bytex 0.11.0 line).
+
+## Trading idea
+
+A range low is where stop orders tend to sit. When price pokes under it and closes back
+inside the range on the same bar, the break has failed and the same crowd is now trapped
+short. The strategy takes the long side of that failure instead of chasing the break.
+
+It is deliberately the opposite of a breakout entry, and it is not a parameter variation of
+the existing `breakout-retest` or `support-bounce` examples: the trigger needs the pierce and
+the reclaim **on the same bar**, and the stop is anchored to the range low it just failed to
+break.
+
+## Rules
+
+| Element | Rule |
+| --- | --- |
+| Range | Lowest low of the previous `lookback` bars (current bar excluded) |
+| Pierce | Current bar's `low` < range low |
+| Reclaim | Current bar's `close` > range low |
+| Filter | RSI(14) < `rsiCap` (45) — the reclaim must not already be a strong momentum bar |
+| Entry | Buy at market, only when flat |
+| Size | Risk `riskPct` (0.5%) of equity per trade, distance to stop sized from ATR |
+| Stop | Range low minus `stopBufferAtr` × ATR(14) |
+| Target | `targetR` (1.5R) |
+| Trail | After 1R, stop to breakeven |
+| Exit | Stop, target, or protective trail; the cycle restarts when the position closes |
+
+Parameters live at the top of `strategy.json` and are all overridable through `backtest.json`.
+
+## Files
+
+| File | Contents |
+| --- | --- |
+| `strategy.json` | Engine strategy document, version 2 format |
+| `backtest.json` | Runnable backtest configuration (venue, data, document path, balances) |
+| `result.json` | `result.json` written by the Engine for exactly the run described below |
+
+## Reproduce the run
+
+Data is generated, not bought: `examples/Bytex.Examples` writes a synthetic random walk with a
+fixed seed, so anyone can rebuild the same bars.
+
+```sh
+# 1. build
+dotnet build
+
+# 2. synthetic catalog: SIM/BTCUSDT, 5,000 one-minute bars, seed 7, start price 50,000
+dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 5000
+
+# 3. validate the document exactly as CI does
+dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/remtion-turtle-soup-reclaim/strategy.json
+
+# 4. run the backtest (paths in backtest.json are relative to the repository root)
+dotnet run --project src/Bytex.Cli -- backtest --config examples/community/remtion-turtle-soup-reclaim/backtest.json --output ./reports
+```
+
+The Engine writes `reports/remtion-turtle-soup-reclaim/result.json`; that file is the submitted
+`result.json` in this directory.
+
+Run settings: `SIM` cash account, starting balances `1,000,000 USDT` and `10 BTC`, maker and
+taker fee 0.1% (the venue's default), market entries filled as taker, no parameter overrides,
+data seed 7, 5,000 bars from 2025-01-01T00:01Z to 2025-01-04T11:20Z.
+
+## Figures a reviewer can check
+
+| Figure | Value |
+| --- | --- |
+| Bars processed | 5,000 in 0.53 s |
+| Orders / positions | 77 orders, 20 positions (19 closed, 1 open at the end) |
+| Win rate | 52.6% (10 winners, 9 losers) |
+| USDT equity | 1,000,000.00 → 768,855.24, **−0.45%** |
+| Realised / unrealised | −4,317.95 / −223.51 USDT |
+| Commissions | 39,457.94 USDT |
+| Max drawdown | 21,933.40 USDT (2.18%) |
+| Profit factor / expectancy | 0.69 / −221.67 USDT per trade |
+
+**Read the result honestly: this run loses money.** Two things drive it. The synthetic series is a
+seeded random walk — it has no range structure to revert from, so the pattern fires on noise — and
+the strategy pays 0.1% taker fees on both sides of every round trip, which is 39,458 USDT across
+77 orders. A 52.6% win rate cannot pay that. The entry logic is what is being submitted, not a
+claim of edge: on data with real liquidity pockets the same document can be re-run by swapping the
+catalog, and the fees, fill model and sizing stay the engine's, not the strategy's.
+
+What the run does show is that the document is wired correctly end to end: it validates with zero
+warnings, it takes 20 trades, its stop and target are anchored to the range low, and it reproduces
+the same figures on every run.

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": "2.0",
+  "id": "community-remtion-turtle-soup-reclaim",
+  "name": "Failed breakdown reclaim (turtle soup)",
+  "description": "Buys the bar that pierces below the N-bar low and closes back above it while RSI is still cool. The stop sits under the range low by a fraction of ATR, the target is 1.5R, and the stop trails to breakeven after 1R.",
+  "metadata": { "template": false, "tags": ["mean-reversion", "failed-breakdown", "ranging"], "createdWith": "bytex/0.11.0", "difficulty": "simple", "runMode": "constant", "marketRegime": "ranging" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "lookback", "type": "int", "label": "Range lookback (bars)", "value": "30", "min": "10", "max": "200", "step": "1" },
+    { "name": "rsiCap", "type": "decimal", "label": "RSI cap at entry", "value": "45", "min": "20", "max": "60", "step": "1" },
+    { "name": "stopBufferAtr", "type": "decimal", "label": "Stop buffer below the range low (ATR)", "value": "0.5", "min": "0.1", "max": "2", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Target (R multiple)", "value": "1.5", "min": "0.5", "max": "5", "step": "0.5" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "0.5", "min": "0.1", "max": "5", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "range", "type": "level.range", "params": { "lookback": { "$param": "lookback" }, "excludeCurrent": true } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": 14 } },
+    { "id": "pierced", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "reclaimed", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "pin", "type": "cond.all" },
+    { "id": "rsiCool", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "rsiCap" } } },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" } }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "stopBufferAtr" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": 0 } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "range:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:low", "to": "pierced:a" },
+    { "from": "range:low", "to": "pierced:b" },
+    { "from": "bars:close", "to": "reclaimed:a" },
+    { "from": "range:low", "to": "reclaimed:b" },
+    { "from": "pierced:out", "to": "pin:a" },
+    { "from": "reclaimed:out", "to": "pin:b" },
+    { "from": "pin:out", "to": "entry:a" },
+    { "from": "rsiCool:out", "to": "entry:b" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "range:low", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "range:low", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" },
+    { "from": "rsi:value", "to": "rsiCool:a" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["pierced", "reclaimed", "pin", "rsiCool", "entry"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
