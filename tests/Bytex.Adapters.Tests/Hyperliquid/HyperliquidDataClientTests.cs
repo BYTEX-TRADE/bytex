@@ -407,4 +407,28 @@ public sealed class HyperliquidDataClientTests
         await client.DisconnectAsync(CancellationToken.None);
         client.Dispose();
     }
+
+    [Fact]
+    public async Task Shared_active_asset_ctx_stays_subscribed_until_both_mark_and_funding_unsubscribe()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        await rig.Client.SubscribeAsync(new SubscribeMarkPrices(rig.Btc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        JsonElement sub = await rig.NextSubscriptionAsync();
+        Assert.Equal("subscribe", sub.GetProperty("method").GetString());
+        Assert.Equal("activeAssetCtx", sub.GetProperty("subscription").GetProperty("type").GetString());
+
+        await rig.Client.SubscribeAsync(new SubscribeFundingRates(rig.Btc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeMarkPrices(rig.Btc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Trades(rig.Btc), CancellationToken.None);
+        JsonElement next = await rig.NextSubscriptionAsync();
+        Assert.Equal("subscribe", next.GetProperty("method").GetString());
+        Assert.Equal("trades", next.GetProperty("subscription").GetProperty("type").GetString());
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeFundingRates(rig.Btc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        JsonElement unsub = await rig.NextSubscriptionAsync();
+        Assert.Equal("unsubscribe", unsub.GetProperty("method").GetString());
+        Assert.Equal("activeAssetCtx", unsub.GetProperty("subscription").GetProperty("type").GetString());
+    }
 }

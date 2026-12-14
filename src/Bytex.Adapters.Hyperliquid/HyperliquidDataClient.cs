@@ -34,6 +34,7 @@ public sealed class HyperliquidDataClient : DataClientBase
     private readonly HyperliquidHttp _http;
     private readonly HyperliquidInstrumentProvider _instruments;
     private readonly HashSet<string> _subscriptions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _sharedAssetCtxKinds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CandleSeries> _candleSubscriptions = new(StringComparer.Ordinal);
     private readonly Dictionary<CandleSeries, long> _formingOpen = new();
 
@@ -179,11 +180,11 @@ public sealed class HyperliquidDataClient : DataClientBase
             // Mark price and funding arrive on ONE channel, in one object, so either subscription asks for the same
             // thing and both are published from it.
             case SubscribeMarkPrices m:
-                Subscribe(HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(m.MarketKey));
+                SubscribeShared(HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(m.MarketKey), "mark");
                 break;
 
             case SubscribeFundingRates f:
-                Subscribe(HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(f.MarketKey));
+                SubscribeShared(HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(f.MarketKey), "funding");
                 break;
 
             default:
@@ -195,13 +196,24 @@ public sealed class HyperliquidDataClient : DataClientBase
     public override Task UnsubscribeAsync(UnsubscribeCommand command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
+        (string Coin, string Kind)? shared = command switch
+        {
+            UnsubscribeMarkPrices m => (HyperliquidVenue.ToCoin(m.MarketKey), "mark"),
+            UnsubscribeFundingRates f => (HyperliquidVenue.ToCoin(f.MarketKey), "funding"),
+            _ => null,
+        };
+
+        if (shared is { } sh)
+        {
+            UnsubscribeShared(HyperliquidChannels.ActiveAssetCtx, sh.Coin, sh.Kind);
+            return Task.CompletedTask;
+        }
+
         (string Channel, string Coin, string? Interval)? topic = command switch
         {
             UnsubscribeQuoteTicks q => (HyperliquidChannels.Bbo, HyperliquidVenue.ToCoin(q.MarketKey), null),
             UnsubscribeTradeTicks t => (HyperliquidChannels.Trades, HyperliquidVenue.ToCoin(t.MarketKey), null),
             UnsubscribeOrderBookDeltas d => (HyperliquidChannels.L2Book, HyperliquidVenue.ToCoin(d.MarketKey), null),
-            UnsubscribeMarkPrices m => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(m.MarketKey), null),
-            UnsubscribeFundingRates f => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(f.MarketKey), null),
             UnsubscribeBars b => (HyperliquidChannels.Candle, HyperliquidVenue.ToCoin(b.CandleSeries.MarketKey), HyperliquidVenue.Interval(b.CandleSeries.Spec)),
             _ => null,
         };
@@ -234,6 +246,51 @@ public sealed class HyperliquidDataClient : DataClientBase
 
     /// <summary>A channel and coin, remembered so a reconnected socket can be told about it again.</summary>
     private void Subscribe(string channel, string coin) => Send(HyperliquidChannels.Subscribe(channel, coin, null));
+
+    private void SubscribeShared(string channel, string coin, string kind)
+    {
+        string message = HyperliquidChannels.Subscribe(channel, coin, null);
+        bool added;
+        lock (_gate)
+        {
+            if (!_sharedAssetCtxKinds.TryGetValue(coin, out HashSet<string>? kinds))
+            {
+                kinds = new HashSet<string>(StringComparer.Ordinal);
+                _sharedAssetCtxKinds[coin] = kinds;
+            }
+
+            kinds.Add(kind);
+            added = _subscriptions.Add(message);
+        }
+
+        if (added)
+        {
+            _ws?.SendText(message);
+        }
+    }
+
+    private void UnsubscribeShared(string channel, string coin, string kind)
+    {
+        string subscribed = HyperliquidChannels.Subscribe(channel, coin, null);
+        bool removed = false;
+        lock (_gate)
+        {
+            if (_sharedAssetCtxKinds.TryGetValue(coin, out HashSet<string>? kinds))
+            {
+                kinds.Remove(kind);
+                if (kinds.Count == 0)
+                {
+                    _sharedAssetCtxKinds.Remove(coin);
+                    removed = _subscriptions.Remove(subscribed);
+                }
+            }
+        }
+
+        if (removed)
+        {
+            _ws?.SendText(HyperliquidChannels.Subscribe(channel, coin, null, subscribe: false));
+        }
+    }
 
     private void Send(string message)
     {
