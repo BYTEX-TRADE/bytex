@@ -44,6 +44,7 @@ public sealed class BybitExecutionClientTests
             "stop-market-buy-mark" => rig.Orders.StopMarket(id, OrderSide.Buy, rig.Qty(0.5m), rig.Px(26_000m), TriggerType.MarkPrice),
             "stop-limit-sell-index" => rig.Orders.StopLimit(id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(23_990m), rig.Px(24_000m), TriggerType.IndexPrice),
             "market-if-touched-sell" => rig.Orders.MarketIfTouched(id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(26_000m)),
+            "market-if-touched-buy" => rig.Orders.MarketIfTouched(id, OrderSide.Buy, rig.Qty(0.5m), rig.Px(24_000m)),
             "limit-if-touched-buy" => rig.Orders.LimitIfTouched(id, OrderSide.Buy, rig.Qty(0.5m), rig.Px(23_990m), rig.Px(24_000m)),
             "trailing-stop" => rig.Orders.TrailingStopMarket(id, OrderSide.Sell, rig.Qty(0.5m), 100m),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
@@ -80,9 +81,11 @@ public sealed class BybitExecutionClientTests
     }
 
     [Theory]
-    [InlineData("market-buy", "category=spot;symbol=BTCUSDT;side=Buy;orderType=Market;qty=0.5", "marketUnit;reduceOnly")]
+    [InlineData("market-buy", "category=spot;symbol=BTCUSDT;side=Buy;orderType=Market;qty=0.5;marketUnit=baseCoin", "reduceOnly")]
     [InlineData("market-buy-quote-quantity", "category=spot;orderType=Market;qty=100;marketUnit=quoteCoin", "price")]
-    [InlineData("stop-market-sell", "category=spot;orderType=Market;triggerPrice=24000;orderFilter=StopOrder", "reduceOnly")]
+    [InlineData("stop-market-sell", "category=spot;orderType=Market;triggerPrice=24000;orderFilter=StopOrder;marketUnit=baseCoin", "reduceOnly")]
+    [InlineData("market-if-touched-buy", "side=Buy;orderType=Market;qty=0.5;triggerPrice=24000;orderFilter=StopOrder;marketUnit=baseCoin", "price")]
+    [InlineData("limit-gtc", "category=spot;orderType=Limit;qty=0.5", "marketUnit")]
     public async Task Spot_orders_carry_the_spot_category_and_spot_only_fields(string kind, string expected, string absent)
     {
         await using BybitExecRig rig = new(BybitProductType.Spot);
