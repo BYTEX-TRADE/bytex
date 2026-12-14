@@ -1,0 +1,74 @@
+{
+  "schemaVersion": "2.0",
+  "id": "regression-trend-quality",
+  "name": "Regression trend quality",
+  "description": "Buys only when a least-squares line through the last four hours of closes is rising, explains most of the movement, and price is holding above the line. Most trend rules ask which way price went. This one also asks how cleanly it went there, and refuses to trade a slope that is mostly noise. It leaves when the slope turns down or the fit collapses, with an ATR stop, a target, and a time stop underneath.",
+  "metadata": {
+    "tags": ["trend", "statistical", "intraday"],
+    "difficulty": "moderate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "regPeriod", "type": "int", "label": "Regression window (bars)", "value": "240", "min": "30", "max": "1000", "step": "10" },
+    { "name": "r2Min", "type": "decimal", "label": "Minimum R-squared to enter", "value": "0.55", "min": "0.1", "max": "0.95", "step": "0.05" },
+    { "name": "r2Exit", "type": "decimal", "label": "R-squared that ends the trade", "value": "0.25", "min": "0", "max": "0.9", "step": "0.05" },
+    { "name": "atrMult", "type": "decimal", "label": "Stop distance (ATR)", "value": "2.5", "min": "0.5", "max": "6", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Target (R)", "value": "2", "min": "0.5", "max": "5", "step": "0.25" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "360", "min": "0", "max": "2000", "step": "10" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after a loss (bars)", "value": "30", "min": "1", "max": "1000", "step": "10" },
+    { "name": "size", "type": "decimal", "label": "Trade size (BTC)", "value": "0.1", "min": "0.001", "max": "5", "step": "0.05" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "reg", "type": "ind.linreg", "params": { "period": { "$param": "regPeriod" } } },
+    { "id": "slopeUp", "type": "cond.compare", "params": { "op": "gt", "value": 0 } },
+    { "id": "fitOk", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "r2Min" } } },
+    { "id": "aboveLine", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "entryOk", "type": "cond.all" },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": { "$param": "size" } }, "onlyWhenFlat": true } },
+    { "id": "slopeDown", "type": "cond.compare", "params": { "op": "lt", "value": 0 } },
+    { "id": "fitLost", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "r2Exit" } } },
+    { "id": "trendOver", "type": "cond.any" },
+    { "id": "exit", "type": "act.close" },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "atrMult" } } }, "target": { "unit": "r", "value": { "$param": "targetR" } }, "trail": { "enabled": false }, "timeStopBars": { "$param": "timeStopBars" } } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "reg:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "reg:slope", "to": "slopeUp:a" },
+    { "from": "reg:rSquared", "to": "fitOk:a" },
+    { "from": "bars:close", "to": "aboveLine:a" },
+    { "from": "reg:value", "to": "aboveLine:b" },
+    { "from": "slopeUp:out", "to": "entryOk:a" },
+    { "from": "fitOk:out", "to": "entryOk:b" },
+    { "from": "aboveLine:out", "to": "entryOk:c" },
+    { "from": "cooldown:ok", "to": "entryOk:d" },
+    { "from": "entryOk:out", "to": "buy:trigger" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" },
+    { "from": "reg:slope", "to": "slopeDown:a" },
+    { "from": "reg:rSquared", "to": "fitLost:a" },
+    { "from": "slopeDown:out", "to": "trendOver:a" },
+    { "from": "fitLost:out", "to": "trendOver:b" },
+    { "from": "trendOver:out", "to": "exit:trigger" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Waiting for a clean trend", "nodes": ["slopeUp", "fitOk", "aboveLine", "entryOk", "cooldown"], "initial": true },
+    { "id": "manage", "name": "In a position", "nodes": ["slopeDown", "fitLost", "trendOver"] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}
