@@ -1,0 +1,64 @@
+{
+  "engine": {
+    "runId": "slx202-multi-asset-vol-parity",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "start": "2024-01-01T04:00:00Z",
+  "end": "2026-01-01T00:00:00Z",
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.10,
+      "probSlippage": 0,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Slx202.MultiAssetVolParity.MultiAssetVolParity",
+      "payload": {
+        "strategyId": "MultiAssetVolParity-001",
+        "fastPeriod": 60,
+        "slowPeriod": 180,
+        "stopAtr": 6,
+        "rebalanceBars": 6,
+        "drift": 0.05,
+        "assetCap": 0.40,
+        "grossLimit": 0.90,
+        "drawdownTrigger": 0.10,
+        "recoveryDrawdown": 0.05,
+        "defensiveScale": 0.50
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
