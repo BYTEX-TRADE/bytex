@@ -524,7 +524,7 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        if (order.IsPostOnly && order.Price is { } postPrice && Crosses(order.Side, postPrice.Value))
+        if (order.IsPostOnly && order.Type is OrderType.Limit or OrderType.MarketToLimit && order.Price is { } postPrice && Crosses(order.Side, postPrice.Value))
         {
             _host.OnRejected(order, "post-only order would have crossed the book", ts);
             return;
@@ -646,7 +646,8 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        if (order.IsPostOnly && price is { } p && Crosses(order.Side, p.Value))
+        bool restsInBook = order.Type is OrderType.Limit or OrderType.MarketToLimit || _triggered.Contains(order.ClientOrderId);
+        if (order.IsPostOnly && restsInBook && price is { } p && Crosses(order.Side, p.Value))
         {
             _host.OnModifyRejected(order, "post-only modification would have crossed the book", ts);
             return;
@@ -908,6 +909,13 @@ internal sealed class OrderMatchingEngine
 
         if (aggressive && (through || touch))
         {
+            if (order.IsPostOnly)
+            {
+                Close(order);
+                Cancel(order);
+                return;
+            }
+
             // Crossing on arrival takes as far into the book as its own price allows.
             Take(order, opposite.Value, limitPrice);
             return;
