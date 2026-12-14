@@ -191,4 +191,35 @@ public class AverageDirectionalIndexTests
         Check.Close(200m / 3m, adx.PlusDi);
         Assert.Equal(0m, adx.MinusDi);
     }
+
+    [Fact]
+    public void Flat_bars_still_initialize_ADX_at_zero()
+    {
+        AverageDirectionalIndex adx = new(3);
+        for (int i = 0; i < 7; i++)
+        {
+            adx.Update(Make.Bar(high: 5m, low: 5m, close: 5m));
+        }
+
+        Assert.True(adx.IsInitialized);
+        Assert.Equal((0m, 0m, 0m), (adx.Value, adx.PlusDi, adx.MinusDi));
+    }
+
+    [Fact]
+    public void Zero_true_range_after_movement_clears_DIs_and_decays_ADX_instead_of_freezing_stale_values()
+    {
+        AverageDirectionalIndex adx = new(1);
+        adx.Update(Make.Bar(high: 10m, low: 8m, close: 9m));
+        adx.Update(Make.Bar(high: 12m, low: 9m, close: 11m));
+        Assert.True(adx.IsInitialized);
+        Assert.True(adx.PlusDi > 0m);
+        Assert.Equal(100m, adx.Value);
+
+        // Flat bar matching previous close -> TR = 0, smoothed TR = 0 for period 1.
+        adx.Update(Make.Bar(high: 11m, low: 11m, close: 11m));
+
+        Assert.Equal(0m, adx.PlusDi);
+        Assert.Equal(0m, adx.MinusDi);
+        Assert.Equal(0m, adx.Value);
+    }
 }

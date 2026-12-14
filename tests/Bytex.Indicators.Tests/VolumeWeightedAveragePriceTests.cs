@@ -150,4 +150,19 @@ public class VolumeWeightedAveragePriceTests
             Check.Close(priceVolume / volume, vwap.Value, because: $"index {i}");
         }
     }
+
+    [Fact]
+    public void Reset_clears_the_tracked_UTC_day_so_raw_inputs_followed_by_a_dated_bar_behave_like_a_fresh_instance()
+    {
+        VolumeWeightedAveragePrice vwap = new();
+        vwap.Update(Make.Trade(price: 500m, size: 10m, ts: Day1));
+        vwap.Reset();
+
+        // UpdateRaw keeps the internal day (default on a fresh instance).
+        // A dated bar on Day1 must start a fresh Day1 accumulator rather than blending with the raw update.
+        vwap.UpdateRaw(100m);
+        vwap.Update(Make.Bar(high: 20m, low: 20m, close: 20m, volume: 2m, ts: Day1));
+
+        Assert.Equal(20m, vwap.Value);
+    }
 }
