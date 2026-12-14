@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Primitives;
@@ -194,7 +195,7 @@ public sealed record BacktestBatch
                 run.Instrument?.Value ?? string.Empty,
                 run.Period?.Name ?? string.Empty,
                 run.ParameterText,
-                run.Result?.Trades.ClosedPositions ?? 0,
+                run.Result?.Positions.Count(p => p.Side == PositionSide.Flat && p.RealizedPnl.Currency == currency) ?? 0,
                 stats?.TotalPnl ?? 0m,
                 stats?.ReturnPercent ?? 0m,
                 stats?.MaxDrawdownPercent ?? 0m,
