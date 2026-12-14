@@ -83,13 +83,32 @@ public sealed record BacktestSearchObjective
             ["returnPercent"] = row => row.ReturnPercent,
             ["maxDrawdownPercent"] = row => row.MaxDrawdownPercent,
             ["sharpeRatio"] = row => (decimal)row.SharpeRatio,
-            ["profitFactor"] = row => row.ProfitFactor ?? decimal.MaxValue,
+            ["profitFactor"] = row => row.ProfitFactor ?? (row.Trades > 0 && row.TotalPnl > 0m ? decimal.MaxValue : decimal.MinValue),
             ["trades"] = row => row.Trades,
         };
 
     /// <summary>This objective as the function the search actually uses; higher is always better by the time it is used.</summary>
     public Func<BacktestBatchRow, decimal> Fitness()
     {
+        if (Figure.Equals("profitFactor", StringComparison.OrdinalIgnoreCase))
+        {
+            return row =>
+            {
+                if (row.ProfitFactor is { } pf)
+                {
+                    return Minimize ? -pf : pf;
+                }
+
+                if (row.Trades > 0 && row.TotalPnl > 0m)
+                {
+                    return Minimize ? -decimal.MaxValue : decimal.MaxValue;
+                }
+
+                // Zero-trade or flat-PnL runs have no profit factor and must always rank worst regardless of Minimize.
+                return decimal.MinValue;
+            };
+        }
+
         Func<BacktestBatchRow, decimal> figure;
         if (Figures.TryGetValue(Figure, out Func<BacktestBatchRow, decimal>? built))
         {

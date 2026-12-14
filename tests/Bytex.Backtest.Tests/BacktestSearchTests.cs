@@ -486,4 +486,17 @@ public sealed class BacktestSearchTests : IDisposable
 
         Assert.Contains("nothing to judge a candidate by", error.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Profit_factor_objective_ranks_a_zero_trade_candidate_below_a_profitable_one()
+    {
+        BacktestBatchRow active = new(0, "active", "BTCUSDT", "1m", "fast=5", Trades: 10, TotalPnl: 250m, ReturnPercent: 25m, MaxDrawdownPercent: 5m, SharpeRatio: 1.5, ProfitFactor: 2.5m, Failure: string.Empty);
+        BacktestBatchRow inactive = new(1, "inactive", "BTCUSDT", "1m", "fast=99", Trades: 0, TotalPnl: 0m, ReturnPercent: 0m, MaxDrawdownPercent: 0m, SharpeRatio: 0.0, ProfitFactor: null, Failure: string.Empty);
+        BacktestBatchRow allWinners = new(2, "winners", "BTCUSDT", "1m", "fast=3", Trades: 4, TotalPnl: 120m, ReturnPercent: 12m, MaxDrawdownPercent: 0m, SharpeRatio: 2.0, ProfitFactor: null, Failure: string.Empty);
+
+        Func<BacktestBatchRow, decimal> fitness = new BacktestSearchObjective { Figure = "profitFactor", Currency = "USDT" }.Fitness();
+
+        Assert.True(fitness(active) > fitness(inactive), $"active ({fitness(active)}) should beat zero-trade inactive ({fitness(inactive)})");
+        Assert.True(fitness(allWinners) > fitness(active), $"all-winner run ({fitness(allWinners)}) should beat finite profit factor ({fitness(active)})");
+    }
 }
