@@ -210,4 +210,112 @@ public sealed class TimeInForceTests
         Assert.Equal(sim.Px(99.50m), sim.SingleFill(order!).LastPx);
         Assert.Equal(OrderStatus.Filled, order!.Status);
     }
+
+    [Fact]
+    public void Limit_on_open_order_waits_for_the_next_bar_open_even_when_marketable_on_arrival()
+    {
+        // A buy limit at 105.00 submitted when the last quote/bar is 100.50 is marketable right now,
+        // yet AtTheOpen must wait for the next bar's open (102.00) rather than filling on arrival.
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.Bar(60_000, 100.00m, 101.00m, 99.50m, 100.50m)
+            .At(90_000, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(105.00m), TimeInForce.AtTheOpen)))
+            .At(100_000, s => s.Note("status " + order!.Status))
+            .Bar(120_000, 102.00m, 104.00m, 101.00m, 103.00m)
+            .Run();
+
+        Assert.Contains("100000|status Accepted", sim.Strategy.Journal);
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(sim.Px(102.00m), fill.LastPx);
+        Assert.Equal(Scripted.Ms(120_000), fill.EventTime);
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+    }
+
+    [Fact]
+    public void Limit_on_close_order_waits_for_bar_close_instead_of_filling_intrabar()
+    {
+        // Buy limit at 103.50 AtTheClose submitted when the market is at 110.00 (not marketable on arrival):
+        // the next bar opens at 102.00 and dips to 101.00, yet the order must wait for the 103.00 close.
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.Bar(60_000, 109.00m, 111.00m, 108.50m, 110.00m)
+            .At(90_000, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(103.50m), TimeInForce.AtTheClose)))
+            .Bar(120_000, 102.00m, 104.00m, 101.00m, 103.00m)
+            .Run();
+
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(sim.Px(103.00m), fill.LastPx);
+        Assert.Equal(LiquiditySide.Taker, fill.LiquiditySide);
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+    }
+
+    [Fact]
+    public void Auction_limit_order_partially_filled_under_bar_volume_cap_expires_remainder_cleanly()
+    {
+        // Not marketable on arrival (bar 1 closes at 110.00); bar 2 opens at 102.00 with volume 100
+        // (10% BarVolumeShare -> budget 10). The 20-unit AtTheOpen limit order takes 10 at the open
+        // and must expire its unfilled remainder instead of hanging orphaned in PartiallyFilled.
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BarVolumeShare = 0.10m });
+        LimitOrder? order = null;
+        sim.Bar(60_000, 109.00m, 111.00m, 108.50m, 110.00m, volume: 100m)
+            .At(90_000, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(20m), sim.Px(105.00m), TimeInForce.AtTheOpen)))
+            .Bar(120_000, 102.00m, 104.00m, 101.00m, 103.00m, volume: 100m)
+            .Bar(180_000, 102.00m, 104.00m, 101.00m, 103.00m, volume: 100m)
+            .Run();
+
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(sim.Qty(10m), fill.LastQty);
+        Assert.Equal(sim.Px(102.00m), fill.LastPx);
+        Assert.Equal(OrderStatus.Expired, order!.Status);
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
+
+    [Fact]
+    public void Auction_limit_order_with_zero_bar_volume_expires_instead_of_hanging_orphaned()
+    {
+        // Not marketable on arrival (bar 1 closes at 110.00); bar 2 opens at 102.00 with zero volume.
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BarVolumeShare = 0.10m });
+        LimitOrder? order = null;
+        sim.Bar(60_000, 109.00m, 111.00m, 108.50m, 110.00m, volume: 100m)
+            .At(90_000, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(10m), sim.Px(105.00m), TimeInForce.AtTheOpen)))
+            .Bar(120_000, 102.00m, 104.00m, 101.00m, 103.00m, volume: 0m)
+            .Run();
+
+        Assert.Empty(sim.Fills(order!));
+        Assert.Equal(OrderStatus.Expired, order!.Status);
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
+
+    [Fact]
+    public void Auction_market_to_limit_order_partially_filled_under_bar_volume_cap_expires_remainder_without_resting()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BarVolumeShare = 0.10m });
+        MarketToLimitOrder? order = null;
+        sim.Bar(60_000, 100.00m, 101.00m, 99.50m, 100.50m, volume: 100m)
+            .At(90_000, s => order = s.Submit(s.Orders.MarketToLimit(sim.Id, OrderSide.Buy, sim.Qty(20m), TimeInForce.AtTheOpen)))
+            .Bar(120_000, 102.00m, 104.00m, 101.00m, 103.00m, volume: 100m)
+            .Bar(180_000, 101.00m, 102.00m, 100.00m, 101.50m, volume: 1_000m)
+            .Run();
+
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(sim.Qty(10m), fill.LastQty);
+        Assert.Equal(sim.Px(102.00m), fill.LastPx);
+        Assert.Equal(OrderStatus.Expired, order!.Status);
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
+
+    [Fact]
+    public void At_the_close_order_fills_under_close_only_bar_execution_mode()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BarExecution = BarExecutionMode.CloseOnly });
+        MarketToLimitOrder? order = null;
+        sim.Bar(60_000, 100.00m, 101.00m, 99.00m, 100.50m)
+            .At(90_000, s => order = s.Submit(s.Orders.MarketToLimit(sim.Id, OrderSide.Sell, sim.Qty(1m), TimeInForce.AtTheClose)))
+            .Bar(120_000, 102.00m, 104.00m, 101.00m, 103.00m)
+            .Run();
+
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(sim.Px(103.00m), fill.LastPx);
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+    }
 }
