@@ -154,4 +154,65 @@ public sealed class ObjectStoreTests : IDisposable
         stream.Seek(-2, SeekOrigin.End);
         Assert.Equal('8', (char)stream.ReadByte());
     }
+
+    [Fact]
+    public async Task Concurrent_writes_to_the_same_key_do_not_clobber_each_others_working_file()
+    {
+        LocalObjectStore store = Local();
+        TaskCompletionSource writer1Opened = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource releaseWriter1 = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        Task writer1 = store.WriteAsync("bars/A/1.parquet", async stream =>
+        {
+            await stream.WriteAsync(Encoding.UTF8.GetBytes("first-"));
+            writer1Opened.SetResult();
+            await releaseWriter1.Task;
+            await stream.WriteAsync(Encoding.UTF8.GetBytes("writer-payload"));
+        });
+
+        await writer1Opened.Task;
+
+        // While writer1 holds its working file open, writer2 completes a full write to the same key.
+        await store.WriteAsync("bars/A/1.parquet", stream =>
+            stream.WriteAsync(Encoding.UTF8.GetBytes("second-writer-payload")).AsTask());
+
+        Assert.Equal("second-writer-payload", store.ReadText("bars/A/1.parquet"));
+        Assert.Equal(["bars/A/1.parquet"], store.List("bars").Select(o => o.Key));
+
+        releaseWriter1.SetResult();
+        await writer1;
+
+        Assert.Equal("first-writer-payload", store.ReadText("bars/A/1.parquet"));
+        Assert.Empty(Directory.EnumerateFiles(_root, "*.writing", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task A_failing_concurrent_write_does_not_delete_another_writers_in_flight_working_file()
+    {
+        LocalObjectStore store = Local();
+        TaskCompletionSource writer1Opened = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource releaseWriter1 = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        Task writer1 = store.WriteAsync("bars/A/2.parquet", async stream =>
+        {
+            await stream.WriteAsync(Encoding.UTF8.GetBytes("alpha-"));
+            writer1Opened.SetResult();
+            await releaseWriter1.Task;
+            await stream.WriteAsync(Encoding.UTF8.GetBytes("omega"));
+        });
+
+        await writer1Opened.Task;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.WriteAsync("bars/A/2.parquet", async stream =>
+        {
+            await stream.WriteAsync(Encoding.UTF8.GetBytes("broken"));
+            throw new InvalidOperationException("writer2 failed");
+        }));
+
+        releaseWriter1.SetResult();
+        await writer1;
+
+        Assert.Equal("alpha-omega", store.ReadText("bars/A/2.parquet"));
+        Assert.Empty(Directory.EnumerateFiles(_root, "*.writing", SearchOption.AllDirectories));
+    }
 }
