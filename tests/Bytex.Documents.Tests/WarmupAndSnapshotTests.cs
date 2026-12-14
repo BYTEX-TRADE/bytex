@@ -317,4 +317,153 @@ public sealed class WarmupAndSnapshotTests
         Assert.True(Condition(entering, "anywhere").Output);
         Assert.Equal("0", Condition(entering, "anywhere").Params["value"]);
     }
+
+    [Fact]
+    public void Ichimoku_warms_up_from_history_with_explicit_or_default_parameters_and_is_ready_on_the_first_live_bar()
+    {
+        const string explicitIchimoku = """
+            {
+              "schemaVersion": "2.0",
+              "id": "warmup-ichimoku-explicit",
+              "name": "Ichimoku explicit",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "parameters": [],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "ich", "type": "ind.ichimoku", "params": { "conversion": 9, "base": 26, "spanB": 52 } },
+                { "id": "above", "type": "cond.compare", "params": { "op": "gt" } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "bars:bars", "to": "ich:bars" },
+                { "from": "bars:close", "to": "above:a" },
+                { "from": "ich:cloudTop", "to": "above:b" },
+                { "from": "above:out", "to": "buy:trigger" }
+              ]
+            }
+            """;
+
+        const string defaultIchimoku = """
+            {
+              "schemaVersion": "2.0",
+              "id": "warmup-ichimoku-default",
+              "name": "Ichimoku default",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "parameters": [],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "ich", "type": "ind.ichimoku" },
+                { "id": "above", "type": "cond.compare", "params": { "op": "gt" } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "bars:bars", "to": "ich:bars" },
+                { "from": "bars:close", "to": "above:a" },
+                { "from": "ich:cloudTop", "to": "above:b" },
+                { "from": "above:out", "to": "buy:trigger" }
+              ]
+            }
+            """;
+
+        IReadOnlyList<Bar> bars = Bars(201);
+        Bar firstLive = bars[200];
+        List<Bar> history = bars.Take(200).ToList();
+
+        foreach (string doc in new[] { explicitIchimoku, defaultIchimoku })
+        {
+            (_, DocumentStrategy strategy) = Run(doc, [firstLive], c => c with { WarmupHistory = history });
+
+            Assert.Equal((53, 159), (strategy.Warmup[0].Needed, strategy.Warmup[0].FromHistory));
+            Assert.True(strategy.IsWarmedUp);
+            Assert.Contains("b", Condition(strategy, "above").Inputs.Keys);
+        }
+    }
+
+    [Fact]
+    public void Indicators_using_catalog_default_parameters_compute_warmup_and_replay_history()
+    {
+        const string defaultEma = """
+            {
+              "schemaVersion": "2.0",
+              "id": "warmup-ema-default",
+              "name": "Default EMA",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "parameters": [],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "ema", "type": "ind.ema" },
+                { "id": "positive", "type": "cond.compare", "params": { "op": "gt", "value": 0 } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "bars:bars", "to": "ema:bars" },
+                { "from": "ema:value", "to": "positive:a" },
+                { "from": "positive:out", "to": "buy:trigger" }
+              ]
+            }
+            """;
+
+        IReadOnlyList<Bar> bars = Bars(101);
+        (_, DocumentStrategy strategy) = Run(defaultEma, [bars[100]], c => c with { WarmupHistory = bars.Take(100).ToList() });
+
+        Assert.Equal((21, 63), (strategy.Warmup[0].Needed, strategy.Warmup[0].FromHistory));
+        Assert.True(strategy.IsWarmedUp);
+        Assert.True(Condition(strategy, "positive").Output);
+    }
+
+    [Fact]
+    public void Warmup_accounts_for_swing_prevBar_keltner_macd_and_stoch_lookbacks_and_ignores_decimal_band_multipliers()
+    {
+        static string DocWithNode(string nodeJson, string outputPort) => $$"""
+            {
+              "schemaVersion": "2.0",
+              "id": "warmup-lookback-check",
+              "name": "Lookback check",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "parameters": [],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                {{nodeJson}},
+                { "id": "chk", "type": "cond.compare", "params": { "op": "gt", "value": -1000000 } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "bars:bars", "to": "n:bars" },
+                { "from": "n:{{outputPort}}", "to": "chk:a" },
+                { "from": "chk:out", "to": "buy:trigger" }
+              ]
+            }
+            """;
+
+        IReadOnlyList<Bar> bars = Bars(101);
+        Bar firstLive = bars[100];
+        List<Bar> history = bars.Take(100).ToList();
+
+        (_, DocumentStrategy swing) = Run(DocWithNode("""{ "id": "n", "type": "level.swing", "params": { "strength": 4 } }""", "high"), [firstLive], c => c with { WarmupHistory = history });
+        Assert.Equal(9, swing.Warmup[0].Needed);
+
+        (_, DocumentStrategy prevBar) = Run(DocWithNode("""{ "id": "n", "type": "level.prevBar", "params": { "back": 5 } }""", "close"), [firstLive], c => c with { WarmupHistory = history });
+        Assert.Equal(6, prevBar.Warmup[0].Needed);
+        Assert.Contains("a", Condition(prevBar, "chk").Inputs.Keys);
+
+        (_, DocumentStrategy keltner) = Run(DocWithNode("""{ "id": "n", "type": "ind.keltner", "params": { "period": 5, "k": 2.5, "atrPeriod": 15 } }""", "upper"), [firstLive], c => c with { WarmupHistory = history });
+        Assert.Equal(16, keltner.Warmup[0].Needed);
+        Assert.Contains("a", Condition(keltner, "chk").Inputs.Keys);
+
+        (_, DocumentStrategy macd) = Run(DocWithNode("""{ "id": "n", "type": "ind.macd", "params": { "fast": 5, "slow": 10, "signal": 20 } }""", "signal"), [firstLive], c => c with { WarmupHistory = history });
+        Assert.Equal(21, macd.Warmup[0].Needed);
+        Assert.Contains("a", Condition(macd, "chk").Inputs.Keys);
+
+        (_, DocumentStrategy stoch) = Run(DocWithNode("""{ "id": "n", "type": "ind.stoch", "params": { "k": 10, "d": 5 } }""", "d"), [bars[13]], c => c with { WarmupHistory = bars.Take(13).ToList() });
+        Assert.Equal(14, stoch.Warmup[0].Needed);
+        Assert.True(stoch.IsWarmedUp);
+        Assert.Contains("a", Condition(stoch, "chk").Inputs.Keys);
+
+        (_, DocumentStrategy bbands) = Run(DocWithNode("""{ "id": "n", "type": "ind.bbands", "params": { "period": 3, "k": 8 } }""", "upper"), [firstLive], c => c with { WarmupHistory = history });
+        Assert.Equal(4, bbands.Warmup[0].Needed);
+    }
 }

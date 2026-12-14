@@ -160,6 +160,28 @@ public sealed class ValidatorCodeCoverageTests
     }
 
     [Fact]
+    public void Insufficient_history_is_warned_about_for_default_and_non_period_lookbacks()
+    {
+        UnixNanos start = UnixNanos.FromSeconds(1_700_000_000);
+        (UnixNanos Start, UnixNanos End) tenMinutes = (start, new UnixNanos(start.Value + (10 * 60_000_000_000L)));
+
+        StrategyDocument defaultEma = Sound() with
+        {
+            Nodes = [.. Sound().Nodes.Select(n => n.Id == "avg" ? new NodeDef { Id = "avg", Type = "ind.ema" } : n)],
+        };
+        ValidationReport emaReport = new DocumentValidator().Validate(defaultEma, new Catalogued(range: tenMinutes));
+        Assert.Contains(Codes.DataRangeInsufficient, emaReport.Findings.Select(f => f.Code));
+
+        StrategyDocument ichimoku = Sound() with
+        {
+            Nodes = [.. Sound().Nodes.Select(n => n.Id == "avg" ? new NodeDef { Id = "avg", Type = "ind.ichimoku" } : n)],
+            Edges = [.. Sound().Edges.Select(e => e.From == "avg:value" ? e with { From = "avg:cloudTop" } : e)],
+        };
+        ValidationReport ichimokuReport = new DocumentValidator().Validate(ichimoku, new Catalogued(range: tenMinutes));
+        Assert.Contains(Codes.DataRangeInsufficient, ichimokuReport.Findings.Select(f => f.Code));
+    }
+
+    [Fact]
     public void A_node_its_own_catalog_forbids_in_this_mode_is_refused()
     {
         // No shipped node type restricts the modes it runs in, so this rule was unreachable with the default
