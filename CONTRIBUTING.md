@@ -52,9 +52,11 @@ project is organized and what is expected of a contribution.
 
 ## Tests
 
-Each package under `src/` has a test project under `tests/` with the same name
-and a `.Tests` suffix. CI runs all of them on Linux, macOS and Windows for
-every pull request.
+The test projects under `tests/` are named after what they cover, with a
+`.Tests` suffix: the engine packages have one each, the venue adapters share
+`Bytex.Adapters.Tests`, and the persistence libraries are covered through the
+backing-store conformance suite in `Bytex.Live.Tests`. CI runs all of them on
+Linux, macOS and Windows for every pull request.
 
 - **Expected values are derived independently**: by hand, from the venue's
   documentation, or from a plain reference implementation inside the test
@@ -79,10 +81,12 @@ every pull request.
 |---|---|
 | `src/Bytex.Core` | domain model, messaging, clock, cache, portfolio, engines, Strategy SDK, adapter SDK, plugin contract |
 | `src/Bytex.Indicators` | technical indicators |
+| `src/Bytex.Documents` | strategy documents: the format, node catalog, validator and runtime |
 | `src/Bytex.Data` | Parquet data catalog and loaders |
 | `src/Bytex.Backtest` | backtest engine, simulated venues, reports |
 | `src/Bytex.Live` | trading node, live clock, network infrastructure, sandbox execution |
 | `src/Bytex.Persistence.Redis` | optional Redis state persistence |
+| `src/Bytex.Persistence.Postgres` | optional PostgreSQL state persistence |
 | `src/Bytex.Persistence.S3` | optional S3-compatible object storage for the data catalog |
 | `src/Bytex.Adapters.*` | venue and data-provider adapters |
 | `src/Bytex.Cli` | command-line interface |
@@ -104,7 +108,8 @@ describe. From 1.0 the same test is the API freeze. See
 ## Adding anything else
 
 The extension points - strategies, runtimeModules, adapters, execution algorithms,
-indicators, simulation modules, margin models, performance statistics - are listed
+indicators, simulation modules, margin models, performance statistics and document
+node types - are listed
 with their contracts in [docs/extending.md](docs/extending.md).
 
 ## Adding an adapter
