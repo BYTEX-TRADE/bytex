@@ -217,16 +217,18 @@ public sealed class Cache : ICache
             AddAccountInternal(account);
         }
 
-        foreach (Order order in _database.LoadOrders())
-        {
-            AddOrderInternal(order, persist: false);
-            UpdateOrderIndexes(order);
-        }
-
+        // A netting flip belongs to both positions. Index both histories first, then let the order
+        // select its current position independently of the order in which the store returned them.
         foreach (Position position in _database.LoadPositions(_instruments))
         {
             AddPositionInternal(position, persist: false);
             UpdatePositionIndexes(position);
+        }
+
+        foreach (Order order in _database.LoadOrders())
+        {
+            AddOrderInternal(order, persist: false);
+            UpdateOrderIndexes(order);
         }
 
         // After the orders, because a list is rebuilt around them rather than carrying its own copies.

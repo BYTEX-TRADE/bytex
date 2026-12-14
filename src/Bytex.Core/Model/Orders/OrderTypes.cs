@@ -485,6 +485,29 @@ public sealed class MarketToLimitOrder : Order
     }
 }
 
+// A netting flip records the two parts of one venue trade under distinct ids.
+internal static class SplitTrade
+{
+    private const string CloseSuffix = "-C";
+    private const string OpenSuffix = "-O";
+
+    public static TradeId CloseId(TradeId id) => new(id.Value + CloseSuffix);
+
+    public static TradeId OpenId(TradeId id) => new(id.Value + OpenSuffix);
+
+    public static bool IsPair(OrderFilled close, OrderFilled open)
+    {
+        ReadOnlySpan<char> closeId = close.TradeId.Value;
+        ReadOnlySpan<char> openId = open.TradeId.Value;
+        return close.PositionId is not null && close.PositionId != open.PositionId
+            && close.EventTime == open.EventTime && close.CreatedTime == open.CreatedTime
+            && close.VenueOrderId == open.VenueOrderId && close.OrderSide == open.OrderSide && close.LastPx == open.LastPx
+            && closeId.Length > CloseSuffix.Length && closeId.EndsWith(CloseSuffix, StringComparison.Ordinal)
+            && openId.EndsWith(OpenSuffix, StringComparison.Ordinal)
+            && closeId[..^CloseSuffix.Length].SequenceEqual(openId[..^OpenSuffix.Length]);
+    }
+}
+
 /// <summary>
 /// Rebuilds orders from their initialising events (persistence, replay, reconciliation).
 /// </summary>
@@ -516,9 +539,22 @@ public static class OrderUnpacker
         }
 
         Order order = FromInitialized(init);
+        OrderFilled? previousFill = null;
         for (int i = 1; i < events.Count; i++)
         {
-            order.Apply(events[i]);
+            OrderEvent e = events[i];
+            order.Apply(e);
+            if (e is OrderFilled fill && ReferenceEquals(order.LastEvent, fill))
+            {
+                // Ordinary fills keep the first position. The coordinator explicitly moves the order
+                // to the opening leg of a flip, which replay must do as well.
+                if (fill.PositionId is { } id && previousFill is not null && SplitTrade.IsPair(previousFill, fill))
+                {
+                    order.SetPosition(id);
+                }
+
+                previousFill = fill;
+            }
         }
 
         return order;

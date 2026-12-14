@@ -37,9 +37,6 @@ public sealed record OrderCoordinatorConfig
 /// </summary>
 public sealed class OrderCoordinator : Component, IExecutionClientSink
 {
-    private const string SplitCloseSuffix = "-C";
-    private const string SplitOpenSuffix = "-O";
-
     private readonly IMessageBus _bus;
     private readonly Cache _cache;
     private readonly OrderCoordinatorConfig _config;
@@ -810,7 +807,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     {
         // A venue may deliver the same trade again (reconnect, reconciliation). A flipping fill was booked as two parts under
         // derived trade ids, so the original id is looked for in that form too.
-        bool alreadySplit = order.TradeIds.Contains(new TradeId(fill.TradeId.Value + SplitCloseSuffix)) && order.TradeIds.Contains(new TradeId(fill.TradeId.Value + SplitOpenSuffix));
+        bool alreadySplit = order.TradeIds.Contains(SplitTrade.CloseId(fill.TradeId)) && order.TradeIds.Contains(SplitTrade.OpenId(fill.TradeId));
         if (alreadySplit || order.TradeIds.Contains(fill.TradeId))
         {
             Log.LogDebug("Duplicate fill {TradeId} for {ClientOrderId} ignored", fill.TradeId, order.ClientOrderId);
@@ -837,11 +834,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             Money closeCommission = new(fill.Commission.Amount * closeFraction, fill.Commission.Currency);
             Money openCommission = fill.Commission - closeCommission;
 
-            OrderFilled closeFill = fill with { LastQty = closeQty, Commission = closeCommission, PositionId = positionId, TradeId = new TradeId(fill.TradeId.Value + SplitCloseSuffix), EventId = Guid.NewGuid() };
+            OrderFilled closeFill = fill with { LastQty = closeQty, Commission = closeCommission, PositionId = positionId, TradeId = SplitTrade.CloseId(fill.TradeId), EventId = Guid.NewGuid() };
             ApplyFill(order, instrument, closeFill, position);
 
             PositionId newId = NextNettingPositionId(order);
-            OrderFilled openFill = fill with { LastQty = openQty, Commission = openCommission, PositionId = newId, TradeId = new TradeId(fill.TradeId.Value + SplitOpenSuffix), EventId = Guid.NewGuid() };
+            OrderFilled openFill = fill with { LastQty = openQty, Commission = openCommission, PositionId = newId, TradeId = SplitTrade.OpenId(fill.TradeId), EventId = Guid.NewGuid() };
             order.SetPosition(newId);
             ApplyFill(order, instrument, openFill, null);
             return;

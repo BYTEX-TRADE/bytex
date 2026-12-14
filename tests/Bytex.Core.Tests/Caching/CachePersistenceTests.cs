@@ -257,6 +257,26 @@ public class CachePersistenceTests
     }
 
     [Fact]
+    public void Loading_the_closed_position_last_does_not_redirect_a_netting_flip()
+    {
+        ExecHarness h = new();
+        h.FillMarket("O-1", OrderSide.Buy, "1.000", "50000.00");
+        Order flip = h.FillMarket("O-2", OrderSide.Sell, "1.500", "52000.00");
+        Position opened = Assert.Single(h.Cache.PositionsOpen());
+        Position closed = Assert.Single(h.Cache.PositionsClosed());
+        FakeDatabase db = new();
+        db.Orders.Add(flip);
+        db.Positions.AddRange([opened, closed]);
+        Cache restarted = new(database: db);
+
+        restarted.LoadFromDatabase();
+
+        Assert.Same(opened, restarted.PositionForOrder(flip.ClientOrderId));
+        Assert.Contains(flip, restarted.OrdersForPosition(closed.Id));
+        Assert.Contains(flip, restarted.OrdersForPosition(opened.Id));
+    }
+
+    [Fact]
     public void Flush_empties_the_cache_and_the_database()
     {
         FakeDatabase db = new();

@@ -196,6 +196,18 @@ public class OrderFillTests
     }
 
     [Fact]
+    public void Unrelated_trade_ids_with_split_suffixes_do_not_redirect_the_order_on_replay()
+    {
+        LimitOrder order = AcceptedLimit();
+        order.Apply(Fill(order, "1.000000", "100.00", "T-1-C", positionId: "P-A"));
+        order.Apply(Fill(order, "1.000000", "100.00", "T-2-O", positionId: "P-B"));
+
+        Order rebuilt = OrderUnpacker.FromEvents(order.Events);
+
+        Assert.Equal(new PositionId("P-A"), rebuilt.PositionId);
+    }
+
+    [Fact]
     public void Shrinking_the_order_to_the_filled_quantity_leaves_nothing_open()
     {
         LimitOrder order = AcceptedLimit();
