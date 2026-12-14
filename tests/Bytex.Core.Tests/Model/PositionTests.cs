@@ -308,6 +308,81 @@ public class PositionTests
     }
 
     [Fact]
+    public void Scaling_into_an_inverse_long_uses_harmonic_average_entry_price_for_pnl()
+    {
+        CryptoPerpetual inverse = XbtUsdInverse();
+        // 60 000 @ 10 000 (6 BTC) + 40 000 @ 20 000 (2 BTC) = 100 000 contracts costing 8 BTC -> harmonic avg 12 500.
+        Position position = new(inverse, Fill(inverse, OrderSide.Buy, "60000", "10000.0", "T-1"));
+        position.Apply(Fill(inverse, OrderSide.Buy, "40000", "20000.0", "T-2"));
+
+        Assert.Equal(12_500m, position.AvgPxOpen);
+        Assert.Equal(Money.Zero(Currencies.BTC), position.UnrealizedPnl(Price.Parse("12500.0")));
+        // At 20 000: lot 1 earns (1/10000 - 1/20000) * 60 000 = 3 BTC, lot 2 earns 0 BTC -> total 3 BTC.
+        Assert.Equal(new Money(3m, Currencies.BTC), position.UnrealizedPnl(Price.Parse("20000.0")));
+
+        position.Apply(Fill(inverse, OrderSide.Sell, "100000", "20000.0", "T-3"));
+
+        Assert.Equal(new Money(3m, Currencies.BTC), position.RealizedPnl);
+        Assert.Equal(PositionSide.Flat, position.Side);
+    }
+
+    [Fact]
+    public void Scaling_into_an_inverse_short_uses_harmonic_average_entry_price_for_pnl()
+    {
+        CryptoPerpetual inverse = XbtUsdInverse();
+        // 60 000 @ 10 000 (6 BTC) + 40 000 @ 20 000 (2 BTC) = 100 000 contracts -> harmonic avg 12 500.
+        Position position = new(inverse, Fill(inverse, OrderSide.Sell, "60000", "10000.0", "T-1"));
+        position.Apply(Fill(inverse, OrderSide.Sell, "40000", "20000.0", "T-2"));
+
+        Assert.Equal(12_500m, position.AvgPxOpen);
+        // At 10 000: lot 1 earns 0 BTC, lot 2 earns -(1/20000 - 1/10000) * 40 000 = 2 BTC -> total 2 BTC.
+        Assert.Equal(new Money(2m, Currencies.BTC), position.UnrealizedPnl(Price.Parse("10000.0")));
+
+        position.Apply(Fill(inverse, OrderSide.Buy, "100000", "10000.0", "T-3"));
+
+        Assert.Equal(new Money(2m, Currencies.BTC), position.RealizedPnl);
+        Assert.Equal(PositionSide.Flat, position.Side);
+    }
+
+    [Fact]
+    public void Closing_an_inverse_position_in_multiple_fills_computes_harmonic_average_close_price()
+    {
+        CryptoPerpetual inverse = XbtUsdInverse();
+        Position position = new(inverse, Fill(inverse, OrderSide.Buy, "100000", "10000.0", "T-1"));
+
+        // Close 60 000 @ 10 000 (6 BTC) and 40 000 @ 20 000 (2 BTC) -> harmonic AvgPxClose = 100 000 / 8 = 12 500.
+        position.Apply(Fill(inverse, OrderSide.Sell, "60000", "10000.0", "T-2"));
+        position.Apply(Fill(inverse, OrderSide.Sell, "40000", "20000.0", "T-3"));
+
+        Assert.Equal(12_500m, position.AvgPxClose);
+        // (1/10000 - 1/12500) * 100 000 = 2 BTC, matching the sum of individual close PnLs.
+        Assert.Equal(new Money(2m, Currencies.BTC), position.RealizedPnl);
+    }
+
+    [Fact]
+    public void Scaling_partially_closing_and_scaling_again_on_an_inverse_contract_conserves_btc_pnl()
+    {
+        CryptoPerpetual inverse = XbtUsdInverse();
+        // Bought: 60k/10k (6) + 40k/20k (2) + 50k/50k (1) = 9 BTC.
+        // Sold:   50k/25k (2) + 100k/25k (4) = 6 BTC.
+        // Exact net PnL for the closed long: 9 - 6 = +3 BTC.
+        Position position = new(inverse, Fill(inverse, OrderSide.Buy, "60000", "10000.0", "T-1"));
+        position.Apply(Fill(inverse, OrderSide.Buy, "40000", "20000.0", "T-2"));
+        Assert.Equal(12_500m, position.AvgPxOpen);
+
+        position.Apply(Fill(inverse, OrderSide.Sell, "50000", "25000.0", "T-3"));
+        Assert.Equal(new Money(2m, Currencies.BTC), position.RealizedPnl);
+
+        position.Apply(Fill(inverse, OrderSide.Buy, "50000", "50000.0", "T-4"));
+        // Remaining 50k @ 12 500 (4 BTC) + 50k @ 50 000 (1 BTC) = 100k costing 5 BTC -> harmonic avg 20 000.
+        Assert.Equal(20_000m, position.AvgPxOpen);
+
+        position.Apply(Fill(inverse, OrderSide.Sell, "100000", "25000.0", "T-5"));
+        Assert.Equal(new Money(3m, Currencies.BTC), position.RealizedPnl);
+        Assert.Equal(PositionSide.Flat, position.Side);
+    }
+
+    [Fact]
     public void A_commission_in_another_currency_is_tracked_but_not_netted_into_pnl()
     {
         CryptoPerpetual perp = EthPerp();
