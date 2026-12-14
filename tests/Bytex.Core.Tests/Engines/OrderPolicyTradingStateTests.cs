@@ -1,9 +1,12 @@
 using Bytex.Core.Engines;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 using Bytex.Core.Tests.Support;
 
 namespace Bytex.Core.Tests.Engines;
@@ -204,6 +207,82 @@ public class OrderPolicyTradingStateTests
         Assert.Equal(TradingState.Active, h.Engine.TradingState);
         Assert.Equal(0, h.Engine.CommandCount);
         Assert.Equal(0, h.Engine.DeniedCount);
+    }
+
+    [Theory]
+    [InlineData("10000.00", true)]  // 10 000 USDT / 50 000 = 0.2 BTC <= 1.0 BTC long
+    [InlineData("50000.00", true)]  // 50 000 USDT / 50 000 = 1.0 BTC == 1.0 BTC long
+    [InlineData("50050.00", false)] // 50 050 USDT / 50 000 = 1.001 BTC > 1.0 BTC long (flips short)
+    public void Reducing_converts_quote_quantity_orders_to_base_units_before_comparing_against_position(string quoteAmount, bool allowed)
+    {
+        RiskHarness h = Harness();
+        h.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Buy, "1.000", "50000.00");
+        h.Cache.AddQuoteTick(new QuoteTick(TestIds.BtcUsdt, Price.Parse("50000.00"), Price.Parse("50000.00"), Quantity.Parse("5.000"), Quantity.Parse("5.000"), TestOrders.T0, TestOrders.T0));
+        h.Engine.SetTradingState(TradingState.Reducing);
+
+        SubmitOrder command = h.Submit(TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Sell, quoteAmount, quoteQuantity: true));
+
+        AssertReducingOutcome(h, command, allowed);
+    }
+
+    [Theory]
+    [InlineData("50.00", true)]   // 50 USDT / 0.10 = 500 DOGE <= 1 000 DOGE long
+    [InlineData("500.00", false)] // 500 USDT / 0.10 = 5 000 DOGE > 1 000 DOGE long (flips 4x short)
+    public void Reducing_denies_oversized_quote_quantity_orders_on_sub_dollar_instruments(string quoteAmount, bool allowed)
+    {
+        Currency doge = Currency.FromCode("DOGE");
+        MarketKey dogeUsdt = new(new Symbol("DOGEUSDT"), TestIds.Binance);
+        CurrencyPair instrument = TestInstruments.Spot(dogeUsdt, doge, Currencies.USDT, pricePrecision: 4, sizePrecision: 0);
+
+        RiskHarness h = new();
+        h.Cache.AddInstrument(instrument);
+        h.AddPosition(instrument, OrderSide.Buy, "1000", "0.1000");
+        h.Cache.AddQuoteTick(new QuoteTick(dogeUsdt, Price.Parse("0.1000"), Price.Parse("0.1000"), Quantity.Parse("10000"), Quantity.Parse("10000"), TestOrders.T0, TestOrders.T0));
+        h.Engine.SetTradingState(TradingState.Reducing);
+
+        SubmitOrder command = h.Submit(TestOrders.Market("O-1", dogeUsdt, OrderSide.Sell, quoteAmount, quoteQuantity: true));
+
+        AssertReducingOutcome(h, command, allowed);
+    }
+
+    [Fact]
+    public void Reducing_denies_a_quote_quantity_market_order_when_no_reference_price_is_available()
+    {
+        Currency doge = Currency.FromCode("DOGE");
+        MarketKey dogeUsdt = new(new Symbol("DOGEUSDT"), TestIds.Binance);
+        CurrencyPair instrument = TestInstruments.Spot(dogeUsdt, doge, Currencies.USDT, pricePrecision: 4, sizePrecision: 0);
+
+        RiskHarness h = new();
+        h.Cache.AddInstrument(instrument);
+        h.AddPosition(instrument, OrderSide.Buy, "1000", "0.1000");
+        h.Engine.SetTradingState(TradingState.Reducing);
+
+        h.Submit(TestOrders.Market("O-1", dogeUsdt, OrderSide.Sell, "500.00", quoteQuantity: true));
+
+        Assert.Empty(h.Forwarded);
+        Assert.StartsWith("TRADING_REDUCING", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Oversized_quote_quantity_sell_does_not_bypass_exposure_and_order_caps()
+    {
+        Currency doge = Currency.FromCode("DOGE");
+        MarketKey dogeUsdt = new(new Symbol("DOGEUSDT"), TestIds.Binance);
+        CurrencyPair instrument = TestInstruments.Spot(dogeUsdt, doge, Currencies.USDT, pricePrecision: 4, sizePrecision: 0);
+
+        RiskHarness h = new(new OrderPolicyConfig
+        {
+            Limits = new RiskLimits { MaxExposure = RiskLimit.Of(Money.Parse("200 USDT")) },
+        });
+        h.Cache.AddInstrument(instrument);
+        h.AddPosition(instrument, OrderSide.Buy, "1000", "0.1000"); // 100 USDT exposure
+        h.Cache.AddQuoteTick(new QuoteTick(dogeUsdt, Price.Parse("0.1000"), Price.Parse("0.1000"), Quantity.Parse("10000"), Quantity.Parse("10000"), TestOrders.T0, TestOrders.T0));
+
+        // 500 USDT sell = 5 000 DOGE (flips to -4 000 DOGE short) -> must NOT be treated as reducing and must trip MaxExposure.
+        h.Submit(TestOrders.Market("O-1", dogeUsdt, OrderSide.Sell, "500.00", quoteQuantity: true));
+
+        Assert.Empty(h.Forwarded);
+        Assert.StartsWith("EXPOSURE_LIMIT", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
     }
 
     private static void AssertReducingOutcome(RiskHarness h, SubmitOrder command, bool allowed)

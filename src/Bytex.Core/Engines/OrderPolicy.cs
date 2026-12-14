@@ -1077,7 +1077,38 @@ public sealed class OrderPolicy : Component
         }
 
         bool opposite = (net > 0m && order.IsSell) || (net < 0m && order.IsBuy);
-        return opposite && order.Quantity.Value <= Math.Abs(net);
+        if (!opposite)
+        {
+            return false;
+        }
+
+        decimal quantity = order.Quantity.Value;
+        if (order.IsQuoteQuantity)
+        {
+            Instrument? instrument = _cache.Instrument(order.MarketKey);
+            if (instrument is { IsInverse: true })
+            {
+                if (instrument.Multiplier.Value <= 0m)
+                {
+                    return false;
+                }
+
+                quantity = order.Quantity.Value / instrument.Multiplier.Value;
+            }
+            else if (ReferencePrice(order) is { IsPositive: true } refPx)
+            {
+                decimal divisor = instrument is not null && instrument.Multiplier.Value > 0m
+                    ? refPx.Value * instrument.Multiplier.Value
+                    : refPx.Value;
+                quantity = order.Quantity.Value / divisor;
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        return quantity <= Math.Abs(net);
     }
 
     private bool CheckRate(Queue<UnixNanos> times, int max)
