@@ -295,8 +295,8 @@ public class OrderCoordinatorReconciliationTests
         Assert.Equal(Quantity.Parse("0.700"), order.FilledQuantity);
     }
 
-    private static PositionStatusReport PositionReport(PositionSide side, string quantity, decimal? avgPx = 50_000m, MarketKey? marketKey = null) =>
-        new(TestIds.BinanceAccount, marketKey ?? TestIds.BtcUsdt, side, Quantity.Parse(quantity), At(9), At(10), Guid.NewGuid(), AvgPxOpen: avgPx);
+    private static PositionStatusReport PositionReport(PositionSide side, string quantity, decimal? avgPx = 50_000m, MarketKey? marketKey = null, PositionId? venuePositionId = null) =>
+        new(TestIds.BinanceAccount, marketKey ?? TestIds.BtcUsdt, side, Quantity.Parse(quantity), At(9), At(10), Guid.NewGuid(), VenuePositionId: venuePositionId, AvgPxOpen: avgPx);
 
     private static ExecutionMassStatus PositionsOnly(ExecHarness h, params PositionStatusReport[] positions) =>
         new(h.Client.ClientId, TestIds.BinanceAccount, TestIds.Binance, [], [], positions, At(10), Guid.NewGuid());
@@ -358,6 +358,82 @@ public class OrderCoordinatorReconciliationTests
 
         Assert.Equal(events, h.OrderEvents.Messages.Count);
         Assert.Single(h.Cache.Orders());
+    }
+
+    [Fact]
+    public void Reported_flat_position_closes_an_existing_strategy_position_instead_of_opening_an_opposing_external_one()
+    {
+        ExecHarness h = new();
+        h.FillMarket("O-1", OrderSide.Buy, "1.000", "50000.00");
+        Position opened = Assert.Single(h.Cache.PositionsOpen());
+        h.PositionEvents.Messages.Clear();
+
+        h.Engine.ReconcileMassStatus(PositionsOnly(h, PositionReport(PositionSide.Flat, "0.000", avgPx: 51_000m)));
+
+        Assert.Empty(h.Cache.PositionsOpen());
+        Assert.True(h.Portfolio.IsCompletelyFlat());
+        Assert.True(opened.IsClosed);
+        Assert.Equal(Money.Parse("1000 USDT"), opened.RealizedPnl);
+        PositionClosed closed = Assert.Single(h.PositionEvents.Of<PositionClosed>());
+        Assert.Equal(opened.Id, closed.PositionId);
+        Assert.Equal(TestIds.Strategy, closed.StrategyId);
+        Assert.Single(h.Cache.Positions());
+    }
+
+    [Fact]
+    public void Reported_smaller_position_reduces_the_existing_strategy_position_in_place()
+    {
+        ExecHarness h = new();
+        h.FillMarket("O-1", OrderSide.Buy, "1.000", "50000.00");
+        Position opened = Assert.Single(h.Cache.PositionsOpen());
+        h.PositionEvents.Messages.Clear();
+
+        h.Engine.ReconcileMassStatus(PositionsOnly(h, PositionReport(PositionSide.Long, "0.400", avgPx: 52_000m)));
+
+        Position remaining = Assert.Single(h.Cache.PositionsOpen());
+        Assert.Same(opened, remaining);
+        Assert.Equal(0.400m, remaining.SignedQuantity);
+        Assert.Equal(TestIds.Strategy, remaining.StrategyId);
+        PositionChanged changed = Assert.Single(h.PositionEvents.Of<PositionChanged>());
+        Assert.Equal(opened.Id, changed.PositionId);
+        Assert.Single(h.Cache.Positions());
+    }
+
+    [Fact]
+    public void Reported_opposite_position_closes_the_strategy_position_and_adopts_the_remainder()
+    {
+        ExecHarness h = new();
+        h.FillMarket("O-1", OrderSide.Buy, "1.000", "50000.00");
+        Position opened = Assert.Single(h.Cache.PositionsOpen());
+
+        h.Engine.ReconcileMassStatus(PositionsOnly(h, PositionReport(PositionSide.Short, "0.500", avgPx: 49_000m)));
+
+        Assert.True(opened.IsClosed);
+        Position active = Assert.Single(h.Cache.PositionsOpen());
+        Assert.Equal(PositionSide.Short, active.Side);
+        Assert.Equal(-0.500m, active.SignedQuantity);
+        Assert.Equal(StrategyId.External, active.StrategyId);
+        Assert.Equal(-0.500m, h.Portfolio.NetPosition(TestIds.BtcUsdt));
+    }
+
+    [Fact]
+    public void Hedging_positions_reconcile_by_venue_position_id_without_canceling_opposite_sides()
+    {
+        ExecHarness h = new(clientOms: OmsType.Hedging);
+        PositionId longId = new("LONG");
+        PositionId shortId = new("SHORT");
+        h.FillMarket("O-1", OrderSide.Buy, "1.000", "50000.00", commandPositionId: longId);
+        h.FillMarket("O-2", OrderSide.Sell, "1.000", "50000.00", commandPositionId: shortId);
+        int events = h.OrderEvents.Messages.Count;
+
+        h.Engine.ReconcileMassStatus(PositionsOnly(
+            h,
+            PositionReport(PositionSide.Long, "1.000", venuePositionId: longId),
+            PositionReport(PositionSide.Short, "1.000", venuePositionId: shortId)));
+
+        Assert.Equal(0, h.Engine.ReconciledDifferences);
+        Assert.Equal(events, h.OrderEvents.Messages.Count);
+        Assert.Equal(2, h.Cache.PositionsOpen().Count);
     }
 
     // A position cannot be booked without a price, and inventing one would put a wrong average price into every later

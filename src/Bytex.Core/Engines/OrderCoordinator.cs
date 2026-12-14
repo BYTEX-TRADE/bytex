@@ -1108,7 +1108,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
     }
 
-    private Order? CreateExternalOrder(OrderStatusReport report)
+    private Order? CreateExternalOrder(OrderStatusReport report, StrategyId? owner = null, PositionId? positionId = null)
     {
         Instrument? instrument = _cache.Instrument(report.MarketKey);
         if (instrument is null)
@@ -1117,7 +1117,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return null;
         }
 
-        StrategyId strategyId = _externalClaims.TryGetValue(report.MarketKey, out StrategyId claimed) ? claimed : StrategyId.External;
+        StrategyId strategyId = owner ?? (_externalClaims.TryGetValue(report.MarketKey, out StrategyId claimed) ? claimed : StrategyId.External);
         ClientOrderId clientOrderId = report.ClientOrderId ?? new ClientOrderId($"O-{report.VenueOrderId}");
         OrderParams p = new()
         {
@@ -1150,7 +1150,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             _ => MarketOrder.Create(p with { TimeInForce = report.TimeInForce is TimeInForce.Gtd or TimeInForce.AtTheOpen or TimeInForce.AtTheClose ? TimeInForce.Gtc : report.TimeInForce }),
         };
 
-        _cache.AddOrder(order);
+        _cache.AddOrder(order, positionId);
         ReconciledDifferences++;
         Log.LogInformation("Reconciled external order {ClientOrderId} ({VenueOrderId}) for {StrategyId}", clientOrderId, report.VenueOrderId, strategyId);
         Publish(order, order.InitEvent);
@@ -1159,8 +1159,17 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     private void ReconcilePositionReport(PositionStatusReport report)
     {
+        Position? exactMatch = report.VenuePositionId is { } venuePosId && _cache.Position(venuePosId) is { IsOpen: true } found
+            ? found
+            : null;
+        IReadOnlyList<Position> open = exactMatch is not null
+            ? [exactMatch]
+            : report.VenuePositionId is not null && ResolveOms(StrategyId.External, report.MarketKey.Venue) == OmsType.Hedging
+                ? []
+                : _cache.PositionsOpen(marketKey: report.MarketKey);
+
         decimal cached = 0m;
-        foreach (Position position in _cache.PositionsOpen(marketKey: report.MarketKey))
+        foreach (Position position in open)
         {
             cached += position.SignedQuantity;
         }
@@ -1193,15 +1202,42 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return;
         }
 
-        StrategyId strategyId = _externalClaims.TryGetValue(report.MarketKey, out StrategyId claimed) ? claimed : StrategyId.External;
         OrderSide side = difference > 0m ? OrderSide.Buy : OrderSide.Sell;
-        Quantity quantity = new(Math.Abs(difference), instrument.SizePrecision);
+        decimal remaining = Math.Abs(difference);
+
+        // Reduce or close existing opposing positions in place under their owning strategy so a venue flat/reduction
+        // report closes those positions instead of opening a phantom counter-position under StrategyId.External.
+        foreach (Position position in open.Where(p => p.IsOppositeSide(side)).OrderBy(p => p.TsOpened.Value).ThenBy(p => p.Id.Value, StringComparer.Ordinal))
+        {
+            if (remaining <= 0m)
+            {
+                break;
+            }
+
+            decimal reduce = Math.Min(remaining, position.Quantity.Value);
+            BookReconciledPositionFill(report, instrument, position.StrategyId, position.Id, side, reduce, price.Value);
+            remaining -= reduce;
+        }
+
+        if (remaining > 0m)
+        {
+            StrategyId strategyId = exactMatch?.StrategyId
+                ?? (_externalClaims.TryGetValue(report.MarketKey, out StrategyId claimed) ? claimed : StrategyId.External);
+            BookReconciledPositionFill(report, instrument, strategyId, report.VenuePositionId, side, remaining, price.Value);
+        }
+    }
+
+    private void BookReconciledPositionFill(PositionStatusReport report, Instrument instrument, StrategyId strategyId, PositionId? targetPositionId, OrderSide side, decimal amount, decimal price)
+    {
+        Quantity quantity = new(amount, instrument.SizePrecision);
         ClientOrderId clientOrderId = new($"RECON-POS-{report.MarketKey.Symbol}-{++_reconciledPositions}");
-        VenueOrderId venueOrderId = report.VenuePositionId is { } venuePosition ? new VenueOrderId($"P-{venuePosition.Value}") : new VenueOrderId($"P-{clientOrderId.Value}");
+        VenueOrderId venueOrderId = targetPositionId is { } venuePosition
+            ? new VenueOrderId($"P-{venuePosition.Value}-{_reconciledPositions}")
+            : new VenueOrderId($"P-{clientOrderId.Value}");
         OrderStatusReport adopted = new(report.AccountId, report.MarketKey, clientOrderId, venueOrderId, side, OrderType.Market, TimeInForce.Gtc,
             OrderStatus.Filled, quantity, quantity, report.TsLast, report.TsLast, report.CreatedTime, Guid.NewGuid(), AvgPx: price);
 
-        Order? order = CreateExternalOrder(adopted);
+        Order? order = CreateExternalOrder(adopted, strategyId, targetPositionId);
         if (order is null)
         {
             return;
@@ -1209,7 +1245,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         Process(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, report.AccountId, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
         Process(new OrderFilled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, report.AccountId,
-            new TradeId($"RECON-POS-{clientOrderId.Value}"), report.VenuePositionId, side, OrderType.Market, quantity, instrument.MakePrice(price.Value),
+            new TradeId($"RECON-POS-{clientOrderId.Value}"), targetPositionId, side, OrderType.Market, quantity, instrument.MakePrice(price),
             instrument.QuoteCurrency, Money.Zero(instrument.QuoteCurrency), LiquiditySide.None, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true,
             "Adopted from the venue's position report"));
 
