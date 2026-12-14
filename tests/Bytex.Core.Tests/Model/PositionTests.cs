@@ -305,6 +305,24 @@ public class PositionTests
 
         // 2 BTC gross - 0.0075 - 0.006 = 1.9865 BTC.
         Assert.Equal(new Money(1.9865m, Currencies.BTC), position.RealizedPnl);
+        // Entry notional in settlement currency (BTC) is 100 000 / 10 000 = 10 BTC: 1.9865 / 10 = 0.19865.
+        Assert.Equal(0.19865m, position.RealizedReturn);
+    }
+
+    [Theory]
+    // Entry notional in BTC is contracts * multiplier / entryPrice = 100 000 / 10 000 = 10 BTC.
+    [InlineData(OrderSide.Buy, "10000.0", "12500.0", "0.2")]    // +2 BTC / 10 BTC
+    [InlineData(OrderSide.Buy, "10000.0", "8000.0", "-0.25")]   // -2.5 BTC / 10 BTC
+    [InlineData(OrderSide.Sell, "10000.0", "8000.0", "0.25")]   // +2.5 BTC / 10 BTC
+    [InlineData(OrderSide.Sell, "10000.0", "12500.0", "-0.2")]  // -2 BTC / 10 BTC
+    public void Inverse_contracts_compute_realized_return_against_inverse_entry_notional(OrderSide entry, string entryPrice, string exitPrice, string expectedReturn)
+    {
+        CryptoPerpetual inverse = XbtUsdInverse();
+        Position position = new(inverse, Fill(inverse, entry, "100000", entryPrice, "T-1"));
+
+        position.Apply(Fill(inverse, entry.Opposite(), "100000", exitPrice, "T-2"));
+
+        Assert.Equal(D(expectedReturn), position.RealizedReturn);
     }
 
     [Fact]
