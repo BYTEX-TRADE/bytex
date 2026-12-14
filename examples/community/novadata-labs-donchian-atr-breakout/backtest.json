@@ -1,0 +1,31 @@
+{
+  "engine": {
+    "runId": "novadata-labs-donchian-atr-breakout",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": ["1000000 USDT", "0 BTC"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Donchian Supertrend ATR Breakout",
+      "payload": {
+        "documentPath": "./examples/community/novadata-labs-donchian-atr-breakout/strategy.json",
+        "strategyId": "NovadataDonchianAtr-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
