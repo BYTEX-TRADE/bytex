@@ -117,4 +117,26 @@ public sealed class EquityCurveDrawdownTests
         Assert.NotEqual(0d, usdt.SortinoRatio);
         Assert.Equal(2_000m, usdt.MaxDrawdown);
     }
+
+    [Fact]
+    public void Max_drawdown_percent_is_not_overwritten_by_a_larger_dollar_drop_from_a_higher_peak()
+    {
+        // Start 100 000, buy 1 contract at 50 000.
+        // Drop to 30 000 -> equity 80 000: 20 000 drawdown (20% of 100 000 peak).
+        // Rally to 150 000 -> equity 200 000 (new peak).
+        // Drop to 120 000 -> equity 170 000: 30 000 drawdown (15% of 200 000 peak).
+        // Worst dollar drawdown is 30 000, while worst percentage drawdown remains 20%.
+        using SimHarness sim = SimHarness.Perp(new SimOptions { FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)) });
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 30_000.0m, 30_000.0m)
+            .Quote(3000, 150_000.0m, 150_000.0m)
+            .Quote(4000, 120_000.0m, 120_000.0m)
+            .Run();
+
+        CurrencyStatistics usdt = Usdt(sim.Engine.GetResult());
+
+        Assert.Equal(30_000m, usdt.MaxDrawdown);
+        Assert.Equal(20m, usdt.MaxDrawdownPercent);
+    }
 }
