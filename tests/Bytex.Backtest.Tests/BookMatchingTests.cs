@@ -1,3 +1,5 @@
+using Bytex.Core.Model.Primitives;
+using Bytex.Core.Model.Data;
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
@@ -281,5 +283,38 @@ public sealed class BookMatchingTests
         OrderFilled fill = Assert.Single(sim.Fills(order!));
         Assert.Equal(10m, fill.LastQty.Value);
         Assert.Equal(100.00m, fill.LastPx.Value);
+    }
+
+    [Fact]
+    public void A_quote_quantity_market_order_walking_multiple_book_levels_spends_the_remaining_quote_budget()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        MarketOrder? order = null;
+        sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 4m, levels: 3)
+            .At(1500, s => order = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1_000m), quoteQuantity: true)))
+            .BookDepth(2000, bid: 99.99m, ask: 100.00m, size: 4m, levels: 3)
+            .Run();
+
+        // Level 1: 4 @ 100.00 (400 USDT), Level 2: 4 @ 100.01 (400.04 USDT), Level 3: floor(199.96 / 100.02, 3) = 1.999 @ 100.02.
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Equal(sim.Qty(9.999m), order.FilledQuantity);
+        Assert.Equal([100.00m, 100.01m, 100.02m], sim.Fills(order).Select(f => f.LastPx.Value));
+        Assert.Equal([4m, 4m, 1.999m], sim.Fills(order).Select(f => f.LastQty.Value));
+    }
+
+    [Fact]
+    public void A_quote_quantity_market_order_bounded_by_bar_volume_share_finishes_across_bars()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BarVolumeShare = 0.1m });
+        MarketOrder? order = null;
+        sim.Bar(1000, 100m, 100m, 100m, 100m, volume: 50m) // max 5.0 BTC per bar
+            .At(1500, s => order = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1_000m), quoteQuantity: true)))
+            .Bar(2000, 100m, 100m, 100m, 100m, volume: 50m)
+            .Bar(3000, 100m, 100m, 100m, 100m, volume: 50m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Equal(sim.Qty(10m), order.FilledQuantity);
+        Assert.Equal(2, sim.Fills(order).Count);
     }
 }

@@ -62,6 +62,7 @@ internal sealed class OrderMatchingEngine
     private bool _continuousMove;
     private readonly Dictionary<ClientOrderId, decimal> _trailingTriggers = new();
     private readonly Dictionary<ClientOrderId, decimal> _pendingActivation = new();
+    private readonly Dictionary<ClientOrderId, decimal> _quoteRemaining = new();
     private decimal? _bid;
     private decimal? _ask;
     private decimal? _last;
@@ -1201,6 +1202,11 @@ internal sealed class OrderMatchingEngine
         }
 
         Take(pool, fill.Value);
+        if (order.IsQuoteQuantity && _quoteRemaining.TryGetValue(order.ClientOrderId, out decimal quoteLeft))
+        {
+            _quoteRemaining[order.ClientOrderId] = Math.Max(0m, quoteLeft - fill.Value * price * _instrument.Multiplier.Value);
+        }
+
         _host.OnFilled(order, fill, _instrument.MakePrice(price), liquiditySide, _now);
         if (done && !whole && !order.IsClosed)
         {
@@ -1229,18 +1235,42 @@ internal sealed class OrderMatchingEngine
     {
         if (price <= 0m)
         {
-            _host.OnRejected(order, "quote quantity cannot be converted without a price", _now);
+            if (order.FilledQuantity.IsZero)
+            {
+                _host.OnRejected(order, "quote quantity cannot be converted without a price", _now);
+            }
+            else
+            {
+                Cancel(order);
+            }
+
             return false;
         }
 
-        Quantity converted = _instrument.MakeQuantity(order.LeavesQuantity.Value / price);
-        if (converted.IsZero)
+        if (!_quoteRemaining.TryGetValue(order.ClientOrderId, out decimal quoteLeft))
         {
-            _host.OnRejected(order, $"quote quantity {order.LeavesQuantity} buys less than the size step {_instrument.SizeIncrement} at {price}", _now);
+            quoteLeft = order.Quantity.Value;
+            _quoteRemaining[order.ClientOrderId] = quoteLeft;
+        }
+
+        decimal denominator = price * _instrument.Multiplier.Value;
+        Quantity additional = denominator > 0m ? _instrument.MakeQuantity(quoteLeft / denominator) : Quantity.Zero(_instrument.SizePrecision);
+        if (additional.IsZero)
+        {
+            if (order.FilledQuantity.IsZero)
+            {
+                _host.OnRejected(order, $"quote quantity {order.LeavesQuantity} buys less than the size step {_instrument.SizeIncrement} at {price}", _now);
+            }
+            else
+            {
+                Cancel(order);
+            }
+
             return false;
         }
 
-        _host.OnUpdated(order, converted, order.Price, order.TriggerPrice, _now);
+        Quantity total = new(order.FilledQuantity.Value + additional.Value, _instrument.SizePrecision);
+        _host.OnUpdated(order, total, order.Price, order.TriggerPrice, _now);
         return true;
     }
 
@@ -1255,6 +1285,7 @@ internal sealed class OrderMatchingEngine
         _triggered.Remove(order.ClientOrderId);
         _trailingTriggers.Remove(order.ClientOrderId);
         _pendingActivation.Remove(order.ClientOrderId);
+        _quoteRemaining.Remove(order.ClientOrderId);
     }
 
     // ----- Trigger logic -----
