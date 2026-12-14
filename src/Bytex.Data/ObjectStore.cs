@@ -153,8 +153,9 @@ public sealed class LocalObjectStore : IObjectStore
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
         // Written beside the destination and moved into place, so an interrupted write leaves a working file rather
-        // than a partially published object that a reader could mistake for committed data.
-        string working = path + ".writing";
+        // than a partially published object that a reader could mistake for committed data. Each write gets its own
+        // working file so concurrent writers to the same key cannot lock or delete each other's in-flight file.
+        string working = $"{path}.{Guid.NewGuid():N}.writing";
         try
         {
             await using (FileStream stream = File.Create(working))
