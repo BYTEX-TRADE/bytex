@@ -534,16 +534,16 @@ public sealed class TradingNode : IAsyncDisposable
                 await _loop.InvokeAsync(RestoreSavedState).ConfigureAwait(false);
             }
 
-            await _loop.InvokeAsync(_tradingRuntime.Start).ConfigureAwait(false);
-            if (_config.DisplayPrices)
-            {
-                await _loop.InvokeAsync(SubscribeDisplayPrices).ConfigureAwait(false);
-            }
-
             if (_config.StartHalted)
             {
                 await _loop.InvokeAsync(() => _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Halted)).ConfigureAwait(false);
                 _log.LogWarning("Trading node {ModuleHostId} starts halted: it will place nothing until it is released", ModuleHostId);
+            }
+
+            await _loop.InvokeAsync(_tradingRuntime.Start).ConfigureAwait(false);
+            if (_config.DisplayPrices)
+            {
+                await _loop.InvokeAsync(SubscribeDisplayPrices).ConfigureAwait(false);
             }
 
             if (_config.HeartbeatInterval > TimeSpan.Zero)

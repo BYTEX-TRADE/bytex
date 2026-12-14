@@ -716,4 +716,33 @@ public sealed class TradingNodeTests
 
         Assert.Fail("the condition never came about");
     }
+
+    private sealed class OrderOnStartStrategy(MarketKey marketKey) : Bytex.Core.Trading.Strategy(new Bytex.Core.Trading.StrategyConfig { StrategyId = new StrategyId("OrderOnStart-001") })
+    {
+        public Order? SubmittedOrder { get; private set; }
+
+        protected override void OnStart()
+        {
+            Instrument instrument = Cache.Instrument(marketKey)!;
+            SubmittedOrder = OrderFactory.Market(marketKey, OrderSide.Buy, instrument.MakeQuantity(0.01m));
+            SubmitOrder(SubmittedOrder);
+        }
+    }
+
+    [Fact]
+    public async Task StartHalted_denies_orders_submitted_during_strategy_OnStart()
+    {
+        Rig rig = new();
+        TradingNodeConfig config = Rig.Config() with { StartHalted = true };
+        await using TradingNode node = rig.Node(config);
+        OrderOnStartStrategy strategy = new(rig.Instrument.Id);
+        node.AddStrategy(strategy);
+
+        await node.StartAsync().WaitAsync(_timeout);
+
+        Assert.Empty(rig.Exec.Submitted);
+        Assert.NotNull(strategy.SubmittedOrder);
+        Assert.Equal(OrderStatus.Denied, strategy.SubmittedOrder!.Status);
+        await node.StopAsync().WaitAsync(_timeout);
+    }
 }
