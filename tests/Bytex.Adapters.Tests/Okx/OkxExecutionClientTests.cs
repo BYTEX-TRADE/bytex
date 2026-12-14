@@ -888,6 +888,31 @@ public sealed class OkxExecutionClientTests
     }
 
     [Fact]
+    public async Task Cancel_all_with_order_side_only_batches_orders_on_that_side()
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        string twoOrders = """
+            {"code":"0","msg":"","data":[
+              {"instType":"SPOT","instId":"BTC-USDT","ordId":"101","clOrdId":"O-BUY","px":"100","sz":"1","ordType":"limit","side":"buy","tdMode":"cash","accFillSz":"0","fillSz":"0","state":"live","avgPx":"","fee":"0","feeCcy":"USDT","reduceOnly":"false","uTime":"1700000000000","cTime":"1700000000000"},
+              {"instType":"SPOT","instId":"BTC-USDT","ordId":"102","clOrdId":"O-SELL","px":"110","sz":"1","ordType":"limit","side":"sell","tdMode":"cash","accFillSz":"0","fillSz":"0","state":"live","avgPx":"","fee":"0","feeCcy":"USDT","reduceOnly":"false","uTime":"1700000000000","cTime":"1700000000000"}
+            ]}
+            """;
+        rig.Routes
+            .On("GET", PendingPath, _ => StubResponse.Json(twoOrders))
+            .On("POST", CancelBatchPath, OkxPayloads.Envelope("""[{"clOrdId":"O-BUY","ordId":"101","sCode":"0","sMsg":""}]"""));
+
+        await rig.Client.CancelAllOrdersAsync(
+            new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, _strategy, _pair, OrderSide.Buy, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        RecordedRequest batch = Assert.Single(rig.Server.RequestsTo(CancelBatchPath));
+        using JsonDocument body = JsonDocument.Parse(batch.Body);
+        JsonElement item = Assert.Single(body.RootElement.EnumerateArray());
+        Assert.Equal("O-BUY", item.GetProperty("clOrdId").GetString());
+    }
+
+    [Fact]
     public async Task A_refused_cancel_does_not_throw_at_the_caller()
     {
         // The usual reason is an order that has already gone - filled or cancelled - and a node shutting down must

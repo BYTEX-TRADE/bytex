@@ -762,6 +762,11 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         List<object> pending = [];
         foreach (OrderStatusReport report in open)
         {
+            if (command.OrderSide is { } side && report.OrderSide != side)
+            {
+                continue;
+            }
+
             if (report.ClientOrderId is { } clientOrderId)
             {
                 pending.Add(new { instId = Raw(report.MarketKey), clOrdId = clientOrderId.Value });
