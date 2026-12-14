@@ -193,4 +193,33 @@ public class OrderPolicyModifyOrderTests
         Assert.Equal(OrderStatus.Accepted, order.Status);
         Assert.Equal(Quantity.Parse("1.000"), order.Quantity);
     }
+
+    [Fact]
+    public void Quote_quantity_modify_is_checked_as_quote_notional_not_base_quantity()
+    {
+        RiskHarness h = Harness();
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "500.00", "50000.00", quoteQuantity: true));
+
+        ModifyOrder command = h.Modify(order, quantity: "1000.00");
+
+        Assert.Empty(h.ModifyRejected);
+        Assert.Same(command, Assert.Single(h.Forwarded));
+    }
+
+    [Fact]
+    public void Quote_quantity_modify_below_min_notional_is_rejected()
+    {
+        RiskHarness h = new();
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt(
+            minQuantity: Quantity.Parse("0.010"),
+            maxQuantity: Quantity.Parse("100.000"),
+            minNotional: new Money(10m, Currencies.USDT),
+            minPrice: Price.Parse("1.00"),
+            maxPrice: Price.Parse("500000.00")));
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "500.00", "50000.00", quoteQuantity: true));
+
+        h.Modify(order, quantity: "1.00");
+
+        AssertRejected(h, "NOTIONAL_LESS_THAN_MIN");
+    }
 }
