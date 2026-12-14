@@ -307,7 +307,7 @@ ParamValue period = DocumentJson.ReadParamValue(entry!.Params!.Value.GetProperty
 decimal resolved = period.Resolve(new Dictionary<string, decimal> { ["fast"] = 8m });
 ```
 
-`schemaVersion` is `1.0` and grows additively within 1.x: a reader may meet
+`schemaVersion` is `2.0` and grows additively within 2.x: a reader may meet
 members it does not know and ignores them.
 
 ## Running one
