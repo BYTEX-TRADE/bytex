@@ -25,6 +25,29 @@ public class DecimalMathTests
         Check.Close(1.4142135623730950488016887242m, DecimalMath.Sqrt(2m), 0.0000000000000000000000001m);
     }
 
+    // log10 values from the published tables (OEIS A007524, A114493, A104139), which is what a strategy author
+    // checks against instead of the code's own output.
+    [Theory]
+    [InlineData("1", "0")]
+    [InlineData("10", "1")]
+    [InlineData("100", "2")]
+    [InlineData("1000000", "6")]
+    [InlineData("0.001", "-3")]
+    [InlineData("2", "0.3010299956639811952137388947")]
+    [InlineData("3", "0.4771212547196624372950279033")]
+    [InlineData("4", "0.6020599913279623904274777894")]
+    public void Base_ten_logarithms_are_the_published_values(string value, string expected)
+    {
+        Check.Close(Series.Parse(expected)[0], DecimalMath.Log10(Series.Parse(value)[0]), 0.00000000000000000000000001m);
+    }
+
+    [Fact]
+    public void A_logarithm_of_nothing_is_refused()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => DecimalMath.Log10(0m));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DecimalMath.Log10(-1m));
+    }
+
     [Theory]
     [InlineData("0.0000000000000000000000000001")]
     [InlineData("0.000000000003")]
