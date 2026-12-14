@@ -196,6 +196,29 @@ public sealed class TwapSchedule : OrderSchedule
             decimal total = order.Quantity.Value;
             int wanted = Math.Max(1, (int)Math.Ceiling(horizon.Ticks / (decimal)interval.Ticks));
 
+            if (order.IsQuoteQuantity)
+            {
+                if (instrument.MinNotional is { } minNotional && minNotional.Amount > 0m)
+                {
+                    wanted = Math.Max(1, Math.Min(wanted, (int)Math.Floor(total / minNotional.Amount)));
+                }
+
+                byte quotePrecision = order.Quantity.Precision;
+                decimal step = 1m;
+                for (int i = 0; i < quotePrecision; i++)
+                {
+                    step *= 0.1m;
+                }
+
+                decimal sliceValue = Math.Floor((total / wanted) / step) * step;
+                if (sliceValue <= 0m)
+                {
+                    return new Slicing(1, order.Quantity, total);
+                }
+
+                return new Slicing(wanted, new Quantity(sliceValue, quotePrecision), total);
+            }
+
             // A slice the venue would refuse is not a slice: with a minimum size, the order is cut into as many pieces
             // as it can be cut into, and the pace is kept by sending fewer, larger ones rather than a stream of
             // rejections.

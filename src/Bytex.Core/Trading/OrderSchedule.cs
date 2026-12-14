@@ -100,6 +100,7 @@ public abstract class OrderSchedule : RuntimeModule
         Quantity = quantity,
         TimeInForce = tif,
         ReduceOnly = reduceOnly,
+        QuoteQuantity = primary.IsQuoteQuantity,
         OrderScheduleId = OrderScheduleId,
         ExecSpawnId = primary.ClientOrderId,
         Tags = tags ?? primary.Tags,
