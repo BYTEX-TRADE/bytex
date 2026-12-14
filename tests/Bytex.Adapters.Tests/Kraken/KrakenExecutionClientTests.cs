@@ -1081,4 +1081,44 @@ public sealed class KrakenExecutionClientTests
 
         Assert.Empty(spot.Except(futures, StringComparer.Ordinal));
     }
+
+    [Fact]
+    public async Task Empty_modify_commands_reject_locally_on_both_spot_and_futures_without_sending_http()
+    {
+        await using SpotRig spot = await new SpotRig().ConnectAsync();
+        await spot.Client.ModifyOrderAsync(
+            new ModifyOrder(
+                spot.TradingRuntime.Services.ModuleHostId,
+                _strategy,
+                _btc,
+                new ClientOrderId("O-1"),
+                new VenueOrderId("TX-1"),
+                null,
+                null,
+                null,
+                null,
+                Guid.NewGuid(),
+                TestTradingRuntime.Now),
+            CancellationToken.None);
+        Assert.Empty(spot.Server.RequestsTo("/0/private/AmendOrder"));
+        Assert.IsType<OrderModifyRejected>(await spot.Sink.NextOrderEventAsync());
+
+        await using FuturesRig futures = await new FuturesRig().ConnectAsync();
+        await futures.Client.ModifyOrderAsync(
+            new ModifyOrder(
+                futures.TradingRuntime.Services.ModuleHostId,
+                _strategy,
+                _perp,
+                new ClientOrderId("O-2"),
+                new VenueOrderId("V-2"),
+                null,
+                null,
+                null,
+                null,
+                Guid.NewGuid(),
+                TestTradingRuntime.Now),
+            CancellationToken.None);
+        Assert.Empty(futures.Server.RequestsTo("/derivatives/api/v3/editorder"));
+        Assert.IsType<OrderModifyRejected>(await futures.Sink.NextOrderEventAsync());
+    }
 }

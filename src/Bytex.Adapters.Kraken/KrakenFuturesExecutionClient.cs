@@ -652,6 +652,12 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         ArgumentNullException.ThrowIfNull(command);
         Order? order = Services.Cache.Order(command.ClientOrderId);
         StrategyId strategyId = order?.StrategyId ?? new StrategyId("EXTERNAL");
+        if (command.Quantity is null && command.Price is null && command.TriggerPrice is null)
+        {
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, "Kraken futures needs a quantity, limit price, or stop price to amend an order", Clock.Timestamp);
+            return;
+        }
+
         Dictionary<string, string> form = new(StringComparer.Ordinal);
         if (command.VenueOrderId is { } venueOrderId)
         {
