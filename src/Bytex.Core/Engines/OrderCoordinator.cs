@@ -278,7 +278,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 HandleSubmitOrderList(list);
                 break;
             case ModifyOrder modify:
-                Route(modify, (c, ct) => c.ModifyOrderAsync(modify, ct));
+                HandleModifyOrder(modify);
                 break;
             case CancelOrder cancel:
                 HandleCancelOrder(cancel);
@@ -367,6 +367,24 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         _cache.AddOrderList(command.OrderList);
         Route(command, (c, ct) => c.SubmitOrderListAsync(command, ct));
+    }
+
+    private void HandleModifyOrder(ModifyOrder command)
+    {
+        Order? order = _cache.Order(command.ClientOrderId);
+        if (order is { IsActiveLocal: true } && !_routed.Contains(order.ClientOrderId))
+        {
+            Process(new OrderUpdated(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, order.AccountId,
+                command.Quantity ?? order.Quantity, command.Price, command.TriggerPrice, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
+            if (order.IsEmulated)
+            {
+                Review(order.MarketKey);
+            }
+
+            return;
+        }
+
+        Route(command, (c, ct) => c.ModifyOrderAsync(command, ct));
     }
 
     private void HandleCancelOrder(CancelOrder command)
