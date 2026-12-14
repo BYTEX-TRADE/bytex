@@ -233,4 +233,42 @@ public sealed class DatabentoDataClientTests
 
         Assert.Contains("price", refused.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Undef_price_sentinel_rows_are_skipped_for_quotes_trades_and_bars()
+    {
+        const string undef = "9223372036854775807";
+        string quotesCsv =
+            "ts_recv,ts_event,bid_px_00,ask_px_00,bid_sz_00,ask_sz_00\n"
+            + $"1704067200500000000,1704067200000000000,4750000000000,{undef},5,0\n"
+            + "1704067201500000000,1704067201000000000,4750000000000,4750250000000,5,7\n";
+        string tradesCsv =
+            "ts_recv,ts_event,price,size,side,sequence\n"
+            + $"1704067200500000000,1704067200000000000,{undef},1,B,1\n"
+            + "1704067201500000000,1704067201000000000,4750250000000,3,B,2\n";
+        string barsCsv =
+            "ts_event,open,high,low,close,volume\n"
+            + $"1704067200000000000,{undef},4752000000000,4749000000000,4751000000000,10\n"
+            + "1704067260000000000,4750000000000,4752000000000,4749000000000,4751000000000,20\n";
+
+        await using LoopbackServer server = new(new Routes()
+            .On("POST", "/v0/timeseries.get_range", r =>
+            {
+                if (r.Body.Contains("schema=mbp-1", StringComparison.Ordinal)) { return new StubResponse(200, quotesCsv); }
+                if (r.Body.Contains("schema=trades", StringComparison.Ordinal)) { return new StubResponse(200, tradesCsv); }
+                return new StubResponse(200, barsCsv);
+            })
+            .Handle);
+
+        (_, DatabentoDataClient client) = Client(server);
+        QuoteTick q = Assert.Single(await client.LoadQuotesAsync(_instrument, "ESZ4", new UnixNanos(1), new UnixNanos(2)));
+        Assert.Equal(4750.25m, q.Ask.Value);
+
+        TradeTick t = Assert.Single(await client.LoadTradesAsync(_instrument, "ESZ4", new UnixNanos(1), new UnixNanos(2)));
+        Assert.Equal(4750.25m, t.Price.Value);
+
+        CandleSeries series = new(_instrument, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+        Bar b = Assert.Single(await client.LoadBarsAsync(series, "ESZ4", new UnixNanos(1), new UnixNanos(2)));
+        Assert.Equal(20m, b.Volume.Value);
+    }
 }

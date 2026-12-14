@@ -92,10 +92,15 @@ public sealed class DatabentoDataClient : DataClientBase
 
         await foreach (IReadOnlyDictionary<string, string> row in RowsAsync("trades", symbol, start, end, ct).ConfigureAwait(false))
         {
+            if (!TryPrice(row, "price", out decimal price))
+            {
+                continue;
+            }
+
             UnixNanos ts = Nanos(row, "ts_recv");
             trades.Add(new TradeTick(
                 instrument.Id,
-                instrument.MakePrice(Price(row, "price")),
+                instrument.MakePrice(price),
                 instrument.MakeQuantity(Dec(Field(row, "size"))),
                 Side(row.TryGetValue("side", out string? side) ? side : null),
                 new TradeId(row.TryGetValue("sequence", out string? sequence) && sequence.Length > 0 ? sequence : ts.Value.ToString(CultureInfo.InvariantCulture)),
@@ -120,10 +125,15 @@ public sealed class DatabentoDataClient : DataClientBase
 
         await foreach (IReadOnlyDictionary<string, string> row in RowsAsync("mbp-1", symbol, start, end, ct).ConfigureAwait(false))
         {
+            if (!TryPrice(row, "bid_px_00", out decimal bid) || !TryPrice(row, "ask_px_00", out decimal ask))
+            {
+                continue;
+            }
+
             quotes.Add(new QuoteTick(
                 instrument.Id,
-                instrument.MakePrice(Price(row, "bid_px_00")),
-                instrument.MakePrice(Price(row, "ask_px_00")),
+                instrument.MakePrice(bid),
+                instrument.MakePrice(ask),
                 instrument.MakeQuantity(Dec(Field(row, "bid_sz_00"))),
                 instrument.MakeQuantity(Dec(Field(row, "ask_sz_00"))),
                 Nanos(row, "ts_event"),
@@ -149,7 +159,10 @@ public sealed class DatabentoDataClient : DataClientBase
 
         await foreach (IReadOnlyDictionary<string, string> row in RowsAsync(schema, symbol, start, end, ct).ConfigureAwait(false))
         {
-            bars.Add(BarFrom(row, instrument, candleSeries));
+            if (TryBarFrom(row, instrument, candleSeries, out Bar bar))
+            {
+                bars.Add(bar);
+            }
         }
 
         return bars;
@@ -168,6 +181,30 @@ public sealed class DatabentoDataClient : DataClientBase
             instrument.MakeQuantity(Dec(Field(row, "volume"))),
             ts,
             ts);
+    }
+
+    internal static bool TryBarFrom(IReadOnlyDictionary<string, string> row, Instrument instrument, CandleSeries candleSeries, out Bar bar)
+    {
+        if (!TryPrice(row, "open", out decimal open)
+            || !TryPrice(row, "high", out decimal high)
+            || !TryPrice(row, "low", out decimal low)
+            || !TryPrice(row, "close", out decimal close))
+        {
+            bar = default;
+            return false;
+        }
+
+        UnixNanos ts = Nanos(row, "ts_event");
+        bar = new Bar(
+            candleSeries,
+            instrument.MakePrice(open),
+            instrument.MakePrice(high),
+            instrument.MakePrice(low),
+            instrument.MakePrice(close),
+            instrument.MakeQuantity(Dec(Field(row, "volume"))),
+            ts,
+            ts);
+        return true;
     }
 
     /// <summary>
@@ -280,9 +317,24 @@ public sealed class DatabentoDataClient : DataClientBase
             ? value
             : throw new FormatException($"This vendor's answer has no '{column}' column; it carries: {string.Join(", ", row.Keys)}");
 
+    private const decimal UndefPrice = long.MaxValue;
+
     /// <summary>A price, out of the fixed-point integer this vendor writes: every unit is a billionth.</summary>
     private static decimal Price(IReadOnlyDictionary<string, string> row, string column) =>
         Dec(Field(row, column)) / PriceScale;
+
+    private static bool TryPrice(IReadOnlyDictionary<string, string> row, string column, out decimal price)
+    {
+        decimal raw = Dec(Field(row, column));
+        if (raw == UndefPrice)
+        {
+            price = 0m;
+            return false;
+        }
+
+        price = raw / PriceScale;
+        return true;
+    }
 
     private static UnixNanos Nanos(IReadOnlyDictionary<string, string> row, string column) =>
         new(long.Parse(Field(row, column), NumberStyles.Integer, CultureInfo.InvariantCulture));
