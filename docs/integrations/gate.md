@@ -59,6 +59,9 @@ The venue splits its derivatives by settlement currency in the path. Measured:
 given. `bytex venues` prints all three families with the setting that selects
 each.
 
+For a ready-to-run public spot sandbox configuration using simulated local
+execution with no credentials, see `examples/configs/sandbox-gate-ema-cross.json`.
+
 Credentials: `GATE_API_KEY` and `GATE_API_SECRET`. **A Gate key has two parts
 and no more** - there is no passphrase and no key version, unlike the three
 venues either side of this one. `bytex verify-keys --venue GATE` checks it.
