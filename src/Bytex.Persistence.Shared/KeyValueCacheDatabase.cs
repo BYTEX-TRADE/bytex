@@ -132,29 +132,36 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         List<Account> result = new();
         foreach (string id in _db.SetMembers(IndexKey("accounts")))
         {
-            IReadOnlyList<string> events = _db.ListRange(Key("accounts", id));
-            Account? account = null;
-            foreach (string json in events)
+            try
             {
-                AccountState? state = EventSerializer.DeserializeAccountState(json);
-                if (state is null)
+                IReadOnlyList<string> events = _db.ListRange(Key("accounts", id));
+                Account? account = null;
+                foreach (string json in events)
                 {
-                    continue;
+                    AccountState? state = EventSerializer.DeserializeAccountState(json);
+                    if (state is null)
+                    {
+                        continue;
+                    }
+
+                    if (account is null)
+                    {
+                        account = state.AccountType == AccountType.Margin ? new MarginAccount(state) : new CashAccount(state);
+                    }
+                    else
+                    {
+                        account.Apply(state);
+                    }
                 }
 
-                if (account is null)
+                if (account is not null)
                 {
-                    account = state.AccountType == AccountType.Margin ? new MarginAccount(state) : new CashAccount(state);
-                }
-                else
-                {
-                    account.Apply(state);
+                    result.Add(account);
                 }
             }
-
-            if (account is not null)
+            catch (Exception e)
             {
-                result.Add(account);
+                _log.LogError(e, "Failed to rebuild account {AccountId} from the store", id);
             }
         }
 
@@ -188,27 +195,27 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         List<Order> result = new();
         foreach (string id in _db.SetMembers(IndexKey("orders")))
         {
-            IReadOnlyList<string> events = _db.ListRange(Key("orders", id));
-            List<OrderEvent> list = new();
-            foreach (string json in events)
+            try
             {
-                OrderEvent? e = EventSerializer.DeserializeOrderEvent(json);
-                if (e is not null)
+                IReadOnlyList<string> events = _db.ListRange(Key("orders", id));
+                List<OrderEvent> list = new();
+                foreach (string json in events)
                 {
-                    list.Add(e);
+                    OrderEvent? e = EventSerializer.DeserializeOrderEvent(json);
+                    if (e is not null)
+                    {
+                        list.Add(e);
+                    }
                 }
-            }
 
-            if (list.Count > 0 && list[0] is OrderInitialized)
-            {
-                try
+                if (list.Count > 0 && list[0] is OrderInitialized)
                 {
                     result.Add(OrderUnpacker.FromEvents(list));
                 }
-                catch (Exception e)
-                {
-                    _log.LogError(e, "Failed to rebuild order {OrderId} from the store", id);
-                }
+            }
+            catch (Exception e)
+            {
+                _log.LogError(e, "Failed to rebuild order {OrderId} from the store", id);
             }
         }
 
@@ -249,34 +256,41 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         List<Position> result = new();
         foreach (string id in _db.SetMembers(IndexKey("positions")))
         {
-            IReadOnlyList<string> events = _db.ListRange(Key("positions", id));
-            Position? position = null;
-            foreach (string json in events)
+            try
             {
-                if (EventSerializer.DeserializeOrderEvent(json) is not OrderFilled fill)
+                IReadOnlyList<string> events = _db.ListRange(Key("positions", id));
+                Position? position = null;
+                foreach (string json in events)
                 {
-                    continue;
-                }
-
-                if (position is null)
-                {
-                    if (!instruments.TryGetValue(fill.MarketKey, out Instrument? instrument))
+                    if (EventSerializer.DeserializeOrderEvent(json) is not OrderFilled fill)
                     {
-                        _log.LogWarning("Cannot rebuild position {PositionId}: instrument {MarketKey} missing", id, fill.MarketKey);
-                        break;
+                        continue;
                     }
 
-                    position = new Position(instrument, fill);
+                    if (position is null)
+                    {
+                        if (!instruments.TryGetValue(fill.MarketKey, out Instrument? instrument))
+                        {
+                            _log.LogWarning("Cannot rebuild position {PositionId}: instrument {MarketKey} missing", id, fill.MarketKey);
+                            break;
+                        }
+
+                        position = new Position(instrument, fill);
+                    }
+                    else
+                    {
+                        position.Apply(fill);
+                    }
                 }
-                else
+
+                if (position is not null)
                 {
-                    position.Apply(fill);
+                    result.Add(position);
                 }
             }
-
-            if (position is not null)
+            catch (Exception e)
             {
-                result.Add(position);
+                _log.LogError(e, "Failed to rebuild position {PositionId} from the store", id);
             }
         }
 
