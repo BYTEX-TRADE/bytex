@@ -144,6 +144,7 @@ public sealed class TrailingStopOrderTests
             .At(1600, _ => prices.Add($"{order!.TriggerPrice}/{order.Price}")) // 99.00 / 98.80
             .Quote(2000, 102.00m, 102.10m)
             .At(2500, _ => prices.Add($"{order!.TriggerPrice}/{order.Price}")) // 101.00 / 100.80
+            .Quote(3000, 102.00m, 102.10m)
             .Quote(3000, 100.95m, 101.05m) // bid 100.95 <= 101.00 triggers; 100.95 >= limit 100.80 so it trades at the bid
             .Run();
 
@@ -216,5 +217,23 @@ public sealed class TrailingStopOrderTests
         Assert.Empty(sim.Events.OfType<OrderUpdated>());
         Assert.Equal(OrderStatus.Accepted, order!.Status);
         Assert.Empty(sim.Fills(order));
+    }
+
+    [Fact]
+    public void Trailing_stop_limit_with_tick_offset_scales_both_trailing_and_limit_offsets_by_tick_size()
+    {
+        // Tick = 0.01: 100 ticks trailing offset = 1.00, 20 ticks limit offset = 0.20.
+        using SimHarness sim = SimHarness.Spot();
+        TrailingStopLimitOrder? order = null;
+        List<string> prices = new();
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.TrailingStopLimit(sim.Id, OrderSide.Sell, sim.Qty(1m), 100m, 20m, TrailingOffsetType.Ticks)))
+            .At(1600, _ => prices.Add($"{order!.TriggerPrice}/{order.Price}")) // 99.00 / 98.80
+            .Quote(2000, 102.00m, 102.10m)
+            .At(2500, _ => prices.Add($"{order!.TriggerPrice}/{order.Price}")) // 101.00 / 100.80
+            .Quote(3000, 102.00m, 102.10m)
+            .Run();
+
+        Assert.Equal(["99.00/98.80", "101.00/100.80"], prices);
     }
 }

@@ -1344,7 +1344,7 @@ internal sealed class OrderMatchingEngine
             Price? limitPrice = null;
             if (order is TrailingStopLimitOrder tsl)
             {
-                decimal limitOffset = tsl.TrailingOffsetType == TrailingOffsetType.BasisPoints ? trigger * tsl.LimitOffset / Scales.BasisPoints : tsl.LimitOffset;
+                decimal limitOffset = TrailingOffsetAmount(tsl.LimitOffset, tsl.TrailingOffsetType, trigger);
                 limitPrice = _instrument.MakePrice(order.IsBuy ? trigger + limitOffset : trigger - limitOffset);
             }
 
@@ -1406,7 +1406,7 @@ internal sealed class OrderMatchingEngine
         Price? newPrice = null;
         if (order is TrailingStopLimitOrder tsl)
         {
-            decimal limitOffset = tsl.TrailingOffsetType == TrailingOffsetType.BasisPoints ? candidate * tsl.LimitOffset / Scales.BasisPoints : tsl.LimitOffset;
+            decimal limitOffset = TrailingOffsetAmount(tsl.LimitOffset, tsl.TrailingOffsetType, candidate);
             newPrice = _instrument.MakePrice(order.IsBuy ? candidate + limitOffset : candidate - limitOffset);
         }
 
@@ -1423,11 +1423,13 @@ internal sealed class OrderMatchingEngine
         };
 
         decimal basis = reference ?? (order.IsBuy ? _ask ?? _last ?? 0m : _bid ?? _last ?? 0m);
-        return type switch
-        {
-            TrailingOffsetType.BasisPoints => basis * offset / Scales.BasisPoints,
-            TrailingOffsetType.Ticks => offset * Tick,
-            _ => offset,
-        };
+        return TrailingOffsetAmount(offset, type, basis);
     }
+
+    private decimal TrailingOffsetAmount(decimal offset, TrailingOffsetType type, decimal basis) => type switch
+    {
+        TrailingOffsetType.BasisPoints => basis * offset / Scales.BasisPoints,
+        TrailingOffsetType.Ticks => offset * Tick,
+        _ => offset,
+    };
 }
