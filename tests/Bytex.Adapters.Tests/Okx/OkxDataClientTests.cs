@@ -576,6 +576,46 @@ public sealed class OkxDataClientTests
     }
 
     [Fact]
+    public async Task A_funding_request_with_limit_counts_from_the_end_the_caller_anchored()
+    {
+        long firstMs = 1_699_000_000_000L;
+        long stepMs = 28_800_000L;
+        long At(int i) => firstMs + (i * stepMs);
+
+        await using Rig rig = new(OkxInstrumentType.Swap);
+        rig.Routes.On("GET", FundingPath, r =>
+        {
+            long after = long.Parse(r.Query("after")!, System.Globalization.CultureInfo.InvariantCulture);
+            List<string> rows = [];
+            for (int i = 249; i >= 0 && rows.Count < 200; i--)
+            {
+                long ts = At(i);
+                if (ts < after)
+                {
+                    rows.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{{\"instId\":\"BTC-USDT-SWAP\",\"fundingRate\":\"0.0001\",\"realizedRate\":\"0.0001\",\"fundingTime\":\"{ts}\"}}"));
+                }
+            }
+
+            return StubResponse.Json($"{{\"code\":\"0\",\"msg\":\"\",\"data\":[{string.Join(',', rows)}]}}");
+        });
+        await rig.ConnectAsync();
+
+        await rig.Client.RequestAsync(Commands.RequestFundingRates(_perpetual, null, UnixNanos.FromMilliseconds(At(249)), 5), CancellationToken.None);
+        DataResponse newestResp = await rig.Sink.NextResponseAsync();
+        List<FundingRateUpdate> newest = newestResp.Data.Cast<FundingRateUpdate>().ToList();
+        Assert.Equal(5, newest.Count);
+        Assert.Equal(UnixNanos.FromMilliseconds(At(245)), newest[0].EventTime);
+        Assert.Equal(UnixNanos.FromMilliseconds(At(249)), newest[^1].EventTime);
+
+        await rig.Client.RequestAsync(Commands.RequestFundingRates(_perpetual, UnixNanos.FromMilliseconds(At(10)), UnixNanos.FromMilliseconds(At(249)), 5), CancellationToken.None);
+        DataResponse oldestResp = await rig.Sink.NextResponseAsync();
+        List<FundingRateUpdate> oldest = oldestResp.Data.Cast<FundingRateUpdate>().ToList();
+        Assert.Equal(5, oldest.Count);
+        Assert.Equal(UnixNanos.FromMilliseconds(At(10)), oldest[0].EventTime);
+        Assert.Equal(UnixNanos.FromMilliseconds(At(14)), oldest[^1].EventTime);
+    }
+
+    [Fact]
     public async Task A_trade_request_asks_for_no_more_than_the_page_the_venue_serves()
     {
         // Asked for 1000 the venue serves 500, so asking for more is a request that quietly answers fewer rows than

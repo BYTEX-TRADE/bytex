@@ -262,7 +262,7 @@ public static class OkxHistory
                 || oldest == long.MaxValue
                 || oldest <= from
                 || oldest >= cursor
-                || (limit is { } wanted && rates.Count >= wanted))
+                || (startMs is null && limit is { } wanted && rates.Count >= wanted))
             {
                 break;
             }
@@ -270,7 +270,13 @@ public static class OkxHistory
             cursor = oldest;
         }
 
-        return [.. rates.DistinctBy(r => r.EventTime).OrderBy(r => r.EventTime.Value)];
+        List<FundingRateUpdate> ordered = [.. rates.DistinctBy(r => r.EventTime).OrderBy(r => r.EventTime.Value)];
+        if (limit is { } cap && ordered.Count > cap)
+        {
+            return startMs is null ? [.. ordered.TakeLast(Math.Max(0, cap))] : [.. ordered.Take(Math.Max(0, cap))];
+        }
+
+        return ordered;
     }
 
     private static IEnumerable<JsonElement> Items(JsonElement data) =>
