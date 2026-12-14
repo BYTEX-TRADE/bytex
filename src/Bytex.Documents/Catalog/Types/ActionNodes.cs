@@ -1344,10 +1344,24 @@ internal static class ActionNodes
             {
                 Instrument instrument = RequireInstrument();
                 NodeParams distance = P.Obj("distance");
+                decimal? atr = ctx.Dec("atr");
+                bool missingAtr = distance.Str("unit", "percent") == "atr"
+                    && distance.Dec("value", 1m) != 0m
+                    && (atr is not { } atrValue || atrValue <= 0m);
                 foreach (Order stop in ProtectiveStops(Services, instrument.Id).ToList())
                 {
+                    if (missingAtr)
+                    {
+                        if (stop.TriggerPrice is { } unchanged)
+                        {
+                            ctx.Set("stopPrice", unchanged.Value);
+                        }
+
+                        continue;
+                    }
+
                     int direction = stop.IsSell ? -1 : 1;
-                    decimal target = ApplyOffset(distance, instrument, reference, ctx.Dec("atr"), direction);
+                    decimal target = ApplyOffset(distance, instrument, reference, atr, direction);
                     Price newTrigger = instrument.MakePrice(target);
                     if (stop.TriggerPrice is { } current && (stop.IsSell ? newTrigger.Value > current.Value : newTrigger.Value < current.Value))
                     {
