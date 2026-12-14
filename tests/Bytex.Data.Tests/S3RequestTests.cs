@@ -21,11 +21,13 @@ public sealed class S3RequestTests
 
         public string Response { get; set; } = string.Empty;
 
+        public HttpStatusCode StatusCode { get; set; } = HttpStatusCode.OK;
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Requests.Add(request);
             Bodies.Add(request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken));
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Response) };
+            return new HttpResponseMessage(StatusCode) { Content = new StringContent(Response) };
         }
     }
 
@@ -136,6 +138,79 @@ public sealed class S3RequestTests
         Assert.Equal("/bucket/catalog/bars/A/1.consolidating", HeaderOf(wire.Requests[0], "x-amz-copy-source"));
         Assert.Contains("x-amz-copy-source", SignedHeaders(wire.Requests[0]), StringComparison.Ordinal);
         Assert.Equal(HttpMethod.Delete, wire.Requests[1].Method);
+    }
+
+    [Fact]
+    public void A_move_refuses_an_ok_response_holding_an_s3_error_and_leaves_the_source_in_place()
+    {
+        (S3ObjectStore store, Recorder wire) = Store();
+        wire.Response = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>InternalError</Code><Message>Copy failed mid-stream.</Message></Error>";
+
+        using (store)
+        {
+            InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
+                store.Move("bars/A/1.consolidating", "bars/A/1.parquet"));
+
+            Assert.Contains("COPY", error.Message, StringComparison.Ordinal);
+            Assert.Contains("InternalError", error.Message, StringComparison.Ordinal);
+        }
+
+        HttpRequestMessage only = Assert.Single(wire.Requests);
+        Assert.Equal(HttpMethod.Put, only.Method);
+        Assert.DoesNotContain(wire.Requests, r => r.Method == HttpMethod.Delete);
+    }
+
+    [Fact]
+    public void A_move_succeeds_when_copy_returns_a_copy_object_result_xml_body()
+    {
+        (S3ObjectStore store, Recorder wire) = Store();
+        wire.Response = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><CopyObjectResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><LastModified>2026-09-27T12:00:00.000Z</LastModified><ETag>\"abc\"</ETag></CopyObjectResult>";
+
+        using (store)
+        {
+            store.Move("bars/A/1.consolidating", "bars/A/1.parquet");
+        }
+
+        Assert.Equal(2, wire.Requests.Count);
+        Assert.Equal(HttpMethod.Put, wire.Requests[0].Method);
+        Assert.Equal(HttpMethod.Delete, wire.Requests[1].Method);
+    }
+
+    [Theory]
+    [InlineData("bars/A/1.parquet", "bars/A/1.parquet")]
+    [InlineData("/bars/A/1.parquet", "bars/A/1.parquet")]
+    public void A_move_to_the_same_key_preserves_the_object_without_deleting_it(string fromKey, string toKey)
+    {
+        (S3ObjectStore store, Recorder wire) = Store();
+
+        using (store)
+        {
+            store.Move(fromKey, toKey);
+        }
+
+        Assert.DoesNotContain(wire.Requests, r => r.Method == HttpMethod.Delete);
+        Assert.DoesNotContain(wire.Requests, r => r.Method == HttpMethod.Put);
+        HttpRequestMessage check = Assert.Single(wire.Requests);
+        Assert.Equal(HttpMethod.Head, check.Method);
+    }
+
+    [Fact]
+    public void A_move_to_the_same_missing_key_fails_instead_of_succeeding_silently()
+    {
+        (S3ObjectStore store, Recorder wire) = Store();
+        wire.StatusCode = HttpStatusCode.NotFound;
+        wire.Response = "<Error><Code>NoSuchKey</Code><Message>The specified key does not exist.</Message></Error>";
+
+        using (store)
+        {
+            InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
+                store.Move("bars/A/missing.parquet", "bars/A/missing.parquet"));
+
+            Assert.Contains("NoSuchKey", error.Message, StringComparison.Ordinal);
+        }
+
+        HttpRequestMessage only = Assert.Single(wire.Requests);
+        Assert.Equal(HttpMethod.Head, only.Method);
     }
 
     [Fact]
