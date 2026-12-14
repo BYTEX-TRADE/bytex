@@ -423,6 +423,15 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
     protected override void OnReset()
     {
+        _plan = null;
+        _pendingState = null;
+        _restored = false;
+        _leverageChecked = false;
+        _barObservers.Clear();
+        _indicators.Clear();
+        _orderObservers.Clear();
+        _positionObservers.Clear();
+        _annotationObservers.Clear();
         _index = 0;
         _lastBar = null;
         _barFrames = 0;
@@ -987,7 +996,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
         using JsonDocument doc = JsonDocument.Parse(bytes);
         JsonElement root = doc.RootElement.Clone();
-        if (_plan is null)
+        if (_plan is null || !IsRunning)
         {
             _pendingState = root;
         }
