@@ -482,7 +482,7 @@ public static class TearsheetWriter
             // account and currency is the balance sheet; the history is a file away.
             List<AccountReportRow> ending = [.. r.Accounts
                 .GroupBy(a => (a.AccountId.Value, a.Currency.Code))
-                .Select(g => g.MaxBy(a => a.Timestamp.Value)!)
+                .Select(g => g.Aggregate((best, current) => current.Timestamp.Value >= best.Timestamp.Value ? current : best))
                 .OrderBy(a => a.AccountId.Value, StringComparer.Ordinal)
                 .ThenBy(a => a.Currency.Code, StringComparer.Ordinal)];
 
