@@ -770,9 +770,11 @@ public sealed class BacktestNode
             engine.AddInstrument(instrument);
         }
 
+        IReadOnlyList<ISimulationModuleFactory> moduleFactories =
+            [new BuiltinSimulationModuleFactory(), .. _registry.Plugins.OfType<ISimulationModuleFactory>()];
         foreach (BacktestVenueConfig venue in run.Venues)
         {
-            engine.AddVenue(venue.ToVenueConfig());
+            engine.AddVenue(venue.ToVenueConfig(moduleFactories));
         }
 
         // A chunked run is fed from the catalog as it goes, so loading the whole period here would both defeat the
