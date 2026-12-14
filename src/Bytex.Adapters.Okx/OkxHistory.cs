@@ -86,7 +86,7 @@ public static class OkxHistory
         long? beforeMs = start is { } s ? (s.Value / UnixNanos.NanosPerMillisecond) - intervalMs - 1 : null;
 
         List<Bar> bars = [];
-        while (bars.Count < take && cursor > 0)
+        while ((start is not null || bars.Count < take) && cursor > 0)
         {
             JsonElement data = await CandlesAsync(http, candleSeries, cursor, beforeMs, ct).ConfigureAwait(false);
             int rows = 0;
@@ -116,7 +116,8 @@ public static class OkxHistory
             // not older than the cursor leaves the cursor where it was, so the same page comes back for ever. That
             // is what a venue ignoring the `after` bound looks like from here, and a loop without this guard hangs
             // on it instead of returning what it has.
-            if (rows == 0 || rows < OkxVenue.CandlePage || oldest == long.MaxValue || oldest >= cursor)
+            if (rows == 0 || rows < OkxVenue.CandlePage || oldest == long.MaxValue || oldest >= cursor
+                || (beforeMs is { } before && oldest <= before + 1))
             {
                 break;
             }

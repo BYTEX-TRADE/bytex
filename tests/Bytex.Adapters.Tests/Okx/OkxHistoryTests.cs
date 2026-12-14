@@ -260,6 +260,39 @@ public sealed class OkxHistoryTests
     }
 
     [Fact]
+    public async Task A_limit_with_a_start_walks_back_to_start_and_takes_the_oldest_bars()
+    {
+        long newest = 1_699_999_980_000L;
+        int requests = 0;
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", CandlesPath, r =>
+            {
+                requests++;
+                long after = long.Parse(r.Query("after")!, CultureInfo.InvariantCulture);
+                long newestInPage = Math.Min(newest, (after - 1) / 60_000L * 60_000L);
+                return StubResponse.Json(requests == 1
+                    ? OkxPayloads.CandlePage(newestInPage, 300)
+                    : OkxPayloads.CandlePage(newestInPage, 150));
+            })
+            .Handle);
+
+        UnixNanos start = UnixNanos.FromMilliseconds(newest - (400L * 60_000L));
+        IReadOnlyList<Bar> bars = await OkxHistory.FetchBarsAsync(
+            Http(server, OkxInstrumentType.Spot),
+            Pair(),
+            _spotBars,
+            start,
+            null,
+            50,
+            _now);
+
+        Assert.Equal(2, requests);
+        Assert.Equal(50, bars.Count);
+        Assert.Equal(start, bars[0].EventTime);
+        Assert.Equal(UnixNanos.FromMilliseconds(newest - (351L * 60_000L)), bars[^1].EventTime);
+    }
+
+    [Fact]
     public async Task A_venue_that_ignores_the_cursor_ends_the_walk_rather_than_hanging_the_caller()
     {
         // Found by writing the test above wrongly, which is the best way this could have been found: a stub that
