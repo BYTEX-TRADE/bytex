@@ -177,4 +177,47 @@ public sealed class ContingentOrderTests
         Assert.Equal(stopLoss.VenueOrderId, Assert.Single(atVenue, r => r.ClientOrderId == stopLoss.ClientOrderId).VenueOrderId);
         Assert.Equal(takeProfit.VenueOrderId, Assert.Single(atVenue, r => r.ClientOrderId == takeProfit.ClientOrderId).VenueOrderId);
     }
+
+    [Fact]
+    public void Bracket_whose_entry_is_rejected_does_not_accept_its_exits()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? bracket = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => bracket = s.SubmitList(s.Orders.BracketOrder(
+                sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95.00m), sim.Px(110.00m),
+                entryPrice: sim.Px(100.10m), entryType: OrderType.Limit, entryPostOnly: true)))
+            .Quote(2000, 94.00m, 94.10m)
+            .Run();
+
+        Order entry = bracket!.Orders[0];
+        Order stopLoss = bracket.Orders[1];
+        Order takeProfit = bracket.Orders[2];
+        Assert.Equal(OrderStatus.Rejected, entry.Status);
+        Assert.True(stopLoss.IsClosed, $"expected stop-loss to close with rejected parent, got {stopLoss.Status}");
+        Assert.True(takeProfit.IsClosed, $"expected take-profit to close with rejected parent, got {takeProfit.Status}");
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+        Assert.Empty(sim.Fills(stopLoss));
+    }
+
+    [Fact]
+    public void Bracket_whose_ioc_entry_cancels_unfilled_does_not_accept_its_exits()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? bracket = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => bracket = s.SubmitList(s.Orders.BracketOrder(
+                sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95.00m), sim.Px(110.00m),
+                entryPrice: sim.Px(99.00m), entryType: OrderType.Limit, timeInForce: TimeInForce.Ioc)))
+            .Quote(2000, 94.00m, 94.10m)
+            .Run();
+
+        Order entry = bracket!.Orders[0];
+        Order stopLoss = bracket.Orders[1];
+        Order takeProfit = bracket.Orders[2];
+        Assert.Equal(OrderStatus.Canceled, entry.Status);
+        Assert.Equal(OrderStatus.Canceled, stopLoss.Status);
+        Assert.Equal(OrderStatus.Canceled, takeProfit.Status);
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
 }

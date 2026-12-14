@@ -781,9 +781,27 @@ public sealed class SimulatedExchange : IMatchingEngineHost
                 }
 
                 engine.ProcessOrder(first, ts);
+                if (first.IsClosed && first.FilledQuantity.IsZero)
+                {
+                    foreach (Order child in command.OrderList.Orders.Skip(1))
+                    {
+                        _orders.Remove(child.ClientOrderId);
+                        if (first.Status == OrderStatus.Rejected)
+                        {
+                            Client.RaiseRejected(child, $"parent order {first.ClientOrderId} was rejected", ts);
+                        }
+                        else
+                        {
+                            Client.RaiseCanceled(child, ts);
+                        }
+                    }
+
+                    return;
+                }
+
                 foreach (Order child in command.OrderList.Orders.Skip(1))
                 {
-                    if (first.IsClosed && first.Status == OrderStatus.Filled)
+                    if (first.IsClosed)
                     {
                         engine.ProcessOrder(child, ts);
                     }
@@ -904,6 +922,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         _orders.Remove(order.ClientOrderId);
         Client.RaiseRejected(order, reason, ts);
         PublishHolds(released, ts);
+        HandleContingencyOnClose(order, ts);
     }
 
     public void OnCanceled(Order order, UnixNanos ts)
