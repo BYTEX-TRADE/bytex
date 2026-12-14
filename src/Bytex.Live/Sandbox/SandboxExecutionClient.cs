@@ -209,34 +209,41 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
         foreach (Instrument instrument in Services.Cache.Instruments(Venue))
         {
             _exchange.AddInstrument(instrument);
-            AskForTheBook(instrument.Id);
-        }
-
-        Subscribe($"data.quotes.{Venue}.*", m => OnMarketData((IData)m));
-        Subscribe($"data.trades.{Venue}.*", m => OnMarketData((IData)m));
-        Subscribe($"data.bars.*.{Venue}-*", m => OnMarketData((IData)m));
-        Subscribe($"data.instrument.{Venue}.*", m =>
-        {
-            Instrument instrument = (Instrument)m;
-            _exchange.AddInstrument(instrument);
-            AskForTheBook(instrument.Id);
-        });
-
-        if (_config.MatchAgainstBook)
-        {
-            // The book arrives as deltas and snapshots; what a venue matches against is the book they were applied
-            // to, which the cache keeps. The backtest engine takes the same route, so a paper fill and a backtest
-            // fill come out of the same matching against the same thing.
-            Subscribe($"data.book.deltas.{Venue}.*", m => OnBook(m switch
-            {
-                OrderBookDeltas deltas => deltas.MarketKey,
-                OrderBookDelta delta => delta.MarketKey,
-                _ => null,
-            }));
-            Subscribe($"data.book.snapshots.{Venue}.*", m => OnBook((m as OrderBook)?.MarketKey));
         }
 
         RestoreVenueState();
+
+        foreach (Instrument instrument in Services.Cache.Instruments(Venue))
+        {
+            AskForTheBook(instrument.Id);
+        }
+
+        if (_subscriptions.Count == 0)
+        {
+            Subscribe($"data.quotes.{Venue}.*", m => OnMarketData((IData)m));
+            Subscribe($"data.trades.{Venue}.*", m => OnMarketData((IData)m));
+            Subscribe($"data.bars.*.{Venue}-*", m => OnMarketData((IData)m));
+            Subscribe($"data.instrument.{Venue}.*", m =>
+            {
+                Instrument instrument = (Instrument)m;
+                _exchange.AddInstrument(instrument);
+                AskForTheBook(instrument.Id);
+            });
+
+            if (_config.MatchAgainstBook)
+            {
+                // The book arrives as deltas and snapshots; what a venue matches against is the book they were applied
+                // to, which the cache keeps. The backtest engine takes the same route, so a paper fill and a backtest
+                // fill come out of the same matching against the same thing.
+                Subscribe($"data.book.deltas.{Venue}.*", m => OnBook(m switch
+                {
+                    OrderBookDeltas deltas => deltas.MarketKey,
+                    OrderBookDelta delta => delta.MarketKey,
+                    _ => null,
+                }));
+                Subscribe($"data.book.snapshots.{Venue}.*", m => OnBook((m as OrderBook)?.MarketKey));
+            }
+        }
 
         if (!_accountInitialized)
         {
@@ -258,28 +265,39 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
             return;
         }
 
-        _restored = true;
         UnixNanos now = Services.Clock.Timestamp;
+        if (_restore.Positions.Count > 0 && _config.AccountType == AccountType.Cash)
+        {
+            throw new InvalidOperationException($"Venue {Venue} has a cash account, which holds a position as a balance of the base currency. Restore it through the starting balances.");
+        }
+
+        List<(MarketKey MarketKey, decimal SignedQuantity, decimal AvgPx, OrderStatusReport Order, FillReport Fill)> stagedPositions = [];
+        HashSet<MarketKey> seenMarkets = [];
         foreach (SandboxRestoredPosition p in _restore.Positions)
         {
             Instrument instrument = RestoredInstrument(p.MarketKey, "position");
-            if (p.Side is not (PositionSide.Long or PositionSide.Short) || p.Quantity <= 0m)
+            Quantity quantity = p.Quantity > 0m ? instrument.MakeQuantity(p.Quantity) : Quantity.Zero(instrument.SizePrecision);
+            if (p.Side is not (PositionSide.Long or PositionSide.Short) || !quantity.IsPositive || p.AvgPx <= 0m)
             {
-                throw new InvalidOperationException($"Restored position on {p.MarketKey} needs side Long or Short and a quantity above zero.");
+                throw new InvalidOperationException($"Restored position on {p.MarketKey} needs side Long or Short, a quantity above zero, and an average price above zero.");
             }
 
-            _exchange.RestorePosition(instrument.Id, p.Side == PositionSide.Long ? p.Quantity : -p.Quantity, p.AvgPx);
+            if (!seenMarkets.Add(instrument.Id))
+            {
+                throw new InvalidOperationException($"Venue {Venue} already holds a position on {instrument.Id}.");
+            }
 
             OrderSide side = p.Side == PositionSide.Long ? OrderSide.Buy : OrderSide.Sell;
-            Quantity quantity = instrument.MakeQuantity(p.Quantity);
+            decimal signed = p.Side == PositionSide.Long ? quantity.Value : -quantity.Value;
             VenueOrderId venueOrderId = new($"V-RESTORED-{instrument.Id.Symbol}");
             OrderStatusReport order = new(AccountId, instrument.Id, new ClientOrderId($"RESTORED-{instrument.Id.Symbol}"), venueOrderId, side, OrderType.Market, TimeInForce.Gtc,
                 OrderStatus.Filled, quantity, quantity, now, now, now, Guid.NewGuid(), AvgPx: p.AvgPx);
             FillReport fill = new(AccountId, instrument.Id, venueOrderId, new TradeId($"T-RESTORED-{instrument.Id.Symbol}"), side, quantity, instrument.MakePrice(p.AvgPx),
                 Money.Zero(instrument.QuoteCurrency), LiquiditySide.None, now, now, Guid.NewGuid(), order.ClientOrderId);
-            _openingFills.Add((order, fill));
+            stagedPositions.Add((instrument.Id, signed, p.AvgPx, order, fill));
         }
 
+        List<RestoredOrder> stagedOrders = [];
         foreach (SandboxRestoredOrder o in _restore.Orders)
         {
             Instrument instrument = RestoredInstrument(o.MarketKey, "order " + o.ClientOrderId);
@@ -308,9 +326,25 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
                 Price: needsPrice ? instrument.MakePrice(o.Price!.Value) : null, TriggerPrice: needsTrigger ? instrument.MakePrice(o.TriggerPrice!.Value) : null,
                 TrailingOffset: o.TrailingOffset, TrailingOffsetType: o.TrailingOffsetType,
                 PostOnly: o.PostOnly, ReduceOnly: o.ReduceOnly, Tags: o.Tags);
-            _awaitingOwner.Add(new RestoredOrder(report, o.LinkedOrderIds.Select(id => new ClientOrderId(id)).ToList()));
+            stagedOrders.Add(new RestoredOrder(report, o.LinkedOrderIds.Select(id => new ClientOrderId(id)).ToList()));
         }
 
+        foreach ((MarketKey marketKey, decimal signedQuantity, decimal avgPx, _, _) in stagedPositions)
+        {
+            _exchange.RestorePosition(marketKey, signedQuantity, avgPx);
+        }
+
+        lock (_restoreLock)
+        {
+            foreach ((_, _, _, OrderStatusReport order, FillReport fill) in stagedPositions)
+            {
+                _openingFills.Add((order, fill));
+            }
+
+            _awaitingOwner.AddRange(stagedOrders);
+        }
+
+        _restored = true;
         Log.LogInformation("Restored {Positions} positions and {Orders} resting orders at simulated venue {Venue}", _restore.Positions.Count, _restore.Orders.Count, Venue);
     }
 

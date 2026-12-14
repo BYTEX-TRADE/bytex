@@ -240,4 +240,40 @@ public sealed class SandboxRestoreTests
         Assert.Equal(["O-8"], stop.LinkedOrderIds);
         Assert.Equal((OrderType.Limit, 60_000m, true), (config.Restore.Orders[1].Type, config.Restore.Orders[1].Price, config.Restore.Orders[1].PostOnly));
     }
+
+    [Fact]
+    public async Task Retrying_connect_after_loading_a_missing_instrument_still_restores_positions_and_orders()
+    {
+        Bytex.Core.Model.Instruments.CryptoPerpetual perp = Perp();
+        using Bytex.Core.TradingRuntime.TradingRuntime runtime = new(
+            new Bytex.Core.TradingRuntime.TradingRuntimeConfig { Environment = TradingEnvironment.Sandbox },
+            new Bytex.Core.Timing.TestClock(UnixNanos.FromSeconds(1_700_000_000)));
+        SandboxExecutionClient client = new(new ClientId("FAKE"), Sandbox(LongWithStopAndTarget), runtime.Services);
+        runtime.OrderCoordinator.RegisterClient(client);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => client.ConnectAsync(CancellationToken.None));
+
+        runtime.Cache.AddInstrument(perp);
+        await client.ConnectAsync(CancellationToken.None);
+
+        Assert.Equal(0.1m, client.Exchange.NetPosition(perp.Id));
+        Bytex.Core.Model.Reports.ExecutionMassStatus? status = await client.GenerateMassStatusAsync(null, CancellationToken.None);
+        Assert.NotNull(status);
+        Assert.Contains(status.OrderReports, r => r.ClientOrderId?.Value == "O-STOP");
+        Assert.Contains(status.OrderReports, r => r.ClientOrderId?.Value == "O-TARGET");
+    }
+
+    [Fact]
+    public async Task Restored_position_quantity_matches_between_simulated_exchange_and_reconciled_fill_report()
+    {
+        SandboxRestoreConfig restore = new()
+        {
+            Positions = [new SandboxRestoredPosition { MarketKey = "bx-market:v2/FAKE/BTCUSDT-PERP", Side = PositionSide.Long, Quantity = 0.1005m, AvgPx = 50_000m }],
+        };
+        await using Rig rig = await StartAsync(Sandbox(restore));
+        SandboxExecutionClient sandbox = (SandboxExecutionClient)rig.Node.ExecutionClients.Single();
+        Bytex.Core.Model.Positions.Position position = Assert.Single(await OnLoopAsync(rig.Node, () => rig.Node.TradingRuntime.Cache.PositionsOpen(marketKey: rig.Instrument.Id)));
+
+        Assert.Equal(position.Quantity.Value, sandbox.Exchange.NetPosition(rig.Instrument.Id));
+    }
 }
