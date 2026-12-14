@@ -35,7 +35,7 @@
       "providerId": "bytex.document",
       "name": "Session break low fee (document)",
       "payload": {
-        "documentPath": "./examples/community/simsue-labs-session-break-lowfee/strategy.json",
+        "documentPath": "./examples/community/simsue-labs-session-break/strategy-lowfee.json",
         "strategyId": "SessionBreakLowFee-001"
       }
     }
