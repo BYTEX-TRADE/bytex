@@ -56,7 +56,18 @@ public sealed class RelativeStrengthIndex : Indicator
             _avgLoss = (_avgLoss * (_period - 1) + loss) / _period;
         }
 
-        Value = _avgLoss == 0m ? Scales.Percent : Scales.Percent - (Scales.Percent / (1m + (_avgGain / _avgLoss)));
+        if (_avgLoss == 0m)
+        {
+            Value = Scales.Percent;
+        }
+        else
+        {
+            // Divide the smaller average by the larger so a tiny residual loss cannot overflow the ratio.
+            Value = _avgGain > _avgLoss
+                ? Scales.Percent / (1m + _avgLoss / _avgGain)
+                : Scales.Percent - Scales.Percent / (1m + _avgGain / _avgLoss);
+        }
+
         IsInitialized = _count >= _period;
     }
 
