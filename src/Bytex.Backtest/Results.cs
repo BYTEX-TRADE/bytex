@@ -664,18 +664,49 @@ public sealed record LeverageReportRow(
         // this run could have had. For the flat model that is the rate for any size; for a tiered one it is the first
         // tier, and the row says which model it was so nobody reads it as the whole truth.
         model ??= RateMarginModel.Default;
-        Money notional = instrument.NotionalValue(instrument.SizeIncrement, instrument.MakePrice(1m));
-        decimal rate = notional.Amount == 0m
-            ? instrument.InitialMarginRate(requested)
-            : model.Initial(new MarginRequest(instrument, instrument.SizeIncrement, instrument.MakePrice(1m), requested)).Amount / notional.Amount;
+        decimal applied = model switch
+        {
+            RateMarginModel => AppliedFromFloor(instrument.MarginInit, requested),
+            TieredMarginModel tiered => AppliedFromFloor(tiered.Tiers[0].InitialRate, requested),
+            _ => ProbeApplied(instrument, requested, model),
+        };
 
         return new LeverageReportRow(
             instrument.Id,
             requested,
-            rate <= 0m ? requested : 1m / rate,
+            applied,
             instrument.MarginInit,
             instrument.MarginSource,
             model.Name);
+    }
+
+    private static decimal AppliedFromFloor(decimal floorRate, decimal requested)
+    {
+        if (requested <= 0m)
+        {
+            return 1m / Math.Max(1m, floorRate);
+        }
+
+        decimal fromLeverage = 1m / requested;
+        return floorRate > fromLeverage ? 1m / floorRate : requested;
+    }
+
+    private static decimal ProbeApplied(Instrument instrument, decimal requested, IMarginModel model)
+    {
+        Price probePrice = instrument.MakePrice(1m);
+        if (probePrice.Value <= 0m)
+        {
+            probePrice = instrument.PriceIncrement;
+        }
+
+        Money notional = instrument.NotionalValue(instrument.SizeIncrement, probePrice);
+        if (notional.Amount == 0m)
+        {
+            return AppliedFromFloor(instrument.MarginInit, requested);
+        }
+
+        decimal rate = model.Initial(new MarginRequest(instrument, instrument.SizeIncrement, probePrice, requested)).Amount / notional.Amount;
+        return rate <= 0m ? requested : 1m / rate;
     }
 }
 
