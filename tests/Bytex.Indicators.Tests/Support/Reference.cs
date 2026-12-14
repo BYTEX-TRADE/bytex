@@ -189,6 +189,76 @@ internal static class Reference
     }
 
     /// <summary>Granville's OBV: add the volume on an up close, subtract it on a down close, starting from zero.</summary>
+    /// <summary>
+    /// Stochastic RSI: raw %K places each Wilder RSI value inside the range of the last
+    /// <paramref name="stochasticPeriod"/> RSI values (50 when that range is flat), %K is the
+    /// <paramref name="kSmoothing"/>-period mean of raw %K and %D the <paramref name="dSmoothing"/>-period
+    /// mean of %K. Only RSI values from the first textbook RSI on are window inputs.
+    /// </summary>
+    public static (decimal?[] K, decimal?[] D) StochasticRsi(
+        IReadOnlyList<decimal> x, int rsiPeriod, int stochasticPeriod, int kSmoothing, int dSmoothing)
+    {
+        decimal?[] rsi = RsiWilder(x, rsiPeriod);
+        decimal?[] raw = new decimal?[x.Count];
+        for (int i = 0; i < x.Count; i++)
+        {
+            if (rsi[i] is not { } current || i - stochasticPeriod + 1 < 0)
+            {
+                continue;
+            }
+
+            decimal highest = decimal.MinValue;
+            decimal lowest = decimal.MaxValue;
+            bool complete = true;
+            for (int j = i - stochasticPeriod + 1; j <= i; j++)
+            {
+                if (rsi[j] is not { } value)
+                {
+                    complete = false;
+                    break;
+                }
+
+                highest = Math.Max(highest, value);
+                lowest = Math.Min(lowest, value);
+            }
+
+            if (complete)
+            {
+                raw[i] = highest == lowest ? 50m : (current - lowest) / (highest - lowest) * 100m;
+            }
+        }
+
+        decimal?[] k = SmoothDefined(raw, kSmoothing);
+        return (k, SmoothDefined(k, dSmoothing));
+    }
+
+    private static decimal?[] SmoothDefined(decimal?[] x, int period)
+    {
+        decimal?[] result = new decimal?[x.Length];
+        List<decimal> defined = [];
+        for (int i = 0; i < x.Length; i++)
+        {
+            if (x[i] is not { } value)
+            {
+                continue;
+            }
+
+            defined.Add(value);
+            if (defined.Count >= period)
+            {
+                decimal sum = 0m;
+                for (int j = defined.Count - period; j < defined.Count; j++)
+                {
+                    sum += defined[j];
+                }
+
+                result[i] = sum / period;
+            }
+        }
+
+        return result;
+    }
+
     public static decimal[] Obv(IReadOnlyList<Ohlcv> bars)
     {
         decimal[] result = new decimal[bars.Count];
