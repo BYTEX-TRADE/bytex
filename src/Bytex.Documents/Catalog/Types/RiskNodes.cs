@@ -266,16 +266,17 @@ internal static class RiskNodes
             OrderSide exitSide = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
             string[] tags = [stop ? "exit:stop" : "exit:target", "node:" + NodeId];
 
+            Quantity replacementQuantity = position.Quantity;
             Order replacement;
             if (stop)
             {
                 Price trigger = order.TriggerPrice ?? instrument.MakePrice(_stop ?? position.AvgPxOpen);
-                replacement = Services.OrderFactory.StopMarket(instrument.Id, exitSide, wanted, trigger, reduceOnly: true, tags: tags);
+                replacement = Services.OrderFactory.StopMarket(instrument.Id, exitSide, replacementQuantity, trigger, reduceOnly: true, tags: tags);
             }
             else
             {
                 Price limit = order.Price ?? instrument.MakePrice(_target ?? position.AvgPxOpen);
-                replacement = Services.OrderFactory.Limit(instrument.Id, exitSide, wanted, limit, reduceOnly: true, tags: tags);
+                replacement = Services.OrderFactory.Limit(instrument.Id, exitSide, replacementQuantity, limit, reduceOnly: true, tags: tags);
             }
 
             Services.SubmitOrder(replacement);
@@ -294,13 +295,14 @@ internal static class RiskNodes
             // A warning rather than a note: the venue refused something this node needed, and although the position
             // is covered again a person tuning a strategy on such a venue should see that it is happening.
             Services.Log.LogWarning(
-                "Node {Node}: the venue refused to resize the {Which} {Refused} to {Wanted} ({Reason}); {Replacement} was placed at that size and the refused one cancelled, so the whole position stays covered",
+                "Node {Node}: the venue refused to resize the {Which} {Refused} to {Wanted} ({Reason}); {Replacement} was placed for {ReplacementQty} and the refused one cancelled, so the whole position stays covered",
                 NodeId,
                 stop ? "stop" : "target",
                 rejectedId.Value,
                 F(wanted.Value),
                 reason,
-                replacement.ClientOrderId.Value);
+                replacement.ClientOrderId.Value,
+                F(replacementQuantity.Value));
         }
 
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
@@ -638,9 +640,20 @@ internal static class RiskNodes
             }
 
             decimal value = trail.Dec("value", 0m);
-            decimal candidate = trail.Str("to", "breakeven") switch
+            string trailTo = trail.Str("to", "breakeven");
+            decimal atr = 0m;
+            if (trailTo == "atr" && (ctx.Dec("atr") is not { } atrValue || atrValue <= 0m))
             {
-                "atr" => close - (isLong ? 1 : -1) * (ctx.Dec("atr") ?? 0m) * (value == 0m ? 1m : value),
+                return;
+            }
+            else if (trailTo == "atr")
+            {
+                atr = ctx.Dec("atr")!.Value;
+            }
+
+            decimal candidate = trailTo switch
+            {
+                "atr" => close - (isLong ? 1 : -1) * atr * (value == 0m ? 1m : value),
                 "percent" => close * (1m - (isLong ? 1 : -1) * value / 100m),
                 _ => _entry * (1m + (isLong ? 1 : -1) * value / 100m),
             };
