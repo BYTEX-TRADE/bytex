@@ -79,39 +79,94 @@ public sealed class RedisBusStream : IAsyncDisposable
 
     private readonly RedisBusStreamConfig _config;
     private readonly IRedisStore _store;
+    private readonly IDisposable? _ownedConnection;
     private readonly IMessageBus _bus;
     private readonly ILogger _log;
     private readonly string _prefix;
     private readonly BlockingCollection<(string Stream, BusRecord Record)> _queue;
     private readonly List<(string Topic, Action<object> Handler)> _subscriptions = new();
     private readonly Task _writer;
+    private int _disposed;
     private long _dropped;
     private long _published;
 
     public RedisBusStream(RedisBusStreamConfig config, IMessageBus bus, ILoggerFactory? loggerFactory = null)
-        : this(config, bus, new RedisStore(StackExchange.Redis.ConnectionMultiplexer.Connect(config.ConnectionString).GetDatabase()), loggerFactory)
+        : this(
+            config ?? throw new ArgumentNullException(nameof(config)),
+            bus ?? throw new ArgumentNullException(nameof(bus)),
+            Connect(config),
+            loggerFactory)
     {
     }
 
-    internal RedisBusStream(RedisBusStreamConfig config, IMessageBus bus, IRedisStore store, ILoggerFactory? loggerFactory = null)
+    private RedisBusStream(
+        RedisBusStreamConfig config,
+        IMessageBus bus,
+        (IRedisStore Store, IDisposable Connection) opened,
+        ILoggerFactory? loggerFactory)
+        : this(config, bus, opened.Store, loggerFactory, opened.Connection)
     {
-        _config = config ?? throw new ArgumentNullException(nameof(config));
-        _bus = bus ?? throw new ArgumentNullException(nameof(bus));
-        _store = store ?? throw new ArgumentNullException(nameof(store));
-        _log = (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger<RedisBusStream>();
-        _prefix = $"{config.KeyPrefix}:{config.ModuleHostId}:stream";
-        _queue = new BlockingCollection<(string, BusRecord)>(new ConcurrentQueue<(string, BusRecord)>(), config.QueueCapacity);
+    }
 
-        foreach (string topic in config.Topics)
+    internal RedisBusStream(
+        RedisBusStreamConfig config,
+        IMessageBus bus,
+        IRedisStore store,
+        ILoggerFactory? loggerFactory = null,
+        IDisposable? ownedConnection = null)
+    {
+        try
         {
-            string stream = $"{_prefix}:{topic}";
-            void Handler(object message) => Enqueue(stream, topic, message);
+            _config = config ?? throw new ArgumentNullException(nameof(config));
+            _bus = bus ?? throw new ArgumentNullException(nameof(bus));
+            _store = store ?? throw new ArgumentNullException(nameof(store));
+            _ownedConnection = ownedConnection;
+            _log = (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger<RedisBusStream>();
+            _prefix = $"{config.KeyPrefix}:{config.ModuleHostId}:stream";
+            _queue = new BlockingCollection<(string, BusRecord)>(new ConcurrentQueue<(string, BusRecord)>(), config.QueueCapacity);
 
-            _bus.Subscribe(topic, Handler);
-            _subscriptions.Add((topic, Handler));
+            foreach (string topic in config.Topics)
+            {
+                string stream = $"{_prefix}:{topic}";
+                void Handler(object message) => Enqueue(stream, topic, message);
+
+                _bus.Subscribe(topic, Handler);
+                _subscriptions.Add((topic, Handler));
+            }
+
+            _writer = Task.Run(WriteLoop);
+        }
+        catch
+        {
+            foreach ((string topic, Action<object> handler) in _subscriptions)
+            {
+                _bus?.Unsubscribe(topic, handler);
+            }
+
+            _subscriptions.Clear();
+            _queue?.Dispose();
+            ownedConnection?.Dispose();
+            throw;
+        }
+    }
+
+    private static (IRedisStore Store, IDisposable Connection) Connect(RedisBusStreamConfig config)
+    {
+        if (config.QueueCapacity <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(config), config.QueueCapacity, "QueueCapacity must be positive.");
         }
 
-        _writer = Task.Run(WriteLoop);
+        StackExchange.Redis.ConnectionMultiplexer connection = StackExchange.Redis.ConnectionMultiplexer.Connect(config.ConnectionString);
+        try
+        {
+            return (new RedisStore(connection.GetDatabase()), connection);
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
     }
 
     /// <summary>How many messages reached Redis.</summary>
@@ -122,6 +177,11 @@ public sealed class RedisBusStream : IAsyncDisposable
 
     private void Enqueue(string stream, string topic, object message)
     {
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return;
+        }
+
         BusRecord record;
         try
         {
@@ -138,14 +198,23 @@ public sealed class RedisBusStream : IAsyncDisposable
             return;
         }
 
-        while (!_queue.TryAdd((stream, record)))
+        try
         {
-            if (!_queue.TryTake(out _))
+            while (!_queue.TryAdd((stream, record)))
             {
-                return;
+                if (_queue.TryTake(out _))
+                {
+                    Interlocked.Increment(ref _dropped);
+                }
+                else if (_queue.IsAddingCompleted || Volatile.Read(ref _disposed) != 0)
+                {
+                    return;
+                }
             }
-
-            Interlocked.Increment(ref _dropped);
+        }
+        catch (Exception e) when (e is InvalidOperationException or ObjectDisposedException)
+        {
+            // Disposal completed or closed the queue while a publish was already in flight.
         }
     }
 
@@ -180,6 +249,11 @@ public sealed class RedisBusStream : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
         foreach ((string topic, Action<object> handler) in _subscriptions)
         {
             _bus.Unsubscribe(topic, handler);
@@ -197,11 +271,13 @@ public sealed class RedisBusStream : IAsyncDisposable
             _log.LogError(e, "The stream writer did not finish cleanly");
         }
 
-        if (_dropped > 0)
+        long dropped = Dropped;
+        if (dropped > 0)
         {
-            _log.LogWarning("{Dropped} message(s) were dropped rather than slowing the node down", _dropped);
+            _log.LogWarning("{Dropped} message(s) were dropped rather than slowing the node down", dropped);
         }
 
         _queue.Dispose();
+        _ownedConnection?.Dispose();
     }
 }
