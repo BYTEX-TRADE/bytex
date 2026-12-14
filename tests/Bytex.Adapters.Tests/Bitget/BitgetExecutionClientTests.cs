@@ -740,6 +740,85 @@ public sealed class BitgetExecutionClientTests
         await rig.Sink.NextOrderEventAsync<OrderCanceled>();
     }
 
+    [Fact]
+    public async Task A_fill_on_a_replaced_spot_order_is_reported_under_the_engines_own_id()
+    {
+        // A spot cancel-replace creates a new order at the venue with a new venue order id and the "-R" suffix on
+        // clientOid. The private stream must strip that suffix so fills on the replacement reach the engine's order.
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m));
+        await rig.SubmitAsync(order);
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+
+        string replacedClientOid = order.ClientOrderId.Value + BitgetExecutionClient.ReplacementSuffix;
+        await rig.Session.SendTextAsync($$"""
+            {"action":"snapshot","arg":{"instType":"SPOT","channel":"orders","instId":"default"},
+             "data":[{"instId":"BTCUSDT","orderId":"2","clientOid":"{{replacedClientOid}}","price":"49000","size":"0.02",
+                      "orderType":"limit","force":"gtc","side":"buy","status":"filled","fillPrice":"49000",
+                      "tradeId":"t-rep-1","baseVolume":"0.02","fillFee":"-0.02","fillFeeCoin":"USDT",
+                      "tradeScope":"maker","cTime":"1790358274804","uTime":"1790358274900"}],"ts":1790358274900}
+            """);
+
+        OrderFilled filled = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal(order.ClientOrderId, filled.ClientOrderId);
+        Assert.Equal(new VenueOrderId("2"), filled.VenueOrderId);
+        Assert.Equal(0.02m, filled.LastQty.Value);
+        Assert.Equal(49000m, filled.LastPx.Value);
+    }
+
+    [Fact]
+    public async Task A_cancellation_on_a_replaced_spot_order_is_reported_under_the_engines_own_id()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m));
+        await rig.SubmitAsync(order);
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+
+        string replacedClientOid = order.ClientOrderId.Value + BitgetExecutionClient.ReplacementSuffix;
+        await rig.Session.SendTextAsync($$"""
+            {"action":"snapshot","arg":{"instType":"SPOT","channel":"orders","instId":"default"},
+             "data":[{"instId":"BTCUSDT","orderId":"2","clientOid":"{{replacedClientOid}}","price":"49000",
+                      "size":"0.02","orderType":"limit","force":"gtc","side":"buy","status":"cancelled",
+                      "cTime":"1790358274804","uTime":"1790358274900"}],"ts":1790358274900}
+            """);
+
+        OrderCanceled canceled = await rig.Sink.NextOrderEventAsync<OrderCanceled>();
+        Assert.Equal(order.ClientOrderId, canceled.ClientOrderId);
+        Assert.Equal(new VenueOrderId("2"), canceled.VenueOrderId);
+    }
+
+    [Fact]
+    public async Task A_live_update_for_a_pending_update_replaced_spot_order_emits_order_updated()
+    {
+        // When a spot order is amended via cancel-replace, the engine puts it in PendingUpdate. The replacement's
+        // "live" push carries the new size, price and venue order id, and must emit OrderUpdated rather than
+        // OrderAccepted (which PendingUpdate rejects) or be dropped because of the "-R" suffix.
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m));
+        await rig.SubmitAsync(order);
+        order.Apply(Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync()));
+        order.Apply(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId("1"), rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument, order.ClientOrderId, order.VenueOrderId, rig.Qty(0.02m), rig.At(49000m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+        order.Apply(Assert.IsType<OrderPendingUpdate>(await rig.Sink.NextOrderEventAsync()));
+
+        string replacedClientOid = order.ClientOrderId.Value + BitgetExecutionClient.ReplacementSuffix;
+        await rig.Session.SendTextAsync($$"""
+            {"action":"snapshot","arg":{"instType":"SPOT","channel":"orders","instId":"default"},
+             "data":[{"instId":"BTCUSDT","orderId":"2","clientOid":"{{replacedClientOid}}","price":"49000",
+                      "size":"0.02","orderType":"limit","force":"gtc","side":"buy","status":"live",
+                      "cTime":"1790358274804","uTime":"1790358274900"}],"ts":1790358274900}
+            """);
+
+        OrderUpdated updated = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        Assert.Equal(order.ClientOrderId, updated.ClientOrderId);
+        Assert.Equal(new VenueOrderId("2"), updated.VenueOrderId);
+        Assert.Equal(0.02m, updated.Quantity.Value);
+        Assert.Equal(49000m, updated.Price!.Value.Value);
+    }
+
     private static string Fill(string clientOid, string tradeId, string size) => $$"""
         {"action":"snapshot","arg":{"instType":"SPOT","channel":"orders","instId":"default"},
          "data":[{"instId":"BTCUSDT","orderId":"1","clientOid":"{{clientOid}}","price":"50000","size":"0.01",
