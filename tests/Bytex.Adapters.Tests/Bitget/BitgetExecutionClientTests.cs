@@ -909,4 +909,23 @@ public sealed class BitgetExecutionClientTests
 
         Assert.Equal("USDT-FUTURES", Assert.Single(rig.Server.RequestsTo(FuturesPositions)).Query("productType"));
     }
+
+    [Theory]
+    [InlineData("filled", OrderStatus.Filled)]
+    [InlineData("canceled", OrderStatus.Canceled)]
+    [InlineData("partially_filled", OrderStatus.PartiallyFilled)]
+    public async Task A_futures_order_detail_report_reads_state_when_status_is_absent(string venueState, OrderStatus expected)
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        rig.Routes.On("GET", "/api/v2/mix/order/detail", BitgetPayloads.Envelope($$"""
+            {"symbol":"BTCUSDT","orderId":"123","clientOid":"c-1","state":"{{venueState}}","size":"2","baseVolume":"2",
+             "price":"25000","side":"buy","orderType":"limit","force":"gtc","cTime":"1790358274804","uTime":"1790358274900"}
+            """));
+
+        OrderStatusReport? report = await rig.Client.GenerateOrderStatusReportAsync(
+            rig.Instrument, null, new VenueOrderId("123"), CancellationToken.None);
+
+        Assert.NotNull(report);
+        Assert.Equal(expected, report.OrderStatus);
+    }
 }
