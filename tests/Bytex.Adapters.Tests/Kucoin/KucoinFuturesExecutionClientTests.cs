@@ -311,7 +311,7 @@ public sealed class KucoinFuturesExecutionClientTests
         Assert.Contains("contracts", rejected.Reason, StringComparison.Ordinal);
     }
 
-    [Fact(Skip = "BUG: #939 - KuCoin futures sends FOK and GTD limit orders as GTC")]
+    [Fact]
     public async Task A_time_in_force_this_market_does_not_take_is_refused_rather_than_sent_as_gtc()
     {
         // This market takes GTC and IOC and nothing else. A fill-or-kill order sent as GTC rests on the book instead
