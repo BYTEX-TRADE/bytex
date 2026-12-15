@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Slx202OrderbookImbalance.csproj" />
+    <ProjectReference Include="../../../../src/Bytex.Adapters.Tardis/Bytex.Adapters.Tardis.csproj" />
+    <ProjectReference Include="../../../../src/Bytex.Backtest/Bytex.Backtest.csproj" />
+    <ProjectReference Include="../../../../src/Bytex.Cli/Bytex.Cli.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>
