@@ -987,7 +987,7 @@ public sealed class OrderPolicy : Component
             {
                 decimal carried = Amount(_portfolio.NetExposures(venue), currency)
                     + (pending?.Exposure(currency) ?? 0m)
-                    + (Notional(instrument, order) is { } notional && notional.Currency.Equals(currency) ? notional.Amount : 0m);
+                    + ExposureAdded(instrument, order, currency);
                 if (carried > allowed.Amount)
                 {
                     ExposureLimitDeniedCount++;
@@ -997,6 +997,32 @@ public sealed class OrderPolicy : Component
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// What an order changes the account's exposure by, in <paramref name="currency"/>. An order on the side of the
+    /// position, or on an instrument the account is flat on, adds its whole notional. One against the position that is
+    /// larger than it closes the position and opens the other side with the rest, so the instrument then carries only
+    /// that rest: the position's own exposure goes, and the part that opens comes in its place.
+    /// </summary>
+    private decimal ExposureAdded(Instrument instrument, Order order, Currency currency)
+    {
+        if (Notional(instrument, order) is not { } notional || !notional.Currency.Equals(currency))
+        {
+            return 0m;
+        }
+
+        decimal net = _portfolio.NetPosition(order.MarketKey);
+        bool against = (net > 0m && order.IsSell) || (net < 0m && order.IsBuy);
+        if (!against || ReferencePrice(order) is not { } price)
+        {
+            return notional.Amount;
+        }
+
+        decimal size = order.IsQuoteQuantity ? order.Quantity.Value / price.Value : order.Quantity.Value;
+        Quantity opens = new(Math.Max(size - Math.Abs(net), 0m), instrument.SizePrecision);
+        Money held = _portfolio.NetExposure(order.MarketKey) is { } exposure && exposure.Currency.Equals(currency) ? exposure : Money.Zero(currency);
+        return instrument.NotionalValue(opens, price).Amount - held.Amount;
     }
 
     /// <summary>
