@@ -342,11 +342,6 @@ internal static class RiskNodes
             PositionId? input = ctx.Position("position");
             Position? position = input is { } pid ? Services.Cache.Position(pid) : null;
 
-            if (_managed is null && position is { IsOpen: true })
-            {
-                Attach(ctx, instrument, position);
-            }
-
             if (_managed is { } managedId)
             {
                 Position? managed = Services.Cache.Position(managedId);
@@ -354,10 +349,18 @@ internal static class RiskNodes
                 {
                     Release(ctx, instrument);
                 }
-                else
-                {
-                    Manage(ctx, instrument, managed);
-                }
+            }
+
+            bool attachedNow = false;
+            if (_managed is null && position is { IsOpen: true })
+            {
+                Attach(ctx, instrument, position);
+                attachedNow = true;
+            }
+
+            if (!attachedNow && _managed is { } activeId && Services.Cache.Position(activeId) is { IsOpen: true } active)
+            {
+                Manage(ctx, instrument, active);
             }
 
             ctx.Set("managing", _managed is not null);

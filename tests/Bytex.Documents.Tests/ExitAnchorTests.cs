@@ -165,4 +165,69 @@ public sealed class ExitAnchorTests
         Assert.DoesNotContain(restarted.Decisions, d => d.Kind == "exit" && d.Message.StartsWith("average entry moved", StringComparison.Ordinal));
         Assert.True(before.Quantity.Value > 0m);
     }
+
+    [Fact]
+    public void Same_bar_reentry_after_stop_out_attaches_exit_orders_immediately()
+    {
+        const string Doc = """
+            {
+              "schemaVersion": "2.0",
+              "id": "exit-same-bar-reentry",
+              "name": "Stop out and re-enter on the same bar",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "signal", "type": "cond.compare", "params": { "op": "gt", "value": 99.5 } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.05" }, "onlyWhenFlat": true } },
+                { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "percent", "offset": { "unit": "percent", "value": "1" } }, "target": { "unit": "r", "value": "2" }, "trail": { "enabled": false } } }
+              ],
+              "edges": [
+                { "from": "bars:close", "to": "signal:a" },
+                { "from": "signal:out", "to": "buy:trigger" },
+                { "from": "buy:position", "to": "protect:position" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        StrategyDocument document = DocumentJson.Deserialize(Doc);
+        Instrument instrument = Fixtures.BtcUsdt();
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+        UnixNanos t0 = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        long step = series.Spec.IntervalNanos;
+        Bar MakeBar(int i, decimal o, decimal h, decimal l, decimal c)
+        {
+            UnixNanos ts = t0.AddNanos(step * i);
+            return new Bar(series, instrument.MakePrice(o), instrument.MakePrice(h), instrument.MakePrice(l), instrument.MakePrice(c), instrument.MakeQuantity(1m), ts, ts);
+        }
+
+        // Bar 1 (close 100): enters POS-1 at 100, stop placed at 99.
+        // Bar 2 (close 99.4): resets signal rising edge without hitting stop (low 99.2).
+        // Bar 3 (low 98, close 101): low 98 triggers stop closing POS-1; close 101 fires rising edge re-entering POS-2 on the same bar!
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "exit-same-bar-reentry" });
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Cash,
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
+        });
+        engine.AddData(new IData[]
+        {
+            MakeBar(1, 100m, 100.2m, 99.8m, 100m),
+            MakeBar(2, 100m, 100.0m, 99.2m, 99.4m),
+            MakeBar(3, 99.4m, 101.2m, 98.0m, 101.0m),
+        });
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = new StrategyId("Doc-001") });
+        engine.AddStrategy(strategy);
+        engine.Run();
+
+        Position open = Assert.Single(engine.TradingRuntime.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: new StrategyId("Doc-001")));
+        Assert.Equal(true, strategy.LastValues["protect:managing"]);
+        IReadOnlyList<Order> openOrders = engine.TradingRuntime.Cache.OrdersOpen(marketKey: instrument.Id);
+        Assert.Contains(openOrders, o => o.Tags.Contains("exit:stop"));
+        Assert.Contains(openOrders, o => o.Tags.Contains("exit:target"));
+        Assert.True(open.Quantity.Value > 0m);
+    }
 }
