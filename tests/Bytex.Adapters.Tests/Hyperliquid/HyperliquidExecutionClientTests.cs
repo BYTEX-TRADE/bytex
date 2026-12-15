@@ -629,6 +629,52 @@ public sealed class HyperliquidExecutionClientTests
     }
 
     [Fact]
+    public async Task Reconciled_order_without_cloid_receives_stream_fills_and_cancels_by_venue_oid()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        LimitOrder adopted = rig.Orders.Limit(
+            rig.Btc.Id, OrderSide.Sell, rig.Btc.MakeQuantity(0.31975m), rig.Btc.MakePrice(83843m),
+            clientOrderId: new ClientOrderId("O-556657630865"));
+        adopted.Apply(new OrderSubmitted(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Btc.Id, adopted.ClientOrderId, rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        adopted.Apply(new OrderAccepted(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Btc.Id, adopted.ClientOrderId, new VenueOrderId("556657630865"), rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.Track(adopted);
+
+        await rig.Session.SendTextAsync(
+            HyperliquidPayloads.UserFillsChannel.Replace("\"cloid\":\"CLOID\",", string.Empty, StringComparison.Ordinal));
+        await rig.Session.SendTextAsync(
+            HyperliquidPayloads.OrderUpdatesChannel
+                .Replace("556696349186", "556657630865", StringComparison.Ordinal)
+                .Replace(",\"cloid\":\"CLOID\"", string.Empty, StringComparison.Ordinal)
+                .Replace("\"status\":\"open\"", "\"status\":\"canceled\"", StringComparison.Ordinal));
+
+        OrderFilled fill = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal(adopted.ClientOrderId, fill.ClientOrderId);
+        Assert.Equal(new VenueOrderId("556657630865"), fill.VenueOrderId);
+
+        OrderCanceled canceled = await rig.Sink.NextOrderEventAsync<OrderCanceled>();
+        Assert.Equal(adopted.ClientOrderId, canceled.ClientOrderId);
+    }
+
+    [Fact]
+    public async Task An_unmatched_fill_sharing_a_trade_id_does_not_poison_dedup_for_our_order()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Sell, rig.Btc.MakeQuantity(0.31975m), rig.Btc.MakePrice(83843m)));
+        await rig.SubmitAsync(order);
+        await rig.Sink.NextOrderEventAsync<OrderSubmitted>();
+
+        string otherOrdersFill = HyperliquidPayloads.UserFillsChannel
+            .Replace("556657630865", "999999999999", StringComparison.Ordinal)
+            .Replace("CLOID", "0x0123456789abcdef0123456789abcdef", StringComparison.Ordinal);
+        await rig.Session.SendTextAsync(otherOrdersFill);
+        await rig.Session.SendTextAsync(Fill(order.ClientOrderId));
+
+        OrderFilled fill = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal(order.ClientOrderId, fill.ClientOrderId);
+    }
+
+    [Fact]
     public async Task A_spot_fill_on_the_same_account_is_skipped_rather_than_read_as_a_perpetual()
     {
         // Measured on a live account: its fills list carried "@142" - a SPOT pair - in the same array as its
