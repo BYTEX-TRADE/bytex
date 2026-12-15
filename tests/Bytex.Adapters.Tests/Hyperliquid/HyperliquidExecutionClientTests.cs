@@ -245,7 +245,7 @@ public sealed class HyperliquidExecutionClientTests
         Assert.Equal("4720.8375", state.Info["crossMaintenanceMarginUsed"]);
     }
 
-    [Fact(Skip = "BUG: #1016 the account is read once on connecting and never again")]
+    [Fact]
     public async Task A_fill_brings_a_fresh_account_state()
     {
         // A fill moves the collateral and the margin held against it: the fee comes off, a closed position's profit
