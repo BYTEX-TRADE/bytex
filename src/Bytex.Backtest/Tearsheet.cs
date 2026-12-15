@@ -156,7 +156,7 @@ public static class TearsheetWriter
             {
                 // A figure that was asked for and could not be worked out shows as what it is, not as a zero somebody
                 // might act on.
-                Card(sb, name, value is { } v ? v.ToString("N4", CultureInfo.InvariantCulture) : "not available", null);
+                Card(sb, E(name), value is { } v ? v.ToString("N4", CultureInfo.InvariantCulture) : "not available", null);
             }
 
             sb.Append("</div>\n");
