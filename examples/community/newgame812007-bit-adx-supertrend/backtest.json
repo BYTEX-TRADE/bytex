@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "adx-supertrend",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Supertrend with an ADX filter",
+      "payload": {
+        "documentPath": "./examples/community/newgame812007-bit-adx-supertrend/strategy.json",
+        "strategyId": "adx-supertrend-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
