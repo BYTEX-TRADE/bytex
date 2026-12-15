@@ -232,22 +232,22 @@ internal static class DataNodes
                     _tracked ??= position!.Id;
                 }
 
-                Price last = ctx.Bar.Close;
+                decimal last = ctx.Last;
                 decimal entry = position!.AvgPxOpen;
                 ctx.Set("quantity", position.Quantity);
-                ctx.Set("avgEntry", Ctx.Instrument?.MakePrice(entry) ?? last);
+                ctx.Set("avgEntry", Ctx.Instrument?.MakePrice(entry) ?? ctx.Bar.Close);
                 ctx.Set("adds", (decimal)_adds);
                 ctx.Set("barsHeld", (decimal)(ctx.Index - _openedAtIndex));
                 if (entry != 0m)
                 {
-                    decimal move = (last.Value - entry) / entry * Scales.Percent;
+                    decimal move = (last - entry) / entry * Scales.Percent;
                     ctx.Set("unrealizedPct", position.IsLong ? move : -move);
                 }
 
                 if (ctx.Dec("stop") is { } stop && Math.Abs(entry - stop) > 0m)
                 {
                     decimal risk = Math.Abs(entry - stop);
-                    decimal gain = position.IsLong ? last.Value - entry : entry - last.Value;
+                    decimal gain = position.IsLong ? last - entry : entry - last;
                     ctx.Set("unrealizedR", gain / risk);
                 }
             }
