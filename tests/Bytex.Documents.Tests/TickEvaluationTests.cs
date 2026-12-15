@@ -249,6 +249,48 @@ public sealed class TickEvaluationTests
 
     // ----- what changes when a decision may be taken inside a bar -----
 
+    private static StrategyDocument Bracket() => DocumentJson.Deserialize("""
+        {
+          "schemaVersion": "2.0",
+          "id": "bracket",
+          "name": "Buy above 100",
+          "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+          "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+          "nodes": [
+            { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+            { "id": "above", "type": "cond.compare", "params": { "op": "gt", "value": "100" } },
+            { "id": "stop", "type": "level.pinned", "params": { "price": 90 } },
+            { "id": "target", "type": "level.pinned", "params": { "price": 110 } },
+            { "id": "enter", "type": "act.bracket", "params": { "side": "buy", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } }
+          ],
+          "edges": [
+            { "from": "bars:close", "to": "above:a" },
+            { "from": "above:out", "to": "enter:trigger" },
+            { "from": "stop:price", "to": "enter:stop" },
+            { "from": "target:price", "to": "enter:target" }
+          ],
+          "repeat": { "enabled": false }
+        }
+        """);
+
+    [Fact]
+    public void A_fired_once_bracket_cannot_reenter_on_the_bar_that_hits_its_target()
+    {
+        Instrument instrument = Instrument();
+        CandleSeries series = Bars(instrument);
+        (BacktestResult result, DocumentStrategy strategy) = Run(Bracket(),
+        [
+            Bar(instrument, series, 1, 101m, 101m, 101m, 101m),
+            Bar(instrument, series, 2, 101m, 101m, 99m, 99m),
+            // The high fills the target before the close crosses back above 100.
+            Bar(instrument, series, 3, 99m, 111m, 99m, 101m),
+        ]);
+
+        Assert.Equal("finished", strategy.StopReason);
+        Assert.Equal(1, result.TotalPositions);
+        Assert.Equal(3, result.TotalOrders);
+    }
+
     /// <summary>
     /// A level break: buy the moment the price is above 105, whatever the frame. Nothing here rests at the venue, so
     /// what the document is asked and when is the only thing that decides.
