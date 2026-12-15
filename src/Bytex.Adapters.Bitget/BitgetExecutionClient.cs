@@ -118,6 +118,11 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     private readonly BitgetCredentials _credentials;
     private readonly HashSet<string> _seenTrades = new(StringComparer.Ordinal);
     private readonly Dictionary<Currency, AccountBalance> _balances = [];
+
+    // Spot orders this client has amended. The venue's cancel-replace cancels the order under the engine's own id and
+    // rests the replacement under that id with ReplacementSuffix, so from then on the order at the venue is the
+    // replacement and the engine's own id names one that is gone.
+    private readonly HashSet<ClientOrderId> _replaced = [];
     private readonly object _gate = new();
     private WebSocketClient? _ws;
 
@@ -852,17 +857,53 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         }
 
         GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+
+        // Marked before the request rather than after its answer: the venue's push about the original it cancelled can
+        // arrive before the answer does. Taken back if the venue refuses, when the original is still the live order.
+        bool marked = false;
+        if (!IsFutures)
+        {
+            lock (_gate)
+            {
+                marked = _replaced.Add(command.ClientOrderId);
+            }
+        }
+
         try
         {
             await _http.PostSignedAsync(IsFutures ? FuturesModifyOrderPath : SpotCancelReplacePath, body, ct).ConfigureAwait(false);
         }
         catch (BitgetApiException e)
         {
+            Unmark(marked, command.ClientOrderId);
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Msg.Length > 0 ? e.Msg : e.Message, Clock.Timestamp);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
+            Unmark(marked, command.ClientOrderId);
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
+        }
+    }
+
+    private void Unmark(bool marked, ClientOrderId clientOrderId)
+    {
+        if (!marked)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            _replaced.Remove(clientOrderId);
+        }
+    }
+
+    /// <summary>Whether this spot order has been replaced at the venue by an amend.</summary>
+    private bool Replaced(ClientOrderId clientOrderId)
+    {
+        lock (_gate)
+        {
+            return !IsFutures && _replaced.Contains(clientOrderId);
         }
     }
 
@@ -878,7 +919,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         Dictionary<string, object> body = new(StringComparer.Ordinal)
         {
             ["symbol"] = Raw(command.MarketKey),
-            ["clientOid"] = command.ClientOrderId.Value,
+            ["clientOid"] = AtVenue(command.ClientOrderId),
         };
 
         if (IsFutures)
@@ -951,7 +992,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         List<(string Name, string Value)> parameters = [("symbol", Raw(marketKey))];
         if (clientOrderId is { } c)
         {
-            parameters.Add(("clientOid", c.Value));
+            parameters.Add(("clientOid", AtVenue(c)));
         }
         else if (venueOrderId is { } v)
         {
@@ -1246,6 +1287,13 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     }
 
     /// <summary>The engine's own client order id behind one this client gave the venue for a replacement.</summary>
+    /// <summary>
+    /// The id the venue holds this order under now: the replacement's once a spot amend has replaced it, the engine's
+    /// own otherwise. Engine runs it backwards.
+    /// </summary>
+    private string AtVenue(ClientOrderId clientOrderId) =>
+        Replaced(clientOrderId) ? clientOrderId.Value + ReplacementSuffix : clientOrderId.Value;
+
     private static string Engine(string clientOid) =>
         clientOid.EndsWith(ReplacementSuffix, StringComparison.Ordinal) ? clientOid[..^ReplacementSuffix.Length] : clientOid;
 
