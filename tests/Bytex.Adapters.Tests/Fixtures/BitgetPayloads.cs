@@ -33,6 +33,17 @@ internal static class BitgetPayloads
             ]
         """);
 
+    /// <summary>
+    /// ETHBTC, recorded from the live venue on 2026-12-15: a pair quoted in bitcoin that states the same
+    /// <c>minTradeUSDT</c> of "1" every USDT pair states. The field is a minimum in USDT, as its name says, whatever the
+    /// pair is quoted in.
+    /// </summary>
+    public static string EthBtcSpotSymbol => Envelope("""
+        [
+                {"symbol":"ETHBTC","baseCoin":"ETH","quoteCoin":"BTC","minTradeAmount":"0","maxTradeAmount":"900000000000000000000","takerFeeRate":"0.002","makerFeeRate":"0.002","pricePrecision":"5","quantityPrecision":"4","quotePrecision":"9","status":"online","minTradeUSDT":"1","buyLimitPriceRatio":"0.05","sellLimitPriceRatio":"0.05","areaSymbol":"no","orderQuantity":"200","openTime":"1533025140000","offTime":"","maxLimitOrderValue":"20000000","maxMarketOrderValue":"1000000"}
+            ]
+        """);
+
     /// <summary>Three of the 805 USDT-margined contracts. Every one of them is <c>symbolType: perpetual</c>.</summary>
     public static string UsdtContracts => Envelope("""
         [

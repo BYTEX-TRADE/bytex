@@ -1134,7 +1134,11 @@ public sealed class BitgetInstrumentProvider : InstrumentProviderBase
         Currency quote = Currency.FromCode(item.Str("quoteCoin"), 8);
         Currency baseCurrency = Currency.FromCode(item.Str("baseCoin"), 8);
         decimal minQty = item.Dec("minTradeAmount");
-        decimal minNotional = item.Dec("minTradeUSDT");
+
+        // A minimum in USDT, as the field's name says, on every pair: ETHBTC and BTCEUR state the same "1" as
+        // BTCUSDT. It is the pair's own minimum only where the pair is quoted in USDT; anywhere else it would need a
+        // price to convert, so none is published rather than one bitcoin or one euro.
+        decimal minNotional = quote.Code.Equals(BitgetVenue.UsdtQuote, StringComparison.Ordinal) ? item.Dec("minTradeUSDT") : 0m;
         UnixNanos now = UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow);
 
         return new CurrencyPair(new InstrumentSpec

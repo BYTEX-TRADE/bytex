@@ -138,6 +138,27 @@ public sealed class BitgetInstrumentProviderTests
         Assert.Equal("BTCUSDT", Assert.Single(server.RequestsTo(SpotSymbolsPath)).Query("symbol"));
     }
 
+    [Fact]
+    public async Task A_pair_quoted_in_another_currency_does_not_take_the_usdt_minimum_as_its_own()
+    {
+        // minTradeUSDT is stated in USDT on every pair. ETHBTC states "1", which is one dollar of ETH; published as
+        // a Money in the pair's quote currency it became a minimum order of one whole bitcoin, and every order below
+        // that is refused before it leaves the node.
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", SpotSymbolsPath, _ => StubResponse.Json(BitgetPayloads.EthBtcSpotSymbol))
+            .Handle);
+        using BitgetHttp http = Http(server, BitgetProductType.Spot);
+        BitgetInstrumentProvider provider = new(http);
+
+        await provider.LoadAllAsync(CancellationToken.None);
+        Instrument eth = provider.Find(MarketKey.Parse("bx-market:v2/BITGET/ETHBTC"))!;
+
+        Assert.Equal(Currencies.BTC, eth.QuoteCurrency);
+
+        // A minimum in USDT cannot be expressed in BTC without a price, so there is no BTC minimum to publish.
+        Assert.Null(eth.MinNotional);
+    }
+
     // ----- the perpetual families -----
 
     [Fact]
