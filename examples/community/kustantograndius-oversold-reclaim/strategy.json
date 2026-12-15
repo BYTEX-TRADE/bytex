@@ -9,7 +9,7 @@
       "step": 1
     }
   ],
-  "description": "Mean reversion that waits for proof the selling has stopped: buys when RSI crosses back above the oversold line while price is still below the Bollinger middle band but back inside the lower band, and only while ADX says the market is ranging rather than trending. The target is the Bollinger middle band, the stop is 2 ATR under the entry, the stop trails to breakeven after 1R, and a time stop closes trades that go nowhere.",
+  "description": "Mean reversion that waits for proof the selling has stopped: buys when RSI crosses back above the oversold line while price is still below the Bollinger middle band but back inside the lower band, and only while ADX says the market is ranging rather than trending. The stop is 2 ATR under the entry, the target is twice the risk, the stop trails 2 ATR behind the close after 1R, and a time stop closes trades that go nowhere.",
   "edges": [
     {
       "from": "bars:bars",
@@ -106,10 +106,6 @@
     {
       "from": "buy:position",
       "to": "protect:position"
-    },
-    {
-      "from": "bb:middle",
-      "to": "protect:targetLevel"
     },
     {
       "from": "atr:value",
@@ -283,17 +279,17 @@
           }
         },
         "target": {
-          "unit": "level",
-          "value": "0"
+          "unit": "r",
+          "value": "2"
         },
         "timeStopBars": {
           "$param": "timeStop"
         },
         "trail": {
-          "afterR": "1",
           "enabled": true,
-          "to": "breakeven",
-          "value": "0"
+          "afterR": "1",
+          "to": "atr",
+          "value": "2"
         }
       },
       "type": "risk.exit"
