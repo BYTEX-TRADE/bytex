@@ -358,8 +358,32 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     private string Relative(string key) =>
         _prefix.Length > 0 && key.StartsWith(_prefix + "/", StringComparison.Ordinal) ? key[(_prefix.Length + 1)..] : key;
 
-    private string Host => _config.Endpoint?.TrimEnd('/')
-        ?? (_pathStyle ? $"https://s3.{_config.Region}.amazonaws.com" : $"https://{_config.Bucket}.s3.{_config.Region}.amazonaws.com");
+    private string Host => _config.Endpoint is { } endpoint
+        ? FormatEndpoint(endpoint)
+        : (_pathStyle ? $"https://s3.{_config.Region}.amazonaws.com" : $"https://{_config.Bucket}.s3.{_config.Region}.amazonaws.com");
+
+    private string FormatEndpoint(string endpoint)
+    {
+        string trimmed = endpoint.TrimEnd('/');
+        if (_pathStyle)
+        {
+            return trimmed;
+        }
+
+        Uri uri = new(trimmed);
+        if (uri.Host.StartsWith(_config.Bucket + ".", StringComparison.OrdinalIgnoreCase))
+        {
+            return trimmed;
+        }
+
+        UriBuilder builder = new(uri) { Host = $"{_config.Bucket}.{uri.Host}" };
+        if (uri.IsDefaultPort)
+        {
+            builder.Port = -1;
+        }
+
+        return builder.Uri.AbsoluteUri.TrimEnd('/');
+    }
 
     /// <summary>The path a request is signed over: the bucket is part of it where the bucket is in the path.</summary>
     private string BucketPath() => _pathStyle ? SigV4.EncodePath($"/{_config.Bucket}") : "/";

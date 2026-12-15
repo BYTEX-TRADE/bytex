@@ -165,4 +165,26 @@ public sealed class S3RequestTests
 
         Assert.Empty(wire.Requests);
     }
+
+    [Fact]
+    public async Task A_custom_endpoint_with_virtual_hosted_style_puts_the_bucket_in_the_host()
+    {
+        Recorder wire = new();
+        using S3ObjectStore store = new(
+            new S3ObjectStoreConfig
+            {
+                Bucket = "my-catalog",
+                Prefix = "prod",
+                Region = "eu-west-1",
+                Endpoint = "https://s3.example.com",
+                UsePathStyle = false,
+            },
+            new S3Credentials("key", "secret"),
+            new HttpClient(wire));
+
+        await store.WriteTextAsync("bars/A/1.parquet", "x");
+
+        HttpRequestMessage request = Assert.Single(wire.Requests);
+        Assert.Equal("https://my-catalog.s3.example.com/prod/bars/A/1.parquet", request.RequestUri!.ToString());
+    }
 }
