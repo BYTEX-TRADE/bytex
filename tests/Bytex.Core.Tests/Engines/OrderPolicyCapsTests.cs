@@ -68,6 +68,42 @@ public class OrderPolicyCapsTests
     }
 
     [Fact]
+    public void A_list_cannot_open_two_markets_with_only_one_position_slot()
+    {
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = new RiskLimits { MaxOpenPositions = 1 } });
+
+        h.SubmitList(Buy("O-1", TestInstruments.BtcUsdt()), TestOrders.Limit("O-2", TestIds.EthUsdt, OrderSide.Buy, "1.000", "2500.00"));
+
+        Assert.Equal(2, h.Denied.Count);
+        Assert.All(h.Denied, d => Assert.StartsWith("POSITION_CAP", d.Reason, StringComparison.Ordinal));
+        Assert.Empty(h.Forwarded);
+        Assert.Equal(1, h.Engine.CapDeniedCount);
+    }
+
+    [Fact]
+    public void A_list_needs_only_one_position_slot_for_multiple_orders_on_the_same_flat_market()
+    {
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = new RiskLimits { MaxOpenPositions = 1 } });
+
+        h.SubmitList(Buy("O-1", TestInstruments.BtcUsdt()), Buy("O-2", TestInstruments.BtcUsdt()));
+
+        Assert.Single(h.Forwarded);
+        Assert.Empty(h.Denied);
+    }
+
+    [Fact]
+    public void Adding_to_an_existing_position_leaves_the_last_slot_for_another_market_in_the_list()
+    {
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = new RiskLimits { MaxOpenPositions = 2 } });
+        h.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Buy, "0.010", "50000.00");
+
+        h.SubmitList(Buy("O-1", TestInstruments.BtcUsdt()), TestOrders.Limit("O-2", TestIds.EthUsdt, OrderSide.Buy, "1.000", "2500.00"));
+
+        Assert.Single(h.Forwarded);
+        Assert.Empty(h.Denied);
+    }
+
+    [Fact]
     public void An_instrument_at_its_working_order_cap_takes_no_more()
     {
         RiskHarness h = Harness(new OrderPolicyConfig { Limits = new RiskLimits { MaxWorkingOrdersPerInstrument = 2 } });

@@ -742,15 +742,27 @@ public sealed class OrderPolicy : Component
             return $"POSITION_CAP: {here} open on {instrument.Id} reaches the cap of {perInstrument}";
         }
 
-        // Adding to a position the account already holds opens nothing new, so only an instrument it is flat on can
-        // take the total past its cap.
-        if (_limits.MaxOpenPositions is { } total && here == 0 && _cache.PositionsOpenCount() >= total)
+        // Only the first add on a flat instrument needs a new position slot in this list.
+        int pendingOrders = pending?.Orders(instrument.Id) ?? 0;
+        if (_limits.MaxOpenPositions is { } total && here == 0 && pendingOrders == 0)
         {
-            CapDeniedCount++;
-            return $"POSITION_CAP: {_cache.PositionsOpenCount()} open across the account reaches the cap of {total}";
+            int open = _cache.PositionsOpenCount();
+            int reserved = pending?.NewPositions ?? 0;
+            if (open + reserved >= total)
+            {
+                CapDeniedCount++;
+                return reserved == 0
+                    ? $"POSITION_CAP: {open} open across the account reaches the cap of {total}"
+                    : $"POSITION_CAP: {open} open plus {reserved} from this list reaches the cap of {total}";
+            }
+
+            if (pending is not null)
+            {
+                pending.NewPositions++;
+            }
         }
 
-        int working = _cache.OrdersOpenCount(marketKey: instrument.Id) + (pending?.Orders(instrument.Id) ?? 0);
+        int working = _cache.OrdersOpenCount(marketKey: instrument.Id) + pendingOrders;
         if (_limits.MaxWorkingOrdersPerInstrument is { } ordersHere && working >= ordersHere)
         {
             CapDeniedCount++;
@@ -777,6 +789,8 @@ public sealed class OrderPolicy : Component
         private readonly Dictionary<MarketKey, int> _orders = new();
 
         public int Count { get; private set; }
+
+        public int NewPositions { get; set; }
 
         public decimal Exposure(Currency currency) => _exposure.GetValueOrDefault(currency);
 
