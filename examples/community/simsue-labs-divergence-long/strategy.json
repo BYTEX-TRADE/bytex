@@ -65,7 +65,7 @@
       "name": "adxCeiling",
       "type": "decimal",
       "label": "ADX ceiling",
-      "value": "22",
+      "value": "100",
       "min": "5",
       "max": "60",
       "step": "1"
