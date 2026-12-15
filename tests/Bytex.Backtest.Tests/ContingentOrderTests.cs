@@ -136,7 +136,7 @@ public sealed class ContingentOrderTests
         Assert.Equal(sim.Px(98.90m), sim.SingleFill(pair.Orders[1]).LastPx);
     }
 
-    [Fact(Skip = "BUG: #1073 an accepted dormant OTO exit cannot be amended before its entry fills")]
+    [Fact]
     public void A_dormant_exit_can_be_amended_before_its_entry_fills()
     {
         // Entry: buy limit 99.00, stop-loss 95.00, take-profit 101.00. The stop is raised to 96.00 while the entry still

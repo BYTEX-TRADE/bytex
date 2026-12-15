@@ -836,6 +836,21 @@ public sealed class SimulatedExchange : IMatchingEngineHost
                 return;
             }
 
+            if (_pendingChildren.Contains(order))
+            {
+                // An OTO child waiting for its parent was accepted, so it can be amended like any accepted order. It is
+                // not in the book yet, so the change is recorded and nothing is matched until the parent fills.
+                Quantity quantity = command.Quantity ?? order.Quantity;
+                if (quantity <= order.FilledQuantity)
+                {
+                    Client.RaiseModifyRejected(order, "new quantity does not exceed filled quantity", ts);
+                    return;
+                }
+
+                OnUpdated(order, quantity, command.Price ?? order.Price, command.TriggerPrice ?? order.TriggerPrice, ts);
+                return;
+            }
+
             engine.ProcessModify(order, command.Quantity, command.Price, command.TriggerPrice, ts);
         });
     }
