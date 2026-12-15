@@ -215,8 +215,16 @@ public sealed class DocumentValidator
                 Fix: "Set account.leverage to 1 for no leverage, or to the multiple the strategy is written for."));
         }
 
+        // A ref is how every node and bar type names an instrument, and the runtime indexes instruments by it, so two
+        // declarations under one ref are a document that cannot be compiled - refused here, like a node id used twice.
+        HashSet<string> instrumentRefs = new(StringComparer.Ordinal);
         foreach (InstrumentRef i in doc.Instruments)
         {
+            if (!instrumentRefs.Add(i.Ref))
+            {
+                f.Add(new Finding(FindingLevel.Block, Codes.MarketKeyInvalid, $"Instrument ref '{i.Ref}' is declared twice; a node or a bar type naming it could mean either.", Fix: "Give each instrument a ref of its own."));
+            }
+
             if (!TryParseInstrument(i.MarketKey))
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.MarketKeyInvalid, $"Instrument '{i.MarketKey}' is not a valid id (expected bx-market:v2/VENUE/SYMBOL)."));
@@ -249,8 +257,14 @@ public sealed class DocumentValidator
             f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesMissing, "The document declares no bar type; the strategy has nothing to evaluate on.", Fix: "Add a bar type, for example 15-minute last-price bars."));
         }
 
+        HashSet<string> candleSeriesRefs = new(StringComparer.Ordinal);
         foreach (CandleSeriesRef b in doc.CandleSeriesDefinitions)
         {
+            if (!candleSeriesRefs.Add(b.Ref))
+            {
+                f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesInvalid, $"Bar type '{b.Ref}' is declared twice; a node naming it could mean either.", Fix: "Give each bar type a ref of its own."));
+            }
+
             if (doc.Instrument(b.Instrument) is null)
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesInvalid, $"Bar type '{b.Ref}' refers to unknown instrument '{b.Instrument}'."));

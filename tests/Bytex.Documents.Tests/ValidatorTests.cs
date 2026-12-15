@@ -244,6 +244,34 @@ public class ValidatorTests
     }
 
     [Fact]
+    public void An_instrument_or_a_bar_type_is_declared_once()
+    {
+        // Nodes, parameters and phases are each refused when an id is used twice; the refs of instruments and bar types
+        // are ids in the same way - every node and bar type names one by it - and the runtime indexes them by ref, so a
+        // document that declares one twice cannot be compiled. It has to be refused here, not when the strategy starts.
+        StrategyDocument doc = Sound();
+        StrategyDocument twoInstruments = doc with
+        {
+            Instruments = [.. doc.Instruments, new InstrumentRef { Ref = "primary", MarketKey = "bx-market:v2/SIM/BTCUSDT" }],
+        };
+        StrategyDocument twoBarTypes = doc with
+        {
+            CandleSeriesDefinitions = [.. doc.CandleSeriesDefinitions, new CandleSeriesRef { Ref = "main", Instrument = "primary", Step = 5, Aggregation = "minute" }],
+        };
+
+        Finding instrument = Block(twoInstruments, Codes.MarketKeyInvalid);
+        Assert.Contains("primary", instrument.Message, StringComparison.Ordinal);
+        Finding barType = Block(twoBarTypes, Codes.CandleSeriesInvalid);
+        Assert.Contains("main", barType.Message, StringComparison.Ordinal);
+
+        // What a document like this did when it was let through: accepted, and then the strategy could not start.
+        foreach (StrategyDocument twice in new[] { twoInstruments, twoBarTypes })
+        {
+            Assert.Throws<InvalidOperationException>(() => new Runtime.DocumentStrategy(new Runtime.DocumentStrategyConfig { Document = twice, StrategyId = new StrategyId("Doc-001") }));
+        }
+    }
+
+    [Fact]
     public void A_node_wired_to_nothing_is_worth_mentioning_and_no_more()
     {
         // Quotes nobody reads cost a subscription and change no decision, but they do not make the run wrong. An
