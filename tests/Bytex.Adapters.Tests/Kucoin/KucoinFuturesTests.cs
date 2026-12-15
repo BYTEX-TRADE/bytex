@@ -340,6 +340,48 @@ public sealed class KucoinFuturesTests
         Assert.Equal(new Price(108m, 1), bars[^1].Close);
     }
 
+    [Fact]
+    public async Task The_newest_bars_of_a_contract_that_has_gone_quiet_are_flat_bars_at_its_last_close()
+    {
+        // Asked for the newest few bars with no start, as the data client's seed asks for the newest one. The venue
+        // writes nothing for an interval without a trade, so when the contract last traded ten minutes ago the
+        // newest intervals hold no rows at all. Spot answers this with flat bars at the last close; futures has to as
+        // well, or a quiet contract has no last bar to start its live flat bars from.
+        long startMs = 1_758_441_600_000L;
+        string[] rows =
+        [
+            .. Enumerable.Range(0, 5).Select(i => KucoinPayloads.FuturesCandle(
+                startMs + (i * 60_000L), "100", "110", "90", (101 + i).ToString(System.Globalization.CultureInfo.InvariantCulture), "1000")),
+        ];
+
+        // The venue: the rows that open inside the window asked for, and nothing else.
+        Routes routes = Contracts().On("GET", "/api/v1/kline/query", r =>
+        {
+            long from = long.Parse(r.Query("from")!, System.Globalization.CultureInfo.InvariantCulture);
+            long to = long.Parse(r.Query("to")!, System.Globalization.CultureInfo.InvariantCulture);
+            return StubResponse.Json(KucoinPayloads.FuturesCandles(
+                [.. rows.Where((_, i) => startMs + (i * 60_000L) >= from && startMs + (i * 60_000L) <= to)]));
+        });
+
+        await using LoopbackServer server = new(routes.Handle);
+        KucoinFuturesInstrumentProvider provider = await LoadedAsync(server);
+        Instrument btc = provider.Find(MarketKey.Parse("bx-market:v2/KUCOIN/XBTUSDT-PERP"))!;
+
+        // The last candle opened at +4 and closed at +5; now is +15, so ten quiet minutes have closed since.
+        UnixNanos now = new(UnixNanos.FromMilliseconds(startMs).Value + (15 * Minute));
+        IReadOnlyList<Bar> bars = await KucoinHistory.FetchBarsAsync(Http(server), btc, _candleSeries, null, null, 3, now);
+
+        Assert.Equal(3, bars.Count);
+        Assert.Equal(new UnixNanos(now.Value - (2 * Minute)), bars[0].EventTime);
+        Assert.Equal(now, bars[^1].EventTime);
+        foreach (Bar quiet in bars)
+        {
+            Assert.Equal(new Price(105m, 1), quiet.Open);
+            Assert.Equal(new Price(105m, 1), quiet.Close);
+            Assert.Equal(new Quantity(0m, 3), quiet.Volume);
+        }
+    }
+
     [Theory]
     [InlineData(SamplingMethod.Minute, 1, 1)]
     [InlineData(SamplingMethod.Minute, 30, 30)]
