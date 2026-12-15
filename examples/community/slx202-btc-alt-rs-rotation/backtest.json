@@ -1,0 +1,63 @@
+{
+  "engine": {
+    "runId": "slx202-btc-alt-rs-rotation",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "start": "2024-01-01T04:00:00Z",
+  "end": "2026-01-01T00:00:00Z",
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.10,
+      "probSlippage": 0,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Slx202.BtcAltRsRotation.BtcAltRsRotation",
+      "payload": {
+        "strategyId": "BtcAltRsRotation-001",
+        "benchmark": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider",
+        "asset": "bx-candle:v2/BINANCE/LINKUSDT/hour/4/last/provider",
+        "panicAtrFraction": 0.025,
+        "altTrendPeriod": 50,
+        "minAdx": 22,
+        "rsFastPeriod": 12,
+        "rsSlowPeriod": 48,
+        "rsRocPeriod": 18,
+        "minRsRoc": 2,
+        "cooldownBars": 12,
+        "riskFraction": 0.015,
+        "maxAllocation": 0.60,
+        "initialStopAtr": 2.5,
+        "trailAtr": 3.5,
+        "tightTrailAtr": 2
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
