@@ -621,6 +621,26 @@ public sealed class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task A_fill_report_takes_its_liquidity_from_the_venues_maker_flag()
+    {
+        // TradesHistory says on every trade whether this account was the maker - "maker": true or false. The order
+        // type does not: a limit order priced through the book takes liquidity, and a stop-loss-limit that rests
+        // after it triggers provides it.
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        rig.Routes.On("POST", "/0/private/TradesHistory", KrakenPayloads.Envelope("""
+            {"trades":{
+              "TRADE-1":{"ordertxid":"OQCLML-BW3P3-BUCMWZ","pair":"BTC/USD","time":1790359841.1382287,"type":"buy","ordertype":"limit","price":"50000.0","cost":"25000.0","fee":"100.0","vol":"0.5","maker":false},
+              "TRADE-2":{"ordertxid":"OB5VMB-B4U2U-DK2WRW","pair":"BTC/USD","time":1790359842.0,"type":"sell","ordertype":"stop-loss-limit","price":"49000.0","cost":"4900.0","fee":"7.84","vol":"0.1","maker":true}
+            },"count":2}
+            """));
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None);
+
+        Assert.Equal(LiquiditySide.Taker, fills.Single(f => f.TradeId.Value == "TRADE-1").LiquiditySide);
+        Assert.Equal(LiquiditySide.Maker, fills.Single(f => f.TradeId.Value == "TRADE-2").LiquiditySide);
+    }
+
+    [Fact]
     public async Task An_order_report_reads_the_pair_out_of_the_description_the_venue_nests_it_in()
     {
         // The pair is inside `descr` and not beside the order, which is the field a reader is most likely to look
