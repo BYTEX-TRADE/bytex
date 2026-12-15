@@ -83,4 +83,69 @@ public sealed class RuntimeTests
         Assert.Contains("\"index\":", text, StringComparison.Ordinal);
         Assert.Contains("\"phase\":", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Active_cooldown_survives_a_strategy_restart()
+    {
+        const string Doc = """
+            {
+              "schemaVersion": "2.0",
+              "id": "cooldown-restart",
+              "name": "Cooldown survives restart",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "shouldBuy", "type": "cond.compare", "params": { "op": "lt", "value": 52000 } },
+                { "id": "shouldClose", "type": "cond.compare", "params": { "op": "gt", "value": 55000 } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.05" }, "onlyWhenFlat": true } },
+                { "id": "closer", "type": "act.close" },
+                { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": 12, "afterAnyClose": true } }
+              ],
+              "edges": [
+                { "from": "bars:close", "to": "shouldBuy:a" },
+                { "from": "bars:close", "to": "shouldClose:a" },
+                { "from": "shouldBuy:out", "to": "buy:trigger" },
+                { "from": "shouldClose:out", "to": "closer:trigger" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        StrategyDocument document = DocumentJson.Deserialize(Doc);
+        Bytex.Core.Model.Instruments.Instrument instrument = Fixtures.BtcUsdt();
+        Bytex.Core.Model.Data.CandleSeries series = Fixtures.MinuteBars(instrument);
+        Bytex.Core.Model.Primitives.UnixNanos t0 = Bytex.Core.Model.Primitives.UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        long step = series.Spec.IntervalNanos;
+        Bytex.Core.Model.Data.Bar MakeBar(int i, decimal px)
+        {
+            Bytex.Core.Model.Primitives.UnixNanos ts = t0.AddNanos(step * i);
+            Bytex.Core.Model.Primitives.Price p = instrument.MakePrice(px);
+            return new Bytex.Core.Model.Data.Bar(series, p, p, p, p, instrument.MakeQuantity(1m), ts, ts);
+        }
+
+        IDictionary<string, byte[]> saved;
+        using (Bytex.Backtest.BacktestEngine engine = new(new Bytex.Backtest.BacktestEngineConfig { RunId = "cooldown-1" }))
+        {
+            engine.AddInstrument(instrument);
+            engine.AddVenue(new Bytex.Backtest.SimulatedVenueConfig
+            {
+                Venue = Fixtures.Sim,
+                AccountType = Bytex.Core.Model.AccountType.Cash,
+                StartingBalances = [new Bytex.Core.Model.Primitives.Money(1_000_000m, Bytex.Core.Model.Primitives.Currencies.USDT), new Bytex.Core.Model.Primitives.Money(10m, Bytex.Core.Model.Primitives.Currencies.BTC)],
+            });
+            engine.AddData(new Bytex.Core.Model.Data.IData[] { MakeBar(1, 50_000m), MakeBar(2, 50_000m), MakeBar(3, 60_000m), MakeBar(4, 60_000m) });
+            DocumentStrategy s1 = new(new DocumentStrategyConfig { Document = document, StrategyId = new StrategyId("Doc-001") });
+            engine.AddStrategy(s1);
+            engine.Run();
+            Assert.Equal(11m, s1.LastValues["cooldown:barsLeft"]);
+            Assert.Equal(false, s1.LastValues["cooldown:ok"]);
+            saved = s1.Save();
+        }
+
+        DocumentStrategy restarted = Fixtures.RunWithSavedState(document, saved, bars: 1);
+
+        Assert.Equal(10m, restarted.LastValues["cooldown:barsLeft"]);
+        Assert.Equal(false, restarted.LastValues["cooldown:ok"]);
+    }
 }

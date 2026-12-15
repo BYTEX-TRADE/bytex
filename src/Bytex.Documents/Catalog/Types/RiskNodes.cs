@@ -767,7 +767,7 @@ internal static class RiskNodes
         }
     }
 
-    private sealed class CooldownNode : NodeBase, IPositionEventObserver
+    private sealed class CooldownNode : NodeBase, IPositionEventObserver, IStatefulNode
     {
         private long? _until;
         private bool _pendingTrigger;
@@ -775,6 +775,14 @@ internal static class RiskNodes
         public CooldownNode(NodeBuildContext ctx)
             : base(ctx)
         {
+        }
+
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new { until = _until, pending = _pendingTrigger });
+
+        public void LoadState(JsonElement state)
+        {
+            _until = state.TryGetProperty("until", out JsonElement u) && u.ValueKind == JsonValueKind.Number ? u.GetInt64() : null;
+            _pendingTrigger = state.TryGetProperty("pending", out JsonElement p) && p.ValueKind == JsonValueKind.True;
         }
 
         public void OnPositionEvent(PositionEvent e)
