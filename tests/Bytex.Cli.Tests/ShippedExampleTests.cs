@@ -72,7 +72,8 @@ public sealed class ShippedExampleTests
 
         // The shape decides the reader, the way the CLI decides it: a node configuration names its clients, a run
         // names its venues, a search names a run and the space to vary it in, a batch names the instruments it
-        // sweeps, a reference backtest names what it expects, and anything else in the folder is a strategy document.
+        // sweeps, a reference backtest names what it expects, a community backtest result names its run and its
+        // currencies, and anything else in the folder is a strategy document.
         using JsonDocument doc = JsonDocument.Parse(json);
         JsonElement root = doc.RootElement;
 
@@ -123,6 +124,17 @@ public sealed class ShippedExampleTests
             Assert.True(
                 root.TryGetProperty("document", out _) || root.TryGetProperty("documentPath", out _),
                 $"{relative} expects results but names no document");
+            return;
+        }
+
+        if (root.TryGetProperty("runId", out _) && root.TryGetProperty("currencies", out _))
+        {
+            // A community backtest result is engine output, not a file the CLI reads back: the community guide
+            // ships the run's result.json next to the strategy it reports on, so it is loaded through the
+            // engine's own serializer and held to carrying the figures its README reports.
+            BacktestResult? result = JsonSerializer.Deserialize<BacktestResult>(json, BytexJson.Options);
+            Assert.NotNull(result);
+            Assert.True(result!.Iterations > 0, $"{relative} is a backtest result with no iterations");
             return;
         }
 
