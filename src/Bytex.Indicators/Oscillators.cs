@@ -295,3 +295,73 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Elder Ray: how far buyers pushed the high, and sellers the low, from the consensus value.
+///
+/// <para>
+/// Bull power is the bar's high minus an exponential moving average of the close, and bear power is the
+/// low minus the same average. The average is the value both sides are measured against, so it is
+/// reported too rather than left for a caller to recompute - and to recompute slightly differently.
+/// </para>
+///
+/// <para>
+/// It needs a bar's high and low, which is why a single value, a quote and a trade are refused: each of
+/// those carries one price, and measuring that price against its own average would report a bull and a
+/// bear power that are the same number, which is not a measurement of either side.
+/// </para>
+/// </summary>
+public sealed class ElderRay : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 13;
+
+    private readonly ExponentialMovingAverage _ema;
+
+    public ElderRay(int period = DefaultPeriod)
+        : base($"ELDERRAY({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _ema = new ExponentialMovingAverage(period);
+    }
+
+    public int Period => _ema.Period;
+
+    /// <summary>The exponential moving average of the close both powers are measured against.</summary>
+    public decimal Ema => _ema.Value;
+
+    /// <summary>High minus the average: positive while buyers can push price above consensus.</summary>
+    public decimal BullPower { get; private set; }
+
+    /// <summary>Low minus the average: negative while sellers can push price below consensus.</summary>
+    public decimal BearPower { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        _ema.UpdateRaw(close);
+        BullPower = high - _ema.Value;
+        BearPower = low - _ema.Value;
+        HasInputs = true;
+
+        // The average is seeded with the first close, so before it has seen a full period the powers are
+        // measured against a value still settling towards the one the definition means.
+        IsInitialized = _ema.IsInitialized;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("An Elder Ray is built from the high, low and close of a bar, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) => throw new NotSupportedException("An Elder Ray needs bars.");
+
+    public override void Update(TradeTick tick) => throw new NotSupportedException("An Elder Ray needs bars.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema.Reset();
+        BullPower = 0m;
+        BearPower = 0m;
+    }
+}

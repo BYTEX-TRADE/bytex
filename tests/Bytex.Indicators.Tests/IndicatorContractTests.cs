@@ -156,6 +156,8 @@ public class IndicatorContractTests
     [InlineData("KC", "period=3;atr=5", 5)]
     // %D with a period of 1 is %K itself, so nothing beyond the %K window is needed.
     [InlineData("STOCH", "k=5;d=1", 5)]
+    // Measured against an EMA, so it waits for that average's period like the rest of the EMA family.
+    [InlineData("ELDERRAY", "period=5", 5)]
     public void IsInitialized_flips_on_exactly_the_expected_bar(string name, string parameters, int expectedBars)
     {
         IIndicator indicator = Factory.Create(name, Parse(parameters));

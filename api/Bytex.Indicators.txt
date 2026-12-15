@@ -88,6 +88,19 @@ class Bytex.Indicators.DoubleExponentialMovingAverage : Bytex.Indicators.MovingA
     .ctor(System.Int32 period, Bytex.Core.Model.PriceType priceType = 4)
     Reset() -> System.Void
     UpdateRaw(System.Decimal value) -> System.Void
+class Bytex.Indicators.ElderRay : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
+    .ctor(System.Int32 period = 13)
+    BearPower : System.Decimal { get; }
+    BullPower : System.Decimal { get; }
+    DefaultPeriod = 13 : System.Int32
+    Ema : System.Decimal { get; }
+    Period : System.Int32 { get; }
+    Reset() -> System.Void
+    Update(Bytex.Core.Model.Data.Bar bar) -> System.Void
+    Update(Bytex.Core.Model.Data.QuoteTick tick) -> System.Void
+    Update(Bytex.Core.Model.Data.TradeTick tick) -> System.Void
+    Update(System.Decimal high, System.Decimal low, System.Decimal close) -> System.Void
+    UpdateRaw(System.Decimal value) -> System.Void
 class Bytex.Indicators.ExponentialMovingAverage : Bytex.Indicators.MovingAverage, Bytex.Core.Indicators.IIndicator
     .ctor(System.Int32 period, Bytex.Core.Model.PriceType priceType = 4)
     Alpha : System.Decimal { get; }
