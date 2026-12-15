@@ -201,4 +201,35 @@ public class OrderScheduleTests
 
         Assert.Equal(["O-A-E1", "O-A-E2", "O-B-E1", "O-B-E2"], algorithm.Children.Select(c => c.ClientOrderId.Value));
     }
+
+    [Fact]
+    public void Spawned_children_and_their_modifies_and_cancels_keep_the_parents_client_id()
+    {
+        using TradingRuntimeHarness h = new();
+        RecordingExecutionClient altClient = new(h.TradingRuntime.Services, TestIds.Binance, clientId: "BINANCE-ALT");
+        h.TradingRuntime.AddExecutionClient(altClient);
+        SplitAlgorithm algorithm = new();
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(algorithm);
+        ProbeStrategy strategy = h.StartWithStrategy();
+
+        MarketOrder parent = strategy.Factory.Market(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"), orderScheduleId: algorithm.OrderScheduleId);
+        h.Cache.AddOrder(parent);
+        h.TradingRuntime.MessageBus.Send(
+            Endpoints.OrderPolicyExecute,
+            new SubmitOrder(parent.ModuleHostId, parent.StrategyId, parent, null, algorithm.OrderScheduleId, new ClientId("BINANCE-ALT"), Guid.NewGuid(), h.Clock.Timestamp));
+
+        Assert.Empty(h.Client.Commands);
+        Assert.Equal(2, altClient.Received<SubmitOrder>().Count());
+
+        Order limitChild = algorithm.Children[1];
+        altClient.EmitSubmitted(limitChild);
+        altClient.EmitAccepted(limitChild, "V-ALT-1");
+
+        algorithm.Amend(limitChild, Price.Parse("49950.00"));
+        algorithm.Pull(limitChild);
+
+        Assert.Empty(h.Client.Commands);
+        Assert.Equal(Price.Parse("49950.00"), Assert.Single(altClient.Received<ModifyOrder>()).Price);
+        Assert.Equal(limitChild.ClientOrderId, Assert.Single(altClient.Received<CancelOrder>()).ClientOrderId);
+    }
 }
