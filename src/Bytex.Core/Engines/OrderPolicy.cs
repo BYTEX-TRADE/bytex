@@ -32,7 +32,10 @@ public sealed record OrderPolicyConfig
     /// <summary>Maximum number of modify commands per <see cref="OrderRateInterval"/>.</summary>
     public int MaxOrderModifyRate { get; init; } = 100;
 
-    /// <summary>Maximum notional per order by instrument, in the instrument's cost currency.</summary>
+    /// <summary>
+    /// Maximum notional per order by instrument, in the instrument's cost currency. A reduce-only order is not held to
+    /// it: it can only take a position off, and closing a position larger than one order may carry is one order.
+    /// </summary>
     public IReadOnlyDictionary<MarketKey, decimal> MaxNotionalPerOrder { get; init; } = new Dictionary<MarketKey, decimal>();
 
     /// <summary>Reject buy orders on cash accounts when free balance cannot cover them.</summary>
@@ -591,7 +594,10 @@ public sealed class OrderPolicy : Component
                 return $"NOTIONAL_LESS_THAN_MIN: {notional} < {minNotional}";
             }
 
-            if (_config.MaxNotionalPerOrder.TryGetValue(order.MarketKey, out decimal maxPerOrder) && notional.Amount > maxPerOrder)
+            // The per-order cap is the engine's own, like the limits and the caps, and like them it never stops an
+            // order that can only take a position off: a reduce-only order sized to close a position built from
+            // several smaller ones - the one Flatten and a host's own flatten send - would otherwise be denied.
+            if (!order.IsReduceOnly && _config.MaxNotionalPerOrder.TryGetValue(order.MarketKey, out decimal maxPerOrder) && notional.Amount > maxPerOrder)
             {
                 return string.Create(CultureInfo.InvariantCulture, $"NOTIONAL_EXCEEDS_MAX_PER_ORDER: {notional} > {maxPerOrder}");
             }

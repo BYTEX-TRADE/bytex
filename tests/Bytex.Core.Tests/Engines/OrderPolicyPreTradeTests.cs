@@ -276,7 +276,7 @@ public class OrderPolicyPreTradeTests
         AssertDenied(h, order, "NOTIONAL_EXCEEDS_MAX_PER_ORDER");
     }
 
-    [Fact(Skip = "BUG: #924 - MaxNotionalPerOrder denies reduce-only closing orders, so Flatten cannot close a large position")]
+    [Fact]
     public void Max_notional_per_order_never_stops_a_reduce_only_order()
     {
         // A long of two bitcoin and a reduce-only sell of all of it, 100,000 against a cap of 50,000: it can only take

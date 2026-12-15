@@ -343,7 +343,7 @@ public class OrderPolicyLossWatchTests
         Assert.Single(h.Forwarded.OfType<SubmitOrder>());
     }
 
-    [Fact(Skip = "BUG: #924 - MaxNotionalPerOrder denies reduce-only closing orders, so Flatten cannot close a large position")]
+    [Fact]
     public void A_closing_order_the_engine_sent_itself_is_not_denied_by_the_per_order_cap()
     {
         // A position of one bitcoin, built under a per-order cap of 40,000 - several orders can add up to more than
