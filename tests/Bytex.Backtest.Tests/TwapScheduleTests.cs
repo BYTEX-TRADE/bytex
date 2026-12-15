@@ -262,6 +262,58 @@ public sealed class TwapScheduleTests
     }
 
     [Fact]
+    public void An_order_of_more_minimum_sizes_than_an_int_holds_is_still_sliced()
+    {
+        // A low-priced token trades in whole units with a minimum of one, so three billion of them is a 30,000 USDT
+        // order and three billion minimum sizes. The cap on the number of slices has to survive that count: an
+        // exception here faults the algorithm and leaves the order, and every other order it works, unworked.
+        CryptoPerpetual instrument = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("DOGEUSDT-WHOLE"), TestInstruments.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.DOGE,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 8,
+            SizePrecision = 0,
+            PriceIncrement = new Price(0.00000001m, 8),
+            SizeIncrement = new Quantity(1m, 0),
+            MinQuantity = new Quantity(1m, 0),
+            MarginInit = 0.05m,
+            MarginMaint = 0.025m,
+        });
+
+        using SimHarness sim = SimHarness.For(instrument, new SimOptions
+        {
+            AccountType = AccountType.Margin,
+            StartingBalances = [new Money(100_000m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        });
+        sim.Engine.AddOrderSchedule(new TwapSchedule(new TwapScheduleConfig
+        {
+            OrderScheduleId = Twap,
+            Horizon = TimeSpan.FromSeconds(4),
+            Interval = TimeSpan.FromSeconds(1),
+        }));
+
+        const decimal size = 10_000_000_000m;
+        sim.Quote(1000, 0.00001m, 0.00001m, size)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(3_000_000_000m), orderScheduleId: Twap)))
+            .Quote(2000, 0.00001m, 0.00001m, size)
+            .Quote(3000, 0.00001m, 0.00001m, size)
+            .Quote(4000, 0.00001m, 0.00001m, size)
+            .Quote(5000, 0.00001m, 0.00001m, size)
+            .Run();
+
+        IReadOnlyList<Order> slices = Slices(sim);
+
+        Assert.Equal(4, slices.Count);
+        Assert.All(slices, o => Assert.Equal(750_000_000m, o.Quantity.Value));
+        Assert.Equal(3_000_000_000m, slices.Sum(o => o.Quantity.Value));
+    }
+
+    [Fact]
     public void On_a_hedging_venue_every_slice_lands_on_the_position_the_order_was_submitted_under()
     {
         // A venue that hedges opens a position per fill unless it is told which position the order belongs to. Slices
