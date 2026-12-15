@@ -342,4 +342,30 @@ public class OrderPolicyLossWatchTests
         Assert.Empty(h.Denied);
         Assert.Single(h.Forwarded.OfType<SubmitOrder>());
     }
+
+    [Fact(Skip = "BUG: #924 - MaxNotionalPerOrder denies reduce-only closing orders, so Flatten cannot close a large position")]
+    public void A_closing_order_the_engine_sent_itself_is_not_denied_by_the_per_order_cap()
+    {
+        // A position of one bitcoin, built under a per-order cap of 40,000 - several orders can add up to more than
+        // one may carry. The closing order is the whole position, 48,500 at the bid: reduce-only, so all it can do is
+        // take the position off. Denying it on the cap would stop the node and leave open the position that breached
+        // the limit, which is the thing Flatten exists to fix.
+        RiskHarness h = new(new OrderPolicyConfig
+        {
+            MaxNotionalPerOrder = new Dictionary<MarketKey, decimal> { [TestIds.BtcUsdt] = 40_000m },
+            Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.Of(Thousand), OnLossLimit = LossLimitBreach.Flatten },
+        });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 10_000m, 0m), (Currencies.BTC, 10m, 0m))));
+        OpenLong(h);
+
+        h.Clock.SetTime(h.Clock.Timestamp + TimeSpan.FromMinutes(1));
+        PriceIs(h, "48500.00");
+
+        Assert.Equal(1, h.Engine.LossLimitFlattenedCount);
+        Assert.Empty(h.Denied);
+        SubmitOrder closing = Assert.Single(h.Forwarded.OfType<SubmitOrder>());
+        Assert.Equal(Quantity.Parse("1.000"), closing.Order.Quantity);
+        Assert.True(closing.Order.IsReduceOnly);
+    }
 }
