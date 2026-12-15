@@ -89,13 +89,14 @@ public sealed class RedisBusStream : IAsyncDisposable
     private long _published;
 
     public RedisBusStream(RedisBusStreamConfig config, IMessageBus bus, ILoggerFactory? loggerFactory = null)
-        : this(config, bus, new RedisStore(StackExchange.Redis.ConnectionMultiplexer.Connect(config.ConnectionString).GetDatabase()), loggerFactory)
+        : this(config, bus, ConnectStore(config), loggerFactory)
     {
     }
 
     internal RedisBusStream(RedisBusStreamConfig config, IMessageBus bus, IRedisStore store, ILoggerFactory? loggerFactory = null)
     {
-        _config = config ?? throw new ArgumentNullException(nameof(config));
+        ValidateConfig(config);
+        _config = config;
         _bus = bus ?? throw new ArgumentNullException(nameof(bus));
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _log = (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger<RedisBusStream>();
@@ -112,6 +113,33 @@ public sealed class RedisBusStream : IAsyncDisposable
         }
 
         _writer = Task.Run(WriteLoop);
+    }
+
+    private static IRedisStore ConnectStore(RedisBusStreamConfig config)
+    {
+        ValidateConfig(config);
+        return new RedisStore(StackExchange.Redis.ConnectionMultiplexer.Connect(config.ConnectionString).GetDatabase());
+    }
+
+    private static void ValidateConfig(RedisBusStreamConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ValidateKeySegment(config.KeyPrefix, nameof(config.KeyPrefix));
+        ValidateKeySegment(config.ModuleHostId, nameof(config.ModuleHostId));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(config.MaxLength, 0, nameof(config.MaxLength));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(config.QueueCapacity, 0, nameof(config.QueueCapacity));
+    }
+
+    private static void ValidateKeySegment(string value, string paramName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value, paramName);
+        foreach (char c in value)
+        {
+            if (c == ':' || char.IsWhiteSpace(c) || char.IsControl(c))
+            {
+                throw new ArgumentException($"{paramName} must not contain ':', whitespace, or control characters.", paramName);
+            }
+        }
     }
 
     /// <summary>How many messages reached Redis.</summary>

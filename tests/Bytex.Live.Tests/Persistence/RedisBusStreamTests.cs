@@ -170,4 +170,37 @@ public sealed class RedisBusStreamTests
         Assert.Single(store.Streams["bytex:TESTER-001:stream:events"]);
         Assert.DoesNotContain("events", bus.Topics);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public void Constructor_rejects_non_positive_MaxLength(int maxLength)
+    {
+        MemoryRedisStore store = new();
+        MessageBus bus = new(new ModuleHostId("TESTER-001"));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RedisBusStream(Config(["events"], maxLength: maxLength), bus, store));
+        Assert.Empty(bus.Topics);
+    }
+
+    [Theory]
+    [InlineData("", "TESTER-001")]
+    [InlineData("   ", "TESTER-001")]
+    [InlineData("a:b", "c")]
+    [InlineData("bytex", "")]
+    [InlineData("bytex", "host:1")]
+    public void Constructor_rejects_blank_or_colon_containing_prefix_and_module_host_id(string keyPrefix, string moduleHostId)
+    {
+        MemoryRedisStore store = new();
+        MessageBus bus = new(new ModuleHostId("TESTER-001"));
+        RedisBusStreamConfig config = new()
+        {
+            KeyPrefix = keyPrefix,
+            ModuleHostId = moduleHostId,
+            Topics = ["events"],
+        };
+
+        Assert.ThrowsAny<ArgumentException>(() => new RedisBusStream(config, bus, store));
+        Assert.Empty(bus.Topics);
+    }
 }
