@@ -818,7 +818,12 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
                 instrument.MakeQuantity(t.Dec("vol")),
                 instrument.MakePrice(t.Dec("price")),
                 new Money(t.Dec("fee"), instrument.QuoteCurrency),
-                t.Str("ordertype") == "limit" ? LiquiditySide.Maker : LiquiditySide.Taker,
+                // The venue says on every trade which side of it this account was on. The order type is only a guess
+                // at that - a limit priced through the book takes liquidity - so it stands in only where the flag is
+                // missing.
+                t.Has("maker")
+                    ? t.Bool("maker") ? LiquiditySide.Maker : LiquiditySide.Taker
+                    : t.Str("ordertype") == "limit" ? LiquiditySide.Maker : LiquiditySide.Taker,
                 ts,
                 Clock.Timestamp,
                 Guid.NewGuid()));
