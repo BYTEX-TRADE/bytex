@@ -21,7 +21,7 @@ public sealed class BinanceDepthSnapshotSyncTests
         {"stream":"btcusdt@depth@100ms","data":{"e":"depthUpdate","E":1672515783136,"s":"BTCUSDT","U":1027025,"u":1027030,"b":[["25000.00","3.00000"]],"a":[["25000.02","11.00000"]]}}
         """;
 
-    [Fact(Skip = "BUG: #843 - BinanceDataClient applies depth diffs the REST snapshot already contains")]
+    [Fact]
     public async Task A_depth_diff_the_snapshot_already_contains_is_not_published_after_the_snapshot()
     {
         Routes routes = new Routes()

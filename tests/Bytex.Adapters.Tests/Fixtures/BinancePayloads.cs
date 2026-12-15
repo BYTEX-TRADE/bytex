@@ -281,6 +281,14 @@ internal static class BinancePayloads
         {"stream":"btcusdt@depth@100ms","data":{"e":"depthUpdate","E":1672515782136,"s":"BTCUSDT","U":157,"u":160,"b":[["25000.00","1.50000"],["24999.99","0.00000000"]],"a":[["25000.01","2.00000"]]}}
         """;
 
+    /// <summary>
+    /// The same diff as <see cref="DepthUpdate"/>, numbered as one that follows <see cref="DepthSnapshot"/>: its first
+    /// update id is the snapshot's lastUpdateId plus one. <see cref="DepthUpdate"/> itself is older than that snapshot.
+    /// </summary>
+    public const string DepthUpdateFollowingSnapshot = """
+        {"stream":"btcusdt@depth@100ms","data":{"e":"depthUpdate","E":1672515782136,"s":"BTCUSDT","U":1027025,"u":1027028,"b":[["25000.00","1.50000"],["24999.99","0.00000000"]],"a":[["25000.01","2.00000"]]}}
+        """;
+
     public const string DepthSnapshot = """
         {"lastUpdateId":1027024,"bids":[["25000.00","4.00000000"],["24999.00","1.00000000"]],"asks":[["25000.02","12.00000000"]]}
         """;

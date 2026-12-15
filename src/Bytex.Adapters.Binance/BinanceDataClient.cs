@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 using Bytex.Core.Adapters;
@@ -23,6 +24,12 @@ public sealed class BinanceDataClient : DataClientBase
     private readonly BinanceInstrumentProvider _instruments;
     private readonly HashSet<string> _streams = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CandleSeries> _klineStreams = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The lastUpdateId of the REST snapshot each book was last seeded from. A depth diff whose final update id is at
+    /// or below it describes changes that snapshot already holds, so it is dropped rather than applied on top.
+    /// </summary>
+    private readonly ConcurrentDictionary<MarketKey, ulong> _bookSnapshotIds = new();
     private WebSocketClient? _ws;
     private WebSocketClient? _wsMarket;
     private int _requestId;
@@ -194,6 +201,11 @@ public sealed class BinanceDataClient : DataClientBase
             _ => null,
         };
 
+        if (command is UnsubscribeOrderBookDeltas unsubscribedBook)
+        {
+            _bookSnapshotIds.TryRemove(unsubscribedBook.MarketKey, out _);
+        }
+
         if (stream is not null && _streams.Remove(stream))
         {
             _klineStreams.Remove(stream);
@@ -344,6 +356,14 @@ public sealed class BinanceDataClient : DataClientBase
 
         UnixNanos eventTime = d.Has("E") ? d.Ms("E") : Clock.Timestamp;
         ulong sequence = (ulong)d.Long("u");
+
+        // Every update in this diff is already in the snapshot the book was seeded from: applying it would put back
+        // sizes and levels the venue has since replaced.
+        if (_bookSnapshotIds.TryGetValue(instrument.Id, out ulong snapshotId) && sequence <= snapshotId)
+        {
+            return;
+        }
+
         List<OrderBookDelta> deltas = new();
         ulong orderId = 0;
         foreach (JsonElement level in d.GetProperty("b").EnumerateArray())
@@ -421,6 +441,7 @@ public sealed class BinanceDataClient : DataClientBase
             deltas.Add(new OrderBookDelta(marketKey, BookAction.Add, new BookOrder(OrderSide.Sell, instrument.MakePrice(level[0].DecValue()), instrument.MakeQuantity(level[1].DecValue()), ++orderId), RecordFlags.None, sequence, now, now));
         }
 
+        _bookSnapshotIds[marketKey] = sequence;
         HandleData(new OrderBookDeltas(marketKey, deltas, RecordFlags.Snapshot | RecordFlags.Last, sequence, now, now));
     }
 
