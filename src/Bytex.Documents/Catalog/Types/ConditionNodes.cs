@@ -414,9 +414,13 @@ internal static class ConditionNodes
 
             decimal pHi = Math.Max(p.Open.Value, p.Close.Value), pLo = Math.Min(p.Open.Value, p.Close.Value);
             decimal cHi = Math.Max(c.Open.Value, c.Close.Value), cLo = Math.Min(c.Open.Value, c.Close.Value);
-            bool engulfs = cHi > pHi && cLo < pLo;
-            bool bullish = engulfs && BarMath.IsUp(c) && !BarMath.IsUp(p);
-            bool bearish = engulfs && !BarMath.IsUp(c) && BarMath.IsUp(p);
+            bool engulfs = cHi >= pHi && cLo <= pLo && (cHi > pHi || cLo < pLo);
+            bool cUp = c.Close.Value > c.Open.Value;
+            bool cDown = c.Close.Value < c.Open.Value;
+            bool pUp = p.Close.Value > p.Open.Value;
+            bool pDown = p.Close.Value < p.Open.Value;
+            bool bullish = engulfs && cUp && pDown;
+            bool bearish = engulfs && cDown && pUp;
             ctx.Set("out", P.Str("direction", "bullish") switch { "bearish" => bearish, "either" => bullish || bearish, _ => bullish });
         }
     }
