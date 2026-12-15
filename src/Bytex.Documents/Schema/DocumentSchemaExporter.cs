@@ -110,7 +110,7 @@ public static class DocumentSchemaExporter
                         ["properties"] = new JsonObject
                         {
                             ["name"] = new JsonObject { ["type"] = "string", ["pattern"] = "^[A-Za-z][A-Za-z0-9_]*$" },
-                            ["type"] = new JsonObject { ["enum"] = new JsonArray("decimal", "int", "bool", "enum") },
+                            ["type"] = new JsonObject { ["enum"] = new JsonArray("decimal", "int", "bool", "enum", "string") },
                             ["label"] = new JsonObject { ["type"] = "string" },
                             ["description"] = new JsonObject { ["type"] = "string" },
                             ["value"] = new JsonObject { ["type"] = "string" },
@@ -219,8 +219,11 @@ public static class DocumentSchemaExporter
                     ["oneOf"] = new JsonArray(
                         new JsonObject { ["type"] = "number" },
                         new JsonObject { ["type"] = "string", ["pattern"] = "^-?[0-9]+(\\.[0-9]+)?$" },
-                        new JsonObject { ["type"] = "object", ["required"] = new JsonArray("$param"), ["properties"] = new JsonObject { ["$param"] = new JsonObject { ["type"] = "string" } }, ["additionalProperties"] = false }),
+                        ParamRef()),
                 },
+
+                // A choice or a text may be read from a document parameter of type enum or string, as a number may.
+                ["paramRef"] = ParamRef(),
                 ["nodeParams"] = new JsonObject(catalog.Types.Select(t => KeyValuePair.Create(t.Type, (JsonNode?)ParamsSchema(t.Params)))),
             },
         };
@@ -228,6 +231,20 @@ public static class DocumentSchemaExporter
     }
 
     public static string ExportJson(NodeCatalog? catalog = null) => Export(catalog).ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+
+    private static JsonObject ParamRef() => new()
+    {
+        ["type"] = "object",
+        ["required"] = new JsonArray("$param"),
+        ["properties"] = new JsonObject { ["$param"] = new JsonObject { ["type"] = "string" } },
+        ["additionalProperties"] = false,
+    };
+
+    /// <summary>A text, or a reference to the document parameter that holds it.</summary>
+    private static JsonObject TextOrReference(JsonObject text) => new()
+    {
+        ["anyOf"] = new JsonArray(text, new JsonObject { ["$ref"] = "#/$defs/paramRef" }),
+    };
 
     private static JsonObject PortRef() => new() { ["type"] = "string", ["pattern"] = "^[^:]+:[^:]+$" };
 
@@ -267,7 +284,8 @@ public static class DocumentSchemaExporter
         {
             ParamType.Int or ParamType.Decimal => new JsonObject { ["$ref"] = "#/$defs/paramValue" },
             ParamType.Bool => new JsonObject { ["type"] = "boolean" },
-            ParamType.Enum => new JsonObject { ["enum"] = new JsonArray(spec.ChoiceValues.Select(c => (JsonNode?)c).ToArray()) },
+            ParamType.Enum => TextOrReference(new JsonObject { ["enum"] = new JsonArray(spec.ChoiceValues.Select(c => (JsonNode?)c).ToArray()) }),
+            ParamType.String => TextOrReference(new JsonObject { ["type"] = "string" }),
             ParamType.Object => ParamsSchema(spec.Fields ?? []),
             ParamType.Time => new JsonObject { ["type"] = "string", ["pattern"] = "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
             _ => new JsonObject { ["type"] = "string" },
