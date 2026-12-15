@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
@@ -717,14 +718,14 @@ internal static class Json
 /// <see cref="KrakenVenue.LegacyAssetCodes"/>; the instrument's raw symbol is the name that works.
 /// </para>
 /// <para>
-/// The catalog is keyed by a pair id - <c>XXBTZUSD</c> - which is a third spelling and is not used for anything: it
-/// is neither what a request takes nor what the socket publishes, and the venue echoes back whichever of its
-/// spellings a request was made with, so the key of a one-pair answer is not a name that can be relied upon.
+/// Private REST reports can use the catalog id (<c>XXBTZUSD</c>) or an alternate name (<c>XBTUSD</c>).
+/// Remember those aliases alongside the socket and wire names, all pointing to the same instrument.
 /// </para>
 /// </summary>
 public sealed class KrakenInstrumentProvider : InstrumentProviderBase
 {
     private readonly KrakenHttp _http;
+    private readonly ConcurrentDictionary<string, MarketKey> _aliases = new(StringComparer.OrdinalIgnoreCase);
 
     public KrakenInstrumentProvider(KrakenHttp http, InstrumentProviderConfig? config = null, ILogger? logger = null)
         : base(KrakenVenue.Venue, config, logger)
@@ -754,7 +755,7 @@ public sealed class KrakenInstrumentProvider : InstrumentProviderBase
                 continue;
             }
 
-            Add(instrument);
+            AddPair(pair, instrument);
             loaded++;
         }
 
@@ -789,8 +790,23 @@ public sealed class KrakenInstrumentProvider : InstrumentProviderBase
             // filter today, and the futures catalog of the same venue does not, so nothing here relies on it.
             if (Parse(pair.Value, ref ignored) is { } instrument && instrument.Id == id)
             {
-                Add(instrument);
+                AddPair(pair, instrument);
             }
+        }
+    }
+
+    internal Instrument? FindByAlias(string alias) =>
+        _aliases.TryGetValue(alias, out MarketKey id) ? Find(id) : null;
+
+    private void AddPair(JsonProperty pair, Instrument instrument)
+    {
+        Add(instrument);
+        _aliases[pair.Name] = instrument.Id;
+        _aliases[pair.Value.Str("wsname")] = instrument.Id;
+        _aliases[instrument.RawSymbol.Value] = instrument.Id;
+        if (pair.Value.Str("altname") is { Length: > 0 } altName)
+        {
+            _aliases[altName] = instrument.Id;
         }
     }
 

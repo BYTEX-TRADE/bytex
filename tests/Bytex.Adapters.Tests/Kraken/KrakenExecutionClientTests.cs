@@ -641,6 +641,40 @@ public sealed class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task Spot_rest_orders_resolve_alternate_pair_names()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        rig.Routes.On("POST", "/0/private/OpenOrders", KrakenPayloads.Envelope("""
+            {"open":{
+              "O-1":{"status":"open","opentm":1790359841,"descr":{"pair":"XBTUSD","type":"buy","ordertype":"limit","price":"50000"},"vol":"0.5"},
+              "O-2":{"status":"open","opentm":1790359842,"descr":{"pair":"SOLUSD","type":"sell","ordertype":"limit","price":"150"},"vol":"2"},
+              "O-3":{"status":"open","opentm":1790359843,"descr":{"pair":"xbt/usd","type":"buy","ordertype":"limit","price":"49000"},"vol":"1"}
+            }}
+            """));
+
+        IReadOnlyList<OrderStatusReport> orders = await rig.Client.GenerateOrderStatusReportsAsync(
+            null, null, null, openOnly: true, CancellationToken.None);
+
+        Assert.Equal([_btc, MarketKey.Parse("bx-market:v2/KRAKEN/SOL-USD"), _btc], orders.Select(o => o.MarketKey));
+    }
+
+    [Fact]
+    public async Task Spot_rest_fills_resolve_catalog_pair_ids()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        rig.Routes.On("POST", "/0/private/TradesHistory", KrakenPayloads.Envelope("""
+            {"trades":{
+              "T-1":{"ordertxid":"O-1","pair":"XXBTZUSD","time":1790359841,"type":"buy","ordertype":"limit","price":"50000","vol":"0.5","fee":"40"},
+              "T-2":{"ordertxid":"O-2","pair":"XETHXXBT","time":1790359842,"type":"sell","ordertype":"limit","price":"0.05","vol":"2","fee":"0.0001"}
+            },"count":2}
+            """));
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None);
+
+        Assert.Equal([_btc, MarketKey.Parse("bx-market:v2/KRAKEN/ETH-BTC")], fills.Select(f => f.MarketKey));
+    }
+
+    [Fact]
     public async Task A_cash_account_reports_no_positions_rather_than_an_empty_answer_nobody_asked_for()
     {
         await using SpotRig rig = await new SpotRig().ConnectAsync();

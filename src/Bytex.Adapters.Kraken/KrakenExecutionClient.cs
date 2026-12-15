@@ -275,7 +275,8 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
 
     private Instrument? Find(MarketKey id) => _instruments.Find(id) ?? Services.Cache.Instrument(id);
 
-    private Instrument? FindByRaw(string rawSymbol) => Find(KrakenVenue.ToMarketKey(rawSymbol));
+    private Instrument? FindByRaw(string rawSymbol) =>
+        _instruments.FindByAlias(rawSymbol) ?? Find(KrakenVenue.ToMarketKey(KrakenVenue.ToWireSymbol(rawSymbol)));
 
     // ----- the private stream -----
 
