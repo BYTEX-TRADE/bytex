@@ -572,10 +572,14 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
     public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
+
+        // The venue requires the contract beside the id: its cancel by client order id takes symbol as a required
+        // query parameter, as spot's does.
+        Dictionary<string, string> query = new(StringComparer.Ordinal) { ["symbol"] = Raw(command.MarketKey) };
         try
         {
             await _http
-                .DeleteSignedAsync("/api/v1/orders/client-order/" + Uri.EscapeDataString(command.ClientOrderId.Value), null, ct)
+                .DeleteSignedAsync("/api/v1/orders/client-order/" + Uri.EscapeDataString(command.ClientOrderId.Value), query, ct)
                 .ConfigureAwait(false);
         }
         catch (KucoinApiException e)
