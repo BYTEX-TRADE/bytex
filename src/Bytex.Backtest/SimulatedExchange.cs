@@ -602,7 +602,20 @@ public sealed class SimulatedExchange : IMatchingEngineHost
                 continue;
             }
 
+            if (engine.OpenOrders.Any(o => o.Tags?.Contains(LiquidationTag) == true))
+            {
+                continue;
+            }
+
             decimal signed = position.SignedQuantity;
+            foreach (Order child in _pendingChildren.Where(c => c.MarketKey == marketKey).ToList())
+            {
+                _pendingChildren.Remove(child);
+                bool released = Release(child);
+                Client.RaiseCanceled(child, ts);
+                PublishHolds(released, ts);
+            }
+
             engine.ProcessCancelAll(null, null, ts);
             Quantity size = new(Math.Abs(signed), instrument.SizePrecision);
             _liquidations.Add(new Liquidation(
@@ -632,7 +645,10 @@ public sealed class SimulatedExchange : IMatchingEngineHost
                 cache.AddOrder(closing, _services.Cache.PositionsOpen(marketKey: marketKey, strategyId: owner.StrategyId).FirstOrDefault()?.Id);
             }
 
-            Submit(new SubmitOrder(owner.ModuleHostId, owner.StrategyId, closing, null, null, null, Guid.NewGuid(), ts));
+            // Venue-internal risk action: execute immediately at ts rather than queuing behind client wire latency.
+            _orders[closing.ClientOrderId] = closing;
+            Client.RaiseSubmitted(closing, ts);
+            engine.ProcessOrder(closing, ts);
         }
     }
 

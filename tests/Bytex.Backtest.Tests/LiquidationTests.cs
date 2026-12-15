@@ -258,4 +258,40 @@ public sealed class LiquidationTests
         Assert.Equal(Currencies.USDT, row.Currency);
         Assert.True(row.Equity < row.MaintenanceMargin);
     }
+
+    [Fact]
+    public void Liquidation_under_nonzero_latency_happens_once_without_duplicate_records_or_orders()
+    {
+        SimOptions withLatency = Thin() with { LatencyModel = LatencyModel.Uniform(TimeSpan.FromMilliseconds(500)) };
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), withLatency);
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1100, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 47_400.0m, 47_400.0m)
+            .Quote(2100, 47_350.0m, 47_350.0m)
+            .Quote(2200, 47_300.0m, 47_300.0m)
+            .Quote(3000, 47_200.0m, 47_200.0m)
+            .Run();
+
+        Assert.Single(sim.Exchange.Liquidations);
+        Order closing = Assert.Single(sim.Engine.Cache.Orders(), o => o.Tags?.Contains(SimulatedExchange.LiquidationTag) == true);
+        Assert.Equal(OrderStatus.Filled, closing.Status);
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+    }
+
+    [Fact]
+    public void Liquidation_partially_filled_by_bar_volume_share_completes_without_canceling_itself()
+    {
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());
+        sim.Bar(60_000, 50_000m, 50_000m, 50_000m, 50_000m, volume: 100m)
+            .At(90_000, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Bar(120_000, 47_400m, 47_400m, 47_400m, 47_400m, volume: 5m)
+            .Bar(180_000, 47_300m, 47_300m, 47_300m, 47_300m, volume: 3m)
+            .Bar(240_000, 47_200m, 47_200m, 47_200m, 47_200m, volume: 5m)
+            .Run();
+
+        Assert.Single(sim.Exchange.Liquidations);
+        Order closing = Assert.Single(sim.Engine.Cache.Orders(), o => o.Tags?.Contains(SimulatedExchange.LiquidationTag) == true);
+        Assert.Equal(OrderStatus.Filled, closing.Status);
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+    }
 }
