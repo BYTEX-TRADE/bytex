@@ -6,6 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Bytex.Documents.Tests" />
     <ProjectReference Include="..\Bytex.Core\Bytex.Core.csproj" />
     <ProjectReference Include="..\Bytex.Indicators\Bytex.Indicators.csproj" />
   </ItemGroup>

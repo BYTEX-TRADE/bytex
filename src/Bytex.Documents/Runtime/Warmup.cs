@@ -111,6 +111,11 @@ internal static class WarmupPlan
     /// </summary>
     public static UnixNanos RequestEnd(CandleSeries candleSeries, UnixNanos now, Bar? firstLive)
     {
+        if (!candleSeries.Spec.IsTimeAggregated)
+        {
+            return now;
+        }
+
         long interval = candleSeries.Spec.IntervalNanos;
         if (interval <= 0)
         {
