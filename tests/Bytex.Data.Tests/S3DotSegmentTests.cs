@@ -38,7 +38,7 @@ public sealed class S3DotSegmentTests
         return (store, wire);
     }
 
-    [Theory(Skip = "BUG: #777 - S3ObjectStore sends a key with dot segments to a different object")]
+    [Theory]
     [InlineData("../outside/x")]
     [InlineData("bars/../../../other-bucket/x")]
     [InlineData("bars/./A/1.parquet")]
