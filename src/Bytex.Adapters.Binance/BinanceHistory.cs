@@ -123,14 +123,22 @@ public static class BinanceHistory
 
             using JsonDocument doc = await http.GetPublicAsync(http.Prefix + "/klines", query, BinanceVenue.Weights.Klines, ct).ConfigureAwait(false);
             List<Bar> pageBars = new();
+            int rows = 0;
             foreach (JsonElement k in doc.RootElement.EnumerateArray())
             {
+                rows++;
                 UnixNanos close = UnixNanos.FromMilliseconds(k[6].GetInt64() + 1);
+                if (close.Value > now.Value)
+                {
+                    // The candle still forming at the end of the window: not a bar yet, so not one of the count.
+                    continue;
+                }
+
                 pageBars.Add(new Bar(candleSeries, instrument.MakePrice(k[1].DecValue()), instrument.MakePrice(k[2].DecValue()), instrument.MakePrice(k[3].DecValue()), instrument.MakePrice(k[4].DecValue()),
                     instrument.MakeQuantity(k[5].DecValue()), close, close));
             }
 
-            if (pageBars.Count == 0)
+            if (rows == 0)
             {
                 break;
             }
@@ -138,7 +146,7 @@ public static class BinanceHistory
             bars.InsertRange(0, pageBars);
             long firstOpen = doc.RootElement[0][0].GetInt64();
             to = firstOpen - 1;
-            if (pageBars.Count < asked)
+            if (rows < asked)
             {
                 // Fewer rows than were asked for: the venue has nothing older inside the window.
                 break;

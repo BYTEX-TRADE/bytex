@@ -433,6 +433,23 @@ public sealed class BybitDataClientTests
     }
 
     [Fact]
+    public async Task A_limit_with_no_start_gives_that_many_closed_bars_when_the_newest_candle_is_still_forming()
+    {
+        // The venue's kline list starts with the candle still open at the end asked for. Here the venue holds five-
+        // minute candles 0 to 299 and the clock is inside candle 299, so the newest 25 CLOSED bars are 274 to 298.
+        await using Rig rig = await new Rig(barsAtVenue: 300).ConnectAsync();
+        using BybitHttp http = new(new BybitDataClientConfig { BaseUrlHttp = rig.Server.HttpBase, ProductType = BybitProductType.Linear });
+        UnixNanos now = UnixNanos.FromMilliseconds(OpenOf(299) + 60_000);
+
+        IReadOnlyList<Bar> bars = await BybitHistory.FetchBarsAsync(
+            http, rig.Client.Instruments.Find(_candleSeries.MarketKey)!, _candleSeries, null, null, 25, now);
+
+        Assert.Equal(
+            Enumerable.Range(274, 25).Select(i => UnixNanos.FromMilliseconds(OpenOf(i) + FiveMinutesMs)),
+            bars.Select(b => b.EventTime));
+    }
+
+    [Fact]
     public async Task Funding_history_arrives_newest_first_and_is_returned_oldest_first()
     {
         // R8.15 needs rates in the catalog before a perpetual backtest can be charged for holding one. The venue
