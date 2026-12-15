@@ -74,6 +74,9 @@ public sealed class OkxExecutionClient : ExecutionClientBase
     /// </summary>
     private const int CancelBatchPage = 20;
 
+    /// <summary>Maximum orders per request on both the pending and history endpoints.</summary>
+    private const int OrderReportPage = 100;
+
     /// <summary>What the venue calls a fill made by the resting side of the trade.</summary>
     private const string MakerExecType = "M";
 
@@ -857,17 +860,35 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             query.Remove("end");
         }
 
+        string path = openOnly ? PendingOrdersPath : OrderHistoryPath;
+        query["limit"] = OrderReportPage.ToString(CultureInfo.InvariantCulture);
         List<OrderStatusReport> reports = [];
-        JsonElement data = await _http.GetSignedAsync(openOnly ? PendingOrdersPath : OrderHistoryPath, query, ct).ConfigureAwait(false);
-        foreach (JsonElement o in Rows(data))
+        HashSet<string> cursors = new(StringComparer.Ordinal);
+        while (true)
         {
-            if (ParseOrder(o) is { } report)
+            JsonElement data = await _http.GetSignedAsync(path, query, ct).ConfigureAwait(false);
+            foreach (JsonElement o in Rows(data))
             {
-                reports.Add(report);
+                if (ParseOrder(o) is { } report)
+                {
+                    reports.Add(report);
+                }
             }
-        }
 
-        return reports;
+            // A full page can contain only instruments we haven't loaded. Page by the venue's last row.
+            if (data.ValueKind != JsonValueKind.Array || data.GetArrayLength() < OrderReportPage)
+            {
+                return reports;
+            }
+
+            string after = data[data.GetArrayLength() - 1].Str("ordId");
+            if (after.Length == 0 || !cursors.Add(after))
+            {
+                throw new InvalidOperationException($"OKX returned a full page of orders without a new ordId on {path}.");
+            }
+
+            query["after"] = after;
+        }
     }
 
     public override async Task<IReadOnlyList<FillReport>> GenerateFillReportsAsync(MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, CancellationToken ct)

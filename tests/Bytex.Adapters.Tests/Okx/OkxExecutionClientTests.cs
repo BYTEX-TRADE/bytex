@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Bytex.Adapters.Okx;
 using Bytex.Adapters.Tests.Fixtures;
@@ -9,6 +10,7 @@ using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 using Bytex.Core.Model.Reports;
 using Bytex.Core.Trading;
 
@@ -727,6 +729,80 @@ public sealed class OkxExecutionClientTests
     }
 
     // ----- reports -----
+
+    private static StubResponse OrderPage(int newest, int count, string instrument = "BTC-USDT", string state = "live")
+    {
+        var orders = Enumerable.Range(0, count).Select(i => new
+        {
+            instType = "SPOT", instId = instrument, ordId = (newest - i).ToString(CultureInfo.InvariantCulture),
+            clOrdId = "", px = "50000", sz = "0.01", ordType = "limit", side = "buy", tdMode = "cash",
+            accFillSz = "0", state, cTime = "1700000000000", uTime = "1700000000000",
+        });
+        return StubResponse.Json(OkxPayloads.Envelope(JsonSerializer.Serialize(orders)));
+    }
+
+    [Fact]
+    public async Task Cancel_all_includes_orders_beyond_the_first_page()
+    {
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+        rig.Routes
+            .On("GET", PendingPath, r => r.Query("after") == "2" ? OrderPage(1, 1) : OrderPage(101, 100))
+            .On("POST", CancelBatchPath, OkxPayloads.Envelope("[]"));
+
+        await rig.Client.CancelAllOrdersAsync(
+            new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, _strategy, _pair, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        var batches = rig.Server.RequestsTo(CancelBatchPath).Select(Body).ToList();
+        Assert.Equal(101, batches.Sum(b => b.GetArrayLength()));
+        Assert.Equal("1", Assert.Single(batches[^1].EnumerateArray()).GetProperty("ordId").GetString());
+        Assert.All(rig.Server.RequestsTo(PendingPath), r => Assert.Equal("BTC-USDT", r.Query("instId")));
+    }
+
+    [Fact]
+    public async Task Order_history_keeps_the_market_and_time_window_beyond_the_first_page()
+    {
+        const string history = "/api/v5/trade/orders-history";
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+        rig.Routes.On("GET", history, r => r.Query("after") == "2"
+            ? OrderPage(1, 1, state: "canceled") : OrderPage(101, 100, state: "canceled"));
+
+        var reports = await rig.Client.GenerateOrderStatusReportsAsync(_pair, UnixNanos.FromMilliseconds(1699999999000),
+            UnixNanos.FromMilliseconds(1700000001000), openOnly: false, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(101, reports.Count);
+        Assert.Equal("1", reports[^1].VenueOrderId.Value);
+        var requests = rig.Server.RequestsTo(history);
+        Assert.Equal(2, requests.Count);
+        Assert.Null(requests[0].Query("after"));
+        Assert.Equal("2", requests[1].Query("after"));
+        Assert.All(requests, r =>
+        {
+            Assert.Equal("SPOT", r.Query("instType"));
+            Assert.Equal("BTC-USDT", r.Query("instId"));
+            Assert.Equal("1699999999000", r.Query("begin"));
+            Assert.Equal("1700000001000", r.Query("end"));
+            Assert.NotNull(r.Header("OK-ACCESS-SIGN"));
+        });
+    }
+
+    [Fact]
+    public async Task Mass_status_finds_open_orders_beyond_the_first_page_of_unloaded_instruments()
+    {
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+        rig.Routes
+            .On("GET", PendingPath, r => r.Query("after") == "2" ? OrderPage(1, 1) : OrderPage(101, 100, "SOL-USDT"))
+            .On("GET", FillsPath, OkxPayloads.Envelope("[]"));
+
+        var status = await rig.Client.GenerateMassStatusAsync(UnixNanos.FromMilliseconds(1700000001000), CancellationToken.None)
+            .WaitAsync(Wait.Timeout);
+
+        Assert.Equal("1", Assert.Single(status!.OrderReports).VenueOrderId.Value);
+        Assert.All(rig.Server.RequestsTo(PendingPath), r => Assert.Null(r.Query("begin")));
+    }
 
     [Fact]
     public async Task An_open_order_is_reported_from_the_pending_endpoint_with_the_market_named()
