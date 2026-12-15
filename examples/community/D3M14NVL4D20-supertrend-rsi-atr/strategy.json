@@ -1,49 +1,51 @@
 {
   "schemaVersion": "2.0",
   "id": "d3m14nvl4d20-supertrend-rsi-atr",
-  "name": "Supertrend + RSI Momentum (ATR Risk Exit)",
-  "description": "Enters long when Supertrend is bullish, RSI is within a 52-72 momentum band, and post-exit cooldown has elapsed; protects positions with an ATR-scaled stop, 2.5R target, breakeven trail after 1R, time stop, and Supertrend reversal exit.",
+  "name": "Macro Supertrend + EMA200 Regime with RSI Pullback & ATR Risk Exit",
+  "description": "1-hour BTC/USDT trend-pullback strategy: requires price above the 200-hour EMA and a bullish 48-hour Supertrend regime, then buys oversold 14-hour RSI dips (RSI <= 39) after an 18-hour post-exit cooldown, managing risk with a 4.5x ATR stop-loss and 2.4R profit target.",
   "metadata": {
-    "tags": ["trend", "momentum", "supertrend", "rsi", "atr"],
+    "tags": ["trend-pullback", "supertrend", "ema", "rsi", "atr", "1h", "btcusdt"],
     "createdWith": "bytex/0.1.0",
     "difficulty": "intermediate",
     "runMode": "constant",
     "marketRegime": "trending"
   },
   "instruments": [
-    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+    { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" }
   ],
   "candleSeriesDefinitions": [
     {
       "ref": "main",
       "instrument": "primary",
       "step": 1,
-      "aggregation": "minute",
+      "aggregation": "hour",
       "priceType": "last",
       "source": "provider"
     }
   ],
   "parameters": [
-    { "name": "stPeriod", "type": "int", "label": "Supertrend Period", "value": "10", "min": "5", "max": "50", "step": "1" },
-    { "name": "stMult", "type": "decimal", "label": "Supertrend Multiplier", "value": "2.5", "min": "1.0", "max": "6.0", "step": "0.25" },
-    { "name": "rsiPeriod", "type": "int", "label": "RSI Period", "value": "14", "min": "5", "max": "50", "step": "1" },
-    { "name": "atrPeriod", "type": "int", "label": "ATR Period", "value": "14", "min": "5", "max": "50", "step": "1" },
-    { "name": "stopAtr", "type": "decimal", "label": "Stop Offset (ATR)", "value": "2.0", "min": "0.5", "max": "5.0", "step": "0.25" },
-    { "name": "targetR", "type": "decimal", "label": "Target (R-multiple)", "value": "2.5", "min": "1.0", "max": "6.0", "step": "0.25" },
-    { "name": "cooldownBars", "type": "int", "label": "Cooldown (bars)", "value": "5", "min": "0", "max": "60", "step": "1" },
-    { "name": "size", "type": "decimal", "label": "Order Size (BTC)", "value": "0.5", "min": "0.001", "max": "10", "step": "0.1" }
+    { "name": "emaTrend", "type": "int", "label": "Macro Trend EMA (bars)", "value": "200", "min": "50", "max": "400", "step": "10" },
+    { "name": "stPeriod", "type": "int", "label": "Supertrend Period (bars)", "value": "48", "min": "10", "max": "120", "step": "2" },
+    { "name": "stMult", "type": "decimal", "label": "Supertrend Multiplier", "value": "5.0", "min": "1.5", "max": "8.0", "step": "0.25" },
+    { "name": "rsiPeriod", "type": "int", "label": "RSI Period (bars)", "value": "14", "min": "5", "max": "30", "step": "1" },
+    { "name": "rsiDip", "type": "decimal", "label": "RSI Pullback Threshold", "value": "39", "min": "20", "max": "55", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR Period (bars)", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Stop-Loss Distance (ATR)", "value": "4.5", "min": "1.5", "max": "8.0", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Take-Profit Target (R)", "value": "2.4", "min": "1.0", "max": "6.0", "step": "0.1" },
+    { "name": "cooldownBars", "type": "int", "label": "Post-Exit Cooldown (bars)", "value": "18", "min": "0", "max": "96", "step": "1" },
+    { "name": "size", "type": "decimal", "label": "Position Size (BTC)", "value": "0.5", "min": "0.01", "max": "5", "step": "0.05" }
   ],
   "nodes": [
     { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "macroEma", "type": "ind.ema", "params": { "period": { "$param": "emaTrend" } } },
     { "id": "supertrend", "type": "ind.supertrend", "params": { "period": { "$param": "stPeriod" }, "multiplier": { "$param": "stMult" } } },
     { "id": "rsi", "type": "ind.rsi", "params": { "period": { "$param": "rsiPeriod" } } },
     { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
     { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": true } },
-    { "id": "bullTrend", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
-    { "id": "rsiFloor", "type": "cond.compare", "params": { "op": "gt", "value": "52" } },
-    { "id": "rsiCap", "type": "cond.compare", "params": { "op": "lt", "value": "72" } },
+    { "id": "aboveMacro", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "bullSt", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "rsiOversold", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "rsiDip" } } },
     { "id": "entryGate", "type": "cond.all" },
-    { "id": "bearFlip", "type": "cond.compare", "params": { "op": "lt", "value": "0" } },
     {
       "id": "buy",
       "type": "act.order",
@@ -60,28 +62,35 @@
       "params": {
         "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopAtr" } } },
         "target": { "unit": "r", "value": { "$param": "targetR" } },
-        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
-        "timeStopBars": 90
+        "trail": { "enabled": false, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": 0
       }
-    },
-    { "id": "flipExit", "type": "act.close" }
+    }
   ],
   "edges": [
+    { "from": "bars:bars", "to": "macroEma:bars" },
     { "from": "bars:bars", "to": "supertrend:bars" },
     { "from": "bars:bars", "to": "rsi:bars" },
     { "from": "bars:bars", "to": "atr:bars" },
-    { "from": "supertrend:direction", "to": "bullTrend:a" },
-    { "from": "rsi:value", "to": "rsiFloor:a" },
-    { "from": "rsi:value", "to": "rsiCap:a" },
-    { "from": "bullTrend:out", "to": "entryGate:a" },
-    { "from": "rsiFloor:out", "to": "entryGate:b" },
-    { "from": "rsiCap:out", "to": "entryGate:c" },
+    { "from": "bars:close", "to": "aboveMacro:a" },
+    { "from": "macroEma:value", "to": "aboveMacro:b" },
+    { "from": "supertrend:direction", "to": "bullSt:a" },
+    { "from": "rsi:value", "to": "rsiOversold:a" },
+    { "from": "aboveMacro:out", "to": "entryGate:a" },
+    { "from": "bullSt:out", "to": "entryGate:b" },
+    { "from": "rsiOversold:out", "to": "entryGate:c" },
     { "from": "cooldown:ok", "to": "entryGate:d" },
     { "from": "entryGate:out", "to": "buy:trigger" },
     { "from": "buy:position", "to": "protect:position" },
-    { "from": "atr:value", "to": "protect:atr" },
-    { "from": "supertrend:direction", "to": "bearFlip:a" },
-    { "from": "bearFlip:out", "to": "flipExit:trigger" }
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Wait for Uptrend Pullback", "nodes": ["aboveMacro", "bullSt", "rsiOversold", "entryGate"], "initial": true },
+    { "id": "manage", "name": "Manage Bracket", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
   ],
   "repeat": { "enabled": true }
 }

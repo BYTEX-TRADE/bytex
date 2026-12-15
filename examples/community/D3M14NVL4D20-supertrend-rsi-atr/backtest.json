@@ -11,10 +11,10 @@
   },
   "venues": [
     {
-      "venue": "SIM",
+      "venue": "BINANCE",
       "omsType": "netting",
       "accountType": "cash",
-      "startingBalances": ["1000000 USDT", "10 BTC"],
+      "startingBalances": ["100000 USDT", "0 BTC"],
       "barExecution": "ohlcPath"
     }
   ],
@@ -22,13 +22,13 @@
     {
       "catalogPath": "./catalog",
       "dataKind": "bars",
-      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
     }
   ],
   "strategies": [
     {
       "providerId": "bytex.document",
-      "name": "Supertrend + RSI Momentum (ATR Risk Exit)",
+      "name": "Macro Supertrend + EMA200 Regime with RSI Pullback & ATR Risk Exit",
       "payload": {
         "documentPath": "./examples/community/D3M14NVL4D20-supertrend-rsi-atr/strategy.json",
         "strategyId": "SupertrendRsiAtr-001"
