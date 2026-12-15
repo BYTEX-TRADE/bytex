@@ -145,6 +145,8 @@ public class IndicatorContractTests
     [InlineData("RSI", "period=5", 6)]
     [InlineData("ROC", "period=5", 6)]
     [InlineData("AROON", "period=5", 6)]
+    // Seeded by the mean of the first window; the first adaptive step is the next bar.
+    [InlineData("KAMA", "period=5", 6)]
     // Cumulative indicators are usable from the first bar.
     [InlineData("VWAP", "", 1)]
     [InlineData("OBV", "", 1)]
