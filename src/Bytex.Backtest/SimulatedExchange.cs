@@ -161,6 +161,13 @@ public sealed class SimulatedExchange : IMatchingEngineHost
     private readonly Dictionary<ClientOrderId, Dictionary<Currency, decimal>> _reserved = new();
     private readonly Dictionary<Currency, decimal> _locked = new();
     private readonly Dictionary<MarketKey, VenuePosition> _positions = new();
+
+    /// <summary>
+    /// On a hedging venue, the long and the short leg of each instrument, kept apart: each is a position of its own that
+    /// posts its own margin, and opening one realizes nothing against the other. <see cref="_positions"/> stays the net
+    /// of the two, which is what reduce-only orders and funding are judged by.
+    /// </summary>
+    private readonly Dictionary<(MarketKey MarketKey, bool Long), VenuePosition> _legs = new();
     private readonly List<FundingPayment> _funding = new();
     private readonly List<Liquidation> _liquidations = new();
 
@@ -297,6 +304,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         }
 
         _positions.Clear();
+        _legs.Clear();
         _orders.Clear();
         _restoredLinks.Clear();
         _inflight.Clear();
@@ -336,6 +344,10 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         }
 
         _positions[marketKey] = new VenuePosition(signedQuantity, avgPx);
+        if (Hedging)
+        {
+            _legs[(marketKey, signedQuantity > 0m)] = new VenuePosition(signedQuantity, avgPx);
+        }
     }
 
     /// <summary>
@@ -549,7 +561,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
 
         Dictionary<Currency, decimal> unrealized = new();
         Dictionary<Currency, decimal> maintenance = new();
-        foreach ((MarketKey marketKey, VenuePosition position) in _positions)
+        foreach ((MarketKey marketKey, VenuePosition position) in Holdings())
         {
             if (position.SignedQuantity == 0m
                 || !_instruments.TryGetValue(marketKey, out Instrument? instrument)
@@ -585,7 +597,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
     /// </summary>
     private void LiquidateIn(Currency currency, decimal equity, decimal owed, UnixNanos ts)
     {
-        foreach ((MarketKey marketKey, VenuePosition position) in _positions.ToList())
+        foreach ((MarketKey marketKey, VenuePosition position) in Holdings().ToList())
         {
             if (position.SignedQuantity == 0m
                 || !_instruments.TryGetValue(marketKey, out Instrument? instrument)
@@ -629,7 +641,8 @@ public sealed class SimulatedExchange : IMatchingEngineHost
             // position. Registered the way an execution algorithm registers the pieces it spawns.
             if (_services.Cache is Cache cache)
             {
-                cache.AddOrder(closing, _services.Cache.PositionsOpen(marketKey: marketKey, strategyId: owner.StrategyId).FirstOrDefault()?.Id);
+                cache.AddOrder(closing, _services.Cache.PositionsOpen(marketKey: marketKey, strategyId: owner.StrategyId)
+                    .FirstOrDefault(p => !Hedging || p.IsLong == signed > 0m)?.Id);
             }
 
             Submit(new SubmitOrder(owner.ModuleHostId, owner.StrategyId, closing, null, null, null, Guid.NewGuid(), ts));
@@ -1242,6 +1255,10 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         decimal px = lastPx.Value;
         VenuePosition position = GetPosition(instrument.Id);
         decimal realized = position.Apply(order.Side, qty, px, instrument);
+        if (Hedging)
+        {
+            realized = ApplyToLegs(instrument, order, qty, px);
+        }
 
         if (_config.AccountType == AccountType.Cash)
         {
@@ -1264,6 +1281,51 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         }
 
         Adjust(commission.Currency, -commission.Amount);
+    }
+
+    private bool Hedging => _config.OmsType == OmsType.Hedging;
+
+    /// <summary>What the venue holds, position by position: the net per instrument, or each leg on a hedging venue.</summary>
+    private IEnumerable<(MarketKey MarketKey, VenuePosition Position)> Holdings() =>
+        Hedging
+            ? _legs.Select(l => (l.Key.MarketKey, l.Value))
+            : _positions.Select(p => (p.Key, p.Value));
+
+    /// <summary>
+    /// Applies a fill to the leg it belongs to and returns what it realized. An order closes the other side's leg when it
+    /// is reduce-only or was sent against an open position on that side; any other order opens or adds to its own side's
+    /// leg, which realizes nothing however much is held the other way.
+    /// </summary>
+    private decimal ApplyToLegs(Instrument instrument, Order order, decimal qty, decimal px)
+    {
+        PositionId? target = order.PositionId ?? _services.Cache.PositionIdFor(order.ClientOrderId);
+        bool closes = order.IsReduceOnly
+            || (target is { } id && _services.Cache.Position(id) is { IsOpen: true } held && held.IsLong == order.IsSell);
+        if (!closes)
+        {
+            return Leg(instrument.Id, order.IsBuy).Apply(order.Side, qty, px, instrument);
+        }
+
+        VenuePosition leg = Leg(instrument.Id, order.IsSell);
+        decimal closeQty = Math.Min(qty, Math.Abs(leg.SignedQuantity));
+        decimal realized = closeQty > 0m ? leg.Apply(order.Side, closeQty, px, instrument) : 0m;
+        if (qty > closeQty)
+        {
+            Leg(instrument.Id, order.IsBuy).Apply(order.Side, qty - closeQty, px, instrument);
+        }
+
+        return realized;
+    }
+
+    private VenuePosition Leg(MarketKey marketKey, bool isLong)
+    {
+        if (!_legs.TryGetValue((marketKey, isLong), out VenuePosition? leg))
+        {
+            leg = new VenuePosition();
+            _legs[(marketKey, isLong)] = leg;
+        }
+
+        return leg;
     }
 
     private VenuePosition GetPosition(MarketKey marketKey)
@@ -1298,7 +1360,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
     private List<MarginBalance> BuildMargins()
     {
         List<MarginBalance> margins = new();
-        foreach ((MarketKey marketKey, VenuePosition position) in _positions)
+        foreach ((MarketKey marketKey, VenuePosition position) in Holdings())
         {
             if (position.SignedQuantity == 0m || !_instruments.TryGetValue(marketKey, out Instrument? instrument))
             {
@@ -1308,10 +1370,19 @@ public sealed class SimulatedExchange : IMatchingEngineHost
             Quantity quantity = new(Math.Abs(position.SignedQuantity), instrument.SizePrecision);
             Price price = instrument.MakePrice(position.AvgPx);
             MarginRequest request = new(instrument, quantity, price, Leverage(marketKey));
-            margins.Add(new MarginBalance(
-                _config.MarginModel.Initial(request),
-                _config.MarginModel.Maintenance(request),
-                marketKey));
+            Money initial = _config.MarginModel.Initial(request);
+            Money maintenance = _config.MarginModel.Maintenance(request);
+
+            // The two legs of a hedged instrument are reported as one instrument's margin, as the account keys it.
+            int existing = margins.FindIndex(m => m.MarketKey == marketKey);
+            if (existing >= 0)
+            {
+                initial += margins[existing].Initial;
+                maintenance += margins[existing].Maintenance;
+                margins.RemoveAt(existing);
+            }
+
+            margins.Add(new MarginBalance(initial, maintenance, marketKey));
         }
 
         return margins;
