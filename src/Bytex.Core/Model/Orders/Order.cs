@@ -322,7 +322,7 @@ public abstract class Order
         if (updated.Quantity.Value > 0m && updated.Quantity != Quantity)
         {
             Quantity = updated.Quantity;
-            LeavesQuantity = new Quantity(Math.Max(0m, Quantity.Value - FilledQuantity.Value), Quantity.Precision);
+            LeavesQuantity = CalculateLeavesQuantity();
         }
 
         OnUpdated(updated);
@@ -339,8 +339,10 @@ public abstract class Order
         decimal previousAvg = AvgPx ?? 0m;
         AvgPx = newFilled == 0m ? null : ((previousAvg * previousFilled) + (fill.LastPx.Value * fill.LastQty.Value)) / newFilled;
 
-        FilledQuantity = new Quantity(newFilled, Quantity.Precision);
-        LeavesQuantity = new Quantity(Math.Max(0m, Quantity.Value - newFilled), Quantity.Precision);
+        // Executions can be finer than the submitted quantity, even after a whole-unit amendment.
+        byte precision = Math.Max(Quantity.Precision, Math.Max(FilledQuantity.Precision, fill.LastQty.Precision));
+        FilledQuantity = new Quantity(newFilled, precision);
+        LeavesQuantity = CalculateLeavesQuantity();
 
         if (_commissions.TryGetValue(fill.Commission.Currency, out Money existing))
         {
@@ -357,6 +359,9 @@ public abstract class Order
             Slippage = IsBuy ? avg - refPx.Value : refPx.Value - avg;
         }
     }
+
+    private Quantity CalculateLeavesQuantity() =>
+        new(Math.Max(0m, Quantity.Value - FilledQuantity.Value), Math.Max(Quantity.Precision, FilledQuantity.Precision));
 
     /// <summary>
     /// Lets subclasses apply price/trigger changes from an update event.
