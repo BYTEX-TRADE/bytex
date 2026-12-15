@@ -584,7 +584,7 @@ public sealed class BybitExecutionClientTests
         Assert.Equal(AccountType.Cash, rig.Client.AccountType);
     }
 
-    [Fact(Skip = "BUG: #989 Bybit whole-market reports ask about settle coins of other categories' instruments")]
+    [Fact]
     public async Task A_whole_market_report_asks_only_for_the_settle_coins_of_this_clients_own_category()
     {
         // A node that trades Bybit spot beside its linear perpetuals holds spot pairs on the same venue. ETHBTC is
