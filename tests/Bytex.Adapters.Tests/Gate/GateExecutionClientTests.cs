@@ -750,4 +750,41 @@ public sealed class GateExecutionClientTests
         OrderRejected rejected = await rig.Sink.NextOrderEventAsync<OrderRejected>();
         Assert.Equal("not enough balance", rejected.Reason);
     }
+
+    [Fact]
+    public async Task Futures_client_scopes_cache_lookups_to_its_instrument_class()
+    {
+        await using Rig rig = new(GateProductType.Futures, leverage: 3m);
+        Currency usdt = Currency.FromCode("USDT", 8);
+        CurrencyPair spotPair = new(new InstrumentSpec
+        {
+            Id = GateVenue.ToMarketKey("SOL_USDT"),
+            RawSymbol = new Symbol("SOL_USDT"),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot,
+            BaseCurrency = Currency.FromCode("SOL", 8),
+            QuoteCurrency = usdt,
+            SettlementCurrency = usdt,
+            PricePrecision = 2,
+            SizePrecision = 3,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(0.001m, 3),
+            MarginSource = MarginSource.NotMargined,
+            EventTime = TestTradingRuntime.Now,
+            CreatedTime = TestTradingRuntime.Now,
+        });
+        rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(spotPair);
+
+        await rig.ConnectAsync();
+
+        Assert.Single(rig.Server.RequestsTo("/api/v4/futures/usdt/positions/BTC_USDT/leverage"));
+        Assert.Empty(rig.Server.RequestsTo("/api/v4/futures/usdt/positions/SOL_USDT/leverage"));
+
+        MarketOrder order = rig.Track(rig.Orders.Market(spotPair.Id, OrderSide.Buy, spotPair.MakeQuantity(1m)));
+        await rig.SubmitAsync(order);
+
+        OrderRejected rejected = await rig.Sink.NextOrderEventAsync<OrderRejected>();
+        Assert.Contains("unknown", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(rig.Server.RequestsTo("/api/v4/futures/usdt/orders"));
+    }
 }
