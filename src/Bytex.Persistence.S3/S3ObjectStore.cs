@@ -30,6 +30,12 @@ public sealed record S3ObjectStoreConfig
     /// path style for new buckets, and most other implementations, including every one that runs on a developer's own
     /// machine, only do path style.
     /// </para>
+    ///
+    /// <para>
+    /// The one AWS bucket that goes in the path when this is unset is one with a dot in its name. AWS's certificate for
+    /// bucket hosts is a wildcard that covers one label, so <c>my.data.s3.&lt;region&gt;.amazonaws.com</c> fails the
+    /// TLS handshake, and the path is the only HTTPS address such a bucket has.
+    /// </para>
     /// </summary>
     public bool? UsePathStyle { get; init; }
 
@@ -91,7 +97,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         _ownsClient = http is null;
         _http = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
         _prefix = config.Prefix.Trim('/');
-        _pathStyle = config.UsePathStyle ?? config.Endpoint is not null;
+        _pathStyle = config.UsePathStyle ?? (config.Endpoint is not null || config.Bucket.Contains('.', StringComparison.Ordinal));
     }
 
     public string Location => _prefix.Length == 0 ? $"s3://{_config.Bucket}" : $"s3://{_config.Bucket}/{_prefix}";

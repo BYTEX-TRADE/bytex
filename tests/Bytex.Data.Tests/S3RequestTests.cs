@@ -104,7 +104,7 @@ public sealed class S3RequestTests
         Assert.Equal("https://storage.example.com/bucket/eu/catalog/bars/A/1.parquet", Assert.Single(wire.Requests).RequestUri!.ToString());
     }
 
-    [Fact(Skip = "BUG: #1849 a bucket with a dot in its name is addressed host style on AWS, where HTTPS cannot reach it")]
+    [Fact]
     public async Task A_bucket_with_a_dot_in_its_name_is_put_in_the_path_on_aws()
     {
         // AWS's certificate for virtual-hosted buckets is a wildcard, *.s3.<region>.amazonaws.com, which matches one
