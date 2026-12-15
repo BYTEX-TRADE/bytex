@@ -480,6 +480,13 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, doc.RootElement.StrOpt("msg") ?? "rejected", Clock.Timestamp);
             }
         }
+        catch (VenueHttpException e) when ((int)e.StatusCode >= 500)
+        {
+            // Binance: a 5XX means the execution status is UNKNOWN and "could have been a success", so it is not a
+            // rejection. Ask the venue for the order by its client id: if it is there, the user stream carries it on;
+            // only a definite "Order does not exist" makes this a rejection.
+            await ResolveUnknownPlacementAsync(order, ErrorMessage(e), ct).ConfigureAwait(false);
+        }
         catch (VenueHttpException e)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, ErrorMessage(e), Clock.Timestamp);
@@ -487,6 +494,43 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         catch (Exception e) when (e is not OperationCanceledException)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, e.Message, Clock.Timestamp);
+        }
+    }
+
+    private async Task ResolveUnknownPlacementAsync(Order order, string placementError, CancellationToken ct)
+    {
+        Dictionary<string, string> q = new()
+        {
+            ["symbol"] = BinanceVenue.ToRawSymbol(order.MarketKey),
+            ["origClientOrderId"] = VenueOid(order.ClientOrderId),
+        };
+        try
+        {
+            using JsonDocument doc = await _http.GetSignedAsync(OrderPath, q, BinanceVenue.Weights.Order, ct).ConfigureAwait(false);
+            Log.LogWarning("Order {ClientOrderId} placement returned a server error ({Message}) but the venue holds the order", order.ClientOrderId, placementError);
+        }
+        catch (VenueHttpException e) when (VenueCode(e) == OrderDoesNotExist)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, placementError, Clock.Timestamp);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Log.LogWarning("Order {ClientOrderId} placement status is unknown after a server error ({Message}); the order query failed too: {Error}", order.ClientOrderId, placementError, e.Message);
+        }
+    }
+
+    private const int OrderDoesNotExist = -2013;
+
+    private static int? VenueCode(VenueHttpException e)
+    {
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(e.Body);
+            return doc.RootElement.TryGetProperty("code", out JsonElement code) && code.ValueKind == JsonValueKind.Number ? code.GetInt32() : null;
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 
