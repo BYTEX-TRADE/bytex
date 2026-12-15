@@ -143,7 +143,7 @@ public sealed class ShutdownHelperTests
     // A venue such as OKX takes letters and digits only, so a strategy trading there turns hyphens off; Gate caps the
     // length, which is what OrderIdTag is for. The orders that close its positions go to the same venue and have to be
     // ids that venue accepts, or the close is refused before it is sent.
-    [Fact(Skip = "BUG: #1796 ShutdownHelper.Flatten ignores the strategy's client order id settings")]
+    [Fact]
     public void Close_orders_use_the_strategys_own_client_order_id_settings()
     {
         using Rig rig = new();
