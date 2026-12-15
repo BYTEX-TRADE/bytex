@@ -331,7 +331,22 @@ public sealed class OrderPolicy : Component
         Log.LogWarning("Trading state set to {State}", state);
     }
 
-    protected override void OnStart() => _startedPeriod = PeriodOf(Clock.Timestamp);
+    /// <summary>
+    /// What each venue had realised when the engine started - the closed positions a restarted node finds in its store.
+    /// That was realised before the engine started, so it belongs to no period the engine measures, and the first period
+    /// opens over it rather than counting it as the period's own loss.
+    /// </summary>
+    private readonly Dictionary<Venue, IReadOnlyDictionary<Currency, Money>> _realizedAtStart = new();
+
+    protected override void OnStart()
+    {
+        _startedPeriod = PeriodOf(Clock.Timestamp);
+        _realizedAtStart.Clear();
+        foreach (Venue venue in _cache.Positions().Select(p => p.MarketKey.Venue).Distinct())
+        {
+            _realizedAtStart[venue] = _portfolio.RealizedPnls(venue);
+        }
+    }
 
     protected override void OnReset()
     {
@@ -345,6 +360,7 @@ public sealed class OrderPolicy : Component
         CapDeniedCount = 0;
         MarginDeniedCount = 0;
         _marks.Clear();
+        _realizedAtStart.Clear();
         _startedPeriod = null;
         _lastWatch = null;
         _stoppedPeriod = null;
@@ -1024,7 +1040,7 @@ public sealed class OrderPolicy : Component
         bool openedFlat = mark is null && period == _startedPeriod;
         mark = new PeriodMark(
             period,
-            openedFlat ? EmptyMoney : _portfolio.RealizedPnls(venue),
+            openedFlat ? _realizedAtStart.GetValueOrDefault(venue) ?? EmptyMoney : _portfolio.RealizedPnls(venue),
             openedFlat ? EmptyMoney : _portfolio.UnrealizedPnls(venue),
             _cache.AccountForVenue(venue)?.Balances.ToDictionary(b => b.Key, b => b.Value.Total));
         _marks[venue] = mark;
