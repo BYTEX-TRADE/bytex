@@ -455,9 +455,13 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                 price,
                 instrument.QuoteCurrency,
 
-                // The fills feed carries no fee, so the instrument's own rate stands in. A fill report read over
-                // REST carries the venue's figure and reconciliation replaces this with it.
-                instrument.CalculateCommission(filled, price, liquidity),
+                // The fee the venue charged, from fee_paid in fee_currency. The instrument's rate is the tier-zero
+                // schedule and stands in only for a fill that carries no fee.
+                f.Has("fee_paid")
+                    ? new Money(
+                        f.Dec("fee_paid"),
+                        f.Str("fee_currency") is { Length: > 0 } feeCurrency ? Currency.FromCode(feeCurrency) : instrument.QuoteCurrency)
+                    : instrument.CalculateCommission(filled, price, liquidity),
                 liquidity,
                 f.Has("time") ? f.Ms("time") : Clock.Timestamp);
         }
