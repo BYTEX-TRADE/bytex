@@ -1071,6 +1071,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             Process(new OrderUpdated(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, report.Quantity, report.Price, report.TriggerPrice, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
         }
 
+        Instrument? fillInstrument = _cache.Instrument(order.MarketKey);
         foreach (FillReport fill in fills.OrderBy(f => f.EventTime))
         {
             if (order.TradeIds.Contains(fill.TradeId))
@@ -1079,8 +1080,9 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             }
 
             ReconciledDifferences++;
+            Currency fillCurrency = fillInstrument?.QuoteCurrency ?? fill.Commission.Currency;
             Process(new OrderFilled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, fill.VenueOrderId, fill.AccountId, fill.TradeId,
-                fill.VenuePositionId, fill.OrderSide, order.Type, fill.LastQty, fill.LastPx, fill.Commission.Currency, fill.Commission, fill.LiquiditySide,
+                fill.VenuePositionId, fill.OrderSide, order.Type, fill.LastQty, fill.LastPx, fillCurrency, fill.Commission, fill.LiquiditySide,
                 Guid.NewGuid(), fill.EventTime, Clock.Timestamp, true));
         }
 

@@ -536,4 +536,35 @@ public class OrderCoordinatorReconciliationTests
         Assert.Equal(2, h.Engine.ReconciliationCount);
         Assert.Equal(2, h.Engine.ReconciledDifferences);
     }
+
+    [Fact]
+    public void Reconciled_fill_uses_instrument_quote_currency_even_when_commission_is_in_another_asset()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        h.OrderEvents.Messages.Clear();
+
+        FillReport bnbFeeFill = new(
+            TestIds.BinanceAccount,
+            TestIds.BtcUsdt,
+            new VenueOrderId("V-O-1"),
+            new TradeId("T-BNB-1"),
+            OrderSide.Buy,
+            Quantity.Parse("1.000"),
+            Price.Parse("50000.00"),
+            Money.Parse("0.01 BNB"),
+            LiquiditySide.Maker,
+            At(5),
+            At(5),
+            Guid.NewGuid());
+
+        h.Engine.ReconcileOrderReport(
+            Report("V-O-1", OrderStatus.Filled, "1.000", "1.000", clientOrderId: "O-1", avgPx: 50_000m),
+            [bnbFeeFill]);
+
+        OrderFilled filled = Assert.Single(h.OrderEvents.Of<OrderFilled>());
+        Assert.Equal(Currencies.USDT, filled.Currency);
+        Assert.Equal(Currencies.BNB, filled.Commission.Currency);
+        Assert.Equal(0.01m, filled.Commission.Amount);
+    }
 }
