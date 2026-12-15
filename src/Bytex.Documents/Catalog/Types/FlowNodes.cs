@@ -225,13 +225,30 @@ internal static class FlowNodes
         public override void Evaluate(EvalContext ctx) => ctx.Set("out", ctx.Bool("in") && ctx.Bool("enable"));
     }
 
-    private sealed class DelayNode : NodeBase
+    private sealed class DelayNode : NodeBase, IStatefulNode
     {
         private readonly Queue<long> _due = new();
 
         public DelayNode(NodeBuildContext ctx)
             : base(ctx)
         {
+        }
+
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new { due = _due.ToArray() });
+
+        public void LoadState(JsonElement state)
+        {
+            _due.Clear();
+            if (state.TryGetProperty("due", out JsonElement due) && due.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement item in due.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.Number)
+                    {
+                        _due.Enqueue(item.GetInt64());
+                    }
+                }
+            }
         }
 
         public override void Evaluate(EvalContext ctx)
