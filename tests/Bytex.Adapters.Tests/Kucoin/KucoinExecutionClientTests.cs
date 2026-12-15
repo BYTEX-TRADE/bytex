@@ -726,4 +726,35 @@ public sealed class KucoinExecutionClientTests
         Assert.DoesNotContain("very-secret", error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("very-secret", new KucoinCredentials("k", "very-secret", "p", "3").ToString(), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Already_triggered_stop_order_does_not_emit_order_accepted_on_spot_open_frame()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("POST", "/api/v1/stop-order", KucoinPayloads.Envelope("{\"orderId\":\"stop-limit-1\"}"));
+        StopLimitOrder stop = rig.Track(rig.Orders.StopLimit(
+            rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(48_900m), rig.Px(49_000m)));
+        await rig.SubmitAsync(stop);
+
+        stop.Apply(Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync()));
+        stop.Apply(Assert.IsType<OrderAccepted>(await rig.Sink.NextOrderEventAsync()));
+
+        await rig.Session.SendTextAsync(KucoinPayloads.StopOrderChange("stop-limit-1", "triggered"));
+        stop.Apply(Assert.IsType<OrderTriggered>(await rig.Sink.NextOrderEventAsync()));
+        Assert.Equal(OrderStatus.Triggered, stop.Status);
+
+        // Once triggered, KuCoin publishes the resting child limit order as "open" on the spot order stream,
+        // followed by "match". Emitting OrderAccepted here would violate the Triggered -> Filled state machine.
+        await rig.Session.SendTextAsync(KucoinPayloads.OrderChange(stop.ClientOrderId.Value, "open", "open"));
+        await rig.Session.SendTextAsync(KucoinPayloads.OrderChange(
+            stop.ClientOrderId.Value,
+            "match",
+            "match",
+            ",\"matchPrice\":\"48900\",\"matchSize\":\"0.5\",\"tradeId\":\"T-STOP-1\",\"liquidity\":\"maker\""));
+
+        OrderFilled filled = Assert.IsType<OrderFilled>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(stop.ClientOrderId, filled.ClientOrderId);
+        Assert.Equal(new Quantity(0.5m, 8), filled.LastQty);
+        Assert.Single(rig.Sink.AllOrderEvents.OfType<OrderAccepted>());
+    }
 }

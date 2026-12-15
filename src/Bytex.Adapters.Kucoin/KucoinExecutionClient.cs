@@ -184,7 +184,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             case "received":
             case "open":
                 // A market order is never "open"; "received" is the only acceptance it gets before it matches.
-                if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized or OrderStatus.Triggered)
+                if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized)
                 {
                     GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 }
