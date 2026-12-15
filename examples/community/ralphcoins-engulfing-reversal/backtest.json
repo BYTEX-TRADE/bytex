@@ -1,0 +1,43 @@
+{
+  "engine": {
+    "runId": "engulfing-reversal",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "KUCOIN",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/engulfing-reversal/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/KUCOIN/BTC-USDT/day/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Bullish engulfing reversal in an uptrend",
+      "payload": {
+        "documentPath": "./examples/community/ralphcoins-engulfing-reversal/strategy.json",
+        "strategyId": "EngulfingReversal-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
