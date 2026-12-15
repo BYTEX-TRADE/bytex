@@ -13,7 +13,7 @@ modifications receive `OrderModifyRejected`.
 | Instrument not in the cache | instrument not found |
 | Quantity precision above the instrument's, zero, above max, below min | `QUANTITY_*` |
 | Price or trigger precision above the instrument's, non-positive, outside min/max | `PRICE_*` |
-| Notional above the instrument's max / below min / above `MaxNotionalPerOrder` | `NOTIONAL_*` |
+| Notional above the instrument's max / below min (except a reduce-only order) / above `MaxNotionalPerOrder` | `NOTIONAL_*` |
 | Cash account free balance cannot cover a non-reduce-only order | `INSUFFICIENT_BALANCE` |
 | Margin account free balance cannot post the initial margin an order needs | `INSUFFICIENT_MARGIN` |
 | The period has lost `MaxLossPerPeriod`, realised and open together, and the order would add | `LOSS_LIMIT` |

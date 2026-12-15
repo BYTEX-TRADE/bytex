@@ -288,7 +288,7 @@ public class OrderPolicyPreTradeTests
         AssertForwarded(h, command);
     }
 
-    [Fact(Skip = "BUG: #1103 a reduce-only order below the instrument's MinNotional is denied, so a small position cannot be closed")]
+    [Fact]
     public void Reduce_only_order_below_the_minimum_notional_is_forwarded_so_a_small_position_can_be_closed()
     {
         // A linear perpetual with a 100 USDT minimum, as Binance futures publish it. The account holds 0.001 BTC,
