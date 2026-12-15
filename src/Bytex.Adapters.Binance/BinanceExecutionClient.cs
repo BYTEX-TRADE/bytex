@@ -670,6 +670,18 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             }
             else
             {
+                // A cancel-replace cancels what is left of the order and places a NEW order for the quantity it is
+                // sent, and what the old order filled stays filled. The engine's quantity is the order's total, so
+                // the new order is that total less the filled part; sending the total would put the filled part
+                // back on the book.
+                decimal unfilled = quantity.Value - order.FilledQuantity.Value;
+                if (unfilled <= 0m)
+                {
+                    GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                        string.Create(CultureInfo.InvariantCulture, $"the new quantity {quantity} is not more than the {order.FilledQuantity} already filled"), Clock.Timestamp);
+                    return;
+                }
+
                 Dictionary<string, string> q = new()
                 {
                     ["symbol"] = instrument.RawSymbol.Value,
@@ -678,7 +690,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     ["cancelReplaceMode"] = "STOP_ON_FAILURE",
                     ["cancelOrigClientOrderId"] = VenueOid(order.ClientOrderId),
                     ["timeInForce"] = "GTC",
-                    ["quantity"] = Json.Fmt(quantity.Value),
+                    ["quantity"] = Json.Fmt(unfilled),
                     ["price"] = Json.Fmt(price.Value),
                     ["newClientOrderId"] = VenueOid(order.ClientOrderId),
                 };
