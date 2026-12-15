@@ -583,4 +583,47 @@ public sealed class BybitExecutionClientTests
         Assert.Empty(rig.Server.Requests);
         Assert.Equal(AccountType.Cash, rig.Client.AccountType);
     }
+
+    [Fact(Skip = "BUG: #988 Bybit position reports never say a position is flat")]
+    public async Task A_position_the_venue_reports_empty_is_reported_flat()
+    {
+        // Asked by symbol, the venue answers whether or not the account holds a position, and an empty one is a row
+        // with size 0. That row is the answer reconciliation needs to close a position this node still holds.
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        rig.Routes.On("GET", "/v5/position/list", BybitPayloads.Envelope("""
+            {"list":[{"symbol":"BTCUSDT","side":"","size":"0","avgPrice":"0","updatedTime":"1672282722500"}],"nextPageCursor":""}
+            """));
+
+        IReadOnlyList<PositionStatusReport> positions = await rig.Client.GeneratePositionStatusReportsAsync(rig.Instrument.Id, null, null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        PositionStatusReport position = Assert.Single(positions);
+        Assert.Equal(rig.Instrument.Id, position.MarketKey);
+        Assert.Equal(PositionSide.Flat, position.PositionSide);
+        Assert.Equal(0m, position.Quantity.Value);
+    }
+
+    [Fact(Skip = "BUG: #988 Bybit position reports never say a position is flat")]
+    public async Task A_position_this_node_holds_that_the_venue_no_longer_lists_is_reported_flat()
+    {
+        // Listed by settle coin, the venue returns only positions with a size, so one closed at the venue - by hand,
+        // by a liquidation, while the node was down - is simply absent. Absent is not flat to reconciliation: it
+        // compares only what is reported, so the node would go on holding a position the account no longer has.
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        rig.Routes.On("GET", "/v5/position/list", r => StubResponse.Json(BybitPayloads.Envelope(r.Query("symbol") == "BTCUSDT"
+            ? """{"list":[{"symbol":"BTCUSDT","side":"","size":"0","avgPrice":"0","updatedTime":"1672282722500"}],"nextPageCursor":""}"""
+            : """{"list":[],"nextPageCursor":""}""")));
+
+        MarketOrder opening = rig.Orders.Market(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.5m));
+        OrderFilled fill = new(
+            rig.TradingRuntime.Services.ModuleHostId, BybitExecRig.Strategy, rig.Instrument.Id, opening.ClientOrderId, new VenueOrderId("V-1"),
+            rig.Client.AccountId, new TradeId("T-1"), new PositionId("P-1"), OrderSide.Buy, OrderType.Market, rig.Qty(0.5m), rig.Px(25_000m),
+            Currencies.USDT, new Money(0m, Currencies.USDT), LiquiditySide.Taker, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now);
+        rig.TradingRuntime.TradingRuntime.Cache.AddPosition(new Bytex.Core.Model.Positions.Position(rig.Instrument, fill));
+
+        IReadOnlyList<PositionStatusReport> positions = await rig.Client.GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        PositionStatusReport position = Assert.Single(positions);
+        Assert.Equal(rig.Instrument.Id, position.MarketKey);
+        Assert.Equal(PositionSide.Flat, position.PositionSide);
+    }
 }
