@@ -562,7 +562,12 @@ public sealed class HyperliquidDataClient : DataClientBase
                 ct)
             .ConfigureAwait(false);
 
-        return [.. (request.Limit is { } limit ? rates.TakeLast(limit) : rates).Cast<IData>()];
+        if (request.Limit is { } limit && rates.Count > limit)
+        {
+            return request.Start is null ? [.. rates.TakeLast(limit).Cast<IData>()] : [.. rates.Take(limit).Cast<IData>()];
+        }
+
+        return [.. rates.Cast<IData>()];
     }
 }
 
