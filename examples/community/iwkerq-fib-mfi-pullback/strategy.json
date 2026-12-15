@@ -1,0 +1,326 @@
+{
+  "schemaVersion": "2.0",
+  "id": "iwkerq-fib-mfi-pullback",
+  "name": "Fibonacci MFI Pullback",
+  "description": "Buys controlled pullbacks into the 38.2%-61.8% Fibonacci retracement zone of a rising trend when Hull Moving Average slope is positive, linear regression confirms trend direction, and Money Flow Index reclaims momentum. Protected by a range-low ATR stop, 2R profit target, breakeven trail after 1R, time stop, loss cooldown, and daily loss cap.",
+  "metadata": {
+    "tags": ["pullback", "fibonacci", "mfi", "risk-managed"],
+    "createdWith": "bytex/0.11.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "hmaPeriod",
+      "type": "int",
+      "label": "Hull MA period",
+      "value": "34",
+      "min": "10",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "linregPeriod",
+      "type": "int",
+      "label": "Linear regression trend period",
+      "value": "60",
+      "min": "20",
+      "max": "300",
+      "step": "5"
+    },
+    {
+      "name": "rangeLookback",
+      "type": "int",
+      "label": "Fibonacci range lookback (bars)",
+      "value": "48",
+      "min": "15",
+      "max": "300",
+      "step": "1"
+    },
+    {
+      "name": "mfiPeriod",
+      "type": "int",
+      "label": "MFI period",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "mfiReclaim",
+      "type": "decimal",
+      "label": "MFI reclaim level",
+      "value": "45",
+      "min": "20",
+      "max": "70",
+      "step": "1"
+    },
+    {
+      "name": "stopAtrMult",
+      "type": "decimal",
+      "label": "Stop buffer below range low (ATR)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "3",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Take-profit target (R)",
+      "value": "2.0",
+      "min": "1.0",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.75",
+      "min": "0.1",
+      "max": "2.5",
+      "step": "0.05"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after losing trade (bars)",
+      "value": "15",
+      "min": "1",
+      "max": "240",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "hma",
+      "type": "ind.hma",
+      "params": {
+        "period": { "$param": "hmaPeriod" }
+      }
+    },
+    {
+      "id": "hmaSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": 5,
+        "percent": false
+      }
+    },
+    {
+      "id": "linreg",
+      "type": "ind.linreg",
+      "params": {
+        "period": { "$param": "linregPeriod" }
+      }
+    },
+    {
+      "id": "range",
+      "type": "level.range",
+      "params": {
+        "lookback": { "$param": "rangeLookback" },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "fib",
+      "type": "level.fib",
+      "params": {
+        "direction": "up"
+      }
+    },
+    {
+      "id": "mfi",
+      "type": "ind.mfi",
+      "params": {
+        "period": { "$param": "mfiPeriod" }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "hmaRising",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "trendUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "inFibZone",
+      "type": "cond.inBand",
+      "params": {
+        "inclusive": true
+      }
+    },
+    {
+      "id": "mfiCrossUp",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "mfiRef",
+      "type": "level.pinned",
+      "params": {
+        "price": { "$param": "mfiReclaim" }
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": { "$param": "cooldownBars" },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "1.5",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "trendGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "riskGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "entrySignal",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": "20"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": { "$param": "stopAtrMult" }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": { "$param": "targetR" }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 180
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "hma:bars" },
+    { "from": "hma:value", "to": "hmaSlope:value" },
+    { "from": "bars:bars", "to": "linreg:bars" },
+    { "from": "bars:bars", "to": "range:bars" },
+    { "from": "range:high", "to": "fib:high" },
+    { "from": "range:low", "to": "fib:low" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "hmaSlope:value", "to": "hmaRising:a" },
+    { "from": "linreg:slope", "to": "trendUp:a" },
+    { "from": "bars:close", "to": "inFibZone:value" },
+    { "from": "fib:r618", "to": "inFibZone:lower" },
+    { "from": "fib:r382", "to": "inFibZone:upper" },
+    { "from": "mfi:value", "to": "mfiCrossUp:value" },
+    { "from": "mfiRef:price", "to": "mfiCrossUp:reference" },
+    { "from": "hmaRising:out", "to": "trendGate:a" },
+    { "from": "trendUp:out", "to": "trendGate:b" },
+    { "from": "inFibZone:out", "to": "trendGate:c" },
+    { "from": "cooldown:ok", "to": "riskGate:a" },
+    { "from": "dailyLoss:ok", "to": "riskGate:b" },
+    { "from": "trendGate:out", "to": "entrySignal:a" },
+    { "from": "mfiCrossUp:out", "to": "entrySignal:b" },
+    { "from": "riskGate:out", "to": "entrySignal:c" },
+    { "from": "entrySignal:out", "to": "buy:trigger" },
+    { "from": "range:low", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "range:low", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "hunt",
+      "name": "Hunt pullback",
+      "nodes": ["hmaRising", "trendUp", "inFibZone", "mfiCrossUp", "trendGate", "riskGate", "entrySignal"],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "Manage position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "hunt", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "hunt", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
