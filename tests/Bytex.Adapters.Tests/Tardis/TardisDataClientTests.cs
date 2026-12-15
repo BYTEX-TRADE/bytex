@@ -268,4 +268,24 @@ public sealed class TardisDataClientTests : IDisposable
         Assert.Empty(server.Requests);
         client.Dispose();
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public async Task Non_positive_limit_returns_empty_without_downloading_files(int limit)
+    {
+        await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(TradesCsv)));
+        (TestTradingRuntime tradingRuntime, TardisDataClient client, _) = Client(server);
+        using TestTradingRuntime tradingRuntimeLifetime = tradingRuntime;
+
+        IReadOnlyList<IData> trades = await client.LoadTradesAsync(_perpId, _dayStart, _dayStart.Add(TimeSpan.FromHours(1)), limit, CancellationToken.None).WaitAsync(Wait.Timeout);
+        IReadOnlyList<IData> quotes = await client.LoadQuotesAsync(_perpId, _dayStart, _dayStart.Add(TimeSpan.FromHours(1)), limit, CancellationToken.None).WaitAsync(Wait.Timeout);
+        IReadOnlyList<IData> snapshots = await client.LoadBookSnapshotsAsync(_perpId, _dayStart, _dayStart.Add(TimeSpan.FromHours(1)), limit, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Empty(trades);
+        Assert.Empty(quotes);
+        Assert.Empty(snapshots);
+        Assert.Empty(server.Requests);
+        client.Dispose();
+    }
 }
