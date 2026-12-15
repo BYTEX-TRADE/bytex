@@ -1,5 +1,6 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Orders;
 
 namespace Bytex.Backtest.Tests;
@@ -100,6 +101,26 @@ public sealed class QueuePositionTests
         // One unit printed, so one unit is what the order got - the queue is gone, the print is still the bound.
         Assert.Equal(0m, sim.Exchange.SizeAhead(order!));
         Assert.Equal(sim.Qty(1m), order!.FilledQuantity);
+    }
+
+    [Fact]
+    public void A_snapshot_read_back_one_delta_at_a_time_leaves_the_queue_where_it_was()
+    {
+        // A catalog stores a book as its deltas and hands them back one by one, so a snapshot arrives as a clear and
+        // then the levels. The book after it is the book before it - five ahead of us at 99.99 - so the three that
+        // trade next were all somebody else's. The empty book between the clear and the first level never existed
+        // at the venue, and is no evidence that anybody ahead of us left.
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        OrderBookDeltas snapshot = Scripted.BookDepth(sim.Instrument, 2000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3, replacing: true);
+        sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(99.99m))));
+        sim.Engine.AddData(snapshot.Deltas.Select(d => (IData)d));
+        sim.Trade(3000, 99.99m, size: 3m, aggressor: AggressorSide.Seller)
+            .Run();
+
+        Assert.Empty(sim.Fills(order!));
+        Assert.Equal(2m, sim.Exchange.SizeAhead(order!));
     }
 
     [Fact]

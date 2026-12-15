@@ -317,11 +317,37 @@ public sealed class BacktestEngine : IDisposable
             }
 
             Advance(ts);
+
+            // A book stored as deltas comes back one delta at a time, so one update of the book - a snapshot's clear
+            // and its levels, a level deleted and its replacement added - would reach the venue and the strategies as
+            // a run of half-applied books that never existed. The deltas of one book at one moment are one update,
+            // as a venue's own message delivers them.
+            int through = i;
+            if (element is OrderBookDelta delta)
+            {
+                List<OrderBookDelta>? update = null;
+                while (through + 1 < _sorted.Count
+                    && _sorted[through + 1] is OrderBookDelta next
+                    && next.MarketKey == delta.MarketKey
+                    && next.CreatedTime == ts)
+                {
+                    (update ??= [delta]).Add(next);
+                    through++;
+                }
+
+                if (update is not null)
+                {
+                    OrderBookDelta final = update[^1];
+                    element = new OrderBookDeltas(delta.MarketKey, update, final.Flags, final.Sequence, final.EventTime, ts);
+                }
+            }
+
             Dispatch(element);
+            Iteration += through - i + 1;
+            i = through;
             _dispatched = i + 1;
             _lastDispatchedTs = ts;
             _lastDispatchedOrder = _sortedOrder[i];
-            Iteration++;
 
             // One sample a timestamp, taken once everything that shares it has been dispatched: the bar the venue
             // just matched on is the price the open positions are marked at.
