@@ -28,6 +28,14 @@ internal abstract class NodeBase : INodeEvaluator
 
     public abstract void Evaluate(EvalContext ctx);
 
+    /// <summary>
+    /// "Now" for a node that compares the frame against wall-clock times such as scheduled events. A bar-close frame
+    /// is at its bar's time, which keeps warm-up bars replayed from history at their own time rather than the live
+    /// clock's. A tick frame reads the clock, as <c>data.position</c> does: its bar is the last one that closed, up
+    /// to a whole bar interval in the past.
+    /// </summary>
+    protected long FrameTime(EvalContext ctx) => ctx.IsBarClose ? ctx.Bar.EventTime.Value : Services.Clock.Timestamp.Value;
+
     /// <summary>Called instead of <see cref="Evaluate"/> for an action node on a warm-up bar: remember the trigger, do nothing.</summary>
     public virtual void Prime(EvalContext ctx)
     {
