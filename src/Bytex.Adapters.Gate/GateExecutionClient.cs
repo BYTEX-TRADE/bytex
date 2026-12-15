@@ -508,7 +508,7 @@ public sealed class GateExecutionClient : ExecutionClientBase
 
     public override async Task<ExecutionMassStatus?> GenerateMassStatusAsync(UnixNanos? since, CancellationToken ct)
     {
-        IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, since, null, openOnly: true, ct).ConfigureAwait(false);
+        IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, ct).ConfigureAwait(false);
         IReadOnlyList<FillReport> fills = await GenerateFillReportsAsync(null, null, since, null, ct).ConfigureAwait(false);
         return new ExecutionMassStatus(ClientId, AccountId, Venue, orders, fills, [], Clock.Timestamp, Guid.NewGuid());
     }
@@ -552,8 +552,8 @@ public sealed class GateExecutionClient : ExecutionClientBase
             foreach (JsonElement o in data.EnumerateArray())
             {
                 if (ParseOrder(o) is { } report
-                    && (start is not { } from || report.TsLast >= from)
-                    && (end is not { } to || report.TsLast <= to))
+                    && (openOnly || ((start is not { } from || report.TsLast >= from)
+                        && (end is not { } to || report.TsLast <= to))))
                 {
                     reports.Add(report);
                 }
@@ -662,7 +662,12 @@ public sealed class GateExecutionClient : ExecutionClientBase
         OrderStatus status = o.Str("status") switch
         {
             "open" => filled.Value > 0m ? OrderStatus.PartiallyFilled : OrderStatus.Accepted,
-            "closed" => OrderStatus.Filled,
+            "closed" => o.Str("finish_as") switch
+            {
+                "filled" => OrderStatus.Filled,
+                "ioc" or "fok" or "poc" or "stp" or "cancelled" => OrderStatus.Canceled,
+                _ => left.Value > 0m ? OrderStatus.Canceled : OrderStatus.Filled,
+            },
             "cancelled" => OrderStatus.Canceled,
             _ => filled.Value > 0m ? OrderStatus.PartiallyFilled : OrderStatus.Accepted,
         };

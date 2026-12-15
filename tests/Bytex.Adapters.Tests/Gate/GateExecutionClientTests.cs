@@ -750,4 +750,43 @@ public sealed class GateExecutionClientTests
         OrderRejected rejected = await rig.Sink.NextOrderEventAsync<OrderRejected>();
         Assert.Equal("not enough balance", rejected.Reason);
     }
+
+    [Fact]
+    public async Task Closed_spot_order_with_non_filled_finish_as_parses_as_canceled()
+    {
+        await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
+        rig.Routes.On("GET", "/api/v4/spot/orders/170000001", GatePayloads.SpotOrder("t-O-1", status: "closed", left: "1", finishAs: "ioc"));
+
+        OrderStatusReport? report = await rig.Client.GenerateOrderStatusReportAsync(
+            rig.Traded.Id,
+            new ClientOrderId("O-1"),
+            new VenueOrderId("170000001"),
+            CancellationToken.None);
+
+        Assert.NotNull(report);
+        Assert.Equal(OrderStatus.Canceled, report!.OrderStatus);
+        Assert.Equal(0m, report.FilledQuantity.Value);
+    }
+
+    [Fact]
+    public async Task Spot_mass_status_retains_open_orders_older_than_since()
+    {
+        await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Traded.Id, OrderSide.Buy, rig.Qty(1m), rig.Px(83_000m), clientOrderId: new ClientOrderId("O-1")));
+        order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        order.Apply(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId("170000001"), rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.TradingRuntime.TradingRuntime.Cache.UpdateOrder(order);
+        rig.Routes
+            .On("GET", "/api/v4/spot/orders", "[" + GatePayloads.SpotOrder("t-O-1", status: "open", left: "1") + "]")
+            .On("GET", "/api/v4/spot/my_trades", "[]");
+
+        // SpotOrder has update_time_ms = 1790350100456; pass a `since` strictly later than that.
+        UnixNanos since = UnixNanos.FromSeconds(1790360000);
+        ExecutionMassStatus? status = await rig.Client.GenerateMassStatusAsync(since, CancellationToken.None);
+
+        Assert.NotNull(status);
+        OrderStatusReport open = Assert.Single(status!.OrderReports);
+        Assert.Equal(new VenueOrderId("170000001"), open.VenueOrderId);
+        Assert.Equal("1790360000", Assert.Single(rig.Server.RequestsTo("/api/v4/spot/my_trades")).Query("from"));
+    }
 }
