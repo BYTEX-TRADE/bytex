@@ -314,4 +314,27 @@ public class OrderFactoryTests
         Assert.Equal(1, factory.ListIdCount);
         Assert.Throws<ArgumentException>(() => factory.CreateList([]));
     }
+
+    [Fact]
+    public void Rejected_order_or_list_creation_does_not_leak_id_counters()
+    {
+        OrderFactory factory = NewFactory(out _);
+
+        Assert.Throws<ArgumentException>(() => factory.Market(TestIds.BtcUsdt, OrderSide.Buy, _one, TimeInForce.Gtd));
+        Assert.Throws<ArgumentException>(() => factory.Limit(TestIds.BtcUsdt, OrderSide.Buy, _one, Price.Parse("50000.00"), TimeInForce.Gtd));
+        Assert.Throws<ArgumentException>(() => factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, _one, Price.Parse("45000.00"), Price.Parse("55000.00"), entryType: OrderType.Limit));
+        Assert.Throws<ArgumentException>(() => factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, _one, Price.Parse("45000.00"), Price.Parse("55000.00"), takeProfitType: OrderType.Market));
+        Assert.Throws<ArgumentException>(() => factory.CreateList([]));
+
+        Assert.Equal(0, factory.OrderIdCount);
+        Assert.Equal(0, factory.ListIdCount);
+
+        MarketOrder first = factory.Market(TestIds.BtcUsdt, OrderSide.Buy, _one);
+        OrderList list = factory.CreateList([first]);
+
+        Assert.Equal("O-20240101-000000-001-007-1", first.ClientOrderId.Value);
+        Assert.Equal("OL-20240101-000000-001-007-1", list.Id.Value);
+        Assert.Equal(1, factory.OrderIdCount);
+        Assert.Equal(1, factory.ListIdCount);
+    }
 }
