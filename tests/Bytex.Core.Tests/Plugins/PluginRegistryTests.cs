@@ -178,6 +178,18 @@ public class PluginRegistryTests
     }
 
     [Fact]
+    public void Registering_a_null_provider_or_factory_throws_ArgumentNullException()
+    {
+        PluginRegistry registry = new();
+
+        Assert.Throws<ArgumentNullException>(() => registry.AddStrategyProvider(null!));
+        Assert.Throws<ArgumentNullException>(() => registry.AddRuntimeModuleProvider(null!));
+        Assert.Throws<ArgumentNullException>(() => registry.AddOrderScheduleProvider(null!));
+        Assert.Throws<ArgumentNullException>(() => registry.AddDataClientFactory(null!));
+        Assert.Throws<ArgumentNullException>(() => registry.AddExecutionClientFactory(null!));
+    }
+
+    [Fact]
     public void Indicator_is_created_by_the_first_factory_that_knows_the_name_ignoring_case()
     {
         PluginRegistry registry = new();

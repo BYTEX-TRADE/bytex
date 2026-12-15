@@ -133,15 +133,35 @@ public sealed class PluginRegistry : IPluginRegistry
         _plugins.Add(plugin);
     }
 
-    public void AddStrategyProvider(IStrategyProvider provider) => _strategyProviders[provider.Id] = provider ?? throw new ArgumentNullException(nameof(provider));
+    public void AddStrategyProvider(IStrategyProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        _strategyProviders[provider.Id] = provider;
+    }
 
-    public void AddRuntimeModuleProvider(IRuntimeModuleProvider provider) => _runtimeModuleProviders[provider.Id] = provider ?? throw new ArgumentNullException(nameof(provider));
+    public void AddRuntimeModuleProvider(IRuntimeModuleProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        _runtimeModuleProviders[provider.Id] = provider;
+    }
 
-    public void AddOrderScheduleProvider(IOrderScheduleProvider provider) => _orderScheduleProviders[provider.Id] = provider ?? throw new ArgumentNullException(nameof(provider));
+    public void AddOrderScheduleProvider(IOrderScheduleProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        _orderScheduleProviders[provider.Id] = provider;
+    }
 
-    public void AddDataClientFactory(IDataClientFactory factory) => _dataClientFactories[factory.Name] = factory ?? throw new ArgumentNullException(nameof(factory));
+    public void AddDataClientFactory(IDataClientFactory factory)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        _dataClientFactories[factory.Name] = factory;
+    }
 
-    public void AddExecutionClientFactory(IExecutionClientFactory factory) => _executionClientFactories[factory.Name] = factory ?? throw new ArgumentNullException(nameof(factory));
+    public void AddExecutionClientFactory(IExecutionClientFactory factory)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        _executionClientFactories[factory.Name] = factory;
+    }
 
     public void AddIndicatorFactory(IIndicatorFactory factory) => _indicatorFactories.Add(factory ?? throw new ArgumentNullException(nameof(factory)));
 
