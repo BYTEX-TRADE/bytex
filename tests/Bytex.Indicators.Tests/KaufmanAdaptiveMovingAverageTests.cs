@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Indicators.Tests.Support;
 
@@ -148,5 +149,107 @@ public class KaufmanAdaptiveMovingAverageTests
         kama.UpdateRaw(14m);
         Assert.True(kama.IsInitialized);
         Check.Close(10m + 16m / 9m, kama.Value);
+    }
+
+    [Fact]
+    public void Period_one_initializes_on_second_input_and_tracks_move()
+    {
+        KaufmanAdaptiveMovingAverage kama = new(period: 1, fastPeriod: 2, slowPeriod: 3);
+
+        kama.UpdateRaw(10m);
+        Assert.False(kama.IsInitialized);
+        Assert.Equal(1, kama.Count);
+
+        kama.UpdateRaw(14m);
+        Assert.True(kama.IsInitialized);
+        Assert.Equal(2, kama.Count);
+        Assert.Equal(1m, kama.EfficiencyRatio);
+        Check.Close(10m + 16m / 9m, kama.Value);
+    }
+
+    [Fact]
+    public void Equal_fast_and_slow_periods_use_constant_smoothing_regardless_of_efficiency()
+    {
+        KaufmanAdaptiveMovingAverage straight = new(period: 2, fastPeriod: 3, slowPeriod: 3);
+        straight.UpdateRaw(10m);
+        straight.UpdateRaw(10m);
+        straight.UpdateRaw(14m);
+
+        Assert.Equal(1m, straight.EfficiencyRatio);
+        Assert.Equal(11m, straight.Value);
+
+        KaufmanAdaptiveMovingAverage reversing = new(period: 2, fastPeriod: 3, slowPeriod: 3);
+        reversing.UpdateRaw(10m);
+        reversing.UpdateRaw(12m);
+        reversing.UpdateRaw(10m);
+
+        Assert.Equal(0m, reversing.EfficiencyRatio);
+        Assert.Equal(10.75m, reversing.Value);
+    }
+
+    [Fact]
+    public void Bar_and_trade_inputs_match_raw_updates()
+    {
+        decimal[] closes = [10m, 10m, 14m, 16m];
+        KaufmanAdaptiveMovingAverage raw = new(period: 2, fastPeriod: 2, slowPeriod: 3);
+        KaufmanAdaptiveMovingAverage fromBars = new(period: 2, fastPeriod: 2, slowPeriod: 3);
+        KaufmanAdaptiveMovingAverage fromTrades = new(period: 2, fastPeriod: 2, slowPeriod: 3);
+
+        foreach (decimal price in closes)
+        {
+            raw.UpdateRaw(price);
+            fromBars.Update(Make.Bar(high: price + 5m, low: price - 5m, close: price));
+            fromTrades.Update(Make.Trade(price));
+
+            Assert.Equal(raw.IsInitialized, fromBars.IsInitialized);
+            Assert.Equal(raw.IsInitialized, fromTrades.IsInitialized);
+            Assert.Equal(raw.EfficiencyRatio, fromBars.EfficiencyRatio);
+            Assert.Equal(raw.EfficiencyRatio, fromTrades.EfficiencyRatio);
+            Assert.Equal(raw.Value, fromBars.Value);
+            Assert.Equal(raw.Value, fromTrades.Value);
+        }
+    }
+
+    [Fact]
+    public void Name_and_factory_are_invariant_under_comma_decimal_culture()
+    {
+        CultureInfo previousCulture = CultureInfo.CurrentCulture;
+        CultureInfo previousUiCulture = CultureInfo.CurrentUICulture;
+        CultureInfo comma = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        comma.NumberFormat.NumberDecimalSeparator = ",";
+        comma.NumberFormat.NumberGroupSeparator = ".";
+
+        try
+        {
+            CultureInfo.CurrentCulture = comma;
+            CultureInfo.CurrentUICulture = comma;
+            Assert.Equal("0,5", 0.5m.ToString());
+
+            KaufmanAdaptiveMovingAverage direct = new(period: 10, fastPeriod: 2, slowPeriod: 30);
+            Assert.Equal("KAMA(10,2,30)", direct.Name);
+
+            BuiltinIndicatorFactory factory = new();
+            KaufmanAdaptiveMovingAverage created = Assert.IsType<KaufmanAdaptiveMovingAverage>(
+                factory.Create("KAMA", new Dictionary<string, string>
+                {
+                    ["period"] = "6",
+                    ["fast"] = "3",
+                    ["slow"] = "12",
+                }));
+            Assert.Equal("KAMA(6,3,12)", created.Name);
+
+            for (int i = 0; i < 8; i++)
+            {
+                created.UpdateRaw(100m + i * 2m);
+            }
+
+            Assert.True(created.IsInitialized);
+            Assert.Equal(1m, created.EfficiencyRatio);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+            CultureInfo.CurrentUICulture = previousUiCulture;
+        }
     }
 }
