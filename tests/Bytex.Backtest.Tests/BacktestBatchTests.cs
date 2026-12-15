@@ -553,4 +553,33 @@ public sealed class BacktestBatchTests : IDisposable
     private static string Fingerprint(BacktestBatch batch) => string.Join(
         " | ",
         batch.Runs.Select(r => $"{r.Index} {r.Instrument} {r.ParameterText} {r.Result?.TotalOrders} {r.Result?.Currencies.FirstOrDefault(c => c.Currency.Equals(Currencies.USDT))?.TotalPnl}"));
+
+    [Fact]
+    public void Sweep_values_with_commas_or_trailing_signs_stay_strings_while_plain_numbers_parse_as_numbers()
+    {
+        BacktestBatchConfig batch = new()
+        {
+            Run = Run(),
+            Sweeps = [new BacktestSweep { Path = "parameterOverrides.tag", Values = ["10,20", "5-", "-1.5", "42"] }],
+        };
+
+        IReadOnlyList<(BacktestRunConfig Run, BacktestBatchRun Description)> planned = BacktestBatchPlanner.Expand(batch);
+        Assert.Equal(4, planned.Count);
+
+        JsonElement commaVal = planned[0].Run.Strategies[0].Payload.GetProperty("parameterOverrides").GetProperty("tag");
+        Assert.Equal(JsonValueKind.String, commaVal.ValueKind);
+        Assert.Equal("10,20", commaVal.GetString());
+
+        JsonElement trailingSignVal = planned[1].Run.Strategies[0].Payload.GetProperty("parameterOverrides").GetProperty("tag");
+        Assert.Equal(JsonValueKind.String, trailingSignVal.ValueKind);
+        Assert.Equal("5-", trailingSignVal.GetString());
+
+        JsonElement negativeDecimal = planned[2].Run.Strategies[0].Payload.GetProperty("parameterOverrides").GetProperty("tag");
+        Assert.Equal(JsonValueKind.Number, negativeDecimal.ValueKind);
+        Assert.Equal(-1.5m, negativeDecimal.GetDecimal());
+
+        JsonElement plainInt = planned[3].Run.Strategies[0].Payload.GetProperty("parameterOverrides").GetProperty("tag");
+        Assert.Equal(JsonValueKind.Number, plainInt.ValueKind);
+        Assert.Equal(42m, plainInt.GetDecimal());
+    }
 }
