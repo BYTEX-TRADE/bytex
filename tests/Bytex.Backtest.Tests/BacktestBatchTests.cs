@@ -550,6 +550,42 @@ public sealed class BacktestBatchTests : IDisposable
             rows.Single(r => r.Parameters == "tradeSize=4").TotalPnl);
     }
 
+    [Fact]
+    public void Sweeping_the_same_path_across_multiple_strategies_records_each_strategy_index_distinctly()
+    {
+        BacktestRunConfig twoStrategyRun = Run("multi") with
+        {
+            Strategies =
+            [
+                EmaCrossProvider.Definition(_spot.Id, Scripted.MinuteBars(_spot), 1m),
+                EmaCrossProvider.Definition(_eth.Id, Scripted.MinuteBars(_eth), 10m),
+            ],
+        };
+
+        BacktestBatchConfig batch = new()
+        {
+            Run = twoStrategyRun,
+            Sweeps =
+            [
+                new BacktestSweep { Strategy = 0, Path = "tradeSize", Values = ["1", "2"] },
+                new BacktestSweep { Strategy = 1, Path = "tradeSize", Values = ["10", "20"] },
+            ],
+        };
+
+        IReadOnlyList<(BacktestRunConfig Run, BacktestBatchRun Description)> planned = BacktestBatchPlanner.Expand(batch);
+
+        Assert.Equal(4, planned.Count);
+        Assert.All(planned, p => Assert.Equal(2, p.Description.Parameters.Count));
+        Assert.Equal(
+            [
+                "[0].tradeSize=1; [1].tradeSize=10",
+                "[0].tradeSize=1; [1].tradeSize=20",
+                "[0].tradeSize=2; [1].tradeSize=10",
+                "[0].tradeSize=2; [1].tradeSize=20",
+            ],
+            planned.Select(p => p.Description.ParameterText));
+    }
+
     private static string Fingerprint(BacktestBatch batch) => string.Join(
         " | ",
         batch.Runs.Select(r => $"{r.Index} {r.Instrument} {r.ParameterText} {r.Result?.TotalOrders} {r.Result?.Currencies.FirstOrDefault(c => c.Currency.Equals(Currencies.USDT))?.TotalPnl}"));

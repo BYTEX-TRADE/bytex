@@ -290,11 +290,12 @@ public static class BacktestBatchPlanner
                         run = run with { Start = window.Start, End = window.End };
                     }
 
+                    bool multiStrategy = combination.Select(p => p.Strategy).Distinct().Count() > 1;
                     Dictionary<string, string> parameters = new(StringComparer.Ordinal);
                     foreach ((int strategy, string path, string value) in combination)
                     {
                         run = WithStrategyValue(run, strategy, path, value);
-                        parameters[path] = value;
+                        parameters[multiStrategy ? $"[{strategy}].{path}" : path] = value;
                     }
 
                     // Every run needs an id of its own: it is what its reports are written under, and two runs of one
