@@ -337,15 +337,20 @@ internal static class ActionNodes
 
     internal static TimeInForce Tif(string s) => s switch { "ioc" => TimeInForce.Ioc, "fok" => TimeInForce.Fok, "day" => TimeInForce.Day, _ => TimeInForce.Gtc };
 
-    internal static decimal ApplyOffset(NodeParams offset, Instrument instrument, decimal price, decimal? atr, int direction)
+    /// <summary>
+    /// Moves <paramref name="price"/> by an offset object. A unit or a value the document leaves out is the one the
+    /// node's own catalog entry states, passed in as <paramref name="defaultUnit"/> and <paramref name="defaultValue"/>:
+    /// the offsets of different nodes default differently, and the document was validated against those defaults.
+    /// </summary>
+    internal static decimal ApplyOffset(NodeParams offset, Instrument instrument, decimal price, decimal? atr, int direction, string defaultUnit = "ticks", decimal defaultValue = 0m)
     {
-        decimal value = offset.Dec("value", 0m);
+        decimal value = offset.Dec("value", defaultValue);
         if (value == 0m)
         {
             return price;
         }
 
-        decimal delta = offset.Str("unit", "ticks") switch
+        decimal delta = offset.Str("unit", defaultUnit) switch
         {
             "percent" => price * value / 100m,
             "atr" => (atr ?? 0m) * value,
@@ -778,7 +783,7 @@ internal static class ActionNodes
             bool isLong = position.IsLong;
             int away = isLong ? -1 : 1;
             decimal entry = position.AvgPxOpen;
-            decimal step = ActionNodes.ApplyOffset(P.Obj("firstStep"), instrument, entry, ctx.Dec("atr"), away) - entry;
+            decimal step = ActionNodes.ApplyOffset(P.Obj("firstStep"), instrument, entry, ctx.Dec("atr"), away, defaultUnit: "percent", defaultValue: 1m) - entry;
             if (step == 0m)
             {
                 ctx.Emit("skip", "no safety orders placed: the first step is zero, so every rung would sit on the entry");
@@ -1347,7 +1352,7 @@ internal static class ActionNodes
                 foreach (Order stop in ProtectiveStops(Services, instrument.Id).ToList())
                 {
                     int direction = stop.IsSell ? -1 : 1;
-                    decimal target = ApplyOffset(distance, instrument, reference, ctx.Dec("atr"), direction);
+                    decimal target = ApplyOffset(distance, instrument, reference, ctx.Dec("atr"), direction, defaultUnit: "percent", defaultValue: 1m);
                     Price newTrigger = instrument.MakePrice(target);
                     if (stop.TriggerPrice is { } current && (stop.IsSell ? newTrigger.Value > current.Value : newTrigger.Value < current.Value))
                     {

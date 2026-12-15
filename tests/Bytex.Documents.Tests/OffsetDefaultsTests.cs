@@ -29,7 +29,7 @@ public sealed class OffsetDefaultsTests
         Assert.Equal("1", offset.Fields!.Single(f => f.Name == "value").Default);
     }
 
-    [Theory(Skip = "BUG: #848 - act.trail, act.dca and risk.exit read an omitted offset unit or value as ticks and 0, not the catalog default")]
+    [Theory]
     [InlineData("""{ "value": "0.3" }""", """{ "unit": "percent", "value": "0.3" }""")]
     [InlineData("""{ "unit": "percent" }""", """{ "unit": "percent", "value": "1" }""")]
     public void A_trail_distance_that_leaves_out_its_unit_or_value_trails_by_the_catalog_default(string omitted, string spelledOut)
@@ -42,7 +42,7 @@ public sealed class OffsetDefaultsTests
         Assert.Equal(Fixtures.Fingerprint(expected), Fixtures.Fingerprint(actual));
     }
 
-    [Theory(Skip = "BUG: #848 - act.trail, act.dca and risk.exit read an omitted offset unit or value as ticks and 0, not the catalog default")]
+    [Theory]
     [InlineData("""{ "value": "1" }""", """{ "unit": "percent", "value": "1" }""")]
     [InlineData("""{ "unit": "percent" }""", """{ "unit": "percent", "value": "1" }""")]
     public void A_first_safety_step_that_leaves_out_its_unit_or_value_is_placed_at_the_catalog_default(string omitted, string spelledOut)
@@ -56,7 +56,7 @@ public sealed class OffsetDefaultsTests
         Assert.Equal(Fixtures.Fingerprint(expected), Fixtures.Fingerprint(actual));
     }
 
-    [Fact(Skip = "BUG: #848 - act.trail, act.dca and risk.exit read an omitted offset unit or value as ticks and 0, not the catalog default")]
+    [Fact]
     public void An_exit_stop_offset_that_leaves_out_its_unit_is_counted_in_atr()
     {
         (BacktestResult expected, DocumentStrategy explicitRun) = Run(ExitDocument("""{ "unit": "atr", "value": "2" }"""));
