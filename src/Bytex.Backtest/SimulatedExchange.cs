@@ -1082,7 +1082,9 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         Quantity qty = quantity ?? order.Quantity;
         Currency baseCurrency = instrument.BaseCurrency ?? instrument.QuoteCurrency;
         Currency received = order.IsBuy ? baseCurrency : instrument.QuoteCurrency;
-        decimal? px = (price ?? order.Price)?.Value ?? (order.IsBuy ? engine.BestAsk : engine.BestBid) ?? engine.LastPrice;
+        // An order that names no price of its own and waits for a trigger - a stop - works only once the market has
+        // reached that trigger, so the trigger is what it will spend at, as the portfolio already judges it.
+        decimal? px = (price ?? order.Price ?? order.TriggerPrice)?.Value ?? (order.IsBuy ? engine.BestAsk : engine.BestBid) ?? engine.LastPrice;
 
         Dictionary<Currency, decimal> required = new();
         if (order.IsBuy)
@@ -1130,7 +1132,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
             return null;
         }
 
-        if (((price ?? order.Price)?.Value ?? (order.IsBuy ? engine.BestAsk : engine.BestBid) ?? engine.LastPrice) is not { } px)
+        if (((price ?? order.Price ?? order.TriggerPrice)?.Value ?? (order.IsBuy ? engine.BestAsk : engine.BestBid) ?? engine.LastPrice) is not { } px)
         {
             return null;
         }
