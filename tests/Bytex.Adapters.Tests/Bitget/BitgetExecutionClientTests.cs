@@ -740,6 +740,41 @@ public sealed class BitgetExecutionClientTests
         await rig.Sink.NextOrderEventAsync<OrderCanceled>();
     }
 
+    [Fact(Skip = "BUG: #886 - the cancellation of the order a spot amend replaced cancels the amended order")]
+    public async Task The_cancellation_of_the_order_a_spot_amend_replaced_does_not_cancel_the_engines_order()
+    {
+        // The venue's cancel-replace cancels the original under the engine's own id and rests the replacement under
+        // the id with the marker, and the private stream reports that cancellation like any other. It is the amend
+        // doing what it was asked, not the order ending: the engine's order lives on as the replacement, and closing
+        // it here would leave the replacement resting at the venue with nothing in the engine that owns it.
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Sink.NextAccountStateAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m));
+        await rig.SubmitAsync(order);
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument, order.ClientOrderId, null, rig.Qty(0.02m), rig.At(49000m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+        Assert.IsType<OrderPendingUpdate>(await rig.Sink.NextOrderEventAsync());
+
+        await rig.Session.SendTextAsync($$"""
+            {"action":"snapshot","arg":{"instType":"SPOT","channel":"orders","instId":"default"},
+             "data":[{"instId":"BTCUSDT","orderId":"1","clientOid":"{{order.ClientOrderId.Value}}","price":"50000",
+                      "size":"0.01","orderType":"limit","force":"gtc","side":"buy","status":"cancelled",
+                      "cTime":"1790358274804","uTime":"1790358275000"}],"ts":1790358275000}
+            """);
+
+        // Something to wait for that comes after it on the same socket, so the cancellation has been handled by then.
+        await rig.Session.SendTextAsync("""
+            {"action":"snapshot","arg":{"instType":"SPOT","channel":"account","coin":"default"},
+             "data":[{"coin":"USDT","available":"1000","frozen":"10","locked":"0","uTime":"1790358275001"}],"ts":1790358275001}
+            """);
+        await rig.Sink.NextAccountStateAsync();
+
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderCanceled);
+    }
+
     private static string Fill(string clientOid, string tradeId, string size) => $$"""
         {"action":"snapshot","arg":{"instType":"SPOT","channel":"orders","instId":"default"},
          "data":[{"instId":"BTCUSDT","orderId":"1","clientOid":"{{clientOid}}","price":"50000","size":"0.01",
