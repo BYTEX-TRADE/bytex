@@ -281,7 +281,9 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         {
             lock (_gate)
             {
-                if (!_seenTrades.Add(tradeId))
+                // Per order as well as per trade: when two of this account's orders trade with each other, the venue
+                // sends one match for each under the same trade id, and both are fills.
+                if (!_seenTrades.Add(venueOrderId.Value + ":" + tradeId))
                 {
                     return;
                 }

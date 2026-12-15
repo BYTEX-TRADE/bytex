@@ -382,7 +382,7 @@ public sealed class KucoinFuturesExecutionClientTests
     // A trade between two of this node's own orders - a buy that crosses its own resting sell - is one trade id with
     // two orders behind it, and the venue sends a match for each. Both are fills; only a repeat of the same order's
     // match is a duplicate.
-    [Fact(Skip = "BUG: #1070 KuCoin futures drops the second order's fill when two own orders trade with each other")]
+    [Fact]
     public async Task Two_of_this_nodes_orders_filling_against_each_other_are_both_reported()
     {
         await using Rig rig = await new Rig().ConnectAsync();
