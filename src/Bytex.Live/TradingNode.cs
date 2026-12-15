@@ -756,9 +756,10 @@ public sealed class TradingNode : IAsyncDisposable
             {
                 collected.Add((runtimeModule.RuntimeModuleId, runtimeModule.Save()));
             }
-            catch (Exception e) when (e is InvalidOperationException or NotSupportedException or JsonException)
+            catch (Exception e) when (e is not OutOfMemoryException)
             {
-                // One runtimeModule that cannot describe itself must not cost the others their memory.
+                // One runtimeModule that cannot describe itself must not cost the others their memory. Its OnSave is a
+                // strategy author's code and may throw anything, so anything is caught, as NodeController does.
                 _log.LogError(e, "State of {RuntimeModuleId} could not be collected", runtimeModule.RuntimeModuleId);
             }
         }
