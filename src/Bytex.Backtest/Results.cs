@@ -250,15 +250,7 @@ public sealed class BacktestResult
         {
             List<Position> byCurrency = positions.Where(p => p.SettlementCurrency.Equals(currency)).ToList();
             decimal realized = byCurrency.Sum(p => p.RealizedPnl.Amount);
-            decimal unrealized = 0m;
-            foreach (Position open in byCurrency.Where(p => p.IsOpen))
-            {
-                Price? last = cache.Price(open.MarketKey, open.IsLong ? PriceType.Bid : PriceType.Ask) ?? cache.Price(open.MarketKey, PriceType.Last);
-                if (last is { } px)
-                {
-                    unrealized += open.UnrealizedPnl(px).Amount;
-                }
-            }
+            decimal unrealized = byCurrency.Sum(p => PositionReportRow.UnrealizedPnlFor(p, cache)?.Amount ?? 0m);
 
             // Every position that paid a fee in this currency, not only the ones that settle in it: a fee paid in a
             // third currency used to be reported nowhere.
@@ -595,17 +587,21 @@ public sealed record PositionReportRow(
 {
     public static PositionReportRow From(Position p, Cache cache)
     {
-        Money? unrealized = null;
-        if (p.IsOpen)
+        return new PositionReportRow(p.Id, p.StrategyId, p.MarketKey, p.EntrySide, p.Side, p.Quantity, p.PeakQuantity, p.AvgPxOpen, p.AvgPxClose, p.RealizedPnl, UnrealizedPnlFor(p, cache), p.RealizedReturn, p.TsOpened, p.TsClosed, p.Duration);
+    }
+
+    internal static Money? UnrealizedPnlFor(Position p, Cache cache)
+    {
+        if (p.IsClosed)
         {
-            Price? last = cache.Price(p.MarketKey, p.IsLong ? PriceType.Bid : PriceType.Ask) ?? cache.Price(p.MarketKey, PriceType.Last);
-            if (last is { } px)
-            {
-                unrealized = p.UnrealizedPnl(px);
-            }
+            return null;
         }
 
-        return new PositionReportRow(p.Id, p.StrategyId, p.MarketKey, p.EntrySide, p.Side, p.Quantity, p.PeakQuantity, p.AvgPxOpen, p.AvgPxClose, p.RealizedPnl, unrealized, p.RealizedReturn, p.TsOpened, p.TsClosed, p.Duration);
+        // A book-only replay can fill orders without ever publishing a quote, trade or bar.
+        Price? last = cache.Price(p.MarketKey, p.IsLong ? PriceType.Bid : PriceType.Ask)
+            ?? cache.Price(p.MarketKey, PriceType.Last)
+            ?? (p.IsLong ? cache.OrderBook(p.MarketKey)?.BestBidPrice : cache.OrderBook(p.MarketKey)?.BestAskPrice);
+        return last is { } px ? p.UnrealizedPnl(px) : null;
     }
 }
 
