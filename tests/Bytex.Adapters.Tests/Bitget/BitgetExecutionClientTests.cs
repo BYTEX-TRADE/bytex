@@ -446,6 +446,65 @@ public sealed class BitgetExecutionClientTests
         Assert.IsType<OrderPendingCancel>(await rig.Sink.NextOrderEventAsync());
     }
 
+    [Fact(Skip = "BUG: #885 - a cancel after a spot amend names the order the amend already cancelled")]
+    public async Task A_cancel_after_a_spot_amend_names_the_replacement_rather_than_the_order_it_replaced()
+    {
+        // The amend cancelled the order under the engine's id and put the replacement under the id with the marker,
+        // so the order still resting at the venue is the replacement. A cancel naming the engine's own id names an
+        // order that is already gone and leaves the replacement on the book.
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m));
+        await rig.SubmitAsync(order);
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument, order.ClientOrderId, null, rig.Qty(0.02m), rig.At(49000m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument, order.ClientOrderId, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        using JsonDocument body = rig.LastBody(SpotCancelOrder);
+        Assert.Equal(order.ClientOrderId.Value + BitgetExecutionClient.ReplacementSuffix, body.RootElement.GetProperty("clientOid").GetString());
+    }
+
+    [Fact(Skip = "BUG: #885 - a status query after a spot amend asks about the order the amend already cancelled")]
+    public async Task A_status_query_after_a_spot_amend_reports_the_replacement_rather_than_the_order_it_replaced()
+    {
+        // Asked by the engine's own id, the venue answers about the order the amend cancelled - and a report that the
+        // order is cancelled would close an order whose replacement is still resting.
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m));
+        await rig.SubmitAsync(order);
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+
+        string original = order.ClientOrderId.Value;
+        string replacement = original + BitgetExecutionClient.ReplacementSuffix;
+        rig.Routes.On("GET", "/api/v2/spot/trade/orderInfo", r => StubResponse.Json(r.Query("clientOid") == replacement
+            ? BitgetPayloads.Envelope($$"""
+                [{"symbol":"BTCUSDT","orderId":"2","clientOid":"{{replacement}}","price":"49000","size":"0.02",
+                  "orderType":"limit","side":"buy","status":"live","priceAvg":"0","baseVolume":"0","force":"gtc",
+                  "cTime":"1790358275000","uTime":"1790358275000"}]
+                """)
+            : BitgetPayloads.Envelope($$"""
+                [{"symbol":"BTCUSDT","orderId":"1","clientOid":"{{original}}","price":"50000","size":"0.01",
+                  "orderType":"limit","side":"buy","status":"cancelled","priceAvg":"0","baseVolume":"0","force":"gtc",
+                  "cTime":"1790358274804","uTime":"1790358275000"}]
+                """)));
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument, order.ClientOrderId, null, rig.Qty(0.02m), rig.At(49000m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        OrderStatusReport? report = await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument, order.ClientOrderId, null, CancellationToken.None);
+
+        Assert.NotNull(report);
+        Assert.Equal(OrderStatus.Accepted, report!.OrderStatus);
+        Assert.Equal("2", report.VenueOrderId.Value);
+        Assert.Equal(original, report.ClientOrderId!.Value.Value);
+    }
+
     [Fact]
     public async Task A_derivative_cancel_carries_the_product_type_and_the_margin_coin()
     {
