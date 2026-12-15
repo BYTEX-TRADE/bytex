@@ -109,7 +109,7 @@ public sealed class MoneyFlowIndex : Indicator
     public override void Update(Bar bar)
     {
         decimal typical = (bar.High.Value + bar.Low.Value + bar.Close.Value) / 3m;
-        decimal flow = typical * bar.Volume.Value;
+        decimal flow = Math.Abs(typical) * bar.Volume.Value;
         HasInputs = true;
 
         if (!_hasPrevious)

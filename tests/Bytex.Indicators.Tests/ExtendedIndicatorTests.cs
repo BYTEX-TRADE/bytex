@@ -103,6 +103,20 @@ public class ExtendedIndicatorTests
         Assert.Throws<NotSupportedException>(() => mfi.UpdateRaw(10m));
     }
 
+    [Fact]
+    public void Money_flow_index_uses_absolute_typical_price_for_negative_prices_and_stays_in_0_to_100()
+    {
+        MoneyFlowIndex mfi = new(2);
+
+        mfi.Update(Make.Bar(-5m, -5m, -5m, volume: 1m));      // reference typical = -5
+        mfi.Update(Make.Bar(-10m, -10m, -10m, volume: 10m));  // fell: negative flow = |-10| * 10 = 100
+        mfi.Update(Make.Bar(5m, 5m, 5m, volume: 10m));        // rose: positive flow = |5| * 10 = 50
+
+        Assert.True(mfi.IsInitialized);
+        Assert.InRange(mfi.Value, 0m, 100m);
+        Check.Close(100m * 50m / 150m, mfi.Value, 0.0000000001m);
+    }
+
     // ----- Linear regression -----
 
     // Least squares through (0,2), (1,4), (2,6): slope 2, intercept 2, fitted value at the newest point 6, and a
