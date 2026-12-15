@@ -143,6 +143,25 @@ public class ValidatorTests
     }
 
     [Fact]
+    public void A_numeric_candle_series_member_that_names_no_enum_value_is_invalid()
+    {
+        // Enum.TryParse accepts any numeric string, so "999" used to validate as an aggregation, price type or
+        // source that does not exist; the series built from it would never match a subscription.
+        Block(Sound() with { CandleSeriesDefinitions = [new CandleSeriesRef { Ref = "main", Instrument = "primary", Step = 1, Aggregation = "999" }] }, Codes.CandleSeriesInvalid);
+        Block(Sound() with { CandleSeriesDefinitions = [new CandleSeriesRef { Ref = "main", Instrument = "primary", Step = 1, Aggregation = "minute", PriceType = "999" }] }, Codes.CandleSeriesInvalid);
+        Block(Sound() with { CandleSeriesDefinitions = [new CandleSeriesRef { Ref = "main", Instrument = "primary", Step = 1, Aggregation = "minute", Source = "999" }] }, Codes.CandleSeriesInvalid);
+    }
+
+    [Fact]
+    public void A_parameter_number_outside_decimals_range_is_a_finding_not_a_crash()
+    {
+        // 1e100 cannot be held in a decimal; reading it used to throw out of Validate instead of naming the node.
+        StrategyDocument doc = Sound();
+        NodeDef avg = doc.Nodes[1] with { Params = Json("""{ "period": 1e100 }""") };
+        Block(doc with { Nodes = [doc.Nodes[0], avg, doc.Nodes[2], doc.Nodes[3]] }, Codes.ParamInvalid);
+    }
+
+    [Fact]
     public void A_parameter_is_declared_once_and_holds_a_value_inside_its_own_limits()
     {
         ParameterDef period = new() { Name = "period", Type = "int", Value = "10", Min = "2", Max = "200" };

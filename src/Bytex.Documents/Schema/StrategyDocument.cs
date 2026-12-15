@@ -320,7 +320,9 @@ public sealed class ParamValueJsonConverter : JsonConverter<ParamValue>
         switch (reader.TokenType)
         {
             case JsonTokenType.Number:
-                return new ParamValue(reader.GetDecimal());
+                return reader.TryGetDecimal(out decimal number)
+                    ? new ParamValue(number)
+                    : throw new JsonException("A numeric value is outside the range this engine can hold.");
             case JsonTokenType.String:
                 return new ParamValue(decimal.Parse(reader.GetString()!, System.Globalization.CultureInfo.InvariantCulture));
             case JsonTokenType.StartObject:
