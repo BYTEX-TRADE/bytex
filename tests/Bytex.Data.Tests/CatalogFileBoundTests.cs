@@ -243,4 +243,27 @@ public sealed class CatalogFileBoundTests : IDisposable
         await new MarketArchive(_temp.Root).WriteQuoteTicksAsync(Quotes(25));
         Assert.Single(FilesOf("quotes", Sample.Btc.Value));
     }
+
+    [Fact]
+    public async Task Equal_timestamp_records_straddling_the_file_bound_stay_together_without_creating_overlap()
+    {
+        QuoteTick[] written =
+        [
+            .. Enumerable.Range(0, 8).Select(i => Sample.Quote(i * 1_000L, 42000m + i)),
+            Sample.Quote(8_000L, 42100m),
+            Sample.Quote(8_000L, 42101m),
+            Sample.Quote(8_000L, 42102m),
+            Sample.Quote(9_000L, 42200m),
+        ];
+
+        MarketArchive catalog = Catalog(bound: 10);
+        await catalog.WriteQuoteTicksAsync(written);
+
+        Assert.Empty(catalog.Check());
+
+        await catalog.WriteQuoteTicksAsync([Sample.Quote(10_000L, 42300m)]);
+        await catalog.ConsolidateAsync("quotes", Sample.Btc.Value);
+        Assert.Empty(catalog.Check());
+        Assert.Equal(13, (await catalog.QuoteTicksAsync(Sample.Btc)).Count);
+    }
 }
