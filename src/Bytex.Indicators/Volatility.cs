@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Primitives;
@@ -426,5 +427,103 @@ public sealed class AroonOscillator : Indicator
         _highs.Clear();
         _lows.Clear();
         AroonUp = AroonDown = 0m;
+    }
+}
+
+/// <summary>
+/// Vortex Indicator (VI+ and VI−): rolling directional movement ratios over summed true range.
+///
+/// <para>
+/// Introduced by Etienne Botes and Douglas Siepman (2010). On each bar transition after the initial
+/// reference bar, positive vortex movement is <c>|high − previousLow|</c>, negative vortex movement is
+/// <c>|low − previousHigh|</c>, and true range is <c>max(high − low, |high − previousClose|, |low − previousClose|)</c>.
+/// Each ratio divides the rolling <see cref="Period"/>-transition sum of directional movement by the rolling sum
+/// of true ranges. When summed true range is zero, both ratios report <c>0</c>.
+/// </para>
+/// </summary>
+public sealed class VortexIndicator : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _plusVm;
+    private readonly RollingWindow _minusVm;
+    private readonly RollingWindow _trueRange;
+    private decimal _lastHigh;
+    private decimal _lastLow;
+    private decimal _lastClose;
+
+    public VortexIndicator(int period = DefaultPeriod)
+        : base(string.Create(CultureInfo.InvariantCulture, $"VORTEX({period})"))
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _plusVm = new RollingWindow(period);
+        _minusVm = new RollingWindow(period);
+        _trueRange = new RollingWindow(period);
+    }
+
+    public int Period => _trueRange.Capacity;
+
+    /// <summary>Positive Vortex ratio (<c>sum(+VM) / sum(TR)</c>).</summary>
+    public decimal PlusVi { get; private set; }
+
+    /// <summary>Negative Vortex ratio (<c>sum(−VM) / sum(TR)</c>).</summary>
+    public decimal MinusVi { get; private set; }
+
+    /// <summary>Net Vortex spread (<c>PlusVi − MinusVi</c>).</summary>
+    public decimal Value => PlusVi - MinusVi;
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        if (!HasInputs)
+        {
+            _lastHigh = high;
+            _lastLow = low;
+            _lastClose = close;
+            HasInputs = true;
+            return;
+        }
+
+        decimal plusVm = Math.Abs(high - _lastLow);
+        decimal minusVm = Math.Abs(low - _lastHigh);
+        decimal tr = Math.Max(high - low, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+
+        _lastHigh = high;
+        _lastLow = low;
+        _lastClose = close;
+
+        _plusVm.Add(plusVm);
+        _minusVm.Add(minusVm);
+        _trueRange.Add(tr);
+
+        if (_trueRange.Sum == 0m)
+        {
+            PlusVi = 0m;
+            MinusVi = 0m;
+        }
+        else
+        {
+            PlusVi = _plusVm.Sum / _trueRange.Sum;
+            MinusVi = _minusVm.Sum / _trueRange.Sum;
+        }
+
+        IsInitialized = _trueRange.IsFull;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _plusVm.Clear();
+        _minusVm.Clear();
+        _trueRange.Clear();
+        _lastHigh = 0m;
+        _lastLow = 0m;
+        _lastClose = 0m;
+        PlusVi = 0m;
+        MinusVi = 0m;
     }
 }

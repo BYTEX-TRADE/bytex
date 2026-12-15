@@ -27,6 +27,7 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
         ["KC"] = p => new KeltnerChannel(Int(p, "period", KeltnerChannel.DefaultPeriod), Dec(p, "k", KeltnerChannel.DefaultBandWidth), Int(p, "atr", KeltnerChannel.DefaultAtrPeriod)),
         ["DC"] = p => new DonchianChannel(Int(p, "period", DonchianChannel.DefaultPeriod), Bool(p, "excludeCurrent", false)),
         ["ADX"] = p => new AverageDirectionalIndex(Int(p, "period", AverageDirectionalIndex.DefaultPeriod)),
+        ["VORTEX"] = p => new VortexIndicator(Int(p, "period", VortexIndicator.DefaultPeriod)),
         ["AROON"] = p => new AroonOscillator(Int(p, "period", AroonOscillator.DefaultPeriod)),
         ["ICHIMOKU"] = p => new Ichimoku(Int(p, "conversion", Ichimoku.DefaultConversionPeriod), Int(p, "base", Ichimoku.DefaultBasePeriod), Int(p, "spanB", Ichimoku.DefaultSpanBPeriod), p.ContainsKey("displacement") ? Int(p, "displacement", Ichimoku.DefaultBasePeriod) : null),
         ["SUPERTREND"] = p => new Supertrend(Int(p, "period", Supertrend.DefaultPeriod), Dec(p, "multiplier", Supertrend.DefaultMultiplier)),

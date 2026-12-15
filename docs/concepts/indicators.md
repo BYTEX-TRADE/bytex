@@ -26,6 +26,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Keltner | `KeltnerChannel(period, k, atrPeriod)` | `Upper`, `Middle`, `Lower` |
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
 | ADX | `AverageDirectionalIndex(period)` | `Value`, `PlusDi`, `MinusDi` |
+| Vortex (`VORTEX`) | `VortexIndicator(period)` | `PlusVi`, `MinusVi`, `Value` (`PlusVi − MinusVi`) |
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
@@ -40,6 +41,14 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+`VortexIndicator` (factory key `VORTEX`, default `period = 14`) computes rolling
+sums of positive movement (`|high − previousLow|`), negative movement
+(`|low − previousHigh|`), and true range over `period` bar-to-bar transitions.
+Because the first bar only seeds the previous high, low, and close,
+`IsInitialized` becomes `true` after `period + 1` bars. When the rolling sum of
+true ranges is zero (flat zero-range bars), `PlusVi`, `MinusVi`, and `Value` all
+report `0`.
 
 ### Ichimoku: which cloud
 
