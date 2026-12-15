@@ -15,7 +15,7 @@ on, the account it starts with, and what the engine answered.
   "startPrice": "50000",
   "startingBalances": [ "1000000 USDT", "10 BTC" ],
   "currency": "USDT",
-  "expect": { "fills": 103, "positions": 52, "...": "..." }
+  "expect": { "fills": 157, "positions": 51, "...": "..." }
 }
 ```
 
