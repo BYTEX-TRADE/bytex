@@ -691,4 +691,42 @@ public sealed class VerifyKeysCommandTests
         Assert.Contains("KRAKEN_API_", run.Json.GetProperty("failure").GetProperty("message").GetString(), StringComparison.Ordinal);
         Assert.Empty(run.Requests);
     }
+
+    [Fact]
+    public async Task Bitget_verify_keys_respects_per_market_and_read_only_authorities()
+    {
+        const string bitgetEnv = $"BITGET_API_KEY={Key}\nBITGET_API_SECRET={Secret}\nBITGET_API_PASSPHRASE=pass\n";
+        static StubResponse BitgetStub(RecordedRequest req, string authoritiesJson) => req.Path switch
+        {
+            "/api/v2/spot/account/info" => StubResponse.Json($$$"""{"code":"00000","msg":"success","data":{"userId":"123456","authorities":{{{authoritiesJson}}},"ips":"203.0.113.7"}}"""),
+            "/api/v2/spot/account/assets" => StubResponse.Json("""{"code":"00000","msg":"success","data":[]}"""),
+            "/api/v2/mix/account/accounts" => StubResponse.Json("""{"code":"00000","msg":"success","data":[]}"""),
+            _ => StubResponse.Error(404, "{}"),
+        };
+
+        Run readOnlyWithWithdraw = await VerifyAsync("BITGET", bitgetEnv, r => BitgetStub(r, """["readonly","withdraw"]"""));
+        Assert.Equal(0, readOnlyWithWithdraw.Cli.ExitCode);
+        Assert.True(Fact(readOnlyWithWithdraw.Json, "canWithdraw"));
+        Assert.False(Fact(readOnlyWithWithdraw.Json, "canTrade"));
+        Assert.False(Fact(readOnlyWithWithdraw.Json, "markets", "spot"));
+        Assert.False(Fact(readOnlyWithWithdraw.Json, "markets", "futures"));
+
+        Run emptyAuth = await VerifyAsync("BITGET", bitgetEnv, r => BitgetStub(r, "[]"));
+        Assert.Equal(0, emptyAuth.Cli.ExitCode);
+        Assert.False(Fact(emptyAuth.Json, "canTrade"));
+        Assert.False(Fact(emptyAuth.Json, "markets", "spot"));
+        Assert.False(Fact(emptyAuth.Json, "markets", "futures"));
+
+        Run spotOnly = await VerifyAsync("BITGET", bitgetEnv, r => BitgetStub(r, """["spot_trade","futures_readonly"]"""));
+        Assert.Equal(0, spotOnly.Cli.ExitCode);
+        Assert.True(Fact(spotOnly.Json, "canTrade"));
+        Assert.True(Fact(spotOnly.Json, "markets", "spot"));
+        Assert.False(Fact(spotOnly.Json, "markets", "futures"));
+
+        Run bothMarkets = await VerifyAsync("BITGET", bitgetEnv, r => BitgetStub(r, """["spot_trade","futures_trade"]"""));
+        Assert.Equal(0, bothMarkets.Cli.ExitCode);
+        Assert.True(Fact(bothMarkets.Json, "canTrade"));
+        Assert.True(Fact(bothMarkets.Json, "markets", "spot"));
+        Assert.True(Fact(bothMarkets.Json, "markets", "futures"));
+    }
 }

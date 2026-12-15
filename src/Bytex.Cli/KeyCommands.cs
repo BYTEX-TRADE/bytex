@@ -628,7 +628,21 @@ internal static class KeyCommands
 
         List<string> authorities = BitgetAuthorities(info);
         bool withdraw = authorities.Exists(a => a.Contains("withdraw", StringComparison.OrdinalIgnoreCase));
-        bool readOnly = authorities.Count > 0 && authorities.TrueForAll(a => a.Contains("readonly", StringComparison.OrdinalIgnoreCase) || a.Contains("read_only", StringComparison.OrdinalIgnoreCase));
+        bool genericTrade = authorities.Exists(a =>
+            a.Contains("trade", StringComparison.OrdinalIgnoreCase)
+            && !a.Contains("spot", StringComparison.OrdinalIgnoreCase)
+            && !a.Contains("futures", StringComparison.OrdinalIgnoreCase)
+            && !a.Contains("contract", StringComparison.OrdinalIgnoreCase)
+            && !a.Contains("mix", StringComparison.OrdinalIgnoreCase)
+            && !a.Contains("margin", StringComparison.OrdinalIgnoreCase));
+        bool canTradeSpot = genericTrade || authorities.Exists(a => a.Contains("spot", StringComparison.OrdinalIgnoreCase) && a.Contains("trade", StringComparison.OrdinalIgnoreCase));
+        bool canTradeFutures = genericTrade || authorities.Exists(a =>
+            (a.Contains("futures", StringComparison.OrdinalIgnoreCase)
+                || a.Contains("contract", StringComparison.OrdinalIgnoreCase)
+                || a.Contains("mix", StringComparison.OrdinalIgnoreCase))
+            && a.Contains("trade", StringComparison.OrdinalIgnoreCase));
+        bool hasAnyTrade = authorities.Exists(a => a.Contains("trade", StringComparison.OrdinalIgnoreCase));
+        bool readOnly = !hasAnyTrade;
         report.CanWithdraw = withdraw;
         report.Checks.Add(new Check("ok", "permissions", (readOnly ? "read-only" : "trade") + (authorities.Count > 0 ? " - " + string.Join(", ", authorities) : string.Empty)));
         report.Checks.Add(new Check(withdraw ? "warn" : "ok", "withdraw", withdraw ? "withdrawal permission PRESENT; create a key without it" : "withdrawal permission absent"));
@@ -639,20 +653,20 @@ internal static class KeyCommands
         report.Checks.Add(new Check(restricted ? "ok" : "warn", "ip-allow-list", restricted ? ips : "no IP restriction; restrict the key to this machine"));
 
         bool spot = await BitgetMarketWorksAsync(http, BitgetSpotAssetsPath, null, ct).ConfigureAwait(false);
-        report.Spot = spot && !readOnly;
+        report.Spot = spot && canTradeSpot;
         report.Checks.Add(new Check(spot ? "ok" : "warn", "spot", spot ? "spot account readable" : "spot account not readable with this key"));
 
         // Both perpetual families, because a node pointed at the one the key was not granted fails at its first
         // request rather than at its first order.
         bool usdt = await BitgetMarketWorksAsync(http, BitgetMixAccountsPath, BitgetUsdtFuturesProduct, ct).ConfigureAwait(false);
         bool usdc = await BitgetMarketWorksAsync(http, BitgetMixAccountsPath, BitgetUsdcFuturesProduct, ct).ConfigureAwait(false);
-        report.Futures = (usdt || usdc) && !readOnly;
+        report.Futures = (usdt || usdc) && canTradeFutures;
         report.Checks.Add(new Check(
             usdt || usdc ? "ok" : "warn",
             "futures",
             $"USDT-margined {(usdt ? "readable" : "not readable")}, USDC-margined {(usdc ? "readable" : "not readable")}"));
 
-        report.CanTrade = !readOnly && (spot || usdt || usdc);
+        report.CanTrade = (report.Spot == true) || (report.Futures == true);
     }
 
     /// <summary>
