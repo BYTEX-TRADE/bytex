@@ -281,4 +281,15 @@ public sealed class BinanceExecutionReportTests
 
         Assert.Equal(MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT_250926"), Assert.Single(reports).MarketKey);
     }
+
+    [Fact]
+    public async Task A_spot_LIMIT_MAKER_order_is_reported_as_post_only()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+
+        OrderStatusReport report = await SingleReportAsync(rig, OrderRow(type: "LIMIT_MAKER", tif: "GTC"));
+
+        Assert.Equal(OrderType.Limit, report.OrderType);
+        Assert.True(report.PostOnly);
+    }
 }
