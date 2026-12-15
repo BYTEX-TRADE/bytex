@@ -583,7 +583,7 @@ public sealed class OkxDataClient : DataClientBase
         {
             UnixNanos ts = d.Ms("ts");
             decimal idx = d.Dec("idxPx");
-            foreach (Instrument instrument in _instruments.GetAll())
+            foreach (Instrument instrument in _instruments.GetAll().Concat(Services.Cache.Instruments(Venue)).DistinctBy(i => i.Id))
             {
                 if (string.Equals(instrument.Info?.GetValueOrDefault(OkxVenue.UnderlyingInfo), index, StringComparison.Ordinal))
                 {
