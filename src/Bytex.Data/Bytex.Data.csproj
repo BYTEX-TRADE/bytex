@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Bytex.Data.Tests" />
+    <InternalsVisibleTo Include="bytex" />
   </ItemGroup>
 
 </Project>

@@ -99,6 +99,12 @@ public static class InstrumentJson
 
     private static readonly JsonSerializerOptions Options = new(BytexJson.Options) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
+    /// <summary>
+    /// The same, refusing a member the format does not have: for a definition a person wrote, where a misspelled member
+    /// is a value somebody believed they had set. The catalog's own files are read with <see cref="Options"/>.
+    /// </summary>
+    private static readonly JsonSerializerOptions StrictOptions = new(Options) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
+
     public static string Serialize(Instrument instrument)
     {
         ArgumentNullException.ThrowIfNull(instrument);
@@ -165,9 +171,17 @@ public static class InstrumentJson
         return JsonSerializer.Serialize(dto, Options);
     }
 
-    public static Instrument Deserialize(string json)
+    public static Instrument Deserialize(string json) => Deserialize(json, Options);
+
+    /// <summary>
+    /// A definition a person wrote, read strictly: a member the format does not have throws a <see cref="JsonException"/>
+    /// naming it rather than being skipped, which would leave the value it was meant to set at zero.
+    /// </summary>
+    internal static Instrument DeserializeStrict(string json) => Deserialize(json, StrictOptions);
+
+    private static Instrument Deserialize(string json, JsonSerializerOptions options)
     {
-        Dto dto = JsonSerializer.Deserialize<Dto>(json, Options) ?? throw new FormatException("Invalid instrument JSON.");
+        Dto dto = JsonSerializer.Deserialize<Dto>(json, options) ?? throw new FormatException("Invalid instrument JSON.");
         InstrumentSpec spec = new()
         {
             Id = MarketKey.Parse(dto.Id),

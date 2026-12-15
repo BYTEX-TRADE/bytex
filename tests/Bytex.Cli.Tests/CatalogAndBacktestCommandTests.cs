@@ -71,6 +71,23 @@ public sealed class CatalogAndBacktestCommandTests
     }
 
     [Fact]
+    public async Task Add_instrument_refuses_a_member_the_definition_does_not_have()
+    {
+        // "takerFees" for "takerFee". The definition is a file a person wrote, and nothing reads a member the format
+        // does not have: the instrument went into the catalog with a taker fee of zero and every backtest on it was
+        // charged nothing, with "Added" as the only thing said.
+        using TempDirectory temp = new();
+        string catalog = temp.Combine("catalog");
+        string misspelled = InstrumentJson.Replace("\"takerFee\"", "\"takerFees\"", StringComparison.Ordinal);
+
+        CliResult result = await CliRunner.RunAsync(["catalog", "add-instrument", "--path", catalog, "--file", temp.File("btcusdt.json", misspelled)]);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("takerFees", result.AllOutput, StringComparison.Ordinal);
+        Assert.Empty(new MarketArchive(catalog).Instruments());
+    }
+
+    [Fact]
     public async Task Import_csv_writes_bars_sorted_by_time_with_instrument_precision_and_unix_ms_timestamps()
     {
         using TempDirectory temp = new();
