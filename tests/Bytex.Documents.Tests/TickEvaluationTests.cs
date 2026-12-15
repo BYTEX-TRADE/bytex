@@ -431,4 +431,48 @@ public sealed class TickEvaluationTests
         Assert.Equal(2, onQuotes.BarFrames);
         Assert.Equal(2, onTrades.BarFrames);
     }
+
+    [Fact]
+    public void Position_node_computes_unrealized_pct_and_r_from_live_tick_price()
+    {
+        StrategyDocument document = DocumentJson.Deserialize("""
+            {
+              "schemaVersion": "2.0",
+              "id": "pos-tick-pnl",
+              "name": "Position tick PnL",
+              "evaluation": "trade",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "now", "type": "data.price" },
+                { "id": "above", "type": "cond.compare", "params": { "op": "gte", "value": "100" } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.01" }, "onlyWhenFlat": true } },
+                { "id": "stopLevel", "type": "level.pinned", "params": { "price": "95" } },
+                { "id": "pos", "type": "data.position" }
+              ],
+              "edges": [
+                { "from": "now:value", "to": "above:a" },
+                { "from": "above:out", "to": "buy:trigger" },
+                { "from": "stopLevel:price", "to": "pos:stop" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """);
+
+        Instrument instrument = Instrument();
+        CandleSeries candleSeries = Bars(instrument);
+        List<IData> data =
+        [
+            Bar(instrument, candleSeries, 0, 100m, 100m, 100m, 100m),
+            Bar(instrument, candleSeries, 1, 100m, 100m, 100m, 100m),
+            Trade(instrument, 1, Minute / 4, 110m),
+        ];
+
+        (_, DocumentStrategy strategy) = Run(document, data);
+
+        Assert.Equal(1, strategy.TickFrames);
+        Assert.Equal(true, strategy.LastValues["pos:open"]);
+        Assert.Equal(10m, strategy.LastValues["pos:unrealizedPct"]);
+        Assert.Equal(2m, strategy.LastValues["pos:unrealizedR"]);
+    }
 }
