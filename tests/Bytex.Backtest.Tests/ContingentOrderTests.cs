@@ -137,6 +137,27 @@ public sealed class ContingentOrderTests
     }
 
     [Fact]
+    public void A_dormant_exit_can_be_amended_before_its_entry_fills()
+    {
+        // Entry: buy limit 99.00, stop-loss 95.00, take-profit 101.00. The stop is raised to 96.00 while the entry still
+        // rests; once the entry fills, a fall to 95.50 must fire the stop at its new level.
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? bracket = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => bracket = s.SubmitList(s.Orders.BracketOrder(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95.00m), sim.Px(101.00m), entryPrice: sim.Px(99.00m), entryType: OrderType.Limit)))
+            .At(1600, s => s.Modify(bracket!.Orders[1], triggerPrice: sim.Px(96.00m)))
+            .Quote(2000, 98.80m, 98.90m) // entry fills at 99.00 and the exits start working
+            .Quote(3000, 95.50m, 95.60m) // through the amended stop, above the original one
+            .Run();
+
+        Order stopLoss = bracket!.Orders[1];
+        Assert.Empty(stopLoss.Events.OfType<OrderModifyRejected>());
+        Assert.Equal(sim.Px(96.00m), stopLoss.TriggerPrice);
+        Assert.Equal(sim.Px(95.50m), sim.SingleFill(stopLoss).LastPx);
+        Assert.Equal(OrderStatus.Canceled, bracket.Orders[2].Status);
+    }
+
+    [Fact]
     public void Venue_without_contingent_order_support_leaves_the_linked_order_working()
     {
         using SimHarness sim = SimHarness.Spot(new SimOptions { SupportContingentOrders = false });
