@@ -1,0 +1,322 @@
+{
+  "schemaVersion": "2.0",
+  "id": "memekt511-a11y-red-streak-fade",
+  "name": "Red streak fade",
+  "description": "Long-only BTCUSDT 1h pullback buyer. In an uptrend (close above EMA 200), it waits for a streak of consecutive lower closes that happens on below-average volume - sellers running out rather than a real breakdown - and buys the close of the last red bar. ATR stop, R-multiple target, breakeven trail and a time stop.",
+  "metadata": {
+    "tags": [
+      "pullback",
+      "trend",
+      "volume",
+      "community"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "trendPeriod",
+      "type": "int",
+      "label": "Trend EMA (bars)",
+      "value": "200",
+      "min": "50",
+      "max": "500",
+      "step": "10"
+    },
+    {
+      "name": "streakBars",
+      "type": "int",
+      "label": "Consecutive lower closes",
+      "value": "3",
+      "min": "2",
+      "max": "8",
+      "step": "1"
+    },
+    {
+      "name": "volPeriod",
+      "type": "int",
+      "label": "Volume z-score window (bars)",
+      "value": "48",
+      "min": "10",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "volZMax",
+      "type": "decimal",
+      "label": "Max volume z-score on the signal bar",
+      "value": "0",
+      "min": "-2",
+      "max": "2",
+      "step": "0.1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "2",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "36",
+      "min": "0",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "notional",
+      "type": "decimal",
+      "label": "Position size (USDT notional)",
+      "value": "10000",
+      "min": "100",
+      "max": "1000000",
+      "step": "100"
+    },
+    {
+      "name": "dailyLossPct",
+      "type": "decimal",
+      "label": "Daily loss limit (% of balance)",
+      "value": "2",
+      "min": "0.1",
+      "max": "20",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "trend",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "prev",
+      "type": "level.prevBar",
+      "params": {
+        "back": 1
+      }
+    },
+    {
+      "id": "lowerClose",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "streak",
+      "type": "cond.holdFor",
+      "params": {
+        "bars": {
+          "$param": "streakBars"
+        }
+      }
+    },
+    {
+      "id": "volZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "volPeriod"
+        }
+      }
+    },
+    {
+      "id": "quiet",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "volZMax"
+        }
+      }
+    },
+    {
+      "id": "uptrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "dayOk",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": {
+          "$param": "dailyLossPct"
+        },
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "notional"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "prev:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "lowerClose:a"
+    },
+    {
+      "from": "prev:close",
+      "to": "lowerClose:b"
+    },
+    {
+      "from": "lowerClose:out",
+      "to": "streak:in"
+    },
+    {
+      "from": "bars:volume",
+      "to": "volZ:value"
+    },
+    {
+      "from": "volZ:value",
+      "to": "quiet:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "uptrend:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "uptrend:b"
+    },
+    {
+      "from": "streak:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "quiet:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "uptrend:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "dayOk:ok",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}

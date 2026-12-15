@@ -1,0 +1,51 @@
+{
+  "engine": {
+    "runId": "red-streak-fade-btcusdt-1h-2023-2024",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "fees": {
+        "mode": "custom",
+        "maker": 0.001,
+        "taker": 0.001,
+        "note": "Binance spot base tier, 0.10% maker / 0.10% taker, no BNB discount"
+      },
+      "probSlippage": 0.5,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-red-streak-fade",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Red streak fade",
+      "payload": {
+        "documentPath": "./examples/community/memekt511-a11y-red-streak-fade/strategy.json",
+        "strategyId": "RedStreakFade-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
