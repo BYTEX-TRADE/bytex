@@ -157,6 +157,47 @@ public sealed class FillModelTests
         Assert.Equal(sim.Px(99.50m), fill.LastPx);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_touch_fills_resting_limits_at_the_configured_probability_whether_it_is_a_quote_or_a_print(bool tradesOnly)
+    {
+        // 1 000 resting buys at 99.50 and one touch at 99.50, at p = 0.5. The standard deviation of the share filled is
+        // sqrt(0.25 / 1 000) = 0.016, so +-0.06 is nearly four sigma, and the seed is fixed so this cannot flake.
+        const int count = 1_000;
+        using SimHarness sim = SimHarness.Spot(new SimOptions { FillModel = new FillModel(probFillOnLimit: 0.5m), BypassRisk = true });
+        List<LimitOrder> orders = new();
+        if (tradesOnly)
+        {
+            sim.Trade(1000, 100.00m);
+        }
+        else
+        {
+            sim.Quote(1000, 100.00m, 100.10m);
+        }
+
+        sim.At(1500, s =>
+        {
+            for (int i = 0; i < count; i++)
+            {
+                orders.Add(s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(0.01m), sim.Px(99.50m))));
+            }
+        });
+        if (tradesOnly)
+        {
+            sim.Trade(2000, 99.50m, size: 1_000_000m); // a print exactly at the limit: a touch
+        }
+        else
+        {
+            sim.Quote(2000, 99.40m, 99.50m, size: 1_000_000m); // the ask exactly at the limit: a touch
+        }
+
+        sim.Run();
+
+        double filled = orders.Count(o => o.Status == OrderStatus.Filled) / (double)count;
+        Assert.InRange(filled, 0.44, 0.56);
+    }
+
     [Fact]
     public void With_certain_fill_probability_a_limit_fills_on_touch()
     {
