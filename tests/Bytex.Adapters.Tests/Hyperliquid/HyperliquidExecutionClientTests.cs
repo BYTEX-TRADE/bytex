@@ -34,8 +34,13 @@ public sealed class HyperliquidExecutionClientTests
     {
         private WsSession? _session;
 
-        public Rig(decimal? leverage = null, bool crossMargin = true)
+        private readonly string? _openOrdersJson;
+        private readonly string? _userFillsJson;
+
+        public Rig(decimal? leverage = null, bool crossMargin = true, string? openOrdersJson = null, string? userFillsJson = null)
         {
+            _openOrdersJson = openOrdersJson;
+            _userFillsJson = userFillsJson;
             Server = new LoopbackServer(Handle);
             TradingRuntime = new TestTradingRuntime();
             Client = new HyperliquidExecutionClient(new ClientId("HYPERLIQUID"), new HyperliquidExecutionClientConfig
@@ -88,8 +93,8 @@ public sealed class HyperliquidExecutionClientTests
             {
                 HyperliquidReads.Meta => StubResponse.Json(HyperliquidPayloads.Meta),
                 HyperliquidReads.ClearinghouseState => StubResponse.Json(HyperliquidPayloads.ClearinghouseState),
-                HyperliquidReads.FrontendOpenOrders => StubResponse.Json(HyperliquidPayloads.NoOpenOrders),
-                HyperliquidReads.UserFills => StubResponse.Json(HyperliquidPayloads.NoOpenOrders),
+                HyperliquidReads.FrontendOpenOrders => StubResponse.Json(_openOrdersJson ?? HyperliquidPayloads.NoOpenOrders),
+                HyperliquidReads.UserFills => StubResponse.Json(_userFillsJson ?? HyperliquidPayloads.NoOpenOrders),
                 HyperliquidReads.L2Book => StubResponse.Json(HyperliquidPayloads.BtcBook),
                 _ => StubResponse.Error(422, HyperliquidPayloads.InfoUnknownType),
             };
@@ -782,5 +787,45 @@ public sealed class HyperliquidExecutionClientTests
 
         Assert.IsType<HyperliquidExecutionClient>(client);
         client.Dispose();
+    }
+
+    [Fact]
+    public async Task Fill_reports_resolve_client_order_id_from_cloid()
+    {
+        ClientOrderId expectedId = new("O-HL-FILL-1");
+        string cloid = HyperliquidVenue.CloidFor(expectedId);
+        string fillsJson = $$"""
+            [{"coin":"BTC","px":"83843.0","sz":"0.31975","side":"A","time":1700000001000,"startPosition":"0","dir":"Open Short","closedPnl":"0","hash":"0xabc","oid":556696349186,"crossed":true,"fee":"18.01551309","tid":9001,"feeToken":"USDC","cloid":"{{cloid}}"}]
+            """;
+
+        await using Rig rig = await new Rig(userFillsJson: fillsJson).ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Sell, rig.Btc.MakeQuantity(0.31975m), rig.Btc.MakePrice(83843m), clientOrderId: expectedId));
+        await rig.SubmitAsync(order);
+        await rig.Sink.NextOrderEventAsync<OrderSubmitted>();
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None);
+
+        FillReport fill = Assert.Single(fills);
+        Assert.Equal(expectedId, fill.ClientOrderId);
+        Assert.Equal(new VenueOrderId("556696349186"), fill.VenueOrderId);
+    }
+
+    [Fact]
+    public async Task Mass_status_keeps_resting_open_orders_older_than_since()
+    {
+        ClientOrderId expectedId = new("O-HL-OLD-1");
+        string cloid = HyperliquidVenue.CloidFor(expectedId);
+        string openOrdersJson = $$"""
+            [{"coin":"BTC","side":"B","limitPx":"80000.0","sz":"0.01","origSz":"0.01","oid":556696349187,"timestamp":1700000001000,"triggerCondition":"N/A","isTrigger":false,"triggerPx":"0.0","isPositionTpsl":false,"reduceOnly":false,"orderType":"Limit","cloid":"{{cloid}}"}]
+            """;
+
+        await using Rig rig = await new Rig(openOrdersJson: openOrdersJson).ConnectAsync();
+        UnixNanos since = UnixNanos.FromMilliseconds(1_700_009_000_000);
+
+        ExecutionMassStatus? status = await rig.Client.GenerateMassStatusAsync(since, CancellationToken.None);
+
+        Assert.NotNull(status);
+        OrderStatusReport open = Assert.Single(status!.OrderReports);
+        Assert.Equal(new VenueOrderId("556696349187"), open.VenueOrderId);
     }
 }

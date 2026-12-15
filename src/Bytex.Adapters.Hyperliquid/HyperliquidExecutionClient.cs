@@ -831,7 +831,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
 
     public override async Task<ExecutionMassStatus?> GenerateMassStatusAsync(UnixNanos? since, CancellationToken ct)
     {
-        IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, since, null, openOnly: true, ct).ConfigureAwait(false);
+        IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, ct).ConfigureAwait(false);
         IReadOnlyList<FillReport> fills = await GenerateFillReportsAsync(null, null, since, null, ct).ConfigureAwait(false);
         IReadOnlyList<PositionStatusReport> positions = await GeneratePositionStatusReportsAsync(null, null, null, ct).ConfigureAwait(false);
         return new ExecutionMassStatus(ClientId, AccountId, Venue, orders, fills, positions, Clock.Timestamp, Guid.NewGuid());
@@ -894,8 +894,8 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         {
             if (ParseOrder(o, HyperliquidChannels.StatusOpen) is { } report
                 && (marketKey is not { } wanted || report.MarketKey == wanted)
-                && (start is not { } from || report.TsLast >= from)
-                && (end is not { } to || report.TsLast <= to))
+                && (openOnly || ((start is not { } from || report.TsLast >= from)
+                    && (end is not { } to || report.TsLast <= to))))
             {
                 reports.Add(report);
             }
@@ -963,7 +963,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 ts,
                 Clock.Timestamp,
                 Guid.NewGuid(),
-                null));
+                Resolve(f.Str(HyperliquidChannels.Cloid))));
         }
 
         return [.. fills.OrderBy(f => f.EventTime.Value)];
