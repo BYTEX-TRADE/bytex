@@ -261,7 +261,7 @@ public sealed class BinanceExecutionStreamTests
         Assert.Equal(1_564_745_798_939_000_000L, state.EventTime.Value);
     }
 
-    [Fact(Skip = "BUG: #1013 a cross-margin ACCOUNT_UPDATE reports the margin in use as free")]
+    [Fact]
     public async Task A_cross_margin_ACCOUNT_UPDATE_keeps_the_margin_in_use_locked()
     {
         await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
