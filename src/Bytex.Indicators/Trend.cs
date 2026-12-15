@@ -314,7 +314,12 @@ public sealed class ParabolicSar : Indicator
 
         if (Direction == 0)
         {
-            Direction = bar.Close.Value >= _previousHigh ? 1 : -1;
+            // The first direction is the directional movement of the first two bars, as TA-Lib takes it: short only when
+            // the bar moved further down than up. A close compared with the previous HIGH started most rallies short,
+            // because a bar that rises in step with the last one rarely closes above that bar's high.
+            decimal upMove = bar.High.Value - _previousHigh;
+            decimal downMove = _previousLow - bar.Low.Value;
+            Direction = downMove > upMove && downMove > 0m ? -1 : 1;
             _extreme = Direction == 1 ? Math.Max(bar.High.Value, _previousHigh) : Math.Min(bar.Low.Value, _previousLow);
             Value = Direction == 1 ? Math.Min(bar.Low.Value, _previousLow) : Math.Max(bar.High.Value, _previousHigh);
             _acceleration = _step;

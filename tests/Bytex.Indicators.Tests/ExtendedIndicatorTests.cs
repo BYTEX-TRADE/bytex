@@ -322,7 +322,7 @@ public class ExtendedIndicatorTests
         Assert.True(psar.Value >= 90m, "the stop is now above price");
     }
 
-    [Fact(Skip = "BUG: #1020 ParabolicSar starts a rising market short unless its second bar closes above the first bar high")]
+    [Fact]
     public void A_parabolic_sar_starts_a_slow_rally_long_and_does_not_turn_over_inside_it()
     {
         // Every bar is half a point above the one before: a higher high and a higher low each time, but a close below the
