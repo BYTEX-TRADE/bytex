@@ -91,6 +91,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
     private long _tickFrames;
     private string? _stopReason;
     private bool _hadPosition;
+    private bool _evaluatingFrame;
     private JsonElement? _pendingState;
     private readonly Dictionary<CandleSeries, List<IIndicator>> _indicators = new();
     private readonly Dictionary<CandleSeries, WarmupProgress> _warmup = new();
@@ -825,12 +826,47 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         {
             _stopReason = "finished";
             Emit("complete", "strategy", "fired-once strategy: position closed, run complete");
+            if (!_evaluatingFrame && IsRunning)
+            {
+                PostStop();
+            }
         }
     }
 
     // ----- Evaluation -----
 
     private void EvaluateFrame(Bar bar, bool warm = false, FrameTrigger trigger = FrameTrigger.BarClose, QuoteTick? quote = null, TradeTick? trade = null)
+    {
+        if (!warm && _stopReason is not null)
+        {
+            return;
+        }
+
+        _evaluatingFrame = true;
+        try
+        {
+            EvaluateFrameCore(bar, warm, trigger, quote, trade);
+        }
+        finally
+        {
+            _evaluatingFrame = false;
+        }
+
+        if (_stopReason is not null && IsRunning)
+        {
+            PostStop();
+        }
+    }
+
+    private void PostStop() => Post(() =>
+    {
+        if (IsRunning)
+        {
+            Stop();
+        }
+    });
+
+    private void EvaluateFrameCore(Bar bar, bool warm, FrameTrigger trigger, QuoteTick? quote, TradeTick? trade)
     {
         EvaluationPlan plan = _plan!;
         _frame.Clear();
@@ -861,6 +897,11 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
                 // A warm-up bar places nothing. The action only learns what its trigger looked like, so that a condition
                 // which was already true before the start does not fire on the first live bar; a fresh rising edge does.
                 (node.Evaluator as NodeBase)?.Prime(ctx);
+                continue;
+            }
+
+            if (_stopReason is not null && node.Descriptor.Kind == NodeKind.Action)
+            {
                 continue;
             }
 
@@ -899,17 +940,6 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         if (!warm)
         {
             _lastFrame = WarmupPlan.Snapshot(plan, _frame, _phase);
-        }
-
-        if (_stopReason is not null && IsRunning)
-        {
-            Post(() =>
-            {
-                if (IsRunning)
-                {
-                    Stop();
-                }
-            });
         }
     }
 
