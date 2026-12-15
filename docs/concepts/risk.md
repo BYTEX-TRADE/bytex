@@ -267,9 +267,12 @@ on losing on the very position that breached the limit until somebody closes it 
 which is why `Flatten` exists, and why it has to be asked for.
 
 Exposure is what the portfolio carries on the venue plus what the order being
-judged would add; a submitted order list is judged order by order against what
-the ones before it in the same list would already have added, so a list cannot
-walk past the limit one small order at a time.
+judged would add. An order against a position that is larger than it closes the
+position and opens the other side with the rest, so it is judged on what the
+account would carry afterwards: the rest in place of the position. A submitted
+order list is judged order by order against what the ones before it in the same
+list would already have added, so a list cannot walk past the limit one small
+order at a time.
 
 `OrderPolicy.LossLimitDeniedCount` and `OrderPolicy.ExposureLimitDeniedCount`
 count what each limit stopped, and every denial is an `OrderDenied` event whose

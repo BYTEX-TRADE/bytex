@@ -191,7 +191,7 @@ public class OrderPolicyLimitsTests
         AssertDenied(h, "EXPOSURE_LIMIT");
     }
 
-    [Fact(Skip = "BUG: #923 - exposure counts the whole of a flipping order on top of the position it closes")]
+    [Fact]
     public void An_order_that_flips_a_position_is_judged_on_what_the_account_carries_after_it()
     {
         // A long worth 800 at the market and a sell of 0.030: it closes the long and leaves a short of 0.014, worth
@@ -208,7 +208,7 @@ public class OrderPolicyLimitsTests
         Assert.Equal(0, h.Engine.ExposureLimitDeniedCount);
     }
 
-    [Fact(Skip = "BUG: #923 - exposure counts the whole of a flipping order on top of the position it closes")]
+    [Fact]
     public void An_order_that_flips_a_position_past_the_limit_names_what_it_would_leave()
     {
         // The same long and a sell of 0.040: the short it leaves is worth 1,200, which is over the limit.
