@@ -742,7 +742,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         decimal trigger = o.Dec("triggerPrice");
         decimal avg = o.Dec("avgPrice");
         return new OrderStatusReport(AccountId, marketKey, string.IsNullOrEmpty(linkId) ? null : new ClientOrderId(linkId), new VenueOrderId(o.Str("orderId")),
-            o.Str("side") == "Buy" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(o.Str("orderType"), o.Str("stopOrderType")), MapTif(o.Str("timeInForce")), MapStatus(o.Str("orderStatus")),
+            o.Str("side") == "Buy" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(o.Str("orderType"), o.Str("stopOrderType"), IsIfTouched(o)), MapTif(o.Str("timeInForce")), MapStatus(o.Str("orderStatus")),
             instrument.MakeQuantity(o.Dec("qty")), instrument.MakeQuantity(o.Dec("cumExecQty")), o.Ms("createdTime"), o.Ms("updatedTime"), Clock.Timestamp, Guid.NewGuid(),
             price > 0m ? instrument.MakePrice(price) : null, trigger > 0m ? instrument.MakePrice(trigger) : null, TriggerType.Default, null, TrailingOffsetType.Price, null,
             avg > 0m ? avg : null, o.Str("timeInForce") == "PostOnly", o.Bool("reduceOnly"), null, null, ContingencyType.None, o.Str("rejectReason"));
@@ -836,18 +836,30 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         return reports;
     }
 
-    private static OrderType MapOrderType(string orderType, string stopOrderType)
+    private static OrderType MapOrderType(string orderType, string stopOrderType, bool ifTouched = false)
     {
         bool conditional = !string.IsNullOrEmpty(stopOrderType) && stopOrderType != "UNKNOWN";
         return (orderType, conditional) switch
         {
             ("Market", false) => OrderType.Market,
             ("Limit", false) => OrderType.Limit,
-            ("Market", true) => OrderType.StopMarket,
-            ("Limit", true) => OrderType.StopLimit,
+            ("Market", true) => ifTouched ? OrderType.MarketIfTouched : OrderType.StopMarket,
+            ("Limit", true) => ifTouched ? OrderType.LimitIfTouched : OrderType.StopLimit,
             _ => OrderType.Market,
         };
     }
+
+    /// <summary>
+    /// Whether a conditional order is an if-touched one rather than a stop, read from the venue's triggerDirection
+    /// the same way AddTrigger writes it: 1 triggers as the price rises to the trigger and 2 as it falls to it, and a
+    /// buy that waits for a fall or a sell that waits for a rise is an if-touched order.
+    /// </summary>
+    private static bool IsIfTouched(JsonElement o) => o.Long("triggerDirection") switch
+    {
+        1 => o.Str("side") == "Sell",
+        2 => o.Str("side") == "Buy",
+        _ => false,
+    };
 
     private static TimeInForce MapTif(string tif) => tif switch
     {

@@ -503,6 +503,26 @@ public sealed class BybitExecutionClientTests
     }
 
     [Theory]
+    [InlineData("Market", 2, OrderType.StopMarket)]
+    [InlineData("Market", 1, OrderType.MarketIfTouched)]
+    [InlineData("Limit", 2, OrderType.StopLimit)]
+    [InlineData("Limit", 1, OrderType.LimitIfTouched)]
+    public async Task A_conditional_order_is_reported_as_a_stop_or_an_if_touched_order_by_its_trigger_direction(string orderType, int triggerDirection, OrderType expected)
+    {
+        // The row is a SELL. triggerDirection is 1 when the order triggers as the price rises to the trigger and 2 when
+        // it falls to it. A sell that triggers on a fall is a stop; a sell that triggers on a rise is an if-touched
+        // order, which is how SubmitOrder sends MarketIfTouched and LimitIfTouched in the first place.
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        string row = OrderRow(orderType: orderType, stopOrderType: "Stop")
+            .Replace("\"triggerPrice\":\"0\"", "\"triggerPrice\":\"26000.0\",\"triggerDirection\":" + triggerDirection.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+
+        OrderStatusReport report = await SingleReportAsync(rig, row);
+
+        Assert.Equal(expected, report.OrderType);
+        Assert.Equal(new Price(26_000m, 1), report.TriggerPrice);
+    }
+
+    [Theory]
     [InlineData("GTC", TimeInForce.Gtc)]
     [InlineData("IOC", TimeInForce.Ioc)]
     [InlineData("FOK", TimeInForce.Fok)]
