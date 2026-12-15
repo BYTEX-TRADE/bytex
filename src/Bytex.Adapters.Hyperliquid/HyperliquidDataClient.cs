@@ -182,6 +182,10 @@ public sealed class HyperliquidDataClient : DataClientBase
                 Subscribe(HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(m.MarketKey));
                 break;
 
+            case SubscribeIndexPrices i:
+                Subscribe(HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(i.MarketKey));
+                break;
+
             case SubscribeFundingRates f:
                 Subscribe(HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(f.MarketKey));
                 break;
@@ -201,6 +205,7 @@ public sealed class HyperliquidDataClient : DataClientBase
             UnsubscribeTradeTicks t => (HyperliquidChannels.Trades, HyperliquidVenue.ToCoin(t.MarketKey), null),
             UnsubscribeOrderBookDeltas d => (HyperliquidChannels.L2Book, HyperliquidVenue.ToCoin(d.MarketKey), null),
             UnsubscribeMarkPrices m => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(m.MarketKey), null),
+            UnsubscribeIndexPrices i => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(i.MarketKey), null),
             UnsubscribeFundingRates f => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(f.MarketKey), null),
             UnsubscribeBars b => (HyperliquidChannels.Candle, HyperliquidVenue.ToCoin(b.CandleSeries.MarketKey), HyperliquidVenue.Interval(b.CandleSeries.Spec)),
             _ => null,
