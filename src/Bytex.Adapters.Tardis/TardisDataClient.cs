@@ -219,9 +219,11 @@ public sealed class TardisDataClient : DataClientBase
                 continue;
             }
 
+            // Not a stop: the file is in arrival order and the exchange's own time is not always monotonic in it, so a
+            // row past the end can be followed by rows inside the window.
             if (end is { } e && ts > e)
             {
-                break;
+                continue;
             }
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
@@ -249,9 +251,11 @@ public sealed class TardisDataClient : DataClientBase
                 continue;
             }
 
+            // Not a stop: the file is in arrival order and the exchange's own time is not always monotonic in it, so a
+            // row past the end can be followed by rows inside the window.
             if (end is { } e && ts > e)
             {
-                break;
+                continue;
             }
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
@@ -308,9 +312,11 @@ public sealed class TardisDataClient : DataClientBase
                 continue;
             }
 
+            // Not a stop: the file is in arrival order and the exchange's own time is not always monotonic in it, so a
+            // row past the end can be followed by rows inside the window.
             if (end is { } e && ts > e)
             {
-                break;
+                continue;
             }
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
@@ -397,9 +403,11 @@ public sealed class TardisDataClient : DataClientBase
                 continue;
             }
 
+            // Not a stop: the file is in arrival order and the exchange's own time is not always monotonic in it, so a
+            // row past the end can be followed by rows inside the window.
             if (end is { } e && ts > e)
             {
-                break;
+                continue;
             }
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
