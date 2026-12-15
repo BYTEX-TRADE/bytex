@@ -502,7 +502,7 @@ internal static class RiskNodes
                 "percent" => _entry * (1m + away * stopParams.Obj("offset").Dec("value", 1m) / 100m),
                 _ => ctx.Dec("stopLevel") ?? _entry,
             };
-            decimal stopValue = stopParams.Str("anchor", "level") == "percent" ? anchor : ActionNodes.ApplyOffset(stopParams.Obj("offset"), instrument, anchor, ctx.Dec("atr"), away);
+            decimal stopValue = stopParams.Str("anchor", "level") == "percent" ? anchor : ActionNodes.ApplyOffset(stopParams.Obj("offset"), instrument, anchor, ctx.Dec("atr"), away, defaultUnit: "atr", defaultValue: 1m);
             if (isLong ? stopValue >= _entry : stopValue <= _entry)
             {
                 // A stop on the wrong side of the entry would fill at once; fall back to one ATR (or 1%) away.
