@@ -10,7 +10,7 @@ namespace Bytex.Backtest.Tests;
 // not turned into a taker fill.
 public sealed class PostOnlyAmendTests
 {
-    [Fact(Skip = "BUG: #847 - a quantity-only amend fills a post-only order resting at the touch as taker")]
+    [Fact]
     public void A_quantity_only_amend_never_fills_a_post_only_order_as_taker()
     {
         // The touch never fills a resting order here, so the order is still resting at 100.00 when the ask comes down
