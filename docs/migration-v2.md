@@ -35,9 +35,8 @@ there is no promise of universal binary compatibility or automatic conversion.
 Financial semantics, fixed-point amounts, model event ordering and venue-native
 symbols are preserved. Vendor field names such as Databento ts_event and
 instrument_id remain vendor contracts. EXTERNAL remains a historical reconciliation
-strategy identity, not a candle origin. Human audit records retain their persisted
-actor field and historical values while local code uses AuditIdentity/AuditContext
-and AuthoredBy. Framework names such as IsExternalInit are not BYTEX vocabulary.
+strategy identity, not a candle origin. Framework names such as IsExternalInit
+are not BYTEX vocabulary.
 
 Historical conversion fixtures and change records intentionally show old names.
 They are evidence and migration input, not supported normal-reader aliases.
