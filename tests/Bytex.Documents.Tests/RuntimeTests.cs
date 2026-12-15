@@ -83,4 +83,28 @@ public sealed class RuntimeTests
         Assert.Contains("\"index\":", text, StringComparison.Ordinal);
         Assert.Contains("\"phase\":", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Non_positive_decision_history_disables_retention_without_throwing_on_emit()
+    {
+        StrategyDocument doc = Fixtures.Example("ema-cross");
+        Bytex.Core.Model.Instruments.Instrument instrument = Fixtures.BtcUsdt();
+        Bytex.Core.Model.Data.CandleSeries series = Fixtures.MinuteBars(instrument);
+
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "zero-history" });
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = Bytex.Core.Model.AccountType.Cash,
+            StartingBalances = [new Bytex.Core.Model.Primitives.Money(1_000_000m, Bytex.Core.Model.Primitives.Currencies.USDT), new Bytex.Core.Model.Primitives.Money(10m, Bytex.Core.Model.Primitives.Currencies.BTC)],
+        });
+        engine.AddData(Fixtures.RandomWalkBars(instrument, series, 300).Cast<Bytex.Core.Model.Data.IData>());
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = doc, StrategyId = new StrategyId("Doc-ZH"), DecisionHistory = 0 });
+        engine.AddStrategy(strategy);
+        engine.Run();
+
+        Assert.Empty(strategy.Decisions);
+        Assert.True(engine.GetResult().TotalOrders > 0);
+    }
 }

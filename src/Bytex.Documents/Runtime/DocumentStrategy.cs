@@ -942,12 +942,16 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         }
 
         StrategyEvent e = new(StrategyId.Value, kind, nodeId, message, values ?? new Dictionary<string, string>(StringComparer.Ordinal), Clock.Timestamp, Clock.Timestamp);
-        if (_decisions.Count >= Config.DecisionHistory)
+        if (Config.DecisionHistory > 0)
         {
-            _decisions.RemoveRange(0, Math.Max(1, Config.DecisionHistory / 10));
+            if (_decisions.Count >= Config.DecisionHistory)
+            {
+                _decisions.RemoveRange(0, Math.Max(1, Config.DecisionHistory / 10));
+            }
+
+            _decisions.Add(e);
         }
 
-        _decisions.Add(e);
         if (Config.EmitDecisionEvents && IsRegistered)
         {
             PublishData(e);
