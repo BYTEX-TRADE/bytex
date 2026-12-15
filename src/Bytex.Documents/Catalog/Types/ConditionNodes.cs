@@ -531,7 +531,7 @@ internal static class ConditionNodes
         }
     }
 
-    private sealed class AfterBarsNode : NodeBase
+    private sealed class AfterBarsNode : NodeBase, IStatefulNode
     {
         private long? _since;
 
@@ -539,6 +539,10 @@ internal static class ConditionNodes
             : base(ctx)
         {
         }
+
+        public System.Text.Json.JsonElement SaveState() => System.Text.Json.JsonSerializer.SerializeToElement(new { since = _since });
+
+        public void LoadState(System.Text.Json.JsonElement state) => _since = state.TryGetProperty("since", out System.Text.Json.JsonElement v) && v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetInt64() : null;
 
         public override void Evaluate(EvalContext ctx)
         {
