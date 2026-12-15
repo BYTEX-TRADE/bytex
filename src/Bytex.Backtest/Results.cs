@@ -761,7 +761,8 @@ public static class ReportWriter
         _ => Quote(value.ToString() ?? string.Empty),
     };
 
-    private static string Quote(string text) => text.Contains(',') || text.Contains('"') ? "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"" : text;
+    // A comma, a quote or a line break inside a field all end it early unless it is quoted (RFC 4180, 2.6).
+    private static string Quote(string text) => text.Contains(',') || text.Contains('"') || text.Contains('\r') || text.Contains('\n') ? "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"" : text;
 
     /// <summary>
     /// Serialises the full result (statistics, curves, and tables) as JSON.
