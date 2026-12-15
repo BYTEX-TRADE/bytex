@@ -25,6 +25,12 @@ public sealed class BybitDataClient : DataClientBase
     private readonly Dictionary<MarketKey, (decimal Bid, decimal Ask, decimal BidSize, decimal AskSize)> _bookTops = new();
 
     /// <summary>
+    /// The settlement each contract's predicted funding rate is for. A tickers delta carries only the fields that
+    /// changed, so a new rate arrives without the settlement time it still belongs to.
+    /// </summary>
+    private readonly Dictionary<MarketKey, UnixNanos> _nextFunding = new();
+
+    /// <summary>
     /// The options whose trades are subscribed. Kept because one option trade topic serves every contract on an
     /// underlying, so dropping it when a single contract unsubscribes would stop the trades of all the others.
     /// </summary>
@@ -455,9 +461,20 @@ public sealed class BybitDataClient : DataClientBase
             HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("indexPrice")), ts, now));
         }
 
+        UnixNanos? nextFunding = null;
+        if (d.Has("nextFundingTime"))
+        {
+            nextFunding = d.Ms("nextFundingTime");
+            _nextFunding[instrument.Id] = nextFunding.Value;
+        }
+        else if (_nextFunding.TryGetValue(instrument.Id, out UnixNanos known))
+        {
+            nextFunding = known;
+        }
+
         if (d.Has("fundingRate"))
         {
-            HandleData(new FundingRateUpdate(instrument.Id, d.Dec("fundingRate"), d.Has("nextFundingTime") ? d.Ms("nextFundingTime") : null, ts, now));
+            HandleData(new FundingRateUpdate(instrument.Id, d.Dec("fundingRate"), nextFunding, ts, now));
         }
     }
 
