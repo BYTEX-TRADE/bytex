@@ -54,10 +54,11 @@ public static class KucoinFuturesVenue
     public const int CandlePage = 200;
 
     /// <summary>
-    /// How many funding settlements one request answers with. The venue documents no limit and answered every
-    /// settlement in the windows measured, so this bounds a request rather than describing a cap the venue enforces.
+    /// How many funding settlements one request answers with, and they are the NEWEST of the window asked for. The
+    /// venue documents no limit; measured on 2026-12-15, XBTUSDTM asked for the 365 days to now answered exactly 100
+    /// rows covering the last 33 days, and asked for 60 days answered the same 100.
     /// </summary>
-    public const int FundingPage = 1000;
+    public const int FundingPage = 100;
 
     /// <summary>What a contract is worth in base currency, kept on the instrument so an order can be denominated in it.</summary>
     public const string MultiplierInfo = "contractMultiplier";

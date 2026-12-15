@@ -126,7 +126,7 @@ class Bytex.Adapters.Kucoin.KucoinFuturesVenue
     ContractSuffix = M : System.String
     DefaultHttpBase = https://api-futures.kucoin.com : System.String
     DefaultLeverage = 1 : System.Int32
-    FundingPage = 1000 : System.Int32
+    FundingPage = 100 : System.Int32
     Granularity(Bytex.Core.Model.Data.SamplingRule spec) -> System.Int32
     Multiplier(Bytex.Core.Model.Instruments.Instrument instrument) -> System.Decimal
     MultiplierInfo = contractMultiplier : System.String

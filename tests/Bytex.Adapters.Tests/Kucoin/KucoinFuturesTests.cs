@@ -389,6 +389,48 @@ public sealed class KucoinFuturesTests
         Assert.All(rates, r => Assert.Equal("bx-market:v2/KUCOIN/XBTUSDT-PERP", r.MarketKey.ToString()));
     }
 
+    [Fact]
+    public async Task A_funding_window_longer_than_one_venue_answer_comes_back_whole()
+    {
+        // The venue answers a funding window with at most 100 settlements, and they are the NEWEST 100 of it.
+        // Measured on 2026-12-15: XBTUSDTM asked for the 365 days to now answered exactly 100 rows, from
+        // 2026-11-12 08:00 to 2026-12-15 08:00, newest first; asked for 60 days it answered the same 100; asked
+        // for 20 days a year back it answered 60 - so the older settlements are there and only a narrower window
+        // reaches them. The stub is that venue: every settlement of the window it is asked for, newest first,
+        // cut at 100.
+        const int venueAnswer = 100;
+        const long eightHours = 28_800_000L;
+        const int settlements = 180;
+        long first = 1_758_441_600_000L;
+        long[] timepoints = [.. Enumerable.Range(0, settlements).Select(i => first + (i * eightHours))];
+
+        Routes routes = new Routes().On("GET", "/api/v1/contract/funding-rates", r =>
+        {
+            long from = long.Parse(r.Query("from")!, System.Globalization.CultureInfo.InvariantCulture);
+            long to = long.Parse(r.Query("to")!, System.Globalization.CultureInfo.InvariantCulture);
+            return StubResponse.Json(KucoinPayloads.FundingRates([.. timepoints
+                .Where(t => t >= from && t <= to)
+                .OrderByDescending(t => t)
+                .Take(venueAnswer)
+                .Select(t => (t, "0.0001"))]));
+        });
+
+        await using LoopbackServer server = new(routes.Handle);
+
+        // Sixty days of eight-hourly settlements: 180 of them, which no single answer holds.
+        IReadOnlyList<FundingRateUpdate> rates = await KucoinHistory.FetchFundingRatesAsync(
+            Http(server),
+            MarketKey.Parse("bx-market:v2/KUCOIN/XBTUSDT-PERP"),
+            UnixNanos.FromMilliseconds(first).ToDateTimeOffset(),
+            UnixNanos.FromMilliseconds(timepoints[^1]).ToDateTimeOffset());
+
+        // Every settlement of the window, oldest first - not the newest 100 with the first 80 silently missing.
+        Assert.Equal(settlements, rates.Count);
+        Assert.Equal(UnixNanos.FromMilliseconds(first), rates[0].EventTime);
+        Assert.Equal(UnixNanos.FromMilliseconds(timepoints[^1]), rates[^1].EventTime);
+        Assert.True(rates.Zip(rates.Skip(1)).All(p => p.First.EventTime.Value < p.Second.EventTime.Value), "oldest first, each once");
+    }
+
     // ----- which market a client is pointed at -----
 
     [Fact]
