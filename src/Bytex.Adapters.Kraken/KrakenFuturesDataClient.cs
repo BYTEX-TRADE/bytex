@@ -207,6 +207,9 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             case SubscribeMarkPrices m:
                 Add(KrakenFuturesStream.TickerFeed, Raw(m.MarketKey));
                 break;
+            case SubscribeIndexPrices i:
+                Add(KrakenFuturesStream.TickerFeed, Raw(i.MarketKey));
+                break;
             case SubscribeFundingRates f:
                 Add(KrakenFuturesStream.TickerFeed, Raw(f.MarketKey));
                 break;
@@ -244,6 +247,7 @@ public sealed class KrakenFuturesDataClient : DataClientBase
         {
             UnsubscribeQuoteTicks q => (KrakenFuturesStream.TickerFeed, Raw(q.MarketKey)),
             UnsubscribeMarkPrices m => (KrakenFuturesStream.TickerFeed, Raw(m.MarketKey)),
+            UnsubscribeIndexPrices i => (KrakenFuturesStream.TickerFeed, Raw(i.MarketKey)),
             UnsubscribeFundingRates f => (KrakenFuturesStream.TickerFeed, Raw(f.MarketKey)),
             UnsubscribeTradeTicks t => (KrakenFuturesStream.TradeFeed, Raw(t.MarketKey)),
             UnsubscribeOrderBookDeltas d => (KrakenFuturesStream.BookFeed, Raw(d.MarketKey)),

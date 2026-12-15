@@ -606,4 +606,35 @@ public sealed class KrakenDataClientTests
         Assert.NotNull(response.Error);
         Assert.Contains("Kraken futures data client", response.Error!, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Futures_index_price_subscribe_and_unsubscribe_drive_the_ticker_feed()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+
+        await rig.Client.SubscribeAsync(
+            new SubscribeIndexPrices(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.Empty(rig.Sink.SubscriptionFailures);
+        JsonElement sub = await rig.NextRequestAsync();
+        Assert.Equal("subscribe", sub.Str("event"));
+        Assert.Equal("ticker", sub.Str("feed"));
+        Assert.Equal("PF_XBTUSD", sub.GetProperty("product_ids")[0].GetString());
+
+        await rig.Session.SendTextAsync(KrakenPayloads.FuturesTicker);
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+        IndexPriceUpdate index = Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(83996m, index.Value.Value);
+
+        await rig.Client.UnsubscribeAsync(
+            new UnsubscribeIndexPrices(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        JsonElement unsub = await rig.NextRequestAsync();
+        Assert.Equal("unsubscribe", unsub.Str("event"));
+        Assert.Equal("ticker", unsub.Str("feed"));
+        Assert.Equal("PF_XBTUSD", unsub.GetProperty("product_ids")[0].GetString());
+    }
 }
