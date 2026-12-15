@@ -922,4 +922,25 @@ public sealed class OkxExecutionClientTests
         // Netting, because this client never sends a position side - which is what the venue's net mode means.
         Assert.Equal(OmsType.Netting, rig.Client.OmsType);
     }
+
+    [Fact]
+    public async Task Order_change_with_empty_clOrdId_falls_back_to_tracked_venue_ordId()
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+
+        LimitOrder order = rig.Orders.Limit(_pair, OrderSide.Buy, rig.Instrument(_pair).MakeQuantity(1m), rig.Instrument(_pair).MakePrice(100m));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        order.Apply(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId("312269865356374016"), rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.TradingRuntime.TradingRuntime.Cache.UpdateOrder(order);
+
+        await rig.Session.SendTextAsync("""
+            {"arg":{"channel":"orders","instType":"SPOT"},"data":[{"instType":"SPOT","instId":"BTC-USDT","ordId":"312269865356374016","clOrdId":"","px":"100","sz":"1","ordType":"limit","side":"buy","tdMode":"cash","accFillSz":"0","fillSz":"0","state":"canceled","uTime":"1700000001000","cTime":"1700000000000"}]}
+            """);
+
+        OrderCanceled canceled = await rig.Sink.NextOrderEventAsync<OrderCanceled>();
+        Assert.Equal(order.ClientOrderId, canceled.ClientOrderId);
+        Assert.Equal(new VenueOrderId("312269865356374016"), canceled.VenueOrderId);
+    }
 }

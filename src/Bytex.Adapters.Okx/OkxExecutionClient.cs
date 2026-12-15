@@ -342,17 +342,9 @@ public sealed class OkxExecutionClient : ExecutionClientBase
     /// </summary>
     private void HandleOrderChange(JsonElement o)
     {
-        string clOrdId = o.Str("clOrdId");
-        if (clOrdId.Length == 0)
-        {
-            // An order this node did not place - placed by hand, or by something else on the same account. There is
-            // no id to attribute it to, so there is nothing to report.
-            return;
-        }
-
         // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
         // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(clOrdId, o.Str("ordId")) is not { } order)
+        if (OrderPlacedHere(o.Str("clOrdId"), o.Str("ordId")) is not { } order)
         {
             return;
         }
