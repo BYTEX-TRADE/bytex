@@ -676,6 +676,30 @@ public sealed class GateExecutionClientTests
     }
 
     [Fact]
+    public async Task A_derivative_balance_push_keeps_the_margin_already_in_use()
+    {
+        // The account read on connect says 100 of the 2500.25 is held as margin. The balances channel then sends only
+        // the new total after a fee - it carries no available figure - and that must not free the margin a position
+        // still holds.
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+        AccountState connected = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(100m, connected.Balances.Single(b => b.Total.Currency.Code == "USDT").Locked.Amount);
+
+        WsSession session = await rig.Server.NextSessionAsync();
+        await session.SendTextAsync(
+            """
+            {"time":1790350300,"time_ms":1790350300123,"channel":"futures.balances","event":"update","result":[{"balance":2500.15,"change":-0.1,"text":"BTC_USDT:900000001","time":1790350300,"time_ms":1790350300120,"type":"fee","user":"12345678","currency":"USDT"}]}
+            """);
+
+        AccountState pushed = await rig.Sink.NextAccountStateAsync();
+        AccountBalance usdt = pushed.Balances.Single(b => b.Total.Currency.Code == "USDT");
+
+        Assert.Equal(2500.15m, usdt.Total.Amount);
+        Assert.Equal(100m, usdt.Locked.Amount);
+        Assert.Equal(2400.15m, usdt.Free.Amount);
+    }
+
+    [Fact]
     public async Task A_mass_status_asks_for_orders_fills_and_positions()
     {
         await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();

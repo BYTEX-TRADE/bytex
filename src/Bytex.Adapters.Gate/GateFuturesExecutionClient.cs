@@ -448,7 +448,12 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         List<AccountBalance> all;
         lock (_gate)
         {
-            _balances[currency] = AccountBalance.Of(new Money(total, currency), new Money(0m, currency));
+            // The push carries the new total and no available figure, so it says nothing about the margin held by
+            // positions and orders. Keep the last locked amount known rather than declaring all of it free.
+            decimal locked = _balances.TryGetValue(currency, out AccountBalance? previous) ? previous.Locked.Amount : 0m;
+            _balances[currency] = AccountBalance.Of(
+                new Money(total, currency),
+                new Money(Math.Clamp(locked, 0m, Math.Max(0m, total)), currency));
             all = _balances.Values.ToList();
         }
 
