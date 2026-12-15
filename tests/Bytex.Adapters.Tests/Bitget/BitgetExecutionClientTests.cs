@@ -409,6 +409,42 @@ public sealed class BitgetExecutionClientTests
     }
 
     [Fact]
+    public async Task A_spot_amend_of_one_field_still_sends_the_price_and_the_size_the_replacement_needs()
+    {
+        // The replacement is a new order, and cancel-replace-order takes symbol, price and size as REQUIRED fields:
+        // an amend that changes only the price still has to say how big the new order is, and one that changes only
+        // the size still has to say where it rests. What is not changing is what the order already has.
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder repriced = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m));
+        await rig.SubmitAsync(repriced);
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument, repriced.ClientOrderId, null, null, rig.At(49000m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        using (JsonDocument body = rig.LastBody(SpotCancelReplace))
+        {
+            Assert.Equal("49000.00", body.RootElement.GetProperty("price").GetString());
+            Assert.True(body.RootElement.TryGetProperty("size", out JsonElement size), "a price-only amend sent no size");
+            Assert.Equal("0.010000", size.GetString());
+        }
+
+        LimitOrder resized = rig.Orders.Limit(rig.Instrument, OrderSide.Sell, rig.Qty(0.03m), rig.At(51000m));
+        await rig.SubmitAsync(resized);
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument, resized.ClientOrderId, null, rig.Qty(0.02m), null, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        using (JsonDocument body = rig.LastBody(SpotCancelReplace))
+        {
+            Assert.Equal("0.020000", body.RootElement.GetProperty("size").GetString());
+            Assert.True(body.RootElement.TryGetProperty("price", out JsonElement price), "a size-only amend sent no price");
+            Assert.Equal("51000.00", price.GetString());
+        }
+    }
+
+    [Fact]
     public async Task An_amend_the_venue_refuses_is_reported_as_a_modify_rejection()
     {
         await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
