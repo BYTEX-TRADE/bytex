@@ -91,6 +91,42 @@ public sealed class ContingentOrderTests
     }
 
     [Fact]
+    public void Cancel_all_sells_preserves_a_dormant_buy_under_a_resting_buy_parent()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? list = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s =>
+            {
+                var listId = s.Orders.GenerateOrderListId();
+                var parentId = s.Orders.GenerateClientOrderId();
+                LimitOrder Child(OrderSide side, decimal price) => new(s.Orders.Limit(sim.Id, side, sim.Qty(1m), sim.Px(price)).InitEvent with
+                {
+                    OrderListId = listId,
+                    ParentOrderId = parentId,
+                });
+
+                LimitOrder buy = Child(OrderSide.Buy, 98.00m);
+                LimitOrder sell = Child(OrderSide.Sell, 101.00m);
+                LimitOrder parent = new(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99.00m), clientOrderId: parentId).InitEvent with
+                {
+                    Contingency = ContingencyType.Oto,
+                    OrderListId = listId,
+                    LinkedOrderIds = [buy.ClientOrderId, sell.ClientOrderId],
+                });
+                list = s.SubmitList(new OrderList(listId, [parent, buy, sell]));
+            })
+            .At(1600, s => s.CancelAll(sim.Id, OrderSide.Sell))
+            .Quote(2000, 100.00m, 100.10m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Accepted, list!.Orders[0].Status);
+        Assert.Equal(OrderStatus.Canceled, list.Orders[2].Status);
+        Assert.Equal(OrderStatus.Accepted, list.Orders[1].Status);
+        Assert.Equal(1, sim.Exchange.OpenOrderCount);
+    }
+
+    [Fact]
     public void Cancelling_the_unfilled_entry_cancels_its_dormant_exits()
     {
         using SimHarness sim = SimHarness.Spot();
