@@ -26,7 +26,7 @@ public sealed class SignalEmptyValueTests
         Assert.All(signals, s => Assert.Equal(7m, s.Value));
     }
 
-    [Fact(Skip = "BUG: #850 - act.signal publishes its constant when a connected value input has no value")]
+    [Fact]
     public void A_connected_value_input_that_has_no_value_publishes_nothing()
     {
         // The strategy never opens a position, so the unrealized percent wired into the signal never has a value.
