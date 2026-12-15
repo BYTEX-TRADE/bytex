@@ -338,6 +338,7 @@ internal static class LevelNodes
                 _day = day;
                 _pv = 0m;
                 _volume = 0m;
+                _deviations.Clear();
             }
 
             decimal typical = BarMath.Typical(bar);
