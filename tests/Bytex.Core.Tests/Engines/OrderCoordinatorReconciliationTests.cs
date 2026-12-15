@@ -484,6 +484,25 @@ public class OrderCoordinatorReconciliationTests
     }
 
     [Fact]
+    public void Triggered_status_without_a_trigger_time_queues_the_stop_limit_once()
+    {
+        ExecHarness h = new();
+        StopLimitOrder order = h.SubmitAndAccept(TestOrders.StopLimit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "51000.00", "50900.00"));
+        OrderStatusReport report = Report("V-O-1", OrderStatus.Triggered, "1.000", "0.000", clientOrderId: "O-1",
+            type: OrderType.StopLimit, price: "51000.00", trigger: "50900.00");
+        Assert.Null(h.Cache.OwnOrders.PriceOf(order.ClientOrderId));
+
+        h.Engine.ReconcileOrderReport(report, []);
+        h.Engine.ReconcileOrderReport(report, []);
+
+        Assert.Equal(OrderStatus.Triggered, order.Status);
+        Assert.Equal(51_000m, h.Cache.OwnOrders.PriceOf(order.ClientOrderId));
+        OrderTriggered triggered = Assert.Single(h.OrderEvents.Of<OrderTriggered>());
+        Assert.True(triggered.Reconciliation);
+        Assert.Equal(report.TsLast, triggered.EventTime);
+    }
+
+    [Fact]
     public void External_stop_order_is_rebuilt_with_its_trigger_price()
     {
         ExecHarness h = new();
