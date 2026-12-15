@@ -97,6 +97,23 @@ public class OrderPolicyCapsTests
     }
 
     [Fact]
+    public void An_order_the_venue_has_not_answered_yet_counts_towards_the_working_order_cap()
+    {
+        // Sent and not yet acknowledged: the venue will be working it whether or not its answer has arrived, so a burst
+        // of orders sent before the first acknowledgement cannot each find the instrument under its cap.
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = new RiskLimits { MaxWorkingOrdersPerInstrument = 1 } });
+        LimitOrder inFlight = Buy("O-IN-FLIGHT", TestInstruments.BtcUsdt());
+        h.Cache.AddOrder(inFlight);
+        inFlight.Apply(TestEvents.Submitted(inFlight));
+        h.Cache.UpdateOrder(inFlight);
+
+        h.Submit(Buy("O-1", TestInstruments.BtcUsdt()));
+
+        Assert.Contains("1 working on bx-market:v2/BINANCE/BTCUSDT reaches the cap of 1", AssertDenied(h, "ORDER_CAP").Reason, StringComparison.Ordinal);
+        Assert.Equal(1, h.Engine.CapDeniedCount);
+    }
+
+    [Fact]
     public void A_cap_never_stops_an_order_getting_out()
     {
         RiskHarness h = Harness(new OrderPolicyConfig { Limits = new RiskLimits { MaxOpenPositionsPerInstrument = 1, MaxOpenPositions = 1, MaxWorkingOrdersPerInstrument = 1, MaxWorkingOrders = 1 } });

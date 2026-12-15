@@ -750,14 +750,14 @@ public sealed class OrderPolicy : Component
             return $"POSITION_CAP: {_cache.PositionsOpenCount()} open across the account reaches the cap of {total}";
         }
 
-        int working = _cache.OrdersOpenCount(marketKey: instrument.Id) + (pending?.Orders(instrument.Id) ?? 0);
+        int working = WorkingOrders(instrument.Id) + (pending?.Orders(instrument.Id) ?? 0);
         if (_limits.MaxWorkingOrdersPerInstrument is { } ordersHere && working >= ordersHere)
         {
             CapDeniedCount++;
             return $"ORDER_CAP: {working} working on {instrument.Id} reaches the cap of {ordersHere}";
         }
 
-        int workingAll = _cache.OrdersOpenCount() + (pending?.Count ?? 0);
+        int workingAll = WorkingOrders() + (pending?.Count ?? 0);
         if (_limits.MaxWorkingOrders is { } ordersAll && workingAll >= ordersAll)
         {
             CapDeniedCount++;
@@ -766,6 +766,14 @@ public sealed class OrderPolicy : Component
 
         return null;
     }
+
+    /// <summary>
+    /// The orders working on the venue: those it has accepted, and those sent to it that it has not answered yet - an
+    /// order in flight is working there the moment it arrives, so leaving it out let a burst sent before the first
+    /// acknowledgement walk past a cap one order at a time.
+    /// </summary>
+    private int WorkingOrders(MarketKey? marketKey = null) =>
+        _cache.OrdersOpenCount(marketKey: marketKey) + _cache.OrdersInflight(marketKey: marketKey).Count(o => !o.IsOpen);
 
     /// <summary>
     /// What the orders already judged in one submitted list would add if they all went: an order list is judged order
