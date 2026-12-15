@@ -245,6 +245,31 @@ public sealed class HyperliquidExecutionClientTests
         Assert.Equal("4720.8375", state.Info["crossMaintenanceMarginUsed"]);
     }
 
+    [Fact(Skip = "BUG: #1016 the account is read once on connecting and never again")]
+    public async Task A_fill_brings_a_fresh_account_state()
+    {
+        // A fill moves the collateral and the margin held against it: the fee comes off, a closed position's profit
+        // comes in, an opened one holds margin. The account here is the venue's own figures and nothing else - the
+        // engine does not work a balance out from fills - so unless the account is read again, the free margin the
+        // risk checks judge every later order against is whatever it was when the node connected.
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Sink.NextAccountStateAsync(); // on connecting
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Sell, rig.Btc.MakeQuantity(0.31975m), rig.Btc.MakePrice(83843m)));
+        await rig.SubmitAsync(order);
+
+        await rig.Session.SendTextAsync(Fill(order.ClientOrderId));
+
+        AccountState after = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(38252.7m, Assert.Single(after.Balances).Total.Amount);
+        Assert.Equal(2, rig.Server.RequestsTo(HyperliquidVenue.InfoPath).Count(r => ReadType(r) == HyperliquidReads.ClearinghouseState));
+
+        static string? ReadType(RecordedRequest request)
+        {
+            using JsonDocument body = JsonDocument.Parse(request.Body);
+            return body.RootElement.GetProperty("type").GetString();
+        }
+    }
+
     [Fact]
     public async Task The_position_is_read_from_the_signed_size_so_a_short_is_a_short()
     {
