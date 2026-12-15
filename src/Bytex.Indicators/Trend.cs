@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 
@@ -176,7 +177,7 @@ public sealed class Supertrend : Indicator
     private bool _hasBands;
 
     public Supertrend(int period = DefaultPeriod, decimal multiplier = DefaultMultiplier)
-        : base($"SUPERTREND({period},{multiplier})")
+        : base(string.Create(CultureInfo.InvariantCulture, $"SUPERTREND({period},{multiplier})"))
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(multiplier, 0m);
@@ -281,7 +282,7 @@ public sealed class ParabolicSar : Indicator
     private bool _started;
 
     public ParabolicSar(decimal step = DefaultStep, decimal maximum = DefaultMaximum)
-        : base($"PSAR({step},{maximum})")
+        : base(string.Create(CultureInfo.InvariantCulture, $"PSAR({step},{maximum})"))
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(step, 0m);
         ArgumentOutOfRangeException.ThrowIfLessThan(maximum, step);
