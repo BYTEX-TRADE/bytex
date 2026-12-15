@@ -434,4 +434,27 @@ public class ValidatorTests
         Assert.Equal("structural", Check(Sound() with { Instruments = [] }).StoppedAt);
         Assert.Equal("context", Check(Sound()).StoppedAt);
     }
+
+    [Fact]
+    public void A_numeric_node_parameter_refuses_a_non_numeric_document_parameter_reference()
+    {
+        StrategyDocument doc = Sound();
+        NodeDef avg = doc.Nodes[1] with { Params = Json("""{ "period": { "$param": "mode" } }""") };
+        StrategyDocument referencing = doc with
+        {
+            Parameters = [new ParameterDef { Name = "mode", Type = "enum", Value = "fast" }],
+            Nodes = [doc.Nodes[0], avg, doc.Nodes[2], doc.Nodes[3]],
+        };
+
+        Finding finding = Block(referencing, Codes.ParamInvalid);
+        Assert.Equal("avg", finding.NodeId);
+        Assert.Contains("mode", finding.Message, StringComparison.Ordinal);
+
+        // Also reject bool parameter references bound to numeric node parameters.
+        StrategyDocument boolRef = referencing with
+        {
+            Parameters = [new ParameterDef { Name = "mode", Type = "bool", Value = "true" }],
+        };
+        Block(boolRef, Codes.ParamInvalid);
+    }
 }
