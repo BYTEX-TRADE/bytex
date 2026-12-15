@@ -952,6 +952,11 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 continue;
             }
 
+            if (p.Filled("mgnMode") && !p.Str("mgnMode").Equals(TradeMode, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             decimal contracts = p.Dec("pos");
             UnixNanos ts = p.Filled("uTime") ? p.Ms("uTime") : Clock.Timestamp;
             if (contracts == 0m)
