@@ -228,7 +228,7 @@ internal static class ConditionNodes
         Factory = ctx => new LogicNode(ctx, combine, identity),
     };
 
-    private sealed class CrossNode : NodeBase
+    private sealed class CrossNode : NodeBase, IStatefulNode
     {
         private int _previousSign;
         private bool _hasPrevious;
@@ -236,6 +236,18 @@ internal static class ConditionNodes
         public CrossNode(NodeBuildContext ctx)
             : base(ctx)
         {
+        }
+
+        public System.Text.Json.JsonElement SaveState() => System.Text.Json.JsonSerializer.SerializeToElement(new
+        {
+            previousSign = _previousSign,
+            hasPrevious = _hasPrevious,
+        });
+
+        public void LoadState(System.Text.Json.JsonElement state)
+        {
+            _previousSign = state.TryGetProperty("previousSign", out System.Text.Json.JsonElement s) && s.ValueKind == System.Text.Json.JsonValueKind.Number ? s.GetInt32() : 0;
+            _hasPrevious = state.TryGetProperty("hasPrevious", out System.Text.Json.JsonElement h) && h.ValueKind == System.Text.Json.JsonValueKind.True;
         }
 
         public override void Evaluate(EvalContext ctx)
