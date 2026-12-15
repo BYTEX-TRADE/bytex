@@ -197,6 +197,37 @@ public sealed class KucoinFuturesExecutionClientTests
         Assert.Equal(1_000m, usdt.Locked.Amount);
     }
 
+    // An account that has never switched to cross margin is still sent the venue's older wallet subjects. Two of them
+    // carry no balance at all - only the margin held against orders, or the amount held for a withdrawal - and the
+    // third carries what is available and what is held, but no total. None of them may be read as a total of zero.
+    [Fact(Skip = "BUG: #1068 KuCoin futures publishes a zero balance on orderMargin.change and withdrawHold.change")]
+    public async Task The_older_wallet_subjects_never_report_the_balance_as_zero()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Sink.NextAccountStateAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"topic":"/contractAccount/wallet","type":"message","subject":"orderMargin.change","channelType":"private",
+             "data":{"orderMargin":5923,"currency":"USDT","timestamp":1553842862614}}
+            """);
+        await rig.Session.SendTextAsync("""
+            {"topic":"/contractAccount/wallet","type":"message","subject":"withdrawHold.change","channelType":"private",
+             "data":{"withdrawHold":100,"currency":"USDT","timestamp":1553842862615}}
+            """);
+        await rig.Session.SendTextAsync("""
+            {"topic":"/contractAccount/wallet","type":"message","subject":"availableBalance.change","channelType":"private",
+             "data":{"availableBalance":5923,"holdBalance":2312,"currency":"USDT","timestamp":1553842862616}}
+            """);
+
+        // The first balance published after the welcome is the one the available-balance push states: 5,923 free and
+        // 2,312 held, so 8,235 in all.
+        AccountState state = await rig.Sink.NextAccountStateAsync();
+        AccountBalance usdt = Assert.Single(state.Balances, b => b.Total.Currency == Currencies.USDT);
+        Assert.Equal(8_235m, usdt.Total.Amount);
+        Assert.Equal(2_312m, usdt.Locked.Amount);
+        Assert.Equal(5_923m, usdt.Free.Amount);
+    }
+
     // ----- an order, in contracts -----
 
     [Fact]
