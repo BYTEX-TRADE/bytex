@@ -58,6 +58,8 @@ public sealed record CsvColumns
 /// </summary>
 public static class CsvLoader
 {
+    private static readonly CsvColumns Defaults = new();
+
     public static IReadOnlyList<Bar> LoadBars(string path, Instrument instrument, CandleSeries candleSeries, CsvColumns? columns = null)
     {
         ArgumentNullException.ThrowIfNull(instrument);
@@ -70,7 +72,7 @@ public static class CsvLoader
             Price high = instrument.MakePrice(Dec(Get(row, columns.High)));
             Price low = instrument.MakePrice(Dec(Get(row, columns.Low)));
             Price close = instrument.MakePrice(Dec(Get(row, columns.Close)));
-            Quantity volume = new(Dec(GetOptional(row, columns.Volume) ?? "0"), instrument.SizePrecision);
+            Quantity volume = new(Dec(GetOptional(row, columns.Volume, Defaults.Volume) ?? "0"), instrument.SizePrecision);
             bars.Add(new Bar(candleSeries, open, high, low, close, volume, ts, ts));
         }
 
@@ -88,8 +90,8 @@ public static class CsvLoader
             UnixNanos ts = ParseTimestamp(Get(row, columns.Timestamp), columns.TimestampFormat);
             Price bid = instrument.MakePrice(Dec(Get(row, columns.Bid)));
             Price ask = instrument.MakePrice(Dec(Get(row, columns.Ask)));
-            Quantity bidSize = new(Dec(GetOptional(row, columns.BidSize) ?? "1"), instrument.SizePrecision);
-            Quantity askSize = new(Dec(GetOptional(row, columns.AskSize) ?? "1"), instrument.SizePrecision);
+            Quantity bidSize = new(Dec(GetOptional(row, columns.BidSize, Defaults.BidSize) ?? "1"), instrument.SizePrecision);
+            Quantity askSize = new(Dec(GetOptional(row, columns.AskSize, Defaults.AskSize) ?? "1"), instrument.SizePrecision);
             ticks.Add(new QuoteTick(instrument.Id, bid, ask, bidSize, askSize, ts, ts));
         }
 
@@ -107,8 +109,8 @@ public static class CsvLoader
             UnixNanos ts = ParseTimestamp(Get(row, columns.Timestamp), columns.TimestampFormat);
             Price price = instrument.MakePrice(Dec(Get(row, columns.Price)));
             Quantity size = new(Dec(Get(row, columns.Size)), instrument.SizePrecision);
-            AggressorSide aggressor = ParseSide(GetOptional(row, columns.Side));
-            string tradeId = GetOptional(row, columns.TradeId) ?? (++counter).ToString(CultureInfo.InvariantCulture);
+            AggressorSide aggressor = ParseSide(GetOptional(row, columns.Side, Defaults.Side));
+            string tradeId = GetOptional(row, columns.TradeId, Defaults.TradeId) ?? (++counter).ToString(CultureInfo.InvariantCulture);
             ticks.Add(new TradeTick(instrument.Id, price, size, aggressor, new TradeId(tradeId), ts, ts));
         }
 
@@ -212,7 +214,11 @@ public static class CsvLoader
     private static string Get(Dictionary<string, string> row, string column) =>
         row.TryGetValue(column, out string? value) ? value : throw new FormatException($"CSV is missing column '{column}'.");
 
-    private static string? GetOptional(Dictionary<string, string> row, string column) => row.TryGetValue(column, out string? value) ? value : null;
+    // An optional column may be absent only under its default name: one the caller mapped is expected to be there.
+    private static string? GetOptional(Dictionary<string, string> row, string column, string defaultColumn) =>
+        row.TryGetValue(column, out string? value) ? value
+        : string.Equals(column, defaultColumn, StringComparison.OrdinalIgnoreCase) ? null
+        : throw new FormatException($"CSV is missing column '{column}'.");
 
     private static decimal Dec(string text) => decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
 

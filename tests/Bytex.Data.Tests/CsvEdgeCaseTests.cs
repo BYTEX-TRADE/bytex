@@ -89,4 +89,21 @@ public sealed class CsvEdgeCaseTests : IDisposable
 
         Assert.Single(CsvLoader.LoadBars(path, TestInstruments.BtcUsdt(), Sample.BtcMinute));
     }
+
+    [Fact]
+    public void A_mapped_optional_column_that_is_not_in_the_file_is_an_error()
+    {
+        // Volume is optional only while it keeps its default name. Once the caller says where it is, a file without
+        // that column is the wrong file or a typo in the mapping, and importing every bar with zero volume hides it.
+        string path = _temp.WriteLines(
+            "bars.csv",
+            "timestamp,open,high,low,close,qty",
+            "2026-09-27T00:00:00Z,100.0,110.0,90.0,105.0,12.5");
+
+        CsvColumns columns = new() { Volume = "vol" };
+
+        FormatException error = Assert.Throws<FormatException>(
+            () => CsvLoader.LoadBars(path, TestInstruments.BtcUsdt(), Sample.BtcMinute, columns));
+        Assert.Contains("vol", error.Message);
+    }
 }
