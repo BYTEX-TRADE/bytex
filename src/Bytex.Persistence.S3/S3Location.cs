@@ -37,7 +37,9 @@ public static class S3Location
     /// environment, under the names the AWS tools use, so a machine already set up for one is set up for this.
     /// </para>
     /// </summary>
-    public static IObjectStore Open(string location)
+    public static IObjectStore Open(string location) => new S3ObjectStore(Parse(location));
+
+    internal static S3ObjectStoreConfig Parse(string location)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(location);
         if (!location.StartsWith(Scheme + "://", StringComparison.OrdinalIgnoreCase))
@@ -71,26 +73,37 @@ public static class S3Location
             }
         }
 
-        string? endpoint = options.GetValueOrDefault("endpoint")
-            ?? Environment.GetEnvironmentVariable(EnvEndpoint)
-            ?? Environment.GetEnvironmentVariable(EnvEndpointAny);
+        string? endpoint = FirstNonBlank(
+            options.GetValueOrDefault("endpoint"),
+            Environment.GetEnvironmentVariable(EnvEndpoint),
+            Environment.GetEnvironmentVariable(EnvEndpointAny));
 
-        string region = options.GetValueOrDefault("region")
-            ?? Environment.GetEnvironmentVariable(EnvRegion)
-            ?? Environment.GetEnvironmentVariable(EnvRegionDefault)
-            ?? "us-east-1";
+        string region = FirstNonBlank(
+            options.GetValueOrDefault("region"),
+            Environment.GetEnvironmentVariable(EnvRegion),
+            Environment.GetEnvironmentVariable(EnvRegionDefault)) ?? "us-east-1";
 
-        bool? pathStyle = options.TryGetValue("path-style", out string? style)
-            ? !string.Equals(style, "false", StringComparison.OrdinalIgnoreCase)
-            : null;
+        bool? pathStyle = null;
+        if (options.TryGetValue("path-style", out string? style))
+        {
+            if (!bool.TryParse(style, out bool parsed))
+            {
+                throw new ArgumentException("The path-style option must be true or false.", nameof(location));
+            }
 
-        return new S3ObjectStore(new S3ObjectStoreConfig
+            pathStyle = parsed;
+        }
+
+        return new S3ObjectStoreConfig
         {
             Bucket = bucket,
             Prefix = parts.Length > 1 ? parts[1] : string.Empty,
             Region = region,
-            Endpoint = string.IsNullOrWhiteSpace(endpoint) ? null : endpoint,
+            Endpoint = endpoint,
             UsePathStyle = pathStyle,
-        });
+        };
     }
+
+    private static string? FirstNonBlank(params string?[] values) =>
+        values.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim();
 }
