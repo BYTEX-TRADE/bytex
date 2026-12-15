@@ -170,7 +170,7 @@ public sealed class TardisDataClientTests : IDisposable
         client.Dispose();
     }
 
-    [Fact(Skip = "BUG: #1017 incremental_book_L2 rows before the file's first snapshot are emitted as book updates")]
+    [Fact]
     public async Task Book_updates_buffered_before_the_files_first_snapshot_are_skipped()
     {
         // The vendor's format: "Files may contain non-snapshot updates before the first snapshot - skip these rows

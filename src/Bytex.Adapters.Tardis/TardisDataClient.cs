@@ -388,9 +388,20 @@ public sealed class TardisDataClient : DataClientBase
         List<IData> result = new();
         ulong sequence = 0;
         ulong orderId = 0;
+        bool seenSnapshot = false;
         await foreach (string[] row in RowsAsync(instrument, "incremental_book_L2", start, end, ct).ConfigureAwait(false))
         {
             // exchange,symbol,timestamp,local_timestamp,is_snapshot,side,price,amount
+            // The vendor's own rule: a file may begin with updates buffered before the exchange sent its initial
+            // snapshot, and those rows are skipped until the first is_snapshot=true row. Applied to an empty book they
+            // become levels the snapshot never had.
+            bool snapshot = row[4] == "true";
+            seenSnapshot |= snapshot;
+            if (!seenSnapshot)
+            {
+                continue;
+            }
+
             UnixNanos ts = UnixNanos.FromMicroseconds(long.Parse(row[2], CultureInfo.InvariantCulture));
             if (start is { } s && ts < s)
             {
@@ -403,7 +414,6 @@ public sealed class TardisDataClient : DataClientBase
             }
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
-            bool snapshot = row[4] == "true";
             decimal amount = Dec(row[7]);
             BookAction action = amount == 0m ? BookAction.Delete : snapshot ? BookAction.Add : BookAction.Update;
             result.Add(new OrderBookDelta(instrument.Id, action, new BookOrder(row[5] == "bid" ? OrderSide.Buy : OrderSide.Sell, instrument.MakePrice(Dec(row[6])), instrument.MakeQuantity(amount), ++orderId),
