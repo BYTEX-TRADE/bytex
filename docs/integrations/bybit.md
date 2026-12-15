@@ -80,6 +80,10 @@ number.
 } }
 ```
 
+This is an execution client entry. `defaultTriggerType` and `recvWindowMs` exist
+only on `BybitExecutionClientConfig`; leave them out of a `dataClients` entry,
+which is read strictly and refuses a member its type does not have.
+
 Credentials: `BYBIT_API_KEY`/`BYBIT_API_SECRET`.
 
 **Broker id:** `brokerId` in the execution client config travels in the
