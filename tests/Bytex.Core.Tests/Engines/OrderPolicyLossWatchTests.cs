@@ -289,6 +289,39 @@ public class OrderPolicyLossWatchTests
         Assert.Empty(h.Forwarded);
     }
 
+    [Theory]
+    [InlineData("1.000")]
+    [InlineData("0.400")]
+    public void Flatten_closes_both_legs_of_a_hedge_even_when_the_net_position_is_smaller(string shortSize)
+    {
+        RiskHarness h = new(new OrderPolicyConfig
+        {
+            Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.Of(Thousand), OnLossLimit = LossLimitBreach.Flatten },
+        });
+        h.Cache.AddInstrument(TestInstruments.BtcPerp());
+        h.Cache.AddAccount(new MarginAccount(TestEvents.MarginState(TestIds.BybitAccount, (Currencies.USDT, 10_000m, 0m))));
+        h.AddPosition(TestInstruments.BtcPerp(), OrderSide.Buy, "1.000", "50000.0", "P-LONG");
+        h.AddPosition(TestInstruments.BtcPerp(), OrderSide.Sell, shortSize, "48500.0", "P-SHORT");
+
+        // The long is down 1,500 USDT and the short is near its entry.
+        h.Cache.AddQuoteTick(new QuoteTick(TestIds.BtcPerp, Price.Parse("48500.0"), Price.Parse("48500.1"),
+            Quantity.Parse("1.000"), Quantity.Parse("1.000"), h.Clock.Timestamp, h.Clock.Timestamp));
+        h.Engine.WatchOpenLoss();
+
+        Assert.Equal(TradingState.Reducing, h.Engine.TradingState);
+        Assert.Equal(2, h.Engine.LossLimitFlattenedCount);
+        SubmitOrder[] closes = h.Forwarded.OfType<SubmitOrder>().ToArray();
+        Assert.Equal(2, closes.Length);
+        Assert.Empty(h.Denied);
+        Assert.All(closes, c => Assert.True(c.Order.IsReduceOnly));
+        SubmitOrder sell = Assert.Single(closes, c => c.PositionId == new PositionId("P-LONG"));
+        Assert.Equal(OrderSide.Sell, sell.Order.Side);
+        Assert.Equal(Quantity.Parse("1.000"), sell.Order.Quantity);
+        SubmitOrder buy = Assert.Single(closes, c => c.PositionId == new PositionId("P-SHORT"));
+        Assert.Equal(OrderSide.Buy, buy.Order.Side);
+        Assert.Equal(Quantity.Parse(shortSize), buy.Order.Quantity);
+    }
+
     [Fact]
     public void Flatten_closes_every_position_once_and_only_once()
     {

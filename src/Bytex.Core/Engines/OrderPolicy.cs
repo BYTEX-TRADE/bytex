@@ -399,7 +399,7 @@ public sealed class OrderPolicy : Component
             return;
         }
 
-        if (TradingState == TradingState.Reducing && !WouldReduce(order))
+        if (TradingState == TradingState.Reducing && !WouldReduce(order, command.PositionId))
         {
             Deny(order, "TRADING_REDUCING: order would not reduce a position");
             return;
@@ -446,7 +446,7 @@ public sealed class OrderPolicy : Component
         {
             Instrument? instrument = _cache.Instrument(order.MarketKey);
             string? reason = instrument is null ? $"Instrument {order.MarketKey} not found in cache"
-                : TradingState == TradingState.Reducing && !WouldReduce(order) ? "TRADING_REDUCING: order would not reduce a position"
+                : TradingState == TradingState.Reducing && !WouldReduce(order, command.PositionId) ? "TRADING_REDUCING: order would not reduce a position"
                 : CheckOrder(instrument, order) ?? CheckLimits(instrument, order, pending) ?? CheckCaps(instrument, order, pending);
             if (reason is null && instrument is not null && !order.IsReduceOnly && !WouldReduce(order))
             {
@@ -1068,8 +1068,19 @@ public sealed class OrderPolicy : Component
         public Money? Equity(Currency currency) => _equity is not null && _equity.TryGetValue(currency, out Money money) ? money : null;
     }
 
-    private bool WouldReduce(Order order)
+    private bool WouldReduce(Order order, PositionId? positionId = null)
     {
+        // A hedge can net to zero while both legs still need closing. Check a targeted reduce-only
+        // order against its own leg when the order and position are sized in the same units.
+        if (order.IsReduceOnly && !order.IsQuoteQuantity && positionId is { } id)
+        {
+            return _cache.Position(id) is { IsOpen: true } position
+                && position.MarketKey == order.MarketKey
+                && position.StrategyId == order.StrategyId
+                && position.IsOppositeSide(order.Side)
+                && order.Quantity <= position.Quantity;
+        }
+
         decimal net = _portfolio.NetPosition(order.MarketKey);
         if (net == 0m)
         {
