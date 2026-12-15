@@ -155,7 +155,9 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
             AccountType = config.AccountType,
             BaseCurrency = config.BaseCurrency is null ? null : Currency.FromCode(config.BaseCurrency),
             StartingBalances = config.StartingBalances.Select(Money.Parse).ToList(),
-            DefaultLeverage = config.DefaultLeverage,
+            // The leverage every execution client's configuration carries, and every live adapter trades at, wins
+            // over the paper venue's own default: a paper node configured like the live one trades like it.
+            DefaultLeverage = config.Leverage ?? config.DefaultLeverage,
             BarExecution = config.BarExecution,
             FillModel = new FillModel(config.ProbFillOnLimit, 1m, config.ProbSlippage),
             FeeModel = FeeModel.From(config.Fees),
