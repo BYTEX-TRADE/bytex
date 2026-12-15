@@ -71,6 +71,20 @@ public class VolumeWeightedAveragePriceTests
     }
 
     [Fact]
+    public void Bars_stamped_on_their_open_are_counted_in_the_day_of_their_stamp()
+    {
+        VolumeWeightedAveragePrice vwap = new(barsStampedOnClose: false);
+
+        // 23:59-00:00 day 1, stamped on its open, typical 100; then 00:00-00:01 day 2, stamped Day2 exactly, typical 200.
+        vwap.Update(Make.Bar(high: 101m, low: 99m, close: 100m, volume: 1m, ts: Day2.AddNanos(-UnixNanos.NanosPerMinute)));
+        Assert.Equal(100m, vwap.Value);
+
+        vwap.Update(Make.Bar(high: 201m, low: 199m, close: 200m, volume: 1m, ts: Day2));
+
+        Assert.Equal(200m, vwap.Value); // day 2 starts with this bar alone
+    }
+
+    [Fact]
     public void Within_one_day_the_time_of_day_does_not_matter()
     {
         VolumeWeightedAveragePrice vwap = new();
@@ -143,7 +157,8 @@ public class VolumeWeightedAveragePriceTests
         for (int i = 0; i < Series.Bars.Length; i++)
         {
             Ohlcv bar = Series.Bars[i];
-            vwap.Update(Make.Bar(bar, Day1.AddNanos(i * UnixNanos.NanosPerMinute)));
+            // One-minute bars from midnight, stamped on their close (the default): the first closes at 00:01.
+            vwap.Update(Make.Bar(bar, Day1.AddNanos((i + 1) * UnixNanos.NanosPerMinute)));
             priceVolume += (bar.High + bar.Low + bar.Close) / 3m * bar.Volume;
             volume += bar.Volume;
 

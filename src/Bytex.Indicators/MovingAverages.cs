@@ -1,5 +1,6 @@
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Primitives;
 
 namespace Bytex.Indicators;
 
@@ -192,13 +193,20 @@ public sealed class HullMovingAverage : MovingAverage
 /// </summary>
 public sealed class VolumeWeightedAveragePrice : Indicator
 {
+    private readonly bool _barsStampedOnClose;
     private decimal _priceVolume;
     private decimal _volume;
     private DateOnly _day;
 
-    public VolumeWeightedAveragePrice()
+    /// <param name="barsStampedOnClose">
+    /// Whether time bars carry their close time, as they do by default (<c>MarketDataServiceConfig.TimeBarsTimestampOnClose</c>).
+    /// A close-stamped bar is counted in the day of the instant just before its stamp, so the bar that closes at midnight
+    /// stays in the day it traded in. Pass <see langword="false"/> for bars stamped with their open time.
+    /// </param>
+    public VolumeWeightedAveragePrice(bool barsStampedOnClose = true)
         : base("VWAP")
     {
+        _barsStampedOnClose = barsStampedOnClose;
     }
 
     public decimal Value { get; private set; }
@@ -206,7 +214,8 @@ public sealed class VolumeWeightedAveragePrice : Indicator
     public override void Update(Bar bar)
     {
         decimal typical = (bar.High.Value + bar.Low.Value + bar.Close.Value) / 3m;
-        UpdateRaw(typical, bar.Volume.Value, DateOnly.FromDateTime(bar.EventTime.ToDateTimeUtc()));
+        UnixNanos traded = _barsStampedOnClose && bar.CandleSeries.Spec.IsTimeAggregated && bar.EventTime.Value > 0 ? bar.EventTime.AddNanos(-1) : bar.EventTime;
+        UpdateRaw(typical, bar.Volume.Value, DateOnly.FromDateTime(traded.ToDateTimeUtc()));
     }
 
     public override void Update(TradeTick tick) => UpdateRaw(tick.Price.Value, tick.Size.Value, DateOnly.FromDateTime(tick.EventTime.ToDateTimeUtc()));
