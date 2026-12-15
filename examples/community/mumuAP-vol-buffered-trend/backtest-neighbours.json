@@ -1,0 +1,242 @@
+[
+  {
+    "engine": {
+      "runId": "vol-buffered-trend-4h-k2",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false,
+        "orderCoordinator": {
+          "logEvents": false
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": [
+          "10000 USDT"
+        ],
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.document",
+        "name": "VolBufferedTrend-001",
+        "payload": {
+          "documentPath": "examples/community/mumuAP-vol-buffered-trend/strategy.json",
+          "strategyId": "VolBufferedTrend-001",
+          "parameterOverrides": {
+            "atrMult": "2"
+          }
+        }
+      }
+    ],
+    "start": "2020-01-01T00:00:00Z",
+    "end": "2026-12-01T00:00:00Z",
+    "outputDirectory": "./reports"
+  },
+  {
+    "engine": {
+      "runId": "vol-buffered-trend-4h-k4",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false,
+        "orderCoordinator": {
+          "logEvents": false
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": [
+          "10000 USDT"
+        ],
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.document",
+        "name": "VolBufferedTrend-001",
+        "payload": {
+          "documentPath": "examples/community/mumuAP-vol-buffered-trend/strategy.json",
+          "strategyId": "VolBufferedTrend-001",
+          "parameterOverrides": {
+            "atrMult": "4"
+          }
+        }
+      }
+    ],
+    "start": "2020-01-01T00:00:00Z",
+    "end": "2026-12-01T00:00:00Z",
+    "outputDirectory": "./reports"
+  },
+  {
+    "engine": {
+      "runId": "vol-buffered-trend-4h-ema300",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false,
+        "orderCoordinator": {
+          "logEvents": false
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": [
+          "10000 USDT"
+        ],
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.document",
+        "name": "VolBufferedTrend-001",
+        "payload": {
+          "documentPath": "examples/community/mumuAP-vol-buffered-trend/strategy.json",
+          "strategyId": "VolBufferedTrend-001",
+          "parameterOverrides": {
+            "emaPeriod": "300"
+          }
+        }
+      }
+    ],
+    "start": "2020-01-01T00:00:00Z",
+    "end": "2026-12-01T00:00:00Z",
+    "outputDirectory": "./reports"
+  },
+  {
+    "engine": {
+      "runId": "vol-buffered-trend-4h-ema1200",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false,
+        "orderCoordinator": {
+          "logEvents": false
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": [
+          "10000 USDT"
+        ],
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.document",
+        "name": "VolBufferedTrend-001",
+        "payload": {
+          "documentPath": "examples/community/mumuAP-vol-buffered-trend/strategy.json",
+          "strategyId": "VolBufferedTrend-001",
+          "parameterOverrides": {
+            "emaPeriod": "1200"
+          }
+        }
+      }
+    ],
+    "start": "2020-01-01T00:00:00Z",
+    "end": "2026-12-01T00:00:00Z",
+    "outputDirectory": "./reports"
+  },
+  {
+    "engine": {
+      "runId": "vol-buffered-trend-4h-atr18",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false,
+        "orderCoordinator": {
+          "logEvents": false
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": [
+          "10000 USDT"
+        ],
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.document",
+        "name": "VolBufferedTrend-001",
+        "payload": {
+          "documentPath": "examples/community/mumuAP-vol-buffered-trend/strategy.json",
+          "strategyId": "VolBufferedTrend-001",
+          "parameterOverrides": {
+            "atrPeriod": "18"
+          }
+        }
+      }
+    ],
+    "start": "2020-01-01T00:00:00Z",
+    "end": "2026-12-01T00:00:00Z",
+    "outputDirectory": "./reports"
+  }
+]
