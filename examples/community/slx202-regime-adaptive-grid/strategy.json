@@ -1,0 +1,60 @@
+{
+  "schemaVersion": "2.0",
+  "id": "slx202-regime-adaptive-grid",
+  "name": "Regime-Gated Volatility Range Grid",
+  "description": "Arm a long AVAX spot grid after consecutive quiet closes inside a regression channel wholly above the macro EMA. Cancel resting orders and flatten on disarm.",
+  "metadata": { "author": "slx202", "tags": ["grid", "spot", "range", "ADX"], "difficulty": "intermediate", "runMode": "constant", "marketRegime": "ranging" },
+  "evaluation": "barClose",
+  "instruments": [
+    { "ref": "spot", "marketKey": "bx-market:v2/BINANCE/AVAXUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "hourly", "instrument": "spot", "step": 1, "aggregation": "hour", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "adxPeriod", "type": "int", "label": "ADX period (hours)", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "adxCap", "type": "decimal", "label": "ADX ceiling", "value": "24", "min": "10", "max": "50", "step": "1" },
+    { "name": "macroPeriod", "type": "int", "label": "Macro EMA (hours)", "value": "200", "min": "50", "max": "500", "step": "1" },
+    { "name": "lookback", "type": "int", "label": "Regression window (hours)", "value": "24", "min": "6", "max": "168", "step": "1" },
+    { "name": "bandWidth", "type": "decimal", "label": "Residual standard deviations", "value": "2", "min": "1", "max": "4", "step": "0.1" },
+    { "name": "confirmBars", "type": "int", "label": "Consecutive qualifying closes", "value": "3", "min": "1", "max": "12", "step": "1" },
+    { "name": "levels", "type": "int", "label": "Number of rungs", "value": "5", "min": "2", "max": "10", "step": "1" },
+    { "name": "profitPerGrid", "type": "decimal", "label": "Target above rung (%)", "value": "0.6", "min": "0.3", "max": "3", "step": "0.1" },
+    { "name": "sizePerLevel", "type": "decimal", "label": "AVAX per rung", "value": "50", "min": "1", "max": "100", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "hour", "type": "data.bars", "params": { "candleSeries": "hourly" } },
+    { "id": "strength", "type": "ind.adx", "params": { "period": { "$param": "adxPeriod" } } },
+    { "id": "floor", "type": "ind.ema", "params": { "period": { "$param": "macroPeriod" } } },
+    { "id": "channel", "type": "level.channel", "params": { "lookback": { "$param": "lookback" }, "k": { "$param": "bandWidth" } } },
+    { "id": "quiet", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "adxCap" } } },
+    { "id": "inside", "type": "cond.inBand", "params": { "inclusive": false } },
+    { "id": "safeLow", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "regime", "type": "cond.all" },
+    { "id": "confirmed", "type": "cond.holdFor", "params": { "bars": { "$param": "confirmBars" } } },
+    { "id": "grid", "type": "act.grid", "params": { "side": "buy", "levels": { "$param": "levels" }, "sizePerLevel": { "$param": "sizePerLevel" }, "profitPerGrid": { "$param": "profitPerGrid" }, "tif": "gtc", "postOnly": false } },
+    { "id": "disarmed", "type": "cond.not" },
+    { "id": "flatten", "type": "act.close" }
+  ],
+  "edges": [
+    { "from": "hour:bars", "to": "strength:bars" },
+    { "from": "hour:bars", "to": "floor:bars" },
+    { "from": "hour:bars", "to": "channel:bars" },
+    { "from": "strength:value", "to": "quiet:a" },
+    { "from": "channel:lower", "to": "inside:lower" },
+    { "from": "channel:upper", "to": "inside:upper" },
+    { "from": "hour:close", "to": "inside:value" },
+    { "from": "channel:lower", "to": "safeLow:a" },
+    { "from": "floor:value", "to": "safeLow:b" },
+    { "from": "quiet:out", "to": "regime:a" },
+    { "from": "safeLow:out", "to": "regime:b" },
+    { "from": "inside:out", "to": "regime:c" },
+    { "from": "regime:out", "to": "confirmed:in" },
+    { "from": "confirmed:out", "to": "grid:enable" },
+    { "from": "channel:lower", "to": "grid:from" },
+    { "from": "channel:upper", "to": "grid:to" },
+    { "from": "grid:armed", "to": "disarmed:in" },
+    { "from": "disarmed:out", "to": "flatten:trigger" }
+  ],
+  "repeat": { "enabled": true }
+}
