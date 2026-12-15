@@ -277,6 +277,19 @@ public class OrderPolicyPreTradeTests
     }
 
     [Fact]
+    public void Max_notional_per_order_never_stops_a_reduce_only_order()
+    {
+        // A long of two bitcoin and a reduce-only sell of all of it, 100,000 against a cap of 50,000: it can only take
+        // the position off, which the engine lets through everywhere else.
+        RiskHarness h = HarnessWith(TestInstruments.BtcUsdt(), new OrderPolicyConfig { MaxNotionalPerOrder = new Dictionary<MarketKey, decimal> { [TestIds.BtcUsdt] = 50_000m } });
+        h.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Buy, "2.000", "50000.00");
+
+        SubmitOrder command = h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Sell, "2.000", "50000.00", reduceOnly: true));
+
+        AssertForwarded(h, command);
+    }
+
+    [Fact]
     public void Max_notional_per_order_applies_only_to_the_configured_instrument()
     {
         RiskHarness h = HarnessWith(TestInstruments.BtcUsdt(), new OrderPolicyConfig { MaxNotionalPerOrder = new Dictionary<MarketKey, decimal> { [TestIds.BtcUsdt] = 50_000m } });
