@@ -108,6 +108,31 @@ public class HullMovingAverageTests
         Check.Close(60m - 2m / 3m, hma.Value);
     }
 
+    [Fact(Skip = "BUG: #1106 HMA rounds sqrt(N) instead of truncating it")]
+    public void The_smoothing_period_is_the_integer_part_of_the_square_root()
+    {
+        // Hull's own formula: WMA(2 * WMA(n/2) - WMA(n), Integer(SquareRoot(n))). For n = 14 that is WMA(3), not
+        // WMA(4) (sqrt(14) = 3.74). On a unit ramp WMA(7) lags 2 and WMA(14) lags 13/3, so the inner difference is
+        // x + 1/3; the outer WMA(3) lags 2/3, giving x - 1/3. The first value exists at input 14 + 3 - 1 = 16.
+        HullMovingAverage hma = new(14);
+        for (int i = 1; i <= 15; i++)
+        {
+            hma.UpdateRaw(i);
+        }
+
+        Assert.False(hma.IsInitialized);
+        hma.UpdateRaw(16m);
+        Assert.True(hma.IsInitialized, "after 16 inputs");
+        Check.Close(16m - 1m / 3m, hma.Value);
+
+        for (int i = 17; i <= 40; i++)
+        {
+            hma.UpdateRaw(i);
+        }
+
+        Check.Close(40m - 1m / 3m, hma.Value);
+    }
+
     [Fact]
     public void A_period_of_one_echoes_the_input()
     {
