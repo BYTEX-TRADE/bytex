@@ -575,23 +575,37 @@ public sealed class BybitDataClient : DataClientBase
     {
         Instrument instrument = RequireLoaded(_instruments.Find(request.MarketKey) ?? Services.Cache.Instrument(request.MarketKey), request.MarketKey);
 
+        int pageLimit = request.Start is null && request.End is null
+            ? Math.Min(BybitVenue.TradePage, request.Limit ?? BybitVenue.TradePage)
+            : BybitVenue.TradePage;
         Dictionary<string, string> query = new()
         {
             ["category"] = _http.Category,
             ["symbol"] = BybitVenue.ToRawSymbol(request.MarketKey),
-            ["limit"] = Math.Min(BybitVenue.TradePage, request.Limit ?? BybitVenue.TradePage).ToString(CultureInfo.InvariantCulture),
+            ["limit"] = pageLimit.ToString(CultureInfo.InvariantCulture),
         };
         JsonElement result = await _http.GetPublicAsync("/v5/market/recent-trade", query, ct).ConfigureAwait(false);
-        List<IData> trades = new();
+        List<TradeTick> trades = [];
         foreach (JsonElement t in result.GetProperty("list").EnumerateArray())
         {
             UnixNanos ts = t.Ms("time");
+            if ((request.Start is { } from && ts < from) || (request.End is { } to && ts > to))
+            {
+                continue;
+            }
+
             trades.Add(new TradeTick(instrument.Id, instrument.MakePrice(t.Dec("price")), instrument.MakeQuantity(t.Dec("size")),
                 t.Str("side") == "Buy" ? AggressorSide.Buyer : AggressorSide.Seller, new TradeId(t.Str("execId")), ts, ts));
         }
 
         trades.Reverse();
-        return trades;
+        IEnumerable<TradeTick> ordered = trades.OrderBy(t => t.EventTime.Value);
+        if (request.Limit is { } limit)
+        {
+            ordered = request.Start is null ? ordered.TakeLast(limit) : ordered.Take(limit);
+        }
+
+        return [.. ordered.Cast<IData>()];
     }
 }
 
