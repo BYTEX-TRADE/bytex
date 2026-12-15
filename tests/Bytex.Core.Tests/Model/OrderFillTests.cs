@@ -92,6 +92,37 @@ public class OrderFillTests
     }
 
     [Fact]
+    public void Fractional_fills_complete_a_whole_unit_order_at_the_weighted_price()
+    {
+        LimitOrder order = AcceptedLimit(quantity: "1");
+
+        order.Apply(Fill(order, "0.250000", "98.00", "T-1"));
+        order.Apply(Fill(order, "0.750000", "100.00", "T-2", t: 7));
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal(Quantity.Parse("1.000000"), order.FilledQuantity);
+        Assert.True(order.LeavesQuantity.IsZero);
+        Assert.Equal(99.50m, order.AvgPx);
+        Assert.Equal(At(7), order.TsClosed);
+    }
+
+    [Fact]
+    public void A_whole_unit_amendment_and_fill_preserve_an_earlier_fractional_fill()
+    {
+        LimitOrder order = AcceptedLimit(quantity: "2.00");
+        order.Apply(Fill(order, "0.25", "100.00", "T-1"));
+        order.Apply(PendingUpdate(order, t: 7));
+        order.Apply(Updated(order, "3", t: 8));
+
+        Assert.Equal(Quantity.Parse("2.75"), order.LeavesQuantity);
+
+        order.Apply(Fill(order, "1", "100.00", "T-2", t: 9));
+
+        Assert.Equal(Quantity.Parse("1.25"), order.FilledQuantity);
+        Assert.Equal(Quantity.Parse("1.75"), order.LeavesQuantity);
+    }
+
+    [Fact]
     public void A_repeated_trade_id_is_ignored()
     {
         LimitOrder order = AcceptedLimit();
