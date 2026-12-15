@@ -133,8 +133,13 @@ public sealed class StatisticFigures : IReadOnlyDictionary<string, decimal?>, IE
 
     private readonly IReadOnlyDictionary<string, decimal?> _figures;
 
-    public StatisticFigures(IReadOnlyDictionary<string, decimal?> figures) =>
-        _figures = figures ?? throw new ArgumentNullException(nameof(figures));
+    public StatisticFigures(IReadOnlyDictionary<string, decimal?> figures)
+    {
+        ArgumentNullException.ThrowIfNull(figures);
+        _figures = figures.Count == 0
+            ? new Dictionary<string, decimal?>(StringComparer.Ordinal)
+            : new Dictionary<string, decimal?>(figures, StringComparer.Ordinal);
+    }
 
     public decimal? this[string key] => _figures[key];
 
