@@ -130,6 +130,11 @@ public interface ICache
     /// What it is for is the unrealised figure: a position's fills are kept, so everything realised can be worked out
     /// again, and what it was worth while it was open cannot, because that needs the price at that moment.
     /// </para>
+    ///
+    /// <para>
+    /// It is stamped with the newest time the cache knows for the position's instrument: its last fill, or the latest
+    /// quote, trade, mark price or bar that came after it.
+    /// </para>
     /// </summary>
     PositionSnapshot SnapshotPosition(Position position, Price? markPrice = null);
 

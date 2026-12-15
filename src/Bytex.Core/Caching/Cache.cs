@@ -906,9 +906,43 @@ public sealed class Cache : ICache
             ?? Price(position.MarketKey, position.IsLong ? PriceType.Bid : PriceType.Ask)
             ?? Price(position.MarketKey, PriceType.Last);
 
-        PositionSnapshot snapshot = PositionSnapshot.Of(position, position.TsLast, mark);
+        PositionSnapshot snapshot = PositionSnapshot.Of(position, SnapshotTime(position), mark);
         _positionSnapshots.Add(snapshot);
         return snapshot;
+    }
+
+    // The cache keeps no clock, so "now" for a snapshot is the newest thing it knows about the position's instrument:
+    // its last fill, or the latest price that arrived after it. Stamping with the last fill alone would give every
+    // snapshot of an unchanged open position the same time, however far the price had moved since.
+    private UnixNanos SnapshotTime(Position position)
+    {
+        UnixNanos ts = position.TsLast;
+        MarketKey id = position.MarketKey;
+
+        if (QuoteTick(id) is { } quote && quote.EventTime > ts)
+        {
+            ts = quote.EventTime;
+        }
+
+        if (TradeTick(id) is { } trade && trade.EventTime > ts)
+        {
+            ts = trade.EventTime;
+        }
+
+        if (MarkPrice(id) is { } markPrice && markPrice.EventTime > ts)
+        {
+            ts = markPrice.EventTime;
+        }
+
+        foreach ((CandleSeries candleSeries, Window<Bar> bars) in _bars)
+        {
+            if (candleSeries.MarketKey == id && bars.Count > 0 && bars[0].EventTime > ts)
+            {
+                ts = bars[0].EventTime;
+            }
+        }
+
+        return ts;
     }
 
     public IReadOnlyList<PositionSnapshot> PositionSnapshots(PositionId? positionId = null, MarketKey? marketKey = null, StrategyId? strategyId = null) =>
