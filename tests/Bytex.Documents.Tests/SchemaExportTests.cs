@@ -57,7 +57,7 @@ public class SchemaExportTests
         Assert.Equal("int", donchian["period"]!["x-bytex"]!["kind"]!.GetValue<string>());
         Assert.Equal("boolean", donchian["excludeCurrent"]!["type"]!.GetValue<string>());
         Assert.False(donchian["excludeCurrent"]!["default"]!.GetValue<bool>());
-        Assert.Equal(["last", "bid", "ask", "mid"], donchian["priceType"]!["enum"]!.AsArray().Select(c => c!.GetValue<string>()));
+        Assert.Equal(["last", "bid", "ask", "mid"], donchian["priceType"]!["anyOf"]![0]!["enum"]!.AsArray().Select(c => c!.GetValue<string>()));
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public class SchemaExportTests
         JsonObject sizing = schema["$defs"]!["nodeParams"]!["act.order"]!["properties"]!["sizing"]!.AsObject();
 
         Assert.Equal(["fixed", "notional", "percentOfBalance", "riskPercent"],
-            sizing["properties"]!["mode"]!["enum"]!.AsArray().Select(c => c!.GetValue<string>()));
+            sizing["properties"]!["mode"]!["anyOf"]![0]!["enum"]!.AsArray().Select(c => c!.GetValue<string>()));
     }
 
     [Fact]
@@ -104,5 +104,137 @@ public class SchemaExportTests
         Assert.Equal("https://json-schema.org/draft/2020-12/schema", doc.RootElement.GetProperty("$schema").GetString());
         Assert.Equal("object", doc.RootElement.GetProperty("type").GetString());
         Assert.Contains("schemaVersion", doc.RootElement.GetProperty("required").EnumerateArray().Select(r => r.GetString()));
+    }
+
+    // Why: a document parameter may carry text as well as a number - an enum that one switch flips for every node that
+    // reads it, or a string - and the validator and the runtime both follow {"$param": name} to one (ShortOnSpotTests).
+    // The schema a builder checks a document against before the engine reads it has to allow the same document, or the
+    // two disagree about a document the engine runs.
+    [Fact]
+    public void A_text_parameter_and_a_reference_to_it_are_allowed_as_the_validator_allows_them()
+    {
+        StrategyDocument document = Fixtures.Example("ema-cross");
+        document = document with
+        {
+            Parameters =
+            [
+                .. document.Parameters,
+                new ParameterDef { Name = "dir", Type = "enum", Value = "buy", Choices = ["buy", "sell"] },
+                new ParameterDef { Name = "label", Type = "string", Value = "trend" },
+            ],
+            Nodes =
+            [
+                .. document.Nodes.Select(n => n.Id == "buy"
+                    ? n with { Params = JsonDocument.Parse("""{ "side": { "$param": "dir" }, "orderType": "market", "sizing": { "mode": "fixed", "value": { "$param": "size" } }, "onlyWhenFlat": true, "tag": { "$param": "label" } }""").RootElement.Clone() }
+                    : n),
+            ],
+        };
+        Validation.ValidationReport report = new Validation.DocumentValidator().Validate(document);
+        Assert.True(report.IsValid, string.Join("; ", report.Findings));
+
+        JsonObject schema = Schema();
+        JsonObject members = schema["properties"]!.AsObject();
+        JsonNode written = JsonNode.Parse(DocumentJson.Serialize(document))!;
+
+        Assert.True(Accepts(schema, members["parameters"]!, written["parameters"]), "the schema refuses a parameter of type string, which the validator accepts");
+        Assert.True(Accepts(schema, members["nodes"]!, written["nodes"]), "the schema refuses a node parameter given as a reference to a text parameter");
+
+        // And it still refuses what the validator refuses: a choice that is not one.
+        JsonNode sideways = written["nodes"]!.DeepClone();
+        sideways.AsArray().Single(n => n!["id"]!.GetValue<string>() == "buy")!["params"]!["side"] = "sideways";
+        Assert.False(Accepts(schema, members["nodes"]!, sideways));
+    }
+
+    /// <summary>
+    /// The part of JSON Schema (draft 2020-12) this exporter writes: $ref, const, enum, type, pattern, required,
+    /// properties, additionalProperties, items, allOf, anyOf, oneOf and if/then/else.
+    /// </summary>
+    private static bool Accepts(JsonObject root, JsonNode schema, JsonNode? value)
+    {
+        JsonObject s = schema.AsObject();
+        if (s["$ref"] is JsonNode reference)
+        {
+            JsonNode target = root;
+            foreach (string segment in reference.GetValue<string>().TrimStart('#', '/').Split('/'))
+            {
+                target = target[segment]!;
+            }
+
+            if (!Accepts(root, target, value))
+            {
+                return false;
+            }
+        }
+
+        JsonValueKind kind = value?.GetValueKind() ?? JsonValueKind.Null;
+        if (s["const"] is JsonNode constant && !JsonNode.DeepEquals(constant, value))
+        {
+            return false;
+        }
+
+        if (s["enum"] is JsonArray choices && !choices.Any(c => JsonNode.DeepEquals(c, value)))
+        {
+            return false;
+        }
+
+        if (s["type"] is JsonValue type && type.GetValue<string>() switch
+        {
+            "string" => kind != JsonValueKind.String,
+            "number" => kind != JsonValueKind.Number,
+            "integer" => kind != JsonValueKind.Number,
+            "boolean" => kind is not (JsonValueKind.True or JsonValueKind.False),
+            "object" => kind != JsonValueKind.Object,
+            "array" => kind != JsonValueKind.Array,
+            _ => false,
+        })
+        {
+            return false;
+        }
+
+        if (s["pattern"] is JsonNode pattern && kind == JsonValueKind.String
+            && !System.Text.RegularExpressions.Regex.IsMatch(value!.GetValue<string>(), pattern.GetValue<string>()))
+        {
+            return false;
+        }
+
+        if (value is JsonObject obj)
+        {
+            if (s["required"] is JsonArray required && !required.All(r => obj.ContainsKey(r!.GetValue<string>())))
+            {
+                return false;
+            }
+
+            JsonObject? properties = s["properties"] as JsonObject;
+            foreach ((string name, JsonNode? member) in obj)
+            {
+                if (properties?[name] is JsonNode property ? !Accepts(root, property, member) : s["additionalProperties"] is JsonNode extra && !extra.GetValue<bool>())
+                {
+                    return false;
+                }
+            }
+        }
+
+        if (value is JsonArray array && s["items"] is JsonNode items && !array.All(item => Accepts(root, items, item)))
+        {
+            return false;
+        }
+
+        if (s["allOf"] is JsonArray allOf && !allOf.All(branch => Accepts(root, branch!, value)))
+        {
+            return false;
+        }
+
+        if (s["if"] is JsonNode condition
+            && (Accepts(root, condition, value) ? s["then"] is JsonNode then && !Accepts(root, then, value) : s["else"] is JsonNode otherwise && !Accepts(root, otherwise, value)))
+        {
+            return false;
+        }
+
+        if (s["oneOf"] is JsonArray oneOf && oneOf.Count(branch => Accepts(root, branch!, value)) != 1)
+        {
+            return false;
+        }
+
+        return s["anyOf"] is not JsonArray anyOf || anyOf.Any(branch => Accepts(root, branch!, value));
     }
 }
