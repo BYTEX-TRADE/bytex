@@ -1,0 +1,79 @@
+{
+  "engine": {
+    "runId": "slx202-kraken-hourly-funding-momentum",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    },
+    "stopOnRuntimeModuleFault": true
+  },
+  "start": "2025-12-31T00:00:00Z",
+  "end": "2026-12-14T00:00:00Z",
+  "venues": [
+    {
+      "venue": "KRAKEN",
+      "omsType": "netting",
+      "accountType": "margin",
+      "baseCurrency": "USD",
+      "startingBalances": ["100000 USD"],
+      "defaultLeverage": 2,
+      "marginModel": {
+        "kind": "tiered",
+        "tiers": [
+          { "notionalFrom": 0,         "initial": 0.01, "maintenance": 0.005 },
+          { "notionalFrom": 1000000,   "initial": 0.02, "maintenance": 0.01 },
+          { "notionalFrom": 3000000,   "initial": 0.04, "maintenance": 0.02 },
+          { "notionalFrom": 5000000,   "initial": 0.05, "maintenance": 0.025 },
+          { "notionalFrom": 10000000,  "initial": 0.10, "maintenance": 0.05 },
+          { "notionalFrom": 30000000,  "initial": 0.20, "maintenance": 0.10 },
+          { "notionalFrom": 50000000,  "initial": 0.30, "maintenance": 0.15 },
+          { "notionalFrom": 150000000, "initial": 0.50, "maintenance": 0.25 }
+        ]
+      },
+      "feeModel": { "kind": "makerTaker" },
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.05,
+      "probSlippage": 1,
+      "fillModelSeed": 10
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/KRAKEN/PF_XBTUSD/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/KRAKEN/PF_XBTUSD"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "slx202.kraken-hourly-funding-momentum",
+      "name": "KrakenHourlyFundingStrategy",
+      "payload": {
+        "strategyId": "KrakenFlow-010",
+        "omsType": "netting",
+        "breakoutBars": 18,
+        "atrBars": 14,
+        "minAtrFraction": 0.003,
+        "maxAtrFraction": 0.035,
+        "hotHourlyRate": 0.000025,
+        "reversalRate": 0.000010,
+        "stopAtr": 2.5,
+        "trailAtr": 3.5,
+        "tightTrailAtr": 1.25,
+        "riskFraction": 0.005,
+        "notionalCap": 0.5,
+        "drawdownLimit": 0.08,
+        "flatAt": "2026-12-14T00:00:00Z"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
