@@ -405,7 +405,69 @@ public abstract class RuntimeModule : Component
         }
     }
 
-    private void SendDataCommand(DataCommand command) => MessageBus.Send(Endpoints.MarketDataServiceExecute, command);
+    /// <summary>The data subscriptions this runtimeModule has asked the data engine for and not yet given up, one per request.</summary>
+    private readonly List<SubscribeCommand> _dataSubscriptions = new();
+
+    private void SendDataCommand(DataCommand command)
+    {
+        switch (command)
+        {
+            case SubscribeCommand subscribe:
+                _dataSubscriptions.Add(subscribe);
+                break;
+            case UnsubscribeCommand unsubscribe:
+                int held = _dataSubscriptions.FindIndex(s => s.Topic == unsubscribe.Topic);
+                if (held >= 0)
+                {
+                    _dataSubscriptions.RemoveAt(held);
+                }
+
+                break;
+        }
+
+        MessageBus.Send(Endpoints.MarketDataServiceExecute, command);
+    }
+
+    /// <summary>
+    /// Gives up every data subscription this runtimeModule still holds. The moduleHost calls it when it takes the runtimeModule
+    /// off: the data engine counts subscribers per stream, so one that is never told goes on asking the venue for data
+    /// nobody reads, for as long as the node runs.
+    /// </summary>
+    internal void ReleaseDataSubscriptions()
+    {
+        foreach (SubscribeCommand held in _dataSubscriptions.ToList())
+        {
+            if (UnsubscribeFor(held) is { } unsubscribe)
+            {
+                SendDataCommand(unsubscribe);
+            }
+        }
+
+        _dataSubscriptions.Clear();
+    }
+
+    /// <summary>
+    /// Forgets the data subscriptions without giving them up, for a reset: the data engine forgets its own count of them
+    /// at the same time, and the runtimeModule asks again as it starts.
+    /// </summary>
+    internal void ForgetDataSubscriptions() => _dataSubscriptions.Clear();
+
+    private UnsubscribeCommand? UnsubscribeFor(SubscribeCommand subscribe) => subscribe switch
+    {
+        SubscribeInstruments s when s.Venue is { } venue => new UnsubscribeInstruments(venue, s.ClientId, Guid.NewGuid(), Clock.Timestamp),
+        SubscribeInstrument s => new UnsubscribeInstrument(s.MarketKey, s.ClientId, Guid.NewGuid(), Clock.Timestamp),
+        SubscribeQuoteTicks s => new UnsubscribeQuoteTicks(s.MarketKey, s.ClientId, Guid.NewGuid(), Clock.Timestamp),
+        SubscribeTradeTicks s => new UnsubscribeTradeTicks(s.MarketKey, s.ClientId, Guid.NewGuid(), Clock.Timestamp),
+        SubscribeBars s => new UnsubscribeBars(s.CandleSeries, s.ClientId, Guid.NewGuid(), Clock.Timestamp),
+        SubscribeOrderBookDeltas s => new UnsubscribeOrderBookDeltas(s.MarketKey, s.ClientId, Guid.NewGuid(), Clock.Timestamp),
+        SubscribeOrderBookSnapshots s => new UnsubscribeOrderBookSnapshots(s.MarketKey, s.ClientId, Guid.NewGuid(), Clock.Timestamp),
+        SubscribeInstrumentStatus s => new UnsubscribeInstrumentStatus(s.MarketKey, s.ClientId, Guid.NewGuid(), Clock.Timestamp),
+        SubscribeMarkPrices s => new UnsubscribeMarkPrices(s.MarketKey, s.ClientId, Guid.NewGuid(), Clock.Timestamp),
+        SubscribeIndexPrices s => new UnsubscribeIndexPrices(s.MarketKey, s.ClientId, Guid.NewGuid(), Clock.Timestamp),
+        SubscribeFundingRates s => new UnsubscribeFundingRates(s.MarketKey, s.ClientId, Guid.NewGuid(), Clock.Timestamp),
+        SubscribeData s => new UnsubscribeData(s.DataType, s.ClientId, Guid.NewGuid(), Clock.Timestamp),
+        _ => null,
+    };
 
     protected void SubscribeInstruments(Venue venue, ClientId? clientId = null)
     {

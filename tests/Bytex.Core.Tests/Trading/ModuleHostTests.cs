@@ -1,4 +1,5 @@
 using Bytex.Core.Model;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
@@ -311,6 +312,25 @@ public class ModuleHostTests
         Assert.True(h.TradingRuntime.ModuleHost.RemoveRuntimeModule(new RuntimeModuleId("Monitor-001")));
         Assert.Empty(h.TradingRuntime.ModuleHost.RuntimeModules);
         Assert.False(h.TradingRuntime.ModuleHost.RemoveRuntimeModule(new RuntimeModuleId("Nobody-001")));
+    }
+
+    [Fact]
+    public void A_removed_runtimeModule_gives_up_the_data_it_subscribed_to()
+    {
+        // Nothing is left to read the quotes once the monitor is gone, so the data engine has to be told: otherwise the
+        // venue goes on streaming them for the life of the node and the subscription count never comes back to zero.
+        using TradingRuntimeHarness h = new();
+        ProbeRuntimeModule runtimeModule = NewRuntimeModule("Monitor-001");
+        runtimeModule.StartAction = () => runtimeModule.DoSubscribeQuotes(TestIds.BtcUsdt);
+        h.TradingRuntime.ModuleHost.AddRuntimeModule(runtimeModule);
+        h.TradingRuntime.ModuleHost.Start();
+        bool subscribed = h.TradingRuntime.MarketDataService.SubscribedTopics.Contains(Topics.Quotes(TestIds.BtcUsdt));
+
+        runtimeModule.Stop();
+        h.TradingRuntime.ModuleHost.RemoveRuntimeModule(new RuntimeModuleId("Monitor-001"));
+
+        Assert.True(subscribed);
+        Assert.Empty(h.TradingRuntime.MarketDataService.SubscribedTopics);
     }
 
     [Fact]
