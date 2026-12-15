@@ -116,6 +116,22 @@ public sealed class RecoveryBoundaryTests : IDisposable
         Assert.Single(archive.Check());
     }
 
+    [Fact]
+    public async Task Nested_commit_manifest_key_is_rejected_as_invalid_data()
+    {
+        IObjectStore store = Store(memory: true);
+        MarketArchive archive = new(store);
+        await archive.WriteQuoteTicksAsync([Sample.Quote(0)]);
+        string original = Assert.Single(store.List(string.Empty), o => o.Key.Contains("/commits/", StringComparison.Ordinal)).Key;
+        string commitsDir = original[..(original.IndexOf("/commits/", StringComparison.Ordinal) + "/commits/".Length)];
+        string nestedKey = $"{commitsDir}nested/{Guid.NewGuid():N}.json";
+        await store.WriteTextAsync(nestedKey, store.ReadText(original));
+        store.Delete(original);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => archive.QuoteTicksAsync(Sample.Btc));
+        Assert.Single(archive.Check());
+    }
+
     private static async Task Seed(IObjectStore source)
     {
         foreach (long t in new long[] { 10, 20 })

@@ -19,11 +19,17 @@ internal sealed class ArchiveJournal(IObjectStore store)
     internal IReadOnlyList<(string Id, ArchiveCommit Commit)> Commits(string prefix)
     {
         List<(string Id, ArchiveCommit Commit)> result = [];
+        string expected = prefix + "/commits/";
         foreach (StoredObject file in store.List(prefix + "/commits"))
         {
             if (!file.Key.EndsWith(".json", StringComparison.Ordinal)) { continue; }
-            string id = Path.GetFileNameWithoutExtension(file.Key);
-            if (!Guid.TryParseExact(id, "N", out _)) { throw new InvalidDataException($"Invalid commit key: {file.Key}"); }
+            if (file.Key.Length != expected.Length + 37
+                || !file.Key.StartsWith(expected, StringComparison.Ordinal)
+                || !Guid.TryParseExact(file.Key[expected.Length..^5], "N", out _))
+            {
+                throw new InvalidDataException($"Invalid commit key: {file.Key}");
+            }
+            string id = file.Key[expected.Length..^5];
             ArchiveCommit commit = JsonSerializer.Deserialize<ArchiveCommit>(store.ReadText(file.Key), Json)
                 ?? throw new InvalidDataException($"Empty manifest: {file.Key}");
             if (commit.Format != 2 || commit.Sequence < 0 || commit.Segments is null || commit.Replaces is null
