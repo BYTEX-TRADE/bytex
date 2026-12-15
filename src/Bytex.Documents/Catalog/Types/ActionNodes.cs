@@ -473,12 +473,12 @@ internal static class ActionNodes
             decimal priceValue = ApplyOffset(P.Obj("offset"), instrument, basePrice, ctx.Dec("atr"), direction);
             Price price = instrument.MakePrice(priceValue);
 
-            Quantity? quantity = ctx.Dec("quantity") is { } q ? instrument.MakeQuantity(q) : null;
-            if (quantity is null)
-            {
-                NodeParams sizing = P.Obj("sizing");
-                quantity = Sizing.Compute(Services, instrument, sizing, orderType == "market" ? ctx.Last : price.Value, ctx.Dec("stop"), m => ctx.Emit("sizing", m));
-            }
+            // A wired quantity is the size. On a bar it carries none - the node sizing it had nothing to size - nothing
+            // is sent: the sizing parameter is what the node uses when the input is NOT wired, and falling back to it
+            // would send an order of a size the document never asked for.
+            Quantity? quantity = ctx.IsConnected("quantity")
+                ? (ctx.Dec("quantity") is { } q ? instrument.MakeQuantity(q) : null)
+                : Sizing.Compute(Services, instrument, P.Obj("sizing"), orderType == "market" ? ctx.Last : price.Value, ctx.Dec("stop"), m => ctx.Emit("sizing", m));
 
             if (quantity is null || quantity.Value.Value <= 0m)
             {
@@ -602,12 +602,10 @@ internal static class ActionNodes
                 decimal entryPrice = instrument.MakePrice(reference).Value;
                 decimal stopPrice = instrument.MakePrice(stopValue).Value;
                 decimal targetPrice = instrument.MakePrice(targetValue).Value;
-                Quantity? quantity = ctx.Dec("quantity") is { } q ? instrument.MakeQuantity(q) : null;
-                if (quantity is null)
-                {
-                    NodeParams sizing = P.Obj("sizing");
-                    quantity = Sizing.Compute(Services, instrument, sizing, reference, stopValue, m => ctx.Emit("sizing", m));
-                }
+                // A wired quantity is the size; on a bar it carries none, nothing is sized (see act.order).
+                Quantity? quantity = ctx.IsConnected("quantity")
+                    ? (ctx.Dec("quantity") is { } q ? instrument.MakeQuantity(q) : null)
+                    : Sizing.Compute(Services, instrument, P.Obj("sizing"), reference, stopValue, m => ctx.Emit("sizing", m));
 
                 // A bracket is an entry with a stop behind it and a target beyond it. A level on the wrong side would fill or be
                 // refused the moment the entry fills, leaving a trade nobody designed; the setup is not taken and the log says why.
@@ -1130,7 +1128,10 @@ internal static class ActionNodes
                 int levels = P.Int("levels", 4);
                 OrderSide side = Side(P.Str("side", "buy"));
                 NodeParams sizing = P.Obj("sizing");
-                Quantity? total = ctx.Dec("quantity") is { } q ? instrument.MakeQuantity(q) : Sizing.Compute(Services, instrument, sizing, (from + to) / 2m, null, m => ctx.Emit("sizing", m));
+                // A wired quantity is the size; on a bar it carries none, nothing is sized (see act.order).
+                Quantity? total = ctx.IsConnected("quantity")
+                    ? (ctx.Dec("quantity") is { } q ? instrument.MakeQuantity(q) : null)
+                    : Sizing.Compute(Services, instrument, sizing, (from + to) / 2m, null, m => ctx.Emit("sizing", m));
                 if (total is null)
                 {
                     ctx.Emit("skip", "trigger ignored: sizing produced no quantity");
