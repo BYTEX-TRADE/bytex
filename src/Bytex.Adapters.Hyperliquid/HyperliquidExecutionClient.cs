@@ -1034,10 +1034,15 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         decimal size = o.Dec(HyperliquidChannels.Size);
         decimal original = o.Has(OriginalSize) ? o.Dec(OriginalSize) : size;
 
-        OrderType type = (isTrigger, isMarket) switch
+        // A trigger sent with tpsl "tp" comes back as "Take Profit Market" or "Take Profit Limit", and that is the
+        // if-touched order this client sends one as; "Stop Market" and "Stop Limit" are the ones sent with "sl".
+        bool takeProfit = o.Str(OrderTypeField).StartsWith("Take Profit", StringComparison.OrdinalIgnoreCase);
+        OrderType type = (isTrigger, isMarket, takeProfit) switch
         {
-            (true, true) => OrderType.StopMarket,
-            (true, false) => OrderType.StopLimit,
+            (true, true, true) => OrderType.MarketIfTouched,
+            (true, false, true) => OrderType.LimitIfTouched,
+            (true, true, false) => OrderType.StopMarket,
+            (true, false, false) => OrderType.StopLimit,
             _ => OrderType.Limit,
         };
 

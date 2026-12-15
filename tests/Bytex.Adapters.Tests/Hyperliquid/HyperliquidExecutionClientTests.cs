@@ -64,6 +64,9 @@ public sealed class HyperliquidExecutionClientTests
 
         public OrderFactory Orders { get; }
 
+        /// <summary>What the frontendOpenOrders read answers with; nothing resting unless a test says otherwise.</summary>
+        public string OpenOrders { get; set; } = HyperliquidPayloads.NoOpenOrders;
+
         public WsSession Session => _session ?? throw new InvalidOperationException("not connected");
 
         public Instrument Btc => Client.Instruments.Find(MarketKey.Parse("bx-market:v2/HYPERLIQUID/BTC-PERP"))!;
@@ -88,7 +91,7 @@ public sealed class HyperliquidExecutionClientTests
             {
                 HyperliquidReads.Meta => StubResponse.Json(HyperliquidPayloads.Meta),
                 HyperliquidReads.ClearinghouseState => StubResponse.Json(HyperliquidPayloads.ClearinghouseState),
-                HyperliquidReads.FrontendOpenOrders => StubResponse.Json(HyperliquidPayloads.NoOpenOrders),
+                HyperliquidReads.FrontendOpenOrders => StubResponse.Json(OpenOrders),
                 HyperliquidReads.UserFills => StubResponse.Json(HyperliquidPayloads.NoOpenOrders),
                 HyperliquidReads.L2Book => StubResponse.Json(HyperliquidPayloads.BtcBook),
                 _ => StubResponse.Error(422, HyperliquidPayloads.InfoUnknownType),
@@ -732,6 +735,30 @@ public sealed class HyperliquidExecutionClientTests
         Assert.Contains(
             rig.Server.RequestsTo(HyperliquidVenue.InfoPath),
             r => r.Body.Contains(HyperliquidReads.FrontendOpenOrders, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_resting_take_profit_is_reported_as_the_if_touched_order_it_was_placed_as()
+    {
+        // This client sends a market-if-touched or limit-if-touched order as a trigger with tpsl "tp", and the venue
+        // reads it back as "Take Profit Market" or "Take Profit Limit" - its names for the two, beside "Stop Market"
+        // and "Stop Limit" for an order sent with tpsl "sl". A take profit read back as a stop is a different order:
+        // it waits for the price to move the other way.
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.OpenOrders = """
+            [
+              {"coin":"BTC","isPositionTpsl":false,"isTrigger":true,"limitPx":"104500.0","oid":556696349190,"orderType":"Take Profit Market","origSz":"0.01","reduceOnly":true,"side":"A","sz":"0.01","timestamp":1790359841000,"triggerCondition":"Price above 110000","triggerPx":"110000.0"},
+              {"coin":"BTC","isPositionTpsl":false,"isTrigger":true,"limitPx":"109500.0","oid":556696349191,"orderType":"Take Profit Limit","origSz":"0.01","reduceOnly":true,"side":"A","sz":"0.01","timestamp":1790359842000,"triggerCondition":"Price above 110000","triggerPx":"110000.0"},
+              {"coin":"BTC","isPositionTpsl":false,"isTrigger":true,"limitPx":"76000.0","oid":556696349192,"orderType":"Stop Market","origSz":"0.01","reduceOnly":true,"side":"A","sz":"0.01","timestamp":1790359843000,"triggerCondition":"Price below 80000","triggerPx":"80000.0"}
+            ]
+            """;
+
+        IReadOnlyList<OrderStatusReport> reports =
+            await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, CancellationToken.None);
+
+        Assert.Equal(OrderType.MarketIfTouched, reports.Single(r => r.VenueOrderId.Value == "556696349190").OrderType);
+        Assert.Equal(OrderType.LimitIfTouched, reports.Single(r => r.VenueOrderId.Value == "556696349191").OrderType);
+        Assert.Equal(OrderType.StopMarket, reports.Single(r => r.VenueOrderId.Value == "556696349192").OrderType);
     }
 
     [Fact]
