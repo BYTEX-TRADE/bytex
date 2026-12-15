@@ -267,4 +267,24 @@ public class OrderCoordinatorOrderEventTests
         Assert.Equal(0, h.Engine.CommandCount);
         Assert.Equal(0, h.Engine.EventCount);
     }
+
+    [Fact]
+    public void Cancel_sent_before_OrderSubmitted_still_triggers_cancel_on_arrival_after_CancelRejected()
+    {
+        ExecHarness h = new();
+        LimitOrder order = TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        h.Submit(order);
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute, new Bytex.Core.Model.Commands.CancelOrder(
+            order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+        h.Client.Commands.Clear();
+
+        h.Engine.Process(TestEvents.Submitted(order));
+        h.Engine.Process(new OrderCancelRejected(
+            order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId,
+            TestIds.BinanceAccount, "not yet accepted", Guid.NewGuid(), h.Clock.Timestamp, h.Clock.Timestamp));
+        h.Engine.Process(TestEvents.Accepted(order, "V-1"));
+
+        Bytex.Core.Model.Commands.CancelOrder retry = Assert.Single(h.Client.Received<Bytex.Core.Model.Commands.CancelOrder>());
+        Assert.Equal(order.ClientOrderId, retry.ClientOrderId);
+    }
 }

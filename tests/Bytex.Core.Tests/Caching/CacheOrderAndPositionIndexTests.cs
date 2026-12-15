@@ -185,6 +185,33 @@ public class CacheOrderAndPositionIndexTests
     }
 
     [Fact]
+    public void Local_pending_cancel_flag_survives_submitted_accepted_and_partial_fill_updates()
+    {
+        Cache cache = new();
+        LimitOrder order = TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        cache.AddOrder(order);
+        cache.UpdateOrderPendingCancelLocal(order);
+
+        order.Apply(TestEvents.Submitted(order));
+        cache.UpdateOrder(order);
+        Assert.True(cache.IsOrderPendingCancelLocal(order.ClientOrderId));
+
+        order.Apply(TestEvents.Accepted(order, "V-1"));
+        cache.UpdateOrder(order);
+        Assert.True(cache.IsOrderPendingCancelLocal(order.ClientOrderId));
+
+        order.Apply(TestEvents.Filled(order, "T-1", "0.400", "50000.00"));
+        cache.UpdateOrder(order);
+        Assert.True(cache.IsOrderPendingCancelLocal(order.ClientOrderId));
+
+        order.Apply(new Bytex.Core.Model.Events.OrderCancelRejected(
+            order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId,
+            TestIds.BinanceAccount, "too late", Guid.NewGuid(), TestOrders.T0, TestOrders.T0));
+        cache.UpdateOrder(order);
+        Assert.False(cache.IsOrderPendingCancelLocal(order.ClientOrderId));
+    }
+
+    [Fact]
     public void Orders_are_indexed_by_the_position_they_were_submitted_against()
     {
         Cache cache = new();
