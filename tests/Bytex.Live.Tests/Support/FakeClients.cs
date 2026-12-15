@@ -239,16 +239,32 @@ internal sealed class FakeExecutionClient : ExecutionClientBase
         return base.CancelAllOrdersAsync(command, ct);
     }
 
-    public override Task<ExecutionMassStatus?> GenerateMassStatusAsync(UnixNanos? since, CancellationToken ct)
+    /// <summary>
+    /// Holds the venue's answer to a mass status until it completes: the answer is the one the venue had when it was
+    /// asked, and it arrives whenever the test lets it, the way a venue several requests away answers.
+    /// </summary>
+    public Func<Task>? MassStatusGate { get; set; }
+
+    public override async Task<ExecutionMassStatus?> GenerateMassStatusAsync(UnixNanos? since, CancellationToken ct)
     {
         _journal.Add("exec.mass-status");
-        MassStatusSince.Add(since);
+        lock (MassStatusSince)
+        {
+            MassStatusSince.Add(since);
+        }
+
         if (MassStatusFailure is not null)
         {
             throw MassStatusFailure;
         }
 
-        return Task.FromResult(MassStatus);
+        ExecutionMassStatus? answer = MassStatus;
+        if (MassStatusGate is { } gate)
+        {
+            await gate();
+        }
+
+        return answer;
     }
 }
 

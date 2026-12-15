@@ -664,7 +664,7 @@ public sealed class TradingNode : IAsyncDisposable
         {
             try
             {
-                await ReconcileAsync(CancellationToken.None).ConfigureAwait(false);
+                await ReconcileAsync(CancellationToken.None, whileRunning: true).ConfigureAwait(false);
             }
             catch (Exception e)
             {
@@ -681,11 +681,12 @@ public sealed class TradingNode : IAsyncDisposable
         });
     }
 
-    private async Task ReconcileAsync(CancellationToken ct)
+    private async Task ReconcileAsync(CancellationToken ct, bool whileRunning = false)
     {
         // The first check looks back over the whole lookback; every one after it carries on from where the last one
         // looked, with an interval of overlap so nothing falls between two checks.
         UnixNanos now = _clock.Timestamp;
+        UnixNanos? before = _reconciledTo;
         UnixNanos since = _reconciledTo is { } last && _config.ReconciliationInterval > TimeSpan.Zero
             ? last - _config.ReconciliationInterval
             : now - _config.ReconciliationLookback;
@@ -694,6 +695,11 @@ public sealed class TradingNode : IAsyncDisposable
         {
             try
             {
+                // While the node runs its strategies trade during the check, and a venue's answer is what was true when
+                // it was asked. An order event the node has had since then - a fill above all - is newer than the answer,
+                // and booking the answer over it would take back what the fill did. Such an answer is left for the next
+                // check, which asks again.
+                long told = whileRunning ? await _loop.InvokeAsync(OrderEventsHeard).ConfigureAwait(false) : 0L;
                 ExecutionMassStatus? status = await client.GenerateMassStatusAsync(since, ct).ConfigureAwait(false);
                 if (status is null)
                 {
@@ -701,7 +707,22 @@ public sealed class TradingNode : IAsyncDisposable
                     continue;
                 }
 
-                await _loop.InvokeAsync(() => _tradingRuntime.OrderCoordinator.ReconcileMassStatus(status)).ConfigureAwait(false);
+                bool applied = await _loop.InvokeAsync(() =>
+                {
+                    if (whileRunning && OrderEventsHeard() != told)
+                    {
+                        return false;
+                    }
+
+                    _tradingRuntime.OrderCoordinator.ReconcileMassStatus(status);
+                    return true;
+                }).ConfigureAwait(false);
+
+                if (!applied)
+                {
+                    _reconciledTo = before;
+                    _log.LogDebug("Not applying what {ClientId} reported: the node has heard about its orders since it asked, so the answer is older than what it holds", client.ClientId);
+                }
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -709,6 +730,9 @@ public sealed class TradingNode : IAsyncDisposable
             }
         }
     }
+
+    /// <summary>How many events the node's orders have had, so a check can tell whether any arrived while it asked.</summary>
+    private long OrderEventsHeard() => _tradingRuntime.Cache.Orders().Sum(o => (long)o.EventCount);
 
     // Everything a supervisor would need to explain a run afterwards: the orders, the positions, the account and whatever
     // a strategy published about its own decisions. Journal handlers run on the tradingRuntime thread, so they only enqueue.
