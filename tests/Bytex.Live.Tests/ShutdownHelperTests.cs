@@ -85,6 +85,23 @@ public sealed class ShutdownHelperTests
         Assert.Equal(OrderStatus.Accepted, othersBtc.Status);
     }
 
+    [Fact]
+    public void Cancel_also_takes_back_a_stop_the_node_is_holding_for_the_strategy()
+    {
+        // A stop the node triggers itself waits here, not at the venue, until the market reaches it. Cancelling what a
+        // strategy has working has to take it back as well, or it fires after the operator cancelled everything.
+        using Rig rig = new();
+        StopMarketOrder stop = rig.Mine.Orders.StopMarket(rig.Btc.Id, OrderSide.Sell, rig.Btc.MakeQuantity(0.1m), rig.Btc.MakePrice(25_000m), emulationTrigger: TriggerType.LastPrice);
+        rig.Mine.Submit(stop);
+        OrderStatus held = stop.Status;
+
+        ShutdownHelper.Flatten(rig.Mine, rig.TradingRuntime, cancelOrders: true, closePositions: false);
+
+        Assert.Equal(OrderStatus.Emulated, held);
+        Assert.Equal(OrderStatus.Canceled, stop.Status);
+        Assert.Equal(rig.Btc.Id, Assert.Single(rig.Exec.CancelAlls).MarketKey);
+    }
+
     [Theory]
     [InlineData(OrderSide.Buy, OrderSide.Sell)]
     [InlineData(OrderSide.Sell, OrderSide.Buy)]

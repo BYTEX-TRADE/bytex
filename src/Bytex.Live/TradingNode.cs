@@ -1018,7 +1018,9 @@ public static class ShutdownHelper
         UnixNanos now = tradingRuntime.Clock.Timestamp;
         if (cancelOrders)
         {
-            foreach (MarketKey marketKey in tradingRuntime.Cache.OrdersOpen(strategyId: strategy.StrategyId).Select(o => o.MarketKey).Distinct().ToList())
+            // Every order that is not finished, as Strategy.CancelAllOrdersAllInstruments counts them: a stop the node is
+            // holding for its trigger is not open at any venue and is still an order this strategy has working.
+            foreach (MarketKey marketKey in tradingRuntime.Cache.Orders(strategyId: strategy.StrategyId).Where(o => !o.IsClosed).Select(o => o.MarketKey).Distinct().ToList())
             {
                 tradingRuntime.MessageBus.Send(Core.Model.Commands.Endpoints.OrderPolicyExecute,
                     new Core.Model.Commands.CancelAllOrders(moduleHostId, strategy.StrategyId, marketKey, null, null, Guid.NewGuid(), now));
