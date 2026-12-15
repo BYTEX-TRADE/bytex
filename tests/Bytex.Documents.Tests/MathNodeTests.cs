@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Bytex.Backtest;
 using Bytex.Core.Model.Primitives;
+using Bytex.Documents.Catalog;
 using Bytex.Documents.Runtime;
 using Bytex.Documents.Schema;
 using Bytex.Documents.Validation;
@@ -191,5 +192,63 @@ public sealed class MathNodeTests
         (_, DocumentStrategy strategy) = Fixtures.RunBacktest(document, bars: 20);
 
         Assert.False(strategy.LastValues.ContainsKey(Subject + ":value"));
+    }
+
+    private sealed class SequenceSeriesNode(decimal[] values) : INodeEvaluator
+    {
+        public void Evaluate(EvalContext ctx)
+        {
+            if (ctx.Index >= 0 && ctx.Index < values.Length)
+            {
+                ctx.Set("value", values[ctx.Index]);
+            }
+        }
+    }
+
+    [Fact]
+    public void Slope_in_percent_mode_returns_zero_when_baseline_is_zero()
+    {
+        NodeCatalog catalog = new(NodeCatalog.Default.Types);
+        catalog.Register(new NodeTypeDescriptor
+        {
+            Type = "test.sequence",
+            Kind = NodeKind.Custom,
+            DisplayName = "Sequence",
+            FaceTemplate = "Emits test values",
+            Outputs = [new PortSpec("value", ValueKind.Series)],
+            Factory = _ => new SequenceSeriesNode([0m, 50m]),
+        });
+
+        StrategyDocument document = new()
+        {
+            Id = "slope-zero-baseline",
+            Name = "Slope zero baseline",
+            Instruments = [new InstrumentRef { Ref = "primary", MarketKey = Fixtures.BtcUsdt().Id.Value }],
+            CandleSeriesDefinitions = [new CandleSeriesRef { Ref = "main", Instrument = "primary", Step = 1, Aggregation = "minute" }],
+            Nodes =
+            [
+                new NodeDef { Id = "bars", Type = "data.bars", Params = Json("""{ "candleSeries": "main" }""") },
+                new NodeDef { Id = "avg", Type = "ind.ema", Params = Json("""{ "period": 5 }""") },
+                new NodeDef { Id = "gate", Type = "cond.compare", Params = Json("""{ "op": "gt", "value": "0" }""") },
+                new NodeDef { Id = "entry", Type = "act.order", Params = Json("""{ "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.01" }, "onlyWhenFlat": true }""") },
+                new NodeDef { Id = "seq", Type = "test.sequence" },
+                new NodeDef { Id = "slope", Type = "ind.slope", Params = Json("""{ "lookback": 1, "percent": true }""") },
+            ],
+            Edges =
+            [
+                new EdgeDef { From = "bars:bars", To = "avg:bars" },
+                new EdgeDef { From = "avg:value", To = "gate:a" },
+                new EdgeDef { From = "gate:out", To = "entry:trigger" },
+                new EdgeDef { From = "seq:value", To = "slope:value" },
+            ],
+        };
+
+        ValidationReport report = new DocumentValidator(catalog).Validate(document);
+        Assert.True(report.IsValid, string.Join("; ", report.Findings.Select(f => f.Code + " " + f.Message)));
+
+        (_, DocumentStrategy strategy) = Fixtures.RunBacktest(document, bars: 2, catalog: catalog);
+
+        Assert.Equal(true, strategy.LastValues["slope:ready"]);
+        Assert.Equal(0m, strategy.LastValues["slope:value"]);
     }
 }
