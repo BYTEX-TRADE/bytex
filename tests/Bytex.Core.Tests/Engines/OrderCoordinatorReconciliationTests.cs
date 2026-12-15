@@ -495,6 +495,28 @@ public class OrderCoordinatorReconciliationTests
         Assert.Equal(OrderSide.Sell, order.Side);
     }
 
+    [Fact]
+    public void A_fill_that_flipped_a_netting_position_is_not_a_difference_when_the_venue_reports_it_again()
+    {
+        // The flip was booked as a closing and an opening part under derived trade ids. The venue's report names the
+        // trade by its own id, and it is the same trade: a periodic check that took it for a missed fill each time would
+        // count the node as drifting from its venue for as long as it runs.
+        ExecHarness h = new();
+        h.FillMarket("O-OPEN", OrderSide.Buy, "1.000", "50000.00");
+        MarketOrder flip = h.SubmitAndAccept(TestOrders.Market("O-FLIP", TestIds.BtcUsdt, OrderSide.Sell, "3.000"));
+        h.Engine.Process(TestEvents.Filled(flip, "T-FLIP", "3.000", "51000.00"));
+
+        h.Engine.ReconcileMassStatus(new ExecutionMassStatus(
+            h.Client.ClientId, TestIds.BinanceAccount, TestIds.Binance,
+            [Report("V-O-FLIP", OrderStatus.Filled, "3.000", "3.000", clientOrderId: "O-FLIP", side: OrderSide.Sell, type: OrderType.Market, price: null)],
+            [Fill("V-O-FLIP", "T-FLIP", "3.000", "51000.00", atSeconds: 2, side: OrderSide.Sell)],
+            [],
+            At(10), Guid.NewGuid()));
+
+        Assert.Equal(0, h.Engine.ReconciledDifferences);
+        Assert.Equal(-2m, h.Portfolio.NetPosition(TestIds.BtcUsdt));
+    }
+
     // Why: R10.8 made the check periodic, and a check that runs for ever needs a number a host can watch rather than a
     // log nobody reads. Every time the engine takes the venue's word - a fill it never received, an order it had never
     // heard of, a position it was not carrying - is counted, and a count that keeps climbing while a node runs is the
