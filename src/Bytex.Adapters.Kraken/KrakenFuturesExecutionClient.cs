@@ -815,35 +815,61 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
 
     public override async Task<IReadOnlyList<FillReport>> GenerateFillReportsAsync(MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, CancellationToken ct)
     {
-        JsonElement data = await _http.GetSignedAsync(KrakenFuturesVenue.FillsPath, null, ct).ConfigureAwait(false);
+        const int pageSize = 100;
         List<FillReport> reports = new();
-        if (!data.TryGetProperty("fills", out JsonElement fills) || fills.ValueKind != JsonValueKind.Array)
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        UnixNanos? cursor = end;
+        while (true)
         {
-            return reports;
-        }
-
-        foreach (JsonElement f in fills.EnumerateArray())
-        {
-            if (FindByRaw(f.Str("symbol")) is not { } instrument)
+            Dictionary<string, string>? query = cursor is { } until
+                ? new(StringComparer.Ordinal) { ["lastFillTime"] = until.ToString() }
+                : null;
+            JsonElement data = await _http.GetSignedAsync(KrakenFuturesVenue.FillsPath, query, ct).ConfigureAwait(false);
+            if (!data.TryGetProperty("fills", out JsonElement fills) || fills.ValueKind != JsonValueKind.Array)
             {
-                continue;
+                break;
             }
 
-            if (marketKey is { } only && instrument.Id != only)
+            int previousCount = seen.Count;
+            UnixNanos oldest = UnixNanos.MaxValue;
+            foreach (JsonElement f in fills.EnumerateArray())
             {
-                continue;
+                // Advance on the whole page, even when no fill matches the requested order or market.
+                UnixNanos at = f.Iso("fillTime");
+                if (at < oldest)
+                {
+                    oldest = at;
+                }
+
+                string id = f.Str("fill_id");
+                if (seen.Add(id) && (start is null || at >= start) && (end is null || at <= end))
+                {
+                    AddFill(f, id, at);
+                }
+            }
+
+            if (fills.GetArrayLength() < pageSize || seen.Count == previousCount || oldest < start)
+            {
+                break;
+            }
+
+            // Pages can overlap. Step back one millisecond only if the boundary has stopped moving.
+            cursor = cursor is { } last && oldest >= last ? last.AddNanos(-UnixNanos.NanosPerMillisecond) : oldest;
+        }
+
+        return reports;
+
+        void AddFill(JsonElement f, string id, UnixNanos at)
+        {
+            if (FindByRaw(f.Str("symbol")) is not { } instrument || (marketKey is { } only && instrument.Id != only))
+            {
+                return;
             }
 
             VenueOrderId orderId = new(f.Str("order_id"));
             if (venueOrderId is { } wanted && orderId != wanted)
             {
-                continue;
-            }
-
-            UnixNanos at = f.Iso("fillTime");
-            if ((start is { } from && at < from) || (end is { } to && at > to))
-            {
-                continue;
+                return;
             }
 
             Quantity size = instrument.MakeQuantity(f.Dec("size"));
@@ -856,7 +882,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                 AccountId,
                 instrument.Id,
                 orderId,
-                new TradeId(f.Str("fill_id")),
+                new TradeId(id),
                 f.Bool("side") || f.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
                 size,
                 price,
@@ -867,8 +893,6 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                 Guid.NewGuid(),
                 ClientOrderId: f.Str("cliOrdId") is { Length: > 0 } clientOid ? new ClientOrderId(clientOid) : null));
         }
-
-        return reports;
     }
 
     public override async Task<IReadOnlyList<PositionStatusReport>> GeneratePositionStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, CancellationToken ct)

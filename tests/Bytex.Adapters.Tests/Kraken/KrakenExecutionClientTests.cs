@@ -1048,6 +1048,72 @@ public sealed class KrakenExecutionClientTests
         Assert.Equal("O-TEST-1", report.ClientOrderId!.Value.Value);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Futures_fill_pages_overlap_at_the_oldest_fill(bool bounded)
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        const string path = "/derivatives/api/v3/fills";
+        UnixNanos newest = UnixNanos.Parse("2026-09-25T18:00:00Z");
+        string Page(int first, int count) => JsonSerializer.Serialize(new
+        {
+            result = "success",
+            fills = Enumerable.Range(first, count).Select(i => new
+            {
+                fill_id = $"F-{i}", order_id = "O-1", symbol = "PF_XBTUSD", side = "buy",
+                size = 0.001m, price = 50000m, fillType = "taker",
+                fillTime = newest.ToDateTimeUtc().AddSeconds(-i),
+            }),
+        });
+
+        int calls = 0;
+        rig.Routes.On("GET", path, _ => StubResponse.Json(++calls == 1 ? Page(0, 100) : Page(99, 3)));
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(
+            null, null, null, bounded ? newest : null, CancellationToken.None);
+
+        IReadOnlyList<RecordedRequest> requests = rig.Server.RequestsTo(path);
+        Assert.Equal(2, requests.Count);
+        if (bounded)
+        {
+            Assert.Equal(newest, UnixNanos.Parse(requests[0].Query("lastFillTime")!));
+        }
+        else
+        {
+            Assert.Null(requests[0].Query("lastFillTime"));
+        }
+
+        Assert.Equal(UnixNanos.Parse("2026-09-25T17:58:21Z"), UnixNanos.Parse(requests[1].Query("lastFillTime")!));
+        Assert.Equal(Enumerable.Range(0, 102).Select(i => $"F-{i}"), fills.Select(f => f.TradeId.Value));
+    }
+
+    [Fact]
+    public async Task Futures_fill_pages_step_past_a_tied_cursor_and_stop_on_repeated_ids()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        const string path = "/derivatives/api/v3/fills";
+        const string time = "2026-09-25T18:00:00.000Z";
+        string page = JsonSerializer.Serialize(new
+        {
+            result = "success",
+            fills = Enumerable.Range(0, 100).Select(i => new
+            {
+                fill_id = $"F-{i}", order_id = "O-1", symbol = "PF_XBTUSD", side = "buy",
+                size = 0.001m, price = 50000m, fillType = "maker", fillTime = time,
+            }),
+        });
+        rig.Routes.On("GET", path, page);
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(
+            null, null, null, UnixNanos.Parse(time), CancellationToken.None);
+
+        IReadOnlyList<RecordedRequest> requests = rig.Server.RequestsTo(path);
+        Assert.Equal(2, requests.Count);
+        Assert.Equal(UnixNanos.Parse("2026-09-25T17:59:59.999Z"), UnixNanos.Parse(requests[1].Query("lastFillTime")!));
+        Assert.Equal(100, fills.Count);
+    }
+
     [Fact]
     public async Task A_futures_fill_report_carries_the_venues_own_fill_id()
     {
