@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Bytex.Backtest;
 using Bytex.Core.Serialization;
+using Bytex.Data;
 using Bytex.Live;
 
 namespace Bytex.Cli.Tests;
@@ -72,7 +73,9 @@ public sealed class ShippedExampleTests
 
         // The shape decides the reader, the way the CLI decides it: a node configuration names its clients, a run
         // names its venues, a search names a run and the space to vary it in, a batch names the instruments it
-        // sweeps, a reference backtest names what it expects, and anything else in the folder is a strategy document.
+        // sweeps, a reference backtest names what it expects, a community entry may also carry the instrument it
+        // loads into a catalog and the engine result it is required to submit, and anything else in the folder is
+        // a strategy document.
         using JsonDocument doc = JsonDocument.Parse(json);
         JsonElement root = doc.RootElement;
 
@@ -114,6 +117,32 @@ public sealed class ShippedExampleTests
         if (root.TryGetProperty("venues", out _))
         {
             Assert.NotNull(JsonSerializer.Deserialize<BacktestRunConfig>(json, BytexJson.Options));
+            return;
+        }
+
+        if (root.TryGetProperty("kind", out _) && root.TryGetProperty("id", out _)
+            && root.TryGetProperty("quoteCurrency", out _))
+        {
+            // The same reader `catalog add-instrument` uses, so a community instrument that the CLI would refuse
+            // fails here rather than in the first command of its README.
+            Assert.False(string.IsNullOrWhiteSpace(InstrumentJson.Deserialize(json).Id.Value));
+            return;
+        }
+
+        if (root.TryGetProperty("runId", out JsonElement runId)
+            && root.TryGetProperty("currencies", out JsonElement currencies)
+            && root.TryGetProperty("trades", out JsonElement trades))
+        {
+            // result.json is the engine's reporting projection, not a configuration or a strategy document. Check
+            // the figures a reviewer is told to compare are present and agree with each other; rerunning the
+            // entry is what proves the figures themselves.
+            Assert.False(string.IsNullOrWhiteSpace(runId.GetString()), $"{relative} is a result with no run id");
+            Assert.True(root.GetProperty("iterations").GetInt64() > 0, $"{relative} reports no iterations");
+            Assert.Equal(JsonValueKind.Array, currencies.ValueKind);
+            Assert.NotEmpty(currencies.EnumerateArray());
+            Assert.Equal(JsonValueKind.Object, trades.ValueKind);
+            Assert.Equal(root.GetProperty("totalPositions").GetInt32(), trades.GetProperty("totalPositions").GetInt32());
+            Assert.Equal(root.GetProperty("totalOrders").GetInt32(), root.GetProperty("orders").GetArrayLength());
             return;
         }
 
