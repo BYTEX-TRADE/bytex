@@ -157,7 +157,7 @@ public sealed class FillModelTests
         Assert.Equal(sim.Px(99.50m), fill.LastPx);
     }
 
-    [Theory(Skip = "BUG: #1074 a print at a resting limit rolls the touch probability twice on trade-only data")]
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void A_touch_fills_resting_limits_at_the_configured_probability_whether_it_is_a_quote_or_a_print(bool tradesOnly)

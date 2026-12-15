@@ -913,6 +913,10 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
+        // One touch is one roll of the fill model. With trade ticks and no quotes both sides of the book are the print,
+        // so a print at the price is a touch on the quote and on the print at once; rolling for each would fill it at
+        // 1 - (1 - p)^2 rather than at p.
+        bool rolled = !aggressive && !through && touch;
         if (!aggressive && (through || (touch && _fillModel.IsLimitFilled())))
         {
             Fill(order, limitPrice, LiquiditySide.Maker);
@@ -926,7 +930,7 @@ internal sealed class OrderMatchingEngine
             // the only sign of it, because a print outside the spread moves the far side, which a resting order on the
             // near side never looks at. A print exactly at the price is a touch: the fill model decides, as on a quote.
             bool printedThrough = order.IsBuy ? printed < limitPrice : printed > limitPrice;
-            if (printedThrough || (printed == limitPrice && _fillModel.IsLimitFilled()))
+            if (printedThrough || (printed == limitPrice && !rolled && _fillModel.IsLimitFilled()))
             {
                 Fill(order, limitPrice, LiquiditySide.Maker);
                 return;
