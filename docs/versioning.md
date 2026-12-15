@@ -75,7 +75,7 @@ programs that were not compiled against the libraries at all.
 | Libraries | the package version | the surface under `api/` |
 | Node control protocol | `hello.version` (6) | the messages a host and a node exchange; see [design note 0009](design/0009-node-control-protocol.md) |
 | Node catalog | `NodeCatalog.CatalogVersion` (1.0) | the node types a strategy document may use; see [design note 0010](design/0010-node-catalog.md) |
-| Strategy document | the document's `schema` | the shape of a saved strategy; see [design note 0008](design/0008-strategy-documents.md) |
+| Strategy document | the document's `schemaVersion` | the shape of a saved strategy; see [design note 0008](design/0008-strategy-documents.md) |
 
 A host reads the protocol version from `hello` before it relies on anything in the
 protocol, and additions to it are new message types or new payload fields - never
