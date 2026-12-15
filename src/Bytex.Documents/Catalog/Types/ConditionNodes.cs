@@ -483,7 +483,7 @@ internal static class ConditionNodes
         }
     }
 
-    private sealed class SessionPhaseNode : NodeBase
+    private sealed class SessionPhaseNode : NodeBase, IStatefulNode
     {
         private DateOnly? _day;
         private int _barsSinceStart;
@@ -491,6 +491,23 @@ internal static class ConditionNodes
         public SessionPhaseNode(NodeBuildContext ctx)
             : base(ctx)
         {
+        }
+
+        public System.Text.Json.JsonElement SaveState() => System.Text.Json.JsonSerializer.SerializeToElement(new
+        {
+            day = _day?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            barsSinceStart = _barsSinceStart,
+        });
+
+        public void LoadState(System.Text.Json.JsonElement state)
+        {
+            _day = state.TryGetProperty("day", out System.Text.Json.JsonElement d) && d.ValueKind == System.Text.Json.JsonValueKind.String
+                && DateOnly.TryParseExact(d.GetString(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out DateOnly parsed)
+                    ? parsed
+                    : null;
+            _barsSinceStart = state.TryGetProperty("barsSinceStart", out System.Text.Json.JsonElement b) && b.ValueKind == System.Text.Json.JsonValueKind.Number
+                ? b.GetInt32()
+                : 0;
         }
 
         public override void Evaluate(EvalContext ctx)
