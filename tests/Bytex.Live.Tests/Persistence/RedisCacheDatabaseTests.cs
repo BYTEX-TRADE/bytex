@@ -309,4 +309,33 @@ public sealed class RedisCacheDatabaseTests
         Assert.Null(db.Get("counter"));
         Assert.Empty(db.LoadOrderLists(new Dictionary<ClientOrderId, Order>()));
     }
+
+    [Fact]
+    public void SaveRuntimeModuleState_preserves_existing_state_when_replacement_contains_a_null_value()
+    {
+        (RedisCacheDatabase db, _) = New();
+        RuntimeModuleId runtimeModule = new("Watcher-001");
+        db.SaveRuntimeModuleState(runtimeModule, new Dictionary<string, byte[]> { ["phase"] = [1, 2, 3] });
+
+        Assert.Throws<ArgumentNullException>(() =>
+            db.SaveRuntimeModuleState(runtimeModule, new Dictionary<string, byte[]> { ["phase"] = null! }));
+
+        IDictionary<string, byte[]>? preserved = db.LoadRuntimeModuleState(runtimeModule);
+        Assert.NotNull(preserved);
+        Assert.Equal([1, 2, 3], preserved!["phase"]);
+    }
+
+    [Fact]
+    public void General_Add_and_Get_reject_blank_keys_and_null_values()
+    {
+        (RedisCacheDatabase db, _) = New();
+        db.Add("counter", [7]);
+
+        Assert.Throws<ArgumentNullException>(() => db.Add("counter", null!));
+        Assert.Throws<ArgumentNullException>(() => db.Add(null!, [1]));
+        Assert.Throws<ArgumentException>(() => db.Add("   ", [1]));
+        Assert.Throws<ArgumentNullException>(() => db.Get(null!));
+        Assert.Throws<ArgumentException>(() => db.Get("   "));
+        Assert.Equal([7], db.Get("counter"));
+    }
 }
