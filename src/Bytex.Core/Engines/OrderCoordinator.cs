@@ -810,8 +810,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     {
         // A venue may deliver the same trade again (reconnect, reconciliation). A flipping fill was booked as two parts under
         // derived trade ids, so the original id is looked for in that form too.
-        bool alreadySplit = order.TradeIds.Contains(new TradeId(fill.TradeId.Value + SplitCloseSuffix)) && order.TradeIds.Contains(new TradeId(fill.TradeId.Value + SplitOpenSuffix));
-        if (alreadySplit || order.TradeIds.Contains(fill.TradeId))
+        if (Knows(order, fill.TradeId))
         {
             Log.LogDebug("Duplicate fill {TradeId} for {ClientOrderId} ignored", fill.TradeId, order.ClientOrderId);
             return;
@@ -855,6 +854,14 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         ApplyFill(order, instrument, fill with { PositionId = positionId }, position);
     }
+
+    /// <summary>
+    /// Whether the order already has this trade: under its own id, or as the closing and opening parts a flipping fill
+    /// was booked as. A venue names the trade by its own id either way, so both forms are the same trade.
+    /// </summary>
+    private static bool Knows(Order order, TradeId tradeId) =>
+        order.TradeIds.Contains(tradeId)
+        || (order.TradeIds.Contains(new TradeId(tradeId.Value + SplitCloseSuffix)) && order.TradeIds.Contains(new TradeId(tradeId.Value + SplitOpenSuffix)));
 
     private void ApplyFill(Order order, Instrument instrument, OrderFilled fill, Position? position)
     {
@@ -1073,7 +1080,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         foreach (FillReport fill in fills.OrderBy(f => f.EventTime))
         {
-            if (order.TradeIds.Contains(fill.TradeId))
+            if (Knows(order, fill.TradeId))
             {
                 continue;
             }
