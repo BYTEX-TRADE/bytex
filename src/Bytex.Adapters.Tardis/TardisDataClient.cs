@@ -388,13 +388,53 @@ public sealed class TardisDataClient : DataClientBase
         List<IData> result = new();
         ulong sequence = 0;
         ulong orderId = 0;
+
+        // The book as it stood before the start. The vendor writes a snapshot once a day (and after a reconnect) and
+        // every other row changes it, so a window starting after the snapshot has to open with the levels it left;
+        // dropping those rows leaves a book holding only what changed inside the window.
+        Dictionary<(OrderSide Side, decimal Price), BookOrder>? before = null;
+        bool previousWasSnapshot = false;
         await foreach (string[] row in RowsAsync(instrument, "incremental_book_L2", start, end, ct).ConfigureAwait(false))
         {
             // exchange,symbol,timestamp,local_timestamp,is_snapshot,side,price,amount
             UnixNanos ts = UnixNanos.FromMicroseconds(long.Parse(row[2], CultureInfo.InvariantCulture));
+            bool startsSnapshot = row[4] == "true" && !previousWasSnapshot;
+            previousWasSnapshot = row[4] == "true";
             if (start is { } s && ts < s)
             {
+                before ??= new();
+                if (startsSnapshot)
+                {
+                    before.Clear();
+                }
+
+                BookOrder level = new(row[5] == "bid" ? OrderSide.Buy : OrderSide.Sell, instrument.MakePrice(Dec(row[6])), instrument.MakeQuantity(Dec(row[7])), 0);
+                if (level.Size.IsZero)
+                {
+                    before.Remove((level.Side, level.Price.Value));
+                }
+                else
+                {
+                    before[(level.Side, level.Price.Value)] = level;
+                }
+
                 continue;
+            }
+
+            if (before is not null)
+            {
+                // The window opens with that book, stamped with its first row so nothing returned is dated before the
+                // start - unless that row begins a new snapshot, which replaces the book anyway.
+                if (!startsSnapshot)
+                {
+                    UnixNanos opened = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
+                    foreach (BookOrder level in before.Values.OrderBy(l => l.Side).ThenBy(l => l.Price.Value))
+                    {
+                        result.Add(new OrderBookDelta(instrument.Id, BookAction.Add, level with { OrderId = ++orderId }, RecordFlags.Snapshot, ++sequence, ts, opened));
+                    }
+                }
+
+                before = null;
             }
 
             if (end is { } e && ts > e)

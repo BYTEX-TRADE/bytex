@@ -171,6 +171,39 @@ public sealed class TardisDataClientTests : IDisposable
     }
 
     [Fact]
+    public async Task Book_deltas_from_a_start_after_the_days_snapshot_still_rebuild_the_whole_book()
+    {
+        // The vendor writes the snapshot once, just after 00:00 UTC, and every later row is a change to it. A window
+        // that starts after the snapshot still has to begin from the book as it stood at the start, or the levels
+        // that did not change inside the window are simply missing.
+        const string csv =
+            "exchange,symbol,timestamp,local_timestamp,is_snapshot,side,price,amount\n" +
+            "binance-futures,BTCUSDT,1585699200245000,1585699200355684,true,bid,6409.8,1.25\n" +
+            "binance-futures,BTCUSDT,1585699200245000,1585699200355684,true,bid,6409.7,3\n" +
+            "binance-futures,BTCUSDT,1585699200245000,1585699200355684,true,ask,6409.9,2.5\n" +
+            "binance-futures,BTCUSDT,1585699200345000,1585699200455684,false,ask,6409.9,3.75\n" +
+            "binance-futures,BTCUSDT,1585699200900000,1585699200950000,false,bid,6409.7,4\n";
+        await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(csv)));
+        (TestTradingRuntime tradingRuntime, TardisDataClient client, _) = Client(server);
+        using TestTradingRuntime tradingRuntimeLifetime = tradingRuntime;
+        UnixNanos start = UnixNanos.FromMicroseconds(1_585_699_200_500_000);
+
+        IReadOnlyList<IData> rows = await client.LoadBookDeltasAsync(_perpId, start, _dayStart.Add(TimeSpan.FromHours(1)), CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        List<OrderBookDelta> deltas = rows.Cast<OrderBookDelta>().ToList();
+        Assert.All(deltas, d => Assert.True(d.EventTime >= start, $"{d} is before the start of the window"));
+        OrderBook book = new(_perpId, BookType.L2);
+        foreach (OrderBookDelta delta in deltas)
+        {
+            book.Apply(delta);
+        }
+
+        Assert.Equal([(6409.80m, 1.25m), (6409.70m, 4m)], book.Bids().Select(l => (l.Price.Value, l.Size.Value)));
+        Assert.Equal([(6409.90m, 3.75m)], book.Asks().Select(l => (l.Price.Value, l.Size.Value)));
+        client.Dispose();
+    }
+
+    [Fact]
     public async Task Rows_outside_the_requested_window_are_dropped_and_the_limit_stops_the_read()
     {
         await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(TradesCsv)));
