@@ -131,7 +131,7 @@ public sealed class ShippedExampleTests
         {
             // A community backtest result is engine output, not a file the CLI reads back: the community guide
             // ships the run's result.json next to the strategy it reports on, so it is loaded through the
-            // engine's own serializer and held to carrying the figures its README reports.
+            // engine's own serializer and held to deserialising as a real run - at least one iteration.
             BacktestResult? result = JsonSerializer.Deserialize<BacktestResult>(json, BytexJson.Options);
             Assert.NotNull(result);
             Assert.True(result!.Iterations > 0, $"{relative} is a backtest result with no iterations");
