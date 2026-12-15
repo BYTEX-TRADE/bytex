@@ -18,13 +18,14 @@
 | time stop | none |
 | trailing | off |
 
-**Three runs of the same document, one or two numbers changed.** All three are `bytex-strategy-run` runs on this fork; `backtest.json` and `strategy.json` in this folder reproduce the last one, and a re-run on the pulled-request head reproduces its figures exactly: [49424489214](https://github.com/simsue-labs/ext-f-audit/actions/runs/49424489214) (11 positions, 60.0% win rate, fees 56.18, PnL +191.84, max DD 0.39%).
+**Four runs of the same document, one or two numbers changed.** All three are `bytex-strategy-run` runs on this fork; `backtest.json` and `strategy.json` in this folder reproduce the last one, and a re-run on the pulled-request head reproduces its figures exactly: [49424489214](https://github.com/simsue-labs/ext-f-audit/actions/runs/49424489214) (11 positions, 60.0% win rate, fees 56.18, PnL +191.84, max DD 0.39%).
 
 | configuration | positions | win rate | fees (USDT) | net PnL (USDT) | max DD | Sharpe | profit factor | run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 30-bar delay, 2.5 ATR stop, 2R target, 240-bar time stop (v1) | 35 (35 closed) | 45.7% | 185.38 | **-47.16** | 1.18% | -2.86 | 0.83 | [49423415819](https://github.com/simsue-labs/ext-f-audit/actions/runs/49423415819) |
 | 480-bar delay, 3 ATR stop, 4R target, no time stop | 7 (6 closed, 1 open) | 50.0% | 34.64 | **+79.57** | 0.40% | 8.06 | 2.51 | [49424134742](https://github.com/simsue-labs/ext-f-audit/actions/runs/49424134742) |
 | **120-bar delay, 3 ATR stop, 4R target, no time stop (committed)** | 11 (10 closed, 1 open) | 60.0% | 56.18 | **+191.84** | 0.39% | 9.94 | 3.61 | [49423717741](https://github.com/simsue-labs/ext-f-audit/actions/runs/49423717741) |
+| **control: compression gate disconnected**, otherwise identical to the committed run | 15 (14 closed, 1 open) | 28.6% | 75.44 | **+33.95** | 1.12% | 1.70 | 1.11 | [49424868887](https://github.com/simsue-labs/ext-f-audit/actions/runs/49424868887) |
 
 **What the sweep says.** The first row is the same entry and the same compression gate with a short 2R leash: 35 round trips, 185.38 USDT of commission, and a strategy that is right more often than it is wrong still ends down. That is the fee bill, not the signal — with a 0.1% taker fee each side, one round trip on 0.05 BTC costs about 5 USDT, so 35 of them cost more than the drift the position can collect in a two-hour hold. Widening the target cuts the round trips to a third and the fee line with them, and the sign flips. The 480-bar row shows the same lever pushed further: fewer trades, a thinner fee line, but also fewer chances to be right, so it ends below the committed run. The committed 120-bar setting is the point where the trade count stops paying for itself but has not yet starved the strategy.
 
@@ -32,7 +33,7 @@
 
 **Two things this result does and does not say.**
 
-1. It says the compression gate and the exit leash are what move the number here, not a cleverer breakout. A reviewer can check that without trusting me: disconnect the `quiet` node and re-run — the entry then takes every breakout above the swing high in an uptrend, and the position count and the fee line go up together.
+1. It says the compression gate and the exit leash are what move the number here, not a cleverer breakout. The last row of the table is that test, run rather than asserted: the same document with the `quiet` node disconnected (branch `f40/control`) takes 15 breakouts instead of 11, wins 28.6% instead of 60.0%, pays 75.44 in fees instead of 56.18, and ends at +33.95 with 1.12% drawdown instead of +191.84 with 0.39%. Disconnecting one node costs 157.89 USDT of the 191.84 and triples the drawdown — so on this data the gate is doing the work, and the entry alone is barely above breakeven.
 2. It does **not** say the compression gate has predictive power. The sample catalog is a deterministic random walk with a mean drift of about +0.004% per bar that `write-sample-catalog` puts there, so a long-biased position harvests a drift the generator created. The honest falsification is to run the same document on bars with the drift removed; if it still makes money, this explanation is wrong. And 11 positions is not a statistic: the Sharpe of 9.94 is reported because the engine computes it, not because eleven trades establish an edge.
 
 **What I would change next, in order.** (1) Real archived Binance BTCUSDT minute bars through the Binance adapter, where the drift is not manufactured — that is the only run that can settle whether the gate is worth anything. (2) A maker entry at the swing high instead of a market entry, since at 0.1% taker the fee is still most of the difference between the rows above. (3) A volatility-targeted size instead of a fixed 0.05 BTC, so the quiet-tape trades and the extended ones are not sized as if they carry the same risk.
