@@ -115,6 +115,37 @@ public class OrderPolicyMarginTests
         Assert.Equal(0, h.Engine.MarginDeniedCount);
     }
 
+    [Fact(Skip = "BUG: #887 - an order that flips a position is margined on its whole size")]
+    public void An_order_that_flips_a_position_is_judged_on_the_part_that_opens()
+    {
+        // Long 1 BTC at 1x: 50,000 of the 100,000 is posted for it, 50,000 is free. Selling 2 closes the long and
+        // opens a short of 1, so what has to be posted is the margin of that 1 - 50,000 - and the long's margin comes
+        // back as it closes. Asking for the margin of all 2 (100,000) denies a stop-and-reverse the venue would take.
+        RiskHarness h = Harness(total: 100_000m, locked: 50_000m);
+        h.AddPosition(Perp(), OrderSide.Buy, "1.000", "50000.00");
+
+        h.Submit(TestOrders.Limit("O-FLIP", Perp().Id, OrderSide.Sell, "2.000", "50000.00"));
+
+        Assert.Empty(h.Denied);
+        Assert.Single(h.Forwarded);
+        Assert.Equal(0, h.Engine.MarginDeniedCount);
+    }
+
+    [Fact(Skip = "BUG: #887 - an order that flips a position is margined on its whole size")]
+    public void An_order_that_flips_a_position_still_needs_margin_for_the_part_that_opens()
+    {
+        // The same flip with only 40,000 free: the short of 1 it opens needs 50,000, so it is still refused, and the
+        // denial names the margin of the part that opens rather than of the whole order.
+        RiskHarness h = Harness(total: 90_000m, locked: 50_000m);
+        h.AddPosition(Perp(), OrderSide.Buy, "1.000", "50000.00");
+
+        h.Submit(TestOrders.Limit("O-FLIP", Perp().Id, OrderSide.Sell, "2.000", "50000.00"));
+
+        OrderDenied denied = Assert.Single(h.Denied);
+        Assert.StartsWith("INSUFFICIENT_MARGIN", denied.Reason, StringComparison.Ordinal);
+        Assert.Contains(new Money(50_000m, Currencies.USDT).ToString() + " needed", denied.Reason, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_quote_quantity_order_is_judged_on_the_size_it_converts_to()
     {
