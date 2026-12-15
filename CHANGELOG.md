@@ -7,6 +7,11 @@ change public APIs; a patch version only fixes.
 
 ## [Unreleased]
 
+### Added
+
+- Vortex indicator (`VortexIndicator`, factory key `VORTEX`) with VI+ and VI-
+  outputs in `Bytex.Indicators`.
+
 The 0.11.0 candidate below is awaiting review and owner acceptance; it has not
 been published.
 
