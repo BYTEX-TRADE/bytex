@@ -533,6 +533,12 @@ public sealed class DocumentValidator
                             }
 
                             ParameterDef def = doc.Parameter(pv.Value.ParameterName!)!;
+                            if (def.Type is not ("int" or "decimal"))
+                            {
+                                f.Add(new Finding(FindingLevel.Block, Codes.ParamInvalid, $"Node '{nodeId}' parameter '{path}' refers to non-numeric document parameter '{def.Name}' of type '{def.Type}'.", nodeId));
+                                break;
+                            }
+
                             resolved = TryDec(def.Value, out decimal dv) ? dv : null;
                         }
 
