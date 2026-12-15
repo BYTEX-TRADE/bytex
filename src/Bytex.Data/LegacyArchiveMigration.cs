@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Bytex.Core.Migration;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
@@ -13,6 +15,21 @@ namespace Bytex.Data;
 public static class LegacyArchiveMigration
 {
     private sealed record Input(string Key, string Hash);
+
+    private static readonly JsonSerializerOptions _verificationJson = new()
+    {
+        Converters = { new VerificationDecimalConverter() },
+    };
+
+    // Parquet may change the scale of a decimal without changing its value.
+    private sealed class VerificationDecimalConverter : JsonConverter<decimal>
+    {
+        public override decimal Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            reader.GetDecimal();
+
+        public override void Write(Utf8JsonWriter writer, decimal value, JsonSerializerOptions options) =>
+            writer.WriteRawValue(value == 0m ? "0" : value.ToString("G29", CultureInfo.InvariantCulture));
+    }
 
     public static async Task<int> ConvertAsync(IObjectStore source, IObjectStore destination, CancellationToken ct = default)
     {
@@ -122,6 +139,8 @@ public static class LegacyArchiveMigration
     private static async Task ImportAsync<TRow>(ArchiveJournal journal, string prefix, List<JsonObject> source,
         Func<TRow, long> timestamp, string id, string hash, CancellationToken ct) where TRow : class, new()
     {
+        static string SerializeRow(TRow row) => JsonSerializer.Serialize(row, _verificationJson);
+
         List<TRow> rows = source.Select(row => row.Deserialize<TRow>(ArchiveJournal.Json)
             ?? throw new JsonException("Null source row.")).OrderBy(timestamp).ToList();
         if (rows.Count == 0) { throw new InvalidDataException("Empty legacy segment requires explicit review."); }
@@ -132,7 +151,7 @@ public static class LegacyArchiveMigration
                 stream => ParquetSerializer.SerializeAsync(chunk, stream, cancellationToken: ct), ct).ConfigureAwait(false);
             await using Stream verify = await journal.OpenVerifiedAsync(segment, ct).ConfigureAwait(false);
             var restored = await ParquetSerializer.DeserializeAsync<TRow>(verify, cancellationToken: ct).ConfigureAwait(false);
-            if (!chunk.Select(r => JsonSerializer.Serialize(r)).SequenceEqual(restored.Data.Select(r => JsonSerializer.Serialize(r)), StringComparer.Ordinal))
+            if (!chunk.Select(SerializeRow).SequenceEqual(restored.Data.Select(SerializeRow), StringComparer.Ordinal))
             {
                 throw new InvalidDataException("Converted rows differ from source rows; no manifest committed.");
             }

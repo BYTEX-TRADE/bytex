@@ -1,5 +1,8 @@
+using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Primitives;
 using Bytex.Data.Tests.Support;
 using Parquet.Serialization;
+using Parquet.Serialization.Attributes;
 
 namespace Bytex.Data.Tests;
 
@@ -60,6 +63,34 @@ public sealed class LegacyArchiveMigrationTests : IDisposable
         LocalObjectStore source = new(_source.Root);
         await source.WriteTextAsync("custom.json", "{}");
         await Assert.ThrowsAsync<InvalidDataException>(() => LegacyArchiveMigration.ConvertAsync(source, new LocalObjectStore(_target.Root)));
+    }
+
+    [Fact]
+    public async Task Fixed_scale_prices_survive_legacy_quote_conversion()
+    {
+        MemoryObjectStore source = new();
+        MemoryObjectStore target = new();
+        ScaledQuote row = new();
+        await source.WriteAsync("quotes/BTCUSDT.BINANCE/2-2.parquet",
+            stream => ParquetSerializer.SerializeAsync(new[] { row }, stream));
+
+        Assert.Equal(1, await LegacyArchiveMigration.ConvertAsync(source, target));
+
+        QuoteTick expected = new(Sample.Btc, new Price(100.50m, 2), new Price(101.00m, 2),
+            new Quantity(3m, 0), new Quantity(4m, 0), new UnixNanos(1), new UnixNanos(2));
+        Assert.Equal(expected, Assert.Single(await new MarketArchive(target).QuoteTicksAsync(Sample.Btc)));
+    }
+
+    public sealed class ScaledQuote
+    {
+        public long TsEvent { get; set; } = 1;
+        public long TsInit { get; set; } = 2;
+        [ParquetDecimal(18, 2)] public decimal Bid { get; set; } = 100.50m;
+        [ParquetDecimal(18, 2)] public decimal Ask { get; set; } = 101.00m;
+        public decimal BidSize { get; set; } = 3m;
+        public decimal AskSize { get; set; } = 4m;
+        public byte PricePrecision { get; set; } = 2;
+        public byte SizePrecision { get; set; }
     }
 
     public sealed class LegacyQuote
