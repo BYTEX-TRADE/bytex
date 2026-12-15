@@ -30,7 +30,7 @@ public sealed class KucoinExecutionClientTests
     {
         private WsSession? _session;
 
-        public Rig(string keyVersion = "3")
+        public Rig(string keyVersion = "3", bool loadAll = true)
         {
             Routes = new Routes()
                 .On("GET", "/api/v2/symbols", KucoinPayloads.Symbols)
@@ -47,7 +47,7 @@ public sealed class KucoinExecutionClientTests
                 ApiPassphrase = Passphrase,
                 ApiKeyVersion = keyVersion,
                 BaseUrlHttp = Server.HttpBase,
-                InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
+                InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = loadAll },
             }, TradingRuntime.Services);
             Client.AttachSink(Sink);
             Orders = new OrderFactory(TradingRuntime.Services.ModuleHostId, Strategy, TradingRuntime.Clock);
@@ -725,5 +725,24 @@ public sealed class KucoinExecutionClientTests
         Assert.Contains(KucoinVenue.EnvApiPassphrase, error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("very-secret", error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("very-secret", new KucoinCredentials("k", "very-secret", "p", "3").ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Spot_order_update_stream_event_falls_back_to_cached_instrument_when_load_all_is_false()
+    {
+        await using Rig rig = await new Rig(loadAll: false).ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.5m), rig.Px(50_000m)));
+
+        string update = KucoinPayloads.OrderChange(order.ClientOrderId.Value, "update", "open")
+            .Replace("\"size\":\"0.5\"", "\"size\":\"0.75\"", StringComparison.Ordinal)
+            .Replace("\"price\":\"50000\"", "\"price\":\"49500\"", StringComparison.Ordinal);
+
+        await rig.Session.SendTextAsync(update);
+
+        OrderUpdated updated = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        Assert.Equal(order.ClientOrderId, updated.ClientOrderId);
+        Assert.Equal(new VenueOrderId("6720da3fa30a360007f5f832"), updated.VenueOrderId);
+        Assert.Equal(0.75m, updated.Quantity.Value);
+        Assert.Equal(49_500m, updated.Price!.Value.Value);
     }
 }

@@ -194,7 +194,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                 HandleMatch(o, order, strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 break;
             case "update":
-                if (_instruments.Find(marketKey) is { } instrument)
+                if ((_instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey)) is { } instrument)
                 {
                     decimal price = o.Dec("price");
                     GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, instrument.MakeQuantity(o.Dec("size")), price > 0m ? instrument.MakePrice(price) : null, null, ts);
