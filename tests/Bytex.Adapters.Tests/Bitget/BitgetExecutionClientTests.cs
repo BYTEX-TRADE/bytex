@@ -446,7 +446,7 @@ public sealed class BitgetExecutionClientTests
         Assert.IsType<OrderPendingCancel>(await rig.Sink.NextOrderEventAsync());
     }
 
-    [Fact(Skip = "BUG: #885 - a cancel after a spot amend names the order the amend already cancelled")]
+    [Fact]
     public async Task A_cancel_after_a_spot_amend_names_the_replacement_rather_than_the_order_it_replaced()
     {
         // The amend cancelled the order under the engine's id and put the replacement under the id with the marker,
@@ -469,7 +469,7 @@ public sealed class BitgetExecutionClientTests
         Assert.Equal(order.ClientOrderId.Value + BitgetExecutionClient.ReplacementSuffix, body.RootElement.GetProperty("clientOid").GetString());
     }
 
-    [Fact(Skip = "BUG: #885 - a status query after a spot amend asks about the order the amend already cancelled")]
+    [Fact]
     public async Task A_status_query_after_a_spot_amend_reports_the_replacement_rather_than_the_order_it_replaced()
     {
         // Asked by the engine's own id, the venue answers about the order the amend cancelled - and a report that the
