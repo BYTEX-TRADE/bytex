@@ -1223,7 +1223,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             string.Equals(o.Str("side"), "buy", StringComparison.OrdinalIgnoreCase) ? OrderSide.Buy : OrderSide.Sell,
             MapOrderType(o.Str("orderType")),
             MapTimeInForce(force),
-            MapStatus(o.Str("status")),
+            MapStatus(o.Str("status") is { Length: > 0 } status ? status : o.Str("state")),
             instrument.MakeQuantity(size),
             instrument.MakeQuantity(filled),
             created,
