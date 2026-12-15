@@ -909,4 +909,42 @@ public sealed class BitgetExecutionClientTests
 
         Assert.Equal("USDT-FUTURES", Assert.Single(rig.Server.RequestsTo(FuturesPositions)).Query("productType"));
     }
+
+    [Fact]
+    public async Task Mass_status_omits_time_bounds_on_spot_and_futures_open_order_queries_while_keeping_startTime_on_fills()
+    {
+        UnixNanos since = UnixNanos.FromMilliseconds(1_790_360_000_000);
+
+        await using Rig spot = await new Rig().ConnectAsync();
+        spot.Routes
+            .On("GET", SpotOpenOrders, BitgetPayloads.Envelope("[]"))
+            .On("GET", SpotFills, BitgetPayloads.Envelope("[]"));
+
+        await spot.Client.GenerateMassStatusAsync(since, CancellationToken.None);
+
+        RecordedRequest spotOpen = Assert.Single(spot.Server.RequestsTo(SpotOpenOrders));
+        Assert.Null(spotOpen.Query("startTime"));
+        Assert.Null(spotOpen.Query("endTime"));
+        Assert.Equal("1790360000000", Assert.Single(spot.Server.RequestsTo(SpotFills)).Query("startTime"));
+
+        const string futuresOpenOrders = "/api/v2/mix/order/orders-pending";
+        await using Rig futures = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        futures.Routes
+            .On("GET", futuresOpenOrders, BitgetPayloads.Envelope("""{"entrustedList":[],"endId":""}"""))
+            .On("GET", FuturesFills, BitgetPayloads.Envelope("""{"fillList":[],"endId":""}"""))
+            .On("GET", FuturesPositions, BitgetPayloads.Envelope("[]"));
+
+        await futures.Client.GenerateMassStatusAsync(since, CancellationToken.None);
+
+        RecordedRequest futuresOpen = Assert.Single(futures.Server.RequestsTo(futuresOpenOrders));
+        Assert.Null(futuresOpen.Query("startTime"));
+        Assert.Null(futuresOpen.Query("endTime"));
+        Assert.Equal("1790360000000", Assert.Single(futures.Server.RequestsTo(FuturesFills)).Query("startTime"));
+
+        // Direct openOnly=true call with explicit start/end also omits startTime/endTime.
+        await futures.Client.GenerateOrderStatusReportsAsync(null, since, since.AddNanos(60_000_000_000L), openOnly: true, CancellationToken.None);
+        RecordedRequest directOpen = futures.Server.RequestsTo(futuresOpenOrders).Last();
+        Assert.Null(directOpen.Query("startTime"));
+        Assert.Null(directOpen.Query("endTime"));
+    }
 }
