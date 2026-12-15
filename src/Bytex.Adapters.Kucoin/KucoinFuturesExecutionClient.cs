@@ -344,13 +344,16 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
 
     private void HandleWallet(string subject, JsonElement w)
     {
-        if (!w.Has("currency"))
+        // walletBalance.change states the whole balance. An account still on the older subjects is also sent
+        // orderMargin.change and withdrawHold.change, which carry no balance at all, and availableBalance.change, which
+        // carries what is free and what is held but no total. Only the ones that say what the balance is are read.
+        if (!w.Has("currency") || !(w.Has("walletBalance") || w.Has("availableBalance")))
         {
             return;
         }
 
         Currency currency = Currency.FromCode(w.Str("currency"));
-        decimal total = w.Has("walletBalance") ? w.Dec("walletBalance") : w.Dec("availableBalance");
+        decimal total = w.Has("walletBalance") ? w.Dec("walletBalance") : w.Dec("availableBalance") + w.Dec("holdBalance");
         decimal available = w.Has("availableBalance") ? w.Dec("availableBalance") : total;
         List<AccountBalance> all;
         lock (_gate)

@@ -200,7 +200,7 @@ public sealed class KucoinFuturesExecutionClientTests
     // An account that has never switched to cross margin is still sent the venue's older wallet subjects. Two of them
     // carry no balance at all - only the margin held against orders, or the amount held for a withdrawal - and the
     // third carries what is available and what is held, but no total. None of them may be read as a total of zero.
-    [Fact(Skip = "BUG: #1068 KuCoin futures publishes a zero balance on orderMargin.change and withdrawHold.change")]
+    [Fact]
     public async Task The_older_wallet_subjects_never_report_the_balance_as_zero()
     {
         await using Rig rig = await new Rig().ConnectAsync();
