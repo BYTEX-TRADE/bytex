@@ -38,3 +38,20 @@ Window 2025-01-01T00:01:00Z to 2025-01-04T11:20:00Z, 5000 one-minute bars, start
 These are synthetic-data figures. They prove the document runs, trades, sizes by risk, and exits by its own rules; they are not a claim about live markets.
 
 AI disclosure: I use AI tools, and I ran and verified everything here myself before submitting.
+
+## Robustness check
+
+The shipped parameters were not tuned on this dataset. As a check that the idea is not a single lucky parameter set, each parameter was varied one at a time through `parameterOverrides` on the same catalog and window. Every variant stayed profitable on this synthetic data:
+
+| Variant | Positions | USDT PnL |
+| --- | --- | --- |
+| Shipped (Aroon 25, CCI 20, floor 50, stop 2 ATR) | 16 | +13632.78 |
+| Aroon period 14 | 15 | +2398.25 |
+| Aroon period 50 | 19 | +11807.31 |
+| CCI period 14 | 18 | +15335.19 |
+| Aroon floor 30 | 20 | +9934.45 |
+| Aroon floor 70 | 8 | +11509.30 |
+| Stop 1.5 ATR | 19 | +11616.74 |
+| Stop 3 ATR | 14 | +16774.48 |
+
+Reproduce any row by adding the matching `parameterOverrides` to the strategy payload in `backtest.json`, for example `"parameterOverrides": { "aroonFloor": 70 }`, and rerunning the backtest command above.
