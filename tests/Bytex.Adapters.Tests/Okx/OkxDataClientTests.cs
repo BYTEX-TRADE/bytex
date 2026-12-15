@@ -44,7 +44,7 @@ public sealed class OkxDataClientTests
 
     private sealed class Rig : IAsyncDisposable
     {
-        public Rig(OkxInstrumentType type = OkxInstrumentType.Spot, bool handleRevisedBars = false)
+        public Rig(OkxInstrumentType type = OkxInstrumentType.Spot, bool handleRevisedBars = false, bool loadAll = true)
         {
             Routes = new Routes()
                 .On("GET", InstrumentsPath, r => StubResponse.Json(r.Query("instType") switch
@@ -66,7 +66,7 @@ public sealed class OkxDataClientTests
                 BaseUrlHttp = Server.HttpBase,
                 BaseUrlWs = Server.WsBase,
                 HandleRevisedBars = handleRevisedBars,
-                InstrumentProvider = new InstrumentProviderConfig { LoadAll = true },
+                InstrumentProvider = new InstrumentProviderConfig { LoadAll = loadAll },
             }, TradingRuntime.Services);
 
             Client.AttachSink(Sink);
@@ -600,5 +600,38 @@ public sealed class OkxDataClientTests
 
         Assert.NotNull(response.Error);
         Assert.Contains("RequestQuoteTicks", response.Error!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Index_price_updates_are_dispatched_for_cached_instruments_when_provider_load_all_is_false()
+    {
+        await using Rig rig = new(OkxInstrumentType.Swap, loadAll: false);
+        CryptoPerpetual cachedSwap = new(new InstrumentSpec
+        {
+            Id = _perpetual,
+            RawSymbol = new Symbol("BTC-USDT-SWAP"),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 1,
+            SizePrecision = 2,
+            PriceIncrement = new Price(0.1m, 1),
+            SizeIncrement = new Quantity(0.01m, 2),
+            Multiplier = new Quantity(0.01m, 2),
+            Info = new Dictionary<string, string>(StringComparer.Ordinal) { [OkxVenue.UnderlyingInfo] = "BTC-USDT" },
+        });
+        rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(cachedSwap);
+
+        await rig.ConnectAsync();
+        await rig.Client.SubscribeAsync(new SubscribeIndexPrices(_perpetual, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal(("index-tickers", "BTC-USDT"), Subscription(await rig.Public.ReceiveTextAsync()));
+
+        await rig.Public.SendTextAsync(OkxPayloads.IndexTick);
+        IndexPriceUpdate index = Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync());
+
+        Assert.Equal(_perpetual, index.MarketKey);
+        Assert.Equal(83700.1m, index.Value.Value);
     }
 }
