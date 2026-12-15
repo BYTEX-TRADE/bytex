@@ -690,7 +690,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
 
     public override async Task<ExecutionMassStatus?> GenerateMassStatusAsync(UnixNanos? since, CancellationToken ct)
     {
-        IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, since, null, openOnly: true, ct).ConfigureAwait(false);
+        IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, ct).ConfigureAwait(false);
         IReadOnlyList<FillReport> fills = await GenerateFillReportsAsync(null, null, since, null, ct).ConfigureAwait(false);
 
         // A cash account holds no positions, so there are none to report and an empty list is the answer rather
@@ -731,23 +731,40 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
 
     public override async Task<IReadOnlyList<OrderStatusReport>> GenerateOrderStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, bool openOnly, CancellationToken ct)
     {
-        Dictionary<string, string> form = new(StringComparer.Ordinal);
-        if (start is { } from)
-        {
-            form["start"] = (from.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture);
-        }
-
-        if (end is { } to)
-        {
-            form["end"] = (to.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture);
-        }
-
-        JsonElement data = await _http
-            .PostSignedAsync(openOnly ? KrakenSpot.OpenOrdersPath : KrakenSpot.ClosedOrdersPath, form, ct)
-            .ConfigureAwait(false);
-
-        // Both endpoints wrap their orders in a property - "open" or "closed" - keyed by the venue's order id.
         List<OrderStatusReport> reports = new();
+        HashSet<VenueOrderId> seen = [];
+
+        // OpenOrders takes no start/end time bounds; always query it with an empty form so resting orders are never filtered out.
+        JsonElement openData = await _http
+            .PostSignedAsync(KrakenSpot.OpenOrdersPath, new Dictionary<string, string>(StringComparer.Ordinal), ct)
+            .ConfigureAwait(false);
+        CollectOrders(openData, marketKey, seen, reports);
+
+        if (!openOnly)
+        {
+            Dictionary<string, string> closedForm = new(StringComparer.Ordinal);
+            if (start is { } from)
+            {
+                closedForm["start"] = (from.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture);
+            }
+
+            if (end is { } to)
+            {
+                closedForm["end"] = (to.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture);
+            }
+
+            JsonElement closedData = await _http
+                .PostSignedAsync(KrakenSpot.ClosedOrdersPath, closedForm, ct)
+                .ConfigureAwait(false);
+            CollectOrders(closedData, marketKey, seen, reports);
+        }
+
+        return reports;
+    }
+
+    private void CollectOrders(JsonElement data, MarketKey? marketKey, HashSet<VenueOrderId> seen, List<OrderStatusReport> reports)
+    {
+        // Both endpoints wrap their orders in a property - "open" or "closed" - keyed by the venue's order id.
         foreach (JsonProperty group in data.EnumerateObject())
         {
             if (group.Value.ValueKind != JsonValueKind.Object)
@@ -758,14 +775,13 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             foreach (JsonProperty order in group.Value.EnumerateObject())
             {
                 if (ParseOrder(order.Name, order.Value) is { } report
-                    && (marketKey is null || report.MarketKey == marketKey))
+                    && (marketKey is null || report.MarketKey == marketKey)
+                    && seen.Add(report.VenueOrderId))
                 {
                     reports.Add(report);
                 }
             }
         }
-
-        return reports;
     }
 
     public override async Task<IReadOnlyList<FillReport>> GenerateFillReportsAsync(MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, CancellationToken ct)

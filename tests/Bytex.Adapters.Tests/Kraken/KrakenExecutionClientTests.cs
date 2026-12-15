@@ -1081,4 +1081,53 @@ public sealed class KrakenExecutionClientTests
 
         Assert.Empty(spot.Except(futures, StringComparer.Ordinal));
     }
+
+    [Fact]
+    public async Task Spot_order_reports_with_openOnly_false_include_both_open_and_closed_orders_and_only_send_time_bounds_to_ClosedOrders()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        rig.Routes
+            .On("POST", "/0/private/OpenOrders", KrakenPayloads.Envelope("""
+                {"open":{"O-OPEN-1":{"cl_ord_id":"C-OPEN-1","status":"open","opentm":1790359000.0,"descr":{"pair":"BTC/USD","type":"buy","ordertype":"limit","price":"50000.0"},"vol":"0.5","vol_exec":"0.0","price":"50000.0"}}}
+                """))
+            .On("POST", "/0/private/ClosedOrders", KrakenPayloads.Envelope("""
+                {"closed":{"O-CLOSED-1":{"cl_ord_id":"C-CLOSED-1","status":"closed","opentm":1790359500.0,"closetm":1790359600.0,"descr":{"pair":"BTC/USD","type":"sell","ordertype":"limit","price":"51000.0"},"vol":"0.5","vol_exec":"0.5","price":"51000.0"}}}
+                """));
+
+        UnixNanos start = UnixNanos.FromSeconds(1790359100);
+        UnixNanos end = UnixNanos.FromSeconds(1790359900);
+        IReadOnlyList<OrderStatusReport> reports = await rig.Client.GenerateOrderStatusReportsAsync(
+            null, start, end, openOnly: false, CancellationToken.None);
+
+        Assert.Equal(2, reports.Count);
+        Assert.Contains(reports, r => r.VenueOrderId == new VenueOrderId("O-OPEN-1") && r.OrderStatus == OrderStatus.Accepted);
+        Assert.Contains(reports, r => r.VenueOrderId == new VenueOrderId("O-CLOSED-1") && r.OrderStatus == OrderStatus.Filled);
+
+        RecordedRequest openReq = Assert.Single(rig.Server.RequestsTo("/0/private/OpenOrders"));
+        Assert.DoesNotContain("start=", openReq.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("end=", openReq.Body, StringComparison.Ordinal);
+
+        RecordedRequest closedReq = Assert.Single(rig.Server.RequestsTo("/0/private/ClosedOrders"));
+        Assert.Contains("start=1790359100", closedReq.Body, StringComparison.Ordinal);
+        Assert.Contains("end=1790359900", closedReq.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Spot_mass_status_omits_start_on_OpenOrders_while_keeping_start_on_TradesHistory()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        rig.Routes
+            .On("POST", "/0/private/OpenOrders", KrakenPayloads.Envelope("""{"open":{}}"""))
+            .On("POST", "/0/private/TradesHistory", KrakenPayloads.Envelope("""{"trades":{},"count":0}"""));
+
+        UnixNanos since = UnixNanos.FromSeconds(1790360000);
+        await rig.Client.GenerateMassStatusAsync(since, CancellationToken.None);
+
+        RecordedRequest openReq = Assert.Single(rig.Server.RequestsTo("/0/private/OpenOrders"));
+        Assert.DoesNotContain("start=", openReq.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("end=", openReq.Body, StringComparison.Ordinal);
+
+        RecordedRequest tradesReq = Assert.Single(rig.Server.RequestsTo("/0/private/TradesHistory"));
+        Assert.Contains("start=1790360000", tradesReq.Body, StringComparison.Ordinal);
+    }
 }
