@@ -536,6 +536,14 @@ public sealed class OrderPolicy : Component
                     return;
                 }
             }
+
+            if (_config.MaxNotionalPerOrder.ContainsKey(order.MarketKey)
+                && Notional(instrument, order, command) is { } notional
+                && CheckPerOrderCap(order.MarketKey, notional) is { } reason)
+            {
+                RejectModify(order, reason);
+                return;
+            }
         }
 
         if (!CheckRate(_modifyTimes, _config.MaxOrderModifyRate))
@@ -591,9 +599,9 @@ public sealed class OrderPolicy : Component
                 return $"NOTIONAL_LESS_THAN_MIN: {notional} < {minNotional}";
             }
 
-            if (_config.MaxNotionalPerOrder.TryGetValue(order.MarketKey, out decimal maxPerOrder) && notional.Amount > maxPerOrder)
+            if (CheckPerOrderCap(order.MarketKey, notional) is { } reason)
             {
-                return string.Create(CultureInfo.InvariantCulture, $"NOTIONAL_EXCEEDS_MAX_PER_ORDER: {notional} > {maxPerOrder}");
+                return reason;
             }
 
             if (_config.CheckCashBalance && _cache.AccountForVenue(order.MarketKey.Venue) is CashAccount cash && !order.IsReduceOnly)
@@ -793,18 +801,27 @@ public sealed class OrderPolicy : Component
         }
     }
 
+    private string? CheckPerOrderCap(MarketKey marketKey, Money notional) =>
+        _config.MaxNotionalPerOrder.TryGetValue(marketKey, out decimal maxPerOrder) && notional.Amount > maxPerOrder
+            ? string.Create(CultureInfo.InvariantCulture, $"NOTIONAL_EXCEEDS_MAX_PER_ORDER: {notional} > {maxPerOrder}")
+            : null;
+
     /// <summary>The price an order's value is judged against: its own, its trigger, or what the market last said.</summary>
-    private Price? ReferencePrice(Order order) =>
-        order.Price ?? order.TriggerPrice ?? _cache.Price(order.MarketKey, order.IsBuy ? PriceType.Ask : PriceType.Bid) ?? _cache.Price(order.MarketKey, PriceType.Last);
+    private Price? ReferencePrice(Order order, ModifyOrder? amendment = null) =>
+        amendment?.Price ?? order.Price ?? amendment?.TriggerPrice ?? order.TriggerPrice
+        ?? _cache.Price(order.MarketKey, order.IsBuy ? PriceType.Ask : PriceType.Bid) ?? _cache.Price(order.MarketKey, PriceType.Last);
 
     /// <summary>
     /// What an order is worth, or null when nothing prices it. A quote-quantity order already names its notional; any
     /// other has to be costed at a reference price.
     /// </summary>
-    private Money? Notional(Instrument instrument, Order order) =>
-        order.IsQuoteQuantity ? new Money(order.Quantity.Value, instrument.QuoteCurrency)
-        : ReferencePrice(order) is { } reference ? instrument.NotionalValue(order.Quantity, reference)
-        : null;
+    private Money? Notional(Instrument instrument, Order order, ModifyOrder? amendment = null)
+    {
+        Quantity quantity = amendment?.Quantity ?? order.Quantity;
+        return order.IsQuoteQuantity ? new Money(quantity.Value, instrument.QuoteCurrency)
+            : ReferencePrice(order, amendment) is { } reference ? instrument.NotionalValue(quantity, reference)
+            : null;
+    }
 
     /// <summary>What the open-loss watch listens to: everything that changes what an open position is worth.</summary>
     private static readonly string[] WatchedTopics = [Topics.AllQuotes, Topics.AllTrades, Topics.AllBars, Topics.AllMarkPrices];

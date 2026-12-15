@@ -1,3 +1,4 @@
+using Bytex.Core.Engines;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Events;
@@ -19,12 +20,17 @@ public class OrderPolicyModifyOrderTests
         minPrice: Price.Parse("1.00"),
         maxPrice: Price.Parse("500000.00"));
 
-    private static RiskHarness Harness()
+    private static RiskHarness Harness(OrderPolicyConfig? config = null)
     {
-        RiskHarness h = new();
+        RiskHarness h = new(config);
         h.Cache.AddInstrument(Limited());
         return h;
     }
+
+    private static RiskHarness CappedHarness() => Harness(new OrderPolicyConfig
+    {
+        MaxNotionalPerOrder = new Dictionary<MarketKey, decimal> { [TestIds.BtcUsdt] = 50_000m },
+    });
 
     private static void AssertRejected(RiskHarness h, string reasonPrefix)
     {
@@ -41,6 +47,55 @@ public class OrderPolicyModifyOrderTests
         LimitOrder order = h.AddAccepted(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
 
         ModifyOrder command = h.Modify(order, quantity: "2.000", price: "49000.00");
+
+        Assert.Same(command, Assert.Single(h.Forwarded));
+        Assert.Empty(h.Events);
+    }
+
+    [Theory]
+    [InlineData("1.251", null)]
+    [InlineData(null, "62500.01")]
+    [InlineData("1.100", "46000.00")]
+    public void Per_order_cap_rejects_amended_limit_notional_above_the_cap(string? quantity, string? price)
+    {
+        RiskHarness h = CappedHarness();
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.800", "40000.00"));
+
+        h.Modify(order, quantity: quantity, price: price);
+
+        AssertRejected(h, "NOTIONAL_EXCEEDS_MAX_PER_ORDER");
+    }
+
+    [Fact]
+    public void Per_order_cap_checks_the_amended_stop_market_trigger()
+    {
+        RiskHarness h = CappedHarness();
+        StopMarketOrder order = h.AddAccepted(TestOrders.StopMarket("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "49000.00"));
+
+        h.Modify(order, trigger: "50000.01");
+
+        AssertRejected(h, "NOTIONAL_EXCEEDS_MAX_PER_ORDER");
+    }
+
+    [Fact]
+    public void Per_order_cap_allows_a_combined_amendment_exactly_at_the_cap()
+    {
+        RiskHarness h = CappedHarness();
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "40000.00"));
+
+        ModifyOrder command = h.Modify(order, quantity: "2.000", price: "25000.00");
+
+        Assert.Same(command, Assert.Single(h.Forwarded));
+        Assert.Empty(h.Events);
+    }
+
+    [Fact]
+    public void Per_order_cap_keeps_the_quote_budget_when_only_the_price_changes()
+    {
+        RiskHarness h = CappedHarness();
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "10000.00", "40000.00", quoteQuantity: true));
+
+        ModifyOrder command = h.Modify(order, price: "45000.00");
 
         Assert.Same(command, Assert.Single(h.Forwarded));
         Assert.Empty(h.Events);
