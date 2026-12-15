@@ -502,4 +502,30 @@ public sealed class GateVenueTests
         Assert.Equal("open", sent.Query("status"));
         Assert.Equal("/api/v4", GateVenue.ApiPrefix);
     }
+
+    [Fact]
+    public async Task A_refused_timestamp_makes_the_next_signed_request_measure_the_clock_again()
+    {
+        // The venue refuses a signed request whose timestamp is too far from its own clock with REQUEST_EXPIRED.
+        // Whatever offset was measured is then known to be wrong, so the next signed request has to measure it
+        // again rather than keep signing with it until the half-hour re-measure comes round.
+        int refusals = 0;
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", "/api/v4/spot/time", _ => StubResponse.Json("{\"server_time\":" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + "}"))
+            .On("GET", "/api/v4/spot/accounts", _ => Interlocked.Increment(ref refusals) == 1
+                ? new StubResponse(403, GatePayloads.Error("REQUEST_EXPIRED", "gap between request Timestamp and server time exceeds 60"))
+                : StubResponse.Json("[]"))
+            .Handle);
+
+        using GateHttp http = new(new GateDataClientConfig { ApiKey = "k", ApiSecret = "s", BaseUrlHttp = server.HttpBase }, requireCredentials: true);
+        await http.MeasureClockAsync(CancellationToken.None);
+        Assert.Single(server.RequestsTo("/api/v4/spot/time"));
+
+        GateApiException refused = await Assert.ThrowsAsync<GateApiException>(() => http.GetSignedAsync("/spot/accounts", null, CancellationToken.None));
+        Assert.Equal("REQUEST_EXPIRED", refused.Label);
+
+        await http.GetSignedAsync("/spot/accounts", null, CancellationToken.None);
+
+        Assert.Equal(2, server.RequestsTo("/api/v4/spot/time").Count);
+    }
 }
