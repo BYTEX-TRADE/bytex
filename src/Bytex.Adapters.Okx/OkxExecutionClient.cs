@@ -74,6 +74,8 @@ public sealed class OkxExecutionClient : ExecutionClientBase
     /// </summary>
     private const int CancelBatchPage = 20;
 
+    private const int FillPageSize = 100;
+
     /// <summary>What the venue calls a fill made by the resting side of the trade.</summary>
     private const string MakerExecType = "M";
 
@@ -893,8 +895,33 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             query["end"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
         }
 
+        query["limit"] = FillPageSize.ToString(CultureInfo.InvariantCulture);
         List<FillReport> fills = [];
-        JsonElement data = await _http.GetSignedAsync(FillsPath, query, ct).ConfigureAwait(false);
+        HashSet<string> cursors = new(StringComparer.Ordinal);
+        while (true)
+        {
+            JsonElement data = await _http.GetSignedAsync(FillsPath, query, ct).ConfigureAwait(false);
+            AppendFillReports(data, fills);
+
+            // OKX pages backwards by bill ID. Even a fill for an unloaded instrument counts towards the
+            // page size and can supply the cursor, so use the venue's rows before instrument filtering.
+            if (data.ValueKind != JsonValueKind.Array || data.GetArrayLength() < FillPageSize)
+            {
+                return fills;
+            }
+
+            string after = data[data.GetArrayLength() - 1].Str("billId");
+            if (after.Length == 0 || !cursors.Add(after))
+            {
+                throw new InvalidDataException("OKX returned a full page of fills without an advancing bill ID.");
+            }
+
+            query["after"] = after;
+        }
+    }
+
+    private void AppendFillReports(JsonElement data, List<FillReport> fills)
+    {
         foreach (JsonElement x in Rows(data))
         {
             Instrument? instrument = FindByRaw(x.Str("instId"));
@@ -922,8 +949,6 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 Guid.NewGuid(),
                 x.Filled("clOrdId") ? new ClientOrderId(x.Str("clOrdId")) : null));
         }
-
-        return fills;
     }
 
     /// <summary>
