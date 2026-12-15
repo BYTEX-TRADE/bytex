@@ -164,7 +164,7 @@ public class RiskLimitsTests
         Assert.StartsWith("LOSS_LIMIT", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
     }
 
-    [Fact(Skip = "BUG: #938 - a loss limit set after the first period forgets what the period lost before it was set")]
+    [Fact]
     public void A_limit_set_in_a_later_period_is_measured_against_the_whole_of_that_period()
     {
         // The same, on a node that has been running since the day before: prices arrive through the night as they do
