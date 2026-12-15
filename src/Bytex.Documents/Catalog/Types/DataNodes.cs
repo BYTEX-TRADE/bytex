@@ -429,7 +429,13 @@ internal static class DataNodes
             ctx.Set("rate", f.Rate * 100m);
             if (f.NextFundingTime is { } next)
             {
-                decimal hours = (decimal)(next.Value - ctx.Bar.EventTime.Value) / 3_600_000_000_000m;
+                UnixNanos now = ctx.Trigger switch
+                {
+                    FrameTrigger.Quote when ctx.Quote is { } q => q.EventTime,
+                    FrameTrigger.Trade when ctx.Trade is { } t => t.EventTime,
+                    _ => ctx.Bar.EventTime,
+                };
+                decimal hours = (decimal)(next.Value - now.Value) / 3_600_000_000_000m;
                 ctx.Set("hoursToNext", hours);
             }
         }
