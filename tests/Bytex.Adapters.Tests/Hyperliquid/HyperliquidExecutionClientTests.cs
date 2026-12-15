@@ -614,6 +614,46 @@ public sealed class HyperliquidExecutionClientTests
     }
 
     [Fact]
+    public async Task A_scheduled_cancel_closes_the_order()
+    {
+        // The order statuses the stream can carry are the venue's documented list (the WsOrder status points at the
+        // info endpoint's "Query order status" table). One of them ends an order without saying "canceled":
+        // scheduledCancel, which the venue sends when the account's scheduled cancel fires.
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83000m)));
+        await rig.SubmitAsync(order);
+        await rig.Sink.NextOrderEventAsync<OrderSubmitted>();
+
+        await rig.Session.SendTextAsync(OrderUpdate(order.ClientOrderId, "scheduledCancel"));
+        await Settle();
+
+        OrderCanceled canceled = Assert.Single(rig.Sink.AllOrderEvents.OfType<OrderCanceled>());
+        Assert.Equal(order.ClientOrderId, canceled.ClientOrderId);
+    }
+
+    [Theory]
+
+    // The same documented list ends an order with "rejected" and with a family of reasons spelled "...Rejected",
+    // for an order the venue would not keep - a trigger that fires without the margin to place it, a reduce-only
+    // that no longer reduces, a price off the tick.
+    [InlineData("perpMarginRejected")]
+    [InlineData("reduceOnlyRejected")]
+    [InlineData("tickRejected")]
+    public async Task Any_ending_status_that_says_rejected_closes_the_order(string status)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83000m)));
+        await rig.SubmitAsync(order);
+        await rig.Sink.NextOrderEventAsync<OrderSubmitted>();
+
+        await rig.Session.SendTextAsync(OrderUpdate(order.ClientOrderId, status));
+        await Settle();
+
+        OrderRejected rejected = Assert.Single(rig.Sink.AllOrderEvents.OfType<OrderRejected>());
+        Assert.Equal(order.ClientOrderId, rejected.ClientOrderId);
+    }
+
+    [Fact]
     public async Task An_order_belonging_to_something_else_on_the_same_account_is_left_alone()
     {
         // The account's streams carry everything the account does, including orders this node did not place. There

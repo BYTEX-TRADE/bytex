@@ -454,7 +454,16 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 break;
 
             default:
-                if (status.Contains(HyperliquidChannels.CanceledMarker, StringComparison.OrdinalIgnoreCase))
+                // The rest of the venue's documented statuses end the order in one of three ways: a "...Rejected"
+                // reason (checked first, because iocCancelRejected also contains "Cancel"), a "...Canceled" reason,
+                // or scheduledCancel, which is what the venue sends when the account's scheduled cancel fires.
+                if (status.EndsWith(RejectedSuffix, StringComparison.Ordinal))
+                {
+                    Log.LogInformation("Hyperliquid rejected {ClientOrderId} with the status {Status}", id, status);
+                    GenerateOrderRejected(strategyId, instrument.Id, id, $"Hyperliquid rejected the order: {status}", ts);
+                }
+                else if (status.Contains(HyperliquidChannels.CanceledMarker, StringComparison.OrdinalIgnoreCase)
+                    || status == ScheduledCancel)
                 {
                     Log.LogInformation("Hyperliquid closed {ClientOrderId} with the status {Status}", id, status);
                     GenerateOrderCanceled(strategyId, instrument.Id, id, venueOrderId, ts);
@@ -1102,6 +1111,12 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     private const string OrderTypeField = "orderType";
     private const string OriginalSize = "origSz";
     private const string ReduceOnly = "reduceOnly";
+
+    /// <summary>How the venue spells every status that refuses an order: perpMarginRejected, tickRejected and the rest.</summary>
+    private const string RejectedSuffix = "Rejected";
+
+    /// <summary>The status of an order the account's scheduled cancel closed.</summary>
+    private const string ScheduledCancel = "scheduledCancel";
 }
 
 /// <summary>
