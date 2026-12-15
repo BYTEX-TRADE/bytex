@@ -853,6 +853,14 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             position = null;
         }
 
+        if (oms == OmsType.Netting && order.PositionId is { } previous && previous != positionId)
+        {
+            // The position this order was filling went flat on an earlier trade, so this trade belongs to the next one.
+            // The same order filling in one trade is moved to the position it opened by the flip above; two trades
+            // have to end in the same place.
+            order.SetPosition(positionId);
+        }
+
         ApplyFill(order, instrument, fill with { PositionId = positionId }, position);
     }
 
