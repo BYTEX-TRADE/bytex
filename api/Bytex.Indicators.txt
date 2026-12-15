@@ -251,7 +251,7 @@ class Bytex.Indicators.Supertrend : Bytex.Indicators.Indicator, Bytex.Core.Indic
     Upper : System.Decimal { get; }
     Value : System.Decimal { get; }
 class Bytex.Indicators.VolumeWeightedAveragePrice : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
-    .ctor()
+    .ctor(System.Boolean barsStampedOnClose = True)
     Reset() -> System.Void
     Update(Bytex.Core.Model.Data.Bar bar) -> System.Void
     Update(Bytex.Core.Model.Data.QuoteTick tick) -> System.Void

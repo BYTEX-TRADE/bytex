@@ -12,7 +12,7 @@ public class VwapCloseStampedBarDayTests
     private static readonly UnixNanos Day2 = Make.Epoch2024.AddNanos(UnixNanos.NanosPerDay);
     private const long Minute = 60L * 1_000_000_000L;
 
-    [Fact(Skip = "BUG: #789 - VWAP puts the last close-stamped bar of a day into the next day")]
+    [Fact]
     public void The_last_bar_of_a_day_stamped_on_its_close_stays_in_that_days_vwap()
     {
         VolumeWeightedAveragePrice vwap = new();
