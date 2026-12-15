@@ -772,6 +772,24 @@ public sealed class BitgetExecutionClientTests
         Assert.Equal("t-9", filled.TradeId.Value);
     }
 
+    // The order channel names the liquidity of the latest trade by one letter - T for taker, M for maker - on both
+    // spot and the derivatives, where the fills endpoint spells the words out.
+    [Theory(Skip = "BUG: #1069 Bitget stream fills with tradeScope M are booked as taker")]
+    [InlineData("M", LiquiditySide.Maker)]
+    [InlineData("T", LiquiditySide.Taker)]
+    public async Task A_stream_fill_takes_its_liquidity_from_the_venues_one_letter_trade_scope(string scope, LiquiditySide expected)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m));
+        await rig.SubmitAsync(order);
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+
+        await rig.Session.SendTextAsync(Fill(order.ClientOrderId.Value, "t-1", "0.01").Replace("\"tradeScope\":\"maker\"", $"\"tradeScope\":\"{scope}\"", StringComparison.Ordinal));
+
+        OrderFilled filled = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal(expected, filled.LiquiditySide);
+    }
+
     // ----- balances and reports -----
 
     [Fact]
