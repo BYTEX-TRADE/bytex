@@ -321,6 +321,9 @@ public static class HyperliquidVenue
     /// <summary>Where the asset's maximum leverage is kept, which both margins are computed from.</summary>
     public const string MaxLeverageInfo = "hyperliquidMaxLeverage";
 
+    /// <summary>Where the asset's isolated-only margin constraint is kept, when the venue publishes <c>onlyIsolated</c>.</summary>
+    public const string IsolatedOnlyInfo = "hyperliquidIsolatedOnly";
+
     /// <summary>The instrument id of a perpetual, from the coin the venue names it by.</summary>
     public static MarketKey ToMarketKey(string coin) => new(new Symbol(coin + PerpSuffix), Venue);
 

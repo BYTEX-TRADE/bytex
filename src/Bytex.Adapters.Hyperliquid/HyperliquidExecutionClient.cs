@@ -312,7 +312,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             try
             {
                 await _http.ExchangeAsync(
-                    HyperliquidActions.UpdateLeverage(asset.Index, _config.CrossMargin, leverage),
+                    HyperliquidActions.UpdateLeverage(asset.Index, _config.CrossMargin && !asset.IsolatedOnly, leverage),
                     _http.NextNonce(),
                     ct).ConfigureAwait(false);
             }

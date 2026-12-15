@@ -111,12 +111,17 @@ public sealed record HyperliquidAsset
             && info.TryGetValue(HyperliquidVenue.MaxLeverageInfo, out string? leverageText)
             && int.TryParse(leverageText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int maxLeverage))
         {
+            bool isolatedOnly = info.TryGetValue(HyperliquidVenue.IsolatedOnlyInfo, out string? isolatedText)
+                && bool.TryParse(isolatedText, out bool parsedIsolated)
+                && parsedIsolated;
+
             return new HyperliquidAsset
             {
                 Index = index,
                 Coin = HyperliquidVenue.ToCoin(instrument.Id),
                 SizeDecimals = sizeDecimals,
                 MaxLeverage = maxLeverage,
+                IsolatedOnly = isolatedOnly,
             };
         }
 
@@ -303,6 +308,7 @@ public sealed class HyperliquidInstrumentProvider : InstrumentProviderBase
                 [HyperliquidVenue.AssetIndexInfo] = asset.Index.ToString(CultureInfo.InvariantCulture),
                 [HyperliquidVenue.SizeDecimalsInfo] = asset.SizeDecimals.ToString(CultureInfo.InvariantCulture),
                 [HyperliquidVenue.MaxLeverageInfo] = asset.MaxLeverage.ToString(CultureInfo.InvariantCulture),
+                [HyperliquidVenue.IsolatedOnlyInfo] = asset.IsolatedOnly ? "true" : "false",
             },
             EventTime = now,
             CreatedTime = now,

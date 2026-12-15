@@ -285,6 +285,7 @@ class Bytex.Adapters.Hyperliquid.HyperliquidVenue
     InfoPath = /info : System.String
     Interval(Bytex.Core.Model.Data.SamplingRule spec) -> System.String
     IsMainnet(Bytex.Adapters.Hyperliquid.IHyperliquidSettings settings) -> System.Boolean
+    IsolatedOnlyInfo = hyperliquidIsolatedOnly : System.String
     MaintenanceMarginFraction = 2 : System.Int32
     MarketOrderSlippage : System.Decimal static
     MaxLeverageInfo = hyperliquidMaxLeverage : System.String
