@@ -783,6 +783,11 @@ public sealed class SimulatedExchange : IMatchingEngineHost
                 engine.ProcessOrder(first, ts);
                 foreach (Order child in command.OrderList.Orders.Skip(1))
                 {
+                    if (child.IsClosed)
+                    {
+                        continue;
+                    }
+
                     if (first.IsClosed && first.Status == OrderStatus.Filled)
                     {
                         engine.ProcessOrder(child, ts);
@@ -803,6 +808,12 @@ public sealed class SimulatedExchange : IMatchingEngineHost
 
             foreach (Order order in command.OrderList.Orders)
             {
+                // A leg whose sibling filled on arrival was cancelled with it before its own turn came.
+                if (order.IsClosed)
+                {
+                    continue;
+                }
+
                 // Order by order: the first leg reserves its funds before the next one is judged, so a pair that only
                 // one balance can cover does not both get worked.
                 if (Unaffordable(order) is { } why)
@@ -969,7 +980,12 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         {
             foreach (Order child in _pendingChildren.Where(c => c.ParentOrderId == filled.ClientOrderId).ToList())
             {
-                _pendingChildren.Remove(child);
+                // A sibling released before it may have filled and cancelled this one already.
+                if (!_pendingChildren.Remove(child))
+                {
+                    continue;
+                }
+
                 if (_engines.TryGetValue(child.MarketKey, out OrderMatchingEngine? engine))
                 {
                     // The child was accepted when the list arrived and has been waiting here since; it starts working
@@ -1028,6 +1044,16 @@ public sealed class SimulatedExchange : IMatchingEngineHost
             if (_engines.TryGetValue(linked.MarketKey, out OrderMatchingEngine? engine) && engine.OpenOrders.Contains(linked))
             {
                 engine.ProcessCancel(linked, ts);
+                continue;
+            }
+
+            if (linked.Status == OrderStatus.Submitted)
+            {
+                // A leg of the same list that has not reached the book yet: its sibling filled first, so it never will.
+                _orders.Remove(linkedId);
+                bool released = Release(linked);
+                Client.RaiseCanceled(linked, ts);
+                PublishHolds(released, ts);
             }
         }
     }
