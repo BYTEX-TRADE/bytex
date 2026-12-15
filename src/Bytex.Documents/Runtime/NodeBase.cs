@@ -100,6 +100,13 @@ internal static class BarMath
     public static bool IsUp(Bar bar) => bar.Close.Value >= bar.Open.Value;
 
     public static DateTimeOffset Time(Bar bar) => bar.EventTime.ToDateTimeOffset();
+
+    /// <summary>
+    /// When the bar last traded. A time bar is stamped with its close, so the bar stamped on a boundary traded before
+    /// it: what it is counted in - a session, a day - is the one that holds the instant just before its stamp.
+    /// </summary>
+    public static DateTimeOffset TradedAt(Bar bar) =>
+        bar.CandleSeries.Spec.IsTimeAggregated && bar.EventTime.Value > 0 ? bar.EventTime.AddNanos(-1).ToDateTimeOffset() : Time(bar);
 }
 
 internal static class Sizing

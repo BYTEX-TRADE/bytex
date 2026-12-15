@@ -278,7 +278,7 @@ internal static class LevelNodes
 
         public void OnBar(Bar bar)
         {
-            DateTimeOffset t = BarMath.Time(bar);
+            DateTimeOffset t = BarMath.TradedAt(bar);
             DateTimeOffset shifted = t - _boundary.ToTimeSpan();
             DateOnly day = DateOnly.FromDateTime(shifted.UtcDateTime);
             if (_sessionDay != day)
@@ -332,7 +332,7 @@ internal static class LevelNodes
 
         public void OnBar(Bar bar)
         {
-            DateOnly day = DateOnly.FromDateTime(BarMath.Time(bar).UtcDateTime);
+            DateOnly day = DateOnly.FromDateTime(BarMath.TradedAt(bar).UtcDateTime);
             if (_day != day)
             {
                 _day = day;
