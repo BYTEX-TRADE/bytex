@@ -675,6 +675,55 @@ public sealed class GateExecutionClientTests
         Assert.Equal(100m, usdt.Locked.Amount);
     }
 
+    private const string OpenFuturesOrder = """
+        {"id":900000001,"text":"t-O-1","contract":"BTC_USDT","size":500,"left":500,"price":"83000",
+         "status":"open","tif":"gtc","create_time":1790350000.123,"finish_time":0}
+        """;
+
+    [Fact]
+    public async Task Futures_open_stream_uses_creation_time_when_finish_time_is_zero()
+    {
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+        rig.Track(rig.Orders.Limit(rig.Traded.Id, OrderSide.Buy, rig.Qty(0.05m), rig.Px(83000m), clientOrderId: new ClientOrderId("O-1")));
+        WsSession session = await rig.Server.NextSessionAsync();
+
+        await session.SendTextAsync($$"""{"channel":"futures.orders","event":"update","result":[{{OpenFuturesOrder}}]}""");
+
+        OrderAccepted accepted = await rig.Sink.NextOrderEventAsync<OrderAccepted>();
+        Assert.Equal(UnixNanos.FromMilliseconds(1790350000123), accepted.EventTime);
+    }
+
+    [Fact]
+    public async Task Futures_open_reports_use_creation_time_and_ignore_history_bounds()
+    {
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+        rig.Routes.On("GET", rig.Prefix + "/orders", $"[{OpenFuturesOrder}]");
+        UnixNanos created = UnixNanos.FromMilliseconds(1790350000123);
+
+        OrderStatusReport order = Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(
+            null, null, null, openOnly: true, CancellationToken.None));
+
+        Assert.Equal(created, order.TsAccepted);
+        Assert.Equal(created, order.TsLast);
+        Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(null, null, UnixNanos.Zero, openOnly: true, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Futures_open_orders_older_than_since_remain_in_mass_status()
+    {
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+        rig.Routes.On("GET", rig.Prefix + "/orders", $"[{OpenFuturesOrder}]");
+        UnixNanos since = UnixNanos.FromSeconds(1790350100);
+
+        ExecutionMassStatus? status = await rig.Client.GenerateMassStatusAsync(since, CancellationToken.None);
+
+        Assert.NotNull(status);
+        OrderStatusReport order = Assert.Single(status.OrderReports);
+        Assert.Equal(UnixNanos.FromMilliseconds(1790350000123), order.TsAccepted);
+        Assert.Equal(order.TsAccepted, order.TsLast);
+        Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(null, since, null, openOnly: true, CancellationToken.None));
+    }
+
     [Fact]
     public async Task A_mass_status_asks_for_orders_fills_and_positions()
     {
