@@ -118,6 +118,42 @@ public sealed class SignedRequestsUseVenueTimeTests
     }
 
     /// <summary>
+    /// A time endpoint that stops answering is down too. HttpClient ends a request that outlives its timeout with a
+    /// TaskCanceledException although nobody cancelled anything, and nothing here did: the caller's token is never
+    /// cancelled, so the measurement has failed and the clock has to stay usable, exactly as for a refused connection.
+    /// </summary>
+    [Fact]
+    public async Task A_time_endpoint_that_does_not_answer_in_time_leaves_the_clock_usable()
+    {
+        using ManualResetEventSlim release = new();
+        await using LoopbackServer server = new(_ =>
+        {
+            release.Wait(TimeSpan.FromSeconds(15));
+            return StubResponse.Json("{\"serverTime\":1499827319559}");
+        });
+        using HttpClientWrapper http = new(new Uri(server.HttpBase), retry: RetryPolicy.None, timeout: TimeSpan.FromMilliseconds(200));
+        VenueClock clock = new("TEST");
+
+        try
+        {
+            await clock.MeasureAsync(
+                async ct =>
+                {
+                    using System.Text.Json.JsonDocument doc = await http.GetJsonAsync("/api/v3/time", ct: ct);
+                    return doc.RootElement.GetProperty("serverTime").GetInt64();
+                },
+                CancellationToken.None);
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        Assert.False(clock.IsMeasured);
+        Assert.Equal(0, clock.OffsetMs);
+    }
+
+    /// <summary>
     /// <b>A request never takes the first measurement - connecting does.</b>
     ///
     /// <para>

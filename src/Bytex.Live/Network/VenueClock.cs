@@ -146,8 +146,10 @@ public sealed class VenueClock
                     (after - before).ToString(CultureInfo.InvariantCulture));
             }
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
+            // A cancellation nobody asked for is a failure: HttpClient ends a request that outlived its own timeout
+            // with a TaskCanceledException, and a time endpoint that does not answer is as down as one that refuses.
             _log?.LogWarning(e, "Could not read {Venue}'s time; signing with this machine's clock unadjusted", _venue);
         }
         finally
