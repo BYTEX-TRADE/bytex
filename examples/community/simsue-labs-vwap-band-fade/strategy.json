@@ -214,7 +214,7 @@
   "edges": [
     {
       "from": "bars:bars",
-      "to": "vwap:barsInSession"
+      "to": "vwap:bars"
     },
     {
       "from": "bars:bars",
