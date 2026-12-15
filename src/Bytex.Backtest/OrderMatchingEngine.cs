@@ -448,6 +448,8 @@ internal sealed class OrderMatchingEngine
     private decimal? Offered(Liquidity pool) => pool switch
     {
         Liquidity.Print => Math.Max(0m, (_printSize ?? 0m) - _takenPrint),
+        // Both sides share the remaining bar volume, even between orders at the same price step.
+        Liquidity.Bid or Liquidity.Ask when _barBudget is { } budget => budget,
         Liquidity.Bid => Math.Max(0m, (_bidSize ?? 0m) - _takenBid),
         Liquidity.Ask => Math.Max(0m, (_askSize ?? 0m) - _takenAsk),
         _ => null,
@@ -472,6 +474,7 @@ internal sealed class OrderMatchingEngine
         if (_barBudget is { } budget && pool is Liquidity.Bid or Liquidity.Ask)
         {
             _barBudget = Math.Max(0m, budget - quantity);
+            return;
         }
 
         switch (pool)
