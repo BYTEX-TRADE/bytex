@@ -729,12 +729,15 @@ public sealed class OkxDataClient : DataClientBase
     {
         Instrument instrument = RequireLoaded(Find(request.MarketKey), request.MarketKey);
 
+        int pageLimit = request.Start is null && request.End is null
+            ? Math.Min(request.Limit ?? OkxVenue.TradePage, OkxVenue.TradePage)
+            : OkxVenue.TradePage;
         JsonElement data = await _http.GetPublicAsync(
             "/api/v5/market/trades",
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["instId"] = Raw(request.MarketKey),
-                ["limit"] = Math.Min(request.Limit ?? OkxVenue.TradePage, OkxVenue.TradePage).ToString(CultureInfo.InvariantCulture),
+                ["limit"] = pageLimit.ToString(CultureInfo.InvariantCulture),
             },
             ct).ConfigureAwait(false);
 
@@ -757,6 +760,13 @@ public sealed class OkxDataClient : DataClientBase
                 Clock.Timestamp));
         }
 
-        return [.. trades.OrderBy(t => t.EventTime.Value).Cast<IData>()];
+        trades.Reverse();
+        IEnumerable<TradeTick> ordered = trades.OrderBy(t => t.EventTime.Value);
+        if (request.Limit is { } limit)
+        {
+            ordered = request.Start is null ? ordered.TakeLast(limit) : ordered.Take(limit);
+        }
+
+        return [.. ordered.Cast<IData>()];
     }
 }
