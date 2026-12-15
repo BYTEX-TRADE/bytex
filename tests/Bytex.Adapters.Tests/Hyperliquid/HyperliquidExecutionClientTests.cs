@@ -698,7 +698,7 @@ public sealed class HyperliquidExecutionClientTests
         Assert.Equal(0.02m, updated.Quantity.Value);
     }
 
-    [Theory(Skip = "BUG: #1101 Hyperliquid modify sends the order total, so a partly filled order is re-placed in full")]
+    [Theory]
     [InlineData(null, "0.02")]
     [InlineData("0.05", "0.04")]
     public async Task An_amendment_of_a_partly_filled_order_sends_only_what_is_left_of_it(string? newTotal, string sent)
