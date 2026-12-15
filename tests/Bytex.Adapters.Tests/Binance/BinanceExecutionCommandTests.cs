@@ -143,6 +143,42 @@ public sealed class BinanceExecutionCommandTests
     }
 
     [Fact]
+    public async Task A_server_error_on_placement_does_not_reject_an_order_the_venue_accepted()
+    {
+        // Binance: "HTTP 5XX return codes are used for internal errors; the issue is on Binance's side. It is important
+        // to NOT treat this as a failure operation; the execution status is UNKNOWN and could have been a success."
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        rig.Routes
+            .On("POST", "/api/v3/order", _ => StubResponse.Error(503, "{\"code\":-1001,\"msg\":\"Internal error; unable to process your request. Please try again.\"}"))
+            .On("GET", "/api/v3/order", """
+                {"symbol":"BTCUSDT","orderId":28,"orderListId":-1,"clientOrderId":"x","price":"25000.10000000","origQty":"0.50000000","executedQty":"0.00000000","cummulativeQuoteQty":"0.00000000","status":"NEW","timeInForce":"GTC","type":"LIMIT","side":"BUY","stopPrice":"0.00000000","icebergQty":"0.00000000","time":1499827319559,"updateTime":1499827319559,"isWorking":true,"origQuoteOrderQty":"0.00000000"}
+                """);
+        Order order = Build(rig, "limit-gtc");
+
+        await rig.SubmitAsync(order);
+
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderRejected);
+        Assert.Equal([typeof(OrderSubmitted)], rig.Sink.AllOrderEvents.Select(e => e.GetType()));
+    }
+
+    [Fact]
+    public async Task A_server_error_on_placement_rejects_once_the_venue_says_the_order_does_not_exist()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        rig.Routes
+            .On("POST", "/api/v3/order", _ => StubResponse.Error(503, "{\"code\":-1001,\"msg\":\"Internal error; unable to process your request. Please try again.\"}"))
+            .On("GET", "/api/v3/order", _ => StubResponse.Error(400, "{\"code\":-2013,\"msg\":\"Order does not exist.\"}"));
+        Order order = Build(rig, "limit-gtc");
+
+        await rig.SubmitAsync(order);
+
+        Assert.Equal([typeof(OrderSubmitted), typeof(OrderRejected)], rig.Sink.AllOrderEvents.Select(e => e.GetType()));
+        Assert.Equal("Internal error; unable to process your request. Please try again.", ((OrderRejected)rig.Sink.AllOrderEvents[1]).Reason);
+        RecordedRequest query = rig.Server.Requests.Last(r => r.Method == "GET" && r.Path == "/api/v3/order");
+        BinanceExecRig.AssertParameters(query, "symbol=BTCUSDT;origClientOrderId=" + order.ClientOrderId.Value, "orderId");
+    }
+
+    [Fact]
     public async Task An_order_type_the_venue_does_not_offer_is_rejected_locally_without_any_request()
     {
         await using BinanceExecRig rig = new(BinanceAccountType.Spot);
