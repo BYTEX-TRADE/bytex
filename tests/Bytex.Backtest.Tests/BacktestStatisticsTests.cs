@@ -347,4 +347,38 @@ public sealed class BacktestStatisticsTests
         Assert.Equal(50m, usdt.MaxDrawdown);
         Assert.Equal(0.05m, usdt.MaxDrawdownPercent);
     }
+
+    [Fact(Skip = "BUG: #1844 a fee paid outside the settlement currency never reaches that currency's P&L or curve")]
+    public void A_fee_paid_in_a_currency_the_position_does_not_settle_in_is_a_loss_in_that_currency()
+    {
+        // The USDT perpetual pays its fee in BNB: one BNB a fill, from ten. The trade itself is flat, so the two BNB the
+        // fees took are the whole story of the BNB side - and the balance shows them, so the P&L, the return, the curve
+        // and the drawdown have to as well.
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            FeeModel = new FixedFeeModel(new Money(1m, Currencies.BNB)),
+            StartingBalances = [new Money(100_000m, Currencies.USDT), new Money(10m, Currencies.BNB)],
+        });
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 50_000.0m, 50_000.0m)
+            .At(2500, s => s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Sell, sim.Qty(1m))))
+            .Quote(3000, 50_000.0m, 50_000.0m)
+            .Run();
+
+        BacktestResult result = sim.Engine.GetResult();
+        CurrencyStatistics bnb = Assert.Single(result.Currencies, c => c.Currency.Equals(Currencies.BNB));
+
+        Assert.Equal(8m, bnb.EndingBalance);
+        Assert.Equal(2m, bnb.TotalCommissions);
+        Assert.Equal(-2m, bnb.RealizedPnl);
+        Assert.Equal(-2m, bnb.TotalPnl);
+        Assert.Equal(-20m, bnb.ReturnPercent);
+        Assert.Equal([10m, 9m, 8m], result.EquityCurves[Currencies.BNB].Select(p => p.Equity));
+        Assert.Equal(2m, bnb.MaxDrawdown);
+        Assert.Equal(20m, bnb.MaxDrawdownPercent);
+
+        // The USDT side is untouched: the fee was never its money.
+        Assert.Equal(0m, Usdt(result).TotalPnl);
+    }
 }
