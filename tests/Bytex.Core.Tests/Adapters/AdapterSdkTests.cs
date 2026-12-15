@@ -335,6 +335,21 @@ public class AdapterSdkTests
         Assert.Equal(ours.ClientOrderId, client.Placed(null, venueId)!.ClientOrderId);
     }
 
+    [Fact]
+    public void OrderPlacedHere_ignores_orders_from_other_venues_and_whitespace_ids()
+    {
+        TradingRuntimeServices services = Services(out _, out Cache cache);
+        RecordingExecutionClient binance = new(services, TestIds.Binance);
+        RecordingExecutionClient bybit = new(services, TestIds.Bybit);
+        MarketOrder binanceOrder = Open(cache, TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000"));
+        string venueId = binanceOrder.VenueOrderId!.Value.Value;
+
+        Assert.Null(bybit.Placed(binanceOrder.ClientOrderId.Value, null));
+        Assert.Null(bybit.Placed(null, venueId));
+        Assert.Equal(binanceOrder.ClientOrderId, binance.Placed("   ", venueId)!.ClientOrderId);
+        Assert.Null(binance.Placed("   ", "   "));
+    }
+
     private static T Open<T>(Cache cache, T order) where T : Order
     {
         cache.AddOrder(order);

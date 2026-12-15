@@ -169,12 +169,18 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
     /// <param name="venueOrderId">The venue's own id for the order, if the message carries one.</param>
     protected Order? OrderPlacedHere(string? clientOrderId, string? venueOrderId)
     {
-        if (clientOrderId is { Length: > 0 } clientOid && Services.Cache.Order(new ClientOrderId(clientOid)) is { } byClientId)
+        if (!string.IsNullOrWhiteSpace(clientOrderId)
+            && Services.Cache.Order(new ClientOrderId(clientOrderId)) is { } byClientId
+            && byClientId.MarketKey.Venue == Venue)
         {
             return byClientId;
         }
 
-        return venueOrderId is { Length: > 0 } venueOid ? Services.Cache.OrderForVenueId(new VenueOrderId(venueOid)) : null;
+        return !string.IsNullOrWhiteSpace(venueOrderId)
+            && Services.Cache.OrderForVenueId(new VenueOrderId(venueOrderId)) is { } byVenueId
+            && byVenueId.MarketKey.Venue == Venue
+            ? byVenueId
+            : null;
     }
 
     protected IExecutionClientSink Sink => _sink ?? throw new InvalidOperationException($"Execution client {ClientId} has no sink attached.");
