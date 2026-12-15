@@ -433,6 +433,28 @@ public sealed class BybitDataClientTests
     }
 
     [Fact]
+    public async Task The_funding_helper_given_a_start_and_no_end_is_not_refused_by_the_venue()
+    {
+        // The venue's documentation for /v5/market/funding/history: "Passing only startTime returns an error."
+        // Measured on 2026-12-15 with category=linear, symbol=BTCUSDT and a startTime alone: retCode 10001,
+        // "params error: Time Is Invalid". The stub answers the way the venue does.
+        await using LoopbackServer server = new(new Routes().On("GET", "/v5/market/funding/history", r =>
+            r.Query("startTime") is not null && r.Query("endTime") is null
+                ? StubResponse.Json(BybitPayloads.Error(10001, "params error: Time Is Invalid"))
+                : StubResponse.Json(BybitPayloads.Envelope("""
+                    {"category":"linear","list":[
+                      {"symbol":"BTCUSDT","fundingRate":"-0.00002367","fundingRateTimestamp":"1797292800000"},
+                      {"symbol":"BTCUSDT","fundingRate":"0.00001114","fundingRateTimestamp":"1797264000000"}]}
+                    """))).Handle);
+        using BybitHttp http = new(new BybitDataClientConfig { BaseUrlHttp = server.HttpBase, ProductType = BybitProductType.Linear });
+
+        IReadOnlyList<FundingRateUpdate> rates = await BybitHistory.FetchFundingRatesAsync(
+            http, _perp, DateTimeOffset.FromUnixTimeMilliseconds(1_797_264_000_000));
+
+        Assert.Equal([0.00001114m, -0.00002367m], rates.Select(r => r.Rate));
+    }
+
+    [Fact]
     public async Task Funding_history_arrives_newest_first_and_is_returned_oldest_first()
     {
         // R8.15 needs rates in the catalog before a perpetual backtest can be charged for holding one. The venue
