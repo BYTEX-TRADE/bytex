@@ -196,6 +196,38 @@ public sealed class HeldBracketTests
         Assert.Empty(released);
     }
 
+    [Theory]
+    [MemberData(nameof(EndingsThatAreNotAFill))]
+    public async Task Exits_forgotten_with_their_entry_are_closed_rather_than_left_initialized(string ending)
+    {
+        // The exits were in the cache from the moment the list was submitted. Once the entry can no longer fill they
+        // will never be sent, so they have to end as well: an exit that stays Initialized is an order every reader of
+        // the cache counts as working, and one that no venue will ever hear about or cancel.
+        TradingRuntimeServices services = Services(out _, out _);
+        RecordingExecutionClient client = new(services, TestIds.Binance);
+        Sink sink = new();
+        client.AttachSink(sink);
+        (MarketOrder entry, StopMarketOrder stopLoss, LimitOrder takeProfit) = Bracket();
+        await client.SubmitOrderListAsync(Submit(List(entry, stopLoss, takeProfit)), CancellationToken.None);
+
+        switch (ending)
+        {
+            case "canceled":
+                client.EmitCanceled(entry);
+                break;
+            case "rejected":
+                client.EmitRejected(entry, "insufficient margin");
+                break;
+            default:
+                client.EmitExpired(entry);
+                break;
+        }
+
+        Assert.Equal(
+            new[] { stopLoss.ClientOrderId, takeProfit.ClientOrderId },
+            sink.Events.OfType<OrderCanceled>().Select(c => c.ClientOrderId).Where(id => id != entry.ClientOrderId));
+    }
+
     [Fact]
     public async Task A_list_that_is_not_one_triggers_other_goes_to_the_venue_whole()
     {
