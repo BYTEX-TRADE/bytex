@@ -1196,7 +1196,15 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         StrategyId strategyId = _externalClaims.TryGetValue(report.MarketKey, out StrategyId claimed) ? claimed : StrategyId.External;
         OrderSide side = difference > 0m ? OrderSide.Buy : OrderSide.Sell;
         Quantity quantity = new(Math.Abs(difference), instrument.SizePrecision);
-        ClientOrderId clientOrderId = new($"RECON-POS-{report.MarketKey.Symbol}-{++_reconciledPositions}");
+
+        // A restart restores earlier reconciliation orders but starts the sequence at zero.
+        ClientOrderId clientOrderId;
+        do
+        {
+            clientOrderId = new($"RECON-POS-{report.MarketKey.Symbol}-{++_reconciledPositions}");
+        }
+        while (_cache.OrderExists(clientOrderId));
+
         VenueOrderId venueOrderId = report.VenuePositionId is { } venuePosition ? new VenueOrderId($"P-{venuePosition.Value}") : new VenueOrderId($"P-{clientOrderId.Value}");
         OrderStatusReport adopted = new(report.AccountId, report.MarketKey, clientOrderId, venueOrderId, side, OrderType.Market, TimeInForce.Gtc,
             OrderStatus.Filled, quantity, quantity, report.TsLast, report.TsLast, report.CreatedTime, Guid.NewGuid(), AvgPx: price);

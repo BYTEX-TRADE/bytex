@@ -322,6 +322,32 @@ public class OrderCoordinatorReconciliationTests
     }
 
     [Fact]
+    public void Position_reconciliation_after_restart_skips_order_ids_already_in_the_cache()
+    {
+        ExecHarness first = new();
+        first.Engine.ReconcileMassStatus(PositionsOnly(first, PositionReport(PositionSide.Long, "0.250")));
+        first.Engine.ReconcileMassStatus(PositionsOnly(first, PositionReport(PositionSide.Long, "0.500")));
+
+        // The orders and position survive a restart, but the coordinator's sequence starts over.
+        ExecHarness restarted = new();
+        foreach (Order order in first.Cache.Orders())
+        {
+            restarted.Cache.AddOrder(order);
+        }
+        restarted.Cache.AddPosition(Assert.Single(first.Cache.PositionsOpen()));
+
+        ExecutionMassStatus status = PositionsOnly(restarted, PositionReport(PositionSide.Long, "0.750"));
+        restarted.Engine.ReconcileMassStatus(status);
+        restarted.Engine.ReconcileMassStatus(status);
+
+        OrderFilled fill = Assert.Single(restarted.OrderEvents.Of<OrderFilled>());
+        Assert.Equal(Quantity.Parse("0.250"), fill.LastQty);
+        Assert.False(first.Cache.OrderExists(fill.ClientOrderId));
+        Assert.Equal(3, restarted.Cache.Orders().Count);
+        Assert.Equal(0.750m, Assert.Single(restarted.Cache.PositionsOpen()).SignedQuantity);
+    }
+
+    [Fact]
     public void An_adopted_position_belongs_to_the_strategy_that_claims_the_instrument()
     {
         ExecHarness h = new();
