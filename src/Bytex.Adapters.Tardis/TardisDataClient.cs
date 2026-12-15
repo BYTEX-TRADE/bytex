@@ -209,6 +209,7 @@ public sealed class TardisDataClient : DataClientBase
     public async Task<IReadOnlyList<IData>> LoadTradesAsync(MarketKey marketKey, UnixNanos? start, UnixNanos? end, int? limit, CancellationToken ct)
     {
         Instrument instrument = RequireInstrument(marketKey);
+        decimal contractSize = ContractSize(instrument);
         List<IData> result = new();
         await foreach (string[] row in RowsAsync(instrument, "trades", start, end, ct).ConfigureAwait(false))
         {
@@ -225,7 +226,7 @@ public sealed class TardisDataClient : DataClientBase
             }
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
-            result.Add(new TradeTick(instrument.Id, instrument.MakePrice(Dec(row[6])), instrument.MakeQuantity(Dec(row[7])),
+            result.Add(new TradeTick(instrument.Id, instrument.MakePrice(Dec(row[6])), instrument.MakeQuantity(Dec(row[7]) * contractSize),
                 row[5] == "buy" ? AggressorSide.Buyer : row[5] == "sell" ? AggressorSide.Seller : AggressorSide.None, new TradeId(row[4]), ts, local));
             if (limit is { } l && result.Count >= l)
             {
@@ -239,6 +240,7 @@ public sealed class TardisDataClient : DataClientBase
     public async Task<IReadOnlyList<IData>> LoadQuotesAsync(MarketKey marketKey, UnixNanos? start, UnixNanos? end, int? limit, CancellationToken ct)
     {
         Instrument instrument = RequireInstrument(marketKey);
+        decimal contractSize = ContractSize(instrument);
         List<IData> result = new();
         await foreach (string[] row in RowsAsync(instrument, "quotes", start, end, ct).ConfigureAwait(false))
         {
@@ -255,7 +257,7 @@ public sealed class TardisDataClient : DataClientBase
             }
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
-            result.Add(new QuoteTick(instrument.Id, instrument.MakePrice(Dec(row[6])), instrument.MakePrice(Dec(row[5])), instrument.MakeQuantity(Dec(row[7])), instrument.MakeQuantity(Dec(row[4])), ts, local));
+            result.Add(new QuoteTick(instrument.Id, instrument.MakePrice(Dec(row[6])), instrument.MakePrice(Dec(row[5])), instrument.MakeQuantity(Dec(row[7]) * contractSize), instrument.MakeQuantity(Dec(row[4]) * contractSize), ts, local));
             if (limit is { } l && result.Count >= l)
             {
                 break;
@@ -292,6 +294,7 @@ public sealed class TardisDataClient : DataClientBase
     public async Task<IReadOnlyList<IData>> LoadBookSnapshotsAsync(MarketKey marketKey, UnixNanos? start, UnixNanos? end, int? limit, CancellationToken ct)
     {
         Instrument instrument = RequireInstrument(marketKey);
+        decimal contractSize = ContractSize(instrument);
         List<IData> result = new();
         await foreach (string[] row in RowsAsync(instrument, BookSnapshotDataType, start, end, ct).ConfigureAwait(false))
         {
@@ -314,8 +317,8 @@ public sealed class TardisDataClient : DataClientBase
             }
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
-            List<BookLevel> asks = Ladder(instrument, row, asks: true);
-            List<BookLevel> bids = Ladder(instrument, row, asks: false);
+            List<BookLevel> asks = Ladder(instrument, row, asks: true, contractSize);
+            List<BookLevel> bids = Ladder(instrument, row, asks: false, contractSize);
             if (asks.Count == 0 && bids.Count == 0)
             {
                 continue;
@@ -357,7 +360,7 @@ public sealed class TardisDataClient : DataClientBase
     /// What caught it was the vendor's file, and that is what the fixture is now.
     /// </para>
     /// </summary>
-    private static List<BookLevel> Ladder(Instrument instrument, string[] row, bool asks)
+    private static List<BookLevel> Ladder(Instrument instrument, string[] row, bool asks, decimal contractSize)
     {
         int side = FixedColumns + (asks ? 0 : 2);
         List<BookLevel> levels = new(BookLevels);
@@ -376,7 +379,7 @@ public sealed class TardisDataClient : DataClientBase
                 break;
             }
 
-            levels.Add(new BookLevel(instrument.MakePrice(Dec(row[price])), instrument.MakeQuantity(size)));
+            levels.Add(new BookLevel(instrument.MakePrice(Dec(row[price])), instrument.MakeQuantity(size * contractSize)));
         }
 
         return levels;
@@ -385,6 +388,7 @@ public sealed class TardisDataClient : DataClientBase
     public async Task<IReadOnlyList<IData>> LoadBookDeltasAsync(MarketKey marketKey, UnixNanos? start, UnixNanos? end, CancellationToken ct)
     {
         Instrument instrument = RequireInstrument(marketKey);
+        decimal contractSize = ContractSize(instrument);
         List<IData> result = new();
         ulong sequence = 0;
         ulong orderId = 0;
@@ -406,11 +410,38 @@ public sealed class TardisDataClient : DataClientBase
             bool snapshot = row[4] == "true";
             decimal amount = Dec(row[7]);
             BookAction action = amount == 0m ? BookAction.Delete : snapshot ? BookAction.Add : BookAction.Update;
-            result.Add(new OrderBookDelta(instrument.Id, action, new BookOrder(row[5] == "bid" ? OrderSide.Buy : OrderSide.Sell, instrument.MakePrice(Dec(row[6])), instrument.MakeQuantity(amount), ++orderId),
+            result.Add(new OrderBookDelta(instrument.Id, action, new BookOrder(row[5] == "bid" ? OrderSide.Buy : OrderSide.Sell, instrument.MakePrice(Dec(row[6])), instrument.MakeQuantity(amount * contractSize), ++orderId),
                 snapshot ? RecordFlags.Snapshot : RecordFlags.None, ++sequence, ts, local));
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// What one unit of a vendor amount is worth in the instrument's own size unit. The vendor publishes amounts exactly as
+    /// the venue's API gives them, and OKX, Gate and KuCoin count their derivative markets in CONTRACTS, while their
+    /// adapters publish those instruments sized in base currency and keep the contract's worth on the instrument: OKX as
+    /// <c>contractValue</c> (OkxVenue.ContractValueInfo), Gate and KuCoin as <c>contractMultiplier</c>
+    /// (GateFuturesVenue.MultiplierInfo, KucoinFuturesVenue.MultiplierInfo). Everywhere else, and for an instrument that
+    /// carries no such value, an amount is already a quantity and the factor is one.
+    /// </summary>
+    private static decimal ContractSize(Instrument instrument)
+    {
+        if (instrument.InstrumentClass == InstrumentClass.Spot || instrument.Info is not { } info)
+        {
+            return 1m;
+        }
+
+        string venue = instrument.Venue.Value;
+        string? key = venue.Equals("OKX", StringComparison.OrdinalIgnoreCase) ? "contractValue"
+            : venue.Equals("GATE", StringComparison.OrdinalIgnoreCase) || venue.Equals("KUCOIN", StringComparison.OrdinalIgnoreCase) ? "contractMultiplier"
+            : null;
+        return key is not null
+            && info.TryGetValue(key, out string? text)
+            && decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal size)
+            && size > 0m
+            ? size
+            : 1m;
     }
 
     private Instrument RequireInstrument(MarketKey id) =>
