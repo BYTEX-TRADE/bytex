@@ -207,6 +207,33 @@ public sealed class PartialFillTests
         Assert.Single(sim.Fills(order));
     }
 
+    [Theory]
+    [InlineData(OrderSide.Buy)]
+    [InlineData(OrderSide.Sell)]
+    public void Opposite_orders_share_the_remaining_volume_at_the_same_bar_price(OrderSide firstSide)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        MarketOrder? first = null;
+        MarketOrder? second = null;
+        sim.Bar(1000, 100m, 101m, 99m, 100m, volume: 100m)
+            .At(1500, s =>
+            {
+                first = s.Submit(s.Orders.Market(sim.Id, firstSide, sim.Qty(7m)));
+                second = s.Submit(s.Orders.Market(sim.Id, firstSide.Opposite(), sim.Qty(7m)));
+            })
+            .Bar(2000, 105m, 106m, 104m, 105m, volume: 100m)
+            .Run();
+
+        // Seven of the first bar's ten units are gone. Only three can trade back before the next open.
+        Assert.Equal(sim.Qty(7m), sim.SingleFill(first!).LastQty);
+        IReadOnlyList<OrderFilled> fills = sim.Fills(second!);
+        Assert.Equal(sim.Qty(3m), fills[0].LastQty);
+        Assert.Equal(sim.Px(100m), fills[0].LastPx);
+        Assert.Equal(2, fills.Count);
+        Assert.Equal(sim.Qty(4m), fills[1].LastQty);
+        Assert.Equal(sim.Px(105m), fills[1].LastPx);
+    }
+
     [Fact]
     public void A_bar_that_traded_nothing_fills_nothing_and_the_order_waits()
     {
