@@ -170,4 +170,51 @@ public sealed class RedisBusStreamTests
         Assert.Single(store.Streams["bytex:TESTER-001:stream:events"]);
         Assert.DoesNotContain("events", bus.Topics);
     }
+
+    private sealed class CancelOnceStore : IRedisStore
+    {
+        private readonly MemoryRedisStore _inner = new();
+        private int _failedOnce;
+
+        public MemoryRedisStore Inner => _inner;
+
+        public byte[]? StringGet(string key) => _inner.StringGet(key);
+        public void StringSet(string key, byte[] value) => _inner.StringSet(key, value);
+        public void ListRightPush(string key, string value) => _inner.ListRightPush(key, value);
+        public IReadOnlyList<string> ListRange(string key) => _inner.ListRange(key);
+        public long ListLength(string key) => _inner.ListLength(key);
+        public void SetAdd(string key, string member) => _inner.SetAdd(key, member);
+        public IReadOnlyList<string> SetMembers(string key) => _inner.SetMembers(key);
+        public void HashSet(string key, IReadOnlyDictionary<string, byte[]> entries) => _inner.HashSet(key, entries);
+        public IReadOnlyDictionary<string, byte[]> HashGetAll(string key) => _inner.HashGetAll(key);
+        public void KeyDelete(string key) => _inner.KeyDelete(key);
+
+        public void StreamAdd(string key, IReadOnlyDictionary<string, byte[]> fields, int maxLength)
+        {
+            if (Interlocked.Exchange(ref _failedOnce, 1) == 0)
+            {
+                throw new TaskCanceledException("simulated timeout");
+            }
+
+            _inner.StreamAdd(key, fields, maxLength);
+        }
+    }
+
+    [Fact]
+    public async Task A_transient_cancellation_from_the_store_drops_one_message_and_keeps_publishing()
+    {
+        CancelOnceStore store = new();
+        MessageBus bus = new(new ModuleHostId("TESTER-001"));
+        RedisBusStream stream = new(Config(["events"]), bus, store);
+
+        bus.Publish("events", new Noted("timed-out"));
+        bus.Publish("events", new Noted("delivered"));
+
+        await EventuallyAsync(() => (stream.Published, stream.Dropped), state => state.Published == 1 && state.Dropped == 1);
+        await stream.DisposeAsync();
+
+        IReadOnlyDictionary<string, byte[]> entry = Assert.Single(store.Inner.Streams["bytex:TESTER-001:stream:events"]);
+        Noted? read = JsonSerializer.Deserialize<Noted>(entry["payload"], Core.Serialization.BytexJson.Options);
+        Assert.Equal(new Noted("delivered"), read);
+    }
 }

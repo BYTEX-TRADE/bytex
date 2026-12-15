@@ -168,7 +168,7 @@ public sealed class RedisBusStream : IAsyncDisposable
 
                 Interlocked.Increment(ref _published);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e)
             {
                 // Redis being unreachable must not take the node with it: what is lost is visibility, and the node
                 // goes on trading.
@@ -192,16 +192,18 @@ public sealed class RedisBusStream : IAsyncDisposable
         {
             await _writer.ConfigureAwait(false);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e)
         {
             _log.LogError(e, "The stream writer did not finish cleanly");
         }
-
-        if (_dropped > 0)
+        finally
         {
-            _log.LogWarning("{Dropped} message(s) were dropped rather than slowing the node down", _dropped);
-        }
+            if (_dropped > 0)
+            {
+                _log.LogWarning("{Dropped} message(s) were dropped rather than slowing the node down", _dropped);
+            }
 
-        _queue.Dispose();
+            _queue.Dispose();
+        }
     }
 }
