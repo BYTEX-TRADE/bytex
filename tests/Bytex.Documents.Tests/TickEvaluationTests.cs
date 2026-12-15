@@ -431,4 +431,51 @@ public sealed class TickEvaluationTests
         Assert.Equal(2, onQuotes.BarFrames);
         Assert.Equal(2, onTrades.BarFrames);
     }
+
+    [Fact]
+    public void Funding_node_computes_hours_to_next_from_the_current_frame_time()
+    {
+        Instrument instrument = Instrument();
+        CandleSeries hourly = new(instrument.Id, new SamplingRule(1, SamplingMethod.Hour, PriceType.Last));
+        long hour = 60 * Minute;
+
+        StrategyDocument doc = DocumentJson.Deserialize($$"""
+            {
+              "schemaVersion": "2.0",
+              "id": "funding-frame-time",
+              "name": "Funding frame time",
+              "evaluation": "trade",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "hour", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "fund", "type": "data.funding", "params": { "instrument": "primary" } },
+                { "id": "rec", "type": "{{Recorder}}" },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.01" } } }
+              ],
+              "edges": [
+                { "from": "fund:hoursToNext", "to": "rec:value" },
+                { "from": "rec:out", "to": "buy:trigger" }
+              ]
+            }
+            """);
+
+        UnixNanos barTs = _start;
+        UnixNanos nextFunding = _start.AddNanos(8 * hour);
+        List<IData> data =
+        [
+            new FundingRateUpdate(instrument.Id, 0.0001m, nextFunding, barTs, barTs),
+            new Bar(hourly, instrument.MakePrice(100m), instrument.MakePrice(100m), instrument.MakePrice(100m), instrument.MakePrice(100m),
+                instrument.MakeQuantity(10m), barTs, barTs),
+            Trade(instrument, 0, 30 * Minute, 100.5m),
+        ];
+
+        List<Seen> seen = [];
+        Run(doc, data, CatalogWith(seen));
+
+        Assert.Equal(2, seen.Count);
+        Assert.Equal(FrameTrigger.BarClose, seen[0].Trigger);
+        Assert.Equal(8m, seen[0].Value);
+        Assert.Equal(FrameTrigger.Trade, seen[1].Trigger);
+        Assert.Equal(7.5m, seen[1].Value);
+    }
 }
