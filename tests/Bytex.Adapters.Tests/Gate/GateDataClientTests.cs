@@ -392,6 +392,30 @@ public sealed class GateDataClientTests
     }
 
     [Fact]
+    public async Task Derivative_rest_trades_in_the_same_millisecond_come_back_oldest_first()
+    {
+        // The endpoint answers newest first and stamps to the millisecond, and a taker order's fills share one: here
+        // a sell walked down from 45607.8 to 45607.6 in two milliseconds. Sorting by time alone leaves each
+        // millisecond's trades the way round the venue sent them. The ids are the venue's own sequence.
+        await using Rig rig = await ConnectAsync(GateProductType.Futures);
+        rig.Server.Handler = new Routes()
+            .On("GET", "/api/v4/futures/usdt/contracts", GatePayloads.FuturesContracts)
+            .On("GET", "/api/v4/futures/usdt/trades", GatePayloads.FuturesTradesSameMillisecond)
+            .Handle;
+
+        await Client(rig).RequestAsync(
+            Commands.RequestTrades(MarketKey.Parse("bx-market:v2/GATE/BTC_USDT")),
+            CancellationToken.None);
+
+        DataResponse response = await rig.Sink.NextResponseAsync();
+        Assert.Null(response.Error);
+        TradeTick[] trades = [.. response.Data.Cast<TradeTick>()];
+
+        Assert.Equal(new[] { "941617151", "941617152", "941617153", "941617154" }, trades.Select(t => t.TradeId.Value));
+        Assert.Equal(45607.6m, trades[^1].Price.Value);
+    }
+
+    [Fact]
     public async Task A_spot_rest_trade_reads_its_time_as_fractional_milliseconds()
     {
         await using Rig rig = await ConnectAsync(GateProductType.Spot);

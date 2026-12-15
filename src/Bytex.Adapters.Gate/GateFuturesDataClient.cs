@@ -330,7 +330,14 @@ public class GateFuturesDataClient : DataClientBase
             trades.Add(Trade(instrument, row, ts));
         }
 
-        return [.. trades.OrderBy(t => t.EventTime.Value).TakeLast(request.Limit ?? trades.Count).Cast<IData>()];
+        // Newest first and stamped to the millisecond, with a taker order's fills sharing one, so time alone does not
+        // order them: the venue's trade id, which it issues in sequence, breaks the tie.
+        return [.. trades
+            .OrderBy(t => t.EventTime.Value)
+            .ThenBy(t => t.TradeId.Value.Length)
+            .ThenBy(t => t.TradeId.Value, StringComparer.Ordinal)
+            .TakeLast(request.Limit ?? trades.Count)
+            .Cast<IData>()];
     }
 
     /// <summary>

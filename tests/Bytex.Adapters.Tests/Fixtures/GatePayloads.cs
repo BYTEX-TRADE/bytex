@@ -197,6 +197,14 @@ internal static class GatePayloads
         [{"id":842236400,"contract":"BTC_USDT","create_time":1790359375.258,"create_time_ms":1790359375.258,"size":9,"price":"83775.5"},{"id":842236399,"contract":"BTC_USDT","create_time":1790359375.111,"create_time_ms":1790359375.111,"size":-2,"price":"83775.4"}]
         """;
 
+    /// <summary>
+    /// Four perpetual trades as <c>GET /futures/usdt/trades</c> returned them on 2026-12-15: one sell walking down the
+    /// bids, newest first as the endpoint answers, two trades to each millisecond.
+    /// </summary>
+    public const string FuturesTradesSameMillisecond = """
+        [{"id":941617154,"contract":"BTC_USDT","create_time":1797337819.643,"create_time_ms":1797337819.643,"size":-1,"price":"45607.6"},{"id":941617153,"contract":"BTC_USDT","create_time":1797337819.643,"create_time_ms":1797337819.643,"size":-54,"price":"45607.7"},{"id":941617152,"contract":"BTC_USDT","create_time":1797337819.642,"create_time_ms":1797337819.642,"size":-1,"price":"45607.8"},{"id":941617151,"contract":"BTC_USDT","create_time":1797337819.642,"create_time_ms":1797337819.642,"size":-21,"price":"45607.8"}]
+        """;
+
     // ----- socket messages, recorded from the venue's own sockets -----
 
     /// <summary>Best bid and ask off the spot socket. Sizes in base currency, timestamp in whole milliseconds.</summary>
