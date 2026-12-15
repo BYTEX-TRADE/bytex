@@ -867,7 +867,7 @@ public sealed class BitgetExecutionClientTests
         Assert.Equal(LiquiditySide.Taker, fromFutures.LiquiditySide);
     }
 
-    [Fact(Skip = "BUG: #1835 Bitget fill reports stop at the venue's first page of 100 fills")]
+    [Fact]
     public async Task Fill_reports_page_past_the_venues_first_hundred_fills()
     {
         // Both fill endpoints answer at most 100 rows, newest first, and give older ones only when asked with
