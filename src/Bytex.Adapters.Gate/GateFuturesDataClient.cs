@@ -191,6 +191,10 @@ public class GateFuturesDataClient : DataClientBase
                 Add(GateStream.FuturesPrefix + GateStream.Tickers, [Raw(m.MarketKey)]);
                 break;
 
+            case SubscribeIndexPrices i:
+                Add(GateStream.FuturesPrefix + GateStream.Tickers, [Raw(i.MarketKey)]);
+                break;
+
             case SubscribeFundingRates f when Product == GateProductType.Futures:
                 Add(GateStream.FuturesPrefix + GateStream.Tickers, [Raw(f.MarketKey)]);
                 break;
@@ -210,6 +214,7 @@ public class GateFuturesDataClient : DataClientBase
             UnsubscribeBars b => (GateStream.FuturesPrefix + GateStream.Candlesticks, [GateVenue.Interval(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)]),
             UnsubscribeOrderBookDeltas d => (GateStream.FuturesPrefix + GateStream.OrderBook, [Raw(d.MarketKey), GateStream.DepthLevels, GateStream.FuturesDepthInterval]),
             UnsubscribeMarkPrices m => (GateStream.FuturesPrefix + GateStream.Tickers, [Raw(m.MarketKey)]),
+            UnsubscribeIndexPrices i => (GateStream.FuturesPrefix + GateStream.Tickers, [Raw(i.MarketKey)]),
             UnsubscribeFundingRates f => (GateStream.FuturesPrefix + GateStream.Tickers, [Raw(f.MarketKey)]),
             _ => null,
         };
