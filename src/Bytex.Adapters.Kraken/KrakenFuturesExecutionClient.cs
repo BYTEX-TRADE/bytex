@@ -742,7 +742,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
 
     public override async Task<ExecutionMassStatus?> GenerateMassStatusAsync(UnixNanos? since, CancellationToken ct)
     {
-        IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, since, null, openOnly: true, ct).ConfigureAwait(false);
+        IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, start: null, end: null, openOnly: true, ct).ConfigureAwait(false);
         IReadOnlyList<FillReport> fills = await GenerateFillReportsAsync(null, null, since, null, ct).ConfigureAwait(false);
         IReadOnlyList<PositionStatusReport> positions = await GeneratePositionStatusReportsAsync(null, null, null, ct).ConfigureAwait(false);
         return new ExecutionMassStatus(ClientId, AccountId, Venue, orders, fills, positions, Clock.Timestamp, Guid.NewGuid());
@@ -778,7 +778,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
             }
 
             UnixNanos at = o.Iso("receivedTime");
-            if ((start is { } from && at < from) || (end is { } to && at > to))
+            if (!openOnly && ((start is { } from && at < from) || (end is { } to && at > to)))
             {
                 continue;
             }
