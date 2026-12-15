@@ -73,6 +73,7 @@ public sealed class OkxDataClient : DataClientBase
     private readonly HashSet<(string Channel, string InstId)> _publicTopics = [];
     private readonly HashSet<(string Channel, string InstId)> _businessTopics = [];
     private readonly Dictionary<(string Channel, string InstId), CandleSeries> _candleTopics = [];
+    private readonly Dictionary<string, HashSet<MarketKey>> _indexSubscribers = new(StringComparer.Ordinal);
     private readonly object _gate = new();
 
     /// <summary>
@@ -244,7 +245,27 @@ public sealed class OkxDataClient : DataClientBase
                     // right.
                     if (Underlying(i.MarketKey) is { } index)
                     {
-                        Add(ChannelIndexTickers, index);
+                        bool first;
+                        lock (_gate)
+                        {
+                            if (!_indexSubscribers.TryGetValue(index, out HashSet<MarketKey>? subs))
+                            {
+                                subs = [];
+                                _indexSubscribers[index] = subs;
+                            }
+
+                            first = subs.Count == 0 && subs.Add(i.MarketKey);
+                            if (!first)
+                            {
+                                subs.Add(i.MarketKey);
+                            }
+                        }
+
+                        if (first)
+                        {
+                            Add(ChannelIndexTickers, index);
+                        }
+
                         return;
                     }
 
@@ -267,6 +288,37 @@ public sealed class OkxDataClient : DataClientBase
     public override Task UnsubscribeAsync(UnsubscribeCommand command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
+        if (command is UnsubscribeIndexPrices idx)
+        {
+            if (Underlying(idx.MarketKey) is { } index)
+            {
+                bool last = false;
+                lock (_gate)
+                {
+                    if (_indexSubscribers.TryGetValue(index, out HashSet<MarketKey>? subs))
+                    {
+                        subs.Remove(idx.MarketKey);
+                        if (subs.Count == 0)
+                        {
+                            _indexSubscribers.Remove(index);
+                            last = true;
+                        }
+                    }
+                    else
+                    {
+                        last = true;
+                    }
+                }
+
+                if (last)
+                {
+                    Remove(ChannelIndexTickers, index);
+                }
+            }
+
+            return Task.CompletedTask;
+        }
+
         (string Channel, string InstId)? topic = command switch
         {
             UnsubscribeQuoteTicks q => (ChannelTickers, Raw(q.MarketKey)),
@@ -274,7 +326,6 @@ public sealed class OkxDataClient : DataClientBase
             UnsubscribeBars b => (ChannelCandlePrefix + OkxVenue.Interval(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)),
             UnsubscribeFundingRates f => (ChannelFundingRate, Raw(f.MarketKey)),
             UnsubscribeMarkPrices m => (ChannelMarkPrice, Raw(m.MarketKey)),
-            UnsubscribeIndexPrices i when Underlying(i.MarketKey) is { } index => (ChannelIndexTickers, index),
             _ => null,
         };
 
@@ -583,7 +634,7 @@ public sealed class OkxDataClient : DataClientBase
         {
             UnixNanos ts = d.Ms("ts");
             decimal idx = d.Dec("idxPx");
-            foreach (Instrument instrument in _instruments.GetAll())
+            foreach (Instrument instrument in _instruments.GetAll().Concat(Services.Cache.Instruments(Venue)).DistinctBy(i => i.Id))
             {
                 if (string.Equals(instrument.Info?.GetValueOrDefault(OkxVenue.UnderlyingInfo), index, StringComparison.Ordinal))
                 {

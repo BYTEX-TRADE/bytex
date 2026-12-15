@@ -601,4 +601,41 @@ public sealed class OkxDataClientTests
         Assert.NotNull(response.Error);
         Assert.Contains("RequestQuoteTicks", response.Error!, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Unsubscribing_one_contract_does_not_drop_a_shared_index_channel_until_the_last_subscriber_leaves()
+    {
+        await using Rig rig = new(OkxInstrumentType.Futures);
+        string twoLinearFutures = OkxPayloads.Envelope("""
+            [
+              {"alias":"this_month","auctionEndTime":"","baseCcy":"","category":"1","contTdSwTime":"","ctMult":"1","ctType":"linear","ctVal":"0.01","ctValCcy":"BTC","expTime":"1793347200000","floatPxLmtPct":"0.02","freq":"","futureSettlement":false,"groupId":"5","initPxLmtPct":"0.05","instCategory":"1","instFamily":"BTC-USD_UM","instId":"BTC-USD_UM-261030","instIdCode":433707,"instType":"FUTURES","lever":"20","listTime":"1787904600714","longPosRemainingQuota":"","lotSz":"0.01","maxIcebergSz":"1000000.0000000000000000","maxLmtAmt":"20000000","maxLmtSz":"1000000","maxMktAmt":"","maxMktSz":"3000","maxPlatOICoinLmt":"","maxPlatOILmt":"","maxPxLmtPct":"0.1","maxStopSz":"3000","maxTriggerSz":"1000000.0000000000000000","maxTwapSz":"1000000.0000000000000000","method":"","minSz":"0.01","openType":"","optType":"","posLmtAmt":"200000000","posLmtPct":"25","preMktSwTime":"","quoteCcy":"","rpiMinLevel":"2","rpiMinPxBand":"20","ruleType":"normal","seriesId":"","settleCcy":"USD","shortPosRemainingQuota":"","state":"live","stk":"","tickSz":"0.1","tradeQuoteCcyList":[],"uly":"BTC-USD","upcChg":[]},
+              {"alias":"next_month","auctionEndTime":"","baseCcy":"","category":"1","contTdSwTime":"","ctMult":"1","ctType":"linear","ctVal":"0.01","ctValCcy":"BTC","expTime":"1795939200000","floatPxLmtPct":"0.02","freq":"","futureSettlement":false,"groupId":"5","initPxLmtPct":"0.05","instCategory":"1","instFamily":"BTC-USD_UM","instId":"BTC-USD_UM-261127","instIdCode":433708,"instType":"FUTURES","lever":"20","listTime":"1787904600714","longPosRemainingQuota":"","lotSz":"0.01","maxIcebergSz":"1000000.0000000000000000","maxLmtAmt":"20000000","maxLmtSz":"1000000","maxMktAmt":"","maxMktSz":"3000","maxPlatOICoinLmt":"","maxPlatOILmt":"","maxPxLmtPct":"0.1","maxStopSz":"3000","maxTriggerSz":"1000000.0000000000000000","maxTwapSz":"1000000.0000000000000000","method":"","minSz":"0.01","openType":"","optType":"","posLmtAmt":"200000000","posLmtPct":"25","preMktSwTime":"","quoteCcy":"","rpiMinLevel":"2","rpiMinPxBand":"20","ruleType":"normal","seriesId":"","settleCcy":"USD","shortPosRemainingQuota":"","state":"live","stk":"","tickSz":"0.1","tradeQuoteCcyList":[],"uly":"BTC-USD","upcChg":[]}
+            ]
+            """);
+        rig.Routes.On("GET", InstrumentsPath, twoLinearFutures);
+        await rig.ConnectAsync();
+
+        MarketKey oct = MarketKey.Parse("bx-market:v2/OKX/BTC-USD_UM-261030");
+        MarketKey nov = MarketKey.Parse("bx-market:v2/OKX/BTC-USD_UM-261127");
+
+        await rig.Client.SubscribeAsync(new SubscribeIndexPrices(oct, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("subscribe", Op(await rig.Public.ReceiveTextAsync()));
+
+        await rig.Client.SubscribeAsync(new SubscribeIndexPrices(nov, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Empty(rig.Sink.SubscriptionFailures);
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeIndexPrices(oct, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+
+        // A mark subscription proves the shared index-tickers stream was NOT unsubscribed above.
+        await rig.Client.SubscribeAsync(Commands.Mark(nov), CancellationToken.None);
+        string afterFirstUnsub = await rig.Public.ReceiveTextAsync();
+        Assert.Equal("subscribe", Op(afterFirstUnsub));
+        Assert.Equal(("mark-price", "BTC-USD_UM-261127"), Subscription(afterFirstUnsub));
+
+        // Once the last subscriber leaves, the shared index-tickers stream IS unsubscribed.
+        await rig.Client.UnsubscribeAsync(new UnsubscribeIndexPrices(nov, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        string finalUnsub = await rig.Public.ReceiveTextAsync();
+        Assert.Equal("unsubscribe", Op(finalUnsub));
+        Assert.Equal(("index-tickers", "BTC-USD"), Subscription(finalUnsub));
+    }
 }
