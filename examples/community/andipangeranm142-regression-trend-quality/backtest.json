@@ -1,28 +1,40 @@
 {
   "engine": {
-    "runId": "regression-trend-quality-sample",
+    "runId": "regression-trend-quality-btcusdt-1h-2023-2024",
     "tradingRuntime": {
       "moduleHostId": "BACKTESTER-001",
       "environment": "backtest",
       "loadState": false,
       "saveState": false,
-      "orderCoordinator": { "logEvents": false }
+      "orderCoordinator": {
+        "logEvents": false
+      }
     }
   },
   "venues": [
     {
-      "venue": "SIM",
+      "venue": "BINANCE",
       "omsType": "netting",
       "accountType": "cash",
-      "startingBalances": ["1000000 USDT", "10 BTC"],
-      "barExecution": "ohlcPath"
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "fees": {
+        "mode": "custom",
+        "maker": 0.001,
+        "taker": 0.001,
+        "note": "Binance spot base tier, 0.10% maker / 0.10% taker, no BNB discount"
+      },
+      "probSlippage": 0.5,
+      "fillModelSeed": 42
     }
   ],
   "data": [
     {
-      "catalogPath": "./catalog",
+      "catalogPath": "./catalog-btcusdt-1h",
       "dataKind": "bars",
-      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
     }
   ],
   "strategies": [

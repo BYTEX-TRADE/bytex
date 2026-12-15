@@ -2,18 +2,18 @@
   "schemaVersion": "2.0",
   "id": "regression-trend-quality",
   "name": "Regression trend quality",
-  "description": "Buys only when a least-squares line through the last four hours of closes is rising, explains most of the movement, and price is holding above the line. Most trend rules ask which way price went. This one also asks how cleanly it went there, and refuses to trade a slope that is mostly noise. It leaves when the slope turns down or the fit collapses, with an ATR stop, a target, and a time stop underneath.",
+  "description": "Buys only when a least-squares line through the last ten days of hourly closes is rising, explains most of the movement, and price is holding above the line. Most trend rules ask which way price went. This one also asks how cleanly it went there, and refuses to trade a slope that is mostly noise. It leaves when the slope turns down or the fit collapses, with an ATR stop, a target, and a time stop underneath.",
   "metadata": {
-    "tags": ["trend", "statistical", "intraday"],
+    "tags": ["trend", "statistical", "swing"],
     "difficulty": "moderate",
     "runMode": "constant",
     "marketRegime": "trending"
   },
   "instruments": [
-    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+    { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" }
   ],
   "candleSeriesDefinitions": [
-    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "hour", "priceType": "last", "source": "provider" }
   ],
   "parameters": [
     { "name": "regPeriod", "type": "int", "label": "Regression window (bars)", "value": "240", "min": "30", "max": "1000", "step": "10" },
