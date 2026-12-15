@@ -7,7 +7,7 @@
     "tags": [
       "trend",
       "pullback",
-      "intraday"
+      "swing"
     ],
     "difficulty": "moderate",
     "runMode": "constant",
@@ -16,7 +16,7 @@
   "instruments": [
     {
       "ref": "primary",
-      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
     }
   ],
   "candleSeriesDefinitions": [
@@ -24,7 +24,7 @@
       "ref": "main",
       "instrument": "primary",
       "step": 1,
-      "aggregation": "minute",
+      "aggregation": "hour",
       "priceType": "last",
       "source": "provider"
     }
