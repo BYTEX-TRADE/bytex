@@ -178,6 +178,36 @@ public class OrderPolicyTradingStateTests
         Assert.StartsWith("TRADING_REDUCING", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(OrderSide.Buy, "0.200", true)]
+    [InlineData(OrderSide.Buy, "0.401", false)]
+    [InlineData(OrderSide.Sell, "0.200", false)]
+    public void Reducing_checks_the_target_of_a_reduce_only_order_list(OrderSide side, string quantity, bool allowed)
+    {
+        RiskHarness h = new();
+        h.Cache.AddInstrument(TestInstruments.BtcPerp());
+        h.AddPosition(TestInstruments.BtcPerp(), OrderSide.Buy, "1.000", "50000.0", "P-LONG");
+        h.AddPosition(TestInstruments.BtcPerp(), OrderSide.Sell, "0.400", "49000.0", "P-SHORT");
+        h.Engine.SetTradingState(TradingState.Reducing);
+
+        // The account is net long, but a sell would add to the targeted short.
+        Order order = TestOrders.Market("O-1", TestIds.BtcPerp, side, quantity, reduceOnly: true);
+        OrderList list = new(new OrderListId("OL-1"), [order]);
+        SubmitOrderList command = new(TestIds.ModuleHost, TestIds.Strategy, list, new PositionId("P-SHORT"), null, null, Guid.NewGuid(), h.Clock.Timestamp);
+        h.Engine.Execute(command);
+
+        if (allowed)
+        {
+            Assert.Same(command, Assert.Single(h.Forwarded));
+            Assert.Empty(h.Denied);
+        }
+        else
+        {
+            Assert.Empty(h.Forwarded);
+            Assert.StartsWith("TRADING_REDUCING", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void Reducing_denies_an_order_list_that_would_open_a_position()
     {
