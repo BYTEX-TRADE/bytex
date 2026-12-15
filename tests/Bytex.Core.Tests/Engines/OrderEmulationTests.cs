@@ -171,6 +171,32 @@ public class OrderEmulationTests
     }
 
     [Fact]
+    public void A_trigger_on_the_mark_is_not_reached_by_a_trade_while_no_mark_has_been_seen()
+    {
+        // The mark is what the order asked to be judged against. A stop put on the mark so that a wick in the last trade
+        // does not set it off is set off by exactly that wick when a trade stands in for a mark nobody has published.
+        ExecHarness h = new();
+        h.Submit(StopMarketOrder.Create(Emulated("O-1", OrderSide.Sell, trigger: TriggerType.MarkPrice), Price.Parse("49000.00")));
+
+        Traded(h, "48900.00");
+
+        Assert.Empty(h.Client.Commands);
+        Assert.Equal(OrderStatus.Emulated, h.Cache.Order(new ClientOrderId("O-1"))!.Status);
+    }
+
+    [Fact]
+    public void A_bid_ask_trigger_is_not_reached_by_a_trade_while_no_quote_has_been_seen()
+    {
+        ExecHarness h = new();
+        h.Submit(StopMarketOrder.Create(Emulated("O-1", OrderSide.Buy, trigger: TriggerType.BidAsk), Price.Parse("51000.00")));
+
+        Traded(h, "51100.00");
+
+        Assert.Empty(h.Client.Commands);
+        Assert.Equal(OrderStatus.Emulated, h.Cache.Order(new ClientOrderId("O-1"))!.Status);
+    }
+
+    [Fact]
     public void A_held_order_that_is_cancelled_never_reaches_the_venue()
     {
         ExecHarness h = new();

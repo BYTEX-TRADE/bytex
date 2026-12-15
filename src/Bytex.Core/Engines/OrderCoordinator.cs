@@ -559,8 +559,10 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         Price? seen = order.EmulationTrigger switch
         {
             TriggerType.LastPrice => _cache.Price(id, PriceType.Last),
-            TriggerType.BidAsk => _cache.Price(id, order.IsBuy ? PriceType.Ask : PriceType.Bid),
-            TriggerType.MarkPrice => _cache.Price(id, PriceType.Mark),
+            // Read from the source the order named, never through Cache.Price: that falls back to a bar close or the last
+            // trade when the named price has not been seen, and a stop on the mark or the book would then fire on a print.
+            TriggerType.BidAsk => _cache.QuoteTick(id)?.ExtractPrice(order.IsBuy ? PriceType.Ask : PriceType.Bid),
+            TriggerType.MarkPrice => _cache.MarkPrice(id)?.Value,
             TriggerType.IndexPrice => _cache.IndexPrice(id)?.Value,
             _ => null,
         };
