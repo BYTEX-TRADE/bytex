@@ -233,7 +233,7 @@ public sealed class TardisDataClientTests : IDisposable
         client.Dispose();
     }
 
-    [Fact(Skip = "BUG: #1814 Tardis dataset path keeps a lower-case venue symbol, so kPEPE is fetched as kPEPE.csv.gz instead of KPEPE.csv.gz")]
+    [Fact]
     public async Task A_symbol_the_venue_spells_in_lower_case_is_asked_for_in_the_upper_case_the_datasets_use()
     {
         // The vendor's dataset ids are upper case ("instrument symbol as provided by exchange (always uppercase)"), and
