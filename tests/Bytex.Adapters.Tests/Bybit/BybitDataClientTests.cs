@@ -186,6 +186,46 @@ public sealed class BybitDataClientTests
         Assert.Equal("subscribe tickers.BTCUSDT", await rig.NextControlMessageAsync());
     }
 
+    [Fact(Skip = "BUG: #1102 Bybit reconnect resubscribes every topic in one request, which spot refuses past 10 args")]
+    public async Task A_reconnection_resubscribes_spot_topics_ten_at_a_time()
+    {
+        // The venue's own limit, from its websocket documentation: "Spot can input up to 10 args for each
+        // subscription request sent to one connection." Subscribing one at a time never reaches it; the replay after
+        // a reconnection sent every held topic in ONE request, so a spot client holding eleven topics asked for all
+        // eleven at once and came back to a socket that delivers nothing.
+        await using Rig rig = await new Rig(type: BybitProductType.Spot).ConnectAsync();
+        string[] coins = ["BTC", "ETH", "SOL", "XRP", "DOGE", "ADA"];
+        HashSet<string> held = new(StringComparer.Ordinal);
+        foreach (string coin in coins)
+        {
+            MarketKey id = MarketKey.Parse($"bx-market:v2/BYBIT/{coin}USDT");
+            await rig.Client.SubscribeAsync(Commands.Quotes(id), CancellationToken.None);
+            await rig.Client.SubscribeAsync(Commands.Trades(id), CancellationToken.None);
+            held.Add($"orderbook.1.{coin}USDT");
+            held.Add($"publicTrade.{coin}USDT");
+        }
+
+        for (int i = 0; i < held.Count; i++)
+        {
+            await rig.NextControlMessageAsync();
+        }
+
+        rig.Session.Drop();
+        WsSession again = await rig.Server.NextSessionAsync();
+
+        HashSet<string> replayed = new(StringComparer.Ordinal);
+        while (replayed.Count < held.Count)
+        {
+            using JsonDocument doc = JsonDocument.Parse(await again.ReceiveTextAsync().WaitAsync(Wait.Timeout));
+            Assert.Equal("subscribe", doc.RootElement.GetProperty("op").GetString());
+            string[] args = [.. doc.RootElement.GetProperty("args").EnumerateArray().Select(a => a.GetString()!)];
+            Assert.InRange(args.Length, 1, 10);
+            replayed.UnionWith(args);
+        }
+
+        Assert.Equal(held.Order(StringComparer.Ordinal), replayed.Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public async Task Top_of_book_snapshot_then_delta_yield_quotes_that_keep_the_untouched_side()
     {
