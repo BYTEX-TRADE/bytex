@@ -462,6 +462,11 @@ public static class BitgetVenue
     /// saying because the venue's own refusal message lists the lengths it accepts and the list is WRONG: it names
     /// neither <c>3day</c> on spot nor <c>2H</c> and <c>3D</c> on the derivatives, and all three are served.
     /// </para>
+    /// <para>
+    /// From six hours up every length is kept twice, and the plain spelling (<c>1day</c>, <c>1D</c>, <c>candle1D</c>)
+    /// is aligned to midnight in Hong Kong, 16:00 UTC. The <c>utc</c> spelling is the one used here and on the stream,
+    /// so a day bar off this venue is the same UTC day as a day bar off any other.
+    /// </para>
     /// </summary>
     public static string RestGranularity(SamplingRule spec, BitgetProductType productType) =>
         productType == BitgetProductType.Spot ? SpotRestGranularity(spec) : FuturesRestGranularity(spec);
@@ -475,12 +480,12 @@ public static class BitgetVenue
         (SamplingMethod.Minute, 30) => "30min",
         (SamplingMethod.Hour, 1) => "1h",
         (SamplingMethod.Hour, 4) => "4h",
-        (SamplingMethod.Hour, 6) => "6h",
-        (SamplingMethod.Hour, 12) => "12h",
-        (SamplingMethod.Day, 1) => "1day",
-        (SamplingMethod.Day, 3) => "3day",
-        (SamplingMethod.Week, 1) => "1week",
-        (SamplingMethod.Month, 1) => "1M",
+        (SamplingMethod.Hour, 6) => "6Hutc",
+        (SamplingMethod.Hour, 12) => "12Hutc",
+        (SamplingMethod.Day, 1) => "1Dutc",
+        (SamplingMethod.Day, 3) => "3Dutc",
+        (SamplingMethod.Week, 1) => "1Wutc",
+        (SamplingMethod.Month, 1) => "1Mutc",
         _ => throw new NotSupportedException(
             $"Bitget's spot candle endpoint does not keep {spec} candles. It keeps 1, 3, 5, 15 and 30 minutes, 1, 4, 6 "
             + "and 12 hours, 1 and 3 days, a week and a month. Two hours is kept on the derivative markets and not on "
@@ -497,12 +502,12 @@ public static class BitgetVenue
         (SamplingMethod.Hour, 1) => "1H",
         (SamplingMethod.Hour, 2) => "2H",
         (SamplingMethod.Hour, 4) => "4H",
-        (SamplingMethod.Hour, 6) => "6H",
-        (SamplingMethod.Hour, 12) => "12H",
-        (SamplingMethod.Day, 1) => "1D",
-        (SamplingMethod.Day, 3) => "3D",
-        (SamplingMethod.Week, 1) => "1W",
-        (SamplingMethod.Month, 1) => "1M",
+        (SamplingMethod.Hour, 6) => "6Hutc",
+        (SamplingMethod.Hour, 12) => "12Hutc",
+        (SamplingMethod.Day, 1) => "1Dutc",
+        (SamplingMethod.Day, 3) => "3Dutc",
+        (SamplingMethod.Week, 1) => "1Wutc",
+        (SamplingMethod.Month, 1) => "1Mutc",
         _ => throw new NotSupportedException(
             $"Bitget's derivative candle endpoint does not keep {spec} candles. It keeps 1, 3, 5, 15 and 30 minutes, "
             + "1, 2, 4, 6 and 12 hours, 1 and 3 days, a week and a month. Eight hours is carried on the stream and not "
@@ -534,13 +539,13 @@ public static class BitgetVenue
         (SamplingMethod.Hour, 1) => "1H",
         (SamplingMethod.Hour, 2) => "2H",
         (SamplingMethod.Hour, 4) => "4H",
-        (SamplingMethod.Hour, 6) => "6H",
+        (SamplingMethod.Hour, 6) => "6Hutc",
         (SamplingMethod.Hour, 8) => "8H",
-        (SamplingMethod.Hour, 12) => "12H",
-        (SamplingMethod.Day, 1) => "1D",
-        (SamplingMethod.Day, 3) => "3D",
-        (SamplingMethod.Week, 1) => "1W",
-        (SamplingMethod.Month, 1) => "1M",
+        (SamplingMethod.Hour, 12) => "12Hutc",
+        (SamplingMethod.Day, 1) => "1Dutc",
+        (SamplingMethod.Day, 3) => "3Dutc",
+        (SamplingMethod.Week, 1) => "1Wutc",
+        (SamplingMethod.Month, 1) => "1Mutc",
         _ => throw new NotSupportedException(
             $"Bitget's stream does not publish {spec} candles. It publishes 1, 3, 5, 15 and 30 minutes, 1, 2, 4, 6, 8 "
             + "and 12 hours, 1 and 3 days, a week and a month."),
