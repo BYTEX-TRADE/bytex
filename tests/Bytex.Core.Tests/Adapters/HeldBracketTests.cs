@@ -254,4 +254,81 @@ public sealed class HeldBracketTests
             new[] { secondStop.ClientOrderId, secondTarget.ClientOrderId },
             released.Select(r => r.Order.ClientOrderId));
     }
+
+    private sealed class ImmediateExecutionClient : ExecutionClientBase
+    {
+        private readonly bool _reject;
+
+        public ImmediateExecutionClient(TradingRuntimeServices services, bool reject = false)
+            : base(new ClientId("IMM-EXEC"), TestIds.Binance, new AccountId("BINANCE-001"), AccountType.Cash, null, OmsType.Netting, services)
+        {
+            _reject = reject;
+        }
+
+        public void EmitFill(Order order) =>
+            GenerateOrderFilled(
+                TestIds.Strategy,
+                order.MarketKey,
+                order.ClientOrderId,
+                new VenueOrderId("V-1"),
+                null,
+                new TradeId("T-1"),
+                order.Side,
+                order.Type,
+                order.Quantity,
+                Price.Parse("50000.00"),
+                Currency.FromCode("USDT", 2),
+                new Money(0m, Currency.FromCode("USDT", 2)),
+                LiquiditySide.Taker,
+                Clock.Timestamp);
+
+        public override Task SubmitOrderAsync(SubmitOrder command, CancellationToken ct)
+        {
+            if (_reject)
+            {
+                GenerateOrderRejected(command.StrategyId, command.Order.MarketKey, command.Order.ClientOrderId, "rejected", Clock.Timestamp);
+            }
+            else
+            {
+                EmitFill(command.Order);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public override Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct) => Task.CompletedTask;
+
+        public override Task CancelOrderAsync(CancelOrder command, CancellationToken ct) => Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task Exits_release_even_when_the_entry_fills_synchronously_during_submit()
+    {
+        TradingRuntimeServices services = Services(out _, out MessageBus bus);
+        ImmediateExecutionClient client = new(services, reject: false);
+        client.AttachSink(new Sink());
+        List<SubmitOrder> released = WatchTheEngine(bus);
+        (MarketOrder entry, StopMarketOrder stopLoss, LimitOrder takeProfit) = Bracket("IMM");
+
+        await client.SubmitOrderListAsync(Submit(List(entry, stopLoss, takeProfit)), CancellationToken.None);
+
+        Assert.Equal(
+            new[] { stopLoss.ClientOrderId, takeProfit.ClientOrderId },
+            released.Select(r => r.Order.ClientOrderId));
+    }
+
+    [Fact]
+    public async Task Exits_are_not_orphaned_when_the_entry_is_rejected_synchronously_during_submit()
+    {
+        TradingRuntimeServices services = Services(out _, out MessageBus bus);
+        ImmediateExecutionClient client = new(services, reject: true);
+        client.AttachSink(new Sink());
+        List<SubmitOrder> released = WatchTheEngine(bus);
+        (MarketOrder entry, StopMarketOrder stopLoss, LimitOrder takeProfit) = Bracket("REJ");
+
+        await client.SubmitOrderListAsync(Submit(List(entry, stopLoss, takeProfit)), CancellationToken.None);
+        client.EmitFill(entry);
+
+        Assert.Empty(released);
+    }
 }

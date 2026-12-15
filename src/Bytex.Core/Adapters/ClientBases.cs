@@ -210,7 +210,10 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
 
         // One-triggers-other: the parents go now, the children wait for the fill that triggers them. Any other
         // contingency - one-cancels-other, one-updates-other - is a set of orders that belong at the venue together.
+        // Hold all children BEFORE submitting any parent so an immediate fill or rejection during SubmitOrderAsync
+        // sees the complete child set rather than stranding exits behind an already-settled parent.
         bool oto = command.OrderList.Orders.Any(o => o.Contingency == ContingencyType.Oto);
+        List<Model.Orders.Order> immediate = new();
         foreach (Model.Orders.Order order in command.OrderList.Orders)
         {
             if (oto && order.ParentOrderId is { } parent)
@@ -224,6 +227,11 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
                 continue;
             }
 
+            immediate.Add(order);
+        }
+
+        foreach (Model.Orders.Order order in immediate)
+        {
             await SubmitOrderAsync(new SubmitOrder(command.ModuleHostId, command.StrategyId, order, command.PositionId, command.OrderScheduleId, command.ClientId, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
         }
     }
