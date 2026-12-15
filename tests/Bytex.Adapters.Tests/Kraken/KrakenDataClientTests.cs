@@ -329,6 +329,34 @@ public sealed class KrakenDataClientTests
     }
 
     [Fact]
+    public async Task The_candles_a_subscription_opens_with_are_not_published_as_bars_that_just_closed()
+    {
+        // The venue answers an ohlc subscription with a snapshot of the recent candles before any update - ten of
+        // them at one minute, every one but the last already closed. They are history: published as they arrive,
+        // a strategy subscribing at 12:10:17 is handed the 12:09 and 12:10 bars as though each had just closed.
+        // The last row is the candle still forming, and it is the one the next interval closes.
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+
+        await rig.Client.SubscribeAsync(Commands.Bars(_spotBars), CancellationToken.None);
+        await rig.NextRequestAsync();
+
+        await rig.Session.SendTextAsync(KrakenPayloads.CandleSnapshot);
+        await rig.Session.SendTextAsync(KrakenPayloads.Ticker);
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+
+        await rig.Session.SendTextAsync(KrakenPayloads.Candle(
+            "2026-12-15T12:11:00.000000000Z", "2026-12-15T12:12:00.000000Z", "45467.4", "45470.0", "45460.0", "45465.0", "0.5"));
+        Bar bar = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+
+        Assert.Equal(45483.5m, bar.Open.Value);
+        Assert.Equal(45467.4m, bar.Close.Value);
+        Assert.Equal(1.00950967m, bar.Volume.Value);
+        Assert.Equal(
+            UnixNanos.FromDateTimeOffset(DateTimeOffset.Parse("2026-12-15T12:11:00Z", System.Globalization.CultureInfo.InvariantCulture)),
+            bar.EventTime);
+    }
+
+    [Fact]
     public async Task A_bar_length_the_platform_does_not_keep_is_refused_before_anything_is_sent()
     {
         await using SpotRig rig = await new SpotRig().ConnectAsync();
