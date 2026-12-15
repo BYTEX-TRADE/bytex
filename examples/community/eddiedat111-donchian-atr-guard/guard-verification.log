@@ -1,0 +1,5 @@
+06:33:10.034 info: Eddiedat111.DonchianAtrGuard.DonchianAtrGuard[0] RISK_AUDIT entry close=43839.99 entryUpper=43505 atr=2149.2247369796864766724955237 stop=39541.540526040627046655008953 equity=100000 riskQuantity=2.3264202733058612625169026016 capQuantity=0.1140511209058213745030507534 quantity=0.1140511209058213745030507534 capped=True
+06:33:10.114 info: Eddiedat111.DonchianAtrGuard.DonchianAtrGuard[0] RISK_AUDIT fill side=Buy quantity=0.11405 price=43839.99 commission=4.99995086 USDT
+06:33:10.121 info: Eddiedat111.DonchianAtrGuard.DonchianAtrGuard[0] RISK_AUDIT exit reason=donchian-exit close=40515.7 stop=39541.540526040627046655008953 exitLower=41550.56 equity=99995.00004914
+06:33:10.129 info: Eddiedat111.DonchianAtrGuard.DonchianAtrGuard[0] RISK_AUDIT fill side=Sell quantity=0.11405 price=40515.70 commission=4.62081558 USDT
+06:33:10.129 warn: Eddiedat111.DonchianAtrGuard.DonchianAtrGuard[0] RISK_AUDIT kill-switch equity=99611.24395906 starting=100000 drawdownLimit=0.002
