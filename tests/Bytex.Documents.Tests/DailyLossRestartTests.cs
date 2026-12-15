@@ -78,7 +78,7 @@ public sealed class DailyLossRestartTests
         return (engine.GetResult(), strategy);
     }
 
-    [Fact(Skip = "BUG: #749 - risk.dailyLoss forgets the day's loss after a restart")]
+    [Fact]
     public void A_loss_taken_before_a_restart_still_counts_after_it_on_the_same_day()
     {
         Instrument instrument = Fixtures.BtcUsdt();

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
@@ -735,10 +736,13 @@ internal static class RiskNodes
         }
     }
 
-    private sealed class DailyLossNode : NodeBase
+    private sealed class DailyLossNode : NodeBase, IStatefulNode
     {
         private DateOnly? _day;
         private decimal _baseline;
+        private decimal _today;
+        private DateOnly? _restoredDay;
+        private decimal _restoredToday;
 
         public DailyLossNode(NodeBuildContext ctx)
             : base(ctx)
@@ -752,10 +756,13 @@ internal static class RiskNodes
             if (_day != day)
             {
                 _day = day;
-                _baseline = realized;
+                // After a restart on the same UTC day, the loss already taken that day still counts.
+                _baseline = _restoredDay == day ? realized - _restoredToday : realized;
+                _restoredDay = null;
             }
 
             decimal today = realized - _baseline;
+            _today = today;
             decimal limit = P.Dec("limit", 100m);
             if (P.Str("unit", "quote") == "percentOfBalance" && Instrument is { } instrument && Sizing.FreeBalance(Services, instrument) is { } balance)
             {
@@ -764,6 +771,21 @@ internal static class RiskNodes
 
             ctx.Set("todayPnl", today);
             ctx.Set("ok", today > -limit);
+        }
+
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
+        {
+            day = _day?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            today = _today,
+        });
+
+        public void LoadState(JsonElement s)
+        {
+            _restoredDay = s.TryGetProperty("day", out JsonElement d) && d.ValueKind == JsonValueKind.String
+                && DateOnly.TryParseExact(d.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly parsed)
+                ? parsed
+                : null;
+            _restoredToday = s.TryGetProperty("today", out JsonElement t) && t.ValueKind == JsonValueKind.Number ? t.GetDecimal() : 0m;
         }
     }
 
