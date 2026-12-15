@@ -1,0 +1,17 @@
+{
+  "kind": "CurrencyPair",
+  "id": "bx-market:v2/SIM/BTCUSD",
+  "rawSymbol": "BTCUSD",
+  "assetClass": "crypto",
+  "instrumentClass": "spot",
+  "quoteCurrency": "USD",
+  "baseCurrency": "BTC",
+  "pricePrecision": 2,
+  "sizePrecision": 8,
+  "priceIncrement": "0.01",
+  "sizeIncrement": "0.00000001",
+  "makerFee": 0.001,
+  "takerFee": 0.001,
+  "eventTime": 0,
+  "createdTime": 0
+}

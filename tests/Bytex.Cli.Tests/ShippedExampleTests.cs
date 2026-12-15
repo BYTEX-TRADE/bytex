@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Bytex.Backtest;
+using Bytex.Data;
 using Bytex.Core.Serialization;
 using Bytex.Live;
 
@@ -70,11 +71,24 @@ public sealed class ShippedExampleTests
     {
         string json = File.ReadAllText(Path.Combine(Examples().FullName, relative));
 
-        // The shape decides the reader, the way the CLI decides it: a node configuration names its clients, a run
-        // names its venues, a search names a run and the space to vary it in, a batch names the instruments it
-        // sweeps, a reference backtest names what it expects, and anything else in the folder is a strategy document.
+        // The shape decides the reader, the way the CLI decides it: configurations, reference expectations, instrument
+        // definitions and emitted backtest results each have their own shape; the remaining JSON files are documents.
         using JsonDocument doc = JsonDocument.Parse(json);
         JsonElement root = doc.RootElement;
+
+        if (root.TryGetProperty("runId", out _) && root.TryGetProperty("currencies", out _))
+        {
+            BacktestResult? result = JsonSerializer.Deserialize<BacktestResult>(json, BytexJson.Options);
+            Assert.NotNull(result);
+            Assert.True(result!.Iterations > 0, $"{relative} is a backtest result with no iterations");
+            return;
+        }
+
+        if (root.TryGetProperty("kind", out _))
+        {
+            Assert.NotNull(InstrumentJson.Deserialize(json));
+            return;
+        }
 
         if (root.ValueKind == JsonValueKind.Array)
         {
