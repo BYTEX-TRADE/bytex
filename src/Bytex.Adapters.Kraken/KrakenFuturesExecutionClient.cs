@@ -595,9 +595,25 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         bool limit = order.Type is Core.Model.OrderType.Limit or Core.Model.OrderType.StopLimit or Core.Model.OrderType.LimitIfTouched;
         string type = KrakenFuturesOrders.OrderType(order.Type);
 
+        if (order.TimeInForce is not (Core.Model.TimeInForce.Gtc or Core.Model.TimeInForce.Ioc))
+        {
+            throw new NotSupportedException($"Kraken futures does not support time in force {order.TimeInForce}.");
+        }
+
+        if (order.Type is Core.Model.OrderType.StopLimit or Core.Model.OrderType.LimitIfTouched
+            && (order.IsPostOnly || order.TimeInForce != Core.Model.TimeInForce.Gtc))
+        {
+            throw new NotSupportedException($"Kraken futures requires GTC without post-only for {order.Type} orders.");
+        }
+
+        if (order.IsPostOnly && order.TimeInForce == Core.Model.TimeInForce.Ioc)
+        {
+            throw new NotSupportedException("Kraken futures cannot combine post-only with immediate-or-cancel.");
+        }
+
         // Post-only and immediate-or-cancel are TYPES on this venue rather than qualifiers of a limit order, so a
         // limit order that is either of those is sent as a different type and not as a limit with a flag.
-        if (limit && order.TriggerPrice is null)
+        if (order.Type == Core.Model.OrderType.Limit)
         {
             if (order.IsPostOnly)
             {

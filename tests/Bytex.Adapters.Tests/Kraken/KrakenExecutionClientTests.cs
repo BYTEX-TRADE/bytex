@@ -814,6 +814,35 @@ public sealed class KrakenExecutionClientTests
         Assert.Equal("ioc", Form(rig.LastOrder())["orderType"]);
     }
 
+    [Theory]
+    [InlineData(OrderType.Limit, TimeInForce.Fok, false)]
+    [InlineData(OrderType.Limit, TimeInForce.Gtd, false)]
+    [InlineData(OrderType.Limit, TimeInForce.Ioc, true)]
+    [InlineData(OrderType.StopLimit, TimeInForce.Gtc, true)]
+    [InlineData(OrderType.StopLimit, TimeInForce.Ioc, false)]
+    [InlineData(OrderType.LimitIfTouched, TimeInForce.Gtc, true)]
+    [InlineData(OrderType.LimitIfTouched, TimeInForce.Ioc, false)]
+    public async Task Unsupported_futures_limit_instructions_are_rejected_locally(OrderType type, TimeInForce tif, bool postOnly)
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        Quantity size = rig.Instrument.MakeQuantity(0.001m);
+        Price price = rig.Instrument.MakePrice(50_000m);
+        Order order = type switch
+        {
+            OrderType.StopLimit => rig.Orders.StopLimit(_perp, OrderSide.Buy, size, price, price, timeInForce: tif, postOnly: postOnly),
+            OrderType.LimitIfTouched => rig.Orders.LimitIfTouched(_perp, OrderSide.Buy, size, price, price, timeInForce: tif, postOnly: postOnly),
+            _ => rig.Orders.Limit(_perp, OrderSide.Buy, size, price, tif,
+                expireTime: tif == TimeInForce.Gtd ? UnixNanos.Parse("2030-01-01T00:00:00Z") : null, postOnly: postOnly),
+        };
+        int before = rig.Server.Requests.Count;
+
+        await rig.SubmitAsync(order);
+
+        OrderRejected rejected = Assert.IsType<OrderRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(order.ClientOrderId, rejected.ClientOrderId);
+        Assert.Equal(before, rig.Server.Requests.Count);
+    }
+
     [Fact]
     public async Task A_futures_stop_says_which_price_it_watches()
     {
