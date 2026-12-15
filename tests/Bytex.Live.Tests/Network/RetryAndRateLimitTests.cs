@@ -96,4 +96,14 @@ public sealed class RetryAndRateLimitTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new RateLimiter(0, TimeSpan.FromSeconds(1)));
     }
+
+    [Fact]
+    public async Task WaitAsync_rejects_non_positive_or_over_capacity_weights()
+    {
+        RateLimiter limiter = new(5, TimeSpan.FromSeconds(1));
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => limiter.WaitAsync(weight: 6));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => limiter.WaitAsync(weight: 0));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => limiter.WaitAsync(weight: -1));
+    }
 }
