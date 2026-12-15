@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Bytex.Documents.Catalog;
@@ -104,5 +105,26 @@ public class SchemaExportTests
         Assert.Equal("https://json-schema.org/draft/2020-12/schema", doc.RootElement.GetProperty("$schema").GetString());
         Assert.Equal("object", doc.RootElement.GetProperty("type").GetString());
         Assert.Contains("schemaVersion", doc.RootElement.GetProperty("required").EnumerateArray().Select(r => r.GetString()));
+    }
+
+    [Fact(Skip = "BUG: #1788 the exported schema refuses edges whose node id contains a colon")]
+    public void An_edge_from_a_node_whose_id_holds_a_colon_matches_the_schema()
+    {
+        // The documents guide: the colon that separates node and port is the last one, so a node id may contain a colon.
+        JsonObject schema = Schema();
+        JsonObject edge = schema["properties"]!["edges"]!["items"]!["properties"]!.AsObject();
+        JsonObject transition = schema["properties"]!["transitions"]!["items"]!["properties"]!.AsObject();
+
+        foreach (JsonNode? portRef in new[] { edge["from"], edge["to"], transition["on"] })
+        {
+            Regex pattern = new(portRef!["pattern"]!.GetValue<string>());
+            Assert.Matches(pattern, "signals:fast:value");
+            Assert.Matches(pattern, "fast:value");
+            Assert.DoesNotMatch(pattern, "fast");
+            Assert.DoesNotMatch(pattern, "fast:");
+            Assert.DoesNotMatch(pattern, ":value");
+        }
+
+        Assert.Equal(("signals:fast", "value"), EdgeDef.Split("signals:fast:value"));
     }
 }
