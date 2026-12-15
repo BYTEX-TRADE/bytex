@@ -249,14 +249,27 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
         }
     }
 
-    /// <summary>Forgets what was waiting on an order that will never fill.</summary>
-    private void DropHeldChildren(ClientOrderId parent)
+    /// <summary>
+    /// Forgets what was waiting on an order that will never fill, and closes it: the children are in the cache from the
+    /// moment the list was submitted, and one that is never sent and never closed stays Initialized for good. Called after
+    /// the parent's own event, so whoever is listening sees the entry end before the exits that hung on it.
+    /// </summary>
+    private void DropHeldChildren(ClientOrderId parent, UnixNanos eventTime)
     {
         if (_heldChildren.Remove(parent, out List<(Model.Orders.Order Order, SubmitOrderList List)>? children))
         {
             Log.LogInformation(
                 "Dropping {Count} held child order(s) of {Parent} at {Venue}: the order that would have triggered them is closed",
                 children.Count, parent, Venue);
+            foreach ((Model.Orders.Order order, _) in children)
+            {
+                // Only what is still where the list left it: a child that has moved on is one some venue knows about,
+                // and its own events close it.
+                if ((Services.Cache.Order(order.ClientOrderId) ?? order).Status == OrderStatus.Initialized)
+                {
+                    SinkCanceled(order.StrategyId, order.MarketKey, order.ClientOrderId, null, eventTime, reconciliation: false);
+                }
+            }
         }
     }
 
@@ -335,8 +348,8 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
 
     protected void GenerateOrderRejected(StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, string reason, UnixNanos eventTime, bool reconciliation = false)
     {
-        DropHeldChildren(clientOrderId);
         SinkRejected(strategyId, marketKey, clientOrderId, reason, eventTime, reconciliation);
+        DropHeldChildren(clientOrderId, eventTime);
     }
 
     private void SinkRejected(StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, string reason, UnixNanos eventTime, bool reconciliation) =>
@@ -344,8 +357,8 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
 
     protected void GenerateOrderCanceled(StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId? venueOrderId, UnixNanos eventTime, bool reconciliation = false)
     {
-        DropHeldChildren(clientOrderId);
         SinkCanceled(strategyId, marketKey, clientOrderId, venueOrderId, eventTime, reconciliation);
+        DropHeldChildren(clientOrderId, eventTime);
     }
 
     private void SinkCanceled(StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId? venueOrderId, UnixNanos eventTime, bool reconciliation) =>
@@ -353,8 +366,8 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
 
     protected void GenerateOrderExpired(StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId? venueOrderId, UnixNanos eventTime, bool reconciliation = false)
     {
-        DropHeldChildren(clientOrderId);
         SinkExpired(strategyId, marketKey, clientOrderId, venueOrderId, eventTime, reconciliation);
+        DropHeldChildren(clientOrderId, eventTime);
     }
 
     private void SinkExpired(StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId? venueOrderId, UnixNanos eventTime, bool reconciliation) =>
