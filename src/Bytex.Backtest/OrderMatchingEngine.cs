@@ -1,6 +1,7 @@
 using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
@@ -619,6 +620,12 @@ internal sealed class OrderMatchingEngine
 
         _venueIds[order.ClientOrderId] = venueOrderId;
         _orders.Add(order);
+        if (order.Type.IsConditional() &&
+            (order.Status is OrderStatus.Triggered or OrderStatus.PartiallyFilled || order.Events.OfType<OrderTriggered>().Any()))
+        {
+            _triggered.Add(order.ClientOrderId);
+        }
+
         if (trailing)
         {
             _trailingTriggers[order.ClientOrderId] = order.TriggerPrice!.Value.Value;

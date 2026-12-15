@@ -116,6 +116,30 @@ public sealed class StopAndTouchOrderTests
     }
 
     [Fact]
+    public void Restoring_a_triggered_stop_limit_keeps_it_working_at_its_limit()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        StopLimitOrder? order = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.StopLimit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(100.00m), sim.Px(102.00m))))
+            .Quote(2000, 101.90m, 102.00m)
+            .At(2500, _ =>
+            {
+                Assert.Equal(OrderStatus.Triggered, order!.Status);
+                sim.Exchange.Reset();
+                sim.Exchange.RestoreOrder(order, order.VenueOrderId!.Value);
+            })
+            .Quote(3000, 99.80m, 99.90m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Single(order.Events.OfType<OrderTriggered>());
+        OrderFilled fill = sim.SingleFill(order);
+        Assert.Equal(sim.Px(100.00m), fill.LastPx);
+        Assert.Equal(LiquiditySide.Maker, fill.LiquiditySide);
+    }
+
+    [Fact]
     public void Stop_limit_order_that_gaps_past_its_limit_rests_as_triggered_and_fills_as_maker_when_the_market_returns()
     {
         using SimHarness sim = SimHarness.Spot();
