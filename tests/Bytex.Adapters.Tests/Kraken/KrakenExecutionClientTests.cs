@@ -863,7 +863,7 @@ public sealed class KrakenExecutionClientTests
         Assert.Equal("179f9af8-e45e-469d-b3e9-2fd4675cb7d0", accepted.VenueOrderId!.Value.Value);
     }
 
-    [Fact(Skip = "BUG: #972 Kraken futures socket fills ignore fee_paid")]
+    [Fact]
     public async Task A_futures_fill_on_the_socket_carries_the_fee_the_venue_charged()
     {
         // The fills feed publishes fee_paid and fee_currency on every fill. The account may be on a lower tier than
