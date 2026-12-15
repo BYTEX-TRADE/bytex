@@ -35,6 +35,13 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
+| VORTEX | `VortexIndicator(period)` | `Plus` (VI+), `Minus` (VI−) |
+
+The vortex lines each sum a directional movement over `period` bar-to-bar
+transitions and divide by the summed true range over the same transitions, so
+the first value the textbook defines is on bar `period + 1` - the first bar
+only provides the previous high, low and close. A window whose true ranges
+sum to zero has no movement to share out, so both lines read zero there.
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper

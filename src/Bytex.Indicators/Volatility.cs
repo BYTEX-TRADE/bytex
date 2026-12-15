@@ -428,3 +428,75 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Vortex indicator (Botes and Siepman, 2010): the positive and negative directional
+/// movements, each summed over the period and divided by the summed true range.
+/// </summary>
+public sealed class VortexIndicator : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _plusMovement;
+    private readonly RollingWindow _minusMovement;
+    private readonly RollingWindow _trueRanges;
+    private decimal _lastHigh;
+    private decimal _lastLow;
+    private decimal _lastClose;
+
+    public VortexIndicator(int period = DefaultPeriod)
+        : base($"VORTEX({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _plusMovement = new RollingWindow(period);
+        _minusMovement = new RollingWindow(period);
+        _trueRanges = new RollingWindow(period);
+    }
+
+    /// <summary>VI+: summed <c>abs(high - previous low)</c> over summed true range.</summary>
+    public decimal Plus { get; private set; }
+
+    /// <summary>VI-: summed <c>abs(low - previous high)</c> over summed true range.</summary>
+    public decimal Minus { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        if (!HasInputs)
+        {
+            // The first bar only provides the previous high, low and close the movements measure from.
+            _lastHigh = high;
+            _lastLow = low;
+            _lastClose = close;
+            HasInputs = true;
+            return;
+        }
+
+        _plusMovement.Add(Math.Abs(high - _lastLow));
+        _minusMovement.Add(Math.Abs(low - _lastHigh));
+        _trueRanges.Add(Math.Max(high - low, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose))));
+        _lastHigh = high;
+        _lastLow = low;
+        _lastClose = close;
+
+        // A window with no true range at all has no movement to share out, so both lines read zero
+        // rather than dividing by it; the window is still full, so the indicator is initialized.
+        Plus = _trueRanges.Sum == 0m ? 0m : _plusMovement.Sum / _trueRanges.Sum;
+        Minus = _trueRanges.Sum == 0m ? 0m : _minusMovement.Sum / _trueRanges.Sum;
+        IsInitialized = _trueRanges.IsFull;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _plusMovement.Clear();
+        _minusMovement.Clear();
+        _trueRanges.Clear();
+        _lastHigh = _lastLow = _lastClose = 0m;
+        Plus = Minus = 0m;
+    }
+}
