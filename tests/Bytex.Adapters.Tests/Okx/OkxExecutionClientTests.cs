@@ -9,6 +9,7 @@ using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 using Bytex.Core.Model.Reports;
 using Bytex.Core.Trading;
 
@@ -765,6 +766,63 @@ public sealed class OkxExecutionClientTests
         Assert.Equal("O1", fill.ClientOrderId!.Value.Value);
         Assert.Equal(1m, fill.LastQty.Value);
     }
+
+    [Fact]
+    public async Task Fill_reports_follow_the_last_bill_id_and_keep_the_order_and_time_filters()
+    {
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+        // Even fills on opposite sides of the page boundary can share a millisecond.
+        rig.Routes.On("GET", FillsPath, r => StubResponse.Json(r.Query("after") switch
+        {
+            null => FillPage("BTC-USDT", 101, 100),
+            "900002" => FillPage("BTC-USDT", 1, 1),
+            _ => OkxPayloads.Envelope("[]"),
+        }));
+
+        IReadOnlyList<FillReport> fills = await rig.Client
+            .GenerateFillReportsAsync(_pair, new VenueOrderId("312269865356374016"),
+                UnixNanos.FromMilliseconds(1700000000000), UnixNanos.FromMilliseconds(1700000001000), CancellationToken.None)
+            .WaitAsync(Wait.Timeout);
+
+        Assert.Equal(101, fills.Count);
+        Assert.Equal(Enumerable.Range(1, 101).Reverse().Select(i => $"{i}"), fills.Select(f => f.TradeId.Value));
+        IReadOnlyList<RecordedRequest> requests = rig.Server.RequestsTo(FillsPath);
+        Assert.Collection(requests, first => Assert.Null(first.Query("after")), second => Assert.Equal("900002", second.Query("after")));
+        Assert.All(requests, r =>
+        {
+            Assert.Equal("SPOT", r.Query("instType"));
+            Assert.Equal("BTC-USDT", r.Query("instId"));
+            Assert.Equal("312269865356374016", r.Query("ordId"));
+            Assert.Equal("1700000000000", r.Query("begin"));
+            Assert.Equal("1700000001000", r.Query("end"));
+        });
+    }
+
+    [Fact]
+    public async Task Mass_status_pages_past_fills_for_an_unloaded_instrument()
+    {
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+        rig.Routes.On("GET", PendingPath, OkxPayloads.Envelope("[]"))
+            .On("GET", FillsPath, r => StubResponse.Json(r.Query("after") switch
+            {
+                null => FillPage("SOL-USDT", 200, 100, "312269865356374017"),
+                "900101" => FillPage("BTC-USDT", 100, 100),
+                _ => OkxPayloads.Envelope("[]"),
+            }));
+
+        ExecutionMassStatus status = (await rig.Client.GenerateMassStatusAsync(null, CancellationToken.None).WaitAsync(Wait.Timeout))!;
+
+        Assert.Equal(100, status.FillReports.Count);
+        Assert.All(status.FillReports, f => Assert.Equal(_pair, f.MarketKey));
+        Assert.Equal(new string?[] { null, "900101", "900001" }, rig.Server.RequestsTo(FillsPath).Select(r => r.Query("after")));
+    }
+
+    private static string FillPage(string instrument, int newest, int count, string orderId = "312269865356374016") =>
+        OkxPayloads.Envelope("[" + string.Join(',', Enumerable.Range(newest - count + 1, count).Reverse().Select(i => $$"""
+            {"instType":"SPOT","instId":"{{instrument}}","tradeId":"{{i}}","ordId":"{{orderId}}","clOrdId":"O{{orderId}}","billId":"{{900000 + i}}","fillPx":"100","fillSz":"0.01","side":"buy","execType":"M","feeCcy":"USDT","fee":"-0.0008","ts":"1700000000500"}
+            """)) + "]");
 
     [Fact]
     public async Task A_position_is_reported_in_base_currency_with_its_sign_read_as_a_side()
