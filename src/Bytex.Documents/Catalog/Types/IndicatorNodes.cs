@@ -59,6 +59,10 @@ internal static class IndicatorNodes
             p => new MoneyFlowIndex(p.Int("period", 14)), i => ((MoneyFlowIndex)i).Value, P.Int("period", 14));
         yield return Single("ind.cmo", "CMO", "Chande momentum oscillator, -100 to 100: the share of movement that went one way", "CMO {period}",
             p => new ChandeMomentumOscillator(p.Int("period", 14), PriceTypeOf(p)), i => ((ChandeMomentumOscillator)i).Value, P.Int("period", 14));
+        yield return Multi("ind.ao", "Awesome Oscillator", "Fast minus slow average of the median price: momentum about zero", "Awesome Oscillator {fast}/{slow}",
+            p => new AwesomeOscillator(p.Int("fast", 5), p.Int("slow", 34)),
+            new (string, Func<IIndicator, decimal>)[] { ("value", i => ((AwesomeOscillator)i).Value), ("fastAverage", i => ((AwesomeOscillator)i).FastAverage), ("slowAverage", i => ((AwesomeOscillator)i).SlowAverage) },
+            P.Int("fast", 5), P.Int("slow", 34));
 
         yield return Multi("ind.linreg", "Linear regression", "The least-squares line through the last bars: where it ends, its slope, and how well it fits", "Regression over {period} bars",
             p => new LinearRegression(p.Int("period", 20), PriceTypeOf(p)),
@@ -205,6 +209,9 @@ internal static class IndicatorNodes
         ["ind.cci:value"] = (PortUnit.Unbounded, null, null),
         ["ind.mfi:value"] = (PortUnit.Percent, 0m, 100m),
         ["ind.cmo:value"] = (PortUnit.Percent, -100m, 100m),
+        ["ind.ao:value"] = (PortUnit.Unbounded, null, null),
+        ["ind.ao:fastAverage"] = (PortUnit.Price, null, null),
+        ["ind.ao:slowAverage"] = (PortUnit.Price, null, null),
         ["ind.macd:value"] = (PortUnit.Unbounded, null, null),
         ["ind.macd:signal"] = (PortUnit.Unbounded, null, null),
         ["ind.macd:histogram"] = (PortUnit.Unbounded, null, null),

@@ -10,6 +10,11 @@ change public APIs; a patch version only fixes.
 The 0.11.0 candidate below is awaiting review and owner acceptance; it has not
 been published.
 
+### Added
+
+- Awesome oscillator indicator (`AwesomeOscillator`, factory name `AO`, document
+  node `ind.ao`): SMA(5) minus SMA(34) of the median price (high + low) / 2.
+
 ## [0.11.0] - Unreleased
 
 ### Changed
