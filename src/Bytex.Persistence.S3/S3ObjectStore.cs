@@ -353,7 +353,23 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
 
     // ----- addresses and keys -----
 
-    private string Qualify(string key) => _prefix.Length == 0 ? key.TrimStart('/') : $"{_prefix}/{key.TrimStart('/')}";
+    private string Qualify(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+
+        // A key with a "." or ".." segment is refused rather than sent: the path is signed as written, but the URI folds
+        // the dot segments away, so the request would go to another object - outside the prefix, or outside the bucket
+        // in path style - and to a path the signature does not cover. The local store refuses such keys for the same reason.
+        foreach (string segment in key.Split('/'))
+        {
+            if (segment is "." or "..")
+            {
+                throw new ArgumentException($"The key '{key}' has a '{segment}' segment, which S3 would not resolve to this key.", nameof(key));
+            }
+        }
+
+        return _prefix.Length == 0 ? key.TrimStart('/') : $"{_prefix}/{key.TrimStart('/')}";
+    }
 
     private string Relative(string key) =>
         _prefix.Length > 0 && key.StartsWith(_prefix + "/", StringComparison.Ordinal) ? key[(_prefix.Length + 1)..] : key;
