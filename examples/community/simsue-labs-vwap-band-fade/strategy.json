@@ -38,7 +38,7 @@
       "name": "bandK",
       "type": "decimal",
       "label": "VWAP band width (sigma)",
-      "value": "2.0",
+      "value": "3.0",
       "min": "0.5",
       "max": "5",
       "step": "0.1"
