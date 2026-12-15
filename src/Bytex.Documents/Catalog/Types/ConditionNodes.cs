@@ -421,7 +421,7 @@ internal static class ConditionNodes
         }
     }
 
-    private sealed class DivergenceNode : NodeBase
+    private sealed class DivergenceNode : NodeBase, IStatefulNode
     {
         private readonly History _price;
         private readonly History _osc;
@@ -432,6 +432,50 @@ internal static class ConditionNodes
             int lookback = P.Int("lookback", 20);
             _price = new History(lookback);
             _osc = new History(lookback);
+        }
+
+        public System.Text.Json.JsonElement SaveState()
+        {
+            decimal[] price = new decimal[_price.Count];
+            for (int i = 0; i < _price.Count; i++)
+            {
+                price[i] = _price[i];
+            }
+
+            decimal[] osc = new decimal[_osc.Count];
+            for (int i = 0; i < _osc.Count; i++)
+            {
+                osc[i] = _osc[i];
+            }
+
+            return System.Text.Json.JsonSerializer.SerializeToElement(new { price, osc });
+        }
+
+        public void LoadState(System.Text.Json.JsonElement state)
+        {
+            _price.Clear();
+            _osc.Clear();
+            if (state.TryGetProperty("price", out System.Text.Json.JsonElement pArr) && pArr.ValueKind == System.Text.Json.JsonValueKind.Array)
+            {
+                foreach (System.Text.Json.JsonElement item in pArr.EnumerateArray())
+                {
+                    if (item.ValueKind == System.Text.Json.JsonValueKind.Number)
+                    {
+                        _price.Add(item.GetDecimal());
+                    }
+                }
+            }
+
+            if (state.TryGetProperty("osc", out System.Text.Json.JsonElement oArr) && oArr.ValueKind == System.Text.Json.JsonValueKind.Array)
+            {
+                foreach (System.Text.Json.JsonElement item in oArr.EnumerateArray())
+                {
+                    if (item.ValueKind == System.Text.Json.JsonValueKind.Number)
+                    {
+                        _osc.Add(item.GetDecimal());
+                    }
+                }
+            }
         }
 
         public override void Evaluate(EvalContext ctx)
