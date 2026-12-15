@@ -90,7 +90,7 @@ engine.AddVenue(new SimulatedVenueConfig
     AccountType = AccountType.Cash,
     StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
 });
-engine.AddData(bars);                       // IEnumerable<Bar>, sorted or not
+engine.AddData(bars.Cast<IData>());         // bars: IEnumerable<Bar>, sorted or not
 engine.AddStrategy(new EmaCross(new EmaCrossConfig
 {
     StrategyId = new StrategyId("EmaCross-001"),
