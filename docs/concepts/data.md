@@ -92,8 +92,10 @@ market data service, which forwards the first subscription for a stream to the
 responsible client and the last unsubscription back. Routing: explicit
 `ClientId` → client registered for the instrument's venue → default client.
 
-Topics follow `data.{kind}.{venue}.{symbol}`; order-book snapshots are produced
-locally on a timer from the maintained book.
+Topics follow `data.{kind}.{venue}.{symbol}` (`data.quotes.BINANCE.BTCUSDT`),
+except bars, published on `data.bars.{candleSeries}`, and the order book, on
+`data.book.deltas.{venue}.{symbol}` and `data.book.snapshots.{venue}.{symbol}`;
+order-book snapshots are produced locally on a timer from the maintained book.
 
 ## The catalog
 
