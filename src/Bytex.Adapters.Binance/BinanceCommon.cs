@@ -162,6 +162,12 @@ public static class BinanceVenue
     public static string AllOpenOrdersPath(BinanceAccountType type) =>
         IsFutures(type) ? ApiPrefix(type) + "/allOpenOrders" : "/api/v3/openOrders";
 
+    /// <summary>
+    /// The most trades one read of an account's fills answers, on spot and on both futures families. Without a limit
+    /// they answer 500, so the limit is always sent and a full page means there is another.
+    /// </summary>
+    public const int MaxTradesPerPage = 1000;
+
     /// <summary>Where an account's own fills are read back, for reconciliation.</summary>
     public static string UserTradesPath(BinanceAccountType type) =>
         IsFutures(type) ? ApiPrefix(type) + "/userTrades" : "/api/v3/myTrades";

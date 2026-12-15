@@ -237,6 +237,44 @@ public sealed class BinanceExecutionReportTests
         BinanceExecRig.AssertParameters(Assert.Single(rig.Server.Requests), "symbol=BTCUSDT;orderId=25851813", "startTime;endTime");
     }
 
+    [Theory]
+    [InlineData(BinanceAccountType.Spot, "/api/v3/myTrades")]
+    [InlineData(BinanceAccountType.UsdMFutures, "/fapi/v1/userTrades")]
+    public async Task Fill_reports_since_a_time_page_past_the_venues_first_answer(BinanceAccountType type, string path)
+    {
+        // A busy day: more trades since the reconciliation point than either trade read answers in one request.
+        // Both answer 500 rows when no limit is sent and at most 1000 when one is, oldest first from a startTime,
+        // and both page forward by fromId - which neither accepts alongside a startTime.
+        const int Trades = 1_200;
+        const long SinceMs = 1_700_000_000_000;
+        await using BinanceExecRig rig = new(type);
+        rig.Routes.On("GET", path, request =>
+        {
+            if (request.Query("fromId") is not null && request.Query("startTime") is not null)
+            {
+                return StubResponse.Error(400, """{"code":-1128,"msg":"Combination of optional parameters invalid."}""");
+            }
+
+            int limit = Math.Min(1_000, int.Parse(request.Query("limit") ?? "500", System.Globalization.CultureInfo.InvariantCulture));
+            long fromId = long.Parse(request.Query("fromId") ?? "1", System.Globalization.CultureInfo.InvariantCulture);
+            long fromTime = long.Parse(request.Query("startTime") ?? "0", System.Globalization.CultureInfo.InvariantCulture);
+            IEnumerable<string> rows = Enumerable.Range(1, Trades)
+                .Where(id => id >= fromId && SinceMs + id >= fromTime)
+                .Take(limit)
+                .Select(id => $$"""
+                    {"symbol":"BTCUSDT","id":{{id}},"orderId":{{100 + id}},"price":"25000.1","qty":"0.001","quoteQty":"25.0001","commission":"0.01","commissionAsset":"USDT","time":{{SinceMs + id}},"isBuyer":true,"isMaker":false,"buyer":true,"maker":false,"side":"BUY"}
+                    """);
+            return StubResponse.Json("[" + string.Join(",", rows) + "]");
+        });
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(
+            rig.Instrument.Id, null, UnixNanos.FromMilliseconds(SinceMs), null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(Trades, fills.Count);
+        Assert.Equal(Trades, fills.Select(f => f.TradeId).Distinct().Count());
+        Assert.Equal(new TradeId("1200"), fills[^1].TradeId);
+    }
+
     [Fact]
     public async Task Futures_positions_report_side_from_the_sign_of_positionAmt_and_skip_flat_rows()
     {

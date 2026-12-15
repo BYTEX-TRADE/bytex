@@ -878,7 +878,11 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             return [];
         }
 
-        Dictionary<string, string> q = new() { ["symbol"] = instrument.RawSymbol.Value };
+        Dictionary<string, string> q = new()
+        {
+            ["symbol"] = instrument.RawSymbol.Value,
+            ["limit"] = BinanceVenue.MaxTradesPerPage.ToString(CultureInfo.InvariantCulture),
+        };
         if (venueOrderId is { } v)
         {
             q["orderId"] = v.Value;
@@ -896,15 +900,56 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
         string path = BinanceVenue.UserTradesPath(_config.AccountType);
         List<FillReport> fills = new();
-        using JsonDocument doc = await _http.GetSignedAsync(path, q, BinanceVenue.Weights.OrderQuery, ct).ConfigureAwait(false);
-        foreach (JsonElement t in doc.RootElement.EnumerateArray())
+        while (true)
         {
-            bool isBuyer = t.Has("isBuyer") ? t.Bool("isBuyer") : t.StrOpt("side") == "BUY";
-            bool isMaker = t.Has("isMaker") ? t.Bool("isMaker") : t.Bool("maker");
-            Currency commissionCurrency = Currency.FromCode(t.StrOpt("commissionAsset") ?? instrument.QuoteCurrency.Code);
-            fills.Add(new FillReport(AccountId, marketKey.Value, new VenueOrderId(t.Long("orderId").ToString(CultureInfo.InvariantCulture)), new TradeId(t.Long("id").ToString(CultureInfo.InvariantCulture)),
-                isBuyer ? OrderSide.Buy : OrderSide.Sell, instrument.MakeQuantity(t.Dec("qty")), instrument.MakePrice(t.Dec("price")), new Money(t.Dec("commission"), commissionCurrency),
-                isMaker ? LiquiditySide.Maker : LiquiditySide.Taker, t.Ms("time"), Clock.Timestamp, Guid.NewGuid()));
+            int rows = 0;
+            long lastId = -1;
+            bool pastEnd = false;
+            using (JsonDocument doc = await _http.GetSignedAsync(path, q, BinanceVenue.Weights.OrderQuery, ct).ConfigureAwait(false))
+            {
+                foreach (JsonElement t in doc.RootElement.EnumerateArray())
+                {
+                    rows++;
+                    long id = t.Long("id");
+                    lastId = Math.Max(lastId, id);
+                    UnixNanos time = t.Ms("time");
+                    if (end is { } until && time > until)
+                    {
+                        pastEnd = true;
+                        continue;
+                    }
+
+                    VenueOrderId orderId = new(t.Long("orderId").ToString(CultureInfo.InvariantCulture));
+                    if (venueOrderId is { } only && orderId != only)
+                    {
+                        continue;
+                    }
+
+                    bool isBuyer = t.Has("isBuyer") ? t.Bool("isBuyer") : t.StrOpt("side") == "BUY";
+                    bool isMaker = t.Has("isMaker") ? t.Bool("isMaker") : t.Bool("maker");
+                    Currency commissionCurrency = Currency.FromCode(t.StrOpt("commissionAsset") ?? instrument.QuoteCurrency.Code);
+                    fills.Add(new FillReport(AccountId, marketKey.Value, orderId, new TradeId(id.ToString(CultureInfo.InvariantCulture)),
+                        isBuyer ? OrderSide.Buy : OrderSide.Sell, instrument.MakeQuantity(t.Dec("qty")), instrument.MakePrice(t.Dec("price")), new Money(t.Dec("commission"), commissionCurrency),
+                        isMaker ? LiquiditySide.Maker : LiquiditySide.Taker, time, Clock.Timestamp, Guid.NewGuid()));
+                }
+            }
+
+            // From a start time both reads answer the OLDEST trades after it, a page at a time, so a full page means
+            // there are more - and the newest, the ones a reconciliation most needs, are the ones left behind. Without
+            // a start time the answer is already the most recent trades, and there is nothing older to go back for.
+            // The next page is asked for by trade id, which neither read accepts beside a time, so the window's end
+            // and the order filter are applied here instead.
+            if (start is null || rows < BinanceVenue.MaxTradesPerPage || pastEnd || lastId < 0)
+            {
+                break;
+            }
+
+            q = new Dictionary<string, string>
+            {
+                ["symbol"] = instrument.RawSymbol.Value,
+                ["limit"] = BinanceVenue.MaxTradesPerPage.ToString(CultureInfo.InvariantCulture),
+                ["fromId"] = (lastId + 1).ToString(CultureInfo.InvariantCulture),
+            };
         }
 
         return fills;
