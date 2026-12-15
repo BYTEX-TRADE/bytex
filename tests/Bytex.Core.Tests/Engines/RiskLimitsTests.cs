@@ -3,6 +3,8 @@ using Bytex.Core.Engines;
 using Bytex.Core.TradingRuntime;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
+using Bytex.Core.Model.Commands;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Positions;
@@ -159,6 +161,33 @@ public class RiskLimitsTests
         h.Engine.SetLimits(new RiskLimits { MaxLossPerPeriod = RiskLimit.Parse("1000 USDT") });
         h.Submit(TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
 
+        Assert.StartsWith("LOSS_LIMIT", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_limit_set_in_a_later_period_is_measured_against_the_whole_of_that_period()
+    {
+        // The same, on a node that has been running since the day before: prices arrive through the night as they do
+        // on any venue, the account loses 1,200 in the morning with no limit in force, and a host sets a limit at
+        // noon. The morning belongs to this period as much as it does on the day the node started.
+        RiskHarness h = new();
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 1_000_000m, 0m))));
+        h.Engine.Start();
+
+        h.Clock.SetTime(TestOrders.T0 + TimeSpan.FromDays(1) + TimeSpan.FromMinutes(1));
+        QuoteTick quote = new(TestIds.BtcUsdt, Price.Parse("49999.00"), Price.Parse("50001.00"), Quantity.Parse("1.000"), Quantity.Parse("1.000"), h.Clock.Timestamp, h.Clock.Timestamp);
+        h.Cache.AddQuoteTick(quote);
+        h.Bus.Publish(Topics.Quotes(TestIds.BtcUsdt), quote);
+
+        h.Clock.SetTime(TestOrders.T0 + TimeSpan.FromDays(1) + TimeSpan.FromHours(9));
+        Lose(h, 1_200m);
+
+        h.Clock.SetTime(TestOrders.T0 + TimeSpan.FromDays(1) + TimeSpan.FromHours(12));
+        h.Engine.SetLimits(new RiskLimits { MaxLossPerPeriod = RiskLimit.Parse("1000 USDT") });
+        h.Submit(TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+
+        Assert.Empty(h.Forwarded);
         Assert.StartsWith("LOSS_LIMIT", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
     }
 

@@ -256,6 +256,9 @@ public sealed class OrderPolicy : Component
     /// <summary>The period in which the engine last stopped its own trading: it does that once per period, not once per price.</summary>
     private long? _stoppedPeriod;
 
+    /// <summary>The period the venues were last marked for, so that a period is marked once, when it opens.</summary>
+    private long? _markedPeriod;
+
     public OrderPolicy(IMessageBus bus, Cache cache, IPortfolio portfolio, OrderPolicyConfig? config = null)
         : base(new ComponentId("OrderPolicy"))
     {
@@ -270,7 +273,8 @@ public sealed class OrderPolicy : Component
         _bus.Register(Endpoints.OrderPolicyExecute, Execute);
 
         // The open-loss watch is driven by whatever moves what an open position is worth. One throttled handler, and
-        // it leaves at once when there is no loss limit to watch, so a node with no limits pays a field read per price.
+        // it leaves at once when there is no loss limit to watch, so a node with no limits pays a period check per
+        // price - and marks each venue once a period, so that a limit set later still knows where the period opened.
         foreach (string topic in WatchedTopics)
         {
             _bus.Subscribe(topic, OnPriceSeen);
@@ -348,6 +352,7 @@ public sealed class OrderPolicy : Component
         _startedPeriod = null;
         _lastWatch = null;
         _stoppedPeriod = null;
+        _markedPeriod = null;
         LossLimitStoppedCount = 0;
         LossLimitFlattenedCount = 0;
         LossWatchCount = 0;
@@ -815,7 +820,13 @@ public sealed class OrderPolicy : Component
     /// </summary>
     private void OnPriceSeen(object message)
     {
-        if (_config.Bypass || _limits.MaxLossPerPeriod is null || TradingState != TradingState.Active)
+        if (_config.Bypass)
+        {
+            return;
+        }
+
+        KeepPeriodMarks();
+        if (_limits.MaxLossPerPeriod is null || TradingState != TradingState.Active)
         {
             return;
         }
@@ -828,6 +839,27 @@ public sealed class OrderPolicy : Component
 
         _lastWatch = now;
         WatchOpenLoss();
+    }
+
+    /// <summary>
+    /// Marks every venue when a period opens, whether or not a loss limit is in force. Marks are otherwise taken only
+    /// when a limit is measured, and a limit a host sets in the middle of a later period would then be measured from
+    /// the moment it was set: the loss the period had already taken would be forgotten. The first price of a period
+    /// is the engine's first sight of it, so that is when its mark is taken.
+    /// </summary>
+    private void KeepPeriodMarks()
+    {
+        long period = PeriodOf(Clock.Timestamp);
+        if (_markedPeriod == period)
+        {
+            return;
+        }
+
+        _markedPeriod = period;
+        foreach (Account account in _cache.Accounts())
+        {
+            MarkFor(account.Id.Venue);
+        }
     }
 
     /// <summary>
