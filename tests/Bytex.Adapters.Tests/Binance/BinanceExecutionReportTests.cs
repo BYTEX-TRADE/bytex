@@ -259,7 +259,7 @@ public sealed class BinanceExecutionReportTests
         Assert.Equal(1_625_474_304_765_000_000L, position.TsLast.Value);
     }
 
-    [Fact(Skip = "BUG: #1825 a coin-margined position report for one contract returns every contract's position")]
+    [Fact]
     public async Task A_coin_margined_position_report_for_one_contract_reports_only_that_contract()
     {
         // The coin-margined positionRisk read takes pair and marginAsset, not symbol, so the venue answers with every
