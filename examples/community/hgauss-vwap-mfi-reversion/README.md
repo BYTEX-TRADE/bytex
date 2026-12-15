@@ -8,11 +8,13 @@ Price mean-reverts to its daily VWAP (the engine's `level.vwapBands` session VWA
 session resets at 00:00 UTC). The strategy buys when the close stretches below
 the **lower VWAP band** (k standard deviations) *and* the **Money Flow Index** (14)
 confirms seller exhaustion (MFI below its cap). It targets reversion back to the **VWAP
-midline**, protected by an ATR stop. One position at a time. It combines two inputs that
-no other open community entry combines: the other open VWAP-band entry triggers on a
-reclaim *cross* of the lower band and carries no MFI, and the other open MFI entry is a
-squeeze *breakout* with no VWAP bands — so this is not a parameter variant of an
-existing entry.
+midline**, protected by an ATR stop. One position at a time. Against the open community
+entries: the other VWAP-band strategies buy a reclaim *cross* of the lower band (#701, and
+#1149, which adds an MFI gate but also a time stop and a cooldown) or fade the band behind
+a persistence gate (#1151); the other MFI strategies are a squeeze *breakout* (#694) and a
+trend pullback (#949), with no VWAP bands. None buys the *stretch below* the band on a
+level condition, confirmed by MFI exhaustion, with a fixed entry-to-stop distance — a
+different entry mechanism, not a parameter variant.
 
 ## Market & timeframe
 - Instrument: `bx-market:v2/SIM/BTCUSDT` (BTC/USDT), 1-minute candles, `last` price.
