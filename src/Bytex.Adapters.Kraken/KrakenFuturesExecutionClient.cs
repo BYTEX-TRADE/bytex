@@ -418,6 +418,12 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
 
         foreach (JsonElement f in fills.EnumerateArray())
         {
+            if (OrderPlacedHere(f.Str("cli_ord_id"), f.Str("order_id")) is not { } order
+                || Find(order.MarketKey) is not { } instrument)
+            {
+                continue;
+            }
+
             string fillId = f.Str("fill_id");
             if (fillId.Length > 0)
             {
@@ -428,12 +434,6 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                         continue;
                     }
                 }
-            }
-
-            if (OrderPlacedHere(f.Str("cli_ord_id"), f.Str("order_id")) is not { } order
-                || Find(order.MarketKey) is not { } instrument)
-            {
-                continue;
             }
 
             Quantity filled = instrument.MakeQuantity(f.Dec("qty"));
