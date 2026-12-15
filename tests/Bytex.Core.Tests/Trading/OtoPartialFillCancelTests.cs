@@ -31,7 +31,7 @@ public class OtoPartialFillCancelTests
         return (h, bracket);
     }
 
-    [Fact(Skip = "BUG: #845 - cancelling a partly filled OTO entry cancels the exits protecting the filled part")]
+    [Fact]
     public void Cancelling_the_rest_of_a_partly_filled_entry_keeps_its_exits()
     {
         (TradingRuntimeHarness h, OrderList bracket) = PartlyFilledBracket();
@@ -45,7 +45,7 @@ public class OtoPartialFillCancelTests
         Assert.True(h.Cache.Order(bracket.Orders[2].ClientOrderId)!.IsOpen);
     }
 
-    [Fact(Skip = "BUG: #845 - cancelling a partly filled OTO entry cancels the exits protecting the filled part")]
+    [Fact]
     public void Expiry_of_the_rest_of_a_partly_filled_entry_keeps_its_exits()
     {
         (TradingRuntimeHarness h, OrderList bracket) = PartlyFilledBracket();
