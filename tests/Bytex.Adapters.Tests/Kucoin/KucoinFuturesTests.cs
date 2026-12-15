@@ -340,6 +340,45 @@ public sealed class KucoinFuturesTests
         Assert.Equal(new Price(108m, 1), bars[^1].Close);
     }
 
+    [Fact]
+    public async Task A_week_window_starting_midweek_gets_no_invented_bar_before_its_first_week()
+    {
+        // This market's week candles open on MONDAY 00:00 UTC - measured on 2026-12-15: XBTUSDTM at granularity 10080
+        // answered opens 2026-11-09, 11-16, 11-23, all Mondays - while the engine's fixed seven-day grid counts from
+        // the epoch, a Thursday. Every week traded, so there is no quiet interval anywhere to fill.
+        static long Monday(int day) => new DateTimeOffset(2026, 11, day, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+        long[] opens = [new DateTimeOffset(2026, 10, 26, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(), Monday(2), Monday(9), Monday(16), Monday(23), Monday(30)];
+
+        Routes routes = Contracts().On("GET", "/api/v1/kline/query", r =>
+        {
+            long from = long.Parse(r.Query("from")!, System.Globalization.CultureInfo.InvariantCulture);
+            long to = long.Parse(r.Query("to")!, System.Globalization.CultureInfo.InvariantCulture);
+            return StubResponse.Json(KucoinPayloads.FuturesCandles(
+                [.. opens.Where(o => o >= from && o <= to).Select(o => KucoinPayloads.FuturesCandle(o, "100", "102", "99", "101", "1000"))]));
+        });
+
+        await using LoopbackServer server = new(routes.Handle);
+        KucoinFuturesInstrumentProvider provider = await LoadedAsync(server);
+        Instrument btc = provider.Find(MarketKey.Parse("bx-market:v2/KUCOIN/XBTUSDT-PERP"))!;
+        CandleSeries weekly = CandleSeries.Parse("bx-candle:v2/KUCOIN/XBTUSDT-PERP/week/1/last/provider");
+
+        // From Wednesday 4 November, with the clock on Monday 30 November at noon.
+        UnixNanos start = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2026, 11, 4, 0, 0, 0, TimeSpan.Zero));
+        UnixNanos now = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero));
+        IReadOnlyList<Bar> bars = await KucoinHistory.FetchBarsAsync(Http(server), btc, weekly, start, null, null, now);
+
+        // The week of 2 November closes on the 9th and is the first one the window touches; the week of the 30th is
+        // still forming. Nothing stands on a Thursday, because the venue has no candle there.
+        Assert.Equal(
+            [
+                new DateTimeOffset(2026, 11, 9, 0, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 11, 16, 0, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 11, 23, 0, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 11, 30, 0, 0, 0, TimeSpan.Zero),
+            ],
+            bars.Select(b => b.EventTime.ToDateTimeOffset()));
+    }
+
     [Theory]
     [InlineData(SamplingMethod.Minute, 1, 1)]
     [InlineData(SamplingMethod.Minute, 30, 30)]
