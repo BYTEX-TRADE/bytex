@@ -33,7 +33,7 @@ public sealed class GateDataClientTests
         }
     }
 
-    private static async Task<Rig> ConnectAsync(GateProductType product)
+    private static async Task<Rig> ConnectAsync(GateProductType product, bool handleRevisedBars = false)
     {
         Routes routes = product switch
         {
@@ -49,6 +49,7 @@ public sealed class GateDataClientTests
             ProductType = product,
             BaseUrlHttp = server.HttpBase,
             BaseUrlWs = server.WsBase,
+            HandleRevisedBars = handleRevisedBars,
             InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
         };
 
@@ -520,5 +521,57 @@ public sealed class GateDataClientTests
         Assert.IsType<GateDataClient>(factory.Create(new ClientId("GATE"), new GateDataClientConfig(), tradingRuntime.Services));
         Assert.IsType<GateFuturesDataClient>(factory.Create(new ClientId("GATE"), new GateDataClientConfig { ProductType = GateProductType.Futures }, tradingRuntime.Services));
         Assert.IsType<GateDeliveryDataClient>(factory.Create(new ClientId("GATE"), new GateDataClientConfig { ProductType = GateProductType.Delivery }, tradingRuntime.Services));
+    }
+
+    [Fact]
+    public async Task Duplicate_closed_and_stale_spot_candles_are_suppressed_by_the_watermark()
+    {
+        await using Rig rig = await ConnectAsync(GateProductType.Spot);
+        CandleSeries candleSeries = new(MarketKey.Parse("bx-market:v2/GATE/BTC_USDT"), _oneMinute, CandleOrigin.Provider);
+        await Client(rig).SubscribeAsync(Commands.Bars(candleSeries), CancellationToken.None);
+        await rig.Session.ReceiveTextAsync();
+
+        // Close T=1790349960, then redeliver T=1790349960 and an older T=1790349900, then send a sentinel quote.
+        await rig.Session.SendTextAsync(GatePayloads.SpotCandle(1790349960, "83853.4", "83864.5", "83829.6", "83859", "4.23818400", windowClosed: true));
+        await rig.Session.SendTextAsync(GatePayloads.SpotCandle(1790349960, "83853.4", "83864.5", "83829.6", "83859", "4.23818400", windowClosed: true));
+        await rig.Session.SendTextAsync(GatePayloads.SpotCandle(1790349900, "83800.0", "83850.0", "83800.0", "83853.4", "2.00000000", windowClosed: true));
+        await rig.Session.SendTextAsync(GatePayloads.SpotBookTicker);
+
+        Bar closed = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.False(closed.IsRevision);
+        Assert.Equal(UnixNanos.FromSeconds(1790349960 + 60), closed.EventTime);
+
+        // Next item must be the sentinel quote — neither the duplicate closed candle nor the stale candle re-emitted.
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+    }
+
+    [Fact]
+    public async Task HandleRevisedBars_emits_revisions_only_for_non_stale_forming_candles()
+    {
+        await using Rig rig = await ConnectAsync(GateProductType.Spot, handleRevisedBars: true);
+        CandleSeries candleSeries = new(MarketKey.Parse("bx-market:v2/GATE/BTC_USDT"), _oneMinute, CandleOrigin.Provider);
+        await Client(rig).SubscribeAsync(Commands.Bars(candleSeries), CancellationToken.None);
+        await rig.Session.ReceiveTextAsync();
+
+        // 1. Forming update -> emits 1 revision bar.
+        await rig.Session.SendTextAsync(GatePayloads.SpotCandle(1790349960, "83853.4", "83860.0", "83840.0", "83855.0", "1.0", windowClosed: false));
+        // 2. Closed update -> emits 1 closed bar (NO extra revision).
+        await rig.Session.SendTextAsync(GatePayloads.SpotCandle(1790349960, "83853.4", "83864.5", "83829.6", "83859.0", "4.2", windowClosed: true));
+        // 3. Stale forming update for already-closed interval -> emits NOTHING.
+        await rig.Session.SendTextAsync(GatePayloads.SpotCandle(1790349960, "83853.4", "83864.5", "83829.6", "83859.0", "4.2", windowClosed: false));
+        // 4. Stale older forming update -> emits NOTHING.
+        await rig.Session.SendTextAsync(GatePayloads.SpotCandle(1790349900, "83800.0", "83850.0", "83800.0", "83853.4", "2.0", windowClosed: false));
+        // 5. Sentinel quote.
+        await rig.Session.SendTextAsync(GatePayloads.SpotBookTicker);
+
+        Bar rev = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.True(rev.IsRevision);
+        Assert.Equal(83855.0m, rev.Close.Value);
+
+        Bar closed = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.False(closed.IsRevision);
+        Assert.Equal(83859.0m, closed.Close.Value);
+
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
     }
 }
