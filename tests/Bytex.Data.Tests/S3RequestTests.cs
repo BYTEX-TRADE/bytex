@@ -104,6 +104,31 @@ public sealed class S3RequestTests
         Assert.Equal("https://storage.example.com/bucket/eu/catalog/bars/A/1.parquet", Assert.Single(wire.Requests).RequestUri!.ToString());
     }
 
+    [Fact(Skip = "BUG: #1849 a bucket with a dot in its name is addressed host style on AWS, where HTTPS cannot reach it")]
+    public async Task A_bucket_with_a_dot_in_its_name_is_put_in_the_path_on_aws()
+    {
+        // AWS's certificate for virtual-hosted buckets is a wildcard, *.s3.<region>.amazonaws.com, which matches one
+        // label and no more. "my.data.s3.eu-west-1.amazonaws.com" puts two labels where it allows one, so every request
+        // to a bucket named with a dot fails the TLS handshake before S3 sees it. AWS's bucket naming rules say so, and the
+        // AWS SDKs use path style for such a bucket for that reason.
+        async Task<Uri> UriFor(string bucket)
+        {
+            Recorder wire = new();
+            using S3ObjectStore store = new(
+                new S3ObjectStoreConfig { Bucket = bucket, Region = "eu-west-1" },
+                new S3Credentials("key", "secret"),
+                new HttpClient(wire));
+
+            await store.WriteTextAsync("bars/A/1.parquet", "x");
+            return Assert.Single(wire.Requests).RequestUri!;
+        }
+
+        Assert.Equal("https://s3.eu-west-1.amazonaws.com/my.data/bars/A/1.parquet", (await UriFor("my.data")).ToString());
+
+        // A bucket the wildcard does match stays where AWS wants it: in the host.
+        Assert.Equal("https://mydata.s3.eu-west-1.amazonaws.com/bars/A/1.parquet", (await UriFor("mydata")).ToString());
+    }
+
     [Fact]
     public void A_listing_asks_for_the_prefix_and_nothing_else()
     {
