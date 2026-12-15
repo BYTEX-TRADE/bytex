@@ -698,6 +698,43 @@ public sealed class HyperliquidExecutionClientTests
         Assert.Equal(0.02m, updated.Quantity.Value);
     }
 
+    [Theory]
+    [InlineData(null, "0.02")]
+    [InlineData("0.05", "0.04")]
+    public async Task An_amendment_of_a_partly_filled_order_sends_only_what_is_left_of_it(string? newTotal, string sent)
+    {
+        // The venue's modify cancels what rests and places a new order of the size it is sent, with the size read
+        // the way the venue reads every resting size: what is LEFT, not the original. The engine's quantity is the
+        // order's total, so 0.03 with 0.01 already filled rests as 0.02 - or as 0.04 when the total becomes 0.05.
+        // Sending the total puts the filled 0.01 back on the book.
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.03m), rig.Btc.MakePrice(83000m));
+        AccountId account = rig.Client.AccountId;
+        VenueOrderId venueOrderId = new("556696349186");
+        order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, account, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        order.Apply(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, account, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        order.Apply(new OrderFilled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, account, new TradeId("77"), null, OrderSide.Buy, OrderType.Limit,
+            rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83000m), rig.Btc.QuoteCurrency, new Money(0m, rig.Btc.QuoteCurrency), LiquiditySide.Maker, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.Track(order);
+        Quantity? total = newTotal is null ? null : rig.Btc.MakeQuantity(decimal.Parse(newTotal, System.Globalization.CultureInfo.InvariantCulture));
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(
+                rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Btc.Id, order.ClientOrderId, venueOrderId,
+                total, rig.Btc.MakePrice(82500m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        JsonElement action = rig.LastAction();
+        Assert.Equal("modify", action.GetProperty("type").GetString());
+        Assert.Equal(sent, action.GetProperty("order").GetProperty("s").GetString());
+
+        await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>();
+        OrderUpdated updated = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+
+        // The engine's own figure is still the total, filled part included.
+        Assert.Equal(total?.Value ?? 0.03m, updated.Quantity.Value);
+    }
+
     [Fact]
     public async Task An_order_with_no_venue_id_yet_cannot_be_amended_and_is_told_so()
     {

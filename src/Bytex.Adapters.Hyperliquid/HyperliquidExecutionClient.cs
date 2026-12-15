@@ -766,13 +766,30 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             return;
         }
 
+        // The venue reads a modify's size the way it reads every resting size - as what is LEFT - and places a new
+        // order of exactly that. The engine's quantity is the order's total, so the part already filled comes off it;
+        // sending the total would put the filled part back on the book.
+        Quantity total = command.Quantity ?? order.Quantity;
+        decimal remaining = total.Value - order.FilledQuantity.Value;
+        if (remaining <= 0m)
+        {
+            GenerateOrderModifyRejected(
+                strategyId,
+                command.MarketKey,
+                command.ClientOrderId,
+                vid,
+                string.Create(CultureInfo.InvariantCulture, $"the new quantity {total} is not more than the {order.FilledQuantity} already filled"),
+                Clock.Timestamp);
+            return;
+        }
+
         GenerateOrderPendingUpdate(strategyId, command.MarketKey, command.ClientOrderId, vid, Clock.Timestamp);
         try
         {
             HyperliquidOrderWire? wire = await WireAsync(
                 order,
                 instrument,
-                command.Quantity ?? order.Quantity,
+                instrument.MakeQuantity(remaining),
                 command.Price ?? order.Price,
                 command.TriggerPrice ?? order.TriggerPrice,
                 ct).ConfigureAwait(false);
