@@ -662,8 +662,24 @@ internal static class Program
         addInstrument.SetAction(async (parseResult, ct) =>
         {
             MarketArchive cat = new(parseResult.GetValue(path)!);
-            string json = await File.ReadAllTextAsync(parseResult.GetValue(instrumentFile)!, ct).ConfigureAwait(false);
-            Instrument instrument = InstrumentJson.Deserialize(json);
+            string definitionPath = parseResult.GetValue(instrumentFile)!;
+            string json = await File.ReadAllTextAsync(definitionPath, ct).ConfigureAwait(false);
+
+            // Strict, like every other file a person hands this tool: a misspelled member is a value somebody believed
+            // they had set, and skipping it stored the instrument with that value at zero - a fee, a margin - and said
+            // "Added".
+            Instrument instrument;
+            try
+            {
+                instrument = InstrumentJson.DeserializeStrict(json);
+            }
+            catch (JsonException e)
+            {
+                throw new InvalidOperationException(
+                    $"{definitionPath} has a setting this engine does not have, so nothing would have read it: {e.Message} "
+                    + "Remove it, or correct its spelling. A setting this engine does not know is not a setting.", e);
+            }
+
             await cat.WriteInstrumentsAsync([instrument], ct).ConfigureAwait(false);
             Console.WriteLine($"Added {instrument.Id}");
             return 0;
