@@ -264,6 +264,43 @@ public sealed class NodeControllerTests
     }
 
     [Fact]
+    public async Task A_strategy_whose_order_the_venue_has_not_answered_yet_is_not_removed()
+    {
+        // An order on its way to the venue is held as much as one resting there: the venue accepts it a moment later,
+        // and a strategy removed in between leaves a working order with nothing on the node that knows what it was for.
+        ProbeStrategy probe = new("Probe-001");
+        await using Rig rig = await StartAsync(initial: probe);
+        rig.Exec.AcceptNothing = true;
+        await rig.Node.Loop.InvokeAsync(() => probe.Submit(
+            probe.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Instrument.MakeQuantity(0.01m), rig.Instrument.MakePrice(1_000m)))).WaitAsync(_timeout);
+        await Eventually(rig, () => rig.Node.TradingRuntime.Cache.OrdersInflight(strategyId: probe.StrategyId).Count == 1);
+        await rig.Controller.StopAsync(new StrategyId("Probe-001")).WaitAsync(_timeout);
+
+        ControllerOutcome outcome = await rig.Controller.RemoveAsync(new StrategyId("Probe-001")).WaitAsync(_timeout);
+
+        Assert.False(outcome.Done, "removed while its order was on its way to the venue");
+        Assert.Contains("1 working order(s)", outcome.Refused, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_strategy_whose_stop_the_node_is_holding_is_not_removed()
+    {
+        // A stop the node triggers itself is held here until the market reaches it, and then it is sent. Removing its
+        // strategy first leaves a stop that will still fire, for a strategy that is no longer there.
+        ProbeStrategy probe = new("Probe-001");
+        await using Rig rig = await StartAsync(initial: probe);
+        await rig.Node.Loop.InvokeAsync(() => probe.Submit(
+            probe.Orders.StopMarket(rig.Instrument.Id, OrderSide.Sell, rig.Instrument.MakeQuantity(0.01m), rig.Instrument.MakePrice(40_000m), emulationTrigger: TriggerType.LastPrice))).WaitAsync(_timeout);
+        await Eventually(rig, () => rig.Node.TradingRuntime.Cache.Orders(strategyId: probe.StrategyId).Single().Status == OrderStatus.Emulated);
+        await rig.Controller.StopAsync(new StrategyId("Probe-001")).WaitAsync(_timeout);
+
+        ControllerOutcome outcome = await rig.Controller.RemoveAsync(new StrategyId("Probe-001")).WaitAsync(_timeout);
+
+        Assert.False(outcome.Done, "removed while the node was holding its stop");
+        Assert.Contains("1 working order(s)", outcome.Refused, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_removed_strategy_gives_up_the_instruments_it_claimed()
     {
         // The claim is registered with the execution engine, which refuses a second claimant by name. A strategy taken
