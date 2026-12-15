@@ -1,10 +1,14 @@
+using System.Globalization;
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
+using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Trading;
 
 namespace Bytex.Backtest.Tests;
 
@@ -158,6 +162,46 @@ public sealed class BacktestEngineTests
                 "3000|quote BTCUSDT 100.00/100.10",
             ],
             sim.Strategy.Journal);
+    }
+
+    /// <summary>Asks for the bars it trades on as it starts, the way strategies.md says history is asked for.</summary>
+    private sealed class RequestsHistoryOnStart : Strategy
+    {
+        private readonly CandleSeries _bars;
+        private Guid _request;
+
+        public RequestsHistoryOnStart(CandleSeries bars)
+            : base(new StrategyConfig { StrategyId = new StrategyId("History-001") })
+        {
+            _bars = bars;
+        }
+
+        public List<string> Seen { get; } = new();
+
+        public bool Waiting => IsPendingRequest(_request);
+
+        protected override void OnStart() => _request = RequestBars(_bars);
+
+        protected override void OnHistoricalData(IData data) => Seen.Add("bar " + ((Bar)data).Close);
+
+        protected override void OnDataResponse(DataResponse response) => Seen.Add("response " + response.Data.Count.ToString(CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void History_requested_in_on_start_reaches_the_strategy()
+    {
+        // The run starts at 2500, so the bars of 1000 and 2000 are the history there is at that moment.
+        using SimHarness sim = SimHarness.Spot();
+        sim.Bar(1000, 100.00m, 101.00m, 99.00m, 100.50m)
+            .Bar(2000, 100.50m, 102.00m, 100.00m, 101.50m)
+            .Bar(3000, 101.50m, 103.00m, 101.00m, 102.50m);
+        RequestsHistoryOnStart strategy = new(Scripted.MinuteBars(sim.Instrument));
+        sim.Engine.AddStrategy(strategy);
+
+        sim.Engine.Run(Scripted.Ms(2500), Scripted.Ms(3000));
+
+        Assert.Equal(["bar 100.50", "bar 101.50", "response 2"], strategy.Seen);
+        Assert.False(strategy.Waiting);
     }
 
     [Fact]
