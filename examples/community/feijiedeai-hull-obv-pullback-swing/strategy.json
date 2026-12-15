@@ -1,0 +1,124 @@
+{
+  "schemaVersion": "2.0",
+  "id": "hull-obv-pullback-swing",
+  "name": "Hull-OBV Pullback Swing",
+  "description": "Long-only trend continuation strategy that buys a close reclaiming a fast Hull Moving Average (HMA 16) inside a rising slow Hull trend (HMA 55) confirmed by positive On-Balance Volume (OBV) accumulation slope, gated by daily loss and post-loss cooldown circuit breakers, with ATR-buffered swing-low stops, breakeven trailing, and a time stop.",
+  "metadata": {
+    "tags": ["trend", "pullback", "volume", "hull", "obv", "community"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "hmaFastPeriod", "type": "int", "label": "Fast Hull MA period (bars)", "value": "16", "min": "5", "max": "100", "step": "1" },
+    { "name": "hmaSlowPeriod", "type": "int", "label": "Slow Hull MA period (bars)", "value": "55", "min": "20", "max": "300", "step": "1" },
+    { "name": "hmaSlopeLookback", "type": "int", "label": "Slow HMA slope lookback (bars)", "value": "5", "min": "1", "max": "50", "step": "1" },
+    { "name": "obvSlopeLookback", "type": "int", "label": "OBV accumulation slope lookback (bars)", "value": "8", "min": "2", "max": "50", "step": "1" },
+    { "name": "swingStrength", "type": "int", "label": "Swing pivot strength (bars per side)", "value": "3", "min": "1", "max": "15", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period (bars)", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Stop buffer below swing low (ATR)", "value": "0.75", "min": "0.2", "max": "4", "step": "0.05" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R multiple)", "value": "2.2", "min": "1", "max": "6", "step": "0.1" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "60", "min": "5", "max": "500", "step": "5" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "0.75", "min": "0.1", "max": "3", "step": "0.05" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Max daily realized loss (%)", "value": "2.0", "min": "0.5", "max": "10", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after losing trade (bars)", "value": "10", "min": "1", "max": "200", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "hmaFast", "type": "ind.hma", "params": { "period": { "$param": "hmaFastPeriod" } } },
+    { "id": "hmaSlow", "type": "ind.hma", "params": { "period": { "$param": "hmaSlowPeriod" } } },
+    { "id": "hmaSlowSlope", "type": "ind.slope", "params": { "lookback": { "$param": "hmaSlopeLookback" }, "percent": false } },
+    { "id": "obv", "type": "ind.obv" },
+    { "id": "obvSlope", "type": "ind.slope", "params": { "lookback": { "$param": "obvSlopeLookback" }, "percent": false } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "swing", "type": "level.swing", "params": { "strength": { "$param": "swingStrength" } } },
+    { "id": "reclaimFast", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "trendAligned", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "slowRising", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "obvRising", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "signalGate", "type": "cond.all" },
+    { "id": "riskGate", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": "25"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtrMult" } }
+        },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1.1", "to": "breakeven", "value": "0.1" },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "hmaFast:bars" },
+    { "from": "bars:bars", "to": "hmaSlow:bars" },
+    { "from": "hmaSlow:value", "to": "hmaSlowSlope:value" },
+    { "from": "bars:bars", "to": "obv:bars" },
+    { "from": "obv:value", "to": "obvSlope:value" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "swing:bars" },
+    { "from": "bars:close", "to": "reclaimFast:value" },
+    { "from": "hmaFast:value", "to": "reclaimFast:reference" },
+    { "from": "hmaFast:value", "to": "trendAligned:a" },
+    { "from": "hmaSlow:value", "to": "trendAligned:b" },
+    { "from": "hmaSlowSlope:value", "to": "slowRising:a" },
+    { "from": "obvSlope:value", "to": "obvRising:a" },
+    { "from": "reclaimFast:out", "to": "signalGate:a" },
+    { "from": "trendAligned:out", "to": "signalGate:b" },
+    { "from": "slowRising:out", "to": "signalGate:c" },
+    { "from": "obvRising:out", "to": "signalGate:d" },
+    { "from": "signalGate:out", "to": "riskGate:a" },
+    { "from": "dailyLoss:ok", "to": "riskGate:b" },
+    { "from": "cooldown:ok", "to": "riskGate:c" },
+    { "from": "riskGate:out", "to": "buy:trigger" },
+    { "from": "swing:low", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "swing:low", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "hunting",
+      "name": "Hunting pullback",
+      "nodes": ["reclaimFast", "trendAligned", "slowRising", "obvRising", "signalGate", "riskGate"],
+      "initial": true
+    },
+    {
+      "id": "managing",
+      "name": "Managing position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "hunting", "to": "managing", "on": "buy:filled" },
+    { "from": "managing", "to": "hunting", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
