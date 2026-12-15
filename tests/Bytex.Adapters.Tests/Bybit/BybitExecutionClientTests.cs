@@ -185,15 +185,16 @@ public sealed class BybitExecutionClientTests
     [Fact]
     public async Task Cancel_all_uses_the_venue_endpoint_for_the_symbol()
     {
-        await using BybitExecRig rig = new(BybitProductType.Spot);
+        // A contract family cancels every kind of order when no filter is passed, so one request is the whole of it.
+        await using BybitExecRig rig = new(BybitProductType.Linear);
         rig.Routes.On("POST", "/v5/order/cancel-all", BybitPayloads.Envelope("{\"list\":[]}"));
 
         await rig.Client.CancelAllOrdersAsync(new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, BybitExecRig.Strategy, rig.Instrument.Id, null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None).WaitAsync(Wait.Timeout);
 
-        BybitExecRig.AssertBody(Assert.Single(rig.Server.Requests), "category=spot;symbol=BTCUSDT", string.Empty);
+        BybitExecRig.AssertBody(Assert.Single(rig.Server.RequestsTo("/v5/order/cancel-all")), "category=linear;symbol=BTCUSDT", "orderFilter");
     }
 
-    [Fact(Skip = "BUG: #987 Bybit spot cancel-all leaves the client's stop orders working")]
+    [Fact]
     public async Task Spot_cancel_all_also_cancels_the_conditional_orders_this_client_places()
     {
         // This client places a spot stop with orderFilter=StopOrder. The venue's spot cancel-all cancels only
