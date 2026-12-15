@@ -350,7 +350,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
 
         StrategyId strategyId = order.StrategyId;
         VenueOrderId venueOrderId = new(o.Str("id"));
-        UnixNanos ts = o.Has("finish_time") ? o.FractionalSeconds("finish_time") : o.FractionalSeconds("create_time");
+        UnixNanos ts = OrderTime(o);
 
         if (o.Str("status") == "open")
         {
@@ -379,6 +379,9 @@ public class GateFuturesExecutionClient : ExecutionClientBase
                 break;
         }
     }
+
+    private static UnixNanos OrderTime(JsonElement o) =>
+        o.Dec("finish_time") > 0m ? o.FractionalSeconds("finish_time") : o.FractionalSeconds("create_time");
 
     private void HandleUserTrade(JsonElement t)
     {
@@ -713,7 +716,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
 
     public override async Task<ExecutionMassStatus?> GenerateMassStatusAsync(UnixNanos? since, CancellationToken ct)
     {
-        IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, since, null, openOnly: true, ct).ConfigureAwait(false);
+        IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, start: null, end: null, openOnly: true, ct).ConfigureAwait(false);
         IReadOnlyList<FillReport> fills = await GenerateFillReportsAsync(null, null, since, null, ct).ConfigureAwait(false);
         IReadOnlyList<PositionStatusReport> positions = await GeneratePositionStatusReportsAsync(null, null, null, ct).ConfigureAwait(false);
         return new ExecutionMassStatus(ClientId, AccountId, Venue, orders, fills, positions, Clock.Timestamp, Guid.NewGuid());
@@ -756,12 +759,17 @@ public class GateFuturesExecutionClient : ExecutionClientBase
 
         foreach (JsonElement o in data.EnumerateArray())
         {
-            if (ParseOrder(o) is { } report
-                && (start is not { } from || report.TsLast >= from)
-                && (end is not { } to || report.TsLast <= to))
+            if (ParseOrder(o) is not { } report)
             {
-                reports.Add(report);
+                continue;
             }
+
+            if (!openOnly && ((start is { } from && report.TsLast < from) || (end is { } to && report.TsLast > to)))
+            {
+                continue;
+            }
+
+            reports.Add(report);
         }
 
         return reports;
@@ -930,7 +938,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             size,
             filled,
             o.FractionalSeconds("create_time"),
-            o.Has("finish_time") ? o.FractionalSeconds("finish_time") : o.FractionalSeconds("create_time"),
+            OrderTime(o),
             Clock.Timestamp,
             Guid.NewGuid(),
             limit ? instrument.MakePrice(price) : null,
