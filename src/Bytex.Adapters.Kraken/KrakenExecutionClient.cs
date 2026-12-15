@@ -449,10 +449,15 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
 
         Currency currency = Currency.FromCode(CodeFor(code));
         decimal total = b.Dec("balance");
-        decimal held = b.Dec("hold_trade");
         lock (_gate)
         {
-            _balances[currency] = AccountBalance.Of(new Money(total, currency), new Money(Math.Max(0m, held), currency));
+            // The socket's rows carry a total and no held amount - hold_trade is a BalanceEx field - so a push says
+            // nothing about what resting orders reserve. The last held amount read is kept rather than taken as zero,
+            // which would publish money a resting order holds as free.
+            decimal held = b.Has("hold_trade")
+                ? b.Dec("hold_trade")
+                : _balances.TryGetValue(currency, out AccountBalance? known) ? known.Locked.Amount : 0m;
+            _balances[currency] = AccountBalance.Of(new Money(total, currency), new Money(Math.Clamp(held, 0m, Math.Max(0m, total)), currency));
         }
     }
 

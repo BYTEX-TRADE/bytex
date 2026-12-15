@@ -601,7 +601,7 @@ public sealed class KrakenExecutionClientTests
         Assert.DoesNotContain(state.Balances, b => b.Currency.Code == "XXBT");
     }
 
-    [Fact(Skip = "BUG: #1104 Kraken spot balances push reports funds held by resting orders as free")]
+    [Fact]
     public async Task A_balances_push_keeps_what_resting_orders_hold()
     {
         // The balances channel carries a total and no held amount: its rows are ledger entries with "balance" and
