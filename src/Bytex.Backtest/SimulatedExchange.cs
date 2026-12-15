@@ -851,16 +851,23 @@ public sealed class SimulatedExchange : IMatchingEngineHost
                 return;
             }
 
-            if (_pendingChildren.Remove(order))
+            if (!TryCancelPendingChild(order, ts))
             {
-                bool released = Release(order);
-                Client.RaiseCanceled(order, ts);
-                PublishHolds(released, ts);
-                return;
+                engine.ProcessCancel(order, ts);
             }
-
-            engine.ProcessCancel(order, ts);
         });
+    }
+
+    private bool TryCancelPendingChild(Order child, UnixNanos ts)
+    {
+        if (!_pendingChildren.Remove(child))
+        {
+            return false;
+        }
+
+        _announcedChildren.Remove(child.ClientOrderId);
+        OnCanceled(child, ts);
+        return true;
     }
 
     internal void CancelAll(CancelAllOrders command)
@@ -868,12 +875,10 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         Enqueue(_latency.CancelLatency, () =>
         {
             UnixNanos ts = Now;
-            foreach (Order child in _pendingChildren.Where(c => c.MarketKey == command.MarketKey && c.StrategyId == command.StrategyId).ToList())
+            foreach (Order child in _pendingChildren.Where(c => c.MarketKey == command.MarketKey && c.StrategyId == command.StrategyId
+                && (command.OrderSide is null || c.Side == command.OrderSide)).ToList())
             {
-                _pendingChildren.Remove(child);
-                bool released = Release(child);
-                Client.RaiseCanceled(child, ts);
-                PublishHolds(released, ts);
+                TryCancelPendingChild(child, ts);
             }
 
             if (_engines.TryGetValue(command.MarketKey, out OrderMatchingEngine? engine))
@@ -998,10 +1003,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         {
             foreach (Order child in _pendingChildren.Where(c => c.ParentOrderId == closed.ClientOrderId).ToList())
             {
-                _pendingChildren.Remove(child);
-                bool released = Release(child);
-                Client.RaiseCanceled(child, ts);
-                PublishHolds(released, ts);
+                TryCancelPendingChild(child, ts);
             }
         }
     }
@@ -1016,12 +1018,8 @@ public sealed class SimulatedExchange : IMatchingEngineHost
                 continue;
             }
 
-            if (_pendingChildren.Remove(linked))
+            if (TryCancelPendingChild(linked, ts))
             {
-                _orders.Remove(linkedId);
-                bool released = Release(linked);
-                Client.RaiseCanceled(linked, ts);
-                PublishHolds(released, ts);
                 continue;
             }
 
