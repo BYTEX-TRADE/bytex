@@ -186,7 +186,7 @@ public sealed class BybitDataClientTests
         Assert.Equal("subscribe tickers.BTCUSDT", await rig.NextControlMessageAsync());
     }
 
-    [Fact(Skip = "BUG: #1102 Bybit reconnect resubscribes every topic in one request, which spot refuses past 10 args")]
+    [Fact]
     public async Task A_reconnection_resubscribes_spot_topics_ten_at_a_time()
     {
         // The venue's own limit, from its websocket documentation: "Spot can input up to 10 args for each
