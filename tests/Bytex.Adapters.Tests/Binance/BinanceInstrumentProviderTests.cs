@@ -150,6 +150,23 @@ public sealed class BinanceInstrumentProviderTests
     }
 
     [Fact]
+    public async Task A_tradfi_perpetual_is_a_perpetual_and_not_a_contract_delivering_in_2100()
+    {
+        // The venue's gold, oil and equity perpetuals say so in contractType TRADIFI_PERPETUAL. They are funded and
+        // never deliver; the deliveryDate they carry is the same 2100-12-25 placeholder BTCUSDT carries.
+        await using LoopbackServer server = new(new Routes().On("GET", "/fapi/v1/exchangeInfo", BinancePayloads.TradFiFuturesExchangeInfo).Handle);
+        using BinanceHttp http = Http(server, BinanceAccountType.UsdMFutures);
+        BinanceInstrumentProvider provider = new(http, BinanceAccountType.UsdMFutures);
+
+        await provider.LoadAsync(MarketKey.Parse("bx-market:v2/BINANCE/XAUUSDT-PERP"), CancellationToken.None);
+
+        CryptoPerpetual gold = Assert.IsType<CryptoPerpetual>(provider.Find(MarketKey.Parse("bx-market:v2/BINANCE/XAUUSDT-PERP")));
+        Assert.Equal("XAUUSDT", gold.RawSymbol.Value);
+        Assert.Equal(InstrumentClass.Swap, gold.InstrumentClass);
+        Assert.Null(provider.Find(MarketKey.Parse("bx-market:v2/BINANCE/XAUUSDT")));
+    }
+
+    [Fact]
     public async Task Prices_and_quantities_made_by_a_parsed_instrument_land_on_the_venue_grid()
     {
         await using LoopbackServer server = new(new Routes().On("GET", "/api/v3/exchangeInfo", BinancePayloads.SpotExchangeInfo).Handle);

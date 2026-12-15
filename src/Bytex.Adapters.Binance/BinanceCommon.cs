@@ -430,7 +430,7 @@ public static class BinanceVenue
     public static MarketKey ToMarketKey(string rawSymbol, BinanceAccountType type, string contractType = PerpetualContractType)
     {
         bool perpetual = type == BinanceAccountType.UsdMFutures
-            && contractType == PerpetualContractType
+            && IsPerpetual(contractType)
             && !rawSymbol.Contains('_', StringComparison.Ordinal);
         string symbol = perpetual ? rawSymbol + PerpSuffix : rawSymbol;
         return new MarketKey(new Symbol(symbol), Venue);
@@ -450,6 +450,17 @@ public static class BinanceVenue
     /// delivery answers the compound "CURRENT_QUARTER DELIVERING", none of which a name would have revealed.
     /// </summary>
     public const string PerpetualContractType = "PERPETUAL";
+
+    /// <summary>
+    /// The other name this venue gives a perpetual. Its gold, silver, oil and equity perpetuals - XAUUSDT, TSLAUSDT and
+    /// 254 more on the USD-margined family, measured 2026-12-15 - carry contractType TRADIFI_PERPETUAL and the same
+    /// far-future deliveryDate every PERPETUAL carries. They are funded and never deliver.
+    /// </summary>
+    private const string TradFiPerpetualContractType = "TRADIFI_PERPETUAL";
+
+    /// <summary>Whether a <c>contractType</c> names a perpetual rather than a contract that delivers.</summary>
+    internal static bool IsPerpetual(string contractType) =>
+        contractType is PerpetualContractType or TradFiPerpetualContractType;
 
     /// <summary>
     /// Where each futures family publishes whether a contract can be traded, and they do not agree. Measured

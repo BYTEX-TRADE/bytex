@@ -122,6 +122,57 @@ internal static class BinancePayloads
         """;
 
     /// <summary>
+    /// GET /fapi/v1/exchangeInfo?symbol=XAUUSDT, recorded live on 2026-12-15: a gold perpetual. The venue lists 256
+    /// such contracts - gold, silver, oil, equities - under contractType TRADIFI_PERPETUAL rather than PERPETUAL, with
+    /// the same far-future deliveryDate every perpetual carries. The answer also carries the rest of the contract
+    /// list, as it does for any symbol; one crypto perpetual stands in for it here.
+    /// </summary>
+    public const string TradFiFuturesExchangeInfo = """
+        {
+          "timezone": "UTC",
+          "serverTime": 1797292800000,
+          "futuresType": "U_MARGINED",
+          "rateLimits": [],
+          "exchangeFilters": [],
+          "assets": [],
+          "symbols": [
+            {
+              "symbol": "XAUUSDT", "pair": "XAUUSDT", "contractType": "TRADIFI_PERPETUAL",
+              "deliveryDate": 4133404800000, "onboardDate": 1765440300000, "status": "TRADING",
+              "maintMarginPercent": "2.5000", "requiredMarginPercent": "5.0000",
+              "baseAsset": "XAU", "quoteAsset": "USDT", "marginAsset": "USDT",
+              "pricePrecision": 2, "quantityPrecision": 3, "baseAssetPrecision": 8, "quotePrecision": 8,
+              "underlyingType": "COMMODITY", "underlyingSubType": ["TradFi"], "triggerProtect": "0.0200",
+              "liquidationFee": "0.015000", "marketTakeBound": "0.02", "maxMoveOrderLimit": 10000,
+              "filters": [
+                { "minPrice": "0.01", "tickSize": "0.01", "maxPrice": "200000", "filterType": "PRICE_FILTER" },
+                { "filterType": "LOT_SIZE", "minQty": "0.001", "stepSize": "0.001", "maxQty": "10000" },
+                { "minQty": "0.001", "maxQty": "1000", "filterType": "MARKET_LOT_SIZE", "stepSize": "0.001" },
+                { "filterType": "MAX_NUM_ORDERS", "limit": 200 },
+                { "notional": "5", "filterType": "MIN_NOTIONAL" },
+                { "filterType": "PERCENT_PRICE", "multiplierDown": "0.9800", "multiplierDecimal": "4", "multiplierUp": "1.0200" },
+                { "positionControlSide": "NONE", "filterType": "POSITION_RISK_CONTROL" }
+              ],
+              "orderTypes": ["LIMIT", "MARKET", "STOP", "STOP_MARKET", "TAKE_PROFIT", "TAKE_PROFIT_MARKET", "TRAILING_STOP_MARKET"],
+              "timeInForce": ["GTC", "IOC", "FOK", "GTX", "GTD"],
+              "permissionSets": ["GRID", "COPY", "RPI", "DCA", "PSB"]
+            },
+            {
+              "symbol": "BTCUSDT", "pair": "BTCUSDT", "contractType": "PERPETUAL",
+              "deliveryDate": 4133404800000, "onboardDate": 1567965300000, "status": "TRADING",
+              "maintMarginPercent": "2.5000", "requiredMarginPercent": "5.0000",
+              "baseAsset": "BTC", "quoteAsset": "USDT", "marginAsset": "USDT",
+              "filters": [
+                { "filterType": "PRICE_FILTER", "maxPrice": "4529764", "tickSize": "0.10", "minPrice": "556.80" },
+                { "maxQty": "1000", "stepSize": "0.001", "minQty": "0.001", "filterType": "LOT_SIZE" },
+                { "filterType": "MIN_NOTIONAL", "notional": "50" }
+              ]
+            }
+          ]
+        }
+        """;
+
+    /// <summary>
     /// GET /dapi/v1/exchangeInfo, recorded live on 2026-09-25: the 100-USD BTCUSD perpetual, the 10-USD ETHUSD
     /// perpetual, a 100-USD BTCUSD quarterly, and - from the venue's test network, because mainnet happened to list
     /// none that day - one contract in delivery and one not yet trading.
