@@ -881,4 +881,23 @@ public sealed class NodeControlTests
         Assert.False(reconciliation.TryGetProperty("lastFailureTs", out JsonElement lastFailure) && lastFailure.ValueKind != JsonValueKind.Null,
             "a node whose checks have all succeeded reports no time for a failure");
     }
+
+    [Fact]
+    public async Task Disposing_the_control_server_unsubscribes_all_message_bus_relay_handlers()
+    {
+        Rig rig = await StartAsync();
+        try
+        {
+            Assert.Contains("data.custom.StrategyEvent*", rig.Node.TradingRuntime.MessageBus.Topics);
+
+            await rig.Server.DisposeAsync();
+
+            Assert.DoesNotContain("data.custom.StrategyEvent*", rig.Node.TradingRuntime.MessageBus.Topics);
+            await rig.Server.DisposeAsync(); // idempotent IAsyncDisposable
+        }
+        finally
+        {
+            await rig.Node.DisposeAsync();
+        }
+    }
 }

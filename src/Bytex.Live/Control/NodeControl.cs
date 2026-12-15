@@ -233,8 +233,10 @@ public sealed class NodeControlServer : IAsyncDisposable
     private readonly Channel<ControlMessage> _outbox = Channel.CreateBounded<ControlMessage>(new BoundedChannelOptions(OutboxCapacity) { FullMode = BoundedChannelFullMode.DropOldest });
     private readonly CancellationTokenSource _cts = new();
     private readonly ILoggerFactory _loggerFactory;
+    private readonly List<(string Topic, Action<object> Handler)> _subscriptions = new();
     private NodeController? _controller;
     private Task? _loop;
+    private bool _disposed;
 
     public NodeControlServer(string name, TradingNode node, TimeSpan? heartbeat = null, ILoggerFactory? loggerFactory = null)
     {
@@ -257,11 +259,18 @@ public sealed class NodeControlServer : IAsyncDisposable
             _log.LogInformation("Control channel {Name} listening on {Path}", _name, ControlTransport.SocketPath(_name));
         }
 
-        _node.TradingRuntime.MessageBus.Subscribe(Topics.AllOrderEvents, m => Relay("order", m));
-        _node.TradingRuntime.MessageBus.Subscribe(Topics.AllPositionEvents, m => Relay("position", m));
-        _node.TradingRuntime.MessageBus.Subscribe(Topics.AllAccountEvents, m => Relay("account", m));
-        _node.TradingRuntime.MessageBus.Subscribe("data.custom.StrategyEvent*", m => Relay("decision", m));
+        SubscribeRelay(Topics.AllOrderEvents, "order");
+        SubscribeRelay(Topics.AllPositionEvents, "position");
+        SubscribeRelay(Topics.AllAccountEvents, "account");
+        SubscribeRelay("data.custom.StrategyEvent*", "decision");
         _loop = Task.Run(() => RunAsync(_cts.Token));
+    }
+
+    private void SubscribeRelay(string topic, string kind)
+    {
+        Action<object> handler = m => Relay(kind, m);
+        _subscriptions.Add((topic, handler));
+        _node.TradingRuntime.MessageBus.Subscribe(topic, handler);
     }
 
     private void Relay(string kind, object message)
@@ -842,6 +851,18 @@ public sealed class NodeControlServer : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        foreach ((string topic, Action<object> handler) in _subscriptions)
+        {
+            _node.TradingRuntime.MessageBus.Unsubscribe(topic, handler);
+        }
+
+        _subscriptions.Clear();
         _cts.Cancel();
         if (_loop is not null)
         {
