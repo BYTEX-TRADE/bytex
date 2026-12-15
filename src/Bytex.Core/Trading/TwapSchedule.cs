@@ -201,7 +201,12 @@ public sealed class TwapSchedule : OrderSchedule
             // rejections.
             if (instrument.MinQuantity is { } min && min.Value > 0m)
             {
-                wanted = Math.Max(1, Math.Min(wanted, (int)Math.Floor(total / min.Value)));
+                // Compared as a decimal: an order can hold more minimum sizes than an int can count.
+                decimal pieces = Math.Floor(total / min.Value);
+                if (pieces < wanted)
+                {
+                    wanted = Math.Max(1, (int)pieces);
+                }
             }
 
             Quantity slice = instrument.MakeQuantity(total / wanted);
