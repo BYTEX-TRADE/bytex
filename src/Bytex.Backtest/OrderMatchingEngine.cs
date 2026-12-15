@@ -818,7 +818,8 @@ internal sealed class OrderMatchingEngine
 
     private void MatchOrder(Order order, bool aggressive)
     {
-        if (_bid is null && _ask is null)
+        // A limit order still has to honor its time in force before the first price arrives.
+        if (_bid is null && _ask is null && order.Type != OrderType.Limit)
         {
             return;
         }
@@ -897,6 +898,14 @@ internal sealed class OrderMatchingEngine
 
     private void MatchLimit(Order order, decimal limitPrice, bool aggressive)
     {
+        if (aggressive && order.TimeInForce is TimeInForce.Ioc or TimeInForce.Fok
+            && !Crosses(order.Side, limitPrice))
+        {
+            Close(order);
+            Cancel(order);
+            return;
+        }
+
         decimal? opposite = order.IsBuy ? _ask : _bid;
         if (opposite is null)
         {
@@ -931,13 +940,6 @@ internal sealed class OrderMatchingEngine
                 Fill(order, limitPrice, LiquiditySide.Maker);
                 return;
             }
-        }
-
-        if (aggressive && order.TimeInForce is TimeInForce.Ioc or TimeInForce.Fok)
-        {
-            _orders.Remove(order);
-            Cleanup(order);
-            _host.OnCanceled(order, _now);
         }
     }
 
