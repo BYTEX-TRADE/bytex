@@ -1,16 +1,16 @@
 {
   "schemaVersion": "2.0",
   "id": "simsue-labs-divergence-long",
-  "name": "Bullish RSI divergence inside a range",
-  "description": "Buys when price prints a lower low over the lookback window while RSI prints a higher low, and only while ADX says the market has no trend to fight. The entry is a disagreement between price and momentum rather than a level, band or moving-average cross, so it can fire anywhere in the range; the range test and the cooldown are what keep it from buying every dip of a downtrend. Committed with a 2 x ATR stop, a 3 R target and a 150-bar time stop.",
+  "name": "Bullish RSI divergence, thirty-minute lookback",
+  "description": "Buys when price prints a lower low over the last 40 bars while RSI(14) prints a higher low: the entry is a disagreement between price and momentum rather than a level, a band or a moving-average cross, so it fires wherever the disagreement appears. A 2 x ATR stop, a 3 R target, a 150-bar time stop and a 120-bar cooldown complete the envelope. The README carries three runs and reports honestly that the ADX range gate I first added for this idea made the result worse: the same document with ADX capped at 22 earned +39.12, and with the cap at its widest allowed value it earned +70.62 over 17 round trips, because a bullish divergence in a trend is a continuation entry, not a fade.",
   "metadata": {
     "template": false,
     "tags": [
       "mean-reversion",
       "divergence",
       "rsi",
-      "adx",
-      "range"
+      "trend-continuation",
+      "momentum"
     ],
     "createdWith": "bytex/0.10.0",
     "difficulty": "advanced",
