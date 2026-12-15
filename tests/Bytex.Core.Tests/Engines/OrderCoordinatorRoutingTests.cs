@@ -354,4 +354,37 @@ public class OrderCoordinatorRoutingTests
         Assert.Equal(ComponentState.Disposed, h.Client.State);
         Assert.Empty(h.Engine.RegisteredClients);
     }
+
+    [Fact]
+    public void Submit_order_list_without_matching_client_denies_every_order()
+    {
+        ExecHarness h = new(registerClient: false);
+        MarketOrder entry = TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000");
+        StopMarketOrder stop = TestOrders.StopMarket("O-2", TestIds.BtcUsdt, OrderSide.Sell, "1.000", "45000.00");
+        OrderList list = new(new OrderListId("OL-1"), [entry, stop]);
+
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute, new SubmitOrderList(TestIds.ModuleHost, TestIds.Strategy, list, null, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+
+        Assert.Equal(OrderStatus.Denied, entry.Status);
+        Assert.Equal(OrderStatus.Denied, stop.Status);
+        Assert.Equal(2, h.OrderEvents.Of<OrderDenied>().Count());
+        Assert.True(h.Cache.IsOrderClosed(entry.ClientOrderId));
+        Assert.True(h.Cache.IsOrderClosed(stop.ClientOrderId));
+    }
+
+    [Fact]
+    public void Submit_order_list_for_unknown_instrument_is_denied_by_default()
+    {
+        ExecHarness h = new();
+        LimitOrder a = TestOrders.Limit("O-1", TestIds.EthBtc, OrderSide.Buy, "1.000", "0.05000");
+        LimitOrder b = TestOrders.Limit("O-2", TestIds.EthBtc, OrderSide.Sell, "1.000", "0.06000");
+        OrderList list = new(new OrderListId("OL-2"), [a, b]);
+
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute, new SubmitOrderList(TestIds.ModuleHost, TestIds.Strategy, list, null, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+
+        Assert.Empty(h.Client.Commands);
+        Assert.Equal(OrderStatus.Denied, a.Status);
+        Assert.Equal(OrderStatus.Denied, b.Status);
+        Assert.Equal(2, h.OrderEvents.Of<OrderDenied>().Count());
+    }
 }
