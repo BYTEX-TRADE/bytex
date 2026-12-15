@@ -46,6 +46,9 @@ public sealed class RateLimiter
 
     public async Task WaitAsync(int weight = 1, CancellationToken ct = default)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(weight, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(weight, _capacity);
+
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
