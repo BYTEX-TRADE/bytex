@@ -213,6 +213,12 @@ public static class OkxVenue
     /// </summary>
     public const string TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ";
 
+    /// <summary>Public time endpoint returning server epoch milliseconds in <c>data[0].ts</c>.</summary>
+    public const string TimePath = "/api/v5/public/time";
+
+    /// <summary>OKX code returned when a signed request's timestamp is outside the venue's tolerance window.</summary>
+    public const string ErrorClockSkew = "50102";
+
     /// <summary>
     /// The most candle rows one request answers with. The venue documents 300 for one candle endpoint and 100 for
     /// the other; asked for 500 on each, both returned exactly 300 with a success code and no complaint. A paging
@@ -561,6 +567,7 @@ public sealed record OkxCredentials(string Key, string Secret, string Passphrase
 public sealed class OkxHttp : IDisposable
 {
     private readonly HttpClientWrapper _http;
+    private readonly VenueClock _clock;
     private readonly OkxCredentials? _credentials;
     private readonly bool _demo;
     private readonly ILogger? _log;
@@ -576,8 +583,21 @@ public sealed class OkxHttp : IDisposable
             new RateLimiter(OkxVenue.RequestsPerWindow, OkxVenue.RequestWindow),
             new RetryPolicy(),
             logger);
+        _clock = new VenueClock(OkxVenue.Venue.Value, logger);
 
         InstrumentType = settings.InstrumentType;
+    }
+
+    public Task MeasureClockAsync(CancellationToken ct) => _clock.MeasureAsync(ReadVenueTimeMsAsync, ct);
+
+    public DateTimeOffset Now() => DateTimeOffset.FromUnixTimeMilliseconds(_clock.NowMs());
+
+    private Task SyncClockAsync(CancellationToken ct) => _clock.EnsureFreshAsync(ReadVenueTimeMsAsync, ct);
+
+    private async Task<long> ReadVenueTimeMsAsync(CancellationToken ct)
+    {
+        JsonElement data = await GetPublicAsync(OkxVenue.TimePath, null, ct).ConfigureAwait(false);
+        return data[0].Ms("ts").ToMilliseconds();
     }
 
     public bool HasCredentials => _credentials is not null;
@@ -642,6 +662,11 @@ public sealed class OkxHttp : IDisposable
 
     private async Task<JsonElement> SendOnceAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query, string? json, bool signed, CancellationToken ct)
     {
+        if (signed)
+        {
+            await SyncClockAsync(ct).ConfigureAwait(false);
+        }
+
         // The signature covers the path with its query exactly as it is sent, so the query is folded into the path
         // here rather than handed to the wrapper separately.
         string endpoint = query is { Count: > 0 } ? path + "?" + HttpClientWrapper.BuildQuery(query) : path;
@@ -659,13 +684,22 @@ public sealed class OkxHttp : IDisposable
         try
         {
             text = await _http.SendAsync(method, endpoint, null, content, headers.Count > 0 ? headers : null, 1, ct).ConfigureAwait(false);
+            return Unwrap(text);
         }
         catch (VenueHttpException e) when (TryError(e.Body) is { } error)
         {
+            if (signed && error.Code == OkxVenue.ErrorClockSkew)
+            {
+                _clock.MarkStale();
+            }
+
             throw new OkxApiException(error.Code, error.Message, (int)e.StatusCode);
         }
-
-        return Unwrap(text);
+        catch (OkxApiException e) when (signed && e.Code == OkxVenue.ErrorClockSkew)
+        {
+            _clock.MarkStale();
+            throw;
+        }
     }
 
     private Dictionary<string, string> Sign(string method, string endpoint, string body)
@@ -674,7 +708,7 @@ public sealed class OkxHttp : IDisposable
 
         // ISO 8601 to the millisecond, and the same string is both signed and sent. Every other venue here signs Unix
         // milliseconds, so a shared timestamp helper would have produced a signature this venue rejects.
-        string timestamp = DateTimeOffset.UtcNow.ToString(OkxVenue.TimestampFormat, CultureInfo.InvariantCulture);
+        string timestamp = Now().ToString(OkxVenue.TimestampFormat, CultureInfo.InvariantCulture);
         return new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [OkxVenue.HeaderApiKey] = c.Key,
