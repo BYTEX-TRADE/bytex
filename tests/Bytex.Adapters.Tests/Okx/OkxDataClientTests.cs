@@ -320,6 +320,35 @@ public sealed class OkxDataClientTests
         Assert.Contains(update.Deltas, d => d.Action == BookAction.Update && d.Order.Size.Value == 1.25m);
     }
 
+    [Fact]
+    public async Task A_deep_book_change_that_does_not_follow_the_last_one_is_not_applied_and_the_book_is_asked_for_again()
+    {
+        // The venue numbers every deep-book message twice: its own seqId, and in prevSeqId the seqId of the message
+        // before it. A prevSeqId that is not the last seqId received means a change was lost on the way, and every
+        // level it touched is wrong from then on. The venue's checksum is retired - fixed at 0 - and its
+        // documentation points at these two fields to verify continuity instead. So the book is not patched across
+        // the hole: subscribing again brings a new snapshot.
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Book(_pair), CancellationToken.None);
+        Assert.Equal(("books", "BTC-USDT"), Subscription(await rig.Public.ReceiveTextAsync()));
+
+        await rig.Public.SendTextAsync(OkxPayloads.SpotBooksSnapshot); // seqId 81625399056
+
+        // A change that follows 81625399060, which never arrived.
+        await rig.Public.SendTextAsync(OkxPayloads.SpotBooksUpdate.Replace("\"seqId\":81625399057,\"prevSeqId\":81625399056", "\"seqId\":81625399061,\"prevSeqId\":81625399060", StringComparison.Ordinal));
+        await rig.Public.SendTextAsync(OkxPayloads.SpotBooksSnapshot);
+
+        Assert.True(Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync()).IsSnapshot);
+        OrderBookDeltas next = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.True(next.IsSnapshot, $"the change numbered {next.Sequence} was applied across a gap in the venue's sequence");
+
+        string unsubscribe = await rig.Public.ReceiveTextAsync();
+        string subscribe = await rig.Public.ReceiveTextAsync();
+        Assert.Equal(("unsubscribe", ("books", "BTC-USDT")), (Op(unsubscribe), Subscription(unsubscribe)));
+        Assert.Equal(("subscribe", ("books", "BTC-USDT")), (Op(subscribe), Subscription(subscribe)));
+    }
+
     // ----- candles -----
 
     [Fact]
