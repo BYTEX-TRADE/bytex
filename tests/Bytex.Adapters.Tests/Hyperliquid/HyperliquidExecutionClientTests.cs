@@ -33,9 +33,11 @@ public sealed class HyperliquidExecutionClientTests
     private sealed class Rig : IAsyncDisposable
     {
         private WsSession? _session;
+        private readonly string _metaPayload;
 
-        public Rig(decimal? leverage = null, bool crossMargin = true)
+        public Rig(decimal? leverage = null, bool crossMargin = true, string? metaPayload = null)
         {
+            _metaPayload = metaPayload ?? HyperliquidPayloads.Meta;
             Server = new LoopbackServer(Handle);
             TradingRuntime = new TestTradingRuntime();
             Client = new HyperliquidExecutionClient(new ClientId("HYPERLIQUID"), new HyperliquidExecutionClientConfig
@@ -86,7 +88,7 @@ public sealed class HyperliquidExecutionClientTests
             using JsonDocument doc = JsonDocument.Parse(request.Body);
             return doc.RootElement.GetProperty("type").GetString() switch
             {
-                HyperliquidReads.Meta => StubResponse.Json(HyperliquidPayloads.Meta),
+                HyperliquidReads.Meta => StubResponse.Json(_metaPayload),
                 HyperliquidReads.ClearinghouseState => StubResponse.Json(HyperliquidPayloads.ClearinghouseState),
                 HyperliquidReads.FrontendOpenOrders => StubResponse.Json(HyperliquidPayloads.NoOpenOrders),
                 HyperliquidReads.UserFills => StubResponse.Json(HyperliquidPayloads.NoOpenOrders),
@@ -782,5 +784,26 @@ public sealed class HyperliquidExecutionClientTests
 
         Assert.IsType<HyperliquidExecutionClient>(client);
         client.Dispose();
+    }
+
+    [Fact]
+    public async Task Only_isolated_asset_preserves_flag_and_sends_isolated_margin_mode_in_apply_leverage()
+    {
+        const string metaWithIsolatedOnly = """
+            {"universe":[{"szDecimals":5,"name":"BTC","maxLeverage":40},{"szDecimals":0,"name":"PEPE","maxLeverage":10,"onlyIsolated":true}],"marginTables":[],"collateralToken":0}
+            """;
+        await using Rig rig = await new Rig(leverage: 5m, crossMargin: true, metaPayload: metaWithIsolatedOnly).ConnectAsync();
+
+        Instrument btc = rig.Client.Instruments.Find(MarketKey.Parse("bx-market:v2/HYPERLIQUID/BTC-PERP"))!;
+        Instrument pepe = rig.Client.Instruments.Find(MarketKey.Parse("bx-market:v2/HYPERLIQUID/PEPE-PERP"))!;
+        Assert.False(HyperliquidAsset.Of(btc).IsolatedOnly);
+        Assert.True(HyperliquidAsset.Of(pepe).IsolatedOnly);
+
+        IReadOnlyList<JsonElement> actions = rig.Actions();
+        Assert.Equal(2, actions.Count);
+        JsonElement btcLeverage = actions.Single(a => a.GetProperty("asset").GetInt32() == 0);
+        JsonElement pepeLeverage = actions.Single(a => a.GetProperty("asset").GetInt32() == 1);
+        Assert.True(btcLeverage.GetProperty("isCross").GetBoolean());
+        Assert.False(pepeLeverage.GetProperty("isCross").GetBoolean());
     }
 }
