@@ -170,4 +170,29 @@ public sealed class RedisBusStreamTests
         Assert.Single(store.Streams["bytex:TESTER-001:stream:events"]);
         Assert.DoesNotContain("events", bus.Topics);
     }
+
+    [Fact]
+    public async Task Duplicate_topics_in_configuration_publish_each_message_once()
+    {
+        MemoryRedisStore store = new();
+        MessageBus bus = new(new ModuleHostId("TESTER-001"));
+        RedisBusStream stream = new(Config(["events", "events"]), bus, store);
+
+        bus.Publish("events", new Noted("once"));
+        await EventuallyAsync(() => stream.Published, published => published >= 1);
+        await stream.DisposeAsync();
+
+        Assert.Equal(1, stream.Published);
+        Assert.Single(store.Streams["bytex:TESTER-001:stream:events"]);
+    }
+
+    [Fact]
+    public void Invalid_topic_during_construction_leaves_no_dangling_subscriptions_on_the_bus()
+    {
+        MemoryRedisStore store = new();
+        MessageBus bus = new(new ModuleHostId("TESTER-001"));
+
+        Assert.ThrowsAny<ArgumentException>(() => new RedisBusStream(Config(["events", ""]), bus, store));
+        Assert.Empty(bus.Topics);
+    }
 }
