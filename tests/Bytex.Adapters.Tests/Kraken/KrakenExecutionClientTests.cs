@@ -1081,4 +1081,50 @@ public sealed class KrakenExecutionClientTests
 
         Assert.Empty(spot.Except(futures, StringComparer.Ordinal));
     }
+
+    [Fact]
+    public async Task A_non_usd_pair_fill_with_only_fee_usd_equiv_reports_commission_in_USD_not_quote_currency()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        MarketKey ethBtc = MarketKey.Parse("bx-market:v2/KRAKEN/ETH-BTC");
+        Instrument pair = rig.Client.Instruments.Find(ethBtc)!;
+
+        LimitOrder order = rig.Orders.Limit(ethBtc, OrderSide.Buy, pair.MakeQuantity(2m), pair.MakePrice(0.05m));
+        await rig.SubmitAsync(order);
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+        Assert.IsType<OrderAccepted>(await rig.Sink.NextOrderEventAsync());
+
+        string fillMsg = "{\"channel\":\"executions\",\"type\":\"update\",\"data\":[{\"exec_type\":\"trade\",\"exec_id\":\"ETHBTC-USD-ONLY\","
+            + "\"order_id\":\"OQCLML-BW3P3-BUCMWZ\",\"cl_ord_id\":\"" + order.ClientOrderId.Value
+            + "\",\"symbol\":\"ETH/BTC\",\"side\":\"buy\",\"last_qty\":2,\"last_price\":0.05,"
+            + "\"fee_usd_equiv\":12.50,\"liquidity_ind\":\"t\",\"order_status\":\"filled\","
+            + "\"timestamp\":\"2026-09-25T17:49:05.000000Z\"}]}";
+        await rig.Session.SendTextAsync(fillMsg);
+
+        OrderFilled fill = Assert.IsType<OrderFilled>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(new Money(12.50m, Currencies.USD), fill.Commission);
+    }
+
+    [Fact]
+    public async Task A_non_usd_pair_fill_prefers_native_fees_over_fee_usd_equiv()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        MarketKey ethBtc = MarketKey.Parse("bx-market:v2/KRAKEN/ETH-BTC");
+        Instrument pair = rig.Client.Instruments.Find(ethBtc)!;
+
+        LimitOrder order = rig.Orders.Limit(ethBtc, OrderSide.Buy, pair.MakeQuantity(2m), pair.MakePrice(0.05m));
+        await rig.SubmitAsync(order);
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+        Assert.IsType<OrderAccepted>(await rig.Sink.NextOrderEventAsync());
+
+        string fillMsg = "{\"channel\":\"executions\",\"type\":\"update\",\"data\":[{\"exec_type\":\"trade\",\"exec_id\":\"ETHBTC-BOTH-FEES\","
+            + "\"order_id\":\"OQCLML-BW3P3-BUCMWZ\",\"cl_ord_id\":\"" + order.ClientOrderId.Value
+            + "\",\"symbol\":\"ETH/BTC\",\"side\":\"buy\",\"last_qty\":2,\"last_price\":0.05,"
+            + "\"fees\":0.00015,\"fee_usd_equiv\":12.50,\"liquidity_ind\":\"m\",\"order_status\":\"filled\","
+            + "\"timestamp\":\"2026-09-25T17:49:05.000000Z\"}]}";
+        await rig.Session.SendTextAsync(fillMsg);
+
+        OrderFilled fill = Assert.IsType<OrderFilled>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(new Money(0.00015m, Currencies.BTC), fill.Commission);
+    }
 }
