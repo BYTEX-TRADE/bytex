@@ -92,7 +92,7 @@ internal sealed class OrderMatchingEngine
     /// </summary>
     private OrderBook? _book;
 
-    /// <summary>What orders have already taken from each price of the current book state.</summary>
+    /// <summary>Size taken beyond the best bid and ask, which have their own shared counters.</summary>
     private readonly Dictionary<decimal, decimal> _takenAtLevel = new();
 
     /// <summary>
@@ -368,11 +368,16 @@ internal sealed class OrderMatchingEngine
         _takenAtLevel.Clear();
     }
 
-    /// <summary>
-    /// What is left at one price of the book: what the level holds, less what orders have already taken from it at
-    /// this state of the book.
-    /// </summary>
-    private decimal LeftAt(decimal price, decimal size) => Math.Max(0m, size - _takenAtLevel.GetValueOrDefault(price));
+    // A resting order crossed by the book and a taker walking it draw from the same best bid or ask.
+    private Liquidity BookPool(Order order, decimal price)
+    {
+        if (order.IsBuy)
+        {
+            return price == _ask ? Liquidity.Ask : Liquidity.Level;
+        }
+
+        return price == _bid ? Liquidity.Bid : Liquidity.Level;
+    }
 
     /// <summary>
     /// The levels an order that takes would eat, best price first, no further than its limit. A market order has no
@@ -392,7 +397,13 @@ internal sealed class OrderMatchingEngine
                 yield break;
             }
 
-            decimal left = LeftAt(level.Price.Value, level.Size.Value);
+            decimal taken = BookPool(order, level.Price.Value) switch
+            {
+                Liquidity.Bid => _takenBid,
+                Liquidity.Ask => _takenAsk,
+                _ => _takenAtLevel.GetValueOrDefault(level.Price.Value),
+            };
+            decimal left = level.Size.Value - taken;
             if (left > 0m)
             {
                 yield return (level.Price.Value, left);
@@ -414,6 +425,9 @@ internal sealed class OrderMatchingEngine
 
         /// <summary>The ask: what a buyer can lift.</summary>
         Ask,
+
+        /// <summary>A book level beyond the touch.</summary>
+        Level,
     }
 
     /// <summary>
@@ -467,7 +481,7 @@ internal sealed class OrderMatchingEngine
     public bool WalkedTheBook { get; private set; }
 
     /// <summary>Records what an order took, so the next one at the same touch finds that much less.</summary>
-    private void Take(Liquidity pool, decimal quantity)
+    private void Take(Liquidity pool, decimal quantity, decimal price)
     {
         if (_barBudget is { } budget && pool is Liquidity.Bid or Liquidity.Ask)
         {
@@ -484,6 +498,9 @@ internal sealed class OrderMatchingEngine
                 break;
             case Liquidity.Ask:
                 _takenAsk += quantity;
+                break;
+            case Liquidity.Level:
+                _takenAtLevel[price] = _takenAtLevel.GetValueOrDefault(price) + quantity;
                 break;
             default:
                 break;
@@ -1056,7 +1073,6 @@ internal sealed class OrderMatchingEngine
                 break;
             }
 
-            _takenAtLevel[price] = _takenAtLevel.GetValueOrDefault(price) + took;
             WalkedTheBook = true;
         }
 
@@ -1123,7 +1139,7 @@ internal sealed class OrderMatchingEngine
         }
 
         // An iceberg shows only part of itself, and only what is shown can be taken before the rest becomes visible.
-        Liquidity pool = offeredOverride is null ? PoolFor(order, liquiditySide) : Liquidity.None;
+        Liquidity pool = walking ? BookPool(order, price) : PoolFor(order, liquiditySide);
         decimal? offered = offeredOverride ?? Offered(pool);
 
         // A print at our price belongs to whoever was resting there before us. Only what is left of it once the queue
@@ -1200,7 +1216,7 @@ internal sealed class OrderMatchingEngine
             BoundedQuantity += fill.Value;
         }
 
-        Take(pool, fill.Value);
+        Take(pool, fill.Value, price);
         _host.OnFilled(order, fill, _instrument.MakePrice(price), liquiditySide, _now);
         if (done && !whole && !order.IsClosed)
         {

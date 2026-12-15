@@ -109,6 +109,46 @@ public sealed class BookMatchingTests
     }
 
     [Fact]
+    public void A_market_buy_skips_the_ask_already_taken_by_a_resting_buy()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? maker = null;
+        MarketOrder? taker = null;
+        sim.BookSnapshot(1000, bid: 99.99m, ask: 100.02m, size: 1m, levels: 2)
+            .At(1500, s => maker = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(100.01m))))
+            .BookSnapshot(2000, bid: 99.99m, ask: 100.00m, size: 1m, levels: 2)
+            .At(2500, s => taker = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(2m))))
+            .BookSnapshot(3000, bid: 99.99m, ask: 100.02m, size: 1m, levels: 2)
+            .Run();
+
+        Assert.Equal(LiquiditySide.Maker, sim.SingleFill(maker!).LiquiditySide);
+        Assert.Equal(sim.Qty(1m), taker!.FilledQuantity);
+        Assert.Equal(sim.Px(100.01m), sim.SingleFill(taker).LastPx);
+        Assert.Equal(OrderStatus.Canceled, taker.Status);
+    }
+
+    [Fact]
+    public void A_resting_sell_gets_only_the_bid_size_left_by_a_triggered_taker()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        MarketIfTouchedOrder? taker = null;
+        LimitOrder? maker = null;
+        sim.BookSnapshot(1000, bid: 99.98m, ask: 100.01m, size: 2m, levels: 1)
+            .At(1500, s =>
+            {
+                taker = s.Submit(s.Orders.MarketIfTouched(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(100.00m)));
+                maker = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(2m), sim.Px(99.99m)));
+            })
+            .BookSnapshot(2000, bid: 100.00m, ask: 100.01m, size: 2m, levels: 1)
+            .Run();
+
+        Assert.Equal(LiquiditySide.Taker, sim.SingleFill(taker!).LiquiditySide);
+        Assert.Equal(sim.Qty(1m), maker!.FilledQuantity);
+        Assert.Equal(LiquiditySide.Maker, sim.SingleFill(maker).LiquiditySide);
+        Assert.Equal(OrderStatus.PartiallyFilled, maker.Status);
+    }
+
+    [Fact]
     public void Fill_or_kill_is_decided_over_the_whole_book_it_can_reach()
     {
         // Four wanted, three on offer: none of it, rather than three of it. Against a touch this was decided on one
