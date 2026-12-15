@@ -328,7 +328,12 @@ public abstract class RuntimeModule : Component
         OnEvent(e);
     });
 
-    public void HandleDataResponse(DataResponse response) => Guarded(() =>
+    /// <summary>
+    /// Delivers the answer to a request this runtimeModule made. It is let through while the runtimeModule is still starting as
+    /// well as while it runs: OnStart is where history is asked for, and a data client that answers before the call
+    /// returns - a backtest's does - answers while the runtimeModule is starting, and that answer is the only one coming.
+    /// </summary>
+    public void HandleDataResponse(DataResponse response) => Guarded(State == ComponentState.Starting, () =>
     {
         _pendingRequests.Remove(response.CorrelationId);
         foreach (IData item in response.Data)
@@ -367,9 +372,11 @@ public abstract class RuntimeModule : Component
     /// <summary>
     /// Runs a handler, faulting the runtimeModule (but not the tradingRuntime) if it throws.
     /// </summary>
-    protected void Guarded(Action handler)
+    protected void Guarded(Action handler) => Guarded(false, handler);
+
+    private void Guarded(bool evenIfNotRunning, Action handler)
     {
-        if (!IsRunning)
+        if (!IsRunning && !evenIfNotRunning)
         {
             return;
         }
