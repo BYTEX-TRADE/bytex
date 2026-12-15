@@ -128,7 +128,13 @@ public readonly record struct UnixNanos(long Value) : IComparable<UnixNanos>, IC
     public UnixNanos FloorTo(long intervalNanos)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(intervalNanos, 0);
-        return new UnixNanos(Value - ((Value % intervalNanos) + intervalNanos) % intervalNanos);
+        long rem = Value % intervalNanos;
+        if (rem < 0)
+        {
+            rem += intervalNanos;
+        }
+
+        return new UnixNanos(Value - rem);
     }
 
     public UnixNanos CeilTo(long intervalNanos)

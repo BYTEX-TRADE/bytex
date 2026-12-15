@@ -339,4 +339,16 @@ public class UnixNanosTests
         Assert.Equal(new DateTimeOffset(1969, 12, 31, 23, 59, 59, TimeSpan.Zero).AddTicks(9_999_999L), new UnixNanos(-1L).ToDateTimeOffset());
         Assert.Equal(1969, new UnixNanos(-1L).ToDateTimeUtc().Year);
     }
+
+    [Fact]
+    public void FloorTo_does_not_overflow_when_interval_exceeds_half_of_long_max()
+    {
+        long interval = (long.MaxValue / 2L) + 1000L;
+        UnixNanos value = new(interval - 1L);
+
+        UnixNanos floored = value.FloorTo(interval);
+
+        Assert.Equal(0L, floored.Value);
+        Assert.Equal(interval, value.CeilTo(interval).Value);
+    }
 }
