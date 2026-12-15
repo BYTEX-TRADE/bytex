@@ -208,6 +208,7 @@ public sealed class ModuleHost : Component
             }
         }
 
+        strategy.ReleaseDataSubscriptions();
         strategy.Dispose();
         Log.LogInformation("Removed strategy {StrategyId}", id);
         return true;
@@ -229,6 +230,7 @@ public sealed class ModuleHost : Component
         }
 
         _runtimeModules.Remove(runtimeModule);
+        runtimeModule.ReleaseDataSubscriptions();
         runtimeModule.Dispose();
         Log.LogInformation("Removed runtimeModule {RuntimeModuleId}", id);
         return true;
@@ -295,6 +297,7 @@ public sealed class ModuleHost : Component
             if (runtimeModule.State is ComponentState.Ready or ComponentState.Stopped)
             {
                 runtimeModule.Reset();
+                runtimeModule.ForgetDataSubscriptions();
                 (runtimeModule as Strategy)?.ResetIdSequence();
             }
         }
