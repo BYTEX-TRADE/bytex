@@ -708,6 +708,27 @@ public sealed class NodeControlTests
         Assert.Equal(OrderStatus.Denied, await StatusOfAsync(rig, beyond));
     }
 
+    [Fact]
+    public async Task Limits_with_a_member_the_node_does_not_know_change_nothing()
+    {
+        // A misspelt limit is a limit somebody believes they have set. Read leniently it is no limit at all, and since
+        // the command replaces what the node enforces, every limit the node had would go with it.
+        await using Rig rig = await StartAsync();
+        await using NodeControlClient client = await NodeControlClient.ConnectAsync(rig.Channel, _timeout);
+        using CancellationTokenSource limit = new(_timeout);
+        await using IAsyncEnumerator<ControlMessage> messages = client.ReadAsync(limit.Token).GetAsyncEnumerator();
+        await NextAsync(messages, ControlProtocol.Hello);
+        await client.SetLimitsAsync(new RiskLimits { MaxWorkingOrders = 1 });
+        await NextAsync(messages, ControlProtocol.Status);
+
+        await client.SendAsync(ControlProtocol.CmdLimits, new { maxWorkingOrder = 5 });
+        JsonElement status = await NextAsync(messages, ControlProtocol.Status);
+
+        Assert.True(status.GetProperty("limits").TryGetProperty("maxWorkingOrders", out JsonElement kept), "the node dropped the limit it had");
+        Assert.Equal(1, kept.GetInt32());
+        Assert.Equal(1, await rig.Node.Loop.InvokeAsync(() => rig.Node.TradingRuntime.OrderPolicy.Limits.MaxWorkingOrders).WaitAsync(_timeout));
+    }
+
     /// <summary>Submits a limit order and returns it without waiting for the venue: a denied order never reaches one.</summary>
     private static Task<Order> SubmitAsync(Rig rig) => rig.Node.Loop.InvokeAsync(() =>
     {
