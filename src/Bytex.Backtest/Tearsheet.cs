@@ -185,7 +185,7 @@ public static class TearsheetWriter
 
             IReadOnlyList<EquityPoint> drawn = Reduce(curve);
             Equity(sb, drawn);
-            Underwater(sb, drawn);
+            Underwater(sb, drawn, r.Currencies.FirstOrDefault(c => c.Currency.Equals(currency))?.StartingBalance);
             sb.Append("<p class=\"caption\">")
               .Append(curve.Count.ToString("N0", CultureInfo.InvariantCulture))
               .Append(curve.Count == 1 ? " sample" : " samples");
@@ -554,11 +554,13 @@ public static class TearsheetWriter
         sb.Append("<p class=\"caption\">Lowest ").Append(N(low)).Append(", highest ").Append(N(high)).Append(".</p>\n");
     }
 
-    private static void Underwater(StringBuilder sb, IReadOnlyList<EquityPoint> points)
+    private static void Underwater(StringBuilder sb, IReadOnlyList<EquityPoint> points, decimal? starting)
     {
-        // Drawn from the same reduced points as the curve above, so the two charts agree with each other.
+        // Drawn from the same reduced points as the curve above, so the two charts agree with each other. The first
+        // peak is the balance the run started with, as it is for the max drawdown printed above: a first point that
+        // already paid for a fill is below it.
         List<decimal> under = new(points.Count);
-        decimal peak = points[0].Equity;
+        decimal peak = starting ?? points[0].Equity;
         foreach (EquityPoint point in points)
         {
             peak = Math.Max(peak, point.Equity);

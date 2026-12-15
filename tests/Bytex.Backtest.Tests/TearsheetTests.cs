@@ -248,6 +248,36 @@ public sealed class TearsheetTests
         Assert.True(drawn.Split(' ').Length < 2_000, "the chart drew " + drawn.Split(' ').Length + " points");
     }
 
+[Fact]
+    public void The_underwater_chart_measures_from_the_starting_balance_as_the_max_drawdown_does()
+    {
+        // A strategy that buys on the first quote pays its fee before the first equity point is taken, so that point
+        // is already 10 below the 100 000 the run started with. The max drawdown counts that fall, because the
+        // starting balance is its first peak; the chart of distance below the peak has to show the same fall rather
+        // than say the account was never below it.
+        using SimHarness sim = SimHarness.Perp(new SimOptions { FeeModel = new FixedFeeModel(new Money(10m, Currencies.USDT)) });
+        bool bought = false;
+        sim.Strategy.QuoteHandler = (s, _) =>
+        {
+            if (!bought)
+            {
+                bought = true;
+                s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(1m)));
+            }
+        };
+        sim.Quote(1000, 50_000.0m, 50_000.0m).Quote(2000, 50_100.0m, 50_100.0m).Run();
+
+        BacktestResult result = sim.Engine.GetResult();
+        CurrencyStatistics usdt = result.Currencies.Single(c => c.Currency.Equals(Currencies.USDT));
+        Assert.Equal(99_990m, result.EquityCurves[Currencies.USDT][0].Equity);
+        Assert.Equal(10m, usdt.MaxDrawdown);
+
+        string html = TearsheetWriter.ToHtml(result);
+
+        Assert.DoesNotContain("Never below its running peak", html, StringComparison.Ordinal);
+        Assert.Contains("chart underwater", html, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_flat_run_with_nothing_in_it_still_renders()
     {
