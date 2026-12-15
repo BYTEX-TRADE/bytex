@@ -185,12 +185,35 @@ public sealed class BybitExecutionClientTests
     [Fact]
     public async Task Cancel_all_uses_the_venue_endpoint_for_the_symbol()
     {
+        // A contract family cancels every kind of order when no filter is passed, so one request is the whole of it.
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        rig.Routes.On("POST", "/v5/order/cancel-all", BybitPayloads.Envelope("{\"list\":[]}"));
+
+        await rig.Client.CancelAllOrdersAsync(new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, BybitExecRig.Strategy, rig.Instrument.Id, null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        BybitExecRig.AssertBody(Assert.Single(rig.Server.RequestsTo("/v5/order/cancel-all")), "category=linear;symbol=BTCUSDT", "orderFilter");
+    }
+
+    [Fact]
+    public async Task Spot_cancel_all_also_cancels_the_conditional_orders_this_client_places()
+    {
+        // This client places a spot stop with orderFilter=StopOrder. The venue's spot cancel-all cancels only
+        // orderFilter=Order when no filter is passed, so a cancel-all that sends none leaves every stop working.
         await using BybitExecRig rig = new(BybitProductType.Spot);
         rig.Routes.On("POST", "/v5/order/cancel-all", BybitPayloads.Envelope("{\"list\":[]}"));
 
         await rig.Client.CancelAllOrdersAsync(new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, BybitExecRig.Strategy, rig.Instrument.Id, null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None).WaitAsync(Wait.Timeout);
 
-        BybitExecRig.AssertBody(Assert.Single(rig.Server.Requests), "category=spot;symbol=BTCUSDT", string.Empty);
+        IReadOnlyList<RecordedRequest> cancels = rig.Server.RequestsTo("/v5/order/cancel-all");
+        Assert.Contains(cancels, r => OrderFilterOf(r) == "StopOrder");
+        Assert.Contains(cancels, r => OrderFilterOf(r) is null or "Order");
+        Assert.All(cancels, r => BybitExecRig.AssertBody(r, "category=spot;symbol=BTCUSDT", string.Empty));
+    }
+
+    private static string? OrderFilterOf(RecordedRequest request)
+    {
+        using JsonDocument doc = JsonDocument.Parse(request.Body);
+        return doc.RootElement.TryGetProperty("orderFilter", out JsonElement filter) ? filter.GetString() : null;
     }
 
     // ----- Private stream -----

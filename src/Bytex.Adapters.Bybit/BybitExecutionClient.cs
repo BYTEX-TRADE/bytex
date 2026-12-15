@@ -572,13 +572,31 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             return;
         }
 
-        try
+        // On spot the venue cancels only orderFilter=Order when no filter is passed, and the stops this client places
+        // there carry orderFilter=StopOrder, so they need a cancel of their own. The contract families cancel every
+        // kind of order when no filter is passed.
+        string?[] filters = _config.ProductType == BybitProductType.Spot ? [null, "StopOrder"] : [null];
+        foreach (string? filter in filters)
         {
-            await _http.PostSignedAsync("/v5/order/cancel-all", new { category = Category, symbol = BybitVenue.ToRawSymbol(command.MarketKey) }, ct).ConfigureAwait(false);
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            Log.LogError(e, "Bybit cancel-all failed for {MarketKey}", command.MarketKey);
+            Dictionary<string, object> body = new()
+            {
+                ["category"] = Category,
+                ["symbol"] = BybitVenue.ToRawSymbol(command.MarketKey),
+            };
+
+            if (filter is not null)
+            {
+                body["orderFilter"] = filter;
+            }
+
+            try
+            {
+                await _http.PostSignedAsync("/v5/order/cancel-all", body, ct).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                Log.LogError(e, "Bybit cancel-all failed for {MarketKey}", command.MarketKey);
+            }
         }
     }
 
