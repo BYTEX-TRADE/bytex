@@ -476,6 +476,49 @@ public sealed class SimulationModuleTests
         Assert.Single(venue.Charges);
     }
 
+    [Fact]
+    public void A_negative_module_charge_checks_maintenance_margin_immediately_before_subsequent_quotes()
+    {
+        // Starting with 4 000 USDT and 1 BTC long at 50 000 (initial margin 2 500, maintenance margin 1 250),
+        // a 6% rollover charge takes 3 000 USDT, dropping equity to 1 000 USDT (< 1 250 USDT).
+        // A subsequent gap-up quote to 55 000 must not mask that insolvency.
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            StartingBalances = [new Money(4_000m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+            Modules = [new RolloverInterestModule(_rollover, 0.06m, 0.06m)],
+        });
+
+        sim.Quote(OneSecond, 50_000.0m, 50_000.0m)
+            .At(OneSecond + 500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(JustAfterRollover, 55_000.0m, 55_000.0m)
+            .Run();
+
+        Assert.Single(sim.Exchange.ModuleCharges);
+        Assert.Single(sim.Exchange.Liquidations);
+        Assert.Empty(sim.Engine.Cache.PositionsOpen());
+    }
+
+    [Fact]
+    public void A_multi_day_gap_stops_charging_rollover_once_a_charge_liquidates_the_position()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            StartingBalances = [new Money(4_000m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+            Modules = [new RolloverInterestModule(_rollover, 0.06m, 0.06m)],
+        });
+
+        sim.Quote(OneSecond, 50_000.0m, 50_000.0m)
+            .At(OneSecond + 500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(ThreeDaysLater, 50_000.0m, 50_000.0m)
+            .Run();
+
+        Assert.Single(sim.Exchange.ModuleCharges);
+        Assert.Single(sim.Exchange.Liquidations);
+        Assert.Empty(sim.Engine.Cache.PositionsOpen());
+    }
+
     private static UnixNanos At(int day, int hour, int minute) =>
         UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, day, hour, minute, 0, TimeSpan.Zero));
 
