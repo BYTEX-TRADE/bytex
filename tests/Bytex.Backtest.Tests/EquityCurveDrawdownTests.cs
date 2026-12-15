@@ -117,4 +117,28 @@ public sealed class EquityCurveDrawdownTests
         Assert.NotEqual(0d, usdt.SortinoRatio);
         Assert.Equal(2_000m, usdt.MaxDrawdown);
     }
+
+    [Fact]
+    public void Daily_returns_on_negative_equity_keep_loss_sign_for_sharpe_and_sortino()
+    {
+        const long day = 86_400_000L;
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            StartingBalances = [new Money(10_000m, Currencies.USDT)],
+            DefaultLeverage = 10m,
+            Liquidate = false,
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        });
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 35_000.0m, 35_000.0m)
+            .Quote(day + 1000, 25_000.0m, 25_000.0m)
+            .Quote((2 * day) + 1000, 10_000.0m, 10_000.0m)
+            .Run();
+
+        CurrencyStatistics usdt = Usdt(sim.Engine.GetResult());
+
+        Assert.True(usdt.SharpeRatio < 0d, $"Expected negative SharpeRatio on continuous losses, got {usdt.SharpeRatio}");
+        Assert.True(usdt.SortinoRatio < 0d, $"Expected negative SortinoRatio on continuous losses, got {usdt.SortinoRatio}");
+    }
 }
