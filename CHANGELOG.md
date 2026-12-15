@@ -10,6 +10,12 @@ change public APIs; a patch version only fixes.
 The 0.11.0 candidate below is awaiting review and owner acceptance; it has not
 been published.
 
+### Added
+
+- Elder Ray indicator (`ElderRay`, factory name `ELDERRAY`, document node
+  `ind.elderray`): bull power (high minus the EMA of the close) and bear power
+  (low minus the same EMA), default period 13.
+
 ## [0.11.0] - Unreleased
 
 ### Changed
