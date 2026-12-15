@@ -291,7 +291,7 @@ internal static class TypeActivator
             Type configType = configCtor.GetParameters()[0].ParameterType;
             object config = payload.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
                 ? Activator.CreateInstance(configType) ?? throw new InvalidOperationException($"Cannot create {configType.Name}.")
-                : JsonSerializer.Deserialize(payload.GetRawText(), configType, BytexJson.Options) ?? throw new InvalidOperationException($"Cannot deserialise {configType.Name}.");
+                : ReadPayload(payload, configType);
 
             if (baseConfig is not null)
             {
@@ -308,6 +308,26 @@ internal static class TypeActivator
         }
 
         throw new InvalidOperationException($"Type {type.Name} has no usable constructor (expected (TConfig) or ()).");
+    }
+
+    /// <summary>
+    /// The payload as the config type, read strictly: a member the type does not have is refused by name rather than
+    /// skipped, as it is for a client's settings and a document's payload. A payload is written by hand, and a
+    /// misspelled parameter left the strategy running on its default with nothing said.
+    /// </summary>
+    private static object ReadPayload(JsonElement payload, Type configType)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize(payload.GetRawText(), configType, BytexJson.Strict)
+                ?? throw new InvalidOperationException($"Cannot deserialise {configType.Name}.");
+        }
+        catch (JsonException e)
+        {
+            throw new InvalidOperationException(
+                $"The payload cannot be read as {configType.Name}: {e.Message} A member {configType.Name} does not have is "
+                + "refused rather than skipped, because nothing would have read it: remove it, or correct its spelling.", e);
+        }
     }
 
     /// <summary>A config of the same type with nothing set, to tell "the payload said so" from "this is the default".</summary>
