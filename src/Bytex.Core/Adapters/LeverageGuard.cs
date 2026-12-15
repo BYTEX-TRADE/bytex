@@ -40,6 +40,14 @@ public static class LeverageGuard
             return;
         }
 
+        if (wanted <= 0m)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(configured),
+                wanted,
+                string.Create(CultureInfo.InvariantCulture, $"{venue} leverage must be positive; got {wanted}x."));
+        }
+
         foreach (Instrument instrument in tradable)
         {
             if (instrument.MaxLeverage is not { } granted || wanted <= granted)

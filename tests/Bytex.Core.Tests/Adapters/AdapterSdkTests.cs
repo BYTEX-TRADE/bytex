@@ -335,6 +335,14 @@ public class AdapterSdkTests
         Assert.Equal(ours.ClientOrderId, client.Placed(null, venueId)!.ClientOrderId);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public void Leverage_guard_rejects_zero_or_negative_configured_leverage(decimal leverage)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => LeverageGuard.EnsureGranted(leverage, [TestInstruments.BtcUsdt()], "BINANCE"));
+    }
+
     private static T Open<T>(Cache cache, T order) where T : Order
     {
         cache.AddOrder(order);
