@@ -1081,4 +1081,39 @@ public sealed class KrakenExecutionClientTests
 
         Assert.Empty(spot.Except(futures, StringComparer.Ordinal));
     }
+
+    [Fact]
+    public async Task Futures_fill_ownership_is_checked_before_recording_fill_dedup_id()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        await rig.Session.ReceiveTextAsync(Wait.Timeout);
+
+        LimitOrder order = rig.Orders.Limit(
+            _perp,
+            OrderSide.Buy,
+            rig.Instrument.MakeQuantity(0.001m),
+            rig.Instrument.MakePrice(50_000m),
+            clientOrderId: new ClientOrderId("O-EARLY-FILL"));
+
+        const string fillFrame = """
+            {"feed":"fills","fills":[{"fill_id":"fill-early-1","cli_ord_id":"O-EARLY-FILL","order_id":"ord-early-1","qty":0.001,"price":50000,"buy":true,"fill_type":"taker","time":1790359841000}]}
+            """;
+
+        // First delivery arrives before the order is present in Cache; it must not poison _seenFills.
+        await rig.Session.SendTextAsync(fillFrame);
+        await rig.Session.SendTextAsync(KrakenPayloads.FuturesChallenge);
+        for (int i = 0; i < KrakenFuturesVenue.PrivateFeeds.Count; i++)
+        {
+            await rig.Session.ReceiveTextAsync(Wait.Timeout);
+        }
+
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        await rig.Session.SendTextAsync(fillFrame);
+
+        OrderFilled filled = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal(new TradeId("fill-early-1"), filled.TradeId);
+        Assert.Equal(order.ClientOrderId, filled.ClientOrderId);
+        Assert.Equal(0.001m, filled.LastQty.Value);
+        Assert.Equal(50_000m, filled.LastPx.Value);
+    }
 }
