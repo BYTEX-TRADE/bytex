@@ -322,6 +322,27 @@ public class ExtendedIndicatorTests
         Assert.True(psar.Value >= 90m, "the stop is now above price");
     }
 
+    [Fact]
+    public void A_parabolic_sar_starts_a_slow_rally_long_and_does_not_turn_over_inside_it()
+    {
+        // Every bar is half a point above the one before: a higher high and a higher low each time, but a close below the
+        // previous bar's high. The first two bars moved up and not down, so the trend starts long - TA-Lib takes the first
+        // direction from the directional movement of those two bars, and TradingView from their closes; both say long.
+        ParabolicSar psar = new();
+
+        for (int i = 0; i < 10; i++)
+        {
+            decimal close = 100m + (i * 0.5m);
+            psar.Update(Make.Bar(close + 1m, close - 1m, close));
+            if (psar.IsInitialized)
+            {
+                Assert.Equal(1, psar.Direction);
+                Assert.False(psar.Flipped, $"bar {i + 1} reported a reversal inside a steady rally");
+                Assert.True(psar.Value <= close - 1m, "in an uptrend the stop is at or below the bar's low");
+            }
+        }
+    }
+
     // ----- Book imbalance -----
 
     [Fact]
