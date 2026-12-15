@@ -137,7 +137,7 @@ public sealed class ContingentOrderTests
         Assert.Equal(sim.Px(98.90m), sim.SingleFill(pair.Orders[1]).LastPx);
     }
 
-    [Fact(Skip = "BUG: #983 an OCO leg that fills on arrival leaves its sibling working")]
+    [Fact]
     public void One_cancels_other_pair_cancels_the_survivor_when_a_leg_fills_on_arrival()
     {
         // The market is already above the take-profit when the pair arrives, so the sell limit at 101.00 takes the 101.50
