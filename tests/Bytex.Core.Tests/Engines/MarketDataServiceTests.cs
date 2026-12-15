@@ -665,5 +665,46 @@ public class MarketDataServiceTests
         Assert.Equal(1, h.Engine.CommandCount);
     }
 
+    [Fact]
+    public void Clear_prefixed_delta_snapshot_batch_observes_own_order_queue_after_applying_full_batch()
+    {
+        Harness h = new();
+        h.Engine.Process(new OrderBookDeltas(
+            TestIds.BtcUsdt,
+            [
+                new OrderBookDelta(TestIds.BtcUsdt, BookAction.Add, new BookOrder(OrderSide.Buy, Price.Parse("49000.00"), Quantity.Parse("5.000"), 1), RecordFlags.None, 1, TestOrders.T0, TestOrders.T0),
+                new OrderBookDelta(TestIds.BtcUsdt, BookAction.Add, new BookOrder(OrderSide.Sell, Price.Parse("49001.00"), Quantity.Parse("5.000"), 2), RecordFlags.Last, 2, TestOrders.T0, TestOrders.T0),
+            ],
+            RecordFlags.Snapshot, 2, TestOrders.T0, TestOrders.T0));
+
+        Bytex.Core.Model.Orders.LimitOrder order = TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "49000.00");
+        h.Cache.AddOrder(order);
+        order.Apply(TestEvents.Submitted(order));
+        h.Cache.UpdateOrder(order);
+        order.Apply(TestEvents.Accepted(order, "V-1"));
+        h.Cache.UpdateOrder(order);
+        Assert.Equal(5m, h.Cache.OwnOrders.SizeAhead(order.ClientOrderId));
+
+        h.Engine.Process(new OrderBookDeltas(
+            TestIds.BtcUsdt,
+            [
+                OrderBookDelta.Clear(TestIds.BtcUsdt, 3, TestOrders.T0, TestOrders.T0),
+                new OrderBookDelta(TestIds.BtcUsdt, BookAction.Add, new BookOrder(OrderSide.Buy, Price.Parse("49000.00"), Quantity.Parse("5.000"), 1), RecordFlags.None, 4, TestOrders.T0, TestOrders.T0),
+                new OrderBookDelta(TestIds.BtcUsdt, BookAction.Add, new BookOrder(OrderSide.Sell, Price.Parse("49001.00"), Quantity.Parse("5.000"), 2), RecordFlags.Last, 5, TestOrders.T0, TestOrders.T0),
+            ],
+            RecordFlags.Snapshot, 5, TestOrders.T0, TestOrders.T0));
+        Assert.Equal(5m, h.Cache.OwnOrders.SizeAhead(order.ClientOrderId));
+
+        h.Engine.Process(new OrderBookDeltas(
+            TestIds.BtcUsdt,
+            [
+                OrderBookDelta.Clear(TestIds.BtcUsdt, 6, TestOrders.T0, TestOrders.T0),
+                new OrderBookDelta(TestIds.BtcUsdt, BookAction.Add, new BookOrder(OrderSide.Buy, Price.Parse("49000.00"), Quantity.Parse("3.000"), 1), RecordFlags.None, 7, TestOrders.T0, TestOrders.T0),
+                new OrderBookDelta(TestIds.BtcUsdt, BookAction.Add, new BookOrder(OrderSide.Sell, Price.Parse("49001.00"), Quantity.Parse("5.000"), 2), RecordFlags.Last, 8, TestOrders.T0, TestOrders.T0),
+            ],
+            RecordFlags.Snapshot, 8, TestOrders.T0, TestOrders.T0));
+        Assert.Equal(3m, h.Cache.OwnOrders.SizeAhead(order.ClientOrderId));
+    }
+
     private sealed record NewsItem(string Headline, UnixNanos EventTime, UnixNanos CreatedTime) : CustomData(EventTime, CreatedTime);
 }
