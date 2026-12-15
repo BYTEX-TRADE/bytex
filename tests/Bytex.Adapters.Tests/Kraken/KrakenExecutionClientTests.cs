@@ -620,7 +620,7 @@ public sealed class KrakenExecutionClientTests
         Assert.Equal(1790359841_138228700L, fill.EventTime.Value);
     }
 
-    [Fact(Skip = "BUG: #975 Kraken spot fill reports read only the first page of TradesHistory")]
+    [Fact]
     public async Task A_fill_report_reads_every_page_of_the_trades_history()
     {
         // TradesHistory answers one page of trades (50 by default, at most 100). With with_cursor set, the answer
