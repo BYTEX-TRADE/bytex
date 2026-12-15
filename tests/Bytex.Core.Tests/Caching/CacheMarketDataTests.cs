@@ -128,6 +128,23 @@ public class CacheMarketDataTests
         Assert.Equal(["3.00", "2.50", "1.00"], cache.Bars(BtcMinute).Select(b => b.Close.ToString()));
     }
 
+    [Fact]
+    public void The_closed_bar_takes_the_place_of_the_revisions_of_its_own_interval()
+    {
+        // A venue forwarding revisions sends the forming bar again and again, then the closed one under the same
+        // timestamp. The closed bar is the last word on that interval, not an interval of its own: the bar before it in
+        // the window is the previous minute.
+        Cache cache = new();
+        cache.AddBar(MinuteBar(BtcMinute, "1.00", 60));
+        cache.AddBar(MinuteBar(BtcMinute, "1.50", 120, revision: true));
+        cache.AddBar(MinuteBar(BtcMinute, "1.80", 120, revision: true));
+
+        cache.AddBar(MinuteBar(BtcMinute, "2.00", 120));
+
+        Assert.Equal(["2.00", "1.00"], cache.Bars(BtcMinute).Select(b => b.Close.ToString()));
+        Assert.Equal(Price.Parse("1.00"), cache.Bar(BtcMinute, 1)?.Close);
+    }
+
     [Theory]
     [InlineData(PriceType.Bid, "49990.00")]
     [InlineData(PriceType.Ask, "50010.00")]
