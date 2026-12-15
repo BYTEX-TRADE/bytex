@@ -1,0 +1,396 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "hour",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only BTC-USDT 1h. Buys a close that breaks above a tight 48-bar shelf (range width at most 5%) only while on-balance volume has risen over the last 24 bars and RSI(14) is between 52 and 72, so the break is backed by accumulation rather than a single thin print and is not already overbought. Stop is 2 ATR below entry, target 2.5R, stop trails to breakeven after 1R, a 72-bar time stop closes a trade that goes nowhere, and a 24-bar cooldown after a losing close keeps the strategy out of a failed shelf. Allocation is 20% of the free balance per trade, capped at 25%.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "shelf:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "obv:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "shelf:high",
+      "to": "shelfWidth:value"
+    },
+    {
+      "from": "shelf:low",
+      "to": "shelfWidth:reference"
+    },
+    {
+      "from": "shelfWidth:value",
+      "to": "shelfTight:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "shelf:high",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "obv:value",
+      "to": "obvSlope:value"
+    },
+    {
+      "from": "obvSlope:value",
+      "to": "accumulating:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiWarm:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiNotHot:a"
+    },
+    {
+      "from": "breakout:out",
+      "to": "shelfBreak:a"
+    },
+    {
+      "from": "shelfTight:out",
+      "to": "shelfBreak:b"
+    },
+    {
+      "from": "accumulating:out",
+      "to": "shelfBreak:c"
+    },
+    {
+      "from": "shelfBreak:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "rsiWarm:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "rsiNotHot:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "tijjania-accumulation-shelf-breakout",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/OKX/BTC-USDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "ranging-to-trending",
+    "tags": [
+      "breakout",
+      "accumulation",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Accumulation shelf breakout",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "shelf",
+      "params": {
+        "excludeCurrent": true,
+        "lookback": {
+          "$param": "lookback"
+        }
+      },
+      "type": "level.range"
+    },
+    {
+      "id": "shelfWidth",
+      "params": {
+        "unit": "percent"
+      },
+      "type": "ind.distance"
+    },
+    {
+      "id": "shelfTight",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "shelfWidthPct"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "breakout",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "obv",
+      "params": {
+        "priceType": "last"
+      },
+      "type": "ind.obv"
+    },
+    {
+      "id": "obvSlope",
+      "params": {
+        "lookback": 24,
+        "percent": false
+      },
+      "type": "ind.slope"
+    },
+    {
+      "id": "accumulating",
+      "params": {
+        "op": "gt",
+        "value": 0
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "rsiWarm",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "rsiFloor"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rsiNotHot",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "rsiCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": 24
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "shelfBreak",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "allocPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": 72,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Shelf lookback (bars)",
+      "max": "240",
+      "min": "12",
+      "name": "lookback",
+      "step": "1",
+      "type": "int",
+      "value": "48"
+    },
+    {
+      "label": "Maximum shelf width (% of range low)",
+      "max": "20",
+      "min": "1",
+      "name": "shelfWidthPct",
+      "step": "0.5",
+      "type": "decimal",
+      "value": "5"
+    },
+    {
+      "label": "RSI floor",
+      "max": "70",
+      "min": "30",
+      "name": "rsiFloor",
+      "step": "1",
+      "type": "decimal",
+      "value": "52"
+    },
+    {
+      "label": "RSI cap",
+      "max": "90",
+      "min": "55",
+      "name": "rsiCap",
+      "step": "1",
+      "type": "decimal",
+      "value": "72"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "5",
+      "min": "0.5",
+      "name": "stopAtr",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Target (R)",
+      "max": "5",
+      "min": "0.5",
+      "name": "targetR",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "2.5"
+    },
+    {
+      "label": "Allocation per trade (% of free balance)",
+      "max": "50",
+      "min": "1",
+      "name": "allocPct",
+      "step": "1",
+      "type": "decimal",
+      "value": "20"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "breakout",
+        "shelfTight",
+        "accumulating",
+        "rsiWarm",
+        "rsiNotHot",
+        "shelfBreak",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
