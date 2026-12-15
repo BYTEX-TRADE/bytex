@@ -227,6 +227,9 @@ wrote it, it was dropped, and they passed on the venue's default.
   the fill to the position the order names.
 - The venue sees each data element before strategies do, so resting orders
   match before the strategy reacts to the same tick.
+- Given several time-bar series of one instrument, the venue matches on the
+  finest of them. A coarser bar covers prices the finer ones have already
+  walked, so it reaches strategies and not the matching.
 - The venue holds what an order will need while it rests, and publishes the
   account so `Locked` and `Free` say what is still available. On a cash account
   that is the quote currency a buy will spend plus its commission, or the base
