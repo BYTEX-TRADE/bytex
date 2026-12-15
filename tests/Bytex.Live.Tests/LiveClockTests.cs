@@ -150,7 +150,7 @@ public sealed class LiveClockTests
     // delay in one call, so an alert or interval beyond that - a GTD order expiring in two months, a quarterly
     // rebalance - faulted its timer task on the first wait and never fired, with nothing logged. The fault is only
     // visible as an unobserved task exception, which is what this reads.
-    [Fact(Skip = "BUG: #976 LiveClock timers due more than 49.7 days ahead fault and never fire")]
+    [Fact]
     public async Task A_timer_due_more_than_fifty_days_ahead_keeps_waiting_instead_of_faulting()
     {
         List<Exception> faults = new();
