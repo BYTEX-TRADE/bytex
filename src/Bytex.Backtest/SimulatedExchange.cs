@@ -290,6 +290,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         _owners.Clear();
         _reserved.Clear();
         _locked.Clear();
+        _pendingChildren.Clear();
         _announcedChildren.Clear();
         foreach (Money balance in _config.StartingBalances)
         {
@@ -1323,15 +1324,23 @@ public sealed class SimulatedExchange : IMatchingEngineHost
 
     public ExecutionMassStatus GenerateMassStatus()
     {
+        OrderStatusReport Report(Order order, VenueOrderId venueOrderId, OrderStatus status) =>
+            new(AccountId, order.MarketKey, order.ClientOrderId, venueOrderId,
+                order.Side, order.Type, order.TimeInForce, status, order.Quantity, order.FilledQuantity, order.TsAccepted ?? order.CreatedTime, order.TsLast, Now, Guid.NewGuid(),
+                order.Price, order.TriggerPrice, order.TriggerType, Tags: order.Tags);
+
         List<OrderStatusReport> orders = new();
         foreach (OrderMatchingEngine engine in _engines.Values)
         {
             foreach (Order order in engine.OpenOrders)
             {
-                orders.Add(new OrderStatusReport(AccountId, order.MarketKey, order.ClientOrderId, engine.VenueOrderIdFor(order.ClientOrderId) ?? new VenueOrderId("V-0"),
-                    order.Side, order.Type, order.TimeInForce, order.Status, order.Quantity, order.FilledQuantity, order.TsAccepted ?? order.CreatedTime, order.TsLast, Now, Guid.NewGuid(),
-                    order.Price, order.TriggerPrice, order.TriggerType, Tags: order.Tags));
+                orders.Add(Report(order, engine.VenueOrderIdFor(order.ClientOrderId) ?? new VenueOrderId("V-0"), order.Status));
             }
+        }
+
+        foreach (Order child in _pendingChildren)
+        {
+            orders.Add(Report(child, _announcedChildren[child.ClientOrderId], OrderStatus.Accepted));
         }
 
         List<PositionStatusReport> positions = new();
