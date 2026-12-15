@@ -83,4 +83,64 @@ public sealed class RuntimeTests
         Assert.Contains("\"index\":", text, StringComparison.Ordinal);
         Assert.Contains("\"phase\":", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Bracket_node_ignores_new_trigger_while_previous_entry_order_is_still_working()
+    {
+        const string Doc = """
+            {
+              "schemaVersion": "2.0",
+              "id": "bracket-working-guard",
+              "name": "Do not submit duplicate bracket while entry is working",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "clock", "type": "flow.timer", "params": { "everyBars": 2, "fireImmediately": true } },
+                { "id": "entryPx", "type": "level.pinned", "params": { "price": "90" } },
+                { "id": "stopPx", "type": "level.pinned", "params": { "price": "85" } },
+                { "id": "targetPx", "type": "level.pinned", "params": { "price": "110" } },
+                { "id": "bracket", "type": "act.bracket", "params": { "side": "buy", "sizing": { "mode": "fixed", "value": "0.05" }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "clock:tick", "to": "bracket:trigger" },
+                { "from": "entryPx:price", "to": "bracket:entry" },
+                { "from": "stopPx:price", "to": "bracket:stop" },
+                { "from": "targetPx:price", "to": "bracket:target" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        StrategyDocument document = DocumentJson.Deserialize(Doc);
+        Bytex.Core.Model.Instruments.Instrument instrument = Fixtures.BtcUsdt();
+        Bytex.Core.Model.Data.CandleSeries series = Fixtures.MinuteBars(instrument);
+        Bytex.Core.Model.Primitives.UnixNanos t0 = Bytex.Core.Model.Primitives.UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        long step = series.Spec.IntervalNanos;
+        Bytex.Core.Model.Data.Bar MakeBar(int i, decimal px)
+        {
+            Bytex.Core.Model.Primitives.UnixNanos ts = t0.AddNanos(step * i);
+            Bytex.Core.Model.Primitives.Price p = instrument.MakePrice(px);
+            return new Bytex.Core.Model.Data.Bar(series, p, p, p, p, instrument.MakeQuantity(1m), ts, ts);
+        }
+
+        // Price stays at 100 so bar 1's limit buy at 90 stays resting (_entry.IsWorking == true, portfolio still flat).
+        // Bar 3's second timer tick must be skipped rather than submitting a second duplicate bracket.
+        using Bytex.Backtest.BacktestEngine engine = new(new Bytex.Backtest.BacktestEngineConfig { RunId = "bracket-working" });
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new Bytex.Backtest.SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = Bytex.Core.Model.AccountType.Cash,
+            LatencyModel = Bytex.Backtest.LatencyModel.Uniform(TimeSpan.FromSeconds(150)),
+            StartingBalances = [new Bytex.Core.Model.Primitives.Money(1_000_000m, Bytex.Core.Model.Primitives.Currencies.USDT)],
+        });
+        engine.AddData(new Bytex.Core.Model.Data.IData[] { MakeBar(1, 100m), MakeBar(2, 100m), MakeBar(3, 100m), MakeBar(4, 100m) });
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = new StrategyId("Doc-001") });
+        engine.AddStrategy(strategy);
+        engine.Run();
+
+        Assert.Equal(3, engine.GetResult().TotalOrders);
+        Assert.Contains(strategy.Decisions, d => d.Kind == "skip" && d.Message.Contains("order already working", StringComparison.Ordinal));
+    }
 }
