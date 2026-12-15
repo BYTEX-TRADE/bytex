@@ -118,6 +118,11 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     private readonly BitgetCredentials _credentials;
     private readonly HashSet<string> _seenTrades = new(StringComparer.Ordinal);
     private readonly Dictionary<Currency, AccountBalance> _balances = [];
+
+    // Spot orders this client has amended. The venue's cancel-replace cancels the order under the engine's own id and
+    // rests the replacement under that id with ReplacementSuffix, so from then on the order at the venue is the
+    // replacement and the engine's own id names one that is gone.
+    private readonly HashSet<ClientOrderId> _replaced = [];
     private readonly object _gate = new();
     private WebSocketClient? _ws;
 
@@ -408,6 +413,15 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             // whichever one happened to be tried first.
             case "cancelled":
             case "canceled":
+                if (string.Equals(clientOid, clientOrderId.Value, StringComparison.Ordinal) && Replaced(clientOrderId))
+                {
+                    // The original a spot amend replaced, cancelled by the venue's cancel-replace as asked. The
+                    // engine's order lives on as the replacement, under the id with ReplacementSuffix, so this ends
+                    // nothing.
+                    Log.LogDebug("Bitget cancelled {ClientOrderId} in replacing it; the order lives on as its replacement", clientOrderId);
+                    break;
+                }
+
                 GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 break;
             case "rejected":
@@ -852,17 +866,53 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         }
 
         GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+
+        // Marked before the request rather than after its answer: the venue's push about the original it cancelled can
+        // arrive before the answer does. Taken back if the venue refuses, when the original is still the live order.
+        bool marked = false;
+        if (!IsFutures)
+        {
+            lock (_gate)
+            {
+                marked = _replaced.Add(command.ClientOrderId);
+            }
+        }
+
         try
         {
             await _http.PostSignedAsync(IsFutures ? FuturesModifyOrderPath : SpotCancelReplacePath, body, ct).ConfigureAwait(false);
         }
         catch (BitgetApiException e)
         {
+            Unmark(marked, command.ClientOrderId);
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Msg.Length > 0 ? e.Msg : e.Message, Clock.Timestamp);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
+            Unmark(marked, command.ClientOrderId);
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
+        }
+    }
+
+    private void Unmark(bool marked, ClientOrderId clientOrderId)
+    {
+        if (!marked)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            _replaced.Remove(clientOrderId);
+        }
+    }
+
+    /// <summary>Whether this spot order has been replaced at the venue by an amend.</summary>
+    private bool Replaced(ClientOrderId clientOrderId)
+    {
+        lock (_gate)
+        {
+            return !IsFutures && _replaced.Contains(clientOrderId);
         }
     }
 
