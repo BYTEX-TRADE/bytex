@@ -288,6 +288,26 @@ public sealed class BacktestEngineTests
     }
 
     [Fact]
+    public void A_runtime_module_that_faults_stops_a_run_told_to_stop_on_the_first_faulted_runtime_module()
+    {
+        // StopOnRuntimeModuleFault: "Stop processing on the first faulted runtimeModule instead of continuing". A module
+        // that is not a strategy faults the way a strategy does - a handler threw - so the run stops after the quote
+        // that broke it rather than going on to the next two.
+        CurrencyPair spot = TestInstruments.Spot();
+        using BacktestEngine engine = new(new BacktestEngineConfig { StopOnRuntimeModuleFault = true });
+        engine.AddInstrument(spot);
+        engine.AddVenue(new SimulatedVenueConfig { Venue = TestInstruments.Sim, StartingBalances = [new Money(10_000m, Currencies.USDT)] });
+        FaultingModule module = new(spot.Id);
+        engine.AddRuntimeModule(module);
+        engine.AddData([Scripted.Quote(spot, 1000, 100.00m, 100.10m), Scripted.Quote(spot, 2000, 100.00m, 100.10m), Scripted.Quote(spot, 3000, 100.00m, 100.10m)]);
+
+        engine.Run();
+
+        Assert.True(module.IsFaulted);
+        Assert.Equal(1, engine.Iteration);
+    }
+
+    [Fact]
     public void Disposed_engine_refuses_to_run()
     {
         SimHarness sim = SimHarness.Spot();
@@ -295,6 +315,19 @@ public sealed class BacktestEngineTests
         sim.Dispose();
 
         Assert.Throws<ObjectDisposedException>(() => sim.Engine.Run());
+    }
+
+    private sealed class FaultingModule : Core.Trading.RuntimeModule
+    {
+        private readonly Core.Model.Identifiers.MarketKey _marketKey;
+
+        public FaultingModule(Core.Model.Identifiers.MarketKey marketKey)
+            : base(new Core.Trading.RuntimeModuleConfig { RuntimeModuleId = new Core.Model.Identifiers.RuntimeModuleId("FaultingModule-001") }) =>
+            _marketKey = marketKey;
+
+        protected override void OnStart() => SubscribeQuoteTicks(_marketKey);
+
+        protected override void OnQuoteTick(QuoteTick tick) => throw new InvalidOperationException("broken on purpose");
     }
 
     private sealed class HistoryProbe : Core.Trading.RuntimeModule
