@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Bytex.Adapters.Binance;
 using Bytex.Adapters.Tests.Support;
 using Bytex.Live.Network;
 
@@ -191,5 +192,54 @@ public sealed class SignedRequestsUseVenueTimeTests
         Assert.True(
             offenders.Count == 0,
             "these sign with this machine's clock instead of the venue's: " + string.Join(", ", offenders));
+    }
+
+    [Fact]
+    public async Task Binance_marks_venue_clock_stale_on_1021_and_does_not_mutate_caller_query()
+    {
+        int timeCalls = 0;
+        int accountCalls = 0;
+        Routes routes = new();
+        routes.On("GET", "/api/v3/time", _ =>
+        {
+            timeCalls++;
+            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            return StubResponse.Json($"{{\"serverTime\":{now}}}");
+        });
+        routes.On("GET", "/api/v3/account", _ =>
+        {
+            accountCalls++;
+            return accountCalls == 1
+                ? StubResponse.Error(400, "{\"code\":-1021,\"msg\":\"Timestamp for this request is outside of the recvWindow.\"}")
+                : StubResponse.Json("{}");
+        });
+
+        await using LoopbackServer server = new(routes.Handle);
+        using BinanceHttp http = new(
+            new BinanceExecutionClientConfig
+            {
+                AccountType = BinanceAccountType.Spot,
+                ApiKey = "test-key",
+                ApiSecret = "test-secret",
+                BaseUrlHttp = server.HttpBase,
+            },
+            requireCredentials: true);
+
+        await http.MeasureClockAsync(CancellationToken.None);
+        Assert.Equal(1, timeCalls);
+
+        Dictionary<string, string> query = new() { ["omitZeroBalances"] = "true" };
+
+        await Assert.ThrowsAsync<VenueHttpException>(() => http.GetSignedAsync("/api/v3/account", query, ct: CancellationToken.None));
+
+        Assert.Single(query);
+        Assert.False(query.ContainsKey("timestamp"));
+        Assert.False(query.ContainsKey("recvWindow"));
+
+        using var doc = await http.GetSignedAsync("/api/v3/account", query, ct: CancellationToken.None);
+
+        Assert.Equal(2, timeCalls);
+        Assert.Equal(2, accountCalls);
+        Assert.Single(query);
     }
 }
