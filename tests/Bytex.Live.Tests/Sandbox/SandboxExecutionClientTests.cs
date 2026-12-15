@@ -245,6 +245,31 @@ public sealed class SandboxExecutionClientTests
         Assert.Equal(1m, h.Total(Currencies.BTC));
     }
 
+    // The leverage a client trades at is the one field every execution client's configuration carries, and every
+    // live adapter trades at it. A paper venue is the step before the live one, so it has to trade at it as well.
+    [Fact]
+    public async Task A_paper_venue_trades_at_the_leverage_its_client_is_configured_with()
+    {
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE",
+            AccountType = AccountType.Margin,
+            StartingBalances = ["10000 USDT"],
+            Leverage = 5m,
+        });
+        await h.ConnectAsync();
+        h.Quote(29_999.00m, 30_000.00m, 1);
+
+        // 10 000 USDT at 5x carries 50 000 of notional and at 1x only 10 000; one bitcoin at the ask is 30 000.
+        MarketOrder order = h.Strategy.Orders.Market(h.Instrument.Id, OrderSide.Buy, h.Instrument.MakeQuantity(1m));
+        h.Strategy.Submit(order);
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal(1m, h.Client.Exchange.NetPosition(h.Instrument.Id));
+        MarginAccount account = Assert.IsType<MarginAccount>(h.TradingRuntime.Cache.Account(h.Client.AccountId));
+        Assert.Equal(5m, account.Leverage(h.Instrument.Id));
+    }
+
     [Fact]
     public async Task A_market_buy_fills_at_the_ask_of_the_latest_quote_and_moves_both_balances()
     {
