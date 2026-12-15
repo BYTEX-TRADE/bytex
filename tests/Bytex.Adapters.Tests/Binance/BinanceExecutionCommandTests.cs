@@ -341,4 +341,36 @@ public sealed class BinanceExecutionCommandTests
         Assert.Equal(new Venue("BINANCE"), rig.Client.Venue);
         Assert.Equal(OmsType.Netting, rig.Client.OmsType);
     }
+
+    [Fact]
+    public async Task Spot_modification_preserves_post_only_as_limit_maker_without_time_in_force()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        rig.Routes.On("POST", "/api/v3/order/cancelReplace", "{\"cancelResult\":\"SUCCESS\",\"newOrderResult\":\"SUCCESS\"}");
+        Order order = Build(rig, "limit-post-only");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        ModifyOrder command = new(rig.TradingRuntime.Services.ModuleHostId, BinanceExecRig.Strategy, order.MarketKey, order.ClientOrderId, new VenueOrderId("28"), null, rig.Px(24_900m), null, null, Guid.NewGuid(), TestTradingRuntime.Now);
+
+        await rig.Client.ModifyOrderAsync(command, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        RecordedRequest request = Assert.Single(rig.Server.Requests);
+        BinanceExecRig.AssertParameters(request, $"symbol=BTCUSDT;side=BUY;type=LIMIT_MAKER;cancelReplaceMode=STOP_ON_FAILURE;cancelOrigClientOrderId={order.ClientOrderId};newClientOrderId={order.ClientOrderId};quantity=0.5;price=24900", "timeInForce");
+        BinanceExecRig.AssertSigned(request);
+    }
+
+    [Fact]
+    public async Task Spot_modification_preserves_time_in_force_on_non_post_only_limit_orders()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        rig.Routes.On("POST", "/api/v3/order/cancelReplace", "{\"cancelResult\":\"SUCCESS\",\"newOrderResult\":\"SUCCESS\"}");
+        Order order = Build(rig, "limit-ioc");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        ModifyOrder command = new(rig.TradingRuntime.Services.ModuleHostId, BinanceExecRig.Strategy, order.MarketKey, order.ClientOrderId, new VenueOrderId("28"), null, rig.Px(24_900m), null, null, Guid.NewGuid(), TestTradingRuntime.Now);
+
+        await rig.Client.ModifyOrderAsync(command, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        RecordedRequest request = Assert.Single(rig.Server.Requests);
+        BinanceExecRig.AssertParameters(request, $"symbol=BTCUSDT;side=BUY;type=LIMIT;timeInForce=IOC;cancelReplaceMode=STOP_ON_FAILURE;cancelOrigClientOrderId={order.ClientOrderId};newClientOrderId={order.ClientOrderId};quantity=0.5;price=24900", string.Empty);
+        BinanceExecRig.AssertSigned(request);
+    }
 }
