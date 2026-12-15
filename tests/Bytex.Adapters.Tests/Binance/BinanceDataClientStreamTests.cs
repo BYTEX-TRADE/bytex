@@ -340,7 +340,7 @@ public sealed class BinanceDataClientStreamTests
         await using Rig rig = await Rig.ConnectAsync(BinanceAccountType.Spot);
 
         await rig.Client.SubscribeAsync(Commands.Book(_spotBtc, depth: 5000), CancellationToken.None);
-        await rig.Session.SendTextAsync(BinancePayloads.DepthUpdate);
+        await rig.Session.SendTextAsync(BinancePayloads.DepthUpdateFollowingSnapshot);
 
         Assert.Equal("SUBSCRIBE btcusdt@depth@100ms", await rig.NextControlMessageAsync());
         RecordedRequest depthRequest = Assert.Single(rig.Server.RequestsTo("/api/v3/depth"));
@@ -357,7 +357,7 @@ public sealed class BinanceDataClientStreamTests
 
         OrderBookDeltas update = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
         Assert.False(update.IsSnapshot);
-        Assert.Equal(160UL, update.Sequence); // final update id "u"
+        Assert.Equal(1_027_028UL, update.Sequence); // final update id "u"
         Assert.Equal(1_672_515_782_136_000_000L, update.EventTime.Value);
         Assert.Equal([BookAction.Update, BookAction.Delete, BookAction.Update], update.Deltas.Select(d => d.Action)); // zero size removes the level
         Assert.Equal([OrderSide.Buy, OrderSide.Buy, OrderSide.Sell], update.Deltas.Select(d => d.Order.Side));
