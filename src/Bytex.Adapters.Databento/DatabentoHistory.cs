@@ -23,6 +23,12 @@ namespace Bytex.Adapters.Databento;
 /// </summary>
 public static class DatabentoHistory
 {
+    /// <summary>How many of the newest bars a request with neither a start nor a limit is for.</summary>
+    public const int Page = 1000;
+
+    /// <summary>How many times a window with no start is walked further back before what it found is returned.</summary>
+    private const int MaxWidenings = 16;
+
     /// <summary>
     /// Bars for one symbol over a period, at whichever aggregation this vendor publishes for that bar type.
     ///
@@ -56,17 +62,44 @@ public static class DatabentoHistory
         // rule is still asked what to take, because a caller giving a limit with no start means the NEWEST that many
         // and a caller giving a start means the ones that follow it - and getting that backwards is a request that
         // succeeds while answering a different question.
-        int take = BarWindow.Wanted(limit, start, int.MaxValue);
+        int take = BarWindow.Wanted(limit, start, Page);
+        UnixNanos to = end ?? now;
 
         List<Bar> bars = new();
-        await foreach (IReadOnlyDictionary<string, string> row in DatabentoDataClient
-            .FetchRowsAsync(baseUrl, key, dataset, "raw_symbol", schema, symbol, start ?? new UnixNanos(0), end ?? now, ct)
-            .ConfigureAwait(false))
+        if (start is { } from)
         {
-            bars.Add(DatabentoDataClient.BarFrom(row, instrument, candleSeries));
+            await CollectAsync(bars, from, to).ConfigureAwait(false);
+        }
+        else
+        {
+            // No start: the newest `take` bars, so the range asked for is the one they fall in, walked further back
+            // only where a closed market left it short. Asking from 1970 instead streams - and is billed for - every
+            // bar this vendor holds for the schema, all of it read into memory, to keep the last few.
+            long interval = candleSeries.Spec.IntervalNanos;
+            long span = take + 1L > long.MaxValue / interval ? long.MaxValue : interval * (take + 1L);
+            long upper = to.Value;
+            for (int widening = 0; bars.Count < take + 1 && upper > 0 && widening < MaxWidenings; widening++)
+            {
+                long lower = span >= upper ? 0 : upper - span;
+                List<Bar> earlier = new();
+                await CollectAsync(earlier, new UnixNanos(lower), new UnixNanos(upper)).ConfigureAwait(false);
+                bars.InsertRange(0, earlier);
+                upper = lower;
+                span = span > long.MaxValue / 2 ? long.MaxValue : span * 2;
+            }
         }
 
         IReadOnlyList<Bar> closed = BarWindow.Closed(bars, candleSeries, start, end, now);
         return BarWindow.Capped(closed, start, take);
+
+        async Task CollectAsync(List<Bar> into, UnixNanos rangeStart, UnixNanos rangeEnd)
+        {
+            await foreach (IReadOnlyDictionary<string, string> row in DatabentoDataClient
+                .FetchRowsAsync(baseUrl, key, dataset, "raw_symbol", schema, symbol, rangeStart, rangeEnd, ct)
+                .ConfigureAwait(false))
+            {
+                into.Add(DatabentoDataClient.BarFrom(row, instrument, candleSeries));
+            }
+        }
     }
 }

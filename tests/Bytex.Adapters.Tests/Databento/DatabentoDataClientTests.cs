@@ -136,6 +136,34 @@ public sealed class DatabentoDataClientTests
         Assert.Equal(bar.EventTime, bar.CreatedTime);
     }
 
+    [Fact]
+    public async Task History_with_a_limit_and_no_start_asks_for_a_window_the_size_of_the_limit()
+    {
+        // A limit with no start means the newest that many. This vendor answers a range, so the range is the
+        // question: asked from 1970 it streams - and bills - every bar the dataset holds for that schema, all of it
+        // read into memory, to keep two of them.
+        const string bars =
+            "ts_event,rtype,publisher_id,instrument_id,open,high,low,close,volume\n" +
+            "1704067560000000000,33,1,42,4750000000000,4750000000000,4750000000000,4750000000000,1\n" +
+            "1704067620000000000,33,1,42,4751000000000,4751000000000,4751000000000,4751000000000,1\n" +
+            "1704067680000000000,33,1,42,4752000000000,4752000000000,4752000000000,4752000000000,1\n";
+        CandleSeries candleSeries = new(_instrument, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+        UnixNanos end = new(1_704_067_800_000_000_000); // 2024-01-01 00:10 UTC
+        await using LoopbackServer server = new(new Routes()
+            .On("POST", "/v0/timeseries.get_range", bars)
+            .Handle);
+
+        IReadOnlyList<Bar> result = await DatabentoHistory.FetchBarsAsync(
+            Future(), candleSeries, "ESZ4", "GLBX.MDP3", start: null, end: end, limit: 2, apiKey: "test-key",
+            baseUrl: server.HttpBase.ToString().TrimEnd('/'));
+
+        RecordedRequest request = Assert.Single(server.RequestsTo("/v0/timeseries.get_range"));
+        long asked = long.Parse(System.Text.RegularExpressions.Regex.Match(request.Body, "(?:^|&)start=([0-9]+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        long minute = 60L * UnixNanos.NanosPerSecond;
+        Assert.True(asked > 0 && end.Value - asked <= 4 * minute, $"asked from {asked}, {(end.Value - asked) / minute} minutes before the end, for two one-minute bars");
+        Assert.Equal([4751.00m, 4752.00m], result.Select(b => b.Close.Value));
+    }
+
     [Theory]
     [InlineData("bx-sampling:v2/second/1/last", "ohlcv-1s")]
     [InlineData("bx-sampling:v2/minute/1/last", "ohlcv-1m")]
