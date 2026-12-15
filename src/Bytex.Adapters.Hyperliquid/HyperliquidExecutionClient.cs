@@ -367,6 +367,11 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                         }
                     }
 
+                    // Everything on this channel - a fill, a funding payment, a liquidation, a cancel by the venue -
+                    // moves the collateral or the margin held against it, and the account is published from the
+                    // venue's own read and from nothing else. So it is read again; without this, the balance and the
+                    // margin the risk checks use stay as they were when the node connected.
+                    _ = PublishAccountStateAsync(CancellationToken.None);
                     break;
 
                 case HyperliquidChannels.Error:
