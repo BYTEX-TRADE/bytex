@@ -420,7 +420,7 @@ public sealed class KucoinExecutionClientTests
     // The venue pushes a change to ANY of the user's accounts on this topic - the funding account on a deposit, the
     // margin accounts - and says which in relationEvent. This client trades the trading account, so only that one's
     // balance is the account state; a deposit of 5,000 USDT into the funding account is not 5,000 to trade with.
-    [Theory(Skip = "BUG: #1071 KuCoin spot takes balance pushes of the funding and margin accounts as the trading balance")]
+    [Theory]
     [InlineData("main.deposit")]
     [InlineData("margin.transfer")]
     [InlineData("isolated_BTC-USDT.hold")]
