@@ -281,6 +281,35 @@ public sealed class BinanceExecutionCommandTests
         Assert.Equal(24_900m, updated.Price!.Value.Value);
     }
 
+    [Theory]
+    [InlineData(null, "0.3")]
+    [InlineData("0.75", "0.55")]
+    public async Task Spot_modification_of_a_partly_filled_order_places_only_the_unfilled_quantity(string? newQuantity, string sent)
+    {
+        // cancelReplace cancels what is left of the order and places a NEW order for the quantity it is sent; the
+        // 0.2 already filled stays filled. The engine's quantity is the order's total, so the new order is that total
+        // less the filled part: 0.5 - 0.2 = 0.3, or 0.75 - 0.2 = 0.55 when the size is changed too.
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        rig.Routes.On("POST", "/api/v3/order/cancelReplace", "{\"cancelResult\":\"SUCCESS\",\"newOrderResult\":\"SUCCESS\"}");
+        Order order = Build(rig, "limit-gtc");
+        AccountId account = rig.Client.AccountId;
+        VenueOrderId venueOrderId = new("28");
+        order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, account, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        order.Apply(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, account, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        order.Apply(new OrderFilled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, account, new TradeId("77"), null, OrderSide.Buy, OrderType.Limit,
+            rig.Qty(0.2m), rig.Px(25_000.1m), Currencies.USDT, new Money(0m, Currencies.USDT), LiquiditySide.Maker, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        Quantity? quantity = newQuantity is null ? null : rig.Qty(decimal.Parse(newQuantity, System.Globalization.CultureInfo.InvariantCulture));
+        ModifyOrder command = new(rig.TradingRuntime.Services.ModuleHostId, BinanceExecRig.Strategy, order.MarketKey, order.ClientOrderId, venueOrderId, quantity, rig.Px(24_900m), null, null, Guid.NewGuid(), TestTradingRuntime.Now);
+
+        await rig.Client.ModifyOrderAsync(command, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        RecordedRequest request = Assert.Single(rig.Server.Requests);
+        BinanceExecRig.AssertParameters(request, $"quantity={sent};price=24900", string.Empty);
+        OrderUpdated updated = Assert.IsType<OrderUpdated>(rig.Sink.AllOrderEvents[1]);
+        Assert.Equal(quantity?.Value ?? 0.5m, updated.Quantity.Value); // the engine's total, filled part included
+    }
+
     [Fact]
     public async Task Futures_modification_is_a_put_on_the_order_endpoint()
     {
