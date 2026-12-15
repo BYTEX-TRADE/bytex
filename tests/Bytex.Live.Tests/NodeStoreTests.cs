@@ -3,7 +3,9 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 using Bytex.Core.Plugins;
+using Bytex.Core.Trading;
 using Bytex.Live.Persistence;
 using Bytex.Live.Tests.Support;
 
@@ -103,6 +105,68 @@ public sealed class NodeStoreTests : IDisposable
         // The stop itself is in the journal, which means nothing was left in the queue when the node reported it had
         // stopped: a journal that loses its tail cannot say what a node did last.
         Assert.Equal("log", records[^1].Kind);
+    }
+
+    /// <summary>Buys when told to and closes what it holds as it stops, as the shipped EMA cross example does.</summary>
+    private sealed class ClosesOnStopStrategy : Strategy
+    {
+        private readonly MarketKey _marketKey;
+
+        public ClosesOnStopStrategy(MarketKey marketKey)
+            : base(new StrategyConfig { StrategyId = new StrategyId("Closer-001") })
+        {
+            _marketKey = marketKey;
+        }
+
+        public void Buy(Quantity quantity) => SubmitOrder(OrderFactory.Market(_marketKey, OrderSide.Buy, quantity));
+
+        protected override void OnStop() => CloseAllPositions(_marketKey);
+    }
+
+    [Fact]
+    public async Task What_a_strategy_trades_as_the_node_stops_is_in_the_journal()
+    {
+        // The last trade of a run is often made by the stop itself: a strategy that closes its position in OnStop
+        // closes it while the node is stopping. It is a trade like any other and the journal is where it is looked for.
+        PluginRegistry registry = new();
+        registry.AddDataClientFactory(new FakeDataClientFactory(new Journal()));
+        registry.AddExecutionClientFactory(new FakeExecutionClientFactory(new Journal()) { Configure = exec => exec.MarketFillPrice = 50_000m });
+        Instrument instrument = TestInstruments.BtcUsdt("FAKE");
+        await using (TradingNode node = new(new TradingNodeConfig
+        {
+            TradingRuntime = new TradingRuntimeConfig { Environment = TradingEnvironment.Live, ModuleHostId = new ModuleHostId("TESTER-001") },
+            DataClients = [new ClientEntry("FAKE", "FAKE-DATA", new FakeDataClientConfig())],
+            ExecutionClients = [new ClientEntry("FAKE", "FAKE-EXEC", new FakeExecutionClientConfig())],
+            HeartbeatInterval = TimeSpan.Zero,
+            Store = new NodeStoreConfig { Directory = _directory },
+        }, registry))
+        {
+            node.AddInstrument(instrument);
+            ClosesOnStopStrategy strategy = new(instrument.Id);
+            node.AddStrategy(strategy);
+            await node.StartAsync().WaitAsync(_timeout);
+
+            await node.Loop.InvokeAsync(() => strategy.Buy(instrument.MakeQuantity(0.01m))).WaitAsync(_timeout);
+            DateTime deadline = DateTime.UtcNow + _timeout;
+            while (DateTime.UtcNow < deadline
+                && await node.Loop.InvokeAsync(() => node.TradingRuntime.Cache.PositionsOpen(marketKey: instrument.Id).Count).WaitAsync(_timeout) == 0)
+            {
+                await Task.Delay(10);
+            }
+
+            await node.StopAsync().WaitAsync(_timeout);
+
+            // The engine did close it: one buy and one sell filled, nothing left open.
+            Assert.Empty(node.TradingRuntime.Cache.PositionsOpen(marketKey: instrument.Id));
+            Assert.Equal(2, node.TradingRuntime.Cache.Orders(strategyId: strategy.StrategyId).Count(o => o.Status == OrderStatus.Filled));
+        }
+
+        await using NodeStore store = new(new NodeStoreConfig { Directory = _directory });
+        List<JournalRecord> records = store.Read().ToList();
+
+        Assert.Contains(records, r => r.Kind == "positionEvent" && r.Source == "PositionOpened");
+        Assert.Contains(records, r => r.Kind == "positionEvent" && r.Source == "PositionClosed");
+        Assert.Equal(2, records.Count(r => r.Kind == "orderEvent" && r.Source == "OrderFilled"));
     }
 
     [Fact]

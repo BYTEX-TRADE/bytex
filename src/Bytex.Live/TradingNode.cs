@@ -908,13 +908,6 @@ public sealed class TradingNode : IAsyncDisposable
             {
                 _store.SaveState(id, state);
             }
-
-            foreach ((string topic, Action<object> handler) in _journalTopics)
-            {
-                _tradingRuntime.MessageBus.Unsubscribe(topic, handler);
-            }
-
-            _journalTopics.Clear();
         }
 
         await _loop.InvokeAsync(_tradingRuntime.Stop).ConfigureAwait(false);
@@ -944,6 +937,16 @@ public sealed class TradingNode : IAsyncDisposable
         }
 
         await _loop.StopAsync().ConfigureAwait(false);
+
+        // Only now, with the loop drained: what the strategies did as they stopped - a position closed in OnStop, the
+        // acknowledgements of the cancels sent above - is published while the tradingRuntime stops, and it belongs in
+        // the journal like every event before it.
+        foreach ((string topic, Action<object> handler) in _journalTopics)
+        {
+            _tradingRuntime.MessageBus.Unsubscribe(topic, handler);
+        }
+
+        _journalTopics.Clear();
         _running = false;
         _log.LogInformation("Trading node {ModuleHostId} stopped", ModuleHostId);
         if (_store is not null)
