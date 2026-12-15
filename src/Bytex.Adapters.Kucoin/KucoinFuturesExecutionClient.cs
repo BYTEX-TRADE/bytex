@@ -318,27 +318,32 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
     private void HandleStopOrder(JsonElement o)
     {
         string venueId = o.Str("orderId");
+        VenueOrderId venueOrderId = new(venueId);
         ClientOrderId? clientOrderId;
         lock (_gate)
         {
             clientOrderId = _stopVenueIds.TryGetValue(venueId, out ClientOrderId held) ? held : null;
         }
 
-        if (clientOrderId is not { } id)
-        {
-            return;
-        }
-
-        Order? order = Services.Cache.Order(id);
+        Order? order = clientOrderId is { } id
+            ? Services.Cache.Order(id)
+            : Services.Cache.OrderForVenueId(venueOrderId);
         if (order is null)
         {
             return;
         }
 
         UnixNanos ts = o.Has("ts") ? o.Ns("ts") : Clock.Timestamp;
-        if (o.Str("type") == "cancel")
+        switch (o.Str("type"))
         {
-            GenerateOrderCanceled(order.StrategyId, order.MarketKey, id, new VenueOrderId(venueId), ts);
+            case "cancel":
+            case "canceled":
+                GenerateOrderCanceled(order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, ts);
+                break;
+
+            case "triggered":
+                GenerateOrderTriggered(order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, ts);
+                break;
         }
     }
 
@@ -671,10 +676,22 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         }
 
         List<OrderStatusReport> reports = new();
+        HashSet<VenueOrderId> seen = new();
         JsonElement data = await _http.GetSignedAsync("/api/v1/orders", query, ct).ConfigureAwait(false);
         foreach (JsonElement o in Items(data))
         {
-            if (ParseOrder(o) is { } report)
+            if (ParseOrder(o) is { } report && seen.Add(report.VenueOrderId))
+            {
+                reports.Add(report);
+            }
+        }
+
+        Dictionary<string, string> stopQuery = new(query, StringComparer.Ordinal);
+        stopQuery.Remove("status");
+        JsonElement stopData = await _http.GetSignedAsync("/api/v1/stopOrders", stopQuery, ct).ConfigureAwait(false);
+        foreach (JsonElement o in Items(stopData))
+        {
+            if (ParseOrder(o) is { } report && seen.Add(report.VenueOrderId))
             {
                 reports.Add(report);
             }

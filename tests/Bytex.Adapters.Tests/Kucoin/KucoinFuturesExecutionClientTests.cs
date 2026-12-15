@@ -48,6 +48,7 @@ public sealed class KucoinFuturesExecutionClientTests
                 .On("POST", "/api/v1/orders", KucoinPayloads.Envelope("""{"orderId":"492813530635034624"}"""))
                 .On("GET", "/api/v1/positions", KucoinPayloads.Envelope("[]"))
                 .On("GET", "/api/v1/orders", KucoinPayloads.Envelope("""{"items":[]}"""))
+                .On("GET", "/api/v1/stopOrders", KucoinPayloads.Envelope("""{"items":[]}"""))
                 .On("GET", "/api/v1/fills", KucoinPayloads.Envelope("""{"items":[]}"""));
 
             Server = new LoopbackServer(Routes.Handle);
@@ -479,5 +480,53 @@ public sealed class KucoinFuturesExecutionClientTests
         }
 
         Assert.Equal(KucoinFuturesVenue.PrivateTopics.Order(StringComparer.Ordinal), topics.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Untriggered_stop_orders_are_included_in_order_status_reports_and_deduplicated()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        const string stopItem = """
+            {"id":"stop-order-1","symbol":"XBTUSDTM","type":"market","side":"sell","price":"0","stop":"down",
+             "stopPrice":"82000.0","stopPriceType":"MP","size":20,"dealSize":0,"dealValue":0,"isActive":true,
+             "postOnly":false,"reduceOnly":true,"timeInForce":"GTC","clientOid":"stop-probe-1",
+             "createdAt":1729177117878,"updatedAt":1729177117900}
+            """;
+        rig.Routes
+            .On("GET", "/api/v1/orders", KucoinPayloads.Envelope("""{"items":[]}"""))
+            .On("GET", "/api/v1/stopOrders", KucoinPayloads.Envelope("{\"items\":[" + stopItem + "]}"));
+
+        IReadOnlyList<OrderStatusReport> reports = await rig.Client
+            .GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, CancellationToken.None);
+
+        OrderStatusReport report = Assert.Single(reports);
+        Assert.Equal(new VenueOrderId("stop-order-1"), report.VenueOrderId);
+        Assert.Equal(OrderType.StopMarket, report.OrderType);
+        Assert.Equal(rig.Px(82_000m), report.TriggerPrice);
+        Assert.Null(Assert.Single(rig.Server.RequestsTo("/api/v1/stopOrders")).Query("status"));
+    }
+
+    [Fact]
+    public async Task A_stop_order_triggered_event_is_emitted_even_when_only_known_via_cache()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        StopMarketOrder stop = rig.Orders.StopMarket(rig.Contract.Id, OrderSide.Sell, rig.Qty(0.02m), rig.Px(82_000m));
+        VenueOrderId venueId = new("stop-venue-99");
+        stop.Apply(new OrderSubmitted(
+            rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, stop.MarketKey, stop.ClientOrderId,
+            rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        stop.Apply(new OrderAccepted(
+            rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, stop.MarketKey, stop.ClientOrderId,
+            venueId, rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.Track(stop);
+
+        await rig.Session.SendTextAsync("""
+            {"topic":"/contractMarket/advancedOrders","type":"message","subject":"stopOrder","data":
+             {"orderId":"stop-venue-99","symbol":"XBTUSDTM","type":"triggered","ts":1729177117878000000}}
+            """);
+
+        OrderTriggered triggered = Assert.IsType<OrderTriggered>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(stop.ClientOrderId, triggered.ClientOrderId);
+        Assert.Equal(venueId, triggered.VenueOrderId);
     }
 }
