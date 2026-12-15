@@ -136,7 +136,7 @@ public sealed class ContingentOrderTests
         Assert.Equal(sim.Px(98.90m), sim.SingleFill(pair.Orders[1]).LastPx);
     }
 
-    [Theory(Skip = "BUG: #1072 an OCO/OUO leg cancelled at the venue leaves its sibling working")]
+    [Theory]
     [InlineData(ContingencyType.Oco)]
     [InlineData(ContingencyType.Ouo)]
     public void Cancelling_one_leg_of_a_linked_pair_cancels_the_other(ContingencyType contingency)
