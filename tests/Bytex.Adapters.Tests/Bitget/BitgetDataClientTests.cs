@@ -277,6 +277,30 @@ public sealed class BitgetDataClientTests
     }
 
     [Fact]
+    public async Task Trades_that_arrive_in_one_message_are_published_oldest_first()
+    {
+        // The venue packs the fills of one taker order into one message and lists them newest first, so read in
+        // the order they arrive the last trade published is the first one that happened: here a buy that walked up
+        // the asks would leave 45516.29 as the last price instead of 45518.91.
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Trades(_spot), CancellationToken.None);
+        await rig.NextControlMessageAsync();
+
+        await rig.Session.SendTextAsync(BitgetPayloads.SpotTradeSweep);
+        List<TradeTick> trades = [];
+        for (int i = 0; i < 7; i++)
+        {
+            trades.Add(Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync()));
+        }
+
+        Assert.Equal(
+            new[] { 45516.29m, 45516.55m, 45517.69m, 45517.78m, 45518.72m, 45518.72m, 45518.91m },
+            trades.Select(t => t.Price.Value));
+        Assert.Equal("1516704984965300226", trades[0].TradeId.Value);
+        Assert.Equal("1516704984965300238", trades[^1].TradeId.Value);
+    }
+
+    [Fact]
     public async Task A_depth_limited_book_arrives_as_a_snapshot_every_time()
     {
         // books5 and books15 never send a delta: each message is the whole of that depth again, so each one clears

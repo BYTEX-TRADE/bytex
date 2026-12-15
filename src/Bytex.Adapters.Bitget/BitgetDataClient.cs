@@ -476,7 +476,15 @@ public sealed class BitgetDataClient : DataClientBase
             return;
         }
 
-        foreach (JsonElement t in data.EnumerateArray())
+        // The venue lists the trades of one message newest first. They are published in the order they happened -
+        // by time, then by trade id, which the venue issues in increasing order - so the last trade a subscriber
+        // sees is the last one that printed.
+        IEnumerable<JsonElement> oldestFirst = data.EnumerateArray()
+            .OrderBy(row => row.Long("ts"))
+            .ThenBy(row => row.Str("tradeId").Length)
+            .ThenBy(row => row.Str("tradeId"), StringComparer.Ordinal);
+
+        foreach (JsonElement t in oldestFirst)
         {
             HandleData(new TradeTick(
                 instrument.Id,
