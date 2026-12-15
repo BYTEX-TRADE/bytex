@@ -1177,10 +1177,8 @@ internal sealed class OrderMatchingEngine
         // takes its share of the next bar, until it is filled or something cancels it. A market-to-limit order stays
         // either way: the remainder becomes a limit order at the price it got, which is the point of the type.
         bool whole = fill.Value >= order.LeavesQuantity.Value;
-        bool givesUp = !walking
-            && ((order.Type == OrderType.Market && !participating)
-                || order.TimeInForce == TimeInForce.Ioc
-                || (cancelRemainder && fill.Value >= wanted));
+        bool givesUp = (cancelRemainder && fill.Value >= wanted)
+            || (!walking && ((order.Type == OrderType.Market && !participating) || order.TimeInForce == TimeInForce.Ioc));
         bool done = whole || givesUp;
         if (done)
         {
