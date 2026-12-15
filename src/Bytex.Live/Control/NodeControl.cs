@@ -622,7 +622,9 @@ public sealed class NodeControlServer : IAsyncDisposable
                     RiskLimits? limits;
                     try
                     {
-                        limits = JsonSerializer.Deserialize<RiskLimits>(payload.GetRawText(), BytexJson.Options);
+                        // Strict, as the node's own configuration is read: a member RiskLimits does not have is a limit
+                        // the host believes it set, and read leniently it would replace every limit with none.
+                        limits = JsonSerializer.Deserialize<RiskLimits>(payload.GetRawText(), BytexJson.Strict);
                     }
                     catch (JsonException e)
                     {
