@@ -407,6 +407,69 @@ public class OrderCoordinatorReconciliationTests
     }
 
     [Fact]
+    public void Mass_status_recovers_fills_for_an_order_that_left_the_open_orders_list()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        FillReport first = Fill("V-O-1", "T-1", "0.400", "49990.00", atSeconds: 2, commission: "1");
+        FillReport last = Fill("V-O-1", "T-2", "0.600", "50000.00", atSeconds: 3, commission: "2");
+        ExecutionMassStatus status = PositionsOnly(h, PositionReport(PositionSide.Long, "1.000", 49_996m)) with
+        {
+            FillReports = [last, first],
+        };
+
+        h.Engine.ReconcileMassStatus(status);
+        h.Engine.ReconcileMassStatus(status);
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal([first.TradeId, last.TradeId], order.TradeIds);
+        Assert.Equal(Money.Parse("3 USDT"), order.Commissions[Currencies.USDT]);
+        Assert.Same(order, Assert.Single(h.Cache.Orders()));
+        Position position = Assert.Single(h.Cache.PositionsOpen());
+        Assert.Equal((order.StrategyId, 1m, 49_996m), (position.StrategyId, position.SignedQuantity, position.AvgPxOpen));
+        Assert.Equal(2, h.Engine.ReconciledDifferences);
+        Assert.All(h.OrderEvents.Of<OrderFilled>(), fill => Assert.True(fill.Reconciliation));
+    }
+
+    [Fact]
+    public void Mass_status_matches_a_fill_by_client_id_when_acceptance_was_missed()
+    {
+        ExecHarness h = new();
+        MarketOrder order = TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000");
+        h.Submit(order);
+        h.Engine.Process(TestEvents.Submitted(order));
+        FillReport fill = Fill("V-1", "T-1", "1.000", "50000.00", atSeconds: 2) with { ClientOrderId = order.ClientOrderId };
+
+        h.Engine.ReconcileMassStatus(PositionsOnly(h) with { FillReports = [fill] });
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal(fill.VenueOrderId, order.VenueOrderId);
+        Assert.Equal(fill.TradeId, Assert.Single(h.OrderEvents.Of<OrderFilled>()).TradeId);
+    }
+
+    [Fact]
+    public void Mass_status_ignores_unmatched_fills_and_ids_from_another_market_or_account()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        FillReport fill = Fill("V-O-1", "T-1", "1.000", "50000.00", atSeconds: 2);
+
+        h.Engine.ReconcileMassStatus(PositionsOnly(h) with
+        {
+            FillReports = [
+                fill with { VenueOrderId = new VenueOrderId("V-UNKNOWN") },
+                fill with { MarketKey = TestIds.EthUsdt },
+            ],
+        });
+        AccountId other = new("BINANCE-002");
+        h.Engine.ReconcileMassStatus(PositionsOnly(h) with { AccountId = other, FillReports = [fill with { AccountId = other }] });
+
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+        Assert.Empty(h.Cache.PositionsOpen());
+        Assert.Equal(0, h.Engine.ReconciledDifferences);
+    }
+
+    [Fact]
     public void Mass_status_pairs_each_order_report_with_its_own_fills()
     {
         ExecHarness h = new();
