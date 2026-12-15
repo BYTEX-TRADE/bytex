@@ -262,6 +262,28 @@ public sealed class TwapScheduleTests
     }
 
     [Fact]
+    public void An_order_of_fewer_size_steps_than_slices_is_still_spread_over_the_horizon()
+    {
+        // Four intervals fit in the horizon, but 0.003 on a 0.001 size step can only be cut into three pieces. That is
+        // still three slices at the pace that was asked for - not the whole order at once, which is what a paced order
+        // exists to avoid.
+        using SimHarness sim = Harness(TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(1));
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(0.003m), orderScheduleId: Twap)))
+            .Quote(2000, 50_000.0m, 50_000.0m)
+            .Quote(3000, 50_000.0m, 50_000.0m)
+            .Quote(4000, 50_000.0m, 50_000.0m)
+            .Quote(5000, 50_000.0m, 50_000.0m)
+            .Run();
+
+        IReadOnlyList<Order> slices = Slices(sim);
+
+        Assert.Equal(3, slices.Count);
+        Assert.All(slices, o => Assert.Equal(0.001m, o.Quantity.Value));
+        Assert.Equal(0.003m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
+    }
+
+    [Fact]
     public void On_a_hedging_venue_every_slice_lands_on_the_position_the_order_was_submitted_under()
     {
         // A venue that hedges opens a position per fill unless it is told which position the order belongs to. Slices

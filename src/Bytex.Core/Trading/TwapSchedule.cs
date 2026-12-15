@@ -204,6 +204,15 @@ public sealed class TwapSchedule : OrderSchedule
                 wanted = Math.Max(1, Math.Min(wanted, (int)Math.Floor(total / min.Value)));
             }
 
+            // A slice is at least one step of size, so an order of fewer steps than there are intervals is cut into one
+            // step each. Leaving the count as it was makes the even slice round down to nothing, and the order would go
+            // out whole on the first interval.
+            decimal steps = Math.Floor(total / instrument.SizeIncrement.Value);
+            if (steps < wanted)
+            {
+                wanted = Math.Max(1, (int)steps);
+            }
+
             Quantity slice = instrument.MakeQuantity(total / wanted);
             if (slice.Value <= 0m)
             {
