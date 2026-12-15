@@ -309,4 +309,91 @@ public sealed class PositionNodeTests
         Assert.DoesNotContain(restarted.Decisions, d => d.Kind == "close");
         Assert.Equal(price, restarted.LastValues["pos:lastExitPrice"]);
     }
+
+    [Fact]
+    public void Tracking_an_open_position_across_a_restart_still_records_its_exit_price()
+    {
+        const string Doc = """
+            {
+              "schemaVersion": "2.0",
+              "id": "position-restart-close",
+              "name": "Open before restart, close after",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT-PERP" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "shouldBuy", "type": "cond.compare", "params": { "op": "lt", "value": 52000 } },
+                { "id": "shouldClose", "type": "cond.compare", "params": { "op": "gt", "value": 55000 } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.05" }, "onlyWhenFlat": true } },
+                { "id": "sell", "type": "act.order", "params": { "side": "sell", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.05" }, "onlyWhenFlat": false } },
+                { "id": "pos", "type": "data.position" }
+              ],
+              "edges": [
+                { "from": "bars:close", "to": "shouldBuy:a" },
+                { "from": "bars:close", "to": "shouldClose:a" },
+                { "from": "shouldBuy:out", "to": "buy:trigger" },
+                { "from": "shouldClose:out", "to": "sell:trigger" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        StrategyDocument document = DocumentJson.Deserialize(Doc);
+        Instrument instrument = BtcPerp();
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+        UnixNanos t0 = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        long step = series.Spec.IntervalNanos;
+        Bar MakeBar(int i, decimal px)
+        {
+            UnixNanos ts = t0.AddNanos(step * i);
+            Price p = instrument.MakePrice(px);
+            return new Bar(series, p, p, p, p, instrument.MakeQuantity(1m), ts, ts);
+        }
+
+        // Run 1: open position and save state mid-position.
+        IDictionary<string, byte[]> saved;
+        Position open;
+        using (BacktestEngine engine1 = new(new BacktestEngineConfig { RunId = "pos-run-1" }))
+        {
+            engine1.AddInstrument(instrument);
+            engine1.AddVenue(new SimulatedVenueConfig
+            {
+                Venue = Fixtures.Sim,
+                AccountType = AccountType.Margin,
+                StartingBalances = [new Money(1_000_000m, Currencies.USDT)],
+            });
+            // Open (#1), close (#2), re-open (#3) so the carried-over open position does not share TradeId #1 with Run 2's closing fill.
+            engine1.AddData(new IData[] { MakeBar(1, 50_000m), MakeBar(2, 60_000m), MakeBar(3, 60_000m), MakeBar(4, 50_000m), MakeBar(5, 50_000m) });
+            DocumentStrategy s1 = new(new DocumentStrategyConfig { Document = document, StrategyId = new StrategyId("Doc-001") });
+            engine1.AddStrategy(s1);
+            engine1.Run();
+            open = Assert.Single(engine1.TradingRuntime.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: new StrategyId("Doc-001")));
+            Assert.Equal(true, s1.LastValues["pos:open"]);
+            saved = s1.Save();
+        }
+
+        // Run 2: restart with saved state + the reconciled open position, then close it at 62,000.
+        using BacktestEngine engine2 = new(new BacktestEngineConfig
+        {
+            RunId = "pos-run-2",
+            TradingRuntime = new Bytex.Core.TradingRuntime.TradingRuntimeConfig { Environment = TradingEnvironment.Backtest, LoadState = true, SaveState = false },
+        });
+        engine2.AddInstrument(instrument);
+        engine2.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Margin,
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT)],
+        });
+        engine2.AddData(new IData[] { MakeBar(6, 51_000m), MakeBar(7, 62_000m), MakeBar(8, 62_000m), MakeBar(9, 62_000m) });
+        DocumentStrategy s2 = new(new DocumentStrategyConfig { Document = document, StrategyId = new StrategyId("Doc-001") });
+        engine2.AddStrategy(s2);
+        engine2.TradingRuntime.Cache.AddPosition(open);
+        engine2.TradingRuntime.Cache.SaveRuntimeModuleState(s2.RuntimeModuleId, saved);
+        engine2.Run();
+
+        Assert.True(open.IsClosed, $"open.Id={open.Id} open.IsClosed={open.IsClosed} orders={engine2.GetResult().TotalOrders} decisions={string.Join(" | ", s2.Decisions.Select(d => d.Kind + ":" + d.Message))}");
+        Assert.Equal(false, s2.LastValues["pos:open"]);
+        Assert.Equal(instrument.MakePrice(62_000m), s2.LastValues["pos:lastExitPrice"]);
+    }
 }
