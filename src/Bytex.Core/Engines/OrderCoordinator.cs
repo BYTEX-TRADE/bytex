@@ -1061,8 +1061,10 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             }
         }
 
-        if (report.TsTriggered is { } tsTriggered && order.Status == OrderStatus.Accepted)
+        if (order.Status == OrderStatus.Accepted && (report.TsTriggered is not null || report.OrderStatus == OrderStatus.Triggered))
         {
+            // Some venues report the trigger as a status change with only the order's last update time.
+            UnixNanos tsTriggered = report.TsTriggered ?? report.TsLast;
             Process(new OrderTriggered(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, Guid.NewGuid(), tsTriggered, Clock.Timestamp, true));
         }
 
