@@ -48,7 +48,7 @@ public sealed class TardisContractSizeTests
         return provider.Find(_swap)!;
     }
 
-    [Fact(Skip = "BUG: #790 - Tardis amounts in contracts are used as base quantity")]
+    [Fact]
     public async Task An_okex_swap_trade_amount_in_contracts_comes_out_in_the_base_units_the_instrument_is_sized_in()
     {
         Instrument swap = await OkxSwapAsync();
