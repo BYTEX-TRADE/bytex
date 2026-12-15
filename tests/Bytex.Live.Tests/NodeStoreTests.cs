@@ -6,6 +6,7 @@ using Bytex.Core.Model.Orders;
 using Bytex.Core.Plugins;
 using Bytex.Live.Persistence;
 using Bytex.Live.Tests.Support;
+using Microsoft.Extensions.Logging;
 
 namespace Bytex.Live.Tests;
 
@@ -177,5 +178,25 @@ public sealed class NodeStoreTests : IDisposable
 
         Assert.Null(node.Store);
         Assert.False(Directory.Exists(_directory));
+    }
+
+    [Fact]
+    public async Task Journal_logger_reports_LogLevel_None_as_disabled()
+    {
+        PluginRegistry registry = new();
+        registry.AddDataClientFactory(new FakeDataClientFactory(new Journal()));
+        await using TradingNode node = new(new TradingNodeConfig
+        {
+            TradingRuntime = new TradingRuntimeConfig { Environment = TradingEnvironment.Live, ModuleHostId = new ModuleHostId("TESTER-004") },
+            DataClients = [new ClientEntry("FAKE", "FAKE-DATA", new FakeDataClientConfig())],
+            HeartbeatInterval = TimeSpan.Zero,
+            Store = new NodeStoreConfig { Directory = _directory },
+        }, registry);
+
+        ILogger logger = node.TradingRuntime.LoggerFactory.CreateLogger("test");
+
+        Assert.False(logger.IsEnabled(LogLevel.None));
+        Assert.True(logger.IsEnabled(LogLevel.Information));
+        Assert.False(logger.IsEnabled(LogLevel.Debug));
     }
 }

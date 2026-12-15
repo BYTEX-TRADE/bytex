@@ -45,7 +45,7 @@ internal sealed class JournalLoggerFactory : ILoggerFactory
 
         // The journal takes Information and worse whatever the inner logger is set to: the evidence must not depend on
         // how the host happens to be configured today.
-        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Information || _inner.IsEnabled(logLevel);
+        public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None && (logLevel >= LogLevel.Information || _inner.IsEnabled(logLevel));
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
