@@ -107,7 +107,7 @@ public class SchemaExportTests
         Assert.Contains("schemaVersion", doc.RootElement.GetProperty("required").EnumerateArray().Select(r => r.GetString()));
     }
 
-    [Fact(Skip = "BUG: #1788 the exported schema refuses edges whose node id contains a colon")]
+    [Fact]
     public void An_edge_from_a_node_whose_id_holds_a_colon_matches_the_schema()
     {
         // The documents guide: the colon that separates node and port is the last one, so a node id may contain a colon.
