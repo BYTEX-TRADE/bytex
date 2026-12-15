@@ -2,9 +2,9 @@ using Bytex.Indicators.Tests.Support;
 
 namespace Bytex.Indicators.Tests;
 
-// HMA (Alan Hull): WMA( 2 * WMA(x, N/2) - WMA(x, N), round(sqrt(N)) ), integer division for N/2.
-// The outer WMA needs round(sqrt(N)) values of the inner difference, each of which needs a full N-window,
-// so the first textbook value exists at input N + round(sqrt(N)) - 1.
+// HMA (Alan Hull): WMA( 2 * WMA(x, N/2) - WMA(x, N), Integer(sqrt(N)) ), integer division for N/2.
+// The outer WMA needs Integer(sqrt(N)) values of the inner difference, each of which needs a full N-window,
+// so the first textbook value exists at input N + Integer(sqrt(N)) - 1.
 public class HullMovingAverageTests
 {
     [Fact]
@@ -31,6 +31,8 @@ public class HullMovingAverageTests
     [InlineData(4)]
     [InlineData(9)]
     [InlineData(16)]
+    [InlineData(14)]
+    [InlineData(21)]
     public void From_the_first_textbook_value_on_it_matches_the_naive_reference(int period)
     {
         decimal[] closes = Series.Closes;
@@ -48,7 +50,7 @@ public class HullMovingAverageTests
             }
         }
 
-        Assert.Equal(closes.Length - (period + (int)Math.Round(Math.Sqrt(period)) - 2), compared);
+        Assert.Equal(closes.Length - (period + (int)Math.Sqrt(period) - 2), compared);
     }
 
     [Fact]
@@ -106,6 +108,31 @@ public class HullMovingAverageTests
         }
 
         Check.Close(60m - 2m / 3m, hma.Value);
+    }
+
+    [Fact]
+    public void The_smoothing_period_is_the_integer_part_of_the_square_root()
+    {
+        // Hull's own formula: WMA(2 * WMA(n/2) - WMA(n), Integer(SquareRoot(n))). For n = 14 that is WMA(3), not
+        // WMA(4) (sqrt(14) = 3.74). On a unit ramp WMA(7) lags 2 and WMA(14) lags 13/3, so the inner difference is
+        // x + 1/3; the outer WMA(3) lags 2/3, giving x - 1/3. The first value exists at input 14 + 3 - 1 = 16.
+        HullMovingAverage hma = new(14);
+        for (int i = 1; i <= 15; i++)
+        {
+            hma.UpdateRaw(i);
+        }
+
+        Assert.False(hma.IsInitialized);
+        hma.UpdateRaw(16m);
+        Assert.True(hma.IsInitialized, "after 16 inputs");
+        Check.Close(16m - 1m / 3m, hma.Value);
+
+        for (int i = 17; i <= 40; i++)
+        {
+            hma.UpdateRaw(i);
+        }
+
+        Check.Close(40m - 1m / 3m, hma.Value);
     }
 
     [Fact]

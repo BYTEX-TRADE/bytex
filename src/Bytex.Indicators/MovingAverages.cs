@@ -158,7 +158,9 @@ public sealed class HullMovingAverage : MovingAverage
     {
         _half = new WeightedMovingAverage(Math.Max(1, period / 2));
         _full = new WeightedMovingAverage(period);
-        _sqrt = new WeightedMovingAverage(Math.Max(1, (int)Math.Round(Math.Sqrt(period))));
+        // Hull's formula takes the integer part of the square root (Integer(SquareRoot(n))), as it does of n/2;
+        // rounding to nearest smooths over one value more for periods such as 14 or 21 and moves the whole line.
+        _sqrt = new WeightedMovingAverage(Math.Max(1, (int)Math.Sqrt(period)));
     }
 
     public override void UpdateRaw(decimal value)
