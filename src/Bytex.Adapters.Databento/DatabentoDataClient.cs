@@ -158,7 +158,8 @@ public sealed class DatabentoDataClient : DataClientBase
     /// <summary>One of this vendor's aggregation rows as a bar, in one place so both ways of asking agree.</summary>
     internal static Bar BarFrom(IReadOnlyDictionary<string, string> row, Instrument instrument, CandleSeries candleSeries)
     {
-        UnixNanos ts = Nanos(row, "ts_event");
+        // Databento OHLCV ts_event stamps the inclusive bar open; Bytex bars are close-stamped.
+        UnixNanos close = new(Nanos(row, "ts_event").Value + candleSeries.Spec.IntervalNanos);
         return new Bar(
             candleSeries,
             instrument.MakePrice(Price(row, "open")),
@@ -166,8 +167,8 @@ public sealed class DatabentoDataClient : DataClientBase
             instrument.MakePrice(Price(row, "low")),
             instrument.MakePrice(Price(row, "close")),
             instrument.MakeQuantity(Dec(Field(row, "volume"))),
-            ts,
-            ts);
+            close,
+            close);
     }
 
     /// <summary>
