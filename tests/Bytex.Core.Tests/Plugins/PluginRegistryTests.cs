@@ -337,6 +337,94 @@ public class PluginRegistryTests
         Assert.Equal(1, plugin.RegisterCalls);
     }
 
+    [Fact]
+    public void Invalid_runtime_module_and_order_schedule_definitions_are_rejected_before_creation()
+    {
+        PluginRegistry registry = new();
+        StubRuntimeModuleProvider moduleProvider = new("strict.module", ValidationResult.Invalid("bad module config"));
+        StubOrderScheduleProvider scheduleProvider = new("strict.schedule", ValidationResult.Invalid("bad schedule config"));
+        registry.AddRuntimeModuleProvider(moduleProvider);
+        registry.AddOrderScheduleProvider(scheduleProvider);
+
+        InvalidOperationException moduleEx = Assert.Throws<InvalidOperationException>(() =>
+            registry.CreateRuntimeModule(new RuntimeModuleDefinition("strict.module", "MyModule", Json("{}"))));
+        InvalidOperationException scheduleEx = Assert.Throws<InvalidOperationException>(() =>
+            registry.CreateOrderSchedule(new OrderScheduleDefinition("strict.schedule", "MySchedule", Json("{}"))));
+
+        Assert.Contains("MyModule", moduleEx.Message, StringComparison.Ordinal);
+        Assert.Contains("bad module config", moduleEx.Message, StringComparison.Ordinal);
+        Assert.Empty(moduleProvider.Created);
+
+        Assert.Contains("MySchedule", scheduleEx.Message, StringComparison.Ordinal);
+        Assert.Contains("bad schedule config", scheduleEx.Message, StringComparison.Ordinal);
+        Assert.Empty(scheduleProvider.Created);
+    }
+
+    [Fact]
+    public void Importable_runtime_module_provider_rejects_types_that_are_not_runtime_modules()
+    {
+        ImportableRuntimeModuleProvider provider = new();
+        PluginRegistry registry = new();
+        RuntimeModuleDefinition invalid = new(provider.Id, typeof(object).AssemblyQualifiedName!, Json("{}"));
+
+        ValidationResult result = provider.Validate(invalid);
+
+        Assert.False(result.IsValid);
+        Assert.Contains("is not a RuntimeModule", Assert.Single(result.Errors), StringComparison.Ordinal);
+        InvalidOperationException ex = Assert.Throws<InvalidOperationException>(() => registry.CreateRuntimeModule(invalid));
+        Assert.Contains("is not a RuntimeModule", ex.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class StubRuntimeModuleProvider : IRuntimeModuleProvider
+    {
+        public StubRuntimeModuleProvider(string id, ValidationResult? validation = null)
+        {
+            Id = id;
+            Validation = validation ?? ValidationResult.Valid;
+        }
+
+        public string Id { get; }
+
+        public ValidationResult Validation { get; }
+
+        public List<RuntimeModuleDefinition> Created { get; } = new();
+
+        public IReadOnlyList<StrategyDescriptor> Describe() => [new StrategyDescriptor("stub", "Stub", null, null)];
+
+        public ValidationResult Validate(RuntimeModuleDefinition definition) => Validation;
+
+        public RuntimeModule Create(RuntimeModuleDefinition definition)
+        {
+            Created.Add(definition);
+            return new ProbeRuntimeModule(definition.Config);
+        }
+    }
+
+    private sealed class StubOrderScheduleProvider : IOrderScheduleProvider
+    {
+        public StubOrderScheduleProvider(string id, ValidationResult? validation = null)
+        {
+            Id = id;
+            Validation = validation ?? ValidationResult.Valid;
+        }
+
+        public string Id { get; }
+
+        public ValidationResult Validation { get; }
+
+        public List<OrderScheduleDefinition> Created { get; } = new();
+
+        public IReadOnlyList<StrategyDescriptor> Describe() => [new StrategyDescriptor("stub", "Stub", null, null)];
+
+        public ValidationResult Validate(OrderScheduleDefinition definition) => Validation;
+
+        public OrderSchedule Create(OrderScheduleDefinition definition)
+        {
+            Created.Add(definition);
+            return new TwapSchedule();
+        }
+    }
+
     private sealed class ParameterlessStrategy : Strategy
     {
         public ParameterlessStrategy()

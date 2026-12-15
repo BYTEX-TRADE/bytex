@@ -170,6 +170,12 @@ public sealed class PluginRegistry : IPluginRegistry
             throw new InvalidOperationException($"No runtimeModule provider registered with id '{definition.ProviderId}'.");
         }
 
+        ValidationResult validation = provider.Validate(definition);
+        if (!validation.IsValid)
+        {
+            throw new InvalidOperationException($"RuntimeModule definition '{definition.Name}' is invalid: {string.Join("; ", validation.Errors)}");
+        }
+
         return provider.Create(definition);
     }
 
@@ -179,6 +185,12 @@ public sealed class PluginRegistry : IPluginRegistry
         if (!_orderScheduleProviders.TryGetValue(definition.ProviderId, out IOrderScheduleProvider? provider))
         {
             throw new InvalidOperationException($"No execution algorithm provider registered with id '{definition.ProviderId}'.");
+        }
+
+        ValidationResult validation = provider.Validate(definition);
+        if (!validation.IsValid)
+        {
+            throw new InvalidOperationException($"OrderSchedule definition '{definition.Name}' is invalid: {string.Join("; ", validation.Errors)}");
         }
 
         return provider.Create(definition);
@@ -267,7 +279,17 @@ public sealed class ImportableRuntimeModuleProvider : IRuntimeModuleProvider
     public ValidationResult Validate(RuntimeModuleDefinition definition)
     {
         Type? type = ImportableStrategyProvider.ResolveType(definition.Name);
-        return type is null ? ValidationResult.Invalid($"Type '{definition.Name}' could not be resolved.") : ValidationResult.Valid;
+        if (type is null)
+        {
+            return ValidationResult.Invalid($"Type '{definition.Name}' could not be resolved.");
+        }
+
+        if (!typeof(RuntimeModule).IsAssignableFrom(type))
+        {
+            return ValidationResult.Invalid($"Type '{definition.Name}' is not a RuntimeModule.");
+        }
+
+        return ValidationResult.Valid;
     }
 
     public RuntimeModule Create(RuntimeModuleDefinition definition)
