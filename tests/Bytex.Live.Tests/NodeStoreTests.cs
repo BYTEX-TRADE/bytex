@@ -4,6 +4,7 @@ using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Plugins;
+using Bytex.Core.Trading;
 using Bytex.Live.Persistence;
 using Bytex.Live.Tests.Support;
 
@@ -34,7 +35,7 @@ public sealed class NodeStoreTests : IDisposable
         public ValueTask DisposeAsync() => Node.DisposeAsync();
     }
 
-    private async Task<Rig> StartAsync(bool restoreState = true, string moduleHost = "TESTER-001")
+    private async Task<Rig> StartAsync(bool restoreState = true, string moduleHost = "TESTER-001", Strategy? alongside = null)
     {
         Journal journal = new();
         PluginRegistry registry = new();
@@ -53,6 +54,11 @@ public sealed class NodeStoreTests : IDisposable
             Store = new NodeStoreConfig { Directory = _directory, RestoreState = restoreState },
         }, registry);
         node.AddInstrument(instrument);
+        if (alongside is not null)
+        {
+            node.AddStrategy(alongside);
+        }
+
         CountingStrategy strategy = new(instrument.Id);
         node.AddStrategy(strategy);
         await node.StartAsync().WaitAsync(_timeout);
@@ -161,6 +167,34 @@ public sealed class NodeStoreTests : IDisposable
         Assert.Equal(2, records.Count(r => r.Kind == "log" && r.Message!.Contains("Starting trading node", StringComparison.Ordinal)));
         Assert.Contains(records, r => r.Kind == "orderEvent" && r.Source == "OrderFilled");
         Assert.Empty(store.Read(from: DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1)));
+    }
+
+    // Why: the node collected every strategy's state in one pass that caught only three exception types. A strategy whose
+    // OnSave threw anything else - an ArgumentException, a NullReferenceException from a field not yet set - ended the
+    // pass, so the strategies after it lost their state, and the exception escaped StopAsync before the runtime was
+    // stopped and the clients disconnected, which left a node that could not be stopped at all.
+    [Fact(Skip = "BUG: #979 a strategy whose OnSave throws outside three exception types aborts TradingNode.StopAsync")]
+    public async Task A_strategy_whose_save_throws_neither_stops_the_node_stopping_nor_costs_the_others_their_state()
+    {
+        await using Rig rig = await StartAsync(alongside: new SaveFailsStrategy());
+        await TradeAsync(rig);
+
+        await rig.Node.StopAsync().WaitAsync(_timeout);
+
+        Assert.False(rig.Node.IsRunning);
+        Assert.False(rig.Node.TradingRuntime.IsRunning);
+        Assert.True(File.Exists(Path.Combine(rig.Node.Store!.StateDirectory, "Counter-001.json")));
+        Assert.False(File.Exists(Path.Combine(rig.Node.Store!.StateDirectory, "Broken-001.json")));
+    }
+
+    private sealed class SaveFailsStrategy : Strategy
+    {
+        public SaveFailsStrategy()
+            : base(new StrategyConfig { StrategyId = new StrategyId("Broken-001") })
+        {
+        }
+
+        protected override IDictionary<string, byte[]> OnSave() => throw new ArgumentException("this strategy cannot describe itself");
     }
 
     [Fact]
