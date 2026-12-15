@@ -150,6 +150,25 @@ public sealed class BacktestSearchTests : IDisposable
     }
 
     [Fact]
+    public void The_elites_are_the_best_distinct_points_when_a_point_was_proposed_twice()
+    {
+        // A generation routinely holds one point twice: an elite carried over unchanged and a child bred back into
+        // it, both answered by one run. Two elites are the two best points, not the best one twice - otherwise the
+        // second best is dropped from the carry-over without anything having beaten it.
+        BacktestSearchConfig search = Search() with { Population = 6, Elites = 2 };
+        List<BacktestSearchCandidate> judged =
+        [
+            Judged("2", 90m, 0), Judged("2", 90m, 1), Judged("5", 70m, 2),
+            Judged("3", 40m, 3), Judged("6", 20m, 4), Judged("1", 5m, 5),
+        ];
+
+        IReadOnlyList<BacktestParameterSet> next = BacktestSearchPlanner.NextGeneration(search, judged, new Random(1));
+
+        Assert.Equal(6, next.Count);
+        Assert.Equal(["2", "5"], next.Take(2).Select(p => p.Values["tradeSize"]));
+    }
+
+    [Fact]
     public void A_candidate_that_produced_no_figure_is_never_bred_from()
     {
         // A run that failed is not evidence that its parameters are bad; breeding from it would spread a point that
