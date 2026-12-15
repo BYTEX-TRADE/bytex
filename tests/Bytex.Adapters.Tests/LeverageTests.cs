@@ -195,7 +195,7 @@ public sealed class LeverageTests
         Assert.Empty(rig.Server.RequestsTo(BinanceVenue.LeveragePath(BinanceAccountType.UsdMFutures)));
     }
 
-    [Fact(Skip = "BUG: #1828 a Binance futures client sets and checks leverage on the other Binance markets' instruments")]
+    [Fact]
     public async Task Binance_sets_and_checks_the_leverage_only_on_its_own_markets_instruments()
     {
         // One venue name, three markets: a node trading more than one of them holds all their instruments under
