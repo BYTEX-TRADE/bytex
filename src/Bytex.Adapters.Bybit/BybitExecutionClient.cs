@@ -426,12 +426,31 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             ["qty"] = Json.Fmt(order.Quantity.Value),
         };
 
-        string tif = order.TimeInForce switch
+        bool carriesTif = order.Type is OrderType.Limit or OrderType.StopLimit or OrderType.LimitIfTouched;
+        string tif = "GTC";
+        if (carriesTif)
         {
-            TimeInForce.Ioc => "IOC",
-            TimeInForce.Fok => "FOK",
-            _ => order.IsPostOnly ? "PostOnly" : "GTC",
-        };
+            if (order.TimeInForce is not (TimeInForce.Gtc or TimeInForce.Ioc or TimeInForce.Fok))
+            {
+                GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, $"Bybit does not support TimeInForce.{order.TimeInForce} on {order.Type} orders; use Gtc, Ioc, or Fok.", Clock.Timestamp);
+                return;
+            }
+
+            if (order.IsPostOnly && order.TimeInForce != TimeInForce.Gtc)
+            {
+                GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, $"Bybit cannot combine PostOnly with TimeInForce.{order.TimeInForce}; use TimeInForce.Gtc.", Clock.Timestamp);
+                return;
+            }
+
+            tif = order.IsPostOnly
+                ? "PostOnly"
+                : order.TimeInForce switch
+                {
+                    TimeInForce.Ioc => "IOC",
+                    TimeInForce.Fok => "FOK",
+                    _ => "GTC",
+                };
+        }
 
         switch (order.Type)
         {
