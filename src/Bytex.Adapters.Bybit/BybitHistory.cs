@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -90,7 +91,7 @@ public static class BybitHistory
             {
                 long startMs = long.Parse(k[0].GetString()!, CultureInfo.InvariantCulture);
                 oldest = Math.Min(oldest, startMs);
-                UnixNanos close = UnixNanos.FromMilliseconds(startMs).AddNanos(candleSeries.Spec.IntervalNanos);
+                UnixNanos close = CloseOf(startMs, candleSeries.Spec);
                 page.Add(new Bar(candleSeries, instrument.MakePrice(k[1].DecValue()), instrument.MakePrice(k[2].DecValue()), instrument.MakePrice(k[3].DecValue()), instrument.MakePrice(k[4].DecValue()),
                     instrument.MakeQuantity(k[5].DecValue()), close, close));
             }
@@ -112,6 +113,15 @@ public static class BybitHistory
 
         return BarWindow.Capped(BarWindow.Closed(bars, candleSeries, start, end, now), start, count);
     }
+    /// <summary>
+    /// When a candle that opened at <paramref name="openMs"/> closes. A month candle covers its calendar month - 28 to
+    /// 31 days - rather than the fixed thirty days an interval counts, so its close is stepped on the calendar; every
+    /// other length is fixed.
+    /// </summary>
+    private static UnixNanos CloseOf(long openMs, SamplingRule spec) => spec.Aggregation == SamplingMethod.Month
+        ? UnixNanos.FromDateTimeOffset(DateTimeOffset.FromUnixTimeMilliseconds(openMs).AddMonths(spec.Step))
+        : UnixNanos.FromMilliseconds(openMs).AddNanos(spec.IntervalNanos);
+
     /// <summary>
     /// Every funding rate charged between <paramref name="start"/> and <paramref name="end"/>, oldest first.
     /// <para>
