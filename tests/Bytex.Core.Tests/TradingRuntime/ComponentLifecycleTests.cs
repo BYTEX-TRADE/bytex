@@ -384,4 +384,27 @@ public class ComponentLifecycleTests
         Assert.Contains(line.Values, v => v.Key == "Id" && string.Equals(v.Value?.ToString(), "Probe", StringComparison.Ordinal));
         Assert.Contains("Probe", line.Message, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("OnResume", ComponentState.Stopped)]
+    [InlineData("OnReset", ComponentState.Stopped)]
+    [InlineData("OnDegrade", ComponentState.Running)]
+    public void Throwing_in_resume_reset_or_degrade_faults_the_component_instead_of_stranding_it_in_a_transitional_state(string hook, ComponentState startState)
+    {
+        Probe probe = ProbeIn(startState);
+        probe.ThrowIn = hook;
+
+        Action trigger = hook switch
+        {
+            "OnResume" => probe.Resume,
+            "OnReset" => probe.Reset,
+            _ => probe.Degrade,
+        };
+
+        Assert.Throws<InvalidOperationException>(trigger);
+        Assert.Equal(ComponentState.Faulted, probe.State);
+
+        probe.Dispose();
+        Assert.Equal(ComponentState.Disposed, probe.State);
+    }
 }
