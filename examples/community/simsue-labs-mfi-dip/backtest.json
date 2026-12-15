@@ -1,7 +1,43 @@
 {
-  "engine": { "runId": "simsue-labs-mfi-dip", "tradingRuntime": { "moduleHostId": "BACKTESTER-001", "environment": "backtest", "loadState": false, "saveState": false, "orderCoordinator": { "logEvents": false } } },
-  "venues": [ { "venue": "SIM", "omsType": "netting", "accountType": "cash", "startingBalances": ["10000 USDT"], "barExecution": "ohlcPath" } ],
-  "data": [ { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" } ],
-  "strategies": [ { "providerId": "bytex.document", "name": "Money-flow dip inside an uptrend (document)", "payload": { "documentPath": "./examples/community/simsue-labs-mfi-dip/strategy.json", "strategyId": "MfiDip-001" } } ],
+  "engine": {
+    "runId": "simsue-labs-mfi-dip",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Money-flow dip inside an uptrend (document)",
+      "payload": {
+        "documentPath": "./examples/community/simsue-labs-mfi-dip/strategy.json",
+        "strategyId": "MfiDip-001"
+      }
+    }
+  ],
   "outputDirectory": "./reports"
 }
