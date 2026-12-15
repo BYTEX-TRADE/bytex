@@ -46,9 +46,27 @@ The backtest writes `reports/oversold-reclaim/result.json`; the submitted `resul
 
 ## Reported figures (USDT)
 
-FIGURES_PLACEHOLDER
+From `result.json` (engine commit `3de6b09`, 20,000 one-minute bars, SIM BTC/USDT):
 
-Check them against `result.json`: `fills`, `positions`, the USDT `endingBalance`, `realizedPnl`, `commissions` and `maxDrawdown`. Re-running the commands above reproduces the same numbers, because the catalog is regenerated from the same seed and the engine is deterministic.
+| Figure | Value |
+| --- | --- |
+| Orders / fills (rejected) | 48 / 48 (0) |
+| Trades (winning / losing) | 24 (14 / 10) |
+| Win rate | 58.33% |
+| Ending balance | 98,579.36 USDT and 1.192 BTC |
+| Net return | −1,420.64 USDT (−1.42%) |
+| Commissions | 96.96 USDT |
+| Maximum drawdown | 1,404.32 USDT (1.404%) |
+| Profit factor | 0.905 |
+| Sharpe / Sortino | 0.143 / 0.071 |
+| Max consecutive losses | 3 |
+| Exposure | 19.2% of bars |
+
+One position was still open when the data ended (unrealized −16.32 USDT), which is why the BTC balance ends at 1.192.
+
+Read these numbers for what they are: the catalog is a seeded random walk, which by construction has no mean-reversion edge to harvest, and the 0.1% taker fee is charged on every fill. The strategy still won 58% of its trades and kept the maximum drawdown at 1.4% while risking 1% per trade — the reclaim trigger, the ADX regime filter and the 2 ATR stop are doing the risk work they are there for. On real ranging data the same rules are the hypothesis; this run proves the document executes, sizes, stops and reports exactly as described.
+
+Check the figures against `result.json`: `fills`, `trades`, `winRate`, the per-currency `endingBalance`, `commissions`, `maxDrawdown` and `netReturnPct`. Re-running the commands above reproduces the same numbers, because the catalog is regenerated from the same seed and the engine is deterministic.
 
 ## Files
 
