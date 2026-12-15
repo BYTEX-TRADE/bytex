@@ -126,7 +126,7 @@ public sealed class MarginHoldTests
         Assert.Contains("insufficient margin", rejected.Reason, StringComparison.Ordinal);
     }
 
-    [Fact(Skip = "BUG: #984 a hedging venue nets the long and short legs")]
+    [Fact]
     public void On_a_hedging_venue_both_legs_keep_their_margin_and_the_hedge_realizes_nothing()
     {
         // Long 1 at 50 000, then short 1 at 51 000 as a leg of its own. Both legs are open, so both post margin - 2 500
