@@ -288,6 +288,44 @@ public class OrderPolicyPreTradeTests
         AssertForwarded(h, command);
     }
 
+    [Fact(Skip = "BUG: #1103 a reduce-only order below the instrument's MinNotional is denied, so a small position cannot be closed")]
+    public void Reduce_only_order_below_the_minimum_notional_is_forwarded_so_a_small_position_can_be_closed()
+    {
+        // A linear perpetual with a 100 USDT minimum, as Binance futures publish it. The account holds 0.001 BTC,
+        // worth 50 USDT: the only order that closes it is a reduce-only sell of 0.001, whose notional is below the
+        // minimum. Binance futures take it ("unless you choose reduce only"), so denying it here leaves the position
+        // impossible to close - by ClosePosition, by a halt with closePositions, or by the loss limit's Flatten.
+        CryptoPerpetual perp = new(new InstrumentSpec
+        {
+            Id = TestIds.BtcPerp,
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            BaseCurrency = Currencies.BTC,
+            QuoteCurrency = Currencies.USDT,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 1,
+            SizePrecision = 3,
+            PriceIncrement = new Price(0.1m, 1),
+            SizeIncrement = new Quantity(0.001m, 3),
+            MinNotional = Money.Parse("100 USDT"),
+            MarginInit = 0.05m,
+            MarginMaint = 0.025m,
+        });
+        RiskHarness h = HarnessWith(perp);
+        h.AddPosition(perp, OrderSide.Buy, "0.001", "50000.0");
+        LimitOrder opening = TestOrders.Limit("O-ADD", TestIds.BtcPerp, OrderSide.Buy, "0.001", "50000.0");
+        LimitOrder closing = TestOrders.Limit("O-CLOSE", TestIds.BtcPerp, OrderSide.Sell, "0.001", "50000.0", reduceOnly: true);
+
+        h.Submit(opening);
+        SubmitOrder command = h.Submit(closing);
+
+        // The minimum still holds for an order that could add to the position.
+        OrderDenied denied = Assert.Single(h.Denied);
+        Assert.Equal(opening.ClientOrderId, denied.ClientOrderId);
+        Assert.StartsWith("NOTIONAL_LESS_THAN_MIN", denied.Reason, StringComparison.Ordinal);
+        Assert.Same(command, Assert.Single(h.Forwarded));
+    }
+
     [Fact]
     public void Market_buy_is_valued_at_the_ask_and_market_sell_at_the_bid()
     {
