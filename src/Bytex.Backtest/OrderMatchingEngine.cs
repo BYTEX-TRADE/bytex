@@ -646,7 +646,9 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        if (order.IsPostOnly && price is { } p && Crosses(order.Side, p.Value))
+        // The price the order rests at after the amend, whether or not the amend names one: an amend of the quantity
+        // alone is matched against the book too, and a post-only order sitting at the touch would otherwise take.
+        if (order.IsPostOnly && (price?.Value ?? RestingPrice(order)) is { } p && Crosses(order.Side, p))
         {
             _host.OnModifyRejected(order, "post-only modification would have crossed the book", ts);
             return;
