@@ -39,8 +39,15 @@ public sealed class HyperliquidDataClient : DataClientBase
 
     /// <summary>The newest state of each forming candle, so the one before it can be published when it closes.</summary>
     private readonly Dictionary<CandleSeries, Bar> _lastForming = new();
+
+    /// <summary>The open of the newest candle the clock has closed, so a late frame for it is not published twice.</summary>
+    private readonly Dictionary<CandleSeries, long> _closedOpen = new();
     private readonly object _gate = new();
     private WebSocketClient? _ws;
+    private CancellationTokenSource? _closer;
+
+    /// <summary>How long after a candle's end the client waits for a late update before it calls the candle closed.</summary>
+    private static readonly TimeSpan _closeGrace = TimeSpan.FromSeconds(2);
 
     public HyperliquidDataClient(ClientId clientId, HyperliquidDataClientConfig config, TradingRuntimeServices services)
         : base(clientId, HyperliquidVenue.Venue, services)
@@ -100,11 +107,15 @@ public sealed class HyperliquidDataClient : DataClientBase
         };
 
         await _ws.ConnectAsync(ct).ConfigureAwait(false);
+        _closer = new CancellationTokenSource();
+        _ = Task.Run(() => CloseCandlesLoopAsync(_closer.Token), CancellationToken.None);
         NotifyConnected();
     }
 
     public override async Task DisconnectAsync(CancellationToken ct)
     {
+        _closer?.Cancel();
+        _closer = null;
         if (_ws is not null)
         {
             await _ws.DisposeAsync().ConfigureAwait(false);
@@ -116,6 +127,7 @@ public sealed class HyperliquidDataClient : DataClientBase
 
     protected override void OnDispose()
     {
+        _closer?.Cancel();
         _ws?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _http.Dispose();
     }
@@ -220,6 +232,7 @@ public sealed class HyperliquidDataClient : DataClientBase
             {
                 _formingOpen.Remove(candleSeries);
                 _lastForming.Remove(candleSeries);
+                _closedOpen.Remove(candleSeries);
                 removed = true;
             }
         }
@@ -408,10 +421,10 @@ public sealed class HyperliquidDataClient : DataClientBase
     /// A candle, republished as it forms and never marked closed by the venue.
     /// <para>
     /// The message carries both ends of the interval, so there is no guessing which candle it is: when the open
-    /// moves on, the one before it has closed. That is how a bar is published here - by the arrival of its successor
-    /// rather than by a timer, which is why this client needs no closing loop and cannot publish a bar the venue
-    /// never sent. The cost is that the last bar of a quiet stretch waits for the next message; the venue republishes
-    /// a candle even with no trade in it, measured, so the wait is bounded by the interval and not by the next trade.
+    /// moves on, the one before it has closed. The venue sends a candle only when a trade prints, though, so on a
+    /// quiet coin that successor may not come for a long time; <see cref="CloseCandlesLoopAsync"/> closes the candle
+    /// once its interval has passed instead. Either way the bar published is the venue's own candle, never one made
+    /// up for an interval the venue sent nothing for.
     /// </para>
     /// </summary>
     private void HandleCandle(JsonElement d)
@@ -448,6 +461,12 @@ public sealed class HyperliquidDataClient : DataClientBase
         Bar? previous = null;
         lock (_gate)
         {
+            if (_closedOpen.TryGetValue(candleSeries, out long closedOpen) && openMs <= closedOpen)
+            {
+                // A frame for a candle the clock has already closed and published.
+                return;
+            }
+
             if (_formingOpen.TryGetValue(candleSeries, out long formingOpen) && openMs > formingOpen
                 && _lastForming.TryGetValue(candleSeries, out Bar held))
             {
@@ -466,6 +485,51 @@ public sealed class HyperliquidDataClient : DataClientBase
         if (_config.HandleRevisedBars)
         {
             HandleData(bar with { IsRevision = true });
+        }
+    }
+
+    /// <summary>
+    /// Closes a candle whose interval has passed. The venue sends a candle only when a trade prints, so on a quiet coin
+    /// the successor that would close it can be minutes or hours away. Only the venue's own candle is published: an
+    /// interval with no trade in it, which the venue sends nothing for, gets no bar here either.
+    /// </summary>
+    private async Task CloseCandlesLoopAsync(CancellationToken ct)
+    {
+        using PeriodicTimer timer = new(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+            {
+                long now = Clock.Timestamp.Value;
+                long grace = _closeGrace.Ticks * UnixNanos.NanosPerTick;
+                List<Bar> due = new();
+                lock (_gate)
+                {
+                    foreach ((CandleSeries candleSeries, Bar held) in _lastForming.ToList())
+                    {
+                        if (now < held.EventTime.Value + grace)
+                        {
+                            continue;
+                        }
+
+                        due.Add(held);
+                        _lastForming.Remove(candleSeries);
+                        if (_formingOpen.TryGetValue(candleSeries, out long open))
+                        {
+                            _closedOpen[candleSeries] = open;
+                        }
+                    }
+                }
+
+                foreach (Bar bar in due)
+                {
+                    HandleData(bar);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Disconnecting.
         }
     }
 

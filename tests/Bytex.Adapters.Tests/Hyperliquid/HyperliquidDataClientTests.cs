@@ -241,8 +241,7 @@ public sealed class HyperliquidDataClientTests
     public async Task A_candle_is_published_when_the_next_one_arrives_rather_than_on_a_timer()
     {
         // The venue republishes a forming candle and never says one is closed, so the arrival of its successor is
-        // what closes it. That is why this client needs no closing loop and cannot publish a bar the venue never
-        // sent - and why the FIRST message publishes nothing.
+        // what closes it - and why the FIRST message publishes nothing.
         await using Rig rig = await new Rig().ConnectAsync();
         await rig.Client.SubscribeAsync(Commands.Bars(new CandleSeries(rig.Btc, _minute)), CancellationToken.None);
         await rig.NextSubscriptionAsync();
@@ -261,6 +260,29 @@ public sealed class HyperliquidDataClientTests
 
         // The candle's coin field is "s" and its volume "v", neither of which any other channel uses - so this
         // number arriving at all is the evidence they were read with the right names.
+        Assert.Equal(0.3317m, bar.Volume.Value);
+        Assert.False(bar.IsRevision);
+    }
+
+    [Fact]
+    public async Task A_candle_is_closed_by_the_clock_when_the_coin_goes_quiet()
+    {
+        // The venue sends a candle only when a trade prints, the forming one included. Measured on 2026-12-15 on four
+        // quiet perpetuals: over 135 seconds and two minute boundaries HMSTR, GRIFFAIN and BANANA sent no candle at
+        // all and NEO sent one per trade; at 12:24 HMSTR's newest candle was still the 12:01 one. Waiting for the next
+        // candle leaves the last bar of a quiet stretch unpublished until the next trade, however long that is.
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Bars(new CandleSeries(rig.Btc, _minute)), CancellationToken.None);
+        await rig.NextSubscriptionAsync();
+
+        await rig.Session.SendTextAsync(HyperliquidPayloads.CandleChannel);
+
+        // Past the end of that minute, and past a few seconds' grace for a late update.
+        rig.TradingRuntime.Clock.SetTime(UnixNanos.FromMilliseconds(1790358600000L + 60000L + 5000L));
+
+        Bar bar = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.Equal(UnixNanos.FromMilliseconds(1790358600000L + 60000L), bar.EventTime);
+        Assert.Equal(83765m, bar.Close.Value);
         Assert.Equal(0.3317m, bar.Volume.Value);
         Assert.False(bar.IsRevision);
     }
