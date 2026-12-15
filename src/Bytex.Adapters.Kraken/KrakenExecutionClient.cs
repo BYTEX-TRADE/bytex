@@ -76,6 +76,7 @@ internal static class KrakenSpot
     {
         Core.Model.TimeInForce.Ioc => "IOC",
         Core.Model.TimeInForce.Gtd => "GTD",
+        Core.Model.TimeInForce.Fok => "FOK",
         _ => "GTC",
     };
 
@@ -584,6 +585,13 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         if (order.TimeInForce is not Core.Model.TimeInForce.Gtc)
         {
             form["timeinforce"] = KrakenSpot.TimeInForce(order.TimeInForce);
+        }
+
+        if (order.TimeInForce is Core.Model.TimeInForce.Gtd && order.ExpireTime is { } expiry)
+        {
+            // A GTD order is good until its expiretm, a unix time in whole seconds; the venue's GTD has no date
+            // without it.
+            form["expiretm"] = expiry.ToSeconds().ToString(CultureInfo.InvariantCulture);
         }
 
         if (order.IsReduceOnly)
