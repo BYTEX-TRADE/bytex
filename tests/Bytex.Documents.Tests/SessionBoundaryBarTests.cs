@@ -76,7 +76,7 @@ public sealed class SessionBoundaryBarTests
 
     private static decimal Value(DocumentStrategy strategy, string key) => Assert.IsType<decimal>(strategy.LastValues[key]);
 
-    [Fact(Skip = "BUG: #849 - level.session and level.vwapBands start the new day with the bar that closes at the boundary")]
+    [Fact]
     public void The_bar_that_closes_on_the_boundary_stays_in_the_session_it_traded_in()
     {
         DocumentStrategy beforeMidnight = Run(3);
@@ -91,7 +91,7 @@ public sealed class SessionBoundaryBarTests
         Assert.True((bool)afterMidnight.LastValues["session:sessionStart"]!);
     }
 
-    [Fact(Skip = "BUG: #849 - level.session and level.vwapBands start the new day with the bar that closes at the boundary")]
+    [Fact]
     public void The_daily_vwap_of_the_bands_keeps_the_last_bar_of_the_day_out_of_the_next_day()
     {
         // Day 2 is the two bars after midnight alone: (200 + 201) / 2.
