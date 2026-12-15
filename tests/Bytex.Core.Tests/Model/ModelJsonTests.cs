@@ -242,4 +242,13 @@ public class ModelJsonTests
     {
         Assert.Equal(expected, BytexJson.FormatDecimal(D(value)));
     }
+
+    [Fact]
+    public void Invalid_or_non_string_identifier_tokens_throw_JsonException_instead_of_reflection_or_token_errors()
+    {
+        Assert.Throws<JsonException>(() => BytexJson.Deserialize<Venue>("\"\""));
+        Assert.Throws<JsonException>(() => BytexJson.Deserialize<ClientOrderId>("\"   \""));
+        Assert.Throws<JsonException>(() => BytexJson.Deserialize<ClientOrderId>("123"));
+        Assert.Throws<JsonException>(() => BytexJson.Deserialize<Dictionary<Venue, int>>("{\" \":1}"));
+    }
 }
