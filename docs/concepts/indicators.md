@@ -19,6 +19,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
+| TRIX | `Trix(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
@@ -40,6 +41,13 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+TRIX chains three EMAs of one period, each seeded with its first input, and
+reports the one-period percentage change of the third. The first valid value
+needs a previous third-stage reading, and `IsInitialized` waits for the third
+EMA to have seen a full period. While the previous third-stage value is zero
+the change is undefined, so the value stays zero and uninitialized, as with
+ROC over a zero base.
 
 ### Ichimoku: which cloud
 
