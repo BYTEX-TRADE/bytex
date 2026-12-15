@@ -256,6 +256,28 @@ public sealed class TardisDataClientTests : IDisposable
     }
 
     [Fact]
+    public async Task A_row_stamped_after_the_end_does_not_hide_later_rows_inside_the_window()
+    {
+        // The vendor's files are sorted by local_timestamp, its arrival time, and its exchange timestamp is documented
+        // as not always monotonic. The second row below arrived second but carries a later exchange time than the
+        // third, so it alone is past the end; the third is inside the window.
+        const string csv =
+            "exchange,symbol,timestamp,local_timestamp,id,side,price,amount\n" +
+            "binance-futures,BTCUSDT,1585699200100000,1585699200150000,1,sell,6409.87,0.011\n" +
+            "binance-futures,BTCUSDT,1585699200900000,1585699200950000,2,buy,6409.88,1.215\n" +
+            "binance-futures,BTCUSDT,1585699200400000,1585699200960000,3,buy,6409.89,0.500\n";
+        await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(csv)));
+        (TestTradingRuntime tradingRuntime, TardisDataClient client, _) = Client(server);
+        using TestTradingRuntime tradingRuntimeLifetime = tradingRuntime;
+        UnixNanos end = UnixNanos.FromMicroseconds(1_585_699_200_500_000);
+
+        IReadOnlyList<IData> trades = await client.LoadTradesAsync(_perpId, _dayStart, end, null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(["1", "3"], trades.Cast<TradeTick>().Select(t => t.TradeId.Value));
+        client.Dispose();
+    }
+
+    [Fact]
     public async Task Live_subscriptions_are_refused_because_tardis_is_historical_only()
     {
         await using LoopbackServer server = new();
