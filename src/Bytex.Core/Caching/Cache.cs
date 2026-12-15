@@ -474,7 +474,9 @@ public sealed class Cache : ICache
             _bars[bar.CandleSeries] = window;
         }
 
-        if (bar.IsRevision && window.Count > 0 && window[0].EventTime == bar.EventTime)
+        // A revision replaces the bar of its own interval, and so does the closed bar that ends a run of revisions: it is
+        // the last word on that interval rather than an interval of its own.
+        if (window.Count > 0 && window[0].EventTime == bar.EventTime && (bar.IsRevision || window[0].IsRevision))
         {
             // Replace the most recent bar in place by rebuilding the window.
             List<Bar> existing = window.ToList();
