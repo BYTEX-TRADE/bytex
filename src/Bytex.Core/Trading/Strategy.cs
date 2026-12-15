@@ -74,8 +74,8 @@ public abstract class Strategy : RuntimeModule
         _orderFactory.SetOrderIdCount(count);
         _orderFactory.SetListIdCount(cache.OrderLists(strategyId: StrategyId).Count);
 
-        bus.Subscribe(Topics.OrderEvents(StrategyId), m => HandleOrderEvent((OrderEvent)m));
-        bus.Subscribe(Topics.PositionEvents(StrategyId), m => HandlePositionEvent((PositionEvent)m));
+        SubscribeTopic(Topics.OrderEvents(StrategyId), m => HandleOrderEvent((OrderEvent)m));
+        SubscribeTopic(Topics.PositionEvents(StrategyId), m => HandlePositionEvent((PositionEvent)m));
     }
 
     protected override void OnReset()
