@@ -674,14 +674,23 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 {
                     ["symbol"] = instrument.RawSymbol.Value,
                     ["side"] = order.IsBuy ? "BUY" : "SELL",
-                    ["type"] = "LIMIT",
+                    ["type"] = order.IsPostOnly ? "LIMIT_MAKER" : "LIMIT",
                     ["cancelReplaceMode"] = "STOP_ON_FAILURE",
                     ["cancelOrigClientOrderId"] = VenueOid(order.ClientOrderId),
-                    ["timeInForce"] = "GTC",
                     ["quantity"] = Json.Fmt(quantity.Value),
                     ["price"] = Json.Fmt(price.Value),
                     ["newClientOrderId"] = VenueOid(order.ClientOrderId),
                 };
+                if (!order.IsPostOnly)
+                {
+                    q["timeInForce"] = order.TimeInForce switch
+                    {
+                        TimeInForce.Ioc => "IOC",
+                        TimeInForce.Fok => "FOK",
+                        _ => "GTC",
+                    };
+                }
+
                 using JsonDocument doc = await _http.PostSignedAsync("/api/v3/order/cancelReplace", q, 1, ct).ConfigureAwait(false);
                 GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, quantity, price, null, Clock.Timestamp);
             }
