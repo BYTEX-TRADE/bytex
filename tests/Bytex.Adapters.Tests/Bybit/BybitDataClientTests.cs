@@ -316,6 +316,31 @@ public sealed class BybitDataClientTests
     }
 
     [Fact]
+    public async Task A_funding_rate_delta_keeps_the_settlement_time_the_snapshot_gave()
+    {
+        // A contract's tickers topic is a snapshot and then deltas carrying only the fields that changed. Recorded
+        // live on 2026-12-15 on tickers.DOGEUSDT: a new predicted rate arrived as
+        // {"symbol":"DOGEUSDT","fundingRate":"0.00003631","bid1Price":...,"bid1Size":...} - no nextFundingTime,
+        // because the settlement that rate is predicted for had not changed.
+        const string fundingDelta = """
+            {"topic":"tickers.BTCUSDT","type":"delta","data":{"symbol":"BTCUSDT","fundingRate":"-0.000215","bid1Price":"17215.00","bid1Size":"80.000"},"cs":24987956061,"ts":1673272863686}
+            """;
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        await rig.Session.SendTextAsync(BybitPayloads.TickerSnapshot);
+        await rig.Session.SendTextAsync(fundingDelta);
+
+        Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync());
+        FundingRateUpdate snapshot = Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync());
+        FundingRateUpdate delta = Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync());
+
+        Assert.Equal(-0.000215m, delta.Rate);
+        Assert.Equal(UnixNanos.FromMilliseconds(1_673_280_000_000L), snapshot.NextFundingTime);
+        Assert.Equal(UnixNanos.FromMilliseconds(1_673_280_000_000L), delta.NextFundingTime);
+    }
+
+    [Fact]
     public async Task Mark_price_subscriptions_are_refused_on_spot_with_a_reason()
     {
         await using Rig rig = await new Rig(type: BybitProductType.Spot).ConnectAsync();
