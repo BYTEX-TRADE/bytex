@@ -863,6 +863,32 @@ public sealed class KrakenExecutionClientTests
         Assert.Equal("179f9af8-e45e-469d-b3e9-2fd4675cb7d0", accepted.VenueOrderId!.Value.Value);
     }
 
+    [Fact(Skip = "BUG: #972 Kraken futures socket fills ignore fee_paid")]
+    public async Task A_futures_fill_on_the_socket_carries_the_fee_the_venue_charged()
+    {
+        // The fills feed publishes fee_paid and fee_currency on every fill. The account may be on a lower tier than
+        // the schedule the instrument was published with, so the instrument's rate is not what was charged.
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+
+        LimitOrder order = rig.Orders.Limit(_perp, OrderSide.Buy, rig.Instrument.MakeQuantity(0.001m), rig.Instrument.MakePrice(50_000m));
+        await rig.SubmitAsync(order);
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+        Assert.IsType<OrderAccepted>(await rig.Sink.NextOrderEventAsync());
+
+        await rig.Session.SendTextAsync(
+            "{\"feed\":\"fills\",\"username\":\"u\",\"fills\":[{\"instrument\":\"PF_XBTUSD\",\"time\":1790360000000,"
+            + "\"price\":50000.0,\"seq\":1,\"buy\":true,\"qty\":0.001,\"remaining_order_qty\":0.0,"
+            + "\"order_id\":\"179f9af8-e45e-469d-b3e9-2fd4675cb7d0\",\"cli_ord_id\":\"" + order.ClientOrderId.Value + "\","
+            + "\"fill_id\":\"3f1b4c2e-0d9a-4c55-9b0e-1c2d3e4f5a6b\",\"fill_type\":\"taker\",\"fee_paid\":0.01,"
+            + "\"fee_currency\":\"USD\",\"order_type\":\"limit\"}]}");
+
+        OrderFilled fill = Assert.IsType<OrderFilled>(await rig.Sink.NextOrderEventAsync());
+
+        Assert.Equal(LiquiditySide.Taker, fill.LiquiditySide);
+        Assert.Equal(0.01m, fill.Commission.Amount);
+        Assert.Equal("USD", fill.Commission.Currency.Code);
+    }
+
     // ----- futures: amend and cancel -----
 
     [Fact]
