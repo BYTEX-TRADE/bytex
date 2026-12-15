@@ -507,6 +507,30 @@ public sealed class OkxExecutionClientTests
         Assert.Equal("300", Body(Assert.Single(rig.Server.RequestsTo(OkxVenue.AmendOrderPath))).GetProperty("newSz").GetString());
     }
 
+    [Fact(Skip = "BUG: #1011 OKX amendment refused on the orders stream (amendResult -1) is never reported")]
+    public async Task An_amendment_the_venue_fails_on_the_stream_is_reported_as_refused()
+    {
+        // The amend endpoint answers sCode 0 when it has taken the REQUEST; whether the amendment was applied is
+        // reported later on the orders channel as amendResult: 0 success, -1 failure, 1 failed and cancelled. A
+        // failure that is not reported leaves the order pending an update that is never coming.
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+
+        LimitOrder order = rig.Orders.Limit(_pair, OrderSide.Buy, rig.Instrument(_pair).MakeQuantity(1m), rig.Instrument(_pair).MakePrice(100m));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        // The cancel behind it is only there so that a client that says nothing about the failure is caught at once
+        // rather than by a timeout: the first event has to be the refusal, not the cancel.
+        await rig.Session.SendTextAsync(OkxPayloads.AmendFailed(order.ClientOrderId.Value));
+        await rig.Session.SendTextAsync(OkxPayloads.OrderCanceled(order.ClientOrderId.Value));
+
+        OrderModifyRejected rejected = await rig.Sink.NextOrderEventAsync<OrderModifyRejected>();
+        Assert.Equal(order.ClientOrderId, rejected.ClientOrderId);
+        Assert.Contains("Order modification failed", rejected.Reason, StringComparison.Ordinal);
+        await rig.Sink.NextOrderEventAsync<OrderCanceled>();
+        Assert.Empty(rig.Sink.AllOrderEvents.OfType<OrderUpdated>());
+    }
+
     [Fact]
     public async Task An_amendment_that_changes_nothing_is_refused_here_rather_than_at_the_venue()
     {

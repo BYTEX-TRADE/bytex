@@ -274,6 +274,14 @@ internal static class OkxPayloads
         {"arg":{"channel":"orders","instType":"SWAP"},"data":[{"instType":"SWAP","instId":"BTC-USDT-SWAP","ordId":"312269865356374017","clOrdId":"{{clientOrderId}}","tag":"","px":"100","sz":"300","ordType":"limit","side":"buy","posSide":"net","tdMode":"cross","accFillSz":"300","fillPx":"100","tradeId":"90957998","fillSz":"300","fillFee":"-0.15","fillFeeCcy":"USDT","fillTime":"1700000000500","execType":"T","state":"filled","avgPx":"100","fee":"-0.15","feeCcy":"USDT","reduceOnly":"false","uTime":"1700000000500","cTime":"1700000000000","amendResult":"","code":"0","msg":""}]}
         """;
 
+    /// <summary>
+    /// An amendment the venue took as a request and then could not apply, on a partly filled order: amendResult -1,
+    /// with the reason in the message's own code and msg.
+    /// </summary>
+    public static string AmendFailed(string clientOrderId) => $$"""
+        {"arg":{"channel":"orders","instType":"SPOT"},"data":[{"instType":"SPOT","instId":"BTC-USDT","ordId":"312269865356374016","clOrdId":"{{clientOrderId}}","tag":"","px":"100","sz":"1","ordType":"limit","side":"buy","posSide":"","tdMode":"cash","accFillSz":"0.4","fillPx":"","tradeId":"","fillSz":"0","fillTime":"","state":"partially_filled","avgPx":"100","fee":"-0.032","feeCcy":"USDT","reduceOnly":"false","uTime":"1700000000800","cTime":"1700000000000","reqId":"","amendResult":"-1","code":"51503","msg":"Order modification failed as the order has been filled, canceled or does not exist"}]}
+        """;
+
     public static string OrderCanceled(string clientOrderId) => $$"""
         {"arg":{"channel":"orders","instType":"SPOT"},"data":[{"instType":"SPOT","instId":"BTC-USDT","ordId":"312269865356374016","clOrdId":"{{clientOrderId}}","px":"100","sz":"1","ordType":"limit","side":"buy","tdMode":"cash","accFillSz":"0","fillSz":"0","state":"canceled","avgPx":"","fee":"0","feeCcy":"USDT","reduceOnly":"false","uTime":"1700000001000","cTime":"1700000000000","amendResult":"","code":"0","msg":""}]}
         """;
