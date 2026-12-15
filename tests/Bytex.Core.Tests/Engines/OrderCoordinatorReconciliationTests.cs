@@ -470,6 +470,23 @@ public class OrderCoordinatorReconciliationTests
         Assert.Empty(h.OrderEvents.Messages);
     }
 
+    [Theory]
+    [InlineData("1", "50000.00")]
+    [InlineData("1.000", "50000")]
+    public void Report_that_matches_the_cached_order_to_more_decimals_generates_no_events(string quantity, string price)
+    {
+        // A venue writes an order's size and price to the instrument's precision (3 and 2 decimals here) and the
+        // strategy may have written fewer. 1 and 1.000 are one size and 50000 and 50000.00 one price: nothing was
+        // amended at the venue, so there is no missed update to generate.
+        ExecHarness h = new();
+        h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, quantity, price));
+        h.OrderEvents.Messages.Clear();
+
+        h.Engine.ReconcileOrderReport(Report("V-O-1", OrderStatus.Accepted, "1.000", "0.000", clientOrderId: "O-1", price: "50000.00"), []);
+
+        Assert.Empty(h.OrderEvents.TypeNames);
+    }
+
     [Fact]
     public void Reported_trigger_time_triggers_an_accepted_stop_order()
     {
