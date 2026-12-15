@@ -2,6 +2,7 @@ using Bytex.Backtest;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Plugins;
 using Bytex.Core.Trading;
+using Bytex.Documents.Catalog;
 using Bytex.Documents.Runtime;
 using Bytex.Documents.Schema;
 using Xunit;
@@ -82,5 +83,68 @@ public sealed class RuntimeTests
         string text = System.Text.Encoding.UTF8.GetString(state["document"]);
         Assert.Contains("\"index\":", text, StringComparison.Ordinal);
         Assert.Contains("\"phase\":", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Flow_timer_fires_on_bar_N_instead_of_N_plus_1_when_fireImmediately_is_false()
+    {
+        List<long> firedThree = RunTimer(everyBars: 3, fireImmediately: false, bars: 6);
+        List<long> firedOne = RunTimer(everyBars: 1, fireImmediately: false, bars: 3);
+        List<long> firedImmediate = RunTimer(everyBars: 3, fireImmediately: true, bars: 6);
+
+        Assert.Equal([3L, 6L], firedThree);
+        Assert.Equal([1L, 2L, 3L], firedOne);
+        Assert.Equal([1L, 4L], firedImmediate);
+    }
+
+    private static List<long> RunTimer(int everyBars, bool fireImmediately, int bars)
+    {
+        List<long> firedBars = [];
+        NodeCatalog catalog = new(NodeCatalog.Default.Types);
+        catalog.Register(new NodeTypeDescriptor
+        {
+            Type = "test.pulseProbe",
+            Kind = NodeKind.Custom,
+            DisplayName = "Pulse probe",
+            FaceTemplate = "Records pulse bars",
+            Inputs = [new PortSpec("in", ValueKind.Pulse)],
+            Outputs = [new PortSpec("out", ValueKind.Bool)],
+            Factory = _ => new PulseProbeNode(firedBars),
+        });
+
+        StrategyDocument doc = DocumentJson.Deserialize($$"""
+            {
+              "schemaVersion": "2.0",
+              "id": "timer-test",
+              "name": "Timer test",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "timer", "type": "flow.timer", "params": { "everyBars": {{everyBars}}, "fireImmediately": {{(fireImmediately ? "true" : "false")}} } },
+                { "id": "probe", "type": "test.pulseProbe" },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.01" } } }
+              ],
+              "edges": [
+                { "from": "timer:tick", "to": "probe:in" },
+                { "from": "probe:out", "to": "buy:trigger" }
+              ]
+            }
+            """);
+
+        Fixtures.RunBacktest(doc, bars: bars, catalog: catalog);
+        return firedBars;
+    }
+
+    private sealed class PulseProbeNode(List<long> firedBars) : INodeEvaluator
+    {
+        public void Evaluate(EvalContext ctx)
+        {
+            if (ctx.Bool("in"))
+            {
+                firedBars.Add(ctx.Index + 1);
+            }
+
+            ctx.Set("out", false);
+        }
     }
 }

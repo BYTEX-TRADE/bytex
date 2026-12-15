@@ -102,8 +102,8 @@ internal static class FlowNodes
         {
             int every = P.Int("everyBars", 10);
             bool immediate = P.Bool("fireImmediately", false);
-            bool tick = immediate ? _count % every == 0 : _count > 0 && _count % every == 0;
             _count++;
+            bool tick = immediate ? (_count - 1) % every == 0 : _count % every == 0;
             ctx.Set("tick", tick);
             ctx.Set("count", (decimal)_count);
         }
