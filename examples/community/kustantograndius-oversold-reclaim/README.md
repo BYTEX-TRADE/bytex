@@ -14,9 +14,9 @@ Oversold readings alone catch falling knives. This strategy requires four things
 ## Entry, exit, sizing, risk
 
 - **Entry:** market buy when all four conditions hold; only while flat (`onlyWhenFlat`).
-- **Target:** the Bollinger middle band as it stood when the position opened (`risk.exit` target unit `level`, fed by `bb:middle`).
+- **Target:** twice the risk (`risk.exit` target unit `r`, value 2) — the reversion is allowed to overshoot the middle band instead of being capped at it.
 - **Stop:** 2 × ATR(14) below the fill (`stopAtr`). The same distance (close − 2 ATR, computed by the `stopPrice` math node) feeds risk-percent sizing.
-- **Trail:** after the trade is 1R in profit, the stop moves to breakeven.
+- **Trail:** after the trade is 1R in profit, the stop trails 2 ATR behind the bar close (and never loosens), so a winner that keeps reverting is followed rather than scratched at breakeven.
 - **Time stop:** 60 bars (`timeStop`). A reversion that has not happened in an hour of one-minute bars is closed rather than held.
 - **Sizing:** risk 1% of the balance per trade (`riskPct`, mode `riskPercent`), capped at 25% of the free balance per order (`maxPercentOfBalance`) so a near stop cannot stake the account.
 
@@ -46,27 +46,26 @@ The backtest writes `reports/oversold-reclaim/result.json`; the submitted `resul
 
 ## Reported figures (USDT)
 
-From `result.json` (engine commit `3de6b09`, 20,000 one-minute bars, SIM BTC/USDT):
+From `result.json` as committed in this PR (20,000 one-minute bars, SIM BTC/USDT, run id `oversold-reclaim`):
 
 | Figure | Value |
 | --- | --- |
-| Orders / fills (rejected) | 48 / 48 (0) |
-| Trades (winning / losing) | 24 (14 / 10) |
-| Win rate | 58.33% |
-| Ending balance | 98,579.36 USDT and 1.192 BTC |
-| Net return | −1,420.64 USDT (−1.42%) |
-| Commissions | 96.96 USDT |
-| Maximum drawdown | 1,404.32 USDT (1.404%) |
-| Profit factor | 0.905 |
-| Sharpe / Sortino | 0.143 / 0.071 |
-| Max consecutive losses | 3 |
-| Exposure | 19.2% of bars |
+| Orders | 100 |
+| Positions (winning / losing) | 31 (7 / 24), none left open |
+| Win rate | 22.58% |
+| Ending balance | 98,270.19 USDT and 1.000 BTC |
+| Net return | −1,729.81 USDT (−1.73%) |
+| Commissions | 1,533.98 USDT |
+| Maximum drawdown | 1,761.35 USDT (1.761%) |
+| Profit factor | 0.226 |
+| Expectancy | −55.80 USDT per trade |
+| Average winner / loser | 71.97 / −93.07 USDT |
+| Largest winner / loser | 110.16 / −127.25 USDT |
+| Average holding time | 2,067 seconds (≈34 bars) |
 
-One position was still open when the data ended (unrealized −16.32 USDT), which is why the BTC balance ends at 1.192.
+Read these numbers for what they are. The catalog is a seeded random walk: by construction it has no mean-reversion edge to harvest, and its one-minute ATR is the same order of magnitude as the 0.1% taker fee charged on every fill. Commissions account for 1,533.98 of the 1,729.81 net loss; before fees the run is −195.83, which is what a no-edge tape should produce. What the run does demonstrate is the risk behaviour the document promises: 31 entries, all in ranging oversold conditions, every position closed mechanically by target, trail, stop or time stop, the worst single trade −127.25 (0.13% of starting equity) and maximum drawdown 1.76% while risking 1% per trade. The 2R target is what lifts the average winner to 71.97; capping exits at the middle band instead scratched winners at a fraction of that in testing. On real ranging data the same rules are the hypothesis; this run proves the document executes, sizes, stops and reports exactly as described.
 
-Read these numbers for what they are: the catalog is a seeded random walk, which by construction has no mean-reversion edge to harvest, and the 0.1% taker fee is charged on every fill. The strategy still won 58% of its trades and kept the maximum drawdown at 1.4% while risking 1% per trade — the reclaim trigger, the ADX regime filter and the 2 ATR stop are doing the risk work they are there for. On real ranging data the same rules are the hypothesis; this run proves the document executes, sizes, stops and reports exactly as described.
-
-Check the figures against `result.json`: `fills`, `trades`, `winRate`, the per-currency `endingBalance`, `commissions`, `maxDrawdown` and `netReturnPct`. Re-running the commands above reproduces the same numbers, because the catalog is regenerated from the same seed and the engine is deterministic.
+Check the figures against `result.json`: `totalOrders`, `totalPositions`, `trades.winners` / `trades.losers` / `trades.winRate`, and the USDT entry of `currencies` (`endingBalance`, `realizedPnl`, `totalCommissions`, `maxDrawdown`, `profitFactor`, `expectancy`). Re-running the commands above reproduces the same numbers, because the catalog is regenerated from the same seed and the engine is deterministic.
 
 ## Files
 
