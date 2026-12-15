@@ -181,4 +181,33 @@ public sealed class BarExecutionModeTests
         Assert.Equal(0, sim.Exchange.BarsNotWalked);
         Assert.DoesNotContain(SimulationCapabilities.TickSizePath, sim.Engine.GetResult().Applied);
     }
+
+    [Fact]
+    public void Quote_only_runs_do_not_report_bar_execution_modes_as_applied()
+    {
+        using SimHarness stated = SimHarness.Spot(Mode(BarExecutionMode.LowFirst));
+        stated.Quote(1000, 100.00m, 100.10m).Run();
+
+        BacktestResult statedResult = stated.Engine.GetResult();
+        Assert.Contains(SimulationCapabilities.StatedBarOrder, statedResult.Simulation);
+        Assert.DoesNotContain(SimulationCapabilities.StatedBarOrder, statedResult.Applied);
+
+        using SimHarness walked = SimHarness.Spot(Mode(BarExecutionMode.TickSizePath));
+        walked.Quote(1000, 100.00m, 100.10m).Run();
+
+        BacktestResult walkedResult = walked.Engine.GetResult();
+        Assert.Contains(SimulationCapabilities.TickSizePath, walkedResult.Simulation);
+        Assert.DoesNotContain(SimulationCapabilities.TickSizePath, walkedResult.Applied);
+    }
+
+    [Fact]
+    public void Run_where_every_bar_exceeds_walk_bound_does_not_report_tick_size_path_as_applied()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BarExecution = BarExecutionMode.TickSizePath, MaxBarWalkSteps = 10 });
+        sim.Bar(60_000, 100.00m, 110.00m, 90.00m, 100.00m).Run();
+
+        BacktestResult result = sim.Engine.GetResult();
+        Assert.Contains(SimulationCapabilities.BarWalkBounded, result.Applied);
+        Assert.DoesNotContain(SimulationCapabilities.TickSizePath, result.Applied);
+    }
 }
