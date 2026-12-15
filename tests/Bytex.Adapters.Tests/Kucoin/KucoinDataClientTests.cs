@@ -558,6 +558,42 @@ public sealed class KucoinDataClientTests
     }
 
     [Fact]
+    public async Task Month_bars_close_on_the_first_of_the_next_month_with_nothing_invented_between_them()
+    {
+        // KuCoin's 1month candles are calendar months. Measured on 2026-12-15, BTC-USDT answered rows opening on the 1st
+        // of each month at 00:00 UTC - 2026-12-01, 11-01, 10-01, 09-01, 08-01, 07-01 - newest first, the first one
+        // still forming. A month here is therefore not the engine's fixed thirty days: July, August and October are 31.
+        static long Open(int month) => new DateTimeOffset(2026, month, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        string rows = "[" + string.Join(",", new[] { 12, 11, 10, 9, 8, 7 }.Select(m =>
+            "[\"" + Open(m).ToString(CultureInfo.InvariantCulture) + "\",\"100\",\"101\",\"102\",\"99\",\"10\",\"1000\"]")) + "]";
+
+        Routes routes = new Routes()
+            .On("GET", "/api/v2/symbols", KucoinPayloads.Symbols)
+            .On("GET", "/api/v1/market/candles", KucoinPayloads.Envelope(rows));
+        await using LoopbackServer server = new(routes.Handle);
+        using KucoinHttp http = new(new KucoinDataClientConfig { BaseUrlHttp = server.HttpBase });
+        KucoinInstrumentProvider provider = new(http);
+        await provider.LoadAllAsync(CancellationToken.None);
+
+        CandleSeries monthly = CandleSeries.Parse("bx-candle:v2/KUCOIN/BTC-USDT/month/1/last/provider");
+        UnixNanos now = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero));
+        IReadOnlyList<Bar> bars = await KucoinHistory.FetchBarsAsync(http, provider.Find(_btc)!, monthly, null, null, null, now);
+
+        // July to November, each closing when the next calendar month opens; December is still forming. Nothing
+        // between them: every month traded, so there is no quiet interval to fill.
+        Assert.Equal(
+            [
+                new DateTimeOffset(2026, 8, 1, 0, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 9, 1, 0, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 10, 1, 0, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero),
+            ],
+            bars.Select(b => b.EventTime.ToDateTimeOffset()));
+        Assert.All(bars, b => Assert.Equal(10m, b.Volume.Value));
+    }
+
+    [Fact]
     public async Task A_venue_error_answers_the_request_with_the_venues_message()
     {
         await using Rig rig = await new Rig(_ => StubResponse.Error(400, KucoinPayloads.Error("400100", "symbol not exists"))).ConnectAsync();

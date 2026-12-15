@@ -59,7 +59,7 @@ public static class KucoinHistory
 
         long intervalSeconds = interval / UnixNanos.NanosPerSecond;
         long lastOpen = Math.Min((end ?? now).Value, now.Value);
-        long lastClose = Math.Min(lastOpen / interval * interval + interval, now.Value / interval * interval);
+        long lastClose = Math.Min(CloseOf(Floor(lastOpen, candleSeries.Spec, interval), candleSeries.Spec, interval), Floor(now.Value, candleSeries.Spec, interval));
         long endAt = lastOpen / UnixNanos.NanosPerSecond + 1;
         long? startAt = start is { } s ? Math.Max(0, s.Value / UnixNanos.NanosPerSecond - intervalSeconds) : null;
         int take = BarWindow.Wanted(limit, start, Page);
@@ -76,7 +76,7 @@ public static class KucoinHistory
                 count++;
                 long open = k[0].LongValue();
                 oldest = Math.Min(oldest, open);
-                UnixNanos close = new(open * UnixNanos.NanosPerSecond + interval);
+                UnixNanos close = new(CloseOf(open * UnixNanos.NanosPerSecond, candleSeries.Spec, interval));
                 if (open * UnixNanos.NanosPerSecond > lastOpen || close > now || (start is { } from && close < from))
                 {
                     continue;
@@ -98,12 +98,14 @@ public static class KucoinHistory
 
         if (start is { } windowStart)
         {
-            long firstClose = (windowStart.Value + interval - 1) / interval * interval;
+            long floor = Floor(windowStart.Value, candleSeries.Spec, interval);
+            long firstClose = floor == windowStart.Value ? floor : CloseOf(floor, candleSeries.Spec, interval);
+            long seedAt = OpenOf(firstClose, candleSeries.Spec, interval);
             if (firstClose <= lastClose && (ordered.Count == 0 || ordered[0].EventTime.Value > firstClose)
-                && await CloseBeforeAsync(http, candleSeries, instrument, firstClose - interval, ct).ConfigureAwait(false) is { } before)
+                && await CloseBeforeAsync(http, candleSeries, instrument, seedAt, ct).ConfigureAwait(false) is { } before)
             {
                 // Stands where the bar before the window would be, carries the last close known there, and is dropped again.
-                UnixNanos at = new(firstClose - interval);
+                UnixNanos at = new(seedAt);
                 ordered.Insert(0, new Bar(candleSeries, before, before, before, before, instrument.MakeQuantity(0m), at, at));
                 List<Bar> seeded = FillQuietIntervals(ordered, candleSeries, instrument, interval, lastClose);
                 seeded.RemoveAt(0);
@@ -129,6 +131,38 @@ public static class KucoinHistory
     private static Bar ToBar(JsonElement k, CandleSeries candleSeries, Instrument instrument, UnixNanos close) =>
         new(candleSeries, instrument.MakePrice(k[1].DecValue()), instrument.MakePrice(k[3].DecValue()), instrument.MakePrice(k[4].DecValue()), instrument.MakePrice(k[2].DecValue()),
             instrument.MakeQuantity(k[5].DecValue()), close, close);
+
+    /// <summary>
+    /// When a candle that opens at <paramref name="open"/> closes. A month here is a CALENDAR month - the venue's
+    /// 1month rows open on the 1st at 00:00 UTC - and not the engine's fixed thirty days, so stepping one by the
+    /// interval would close July on 31 July and leave a day that the quiet-interval fill below reads as a missing
+    /// bar. Every other length is the fixed interval it is on the venue.
+    /// </summary>
+    private static long CloseOf(long open, SamplingRule spec, long interval) =>
+        spec.Aggregation == SamplingMethod.Month
+            ? UnixNanos.FromDateTimeOffset(new UnixNanos(open).ToDateTimeOffset().AddMonths(spec.Step)).Value
+            : open + interval;
+
+    /// <summary>When a candle that closes at <paramref name="close"/> opened; <see cref="CloseOf"/> run backwards.</summary>
+    private static long OpenOf(long close, SamplingRule spec, long interval) =>
+        spec.Aggregation == SamplingMethod.Month
+            ? UnixNanos.FromDateTimeOffset(new UnixNanos(close).ToDateTimeOffset().AddMonths(-spec.Step)).Value
+            : close - interval;
+
+    /// <summary>
+    /// The open of the candle that <paramref name="at"/> falls in, on a grid of <paramref name="interval"/> that starts
+    /// <paramref name="offset"/> after the epoch - or on the calendar, for a month.
+    /// </summary>
+    private static long Floor(long at, SamplingRule spec, long interval, long offset = 0)
+    {
+        if (spec.Aggregation != SamplingMethod.Month)
+        {
+            return ((at - offset) / interval * interval) + offset;
+        }
+
+        DateTimeOffset moment = new UnixNanos(at).ToDateTimeOffset();
+        return UnixNanos.FromDateTimeOffset(new DateTimeOffset(moment.Year, moment.Month, 1, 0, 0, 0, TimeSpan.Zero)).Value;
+    }
 
     /// <summary>The close of the newest candle that opened before <paramref name="beforeOpen"/>, looked for a few pages back.</summary>
     private static async Task<Price?> CloseBeforeAsync(KucoinHttp http, CandleSeries candleSeries, Instrument instrument, long beforeOpen, CancellationToken ct)
@@ -176,7 +210,7 @@ public static class KucoinHistory
             result.Add(bars[i]);
             long until = i + 1 < bars.Count ? bars[i + 1].EventTime.Value : lastClose + 1;
             Price close = bars[i].Close;
-            for (long ts = bars[i].EventTime.Value + interval; ts < until && ts <= lastClose; ts += interval)
+            for (long ts = CloseOf(bars[i].EventTime.Value, candleSeries.Spec, interval); ts < until && ts <= lastClose; ts = CloseOf(ts, candleSeries.Spec, interval))
             {
                 UnixNanos at = new(ts);
                 result.Add(new Bar(candleSeries, close, close, close, close, instrument.MakeQuantity(0m), at, at));
@@ -200,6 +234,13 @@ public static class KucoinHistory
     // minutes with no zero-volume row among them. So the flat bars are put in here exactly as they are for spot, and
     // a caller cannot tell the two markets apart by the continuity of what comes back.
 
+    /// <summary>
+    /// Where this market's week candles start on the engine's seven-day grid. They open on MONDAY 00:00 UTC - measured
+    /// on 2026-12-15, XBTUSDTM at granularity 10080 answered opens of 2026-11-09, 11-16 and 11-23 - while the grid
+    /// counts from the epoch, a Thursday, four days earlier. Spot's week candles open on Thursday and need nothing.
+    /// </summary>
+    private static readonly long FuturesWeekOffset = 4L * UnixNanos.NanosPerDay;
+
     private static async Task<IReadOnlyList<Bar>> FetchFuturesBarsAsync(KucoinHttp http, Instrument instrument, CandleSeries candleSeries, UnixNanos? start, UnixNanos? end, int? limit, UnixNanos now, CancellationToken ct)
     {
         long interval = candleSeries.Spec.IntervalNanos;
@@ -209,8 +250,9 @@ public static class KucoinHistory
         }
 
         long intervalMs = interval / UnixNanos.NanosPerMillisecond;
+        long offset = candleSeries.Spec.Aggregation == SamplingMethod.Week ? FuturesWeekOffset : 0L;
         long lastOpen = Math.Min((end ?? now).Value, now.Value);
-        long lastClose = Math.Min(lastOpen / interval * interval + interval, now.Value / interval * interval);
+        long lastClose = Math.Min(CloseOf(Floor(lastOpen, candleSeries.Spec, interval, offset), candleSeries.Spec, interval), Floor(now.Value, candleSeries.Spec, interval, offset));
         long toMs = lastOpen / UnixNanos.NanosPerMillisecond;
         int take = BarWindow.Wanted(limit, start, KucoinFuturesVenue.CandlePage);
 
@@ -256,7 +298,8 @@ public static class KucoinHistory
 
         if (start is { } windowStart)
         {
-            long firstClose = (windowStart.Value + interval - 1) / interval * interval;
+            long floor = Floor(windowStart.Value, candleSeries.Spec, interval, offset);
+            long firstClose = floor == windowStart.Value ? floor : CloseOf(floor, candleSeries.Spec, interval);
             if (firstClose <= lastClose && (ordered.Count == 0 || ordered[0].EventTime.Value > firstClose)
                 && await FuturesCloseBeforeAsync(http, candleSeries, instrument, firstClose - interval, ct).ConfigureAwait(false) is { } before)
             {
