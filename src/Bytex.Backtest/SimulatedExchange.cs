@@ -164,6 +164,13 @@ public sealed class SimulatedExchange : IMatchingEngineHost
     private readonly List<FundingPayment> _funding = new();
     private readonly List<Liquidation> _liquidations = new();
 
+    /// <summary>
+    /// The price the venue saw last for each instrument: a print, a bar's close, or the touch of a quote or a book -
+    /// whichever arrived most recently. A matching engine keeps the last print apart from the touch, and a print from
+    /// before the market was quoted somewhere else is not what a position is worth now.
+    /// </summary>
+    private readonly Dictionary<MarketKey, decimal> _lastSeen = new();
+
     /// <summary>What a closing order the venue sent itself is tagged with, so a report can tell it from the account's own.</summary>
     public const string LiquidationTag = "LIQUIDATION";
 
@@ -287,6 +294,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         _balances.Clear();
         _funding.Clear();
         _liquidations.Clear();
+        _lastSeen.Clear();
         _owners.Clear();
         _reserved.Clear();
         _locked.Clear();
@@ -369,6 +377,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         if (_engines.TryGetValue(quote.MarketKey, out OrderMatchingEngine? engine))
         {
             engine.ProcessQuote(quote);
+            Saw(quote.MarketKey, engine.BestBid ?? engine.BestAsk);
         }
 
         CheckMargin(quote.EventTime);
@@ -380,6 +389,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         if (_engines.TryGetValue(trade.MarketKey, out OrderMatchingEngine? engine))
         {
             engine.ProcessTrade(trade);
+            Saw(trade.MarketKey, trade.Price.Value);
         }
 
         CheckMargin(trade.EventTime);
@@ -391,6 +401,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         if (_engines.TryGetValue(bar.CandleSeries.MarketKey, out OrderMatchingEngine? engine))
         {
             engine.ProcessBar(bar);
+            Saw(bar.CandleSeries.MarketKey, engine.LastPrice);
         }
 
         CheckMargin(bar.EventTime);
@@ -423,9 +434,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
             return;
         }
 
-        if (!_engines.TryGetValue(update.MarketKey, out OrderMatchingEngine? engine)
-            || (engine.LastPrice ?? engine.BestBid ?? engine.BestAsk) is not { } price
-            || price <= 0m)
+        if (MarkPrice(update.MarketKey) is not { } price || price <= 0m)
         {
             _log.LogWarning("Funding rate {Rate} for {MarketKey} arrived before any price, so there is nothing to value the position at", update.Rate, update.MarketKey);
             return;
@@ -526,6 +535,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         if (_engines.TryGetValue(book.MarketKey, out OrderMatchingEngine? engine))
         {
             engine.ProcessBook(book, ts);
+            Saw(book.MarketKey, engine.BestBid ?? engine.BestAsk);
         }
 
         CheckMargin(ts);
@@ -638,9 +648,19 @@ public sealed class SimulatedExchange : IMatchingEngineHost
 
     /// <summary>The price the venue last saw for an instrument, which is what it values a position at.</summary>
     private decimal? MarkPrice(MarketKey marketKey) =>
-        _engines.TryGetValue(marketKey, out OrderMatchingEngine? engine)
-            ? engine.LastPrice ?? engine.BestBid ?? engine.BestAsk
-            : null;
+        _lastSeen.TryGetValue(marketKey, out decimal seen)
+            ? seen
+            : _engines.TryGetValue(marketKey, out OrderMatchingEngine? engine)
+                ? engine.LastPrice ?? engine.BestBid ?? engine.BestAsk
+                : null;
+
+    private void Saw(MarketKey marketKey, decimal? price)
+    {
+        if (price is { } seen)
+        {
+            _lastSeen[marketKey] = seen;
+        }
+    }
 
     /// <summary>The leverage this venue grants, per instrument, for the account to be told.</summary>
     internal IReadOnlyDictionary<MarketKey, decimal> Leverages => _config.Leverages;
