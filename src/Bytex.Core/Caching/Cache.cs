@@ -611,6 +611,14 @@ public sealed class Cache : ICache
             return 1m;
         }
 
+        // Selling the quote currency buys the base at the ask, and buying it sells the base at the bid.
+        PriceType inversePriceType = priceType switch
+        {
+            PriceType.Bid => PriceType.Ask,
+            PriceType.Ask => PriceType.Bid,
+            _ => priceType,
+        };
+
         // Direct or inverse pair on any venue.
         foreach (Instrument instrument in _instruments.Values)
         {
@@ -624,7 +632,7 @@ public sealed class Cache : ICache
                 return direct.Value;
             }
 
-            if (instrument.BaseCurrency.Equals(to) && instrument.QuoteCurrency.Equals(from) && Price(instrument.Id, priceType) is { } inverse && inverse.Value != 0m)
+            if (instrument.BaseCurrency.Equals(to) && instrument.QuoteCurrency.Equals(from) && Price(instrument.Id, inversePriceType) is { } inverse && inverse.Value != 0m)
             {
                 return 1m / inverse.Value;
             }
@@ -646,7 +654,7 @@ public sealed class Cache : ICache
                 }
 
                 Price? pa = Price(a.Id, priceType);
-                Price? pb = Price(b.Id, priceType);
+                Price? pb = Price(b.Id, inversePriceType);
                 if (pa is { } ra && pb is { } rb && rb.Value != 0m)
                 {
                     return ra.Value / rb.Value;
