@@ -607,14 +607,40 @@ public sealed class BinanceHttp : IDisposable
             throw new InvalidOperationException("Binance API credentials are required for this request.");
         }
 
-        query ??= new Dictionary<string, string>();
-        query["timestamp"] = _clock.NowMs().ToString(CultureInfo.InvariantCulture);
-        query["recvWindow"] = _recvWindow.ToString(CultureInfo.InvariantCulture);
-        string queryString = HttpClientWrapper.BuildQuery(query);
+        Dictionary<string, string> signedQuery = query is null
+            ? new Dictionary<string, string>(2)
+            : new Dictionary<string, string>(query);
+        signedQuery["timestamp"] = _clock.NowMs().ToString(CultureInfo.InvariantCulture);
+        signedQuery["recvWindow"] = _recvWindow.ToString(CultureInfo.InvariantCulture);
+        string queryString = HttpClientWrapper.BuildQuery(signedQuery);
         string signature = HmacSigner.Sha256Hex(_apiSecret, queryString);
         string url = $"{path}?{queryString}&signature={signature}";
-        string text = await _http.SendAsync(method, url, null, null, null, weight, ct).ConfigureAwait(false);
-        return JsonDocument.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text);
+        try
+        {
+            string text = await _http.SendAsync(method, url, null, null, null, weight, ct).ConfigureAwait(false);
+            return JsonDocument.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text);
+        }
+        catch (VenueHttpException e) when (IsTimestampRefused(e.Body))
+        {
+            _clock.MarkStale();
+            throw;
+        }
+    }
+
+    private static bool IsTimestampRefused(string body)
+    {
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(body);
+            return doc.RootElement.TryGetProperty("code", out JsonElement code)
+                && code.ValueKind == JsonValueKind.Number
+                && code.TryGetInt32(out int value)
+                && value == -1021;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     public void Dispose() => _http.Dispose();
