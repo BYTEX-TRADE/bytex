@@ -100,6 +100,18 @@ internal static class BarMath
     public static bool IsUp(Bar bar) => bar.Close.Value >= bar.Open.Value;
 
     public static DateTimeOffset Time(Bar bar) => bar.EventTime.ToDateTimeOffset();
+
+    /// <summary>
+    /// Whether a pulse raised by the bar stamped <paramref name="raisedAt"/> belongs to the frame on
+    /// <paramref name="frameBar"/>: it does when that bar closed inside the frame's own bar. A node that was not
+    /// evaluated on the bar that raised its pulse - a restored strategy replaying its warm-up, a node in a phase that
+    /// was not active - would otherwise publish it on whatever bar it is next evaluated on.
+    /// </summary>
+    public static bool IsCurrent(UnixNanos raisedAt, Bar frameBar)
+    {
+        SamplingRule spec = frameBar.CandleSeries.Spec;
+        return !spec.IsTimeAggregated || spec.IntervalNanos <= 0 || raisedAt.Value > frameBar.EventTime.Value - spec.IntervalNanos;
+    }
 }
 
 internal static class Sizing

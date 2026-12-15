@@ -1,4 +1,5 @@
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Primitives;
 using Bytex.Documents.Runtime;
 
 namespace Bytex.Documents.Catalog.Types;
@@ -186,8 +187,8 @@ internal static class LevelNodes
         private readonly List<Bar> _bars = new();
         private decimal? _high;
         private decimal? _low;
-        private bool _newHigh;
-        private bool _newLow;
+        private UnixNanos? _newHighAt;
+        private UnixNanos? _newLowAt;
 
         public SwingNode(NodeBuildContext ctx)
             : base(ctx)
@@ -233,13 +234,13 @@ internal static class LevelNodes
             if (isHigh)
             {
                 _high = candidate.High.Value;
-                _newHigh = true;
+                _newHighAt = bar.EventTime;
             }
 
             if (isLow)
             {
                 _low = candidate.Low.Value;
-                _newLow = true;
+                _newLowAt = bar.EventTime;
             }
         }
 
@@ -255,10 +256,10 @@ internal static class LevelNodes
                 ctx.Set("low", l);
             }
 
-            ctx.Set("newHigh", _newHigh);
-            ctx.Set("newLow", _newLow);
-            _newHigh = false;
-            _newLow = false;
+            ctx.Set("newHigh", _newHighAt is { } highAt && BarMath.IsCurrent(highAt, ctx.Bar));
+            ctx.Set("newLow", _newLowAt is { } lowAt && BarMath.IsCurrent(lowAt, ctx.Bar));
+            _newHighAt = null;
+            _newLowAt = null;
         }
     }
 
@@ -268,7 +269,7 @@ internal static class LevelNodes
         private DateOnly? _sessionDay;
         private decimal _open, _high, _low;
         private int _bars;
-        private bool _started;
+        private UnixNanos? _startedAt;
 
         public SessionNode(NodeBuildContext ctx)
             : base(ctx)
@@ -288,7 +289,7 @@ internal static class LevelNodes
                 _high = bar.High.Value;
                 _low = bar.Low.Value;
                 _bars = 0;
-                _started = true;
+                _startedAt = bar.EventTime;
             }
             else
             {
@@ -310,8 +311,8 @@ internal static class LevelNodes
             ctx.Set("high", _high);
             ctx.Set("low", _low);
             ctx.Set("barsInSession", (decimal)_bars);
-            ctx.Set("sessionStart", _started);
-            _started = false;
+            ctx.Set("sessionStart", _startedAt is { } startedAt && BarMath.IsCurrent(startedAt, ctx.Bar));
+            _startedAt = null;
         }
     }
 
