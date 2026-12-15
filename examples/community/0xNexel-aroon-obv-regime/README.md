@@ -39,17 +39,22 @@ dotnet run --project src/Bytex.Cli -- documents validate --document examples/com
 
 ### 2. Fetch public Binance Spot 4h data into `./catalog-eth-4h`
 
-No exchange API key is required. Build the small loader from `bytex-trading-engine` data docs (pointing `<ProjectReference>` at `src/Bytex.Adapters.Binance` and `src/Bytex.Data`) and run:
+No exchange API key is required. Fetch the Binance `USDT` spot instrument definitions with the built-in CLI, download the 2,192 closed 4h bars (`2025-01-01T00:00:00Z` -> `2026-01-01T04:00:00Z`, stamped at bar close) to `ethusdt-4h.csv`, and import into `./catalog-eth-4h`:
 
 ```sh
-dotnet run --project ../bytex-submissions/venue-load -- ./catalog-eth-4h spot bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider 2025-01-01T00:00:00Z 2026-01-01T00:00:00Z
+dotnet run --project src/Bytex.Cli -- catalog fetch-instruments --path ./catalog-eth-4h --venue BINANCE --quote USDT
+python -c "import urllib.request,json,csv; cur,end,rows=1735675200000,1767225600000,[];
+while cur<=end:
+ b=json.loads(urllib.request.urlopen(f'https://api.binance.com/api/v3/klines?symbol=ETHUSDT&interval=4h&startTime={cur}&endTime={end}&limit=1000').read());
+ rows+=[[int(k[0])+14400000,k[1],k[2],k[3],k[4],k[5]] for k in b]; cur=int(b[-1][0])+14400000 if b else end+1
+w=csv.writer(open('ethusdt-4h.csv','w',newline='')); w.writerow(['timestamp','open','high','low','close','volume']); w.writerows(rows)"
+dotnet run --project src/Bytex.Cli -- catalog import-csv --path ./catalog-eth-4h --file ethusdt-4h.csv --kind bars --instrument bx-market:v2/BINANCE/ETHUSDT --candle-series bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider --timestamp-format unix_ms
 dotnet run --project src/Bytex.Cli -- catalog check --path ./catalog-eth-4h
 dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/0xNexel-aroon-obv-regime/strategy.json --catalog ./catalog-eth-4h
 ```
 
-Dataset SHA-256 checksums (`catalog-eth-4h`):
-- `bars/.../segments/02614e3fa78646a5800c67692283ac91.parquet`: `20D1A93167B37C157A3AF68C1DE6A63F09832B887814B472871903E046EEFF55`
-- `instruments/bx-market%3Av2%2FBINANCE%2FETHUSDT.json`: `39C3C046E10AF955FFB410F8811BD9EA1C9802088DF6A1C0276D70A041E6AE7C`
+Dataset SHA-256 checksum (`ethusdt-4h.csv`, 2,192 closed 4h bars):
+- `ethusdt-4h.csv`: `689D1F30E418F22867DBDABF9C02C1B2CE4B150A681D1663E5988D8215A4D778`
 
 ### 3. Run the backtest
 
