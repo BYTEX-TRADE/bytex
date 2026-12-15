@@ -583,4 +583,45 @@ public sealed class BybitExecutionClientTests
         Assert.Empty(rig.Server.Requests);
         Assert.Equal(AccountType.Cash, rig.Client.AccountType);
     }
+
+    [Fact]
+    public async Task Order_history_query_sends_endTime_and_excludes_orders_outside_the_requested_window()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        string inWindow = """{"symbol":"BTCUSDT","orderId":"101","orderLinkId":"O-IN","side":"Buy","orderType":"Limit","stopOrderType":"","price":"25000.0","qty":"1.000","timeInForce":"GTC","orderStatus":"Filled","cumExecQty":"1.000","avgPrice":"25000.0","triggerPrice":"0","reduceOnly":false,"rejectReason":"EC_NoError","createdTime":"1672217748000","updatedTime":"1672217748500"}""";
+        string afterEnd = """{"symbol":"BTCUSDT","orderId":"102","orderLinkId":"O-AFTER","side":"Buy","orderType":"Limit","stopOrderType":"","price":"25000.0","qty":"1.000","timeInForce":"GTC","orderStatus":"Filled","cumExecQty":"1.000","avgPrice":"25000.0","triggerPrice":"0","reduceOnly":false,"rejectReason":"EC_NoError","createdTime":"1672217755000","updatedTime":"1672217755500"}""";
+        rig.Routes.On("GET", "/v5/order/history", BybitPayloads.Envelope("{\"list\":[" + inWindow + "," + afterEnd + "],\"nextPageCursor\":\"\"}"));
+
+        UnixNanos start = UnixNanos.FromMilliseconds(1_672_217_740_000);
+        UnixNanos end = UnixNanos.FromMilliseconds(1_672_217_750_000);
+        IReadOnlyList<OrderStatusReport> reports = await rig.Client.GenerateOrderStatusReportsAsync(
+            rig.Instrument.Id, start, end, openOnly: false, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        RecordedRequest req = Assert.Single(rig.Server.RequestsTo("/v5/order/history"));
+        Assert.Equal("1672217740000", req.Query("startTime"));
+        Assert.Equal("1672217750000", req.Query("endTime"));
+        Assert.Null(req.Query("openOnly"));
+        Assert.Equal(new VenueOrderId("101"), Assert.Single(reports).VenueOrderId);
+    }
+
+    [Fact]
+    public async Task Mass_status_omits_startTime_on_open_order_queries_while_keeping_startTime_on_fills()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        rig.Routes
+            .On("GET", "/v5/order/realtime", BybitPayloads.Envelope("{\"list\":[" + OrderRow() + "],\"nextPageCursor\":\"\"}"))
+            .On("GET", "/v5/execution/list", BybitPayloads.Envelope("{\"list\":[],\"nextPageCursor\":\"\"}"))
+            .On("GET", "/v5/position/list", BybitPayloads.Envelope("{\"list\":[],\"nextPageCursor\":\"\"}"));
+
+        UnixNanos since = UnixNanos.FromMilliseconds(1_700_000_000_000);
+        ExecutionMassStatus? status = await rig.Client.GenerateMassStatusAsync(since, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.NotNull(status);
+        Assert.Single(status.OrderReports);
+        RecordedRequest openReq = Assert.Single(rig.Server.RequestsTo("/v5/order/realtime"));
+        Assert.Null(openReq.Query("startTime"));
+        Assert.Null(openReq.Query("endTime"));
+        Assert.Equal("0", openReq.Query("openOnly"));
+        Assert.Equal("1700000000000", Assert.Single(rig.Server.RequestsTo("/v5/execution/list")).Query("startTime"));
+    }
 }
