@@ -166,6 +166,14 @@ internal static class BitgetPayloads
     public static string SpotTrade =>
         """{"action":"update","arg":{"instType":"SPOT","channel":"trade","instId":"BTCUSDT"},"data":[{"ts":"1790358780904","price":"83715.7","size":"0.000012","side":"buy","tradeId":"1487438024184414208"}],"ts":1790358780904}""";
 
+    /// <summary>
+    /// Seven trades in one message, recorded on 2026-12-15: the fills of one taker buy that walked up the asks from
+    /// 45516.29 to 45518.91. The venue lists them NEWEST first - the trade ids run downwards, and so does the price,
+    /// which a buy sweeping the asks can only have paid in rising order.
+    /// </summary>
+    public static string SpotTradeSweep =>
+        """{"action":"update","arg":{"instType":"SPOT","channel":"trade","instId":"BTCUSDT"},"data":[{"ts":"1797336568108","price":"45518.91","size":"0.00059","side":"buy","tradeId":"1516704984965300238"},{"ts":"1797336568108","price":"45518.72","size":"0.00039","side":"buy","tradeId":"1516704984965300236"},{"ts":"1797336568108","price":"45518.72","size":"0.00049","side":"buy","tradeId":"1516704984965300234"},{"ts":"1797336568108","price":"45517.78","size":"0.00069","side":"buy","tradeId":"1516704984965300232"},{"ts":"1797336568108","price":"45517.69","size":"0.00029","side":"buy","tradeId":"1516704984965300230"},{"ts":"1797336568108","price":"45516.55","size":"0.00049","side":"buy","tradeId":"1516704984965300228"},{"ts":"1797336568108","price":"45516.29","size":"0.00019","side":"buy","tradeId":"1516704984965300226"}],"ts":1797336568109}""";
+
     /// <summary>The five-level book, which arrives as a fresh snapshot every time and never as a delta.</summary>
     public static string SpotBooks5 =>
         """{"action":"snapshot","arg":{"instType":"SPOT","channel":"books5","instId":"BTCUSDT"},"data":[{"asks":[["83715.7","2.145777"],["83718.23","0.959984"]],"bids":[["83715.69","0.074435"],["83715.68","0.002988"]],"ts":"1790358773905","seq":850167842345,"pseq":0}],"ts":1790358773907}""";
