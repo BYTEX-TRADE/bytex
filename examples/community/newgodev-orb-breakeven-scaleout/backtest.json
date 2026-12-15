@@ -1,0 +1,43 @@
+{
+  "engine": {
+    "runId": "newgodev-orb-breakeven-scaleout-btcusdt-1h-2025",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Session Breakout with 1.2R Partial Scale-Out & Breakeven Trail",
+      "payload": {
+        "documentPath": "./strategy.json",
+        "strategyId": "NewgodevOrbScaleout-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
