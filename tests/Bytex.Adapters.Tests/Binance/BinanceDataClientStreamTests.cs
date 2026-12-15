@@ -493,4 +493,26 @@ public sealed class BinanceDataClientStreamTests
         QuoteTick first = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
         Assert.Equal(MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT_250926"), first.MarketKey);
     }
+
+    [Fact]
+    public async Task Shared_mark_price_stream_is_unsubscribed_only_after_all_three_logical_subscribers_leave()
+    {
+        await using Rig rig = await Rig.ConnectAsync(BinanceAccountType.UsdMFutures);
+
+        await rig.Client.SubscribeAsync(new SubscribeMarkPrices(_perpBtc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.SubscribeAsync(new SubscribeIndexPrices(_perpBtc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.SubscribeAsync(new SubscribeFundingRates(_perpBtc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("SUBSCRIBE btcusdt@markPrice@1s", await rig.NextControlMessageAsync(rig.Market));
+
+        // Unsubscribing Mark and Index must keep btcusdt@markPrice@1s alive while Funding is still active.
+        await rig.Client.UnsubscribeAsync(new UnsubscribeMarkPrices(_perpBtc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.UnsubscribeAsync(new UnsubscribeIndexPrices(_perpBtc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        CandleSeries barSeries = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT-PERP/minute/1/last/provider");
+        await rig.Client.SubscribeAsync(Commands.Bars(barSeries), CancellationToken.None);
+        Assert.Equal("SUBSCRIBE btcusdt@kline_1m", await rig.NextControlMessageAsync(rig.Market));
+
+        // Unsubscribing the last logical subscriber (FundingRates) must send UNSUBSCRIBE for btcusdt@markPrice@1s.
+        await rig.Client.UnsubscribeAsync(new UnsubscribeFundingRates(_perpBtc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("UNSUBSCRIBE btcusdt@markPrice@1s", await rig.NextControlMessageAsync(rig.Market));
+    }
 }

@@ -22,6 +22,7 @@ public sealed class BinanceDataClient : DataClientBase
     private readonly BinanceHttp _http;
     private readonly BinanceInstrumentProvider _instruments;
     private readonly HashSet<string> _streams = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _sharedStreamSubscribers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CandleSeries> _klineStreams = new(StringComparer.Ordinal);
     private WebSocketClient? _ws;
     private WebSocketClient? _wsMarket;
@@ -168,13 +169,13 @@ public sealed class BinanceDataClient : DataClientBase
             // markPriceUpdate frame arrives each second with the mark price in p, the index price in i and the
             // funding rate in r, exactly as on the USD-margined one. Spot has none of the three to subscribe to.
             case SubscribeMarkPrices m when BinanceVenue.IsFutures(_config.AccountType):
-                AddStream($"{Lower(m.MarketKey)}@markPrice@1s");
+                AddSharedStream($"{Lower(m.MarketKey)}@markPrice@1s", "mark");
                 break;
             case SubscribeIndexPrices i when BinanceVenue.IsFutures(_config.AccountType):
-                AddStream($"{Lower(i.MarketKey)}@markPrice@1s");
+                AddSharedStream($"{Lower(i.MarketKey)}@markPrice@1s", "index");
                 break;
             case SubscribeFundingRates f when BinanceVenue.IsFutures(_config.AccountType):
-                AddStream($"{Lower(f.MarketKey)}@markPrice@1s");
+                AddSharedStream($"{Lower(f.MarketKey)}@markPrice@1s", "funding");
                 break;
             default:
                 Sink.OnSubscriptionFailed(ClientId, command, $"{command.GetType().Name} is not supported by the Binance {_config.AccountType} data client");
@@ -184,23 +185,52 @@ public sealed class BinanceDataClient : DataClientBase
 
     public override Task UnsubscribeAsync(UnsubscribeCommand command, CancellationToken ct)
     {
-        string? stream = command switch
+        (string Stream, string? LogicalKind)? target = command switch
         {
-            UnsubscribeQuoteTicks q => $"{Lower(q.MarketKey)}@bookTicker",
-            UnsubscribeTradeTicks t => $"{Lower(t.MarketKey)}@trade",
-            UnsubscribeBars b => $"{Lower(b.CandleSeries.MarketKey)}@kline_{BinanceVenue.Interval(b.CandleSeries.Spec)}",
-            UnsubscribeOrderBookDeltas d => $"{Lower(d.MarketKey)}@depth@{BinanceVenue.BookStreamInterval}",
-            UnsubscribeMarkPrices m => $"{Lower(m.MarketKey)}@markPrice@1s",
+            UnsubscribeQuoteTicks q => ($"{Lower(q.MarketKey)}@bookTicker", null),
+            UnsubscribeTradeTicks t => ($"{Lower(t.MarketKey)}@trade", null),
+            UnsubscribeBars b => ($"{Lower(b.CandleSeries.MarketKey)}@kline_{BinanceVenue.Interval(b.CandleSeries.Spec)}", null),
+            UnsubscribeOrderBookDeltas d => ($"{Lower(d.MarketKey)}@depth@{BinanceVenue.BookStreamInterval}", null),
+            UnsubscribeMarkPrices m => ($"{Lower(m.MarketKey)}@markPrice@1s", "mark"),
+            UnsubscribeIndexPrices i => ($"{Lower(i.MarketKey)}@markPrice@1s", "index"),
+            UnsubscribeFundingRates f => ($"{Lower(f.MarketKey)}@markPrice@1s", "funding"),
             _ => null,
         };
 
-        if (stream is not null && _streams.Remove(stream))
+        if (target is not { } item)
         {
-            _klineStreams.Remove(stream);
-            Send(IsMarketStream(stream), new { method = "UNSUBSCRIBE", @params = new[] { stream }, id = Interlocked.Increment(ref _requestId) });
+            return Task.CompletedTask;
+        }
+
+        if (item.LogicalKind is { } kind)
+        {
+            if (!_sharedStreamSubscribers.TryGetValue(item.Stream, out HashSet<string>? kinds) || !kinds.Remove(kind) || kinds.Count > 0)
+            {
+                return Task.CompletedTask;
+            }
+
+            _sharedStreamSubscribers.Remove(item.Stream);
+        }
+
+        if (_streams.Remove(item.Stream))
+        {
+            _klineStreams.Remove(item.Stream);
+            Send(IsMarketStream(item.Stream), new { method = "UNSUBSCRIBE", @params = new[] { item.Stream }, id = Interlocked.Increment(ref _requestId) });
         }
 
         return Task.CompletedTask;
+    }
+
+    private void AddSharedStream(string stream, string logicalKind)
+    {
+        if (!_sharedStreamSubscribers.TryGetValue(stream, out HashSet<string>? kinds))
+        {
+            kinds = new HashSet<string>(StringComparer.Ordinal);
+            _sharedStreamSubscribers[stream] = kinds;
+        }
+
+        kinds.Add(logicalKind);
+        AddStream(stream);
     }
 
     private void AddStream(string stream)
