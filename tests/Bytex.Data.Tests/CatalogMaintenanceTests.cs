@@ -113,6 +113,23 @@ public sealed class CatalogMaintenanceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_record_repeated_within_one_file_is_not_a_record_held_twice()
+    {
+        // One moment, three quotes: the bid goes from 100 to 101 and back to 100. The third is the same as the first in
+        // every field and is still a record of its own - the book at the end of that moment is at 100, not 101. The two
+        // files do not overlap, so nothing here is held twice and consolidating has nothing to drop.
+        MarketArchive catalog = Catalog();
+        await catalog.WriteQuoteTicksAsync([Quote(1_000, 100m), Quote(1_000, 101m), Quote(1_000, 100m)]);
+        await catalog.WriteQuoteTicksAsync([Quote(2_000, 100m)]);
+        Assert.Empty(catalog.Check());
+
+        int rows = await catalog.ConsolidateAsync("quotes", _instrument.Value);
+
+        Assert.Equal(4, rows);
+        Assert.Equal([100m, 101m, 100m, 100m], (await catalog.QuoteTicksAsync(_instrument)).Select(q => q.Bid.Value));
+    }
+
+    [Fact]
     public async Task Consolidating_a_key_with_one_file_leaves_it_alone()
     {
         MarketArchive catalog = Catalog();

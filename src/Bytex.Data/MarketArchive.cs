@@ -667,19 +667,32 @@ public sealed class MarketArchive
     private async Task<int> RewriteAsync<TRow>(string prefix, string[] existing, Func<TRow, long> ts, CancellationToken ct) where TRow : class, new()
     {
         List<TRow> all = new();
-        HashSet<string> seen = new(StringComparer.Ordinal);
+
+        // How many copies of each record the files read so far held, counted per file rather than per key: a file
+        // that holds a record twice holds two records - a quote that goes away and comes back within one moment - and
+        // only a copy that another file already holds is a record held twice.
+        Dictionary<string, int> held = new(StringComparer.Ordinal);
 
         IReadOnlyList<ArchiveSegment> active = _journal.Active(prefix);
         foreach (string file in existing)
         {
             await using Stream stream = await _journal.OpenVerifiedAsync(active.Single(s => s.ObjectKey == file), ct).ConfigureAwait(false);
             DeserializationResult<TRow> rows = await ParquetSerializer.DeserializeAsync<TRow>(stream, cancellationToken: ct).ConfigureAwait(false);
+            Dictionary<string, int> inFile = new(StringComparer.Ordinal);
             foreach (TRow row in rows.Data)
             {
-                if (seen.Add(System.Text.Json.JsonSerializer.Serialize(row)))
+                string identity = System.Text.Json.JsonSerializer.Serialize(row);
+                int copy = inFile.GetValueOrDefault(identity) + 1;
+                inFile[identity] = copy;
+                if (copy > held.GetValueOrDefault(identity))
                 {
                     all.Add(row);
                 }
+            }
+
+            foreach ((string identity, int copies) in inFile)
+            {
+                held[identity] = Math.Max(held.GetValueOrDefault(identity), copies);
             }
         }
 
