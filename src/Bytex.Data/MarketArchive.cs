@@ -400,8 +400,7 @@ public sealed class MarketArchive
     public IReadOnlyList<ArchiveSegment> Segments(string kind, string key)
     {
         if (!_kinds.Any(k => k.Dir == kind)) { throw new ArgumentException("Unknown archive kind.", nameof(kind)); }
-        if (kind == BarsDir) { _ = CandleSeries.Parse(key); } else { _ = MarketKey.Parse(key); }
-        return _journal.Active($"{kind}/{SafeName(key)}");
+        return _journal.Active(StreamPrefix(kind, key));
     }
 
     /// <summary>Retained superseded and uncommitted objects, without deleting recovery evidence.</summary>
@@ -427,8 +426,11 @@ public sealed class MarketArchive
         return result;
     }
 
-    private IReadOnlyList<string> DataFiles(string kind, string key) =>
-        [.. Segments(kind, key).Select(s => s.ObjectKey)];
+    private static string StreamPrefix(string kind, string key)
+    {
+        string canonical = kind == BarsDir ? CandleSeries.Parse(key).ToString() : MarketKey.Parse(key).Value;
+        return $"{kind}/{SafeName(canonical)}";
+    }
 
     /// <summary>The last part of a key, for a message about one file among several.</summary>
     private static string NameOf(string key) => key[(key.LastIndexOf('/') + 1)..];
@@ -631,8 +633,8 @@ public sealed class MarketArchive
             throw new ArgumentException($"'{dataKind}' is not a kind this catalog holds: {string.Join(", ", _kinds.Select(k => k.Label))}.", nameof(dataKind));
         }
 
-        string prefix = $"{dir}/{SafeName(key)}";
-        string[] existing = [.. DataFiles(dir, key)];
+        string prefix = StreamPrefix(dir, key);
+        string[] existing = [.. _journal.Active(prefix).Select(s => s.ObjectKey)];
         if (existing.Length <= 1)
         {
             // Nothing to do, and saying so as zero rather than as a count: a key already in one file is not rewritten,
