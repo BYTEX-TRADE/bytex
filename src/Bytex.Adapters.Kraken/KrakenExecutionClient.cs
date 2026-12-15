@@ -417,10 +417,14 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         // The venue reports the fee it charged, which is the figure to use: an instrument's published rate is the
         // tier-zero rate and this account may be on a lower one. The instrument's rate stands in only when the
         // message carries no fee at all.
-        decimal fee = e.Dec("fee_usd_equiv") > 0m ? e.Dec("fee_usd_equiv") : e.Dec("fees");
-        Money commission = fee > 0m
-            ? new Money(fee, instrument.QuoteCurrency)
-            : instrument.CalculateCommission(filled, price, liquidity);
+        decimal nativeFee = e.Dec("fees");
+        decimal usdFee = e.Dec("fee_usd_equiv");
+        string feeCcy = e.Str("fee_currency");
+        Money commission = nativeFee > 0m
+            ? new Money(nativeFee, feeCcy.Length > 0 ? Currency.FromCode(CodeFor(feeCcy)) : instrument.QuoteCurrency)
+            : usdFee > 0m
+                ? new Money(usdFee, Currencies.USD)
+                : instrument.CalculateCommission(filled, price, liquidity);
 
         GenerateOrderFilled(
             strategyId,
