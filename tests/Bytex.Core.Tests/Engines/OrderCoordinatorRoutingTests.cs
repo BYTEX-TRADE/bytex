@@ -254,6 +254,25 @@ public class OrderCoordinatorRoutingTests
     }
 
     [Fact]
+    public void Cancel_all_also_cancels_an_order_the_venue_has_not_acknowledged_yet()
+    {
+        // Submitted and not yet accepted: the venue is about to work it. Cancel-all means the owner has given up on it
+        // as much as on the orders already resting, and a cancel that overtakes its order is owed to it on arrival, so
+        // it has to be asked for here or the order goes on working once the venue accepts it.
+        ExecHarness h = new();
+        LimitOrder inFlight = TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        h.Submit(inFlight);
+        h.Engine.Process(TestEvents.Submitted(inFlight));
+        h.Client.Commands.Clear();
+
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute, new CancelAllOrders(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+
+        Assert.Equal(OrderStatus.Submitted, inFlight.Status);
+        CancelOrder sent = Assert.IsType<CancelOrder>(Assert.Single(h.Client.Commands));
+        Assert.Equal(inFlight.ClientOrderId, sent.ClientOrderId);
+    }
+
+    [Fact]
     public void Order_list_is_cached_with_all_its_orders_and_submitted_in_order()
     {
         ExecHarness h = new();
