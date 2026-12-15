@@ -1101,12 +1101,23 @@ public sealed class SimulatedExchange : IMatchingEngineHost
 
         if (px is { } commissionPx)
         {
-            // The fee has to fit as well: a buy for the whole balance used to be accepted and then took the balance
-            // below zero when the commission was charged.
-            Money commission = _feeModel.Commission(instrument, order, qty, instrument.MakePrice(commissionPx), LiquiditySide.Taker);
-            if (commission.Amount > 0m && !commission.Currency.Equals(received))
+            // A quote-sized order still names quote at admission. The matcher supplies base on conversion.
+            Quantity fillQty = order.IsQuoteQuantity && quantity is null && commissionPx > 0m
+                ? instrument.MakeQuantity(qty.Value / commissionPx)
+                : qty;
+            Money commission = _feeModel.Commission(instrument, order, fillQty, instrument.MakePrice(commissionPx), LiquiditySide.Taker);
+            decimal feeToHold = commission.Amount;
+            if (feeToHold > 0m && commission.Currency.Equals(received))
             {
-                required[commission.Currency] = required.GetValueOrDefault(commission.Currency) + commission.Amount;
+                // The fill pays the fee out of what it brings in. Only the shortfall needs to be free beforehand.
+                feeToHold -= order.IsBuy
+                    ? fillQty.Value * instrument.Multiplier.Value
+                    : fillQty.Value * commissionPx * instrument.Multiplier.Value;
+            }
+
+            if (feeToHold > 0m)
+            {
+                required[commission.Currency] = required.GetValueOrDefault(commission.Currency) + feeToHold;
             }
         }
 
