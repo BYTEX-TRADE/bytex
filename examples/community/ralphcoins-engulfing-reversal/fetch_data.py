@@ -14,6 +14,7 @@ import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
@@ -45,7 +46,7 @@ def fetch_page(start, end):
             if payload.get("code") != "200000":
                 raise RuntimeError(payload)
             return payload["data"]
-        except Exception as exc:  # noqa: BLE001 - retry the flaky public endpoint
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, RuntimeError) as exc:
             last_error = exc
             time.sleep(1 + attempt)
     raise RuntimeError(f"KuCoin request failed after 5 attempts: {last_error}")
@@ -97,7 +98,8 @@ def main():
         writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(["timestamp", "open", "high", "low", "close", "volume"])
         writer.writerows(ordered)
-    digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
+    with open(path, "rb") as handle:
+        digest = hashlib.sha256(handle.read()).hexdigest()
     first = datetime.fromtimestamp(ordered[0][0] / 1000, tz=timezone.utc).isoformat()
     last = datetime.fromtimestamp(ordered[-1][0] / 1000, tz=timezone.utc).isoformat()
     print(f"btc-usdt: {len(ordered)} bars {first} .. {last}")
