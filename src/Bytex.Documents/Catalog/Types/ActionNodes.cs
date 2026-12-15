@@ -1015,7 +1015,8 @@ internal static class ActionNodes
             List<string> dead = new();
             foreach (NodeLevel level in _levels.All)
             {
-                if (level.Entry.PendingFilled)
+                if (level.Entry.PendingFilled && level.Entry.Id is { } entryId
+                    && Services.Cache.Order(entryId) is { Status: OrderStatus.Filled })
                 {
                     level.Entry.PendingFilled = false;
                     _pendingFilled = true;
@@ -1027,7 +1028,8 @@ internal static class ActionNodes
                     ctx.Emit("order", $"level {level.Key} entered at {F(level.Price)}; taking the profit at {F(target.Value)}");
                 }
 
-                if (level.Exit.PendingFilled)
+                if (level.Exit.PendingFilled && level.Exit.Id is { } exitId
+                    && Services.Cache.Order(exitId) is { Status: OrderStatus.Filled })
                 {
                     level.Exit.PendingFilled = false;
                     level.RoundTrips++;

@@ -60,7 +60,7 @@ public sealed class GridNodeTests
 
     private sealed record Run(BacktestResult Result, DocumentStrategy Strategy, ICache Cache, Instrument Instrument);
 
-    private static Run Go(string json, int bars = 400, Instrument? instrument = null)
+    private static Run Go(string json, int bars = 400, Instrument? instrument = null, IEnumerable<Bar>? data = null)
     {
         StrategyDocument document = DocumentJson.Deserialize(json);
         ValidationReport report = new DocumentValidator().Validate(document);
@@ -74,9 +74,11 @@ public sealed class GridNodeTests
         {
             Venue = Fixtures.Sim,
             AccountType = AccountType.Cash,
+            FillSizing = FillSizing.AvailableSize,
+            BarVolumeShare = 0.1m,
             StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
         });
-        engine.AddData(Fixtures.RandomWalkBars(instrument, candleSeries, bars).Cast<IData>());
+        engine.AddData((data ?? Fixtures.RandomWalkBars(instrument, candleSeries, bars)).Cast<IData>());
         DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = Doc });
         engine.AddStrategy(strategy);
         engine.Run();
@@ -148,6 +150,32 @@ public sealed class GridNodeTests
     }
 
     [Fact]
+    public void Partial_fills_only_turn_the_level_over_once()
+    {
+        // Only the 100 level meets the minimum. Each bar can fill half a unit.
+        Instrument instrument = WithMinimumNotional(100m);
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+        decimal[] prices = [101m, 101m, 101m, 101m, 101m, 99m, 99m, 101m, 101m];
+        IEnumerable<Bar> bars = prices.Select((price, i) =>
+        {
+            Price px = instrument.MakePrice(price);
+            UnixNanos ts = new((i + 1) * series.Spec.IntervalNanos);
+            return new Bar(series, px, px, px, px, instrument.MakeQuantity(5m), ts, ts);
+        });
+
+        Run run = Go(Document(90m, 100m, levels: 2, size: 1m), instrument: instrument, data: bars);
+
+        Order exit = Assert.Single(Rungs(run, "exit"));
+        IReadOnlyList<Order> entries = Rungs(run, "entry");
+        Assert.Equal(2, entries.Count);
+        Assert.Equal(OrderStatus.Filled, entries[0].Status);
+        Assert.Equal(OrderStatus.Filled, exit.Status);
+        Assert.Equal(2, entries[0].TradeIds.Count);
+        Assert.Equal(2, exit.TradeIds.Count);
+        Assert.Equal(1m, run.Strategy.LastValues["grid:roundTrips"]);
+    }
+
+    [Fact]
     public void A_level_that_turns_over_is_armed_again_at_the_same_price()
     {
         Instrument instrument = Fixtures.BtcUsdt();
@@ -172,16 +200,10 @@ public sealed class GridNodeTests
         Assert.Equal(Rungs(run, "entry").Count - Levels, turnedOver);
     }
 
-    [Fact]
-    public void A_level_the_venue_would_not_take_is_reported_rather_than_left_out_in_silence()
-    {
-        // The same range on an instrument that will not trade anything under a million quote: no level can be placed,
-        // every one of them is named, and the grid does not report itself armed.
-        Instrument tiny = Fixtures.BtcUsdt();
-        (decimal low, decimal high) = Range(tiny);
-        Instrument fussy = new CurrencyPair(new InstrumentSpec
+    private static CurrencyPair WithMinimumNotional(decimal minimum) =>
+        new(new InstrumentSpec
         {
-            Id = tiny.Id,
+            Id = Fixtures.BtcUsdt().Id,
             AssetClass = AssetClass.Crypto,
             InstrumentClass = InstrumentClass.Spot,
             QuoteCurrency = Currencies.USDT,
@@ -191,12 +213,20 @@ public sealed class GridNodeTests
             PriceIncrement = new Price(0.01m, 2),
             SizeIncrement = new Quantity(0.000001m, 6),
             MinQuantity = new Quantity(0.00001m, 6),
-            MinNotional = new Money(1_000_000m, Currencies.USDT),
+            MinNotional = new Money(minimum, Currencies.USDT),
             MakerFee = 0.001m,
             TakerFee = 0.001m,
         });
 
-        Run run = Go(Document(low, high), instrument: fussy);
+    [Fact]
+    public void A_level_the_venue_would_not_take_is_reported_rather_than_left_out_in_silence()
+    {
+        // The same range on an instrument that will not trade anything under a million quote: no level can be placed,
+        // every one of them is named, and the grid does not report itself armed.
+        Instrument instrument = WithMinimumNotional(1_000_000m);
+        (decimal low, decimal high) = Range(instrument);
+
+        Run run = Go(Document(low, high), instrument: instrument);
 
         for (int i = 1; i <= Levels; i++)
         {
