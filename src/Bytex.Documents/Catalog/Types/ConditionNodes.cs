@@ -520,7 +520,9 @@ internal static class ConditionNodes
                 toEnd += TimeSpan.FromDays(1);
             }
 
-            bool closing = inside && barNanos > 0 && toEnd.Ticks * 100L <= bars * barNanos;
+            // The last N bars of the session are the ones less than N bars from its end: the bar at the end is 0 away,
+            // and the one N bars back belongs to the bars before them.
+            bool closing = inside && barNanos > 0 && toEnd.Ticks * 100L < bars * barNanos;
             ctx.Set("out", P.Str("phase", "inside") switch
             {
                 "outside" => !inside,
