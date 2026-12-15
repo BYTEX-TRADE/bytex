@@ -25,6 +25,8 @@
 | lookback 40, ADX < 22 | 14 | 50.0 % | 73.61 | +39.12 | 0.41 % | 5.84 | 1.51 | 2.79 | [49639119904](https://github.com/simsue-labs/ext-f-audit/actions/runs/49639119904) |
 | **lookback 40, ADX < 60 (committed)** | **17** | **58.8 %** | **89.56** | **+70.62** | **0.54 %** | **7.48** | **1.84** | **4.15** | [49640348955](https://github.com/simsue-labs/ext-f-audit/actions/runs/49640348955) |
 
+The committed parameters were run twice and produced the same numbers both times (+70.62, 55 orders, 17 positions): [49639946413](https://github.com/simsue-labs/ext-f-audit/actions/runs/49639946413) and [49640348955](https://github.com/simsue-labs/ext-f-audit/actions/runs/49640348955). The sample catalog is the repo's deterministic random walk (seed 7), so the numbers are checkable.
+
 **What the sweep says, including the part that went against the design.**
 
 1. **The range gate I added made the strategy worse, and the runs say so plainly.** The idea came with "buy divergence in a range, not in a trend". The same document with ADX capped at 22 earned **+39.12** over 14 round trips; with the cap at 60 it earned **+70.62** over 17. The filter removed three winning trades, not three losing ones: a bullish divergence in an uptrend is a continuation entry, and the moving market is where it pays. I kept the node (at its widest setting) rather than deleting it, so the reader can reproduce both sides of the comparison by changing one number.
