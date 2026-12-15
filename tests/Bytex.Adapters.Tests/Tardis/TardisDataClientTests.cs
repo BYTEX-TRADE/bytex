@@ -233,6 +233,42 @@ public sealed class TardisDataClientTests : IDisposable
         client.Dispose();
     }
 
+    [Fact(Skip = "BUG: #1814 Tardis dataset path keeps a lower-case venue symbol, so kPEPE is fetched as kPEPE.csv.gz instead of KPEPE.csv.gz")]
+    public async Task A_symbol_the_venue_spells_in_lower_case_is_asked_for_in_the_upper_case_the_datasets_use()
+    {
+        // The vendor's dataset ids are upper case ("instrument symbol as provided by exchange (always uppercase)"), and
+        // its Hyperliquid list carries kPEPE as KPEPE. Asking for kPEPE.csv.gz is answered 404, which this client
+        // treats as a day with no data - so the whole request comes back empty rather than failing.
+        await using LoopbackServer server = new(r => r.Path.EndsWith("/KPEPE.csv.gz", StringComparison.Ordinal)
+            ? StubResponse.Binary(Gzip(
+                "exchange,symbol,timestamp,local_timestamp,id,side,price,amount\n" +
+                "hyperliquid,KPEPE,1585699200245000,1585699200355684,1,buy,0.012345,100\n"))
+            : StubResponse.Error(404, string.Empty));
+        (TestTradingRuntime tradingRuntime, TardisDataClient client, _) = Client(server);
+        using TestTradingRuntime tradingRuntimeLifetime = tradingRuntime;
+        MarketKey kpepe = new(new Symbol("kPEPE-PERP"), new Venue("HYPERLIQUID"));
+        tradingRuntime.TradingRuntime.Cache.AddInstrument(new CryptoPerpetual(new InstrumentSpec
+        {
+            Id = kpepe,
+            RawSymbol = new Symbol("kPEPE"),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDC,
+            BaseCurrency = Currency.FromCode("kPEPE", 8),
+            SettlementCurrency = Currencies.USDC,
+            PricePrecision = 6,
+            SizePrecision = 0,
+            PriceIncrement = new Price(0.000001m, 6),
+            SizeIncrement = new Quantity(1m, 0),
+        }));
+
+        IReadOnlyList<IData> trades = await client.LoadTradesAsync(kpepe, _dayStart, _dayStart.Add(TimeSpan.FromHours(1)), null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal("/v1/hyperliquid/trades/2020/04/01/KPEPE.csv.gz", Assert.Single(server.Requests).Path);
+        Assert.Equal(new Price(0.012345m, 6), Assert.IsType<TradeTick>(Assert.Single(trades)).Price);
+        client.Dispose();
+    }
+
     [Fact]
     public async Task Requests_are_answered_through_the_sink_and_an_unknown_instrument_is_an_error_response()
     {
