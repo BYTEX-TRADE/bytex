@@ -536,4 +536,44 @@ public class OrderCoordinatorReconciliationTests
         Assert.Equal(2, h.Engine.ReconciliationCount);
         Assert.Equal(2, h.Engine.ReconciledDifferences);
     }
+
+    [Fact]
+    public void Fill_refused_by_order_state_machine_does_not_open_position_or_publish_events()
+    {
+        ExecHarness h = new();
+        LimitOrder order = TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        h.Submit(order);
+        h.Engine.Process(TestEvents.Submitted(order));
+        h.Engine.Process(TestEvents.Rejected(order, "INSUFFICIENT_MARGIN"));
+        h.OrderEvents.Messages.Clear();
+        h.PositionEvents.Messages.Clear();
+
+        h.Engine.Process(TestEvents.Filled(order, "T-LATE", "1.000", "50000.00"));
+
+        Assert.Empty(h.Cache.PositionsOpen());
+        Assert.Empty(h.OrderEvents.Messages);
+        Assert.Empty(h.PositionEvents.Messages);
+    }
+
+    [Fact]
+    public void Reconciling_a_released_emulated_order_transitions_through_submitted_and_books_the_fill_once()
+    {
+        ExecHarness h = new();
+        OrderParams p = TestOrders.Params("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000") with { EmulationTrigger = TriggerType.LastPrice };
+        h.Submit(StopMarketOrder.Create(p, Price.Parse("51000.00")));
+        Bytex.Core.Model.Data.TradeTick trigger = new(TestIds.BtcUsdt, Price.Parse("51000.00"), Quantity.Parse("1.000"), AggressorSide.Buyer, new TradeId("T-MKT"), h.Clock.Timestamp, h.Clock.Timestamp);
+        h.Cache.AddTradeTick(trigger);
+        h.Bus.Publish(Topics.Trades(TestIds.BtcUsdt), trigger);
+
+        Order released = h.Cache.Order(new ClientOrderId("O-1"))!;
+        Assert.Equal(OrderStatus.Released, released.Status);
+
+        h.Engine.ReconcileOrderReport(
+            Report("V-O-1", OrderStatus.Filled, "1.000", "1.000", clientOrderId: "O-1", type: OrderType.Market, price: null, avgPx: 51_000m),
+            [Fill("V-O-1", "T-1", "1.000", "51000.00", atSeconds: 2)]);
+
+        Assert.Equal(OrderStatus.Filled, released.Status);
+        Assert.Equal(Quantity.Parse("1.000"), released.FilledQuantity);
+        Assert.Equal(Quantity.Parse("1.000"), Assert.Single(h.Cache.PositionsOpen()).Quantity);
+    }
 }
