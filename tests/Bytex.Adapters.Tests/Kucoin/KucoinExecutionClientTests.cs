@@ -417,6 +417,30 @@ public sealed class KucoinExecutionClientTests
         Assert.Equal(1_730_269_283_892_000_000L, state.EventTime.Value);
     }
 
+    // The venue pushes a change to ANY of the user's accounts on this topic - the funding account on a deposit, the
+    // margin accounts - and says which in relationEvent. This client trades the trading account, so only that one's
+    // balance is the account state; a deposit of 5,000 USDT into the funding account is not 5,000 to trade with.
+    [Theory]
+    [InlineData("main.deposit")]
+    [InlineData("margin.transfer")]
+    [InlineData("isolated_BTC-USDT.hold")]
+    public async Task A_balance_change_in_another_account_is_not_the_trading_balance(string relationEvent)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Sink.NextAccountStateAsync();
+
+        await rig.Session.SendTextAsync(KucoinPayloads.Balance
+            .Replace("\"total\":\"21.133773386762\"", "\"total\":\"5000\"", StringComparison.Ordinal)
+            .Replace("\"available\":\"20.132773386762\"", "\"available\":\"5000\"", StringComparison.Ordinal)
+            .Replace("\"hold\":\"1.001\"", "\"hold\":\"0\"", StringComparison.Ordinal)
+            .Replace("\"relationEvent\":\"trade.hold\"", $"\"relationEvent\":\"{relationEvent}\"", StringComparison.Ordinal));
+        await rig.Session.SendTextAsync(KucoinPayloads.Balance);
+
+        AccountState state = await rig.Sink.NextAccountStateAsync();
+        AccountBalance usdt = state.Balances.Single(b => b.Currency.Code == "USDT");
+        Assert.Equal((21.13377339m, 1.001m), (usdt.Total.Amount, usdt.Locked.Amount));
+    }
+
     [Fact]
     public async Task A_plain_order_is_cancelled_by_client_id_among_the_plain_orders()
     {

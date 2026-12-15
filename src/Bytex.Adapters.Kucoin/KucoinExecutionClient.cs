@@ -270,6 +270,17 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
     private void HandleBalance(JsonElement b)
     {
+        // The topic carries a change to any of the user's accounts and relationEvent says which: "main." is the
+        // funding account, "margin."/"marginV2." the cross margin accounts and "isolated_..."/"isolatedV2_..." the
+        // isolated ones. This client trades the trading account, and the others' totals are not its balance.
+        string relation = b.Str("relationEvent");
+        if (relation.StartsWith("main.", StringComparison.Ordinal)
+            || relation.StartsWith("margin", StringComparison.Ordinal)
+            || relation.StartsWith("isolated", StringComparison.Ordinal))
+        {
+            return;
+        }
+
         Currency currency = Currency.FromCode(b.Str("currency"));
         decimal total = b.Dec("total");
         decimal hold = b.Dec("hold");
