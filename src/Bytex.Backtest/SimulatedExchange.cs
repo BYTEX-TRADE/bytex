@@ -787,6 +787,11 @@ public sealed class SimulatedExchange : IMatchingEngineHost
                     {
                         engine.ProcessOrder(child, ts);
                     }
+                    else if (child.ExpireTime is { } expire && ts >= expire)
+                    {
+                        // A held child bypasses the matching engine until its parent fills.
+                        OnExpired(child, ts);
+                    }
                     else
                     {
                         _pendingChildren.Add(child);
