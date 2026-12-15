@@ -861,9 +861,12 @@ public sealed class BitgetDataClient : DataClientBase
     {
         Instrument instrument = RequireLoaded(_instruments.Find(request.MarketKey) ?? Services.Cache.Instrument(request.MarketKey), request.MarketKey);
 
+        int pageLimit = request.Start is null && request.End is null
+            ? Math.Min(RecentTradePage, request.Limit ?? RecentTradePage)
+            : RecentTradePage;
         Dictionary<string, string> query = _http.Query(
             ("symbol", _http.ToRawSymbol(request.MarketKey)),
-            ("limit", Math.Min(RecentTradePage, request.Limit ?? RecentTradePage).ToString(CultureInfo.InvariantCulture)));
+            ("limit", pageLimit.ToString(CultureInfo.InvariantCulture)));
 
         string path = _http.ProductType == BitgetProductType.Spot ? SpotFillsPath : FuturesFillsPath;
         JsonElement data = await _http.GetPublicAsync(path, query, ct).ConfigureAwait(false);
@@ -891,7 +894,14 @@ public sealed class BitgetDataClient : DataClientBase
                 Clock.Timestamp));
         }
 
-        return [.. trades.OrderBy(t => t.EventTime.Value).Cast<IData>()];
+        trades.Reverse();
+        IEnumerable<TradeTick> ordered = trades.OrderBy(t => t.EventTime.Value);
+        if (request.Limit is { } limit)
+        {
+            ordered = request.Start is null ? ordered.TakeLast(limit) : ordered.Take(limit);
+        }
+
+        return [.. ordered.Cast<IData>()];
     }
 
     /// <summary>Where the recent public trades of a spot pair answer.</summary>
