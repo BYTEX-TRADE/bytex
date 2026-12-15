@@ -40,15 +40,22 @@ dotnet run --project src/Bytex.Cli -- documents validate --document examples/com
 
 ### 2. Fetch public Binance Spot 4h data into `./catalog-btc-4h`
 
+No exchange API key is required. Fetch the Binance `USDT` spot instrument definitions with the built-in CLI, download the 2,192 closed 4h bars (`2025-01-01T00:00:00Z` -> `2026-01-01T04:00:00Z`, stamped at bar close) to `btcusdt-4h.csv`, and import into `./catalog-btc-4h`:
+
 ```sh
-dotnet run --project ../bytex-submissions/venue-load -- ./catalog-btc-4h spot bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider 2025-01-01T00:00:00Z 2026-01-01T00:00:00Z
+dotnet run --project src/Bytex.Cli -- catalog fetch-instruments --path ./catalog-btc-4h --venue BINANCE --quote USDT
+python -c "import urllib.request,json,csv; cur,end,rows=1735675200000,1767225600000,[];
+while cur<=end:
+ b=json.loads(urllib.request.urlopen(f'https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=4h&startTime={cur}&endTime={end}&limit=1000').read());
+ rows+=[[int(k[0])+14400000,k[1],k[2],k[3],k[4],k[5]] for k in b]; cur=int(b[-1][0])+14400000 if b else end+1
+w=csv.writer(open('btcusdt-4h.csv','w',newline='')); w.writerow(['timestamp','open','high','low','close','volume']); w.writerows(rows)"
+dotnet run --project src/Bytex.Cli -- catalog import-csv --path ./catalog-btc-4h --file btcusdt-4h.csv --kind bars --instrument bx-market:v2/BINANCE/BTCUSDT --candle-series bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider --timestamp-format unix_ms
 dotnet run --project src/Bytex.Cli -- catalog check --path ./catalog-btc-4h
 dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/0xNexel-dema-stoch-pullback/strategy.json --catalog ./catalog-btc-4h
 ```
 
-Dataset SHA-256 checksums (`catalog-btc-4h`):
-- `bars/.../segments/5f24bbb677114f25af74c69b28ccdb6a.parquet`: `C1BABEF6082139689A624AEAD8FC3656A85A1D853D70A75DCF11E2C87DC0EC61`
-- `instruments/bx-market%3Av2%2FBINANCE%2FBTCUSDT.json`: `841118638F0E002DCA9406B274CD8CBE1DF2FCA14CC6DB5526962E1A62FCAC58`
+Dataset SHA-256 checksum (`btcusdt-4h.csv`, 2,192 closed 4h bars):
+- `btcusdt-4h.csv`: `3940AE4E68892D574B4C509FB578CA5FA51844C890399F42A58A41C3079CDB77`
 
 ### 3. Run the backtest
 
