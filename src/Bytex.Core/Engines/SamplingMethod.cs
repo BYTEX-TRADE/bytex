@@ -290,6 +290,16 @@ public sealed class TimeBarAggregator : BarAggregator
     /// <summary>Counted so that a run can say how many windows it declined to publish rather than only logging them.</summary>
     public int Incomplete { get; private set; }
 
+    /// <summary>The finer bar this aggregator was last fed, when it is fed bars rather than ticks.</summary>
+    private Bar? _lastFiner;
+
+    /// <summary>
+    /// A window whose bar is held back for the finer bar that closes it, and the time that bar will carry. Bars are
+    /// stamped at their close, so the finer bar covering the end of a window is stamped with the window's own close and
+    /// arrives when the clock is already there - after the timer that closes the window.
+    /// </summary>
+    private (UnixNanos Close, UnixNanos EventTime)? _held;
+
     public TimeBarAggregator(Instrument instrument, CandleSeries candleSeries, Action<Bar> handler, IClock clock, bool buildWithNoUpdates = false, bool timestampOnClose = true)
         : base(instrument, candleSeries, handler, clock)
     {
@@ -344,13 +354,38 @@ public sealed class TimeBarAggregator : BarAggregator
             Start();
         }
 
+        if (_held is { } held && bar.EventTime > held.Close)
+        {
+            // The bar that would have closed the held window never came: the window is published as it stands.
+            EmitHeld();
+        }
+
         base.HandleBar(bar);
+        _lastFiner = bar;
+        if (_held is { } closing && bar.EventTime == closing.Close)
+        {
+            EmitHeld();
+        }
+    }
+
+    private void EmitHeld()
+    {
+        UnixNanos eventTime = _held!.Value.EventTime;
+        _held = null;
+        if (Builder.IsInitialized)
+        {
+            Handler(Builder.Build(eventTime, Clock.Timestamp));
+        }
     }
 
     private void OnTimer(TimeEvent e)
     {
         UnixNanos closeTime = e.EventTime;
         UnixNanos eventTime = _timestampOnClose ? closeTime : closeTime.AddNanos(-_intervalNanos);
+        if (_held is not null)
+        {
+            EmitHeld();
+        }
 
         // The window this bar would claim to cover. A bar is a contract - open, high, low, close and volume over
         // exactly that span - so one built from part of it is not a smaller bar, it is a wrong one, and nothing
@@ -363,7 +398,14 @@ public sealed class TimeBarAggregator : BarAggregator
             return;
         }
 
-        if (Builder.IsInitialized)
+        if (Builder.IsInitialized && _lastFiner is { } finer && finer.CandleSeries.Spec.IsTimeAggregated
+            && finer.EventTime < closeTime && finer.EventTime.AddNanos(finer.CandleSeries.Spec.IntervalNanos) == closeTime)
+        {
+            // The finer bar that ends this window is stamped with its close and has not arrived yet: the window waits
+            // for it rather than leaving its last stretch to the next window.
+            _held = (closeTime, eventTime);
+        }
+        else if (Builder.IsInitialized)
         {
             Bar bar = Builder.Build(eventTime, Clock.Timestamp);
             Handler(bar);

@@ -571,6 +571,29 @@ public class MarketDataServiceTests
     }
 
     [Fact]
+    public void The_minute_bar_that_closes_a_larger_window_is_counted_in_that_window()
+    {
+        // Bars are stamped at their close, so the minute from 4:00 to 5:00 arrives stamped 5:00 - when the five-minute
+        // window closes, and after the clock has reached it, as a venue's candle and a replayed one both do. It is the
+        // last minute of that window: the window is the five minutes 1:00 to 5:00 stamp, not four of them.
+        Harness h = new();
+        CandleSeries fiveMinutes = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/5/last/computed");
+        CandleSeries oneMinute = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider");
+        BusRecorder bars = h.Record(Topics.Bars(fiveMinutes));
+        h.Execute(new SubscribeBars(fiveMinutes, null, Guid.NewGuid(), TestOrders.T0));
+
+        for (int minute = 1; minute <= 5; minute++)
+        {
+            h.Clock.AdvanceAndRun(At(minute, 0));
+            string close = (10 + minute).ToString(System.Globalization.CultureInfo.InvariantCulture) + ".00";
+            h.Engine.Process(new Bar(oneMinute, Price.Parse("10.00"), Price.Parse(close), Price.Parse("10.00"), Price.Parse(close), Quantity.Parse("1.000"), At(minute, 0), At(minute, 0)));
+        }
+
+        Bar bar = Assert.IsType<Bar>(Assert.Single(bars.Messages));
+        Assert.Equal((At(5, 0), Price.Parse("15.00"), Price.Parse("15.00"), Quantity.Parse("5.000")), (bar.EventTime, bar.High, bar.Close, bar.Volume));
+    }
+
+    [Fact]
     public void Book_deltas_build_the_cached_book_and_are_published_as_a_batch()
     {
         Harness h = new();
