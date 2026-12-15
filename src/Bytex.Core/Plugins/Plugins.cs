@@ -295,7 +295,7 @@ internal static class TypeActivator
 
             if (baseConfig is not null)
             {
-                MergeBaseConfig(config, baseConfig);
+                MergeBaseConfig(config, baseConfig, payload);
             }
 
             return configCtor.Invoke([config]);
@@ -339,12 +339,13 @@ internal static class TypeActivator
         return untouched is not null && Equals(current, untouched);
     }
 
-    private static void MergeBaseConfig(object config, RuntimeModuleConfig baseConfig)
+    private static void MergeBaseConfig(object config, RuntimeModuleConfig baseConfig, JsonElement payload)
     {
         // Copy engine-level settings from the base config onto the typed config where the typed config left defaults.
         // What the payload set wins: a base config carries its own defaults for everything it does not mean to say, and
         // copying those over the payload turned manageGtdExpiry: true back into false.
         object? untouched = Untouched(config.GetType());
+        object? untouchedBase = Untouched(baseConfig.GetType());
         foreach (PropertyInfo property in baseConfig.GetType().GetProperties())
         {
             PropertyInfo? target = config.GetType().GetProperty(property.Name);
@@ -354,11 +355,41 @@ internal static class TypeActivator
             }
 
             object? value = property.GetValue(baseConfig);
-            if (value is not null && IsDefault(target.GetValue(config), untouched is null ? null : target.GetValue(untouched)))
+            object? baseDefault = untouchedBase is null ? null : property.GetValue(untouchedBase);
+            if (value is null || IsDefault(value, baseDefault))
+            {
+                continue;
+            }
+
+            if (PayloadSets(payload, target.Name))
+            {
+                continue;
+            }
+
+            object? configDefault = untouched is not null ? target.GetValue(untouched) : baseDefault;
+            if (IsDefault(target.GetValue(config), configDefault))
             {
                 target.SetValue(config, value);
             }
         }
+    }
+
+    private static bool PayloadSets(JsonElement payload, string propertyName)
+    {
+        if (payload.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        foreach (JsonProperty prop in payload.EnumerateObject())
+        {
+            if (string.Equals(prop.Name, propertyName, StringComparison.OrdinalIgnoreCase) && prop.Value.ValueKind != JsonValueKind.Null)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
 

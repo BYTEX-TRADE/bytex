@@ -253,6 +253,64 @@ public class PluginRegistryTests
         Assert.Equal(OmsType.Hedging, strategy.Config.OmsType);
     }
 
+    private sealed record SubclassDefaultsConfig : StrategyConfig
+    {
+        public SubclassDefaultsConfig()
+        {
+            OmsType = OmsType.Hedging;
+            ManageGtdExpiry = true;
+            LogEvents = false;
+        }
+    }
+
+    private sealed class SubclassDefaultsStrategy(SubclassDefaultsConfig config) : Strategy(config);
+
+    private sealed record PositionalStrategyConfig(int FastPeriod) : StrategyConfig;
+
+    private sealed class PositionalConfigStrategy(PositionalStrategyConfig config) : Strategy(config);
+
+    [Fact]
+    public void Importable_provider_overlay_preserves_subclass_defaults_and_matching_payload_settings()
+    {
+        PluginRegistry registry = new();
+        StrategyDefinition definition = new(
+            ImportableStrategyProvider.ProviderId,
+            typeof(SubclassDefaultsStrategy).AssemblyQualifiedName!,
+            Json("""{"manageGtdExpiry":true}"""),
+            new StrategyConfig { StrategyId = new StrategyId("Hedged-001") });
+
+        Strategy strategy = registry.CreateStrategy(definition);
+
+        Assert.Equal("Hedged-001", strategy.StrategyId.Value);
+        Assert.Equal(OmsType.Hedging, strategy.Config.OmsType);
+        Assert.True(strategy.Config.ManageGtdExpiry);
+        Assert.False(strategy.Config.LogEvents);
+    }
+
+    [Fact]
+    public void Importable_provider_overlay_applies_explicit_base_settings_to_positional_record_configs()
+    {
+        PluginRegistry registry = new();
+        StrategyDefinition definition = new(
+            ImportableStrategyProvider.ProviderId,
+            typeof(PositionalConfigStrategy).AssemblyQualifiedName!,
+            Json("""{"fastPeriod":14}"""),
+            new StrategyConfig
+            {
+                StrategyId = new StrategyId("Pos-001"),
+                ManageGtdExpiry = true,
+                OmsType = OmsType.Hedging,
+                LogEvents = false,
+            });
+
+        Strategy strategy = registry.CreateStrategy(definition);
+
+        Assert.Equal("Pos-001", strategy.StrategyId.Value);
+        Assert.True(strategy.Config.ManageGtdExpiry);
+        Assert.Equal(OmsType.Hedging, strategy.Config.OmsType);
+        Assert.False(strategy.Config.LogEvents);
+    }
+
     [Fact]
     public void Importable_provider_rejects_unknown_types_and_types_that_are_not_strategies()
     {
