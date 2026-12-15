@@ -1,0 +1,250 @@
+{
+  "schemaVersion": "2.0",
+  "id": "touko-negative-funding-long",
+  "name": "Negative funding long",
+  "description": "Buys the BTCUSDT perpetual when its funding rate turns negative (shorts are paying longs), holds while it is paid, and closes when funding is back at the venue's normal positive level, with a percent stop and a time stop.",
+  "metadata": {
+    "tags": [
+      "funding",
+      "perpetual",
+      "sentiment"
+    ],
+    "runMode": "constant"
+  },
+  "instruments": [
+    {
+      "ref": "perp",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "perp",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "entryRate",
+      "type": "decimal",
+      "label": "Enter below this funding rate (% per 8h)",
+      "value": "-0.005",
+      "min": "-0.1",
+      "max": "0.01",
+      "step": "0.005"
+    },
+    {
+      "name": "exitRate",
+      "type": "decimal",
+      "label": "Exit at or above this funding rate (% per 8h)",
+      "value": "0.005",
+      "min": "0",
+      "max": "0.05",
+      "step": "0.005"
+    },
+    {
+      "name": "stopPct",
+      "type": "decimal",
+      "label": "Stop below the fill (%)",
+      "value": "5",
+      "min": "1",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "maxBars",
+      "type": "int",
+      "label": "Time stop (4h bars)",
+      "value": "42",
+      "min": "0",
+      "max": "1000",
+      "step": "6"
+    },
+    {
+      "name": "sizePct",
+      "type": "decimal",
+      "label": "Position size (% of free USDT)",
+      "value": "90",
+      "min": "1",
+      "max": "95",
+      "step": "1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "No new entry after a losing trade (4h bars)",
+      "value": "42",
+      "min": "1",
+      "max": "1000",
+      "step": "6"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "funding",
+      "type": "data.funding",
+      "params": {
+        "instrument": "perp"
+      }
+    },
+    {
+      "id": "crowdedShort",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "entryRate"
+        }
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "sizePct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "percent",
+          "offset": {
+            "unit": "percent",
+            "value": {
+              "$param": "stopPct"
+            }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "maxBars"
+        }
+      }
+    },
+    {
+      "id": "normal",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "exitRate"
+        }
+      }
+    },
+    {
+      "id": "exit",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    {
+      "from": "funding:rate",
+      "to": "crowdedShort:a"
+    },
+    {
+      "from": "crowdedShort:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "funding:rate",
+      "to": "normal:a"
+    },
+    {
+      "from": "normal:out",
+      "to": "exit:trigger"
+    }
+  ],
+  "phases": [
+    {
+      "id": "flat",
+      "name": "Waiting for negative funding",
+      "nodes": [
+        "crowdedShort",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "long",
+      "name": "Long until funding is normal again",
+      "nodes": [
+        "normal"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "flat",
+      "to": "long",
+      "on": "buy:filled"
+    },
+    {
+      "from": "long",
+      "to": "flat",
+      "on": "protect:closed"
+    },
+    {
+      "from": "long",
+      "to": "flat",
+      "on": "exit:filled"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}

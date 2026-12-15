@@ -1,0 +1,78 @@
+{
+  "schemaVersion": "2.0",
+  "id": "touko-perp-buy-and-hold",
+  "name": "BTCUSDT perpetual buy and hold (comparison)",
+  "description": "The comparison for the negative funding long: buys the same perpetual with the same share of the balance on the first bar and holds it to the end, paying and receiving funding all the way.",
+  "instruments": [
+    {
+      "ref": "perp",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "perp",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "sizePct",
+      "type": "decimal",
+      "label": "Position size (% of free USDT)",
+      "value": "90",
+      "min": "1",
+      "max": "95",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "always",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "sizePct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:close",
+      "to": "always:a"
+    },
+    {
+      "from": "always:out",
+      "to": "buy:trigger"
+    }
+  ],
+  "repeat": {
+    "enabled": false
+  }
+}
