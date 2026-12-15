@@ -329,6 +329,35 @@ public sealed class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task A_fill_or_kill_order_is_sent_as_fill_or_kill()
+    {
+        // AddOrder's timeinforce takes GTC, IOC, GTD and FOK. A fill-or-kill sent as anything else is a different
+        // order: as GTC it rests on the book with whatever it could not fill.
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+
+        await rig.SubmitAsync(rig.Orders.Limit(
+            _btc, OrderSide.Buy, rig.Instrument.MakeQuantity(0.5m), rig.Instrument.MakePrice(50_000m), TimeInForce.Fok));
+
+        Assert.Equal("FOK", Form(rig.LastOrder())["timeinforce"]);
+    }
+
+    [Fact]
+    public async Task A_good_till_date_order_carries_the_time_it_expires()
+    {
+        // The venue's GTD "must coincide with a desired expiretm", a unix time in seconds. Without one there is no
+        // date for the order to be good until.
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        UnixNanos expiry = UnixNanos.FromSeconds(1_790_400_000L);
+
+        await rig.SubmitAsync(rig.Orders.Limit(
+            _btc, OrderSide.Buy, rig.Instrument.MakeQuantity(0.5m), rig.Instrument.MakePrice(50_000m), TimeInForce.Gtd, expiry));
+
+        IReadOnlyDictionary<string, string> form = Form(rig.LastOrder());
+        Assert.Equal("GTD", form["timeinforce"]);
+        Assert.Equal("1790400000", form.GetValueOrDefault("expiretm"));
+    }
+
+    [Fact]
     public async Task A_good_till_cancelled_order_says_nothing_about_its_time_in_force()
     {
         // The venue's default, so sending it would change the bytes every order carries for no reason - and the
