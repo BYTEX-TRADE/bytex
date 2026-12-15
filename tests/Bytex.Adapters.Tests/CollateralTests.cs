@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Bytex.Core.Serialization;
 using Bytex.Adapters.Tests.Support;
 using Bytex.Core.Adapters;
 using Bytex.Core.Model;
@@ -144,4 +146,31 @@ public sealed class CollateralTests
 
     private static VenueFamily Family(string venue, string family) =>
         Repo.Describe(venue)!.Families.Single(f => f.Name == family);
+
+    [Fact]
+    public void Two_fixed_set_collaterals_with_the_same_currencies_are_equal_and_survive_json_round_trip()
+    {
+        VenueCollateral first = VenueCollateral.In(Currencies.USDT, Currencies.USDC);
+        VenueCollateral second = VenueCollateral.In(Currencies.USDT, Currencies.USDC);
+
+        Assert.Equal(first, second);
+        Assert.Equal(first.GetHashCode(), second.GetHashCode());
+
+        string json = JsonSerializer.Serialize(first, BytexJson.Options);
+        VenueCollateral? restored = JsonSerializer.Deserialize<VenueCollateral>(json, BytexJson.Options);
+
+        Assert.Equal(first, restored);
+    }
+
+    [Fact]
+    public void Mutating_the_currency_list_after_construction_cannot_break_the_invariant()
+    {
+        List<Currency> currencies = [Currencies.USDT];
+        VenueCollateral collateral = new(CollateralKind.Currencies, currencies);
+
+        currencies.Clear();
+
+        Assert.Single(collateral.Currencies);
+        Assert.Equal(Currencies.USDT, collateral.Currencies[0]);
+    }
 }
