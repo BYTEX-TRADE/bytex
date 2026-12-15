@@ -740,13 +740,18 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     public override async Task<ExecutionMassStatus?> GenerateMassStatusAsync(UnixNanos? since, CancellationToken ct)
     {
         IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, since, null, openOnly: true, ct).ConfigureAwait(false);
+        IReadOnlyList<PositionStatusReport> positions = await GeneratePositionStatusReportsAsync(null, null, null, ct).ConfigureAwait(false);
+        IEnumerable<MarketKey> markets = orders.Select(o => o.MarketKey)
+            .Concat(positions.Select(p => p.MarketKey))
+            .Concat(Services.Cache.OrdersOpen(Venue).Select(o => o.MarketKey))
+            .Concat(Services.Cache.PositionsOpen(Venue).Select(p => p.MarketKey))
+            .Distinct();
         List<FillReport> fills = new();
-        foreach (MarketKey marketKey in orders.Select(o => o.MarketKey).Distinct())
+        foreach (MarketKey marketKey in markets)
         {
             fills.AddRange(await GenerateFillReportsAsync(marketKey, null, since, null, ct).ConfigureAwait(false));
         }
 
-        IReadOnlyList<PositionStatusReport> positions = await GeneratePositionStatusReportsAsync(null, null, null, ct).ConfigureAwait(false);
         return new ExecutionMassStatus(ClientId, AccountId, Venue, orders, fills, positions, Clock.Timestamp, Guid.NewGuid());
     }
 
