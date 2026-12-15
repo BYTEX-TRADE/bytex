@@ -86,8 +86,8 @@ against the same day.
 On a margin account the question is not what an order costs but what has to be
 posted to hold it. `CheckMargin` (on by default, like the cash check) computes
 the initial margin from `MarginAccount.CalculateInitialMargin` - the notional
-at the account's leverage for that instrument, times the instrument's
-`MarginInit` - and compares it with the balance that is **free**: a venue
+times the larger of 1/leverage (the account's leverage for that instrument) and
+the instrument's `MarginInit` - and compares it with the balance that is **free**: a venue
 reports the margin already committed as the locked part of the balance, so what
 is free is free of it. An order needing more is denied with
 `INSUFFICIENT_MARGIN` naming the margin, the leverage and what was free, and
