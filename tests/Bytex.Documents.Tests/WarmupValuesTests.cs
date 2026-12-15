@@ -44,6 +44,25 @@ public sealed class WarmupValuesTests
         }
         """;
 
+    [Fact]
+    public void Tick_bars_request_history_through_now_without_aligning_to_a_time_boundary()
+    {
+        CandleSeries ticks = new(Fixtures.BtcUsdt().Id, new SamplingRule(10, SamplingMethod.Tick, PriceType.Last));
+        UnixNanos now = new(123_456_789_000L);
+
+        Assert.Equal(now, WarmupPlan.RequestEnd(ticks, now, firstLive: null));
+    }
+
+    [Fact]
+    public void The_monitor_reports_zero_seconds_for_tick_bars()
+    {
+        StrategyDocument document = DocumentJson.Deserialize(EmaCross.Replace("minute", "tick", StringComparison.Ordinal));
+        (_, DocumentStrategy strategy) = Fixtures.RunBacktest(document, bars: 1);
+
+        DocumentMonitorView view = Assert.IsType<DocumentMonitorView>(strategy.MonitorView());
+        Assert.Equal(0L, view.BarIntervalSeconds);
+    }
+
     private static DocumentStrategy Run(int warmupBars, int liveBars)
     {
         Instrument instrument = Fixtures.BtcUsdt();

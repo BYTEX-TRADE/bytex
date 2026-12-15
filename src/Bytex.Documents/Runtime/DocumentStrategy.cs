@@ -227,7 +227,9 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         return new DocumentMonitorView(
             plan.PrimaryInstrument.ToString(),
             plan.PrimaryCandleSeries.ToString(),
-            plan.PrimaryCandleSeries.Spec.IntervalNanos / UnixNanos.NanosPerSecond,
+            plan.PrimaryCandleSeries.Spec.IsTimeAggregated
+                ? plan.PrimaryCandleSeries.Spec.IntervalNanos / UnixNanos.NanosPerSecond
+                : 0L,
             warmup.FirstOrDefault(w => w.CandleSeries == plan.PrimaryCandleSeries)?.Last?.Value,
             _phase,
             _index,
