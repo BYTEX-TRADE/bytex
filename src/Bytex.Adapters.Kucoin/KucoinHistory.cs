@@ -333,6 +333,11 @@ public static class KucoinHistory
     /// The funding a perpetual was charged at each settlement in a window. The venue answers newest first here and
     /// oldest first for candles, on the same API; this returns oldest first, which is the order everything that
     /// stores history expects and the order every other venue is read in.
+    /// <para>
+    /// One answer holds at most <see cref="KucoinFuturesVenue.FundingPage"/> settlements, and they are the NEWEST of
+    /// the window - so a window longer than that is walked backwards from its end, each request ending just before
+    /// the oldest settlement the last one returned, until an answer comes back short.
+    /// </para>
     /// </summary>
     public static Task<IReadOnlyList<FundingRateUpdate>> FetchFundingRatesAsync(
         KucoinHttp http,
@@ -356,25 +361,45 @@ public static class KucoinHistory
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(http);
+        long from = startMs ?? 0;
         long to = endMs ?? UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow).ToMilliseconds();
-        Dictionary<string, string> query = new(StringComparer.Ordinal)
-        {
-            ["symbol"] = KucoinFuturesVenue.ToRawSymbol(marketKey),
-            ["from"] = (startMs ?? 0).ToString(CultureInfo.InvariantCulture),
-            ["to"] = to.ToString(CultureInfo.InvariantCulture),
-        };
-
-        JsonElement data = await http.GetPublicAsync("/api/v1/contract/funding-rates", query, ct).ConfigureAwait(false);
         List<FundingRateUpdate> rates = new();
-        if (data.ValueKind != JsonValueKind.Array)
-        {
-            return rates;
-        }
 
-        foreach (JsonElement row in data.EnumerateArray())
+        while (to >= from)
         {
-            UnixNanos at = row.Ms("timepoint");
-            rates.Add(new FundingRateUpdate(marketKey, row.Dec("fundingRate"), null, at, at));
+            Dictionary<string, string> query = new(StringComparer.Ordinal)
+            {
+                ["symbol"] = KucoinFuturesVenue.ToRawSymbol(marketKey),
+                ["from"] = from.ToString(CultureInfo.InvariantCulture),
+                ["to"] = to.ToString(CultureInfo.InvariantCulture),
+            };
+
+            JsonElement data = await http.GetPublicAsync("/api/v1/contract/funding-rates", query, ct).ConfigureAwait(false);
+            if (data.ValueKind != JsonValueKind.Array)
+            {
+                break;
+            }
+
+            int count = 0;
+            long oldest = long.MaxValue;
+            foreach (JsonElement row in data.EnumerateArray())
+            {
+                count++;
+                long atMs = row.Long("timepoint");
+                oldest = Math.Min(oldest, atMs);
+                UnixNanos at = UnixNanos.FromMilliseconds(atMs);
+                rates.Add(new FundingRateUpdate(marketKey, row.Dec("fundingRate"), null, at, at));
+            }
+
+            // A short answer holds the start of the window. A full one is the newest page of it, so the next request
+            // ends just before the oldest settlement this one returned - and an answer that reaches no further back
+            // than that ends the walk rather than repeating it.
+            if (count < KucoinFuturesVenue.FundingPage || oldest == long.MaxValue || oldest - 1 >= to)
+            {
+                break;
+            }
+
+            to = oldest - 1;
         }
 
         return [.. rates.DistinctBy(r => r.EventTime).OrderBy(r => r.EventTime.Value)];
