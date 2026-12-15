@@ -530,6 +530,42 @@ public sealed class BybitExecutionClientTests
     }
 
     [Fact]
+    public async Task Fill_history_follows_the_execution_cursor_and_keeps_the_query_filters()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        const string cursor = "132766%3A2%2C132766%3A2";
+        static string Trade(int i) => $$"""
+            {"symbol":"BTCUSDT","orderId":"1321052653536515584","orderLinkId":"O-20231114-001","side":"Sell","execId":"e-{{i}}","execPrice":"25001.0","execQty":"0.001","execFee":"0.005","feeCurrency":"USDT","isMaker":true,"execType":"Trade","execTime":"{{1_672_282_722_429L - i}}"}
+            """;
+        string firstPage = string.Join(',', Enumerable.Range(1, 100).Select(Trade));
+        rig.Routes.On("GET", "/v5/execution/list", r => StubResponse.Json(BybitPayloads.Envelope(r.Query("cursor") is null
+            ? $$"""{"category":"linear","list":[{{firstPage}}],"nextPageCursor":"{{cursor}}"}"""
+            : $$"""{"category":"linear","list":[{{Trade(101)}}],"nextPageCursor":""}""")));
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(
+            rig.Instrument.Id, new VenueOrderId("1321052653536515584"),
+            UnixNanos.FromMilliseconds(1_672_282_722_000), UnixNanos.FromMilliseconds(1_672_282_723_000),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(101, fills.Count);
+        Assert.Equal(Enumerable.Range(1, 101).Select(i => new TradeId($"e-{i}")), fills.Select(f => f.TradeId));
+        IReadOnlyList<RecordedRequest> requests = rig.Server.RequestsTo("/v5/execution/list");
+        Assert.Equal(2, requests.Count);
+        Assert.Null(requests[0].Query("cursor"));
+        Assert.Equal(cursor, requests[1].Query("cursor"));
+        Assert.All(requests, r =>
+        {
+            BybitExecRig.AssertSigned(r);
+            Assert.Equal("linear", r.Query("category"));
+            Assert.Equal("100", r.Query("limit"));
+            Assert.Equal("BTCUSDT", r.Query("symbol"));
+            Assert.Equal("1321052653536515584", r.Query("orderId"));
+            Assert.Equal("1672282722000", r.Query("startTime"));
+            Assert.Equal("1672282723000", r.Query("endTime"));
+        });
+    }
+
+    [Fact]
     public async Task Linear_mass_status_pages_through_open_orders_and_adds_executions_and_positions()
     {
         await using BybitExecRig rig = new(BybitProductType.Linear);
