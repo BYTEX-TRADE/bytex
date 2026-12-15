@@ -76,16 +76,26 @@ public sealed class NodeStore : IAsyncDisposable
 
     private readonly NodeStoreConfig _config;
     private readonly ILogger _log;
-    private readonly BlockingCollection<string> _queue = new(new ConcurrentQueue<string>(), QueueCapacity);
+    private readonly BlockingCollection<string> _queue;
+    private readonly Func<string, TextWriter> _openWriter;
     private readonly Task _writer;
-    private long _dropped;
+    private long _enqueueDropped;
+    private long _writeDropped;
     private long _enqueued;
     private long _written;
 
     public NodeStore(NodeStoreConfig config, ILoggerFactory? loggerFactory = null)
+        : this(config, QueueCapacity, static path => new StreamWriter(path, append: true, Encoding.UTF8), loggerFactory)
+    {
+    }
+
+    internal NodeStore(NodeStoreConfig config, int queueCapacity, Func<string, TextWriter>? openWriter = null, ILoggerFactory? loggerFactory = null)
     {
         ArgumentNullException.ThrowIfNull(config);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(queueCapacity);
         _config = config;
+        _queue = new BlockingCollection<string>(new ConcurrentQueue<string>(), queueCapacity);
+        _openWriter = openWriter ?? (static path => new StreamWriter(path, append: true, Encoding.UTF8));
         _log = (loggerFactory ?? Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateLogger<NodeStore>();
         StateDirectory = Path.Combine(config.Directory, "state");
         JournalDirectory = Path.Combine(config.Directory, "journal");
@@ -99,8 +109,8 @@ public sealed class NodeStore : IAsyncDisposable
 
     public string JournalDirectory { get; }
 
-    /// <summary>Records the journal could not take because the writer fell behind; it should stay at zero.</summary>
-    public long Dropped => Interlocked.Read(ref _dropped);
+    /// <summary>Records the journal could not take because the writer fell behind or a write failed; it should stay at zero.</summary>
+    public long Dropped => Interlocked.Read(ref _enqueueDropped) + Interlocked.Read(ref _writeDropped);
 
     // ----- Journal -----
 
@@ -121,12 +131,12 @@ public sealed class NodeStore : IAsyncDisposable
             }
             else
             {
-                Interlocked.Increment(ref _dropped);
+                Interlocked.Increment(ref _enqueueDropped);
             }
         }
         catch (Exception e) when (e is InvalidOperationException or ObjectDisposedException or NotSupportedException)
         {
-            Interlocked.Increment(ref _dropped);
+            Interlocked.Increment(ref _enqueueDropped);
         }
     }
 
@@ -134,11 +144,11 @@ public sealed class NodeStore : IAsyncDisposable
     {
         foreach (string line in _queue.GetConsumingEnumerable())
         {
+            long count = 1;
             try
             {
                 string path = Path.Combine(JournalDirectory, DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".jsonl");
-                long count = 1;
-                using (StreamWriter writer = new(path, append: true, Encoding.UTF8))
+                using (TextWriter writer = _openWriter(path))
                 {
                     writer.WriteLine(line);
                     while (_queue.TryTake(out string? next))
@@ -153,8 +163,8 @@ public sealed class NodeStore : IAsyncDisposable
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                Interlocked.Increment(ref _dropped);
-                _log.LogWarning(e, "Journal line could not be written to {Directory}", JournalDirectory);
+                Interlocked.Add(ref _writeDropped, count);
+                _log.LogWarning(e, "Journal batch of {Count} record(s) could not be written to {Directory}", count, JournalDirectory);
             }
         }
     }
@@ -168,7 +178,7 @@ public sealed class NodeStore : IAsyncDisposable
     {
         long target = Interlocked.Read(ref _enqueued);
         DateTime deadline = DateTime.UtcNow + (timeout ?? DefaultFlushTimeout);
-        while (Interlocked.Read(ref _written) + Interlocked.Read(ref _dropped) < target && DateTime.UtcNow < deadline)
+        while (Interlocked.Read(ref _written) + Interlocked.Read(ref _writeDropped) < target && DateTime.UtcNow < deadline)
         {
             await Task.Delay(FlushPoll).ConfigureAwait(false);
         }
