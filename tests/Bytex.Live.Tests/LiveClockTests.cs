@@ -146,6 +146,65 @@ public sealed class LiveClockTests
         Assert.Equal("immediate", e.Name);
     }
 
+    // Why: Task.Delay refuses a wait longer than about 49.7 days (uint.MaxValue - 1 ms). A timer waited for its whole
+    // delay in one call, so an alert or interval beyond that - a GTD order expiring in two months, a quarterly
+    // rebalance - faulted its timer task on the first wait and never fired, with nothing logged. The fault is only
+    // visible as an unobserved task exception, which is what this reads.
+    [Fact]
+    public async Task A_timer_due_more_than_fifty_days_ahead_keeps_waiting_instead_of_faulting()
+    {
+        List<Exception> faults = new();
+        void OnUnobserved(object? sender, UnobservedTaskExceptionEventArgs args)
+        {
+            foreach (Exception e in args.Exception.Flatten().InnerExceptions)
+            {
+                if (e is ArgumentOutOfRangeException && e.StackTrace?.Contains(nameof(LiveClock), StringComparison.Ordinal) == true)
+                {
+                    lock (faults)
+                    {
+                        faults.Add(e);
+                    }
+                }
+            }
+        }
+
+        TaskScheduler.UnobservedTaskException += OnUnobserved;
+        try
+        {
+            using LiveClock clock = new(_ => { });
+            clock.SetTimeAlert("expiry", clock.Timestamp.Add(TimeSpan.FromDays(60)));
+            clock.SetTimer("quarterly", TimeSpan.FromDays(91));
+
+            // Long enough for both timer tasks to have started their first wait; the collections surface any task
+            // that faulted and was dropped.
+            DateTime deadline = DateTime.UtcNow.AddSeconds(2);
+            while (DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(100);
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                lock (faults)
+                {
+                    if (faults.Count > 0)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            lock (faults)
+            {
+                Assert.Empty(faults);
+            }
+
+            Assert.Equal(["expiry", "quarterly"], clock.TimerNames.Order());
+        }
+        finally
+        {
+            TaskScheduler.UnobservedTaskException -= OnUnobserved;
+        }
+    }
+
     [Fact]
     public void An_alert_in_the_past_is_refused_when_past_alerts_are_not_allowed()
     {

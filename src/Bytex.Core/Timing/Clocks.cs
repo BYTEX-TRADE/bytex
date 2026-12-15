@@ -462,6 +462,9 @@ public sealed class LiveClock : IClock, IDisposable
 
     private sealed class LiveTimer : IDisposable
     {
+        /// <summary>The longest single wait, well inside what <see cref="Task.Delay(TimeSpan, CancellationToken)"/> accepts.</summary>
+        private static readonly TimeSpan MaxWait = TimeSpan.FromDays(1);
+
         private readonly LiveClock _clock;
         private readonly CancellationTokenSource _cts = new();
 
@@ -486,6 +489,14 @@ public sealed class LiveClock : IClock, IDisposable
                 while (!_cts.IsCancellationRequested)
                 {
                     TimeSpan delay = Entry.NextTime - _clock.Timestamp;
+                    if (delay > MaxWait)
+                    {
+                        // Task.Delay refuses a wait longer than about 49.7 days, so a far timer waits in steps and
+                        // reads the clock again after each one.
+                        await Task.Delay(MaxWait, _cts.Token).ConfigureAwait(false);
+                        continue;
+                    }
+
                     if (delay > TimeSpan.Zero)
                     {
                         await Task.Delay(delay, _cts.Token).ConfigureAwait(false);
