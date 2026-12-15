@@ -191,6 +191,37 @@ public class OrderPolicyLimitsTests
         AssertDenied(h, "EXPOSURE_LIMIT");
     }
 
+    [Fact(Skip = "BUG: #923 - exposure counts the whole of a flipping order on top of the position it closes")]
+    public void An_order_that_flips_a_position_is_judged_on_what_the_account_carries_after_it()
+    {
+        // A long worth 800 at the market and a sell of 0.030: it closes the long and leaves a short of 0.014, worth
+        // 700 of the 1,000 allowed. What the account carries afterwards is the short alone - not the long and the
+        // whole order added together, which is 2,300.
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = new RiskLimits { MaxExposure = RiskLimit.Of(Thousand) } });
+        h.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Buy, "0.016", "50000.00");
+        Price50k(h);
+
+        h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Sell, "0.030", "50000.00"));
+
+        Assert.Empty(h.Denied);
+        Assert.Single(h.Forwarded);
+        Assert.Equal(0, h.Engine.ExposureLimitDeniedCount);
+    }
+
+    [Fact(Skip = "BUG: #923 - exposure counts the whole of a flipping order on top of the position it closes")]
+    public void An_order_that_flips_a_position_past_the_limit_names_what_it_would_leave()
+    {
+        // The same long and a sell of 0.040: the short it leaves is worth 1,200, which is over the limit.
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = new RiskLimits { MaxExposure = RiskLimit.Of(Thousand) } });
+        h.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Buy, "0.016", "50000.00");
+        Price50k(h);
+
+        h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Sell, "0.040", "50000.00"));
+
+        Assert.Contains("1200.00000000 USDT carried", AssertDenied(h, "EXPOSURE_LIMIT").Reason, StringComparison.Ordinal);
+        Assert.Equal(1, h.Engine.ExposureLimitDeniedCount);
+    }
+
     [Fact]
     public void A_list_cannot_walk_past_the_exposure_limit_one_order_at_a_time()
     {
