@@ -22,9 +22,9 @@ internal static class EnvFile
                 continue;
             }
 
-            if (line.StartsWith("export ", StringComparison.Ordinal))
+            if (line.StartsWith("export", StringComparison.Ordinal) && line.Length > 6 && char.IsWhiteSpace(line[6]))
             {
-                line = line[7..].TrimStart();
+                line = line[6..].TrimStart();
             }
 
             int eq = line.IndexOf('=');
@@ -34,6 +34,10 @@ internal static class EnvFile
             }
 
             string key = line[..eq].Trim();
+            if (key.Length == 0)
+            {
+                continue;
+            }
             string value = line[(eq + 1)..].Trim();
             if (value.Length >= 2 && ((value[0] == '"' && value[^1] == '"') || (value[0] == '\'' && value[^1] == '\'')))
             {
