@@ -29,7 +29,7 @@
 | 2.0 σ, entry on the reclaim of the band | 4 | 25.0 % | 20.63 | -30.18 | 0.42 % | -13.74 | 0.16 | [49636486791](https://github.com/simsue-labs/ext-f-audit/actions/runs/49636486791) |
 | 2.0 σ, reclaim only after 30 bars below | 0 | — | 0.00 | 0.00 | 0.00 % | — | — | [49635600551](https://github.com/simsue-labs/ext-f-audit/actions/runs/49635600551) |
 
-Re-running the committed document reproduces +8.04 exactly ([49637500611](https://github.com/simsue-labs/ext-f-audit/actions/runs/49637500611)); the sample catalog is the repo's own deterministic random walk (seed 7), so the numbers are checkable.
+The committed parameters were run twice and produced the same numbers both times (+8.04, 6 orders, 2 positions): [49635176903](https://github.com/simsue-labs/ext-f-audit/actions/runs/49635176903) and [49638008542](https://github.com/simsue-labs/ext-f-audit/actions/runs/49638008542). The sample catalog is the repo's own deterministic random walk (seed 7), so the numbers are checkable.
 
 **What the sweep says.**
 
