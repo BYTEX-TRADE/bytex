@@ -391,6 +391,53 @@ public sealed class GateDataClientTests
         Assert.Equal(0.0009m, newest.Size.Value);
     }
 
+    [Theory]
+    [InlineData(GateProductType.Spot)]
+    [InlineData(GateProductType.Futures)]
+    public async Task A_trade_request_for_a_past_window_is_answered_from_that_window(GateProductType product)
+    {
+        // The trades read takes a window: from and to in whole seconds, `to` exclusive, newest first, and with no
+        // window it answers the newest 100 trades and nothing older. Measured on 2026-12-15 on both markets: BTC_USDT
+        // asked for one hour three days back answered 1000 rows from inside that hour, and asked with no window it
+        // answered the latest 100. The stub is that venue, holding two trades from an hour ago and a hundred since.
+        long old = TestTradingRuntime.Now.Value / UnixNanos.NanosPerSecond - 3600;
+        List<(string Id, decimal Seconds)> held = [("1", old + 10.25m), ("2", old + 20.5m)];
+        held.AddRange(Enumerable.Range(0, 100).Select(i => ((i + 3).ToString(System.Globalization.CultureInfo.InvariantCulture), old + 1800m + i)));
+
+        bool spot = product == GateProductType.Spot;
+        await using Rig rig = await ConnectAsync(product);
+        rig.Server.Handler = new Routes()
+            .On("GET", "/api/v4/spot/currency_pairs", GatePayloads.CurrencyPairs)
+            .On("GET", "/api/v4/futures/usdt/contracts", GatePayloads.FuturesContracts)
+            .On("GET", spot ? "/api/v4/spot/trades" : "/api/v4/futures/usdt/trades", r =>
+            {
+                long? from = r.Query("from") is { } f ? long.Parse(f, System.Globalization.CultureInfo.InvariantCulture) : null;
+                long? to = r.Query("to") is { } t ? long.Parse(t, System.Globalization.CultureInfo.InvariantCulture) : null;
+                int limit = r.Query("limit") is { } l ? int.Parse(l, System.Globalization.CultureInfo.InvariantCulture) : 100;
+                IEnumerable<string> rows = held
+                    .Where(h => (from is null || h.Seconds >= from) && (to is null || h.Seconds < to))
+                    .OrderByDescending(h => h.Seconds)
+                    .Take(limit)
+                    .Select(h => spot
+                        ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $$"""{"id":"{{h.Id}}","create_time":"{{(long)h.Seconds}}","create_time_ms":"{{h.Seconds * 1000m}}","currency_pair":"BTC_USDT","side":"buy","amount":"0.001","price":"83818.9"}""")
+                        : string.Create(System.Globalization.CultureInfo.InvariantCulture, $$"""{"id":{{h.Id}},"contract":"BTC_USDT","create_time":{{h.Seconds}},"create_time_ms":{{h.Seconds}},"size":1,"price":"83775.5"}"""));
+                return StubResponse.Json("[" + string.Join(",", rows) + "]");
+            })
+            .Handle;
+
+        await Client(rig).RequestAsync(
+            Commands.RequestTrades(MarketKey.Parse("bx-market:v2/GATE/BTC_USDT"), UnixNanos.FromSeconds(old), UnixNanos.FromSeconds(old + 60)),
+            CancellationToken.None);
+
+        DataResponse response = await rig.Sink.NextResponseAsync();
+        Assert.Null(response.Error);
+
+        // The two trades of that minute, oldest first - not an empty answer that reads as a minute nobody traded in.
+        Assert.Equal(
+            [new UnixNanos(old * UnixNanos.NanosPerSecond + 10_250_000_000L), new UnixNanos(old * UnixNanos.NanosPerSecond + 20_500_000_000L)],
+            response.Data.Cast<TradeTick>().Select(t => t.EventTime));
+    }
+
     [Fact]
     public async Task A_spot_rest_trade_reads_its_time_as_fractional_milliseconds()
     {
