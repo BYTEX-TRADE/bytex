@@ -480,6 +480,27 @@ public sealed class BitgetExecutionClientTests
         Assert.Equal("USDT", body.RootElement.GetProperty("marginCoin").GetString());
     }
 
+    [Fact(Skip = "BUG: #1830 Bitget futures cancel-all goes to an endpoint with no symbol filter")]
+    public async Task Cancelling_everything_on_one_contract_names_that_contract_and_leaves_the_others()
+    {
+        // The venue's cancel-all-orders takes a product type and a margin coin and no symbol, so it cancels every
+        // order in the product type. A cancel-all for BTCUSDT must go where the symbol is honoured.
+        await using Rig futures = new(BitgetProductType.UsdtFutures);
+        futures.Routes.On("POST", "/api/v2/mix/order/batch-cancel-orders", BitgetPayloads.Envelope("""{"successList":[],"failureList":[]}"""));
+        await futures.ConnectAsync();
+
+        await futures.Client.CancelAllOrdersAsync(
+            new CancelAllOrders(futures.TradingRuntime.Services.ModuleHostId, _strategy, futures.Instrument, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Empty(futures.Server.RequestsTo(FuturesCancelAll));
+        using JsonDocument body = futures.LastBody("/api/v2/mix/order/batch-cancel-orders");
+        Assert.Equal("BTCUSDT", body.RootElement.GetProperty("symbol").GetString());
+        Assert.Equal("USDT-FUTURES", body.RootElement.GetProperty("productType").GetString());
+        Assert.Equal("USDT", body.RootElement.GetProperty("marginCoin").GetString());
+        Assert.False(body.RootElement.TryGetProperty("orderIdList", out _));
+    }
+
     // ----- leverage, which this venue holds per side -----
 
     [Fact]
