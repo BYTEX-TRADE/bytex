@@ -693,50 +693,82 @@ public sealed class KrakenDataClient : DataClientBase
         return [.. bars.Cast<IData>()];
     }
 
+    /// <summary>The most trades one public trades read answers with, which is also the venue's default.</summary>
+    private const int TradePage = 1000;
+
     /// <summary>
-    /// Recent trades. The row is a flat array - price, volume, time in FRACTIONAL SECONDS, the taker's side as a
-    /// single letter, the order type, a misc field and the trade id - and the fractional seconds are the part worth
-    /// noting: read as whole seconds every trade in a second would share a timestamp.
+    /// Trades. The row is a flat array - price, volume, time in FRACTIONAL SECONDS, the taker's side as a single
+    /// letter, the order type, a misc field and the trade id - and the fractional seconds are the part worth noting:
+    /// read as whole seconds every trade in a second would share a timestamp.
+    /// <para>
+    /// Asked with no `since` the venue answers its newest 1000 trades and nothing older, so a window with a start is
+    /// asked for from that start: the venue then answers up to 1000 trades from it, oldest first, with a `last`
+    /// cursor to continue from, and the walk goes on until it passes the end of the window or reaches the present.
+    /// </para>
     /// </summary>
     private async Task<IReadOnlyList<IData>> TradesAsync(RequestTradeTicks request, CancellationToken ct)
     {
         Instrument instrument = RequireLoaded((_instruments.Find(request.MarketKey) ?? Services.Cache.Instrument(request.MarketKey)), request.MarketKey);
 
-        JsonElement result = await _http.GetPublicAsync(
-            KrakenVenue.RestVersion + "/public/Trades",
-            new Dictionary<string, string>(StringComparer.Ordinal) { ["pair"] = Raw(request.MarketKey) },
-            ct).ConfigureAwait(false);
-
-        List<TradeTick> trades = new();
-        foreach (JsonProperty property in result.EnumerateObject())
+        Dictionary<string, string> query = new(StringComparer.Ordinal) { ["pair"] = Raw(request.MarketKey) };
+        if (request.Start is { } start)
         {
-            if (property.Value.ValueKind != JsonValueKind.Array)
-            {
-                continue;
-            }
+            query["since"] = (start.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture);
+        }
 
-            foreach (JsonElement row in property.Value.EnumerateArray())
+        long until = Math.Min((request.End ?? Clock.Timestamp).Value, Clock.Timestamp.Value);
+        List<TradeTick> trades = new();
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        while (true)
+        {
+            JsonElement result = await _http.GetPublicAsync(KrakenVenue.RestVersion + "/public/Trades", query, ct).ConfigureAwait(false);
+
+            int count = 0;
+            long newest = long.MinValue;
+            foreach (JsonProperty property in result.EnumerateObject())
             {
-                if (row.ValueKind != JsonValueKind.Array || row.GetArrayLength() < 7)
+                if (property.Value.ValueKind != JsonValueKind.Array)
                 {
                     continue;
                 }
 
-                UnixNanos ts = new((long)(row[2].DecValue() * UnixNanos.NanosPerSecond));
-                if ((request.Start is { } from && ts < from) || (request.End is { } to && ts > to))
+                foreach (JsonElement row in property.Value.EnumerateArray())
                 {
-                    continue;
-                }
+                    if (row.ValueKind != JsonValueKind.Array || row.GetArrayLength() < 7)
+                    {
+                        continue;
+                    }
 
-                trades.Add(new TradeTick(
-                    instrument.Id,
-                    instrument.MakePrice(row[0].DecValue()),
-                    instrument.MakeQuantity(row[1].DecValue()),
-                    row[3].GetString() == "b" ? AggressorSide.Buyer : AggressorSide.Seller,
-                    new TradeId(row[6].LongValue().ToString(CultureInfo.InvariantCulture)),
-                    ts,
-                    Clock.Timestamp));
+                    count++;
+                    UnixNanos ts = new((long)(row[2].DecValue() * UnixNanos.NanosPerSecond));
+                    newest = Math.Max(newest, ts.Value);
+                    string id = row[6].LongValue().ToString(CultureInfo.InvariantCulture);
+                    if (!seen.Add(id) || (request.Start is { } from && ts < from) || (request.End is { } to && ts > to))
+                    {
+                        continue;
+                    }
+
+                    trades.Add(new TradeTick(
+                        instrument.Id,
+                        instrument.MakePrice(row[0].DecValue()),
+                        instrument.MakeQuantity(row[1].DecValue()),
+                        row[3].GetString() == "b" ? AggressorSide.Buyer : AggressorSide.Seller,
+                        new TradeId(id),
+                        ts,
+                        Clock.Timestamp));
+                }
             }
+
+            // Without a start there is nothing to walk from: the newest trades are the answer. With one, a short page
+            // has reached the present, a page reaching past the window's end has covered it, and a cursor that did
+            // not move would only fetch the same page again.
+            string last = result.Str("last");
+            if (request.Start is null || count < TradePage || newest > until || last.Length == 0 || last == query["since"])
+            {
+                break;
+            }
+
+            query["since"] = last;
         }
 
         return [.. trades.OrderBy(t => t.EventTime.Value).TakeLast(request.Limit ?? trades.Count).Cast<IData>()];

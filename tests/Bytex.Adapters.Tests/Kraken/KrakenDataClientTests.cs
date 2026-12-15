@@ -369,6 +369,49 @@ public sealed class KrakenDataClientTests
     }
 
     [Fact]
+    public async Task A_trade_request_for_a_past_window_is_answered_from_that_window()
+    {
+        // The public trades read answers the newest 1000 trades when it is given no `since`, and the 1000 from
+        // `since` onwards, oldest first, when it is - measured on 2026-12-15: BTC/USD with no since answered 1000
+        // trades from the last eight minutes, and with since three days back answered trades from that moment on.
+        // The stub is that venue, holding two trades from an hour ago and a thousand since.
+        long old = TestTradingRuntime.Now.Value / UnixNanos.NanosPerSecond - 3600;
+        List<decimal> held = [old + 10.25m, old + 20.5m];
+        held.AddRange(Enumerable.Range(0, 1000).Select(i => old + 1800m + i));
+
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        rig.Server.Handler = new Routes()
+            .On("GET", "/0/public/AssetPairs", KrakenPayloads.AssetPairs)
+            .On("GET", "/0/public/Trades", r =>
+            {
+                decimal? since = r.Query("since") is { } s ? decimal.Parse(s, System.Globalization.CultureInfo.InvariantCulture) : null;
+                List<decimal> rows = since is { } from
+                    ? [.. held.Where(t => t >= from).Order().Take(1000)]
+                    : [.. held.Order().TakeLast(1000)];
+                string body = string.Join(",", rows.Select((t, i) => string.Create(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    $"[\"83930.30000\",\"0.00005100\",{t},\"b\",\"l\",\"\",{i + 1}]")));
+                string last = rows.Count > 0
+                    ? ((long)(rows[^1] * 1_000_000_000m)).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    : "0";
+                return StubResponse.Json(KrakenPayloads.Envelope("{\"BTC/USD\":[" + body + "],\"last\":\"" + last + "\"}"));
+            })
+            .Handle;
+
+        await rig.Client.RequestAsync(
+            Commands.RequestTrades(_btc, UnixNanos.FromSeconds(old), UnixNanos.FromSeconds(old + 60)),
+            CancellationToken.None);
+        DataResponse response = await rig.Sink.NextResponseAsync();
+
+        Assert.Null(response.Error);
+
+        // The two trades of that minute, oldest first - not an empty answer that reads as a minute nobody traded in.
+        Assert.Equal(
+            [new UnixNanos(old * UnixNanos.NanosPerSecond + 10_250_000_000L), new UnixNanos(old * UnixNanos.NanosPerSecond + 20_500_000_000L)],
+            response.Data.Cast<TradeTick>().Select(t => t.EventTime));
+    }
+
+    [Fact]
     public async Task Unsubscribing_tells_the_venue_and_stops_the_data()
     {
         await using SpotRig rig = await new SpotRig().ConnectAsync();
