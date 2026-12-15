@@ -647,7 +647,10 @@ public sealed class TradingNode : IAsyncDisposable
 
         // An order the node has sent and not yet heard back about is not a disagreement with the venue, it is a
         // conversation in progress. Reconciling over the top of it would adopt a position the fill already covers.
-        int inflight = _tradingRuntime.Cache.OrdersInflight().Count;
+        // One that has waited longer than a venue is given to answer is not: its answer was lost, and finding that
+        // out is what this check is for. Skipping for it would skip every check for the rest of the run.
+        UnixNanos answeredBy = _clock.Timestamp - _config.ConnectionTimeout;
+        int inflight = _tradingRuntime.Cache.OrdersInflight().Count(o => o.LastEvent.CreatedTime > answeredBy);
         if (inflight > 0)
         {
             _log.LogDebug("Skipping the check against the venues: {Inflight} order(s) are in flight", inflight);

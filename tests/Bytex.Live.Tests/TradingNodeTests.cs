@@ -654,7 +654,7 @@ public sealed class TradingNodeTests
         await node.StopAsync().WaitAsync(_timeout);
     }
 
-    [Fact(Skip = "BUG: #1799 one order whose answer was lost stops every periodic reconciliation for good")]
+    [Fact]
     public async Task An_order_the_venue_never_answered_does_not_stop_the_checks_for_good()
     {
         // The venue's answer to an order was lost - a dropped stream, a missed message. The order stays in flight
