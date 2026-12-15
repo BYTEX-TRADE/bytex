@@ -44,6 +44,12 @@ public sealed class KucoinFuturesDataClientTests
                 .On("GET", "/api/v1/trade/history", KucoinPayloads.Envelope("""
                     [{"symbol":"XBTUSDTM","side":"buy","size":12,"price":"84117","tradeId":"1944971621109","ts":1729177117878000000},
                      {"symbol":"XBTUSDTM","side":"sell","size":3,"price":"84116.9","tradeId":"1944971621108","ts":1729177117877000000}]
+                    """))
+                .On("GET", "/api/v1/contract/funding-rates", KucoinPayloads.Envelope("""
+                    [{"symbol":"XBTUSDTM","granularity":28800000,"timepoint":4000,"value":0.0004,"fundingRate":0.0004},
+                     {"symbol":"XBTUSDTM","granularity":28800000,"timepoint":3000,"value":0.0003,"fundingRate":0.0003},
+                     {"symbol":"XBTUSDTM","granularity":28800000,"timepoint":2000,"value":0.0002,"fundingRate":0.0002},
+                     {"symbol":"XBTUSDTM","granularity":28800000,"timepoint":1000,"value":0.0001,"fundingRate":0.0001}]
                     """));
 
             Server = new LoopbackServer(routes.Handle);
@@ -372,6 +378,25 @@ public sealed class KucoinFuturesDataClientTests
         Assert.Equal(new Quantity(0.003m, 3), trades[0].Size);
         Assert.Equal(new Quantity(0.012m, 3), trades[1].Size);
         Assert.Equal(AggressorSide.Seller, trades[0].Aggressor);
+    }
+
+    [Fact]
+    public async Task Funding_history_requests_are_answered_in_order_and_respect_window_and_start_anchored_limit()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        await rig.Client.RequestAsync(
+            Commands.RequestFundingRates(_btc, UnixNanos.FromMilliseconds(2_000L), UnixNanos.FromMilliseconds(4_000L), 2),
+            CancellationToken.None);
+
+        Bytex.Core.Model.Commands.DataResponse response = await rig.Sink.NextResponseAsync();
+        Assert.Null(response.Error);
+        FundingRateUpdate[] rates = [.. response.Data.Cast<FundingRateUpdate>()];
+        Assert.Equal(2, rates.Length);
+        Assert.Equal(UnixNanos.FromMilliseconds(2_000L), rates[0].EventTime);
+        Assert.Equal(0.0002m, rates[0].Rate);
+        Assert.Equal(UnixNanos.FromMilliseconds(3_000L), rates[1].EventTime);
+        Assert.Equal(0.0003m, rates[1].Rate);
     }
 
     // ----- parity with the market beside it -----

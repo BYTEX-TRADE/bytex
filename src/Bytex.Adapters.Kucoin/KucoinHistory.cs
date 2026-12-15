@@ -374,6 +374,12 @@ public static class KucoinHistory
         foreach (JsonElement row in data.EnumerateArray())
         {
             UnixNanos at = row.Ms("timepoint");
+            if ((startMs is { } from && at.Value < from * UnixNanos.NanosPerMillisecond)
+                || at.Value > to * UnixNanos.NanosPerMillisecond)
+            {
+                continue;
+            }
+
             rates.Add(new FundingRateUpdate(marketKey, row.Dec("fundingRate"), null, at, at));
         }
 
