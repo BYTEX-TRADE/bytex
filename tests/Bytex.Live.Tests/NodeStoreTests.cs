@@ -173,7 +173,7 @@ public sealed class NodeStoreTests : IDisposable
     // OnSave threw anything else - an ArgumentException, a NullReferenceException from a field not yet set - ended the
     // pass, so the strategies after it lost their state, and the exception escaped StopAsync before the runtime was
     // stopped and the clients disconnected, which left a node that could not be stopped at all.
-    [Fact(Skip = "BUG: #979 a strategy whose OnSave throws outside three exception types aborts TradingNode.StopAsync")]
+    [Fact]
     public async Task A_strategy_whose_save_throws_neither_stops_the_node_stopping_nor_costs_the_others_their_state()
     {
         await using Rig rig = await StartAsync(alongside: new SaveFailsStrategy());
