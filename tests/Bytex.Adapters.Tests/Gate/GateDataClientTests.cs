@@ -521,4 +521,35 @@ public sealed class GateDataClientTests
         Assert.IsType<GateFuturesDataClient>(factory.Create(new ClientId("GATE"), new GateDataClientConfig { ProductType = GateProductType.Futures }, tradingRuntime.Services));
         Assert.IsType<GateDeliveryDataClient>(factory.Create(new ClientId("GATE"), new GateDataClientConfig { ProductType = GateProductType.Delivery }, tradingRuntime.Services));
     }
+
+    [Fact]
+    public async Task Futures_index_price_subscribe_and_unsubscribe_drive_futures_tickers()
+    {
+        await using Rig rig = await ConnectAsync(GateProductType.Futures);
+        MarketKey id = MarketKey.Parse("bx-market:v2/GATE/BTC_USDT");
+
+        await Client(rig).SubscribeAsync(
+            new SubscribeIndexPrices(id, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.Empty(rig.Sink.SubscriptionFailures);
+        string subscribe = await rig.Session.ReceiveTextAsync();
+        Assert.Contains("\"event\":\"subscribe\"", subscribe, StringComparison.Ordinal);
+        Assert.Contains("futures.tickers", subscribe, StringComparison.Ordinal);
+        Assert.Contains("BTC_USDT", subscribe, StringComparison.Ordinal);
+
+        await rig.Session.SendTextAsync(GatePayloads.FuturesTicker);
+        Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+        IndexPriceUpdate index = Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(83786.4m, index.Value.Value);
+
+        await Client(rig).UnsubscribeAsync(
+            new UnsubscribeIndexPrices(id, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        string unsubscribe = await rig.Session.ReceiveTextAsync();
+        Assert.Contains("\"event\":\"unsubscribe\"", unsubscribe, StringComparison.Ordinal);
+        Assert.Contains("futures.tickers", unsubscribe, StringComparison.Ordinal);
+        Assert.Contains("BTC_USDT", unsubscribe, StringComparison.Ordinal);
+    }
 }
