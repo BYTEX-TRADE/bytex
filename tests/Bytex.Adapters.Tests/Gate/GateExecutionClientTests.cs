@@ -750,4 +750,28 @@ public sealed class GateExecutionClientTests
         OrderRejected rejected = await rig.Sink.NextOrderEventAsync<OrderRejected>();
         Assert.Equal("not enough balance", rejected.Reason);
     }
+
+    [Fact]
+    public async Task Spot_fill_reports_filter_locally_against_subsecond_start_and_end_bounds()
+    {
+        await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
+        const long baseSec = 1790360000L;
+        rig.Routes.On("GET", "/api/v4/spot/my_trades", $$"""
+            [
+              {"id":"F-100","order_id":"170000001","currency_pair":"BTC_USDT","side":"buy","amount":"0.01","price":"83000.0","fee":"0.1","fee_currency":"USDT","role":"taker","create_time_ms":"{{baseSec}}100.0","text":"t-O-1"},
+              {"id":"F-500","order_id":"170000001","currency_pair":"BTC_USDT","side":"buy","amount":"0.02","price":"83100.0","fee":"0.2","fee_currency":"USDT","role":"maker","create_time_ms":"{{baseSec}}500.0","text":"t-O-1"},
+              {"id":"F-900","order_id":"170000001","currency_pair":"BTC_USDT","side":"buy","amount":"0.03","price":"83200.0","fee":"0.3","fee_currency":"USDT","role":"taker","create_time_ms":"{{baseSec}}900.0","text":"t-O-1"}
+            ]
+            """);
+
+        UnixNanos start = new((baseSec * 1_000L + 300L) * UnixNanos.NanosPerMillisecond);
+        UnixNanos end = new((baseSec * 1_000L + 700L) * UnixNanos.NanosPerMillisecond);
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(
+            rig.Traded.Id, null, start, end, CancellationToken.None);
+
+        FillReport fill = Assert.Single(fills);
+        Assert.Equal(new TradeId("F-500"), fill.TradeId);
+        Assert.Equal(new UnixNanos((baseSec * 1_000L + 500L) * UnixNanos.NanosPerMillisecond), fill.EventTime);
+    }
 }
