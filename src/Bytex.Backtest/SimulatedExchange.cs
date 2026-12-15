@@ -1285,9 +1285,13 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         foreach ((Currency currency, decimal amount) in _balances)
         {
             Money total = new(amount, currency);
-            Money locked = _config.AccountType == AccountType.Margin
-                ? new Money(Math.Min(TotalInitialMargin(currency) + _locked.GetValueOrDefault(currency), amount), currency)
-                : new Money(Math.Min(_locked.GetValueOrDefault(currency), amount), currency);
+            decimal required = _locked.GetValueOrDefault(currency);
+            if (_config.AccountType == AccountType.Margin)
+            {
+                required += TotalInitialMargin(currency);
+            }
+
+            Money locked = new(Math.Max(0m, Math.Min(required, amount)), currency);
 
             balances.Add(AccountBalance.Of(total, locked));
         }

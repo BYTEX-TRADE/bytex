@@ -50,6 +50,22 @@ public sealed class LiquidationTests
     }
 
     [Fact]
+    public void A_gap_beyond_equity_leaves_a_free_balance_deficit_after_liquidation()
+    {
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());
+        sim.Quote(1000, 50_000m, 50_000m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 47_000m, 47_000m)
+            .Run();
+
+        Assert.Single(sim.Exchange.Liquidations);
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+        Assert.Equal(new Money(-400m, Currencies.USDT), sim.Account.BalanceTotal(Currencies.USDT));
+        Assert.Equal(Money.Zero(Currencies.USDT), sim.Account.BalanceLocked(Currencies.USDT));
+        Assert.Equal(new Money(-400m, Currencies.USDT), sim.Account.BalanceFree(Currencies.USDT));
+    }
+
+    [Fact]
     public void The_closing_order_is_the_venues_own_and_says_so()
     {
         using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());
