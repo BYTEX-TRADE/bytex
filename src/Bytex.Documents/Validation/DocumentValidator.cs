@@ -922,11 +922,12 @@ public sealed class DocumentValidator
         IReadOnlyDictionary<string, decimal> parameters = ResolveParameters(doc, null);
         IReadOnlyDictionary<string, string> texts = ResolveTextParameters(doc);
         Instrument primary = instruments[doc.Instruments[0].Ref]!;
+        Dictionary<string, Instrument> nodeInstruments = ResolveNodeInstruments(doc, instruments, parameters, texts, primary);
         int warmup = 0;
         foreach (NodeDef n in doc.Nodes.Where(n => !n.Disabled))
         {
             NodeParams p = new(n.Params, parameters, texts);
-            Instrument instrument = p.StrOrNull("instrument") is { } r && instruments.TryGetValue(r, out Instrument? found) && found is not null ? found : primary;
+            Instrument instrument = nodeInstruments.GetValueOrDefault(n.Id, primary);
             foreach (string key in new[] { "lookback", "period", "slow", "k" })
             {
                 if (p.Has(key) && p.DecOrNull(key) is { } v && v > warmup && v < 1_000_000m)
@@ -968,7 +969,7 @@ public sealed class DocumentValidator
             }
         }
 
-        ShortOnSpot(doc, instruments, parameters, texts, f);
+        ShortOnSpot(doc, nodeInstruments, parameters, texts, f);
 
         foreach (CandleSeriesRef b in doc.CandleSeriesDefinitions)
         {
@@ -991,16 +992,117 @@ public sealed class DocumentValidator
         }
     }
 
+    private static Dictionary<string, Instrument> ResolveNodeInstruments(
+        StrategyDocument doc,
+        Dictionary<string, Instrument?> instruments,
+        IReadOnlyDictionary<string, decimal> parameters,
+        IReadOnlyDictionary<string, string> texts,
+        Instrument primary)
+    {
+        Dictionary<string, CandleSeriesRef> seriesByRef = doc.CandleSeriesDefinitions
+            .GroupBy(c => c.Ref, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        List<NodeDef> active = doc.Nodes.Where(n => !n.Disabled).ToList();
+        Dictionary<string, NodeDef> byId = active.ToDictionary(n => n.Id, StringComparer.Ordinal);
+        Dictionary<string, int> indegree = active.ToDictionary(n => n.Id, _ => 0, StringComparer.Ordinal);
+        Dictionary<string, List<string>> outgoing = active.ToDictionary(n => n.Id, _ => new List<string>(), StringComparer.Ordinal);
+        Dictionary<string, List<string>> incomingNodes = active.ToDictionary(n => n.Id, _ => new List<string>(), StringComparer.Ordinal);
+
+        foreach (EdgeDef edge in doc.Edges)
+        {
+            (string fromNode, _) = EdgeDef.Split(edge.From);
+            (string toNode, _) = EdgeDef.Split(edge.To);
+            if (!byId.ContainsKey(fromNode) || !byId.ContainsKey(toNode) || fromNode == toNode)
+            {
+                continue;
+            }
+
+            outgoing[fromNode].Add(toNode);
+            incomingNodes[toNode].Add(fromNode);
+            indegree[toNode]++;
+        }
+
+        Queue<string> ready = new(active.Where(n => indegree[n.Id] == 0).Select(n => n.Id));
+        List<string> order = new(active.Count);
+        HashSet<string> visited = new(StringComparer.Ordinal);
+        while (ready.Count > 0)
+        {
+            string id = ready.Dequeue();
+            if (!visited.Add(id))
+            {
+                continue;
+            }
+
+            order.Add(id);
+            foreach (string next in outgoing[id])
+            {
+                if (--indegree[next] == 0)
+                {
+                    ready.Enqueue(next);
+                }
+            }
+        }
+
+        foreach (NodeDef n in active)
+        {
+            if (visited.Add(n.Id))
+            {
+                order.Add(n.Id);
+            }
+        }
+
+        Dictionary<string, Instrument?> sourceInstrument = new(StringComparer.Ordinal);
+        Dictionary<string, Instrument> resolved = new(StringComparer.Ordinal);
+        string? defaultSeriesRef = doc.CandleSeriesDefinitions.FirstOrDefault()?.Ref;
+        foreach (string id in order)
+        {
+            NodeDef n = byId[id];
+            NodeParams p = new(n.Params, parameters, texts);
+            Instrument? source = null;
+            if (n.Type == "data.bars")
+            {
+                string? seriesRef = defaultSeriesRef is not null ? p.Str("candleSeries", defaultSeriesRef) : p.StrOrNull("candleSeries");
+                if (seriesRef is not null && seriesByRef.TryGetValue(seriesRef, out CandleSeriesRef? csr)
+                    && instruments.TryGetValue(csr.Instrument, out Instrument? found) && found is not null)
+                {
+                    source = found;
+                }
+                else
+                {
+                    source = primary;
+                }
+            }
+            else
+            {
+                foreach (string fromNode in incomingNodes[id])
+                {
+                    if (sourceInstrument.TryGetValue(fromNode, out Instrument? upstream) && upstream is not null)
+                    {
+                        source = upstream;
+                        break;
+                    }
+                }
+            }
+
+            sourceInstrument[id] = source;
+            Instrument effective = p.StrOrNull("instrument") is { } r && instruments.TryGetValue(r, out Instrument? explicitInst) && explicitInst is not null
+                ? explicitInst
+                : source ?? primary;
+            resolved[id] = effective;
+        }
+
+        return resolved;
+    }
+
     // A spot market holds no short: a sell that opens a position is refused by the venue, and a simulated run that lets
     // it through reports trades the strategy can never make.
-    private static void ShortOnSpot(StrategyDocument doc, Dictionary<string, Instrument?> instruments, IReadOnlyDictionary<string, decimal> parameters, IReadOnlyDictionary<string, string> texts, List<Finding> f)
+    private static void ShortOnSpot(StrategyDocument doc, Dictionary<string, Instrument> nodeInstruments, IReadOnlyDictionary<string, decimal> parameters, IReadOnlyDictionary<string, string> texts, List<Finding> f)
     {
-        Instrument primary = instruments[doc.Instruments[0].Ref]!;
         List<(NodeDef Node, NodeParams Params, Instrument Instrument, string Side)> entries = new();
         foreach (NodeDef n in doc.Nodes.Where(n => !n.Disabled && EntryTypes.Contains(n.Type)))
         {
             NodeParams p = new(n.Params, parameters, texts);
-            Instrument instrument = p.StrOrNull("instrument") is { } r && instruments.TryGetValue(r, out Instrument? found) && found is not null ? found : primary;
+            Instrument instrument = nodeInstruments[n.Id];
             entries.Add((n, p, instrument, p.Str("side", "buy")));
         }
 

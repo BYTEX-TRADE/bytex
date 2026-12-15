@@ -34,6 +34,21 @@ public sealed class ShortOnSpotTests
         public (UnixNanos Start, UnixNanos End)? DataRange(CandleSeries candleSeries) => null;
     }
 
+    private sealed class MultiInstrument : IValidationContext
+    {
+        private readonly Dictionary<MarketKey, Instrument> _instruments;
+
+        public MultiInstrument(params Instrument[] instruments) => _instruments = instruments.ToDictionary(i => i.Id);
+
+        public TradingEnvironment TargetEnvironment => TradingEnvironment.Backtest;
+
+        public bool ProvidesInstruments => true;
+
+        public Instrument? Instrument(MarketKey id) => _instruments.GetValueOrDefault(id);
+
+        public (UnixNanos Start, UnixNanos End)? DataRange(CandleSeries candleSeries) => null;
+    }
+
     private static CryptoPerpetual Perp() => new(new InstrumentSpec
     {
         Id = Fixtures.BtcUsdt().Id,
@@ -193,5 +208,70 @@ public sealed class ShortOnSpotTests
 
         StrategyDocument notAChoice = missing with { Parameters = [.. missing.Parameters, new ParameterDef { Name = "dir", Type = "enum", Value = "short", Choices = ["buy", "sell", "short"] }] };
         Assert.Contains(Validator.Validate(notAChoice).Blocks, f => f.Code == Codes.ParamInvalid && f.Message.Contains("'short', which is not one of", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Context_checks_use_the_propagated_bars_instrument_rather_than_always_using_primary()
+    {
+        Instrument btcPerp = Perp();
+        Instrument ethSpot = new CurrencyPair(new InstrumentSpec
+        {
+            Id = MarketKey.Parse("bx-market:v2/SIM/ETHUSDT"),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.ETH,
+            PricePrecision = 2,
+            SizePrecision = 4,
+            PriceIncrement = Price.Parse("0.01"),
+            SizeIncrement = Quantity.Parse("0.0001"),
+            MinQuantity = Quantity.Parse("0.5"),
+        });
+
+        StrategyDocument baseDoc = new()
+        {
+            Id = "multi-instrument-propagated",
+            Name = "Multi-instrument",
+            Instruments =
+            [
+                new InstrumentRef { Ref = "perp", MarketKey = btcPerp.Id.ToString() },
+                new InstrumentRef { Ref = "spot", MarketKey = ethSpot.Id.ToString() },
+            ],
+            CandleSeriesDefinitions =
+            [
+                new CandleSeriesRef { Ref = "perpBars", Instrument = "perp", Step = 1, Aggregation = "minute" },
+                new CandleSeriesRef { Ref = "spotBars", Instrument = "spot", Step = 1, Aggregation = "minute" },
+            ],
+            Nodes =
+            [
+                new NodeDef { Id = "pBars", Type = "data.bars", Params = Json("""{ "candleSeries": "perpBars" }""") },
+                new NodeDef { Id = "sBars", Type = "data.bars", Params = Json("""{ "candleSeries": "spotBars" }""") },
+                new NodeDef { Id = "cond", Type = "cond.compare", Params = Json("""{ "op": "gt", "value": "0" }""") },
+                new NodeDef { Id = "sell", Type = "act.order", Params = Json("""{ "side": "sell", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.01" } }""") },
+            ],
+            Edges =
+            [
+                new EdgeDef { From = "sBars:close", To = "cond:a" },
+                new EdgeDef { From = "cond:out", To = "sell:trigger" },
+            ],
+        };
+
+        ValidationReport spotShort = Validator.Validate(baseDoc, new MultiInstrument(btcPerp, ethSpot));
+        Assert.Contains(spotShort.Blocks, f => f.Code == Codes.ShortOnSpot && f.NodeId == "sell");
+        Assert.Contains(spotShort.Blocks, f => f.Code == Codes.MinQuantity && f.NodeId == "sell");
+
+        // Swapping to primary=spot while wiring perpBars into sell must not raise a false SHORT_ON_SPOT.
+        StrategyDocument swappedDoc = baseDoc with
+        {
+            Instruments = [baseDoc.Instruments[1], baseDoc.Instruments[0]],
+            Edges =
+            [
+                new EdgeDef { From = "pBars:close", To = "cond:a" },
+                new EdgeDef { From = "cond:out", To = "sell:trigger" },
+            ],
+        };
+        ValidationReport perpShort = Validator.Validate(swappedDoc, new MultiInstrument(btcPerp, ethSpot));
+        Assert.DoesNotContain(perpShort.Findings, f => f.Code == Codes.ShortOnSpot);
+        Assert.DoesNotContain(perpShort.Findings, f => f.Code == Codes.MinQuantity);
     }
 }
