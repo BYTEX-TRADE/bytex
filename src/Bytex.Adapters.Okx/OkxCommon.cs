@@ -419,6 +419,11 @@ public static class OkxVenue
     /// time: everything below is answered, and <c>8H</c> - which KuCoin and Binance both keep - is refused with
     /// "Parameter bar error". A venue that refuses a length loudly is the good case; the bad one would be a venue
     /// answering something close to what was asked for.
+    /// <para>
+    /// From six hours up the venue keeps two candles of each length: <c>6H</c>, <c>12H</c>, <c>1D</c>, <c>1W</c> and
+    /// <c>1M</c> open at Hong Kong midnight (16:00 UTC), and the same lengths with a <c>utc</c> suffix open at UTC
+    /// midnight. The UTC ones are asked for, because a day here is a UTC day on every other venue and in the engine.
+    /// </para>
     /// </summary>
     public static string Interval(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
     {
@@ -431,11 +436,11 @@ public static class OkxVenue
         (SamplingMethod.Hour, 1) => "1H",
         (SamplingMethod.Hour, 2) => "2H",
         (SamplingMethod.Hour, 4) => "4H",
-        (SamplingMethod.Hour, 6) => "6H",
-        (SamplingMethod.Hour, 12) => "12H",
-        (SamplingMethod.Day, 1) => "1D",
-        (SamplingMethod.Week, 1) => "1W",
-        (SamplingMethod.Month, 1) => "1M",
+        (SamplingMethod.Hour, 6) => "6Hutc",
+        (SamplingMethod.Hour, 12) => "12Hutc",
+        (SamplingMethod.Day, 1) => "1Dutc",
+        (SamplingMethod.Week, 1) => "1Wutc",
+        (SamplingMethod.Month, 1) => "1Mutc",
         _ => throw new NotSupportedException(
             $"OKX does not keep {spec} candles. It keeps a second, 1, 3, 5, 15 and 30 minutes, 1, 2, 4, 6 and 12 "
             + "hours, a day, a week and a month - and not 8 hours, which it refuses outright."),
