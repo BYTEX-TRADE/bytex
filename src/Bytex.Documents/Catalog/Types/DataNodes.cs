@@ -188,19 +188,21 @@ internal static class DataNodes
             lastExitTs = _lastExitTsNanos,
             openedAt = _openedAtIndex,
             adds = _adds,
+            tracked = _tracked?.Value,
         });
 
         public void LoadState(JsonElement state)
         {
-            if (state.TryGetProperty("lastExitPrice", out JsonElement price) && price.ValueKind == JsonValueKind.Number)
-            {
-                _lastExitPrice = price.GetDecimal();
-            }
-
+            _lastExitPrice = state.TryGetProperty("lastExitPrice", out JsonElement price) && price.ValueKind == JsonValueKind.Number
+                ? price.GetDecimal()
+                : null;
             _lastExitIndex = state.TryGetProperty("lastExitIndex", out JsonElement exit) && exit.ValueKind == JsonValueKind.Number ? exit.GetInt64() : -1;
             _lastExitTsNanos = state.TryGetProperty("lastExitTs", out JsonElement exitTs) && exitTs.ValueKind == JsonValueKind.Number ? exitTs.GetInt64() : -1;
             _openedAtIndex = state.TryGetProperty("openedAt", out JsonElement opened) && opened.ValueKind == JsonValueKind.Number ? opened.GetInt64() : -1;
             _adds = state.TryGetProperty("adds", out JsonElement adds) && adds.ValueKind == JsonValueKind.Number ? adds.GetInt32() : 0;
+            _tracked = state.TryGetProperty("tracked", out JsonElement tracked) && tracked.ValueKind == JsonValueKind.String
+                ? new PositionId(tracked.GetString()!)
+                : null;
         }
 
         public override void Evaluate(EvalContext ctx)
@@ -224,12 +226,12 @@ internal static class DataNodes
 
             if (open)
             {
+                _tracked ??= position!.Id;
                 if (_openedAtIndex < 0)
                 {
                     // A position this node never saw open: adopted at start, or restored with the node's state gone.
                     _openedAtIndex = ctx.Index;
                     _adds = Math.Max(_adds, 1);
-                    _tracked ??= position!.Id;
                 }
 
                 Price last = ctx.Bar.Close;
