@@ -152,6 +152,28 @@ public sealed class KucoinFuturesTests
     }
 
     [Fact]
+    public async Task Single_contract_lookup_leaves_out_dated_linear_contracts()
+    {
+        // LoadAsync must apply the same expireDate exclusion as LoadAllAsync so a linear dated contract requested by
+        // id is not published as a perpetual swap.
+        string datedLinear = KucoinPayloads.Envelope("""
+            {"symbol":"ETHUSDTZ26","type":"FFICSX","status":"Open","baseCurrency":"ETH","quoteCurrency":"USDT","settleCurrency":"USDT",
+             "multiplier":0.01,"lotSize":1,"tickSize":0.01,"maxOrderQty":1000000,"maxPrice":1000000.0,
+             "makerFeeRate":0.0002,"takerFeeRate":0.0006,"isInverse":false,"expireDate":1798185600000}
+            """);
+
+        await using LoopbackServer server = new(
+            new Routes().On("GET", "/api/v1/contracts/ETHUSDTZ26", datedLinear).Handle);
+        KucoinFuturesInstrumentProvider provider = new(Http(server));
+        MarketKey id = MarketKey.Parse("bx-market:v2/KUCOIN/ETHUSDTZ26");
+
+        await provider.LoadAsync(id, CancellationToken.None);
+
+        Assert.Null(provider.Find(id));
+        Assert.Empty(provider.GetAll());
+    }
+
+    [Fact]
     public async Task A_symbol_that_contains_another_currencys_name_keeps_its_own()
     {
         // AIXBT is a token, not bitcoin with a prefix, and ETHBTC is a base in its own right. Nothing here resolves

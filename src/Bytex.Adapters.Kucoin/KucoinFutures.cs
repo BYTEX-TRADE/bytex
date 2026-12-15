@@ -281,8 +281,11 @@ public sealed class KucoinFuturesInstrumentProvider : InstrumentProviderBase
             return;
         }
 
-        if (item.ValueKind == JsonValueKind.Object && !(item.Has("isInverse") && item.Bool("isInverse"))
-            && Parse(item) is { } instrument && instrument.Id == id)
+        if (item.ValueKind == JsonValueKind.Object
+            && !(item.Has("isInverse") && item.Bool("isInverse"))
+            && !(item.Has("expireDate") && item.GetProperty("expireDate").ValueKind is not JsonValueKind.Null)
+            && Parse(item) is { } instrument
+            && instrument.Id == id)
         {
             Add(instrument);
         }
