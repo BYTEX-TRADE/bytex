@@ -43,6 +43,33 @@ public sealed class ModifyAndCancelTests
         Assert.Equal(Scripted.Ms(1600), fill.EventTime);
     }
 
+    [Theory]
+    [InlineData(OrderType.StopLimit)]
+    [InlineData(OrderType.TrailingStopLimit)]
+    [InlineData(OrderType.LimitIfTouched)]
+    public void Repricing_a_triggered_limit_across_the_spread_takes_the_opposing_quote(OrderType type)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        Order? order = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = s.Submit<Order>(type switch
+            {
+                OrderType.StopLimit => s.Orders.StopLimit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(101.30m), sim.Px(101.10m)),
+                OrderType.TrailingStopLimit => s.Orders.TrailingStopLimit(sim.Id, OrderSide.Buy, sim.Qty(1m), 1.00m, 0.20m),
+                OrderType.LimitIfTouched => s.Orders.LimitIfTouched(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(102.50m), sim.Px(101.10m)),
+                _ => throw new ArgumentOutOfRangeException(nameof(type)),
+            }))
+            .Quote(2000, 101.90m, 102.00m) // All three trigger without crossing.
+            .At(2500, s => s.Modify(order!, price: sim.Px(order!.IsBuy ? 102.30m : 101.60m)))
+            .Quote(3000, 101.90m, 102.00m)
+            .Run();
+
+        Assert.Single(order!.Events.OfType<OrderTriggered>());
+        OrderFilled fill = sim.SingleFill(order);
+        Assert.Equal(Scripted.Ms(2500), fill.EventTime);
+        Assert.Equal((sim.Px(order.IsBuy ? 102.00m : 101.90m), LiquiditySide.Taker), (fill.LastPx, fill.LiquiditySide));
+    }
+
     [Fact]
     public void Modifying_the_quantity_changes_how_much_is_filled()
     {

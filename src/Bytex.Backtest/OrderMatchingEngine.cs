@@ -850,7 +850,7 @@ internal sealed class OrderMatchingEngine
                 }
                 else if (triggered)
                 {
-                    MatchLimit(order, order.Price!.Value.Value, aggressive: false);
+                    MatchLimit(order, order.Price!.Value.Value, aggressive);
                 }
 
                 break;
@@ -888,7 +888,7 @@ internal sealed class OrderMatchingEngine
                 }
                 else if (triggered)
                 {
-                    MatchLimit(order, order.Price!.Value.Value, aggressive: false);
+                    MatchLimit(order, order.Price!.Value.Value, aggressive);
                 }
 
                 break;
