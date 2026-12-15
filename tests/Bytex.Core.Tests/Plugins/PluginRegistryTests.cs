@@ -210,6 +210,23 @@ public class PluginRegistryTests
     }
 
     [Fact]
+    public void Importable_provider_refuses_a_payload_member_the_config_type_does_not_have()
+    {
+        // "fastPerod" for "fastPeriod": the config type has no such member, so nothing would read it. A document
+        // payload with the same mistake is refused by name; this one built the strategy with fastPeriod left at its
+        // default of 10, and a sweep over the misspelled path ran every point with that same 10.
+        PluginRegistry registry = new();
+        StrategyDefinition definition = new(
+            ImportableStrategyProvider.ProviderId,
+            typeof(TypedProbeStrategy).AssemblyQualifiedName!,
+            Json("""{"strategyId":"Typed-010","fastPerod":21}"""));
+
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => registry.CreateStrategy(definition));
+
+        Assert.Contains("fastPerod", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Importable_provider_resolves_a_plain_full_type_name_and_uses_defaults_without_a_payload()
     {
         PluginRegistry registry = new();
