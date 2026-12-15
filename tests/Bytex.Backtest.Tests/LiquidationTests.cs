@@ -49,7 +49,7 @@ public sealed class LiquidationTests
         Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
     }
 
-    [Fact(Skip = "BUG: #1075 margin is checked only at a bar's close, not at the prices of its path")]
+    [Fact]
     public void A_bar_whose_path_falls_through_the_maintenance_margin_liquidates_at_that_price_even_if_it_closes_above()
     {
         // The venue sees open, high, low, close. At the 47 400 low equity is nothing against 1 185 of maintenance

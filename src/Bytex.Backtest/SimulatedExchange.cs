@@ -390,7 +390,10 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         ProcessDueCommands(bar.EventTime);
         if (_engines.TryGetValue(bar.CandleSeries.MarketKey, out OrderMatchingEngine? engine))
         {
-            engine.ProcessBar(bar);
+            // The venue sees every price of the bar's path, so margin is checked at each of them: a bar whose low
+            // went through the maintenance margin and closed back above it was a liquidation, not a scare.
+            engine.ProcessBar(bar, () => CheckMargin(bar.EventTime));
+            return;
         }
 
         CheckMargin(bar.EventTime);
