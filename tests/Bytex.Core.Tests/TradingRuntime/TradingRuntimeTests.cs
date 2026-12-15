@@ -269,4 +269,20 @@ public class TradingRuntimeTests
         Assert.Equal(4, first.Count(l => l.StartsWith("Position", StringComparison.Ordinal)));
         Assert.Equal("QuoteTick 50010.00/50011.00 ts=1704067201", first[0]);
     }
+
+    [Fact]
+    public void Reset_returns_portfolio_and_all_other_components_to_ready()
+    {
+        using CoreTradingRuntime tradingRuntime = new(new TradingRuntimeConfig(), new TestClock(TestOrders.T0));
+        tradingRuntime.Start();
+        Assert.Equal(ComponentState.Running, tradingRuntime.Portfolio.State);
+
+        tradingRuntime.Reset();
+
+        Assert.Equal(ComponentState.Ready, tradingRuntime.ModuleHost.State);
+        Assert.Equal(ComponentState.Ready, tradingRuntime.OrderCoordinator.State);
+        Assert.Equal(ComponentState.Ready, tradingRuntime.OrderPolicy.State);
+        Assert.Equal(ComponentState.Ready, tradingRuntime.MarketDataService.State);
+        Assert.Equal(ComponentState.Ready, tradingRuntime.Portfolio.State);
+    }
 }
