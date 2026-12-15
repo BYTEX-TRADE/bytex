@@ -165,4 +165,75 @@ public sealed class ExitAnchorTests
         Assert.DoesNotContain(restarted.Decisions, d => d.Kind == "exit" && d.Message.StartsWith("average entry moved", StringComparison.Ordinal));
         Assert.True(before.Quantity.Value > 0m);
     }
+
+    [Fact]
+    public void Active_trailing_stop_continues_tightening_when_price_pulls_back_below_afterR()
+    {
+        const string Doc = """
+            {
+              "schemaVersion": "2.0",
+              "id": "exit-active-trailing-gate",
+              "name": "Active trailing stop stays active below afterR",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "atr", "type": "ind.atr", "params": { "period": 2 } },
+                { "id": "enter", "type": "cond.compare", "params": { "op": "gt", "value": 0 } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.05" }, "onlyWhenFlat": true } },
+                { "id": "protect", "type": "risk.exit", "params": {
+                    "stop": { "anchor": "percent", "offset": { "unit": "percent", "value": "2" } },
+                    "target": { "unit": "r", "value": "5" },
+                    "trail": { "enabled": true, "afterR": "1", "to": "atr", "value": "1" }
+                  } }
+              ],
+              "edges": [
+                { "from": "bars:bars", "to": "atr:bars" },
+                { "from": "bars:close", "to": "enter:a" },
+                { "from": "enter:out", "to": "buy:trigger" },
+                { "from": "buy:position", "to": "protect:position" },
+                { "from": "atr:value", "to": "protect:atr" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        StrategyDocument document = DocumentJson.Deserialize(Doc);
+        Instrument instrument = Fixtures.BtcUsdt();
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+        UnixNanos t0 = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        long step = series.Spec.IntervalNanos;
+        Bar MakeBar(int i, decimal o, decimal h, decimal l, decimal c)
+        {
+            UnixNanos ts = t0.AddNanos(step * i);
+            return new Bar(series, instrument.MakePrice(o), instrument.MakePrice(h), instrument.MakePrice(l), instrument.MakePrice(c), instrument.MakeQuantity(1m), ts, ts);
+        }
+
+        // Bar 1: enter long at 100 (stop = 98, 1R = 2), wide range keeps ATR = 4.
+        // Bar 2: rally to 102.5 (r = 1.25 >= 1), ATR = 4 -> trail activates (_trailing = true), stop moves to 98.5.
+        // Bars 3-5: pull back to 101.8 (r = 0.9 < 1) with tight range so ATR shrinks -> candidate > 99.5 must keep tightening the active trailing stop!
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "exit-trail-active" });
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Cash,
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
+        });
+        engine.AddData(new IData[]
+        {
+            MakeBar(1, 100m, 104m, 100m, 100m),
+            MakeBar(2, 100m, 104m, 100m, 102.5m),
+            MakeBar(3, 101.8m, 101.9m, 101.7m, 101.8m),
+            MakeBar(4, 101.8m, 101.9m, 101.7m, 101.8m),
+            MakeBar(5, 101.8m, 101.9m, 101.7m, 101.8m),
+        });
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = new StrategyId("Doc-001") });
+        engine.AddStrategy(strategy);
+        engine.Run();
+
+        Order stopOrder = Assert.Single(engine.TradingRuntime.Cache.OrdersOpen(marketKey: instrument.Id), o => o.Tags.Contains("exit:stop"));
+        Assert.True(stopOrder.TriggerPrice!.Value.Value > 99.5m,
+            $"expected active trailing stop to tighten above 99.5 as ATR contracted, but trigger stayed at {stopOrder.TriggerPrice.Value.Value}");
+    }
 }
