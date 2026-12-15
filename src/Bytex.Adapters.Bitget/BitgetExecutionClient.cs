@@ -447,7 +447,10 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
         Quantity filled = instrument.MakeQuantity(size);
         Price at = instrument.MakePrice(price);
-        LiquiditySide liquidity = string.Equals(o.Str("tradeScope"), "maker", StringComparison.OrdinalIgnoreCase)
+        // The order channel names it by one letter, T or M; the fills endpoint spells out taker or maker.
+        string scope = o.Str("tradeScope");
+        LiquiditySide liquidity = string.Equals(scope, "M", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(scope, "maker", StringComparison.OrdinalIgnoreCase)
             ? LiquiditySide.Maker
             : LiquiditySide.Taker;
 

@@ -774,7 +774,7 @@ public sealed class BitgetExecutionClientTests
 
     // The order channel names the liquidity of the latest trade by one letter - T for taker, M for maker - on both
     // spot and the derivatives, where the fills endpoint spells the words out.
-    [Theory(Skip = "BUG: #1069 Bitget stream fills with tradeScope M are booked as taker")]
+    [Theory]
     [InlineData("M", LiquiditySide.Maker)]
     [InlineData("T", LiquiditySide.Taker)]
     public async Task A_stream_fill_takes_its_liquidity_from_the_venues_one_letter_trade_scope(string scope, LiquiditySide expected)
