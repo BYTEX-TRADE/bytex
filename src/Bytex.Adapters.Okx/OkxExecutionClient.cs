@@ -693,11 +693,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             return;
         }
 
-        Dictionary<string, object> body = new(StringComparer.Ordinal)
-        {
-            ["instId"] = instrument.RawSymbol.Value,
-            ["clOrdId"] = command.ClientOrderId.Value,
-        };
+        Dictionary<string, object> body = OrderAddress(instrument.RawSymbol.Value, command.ClientOrderId, command.VenueOrderId);
 
         if (command.Quantity is { } quantity)
         {
@@ -730,6 +726,28 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         }
     }
 
+    /// <summary>
+    /// How an order already at the venue is named to its cancel, amend and order endpoints, which all take either id. An
+    /// order this node placed is named by the client order id it was placed under. An order adopted at reconciliation that
+    /// the venue holds with no client order id is carried here as <c>O-&lt;ordId&gt;</c>, an id the venue never saw
+    /// and would refuse as one, so that order is named by the venue's own id.
+    /// </summary>
+    private Dictionary<string, object> OrderAddress(string instId, ClientOrderId clientOrderId, VenueOrderId? venueOrderId)
+    {
+        Dictionary<string, object> address = new(StringComparer.Ordinal) { ["instId"] = instId };
+        if (!OkxVenue.IsAcceptableClientOrderId(clientOrderId.Value)
+            && (venueOrderId ?? Services.Cache.Order(clientOrderId)?.VenueOrderId) is { } known)
+        {
+            address["ordId"] = known.Value;
+        }
+        else
+        {
+            address["clOrdId"] = clientOrderId.Value;
+        }
+
+        return address;
+    }
+
     public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -737,11 +755,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         {
             await _http.PostSignedAsync(
                 CancelPath,
-                new
-                {
-                    instId = Raw(command.MarketKey),
-                    clOrdId = command.ClientOrderId.Value,
-                },
+                OrderAddress(Raw(command.MarketKey), command.ClientOrderId, command.VenueOrderId),
                 ct).ConfigureAwait(false);
         }
         catch (OkxApiException e)
@@ -801,7 +815,10 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         Dictionary<string, string> query = new(StringComparer.Ordinal) { ["instId"] = Raw(marketKey) };
         if (clientOrderId is { } c)
         {
-            query["clOrdId"] = c.Value;
+            foreach ((string name, object value) in OrderAddress(Raw(marketKey), c, venueOrderId))
+            {
+                query[name] = (string)value;
+            }
         }
         else if (venueOrderId is { } v)
         {

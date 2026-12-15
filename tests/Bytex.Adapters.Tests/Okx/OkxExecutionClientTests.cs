@@ -887,7 +887,7 @@ public sealed class OkxExecutionClientTests
         Assert.Equal("O1", body.RootElement[0].GetProperty("clOrdId").GetString());
     }
 
-    [Fact(Skip = "BUG: #1012 OKX cancel, amend and order query address an adopted order by an id the venue never saw")]
+    [Fact]
     public async Task An_adopted_order_is_cancelled_amended_and_queried_by_the_venues_own_id()
     {
         // An order placed by hand carries no clOrdId, so reconciliation adopts it under an id the engine makes up
