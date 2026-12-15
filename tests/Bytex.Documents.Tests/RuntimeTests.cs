@@ -83,4 +83,40 @@ public sealed class RuntimeTests
         Assert.Contains("\"index\":", text, StringComparison.Ordinal);
         Assert.Contains("\"phase\":", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Counter_node_does_not_recount_a_sustained_true_input_after_restart()
+    {
+        const string Doc = """
+            {
+              "schemaVersion": "2.0",
+              "id": "counter-edge-restart",
+              "name": "Counter edge survives restart",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "always", "type": "cond.compare", "params": { "op": "gt", "value": 0 } },
+                { "id": "counter", "type": "flow.counter", "params": { "target": 2 } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.05" }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "bars:close", "to": "always:a" },
+                { "from": "always:out", "to": "counter:increment" },
+                { "from": "counter:reached", "to": "buy:trigger" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        StrategyDocument document = DocumentJson.Deserialize(Doc);
+        (_, DocumentStrategy s1) = Fixtures.RunBacktest(document, bars: 1);
+        Assert.Equal(1m, s1.LastValues["counter:count"]);
+        Assert.Equal(false, s1.LastValues["counter:reached"]);
+
+        DocumentStrategy restarted = Fixtures.RunWithSavedState(document, s1.Save(), bars: 1);
+
+        Assert.Equal(1m, restarted.LastValues["counter:count"]);
+        Assert.Equal(false, restarted.LastValues["counter:reached"]);
+    }
 }

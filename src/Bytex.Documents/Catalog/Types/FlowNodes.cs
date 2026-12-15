@@ -132,9 +132,13 @@ internal static class FlowNodes
         {
         }
 
-        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new { count = _count });
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new { count = _count, prev = _edge.Previous });
 
-        public void LoadState(JsonElement state) => _count = state.TryGetProperty("count", out JsonElement c) && c.ValueKind == JsonValueKind.Number ? c.GetInt64() : 0;
+        public void LoadState(JsonElement state)
+        {
+            _count = state.TryGetProperty("count", out JsonElement c) && c.ValueKind == JsonValueKind.Number ? c.GetInt64() : 0;
+            _edge.Restore(state.TryGetProperty("prev", out JsonElement p) && p.ValueKind == JsonValueKind.True);
+        }
 
         public override void Evaluate(EvalContext ctx)
         {

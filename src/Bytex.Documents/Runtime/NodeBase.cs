@@ -50,6 +50,8 @@ internal sealed class Edge
 
     public bool Previous => _previous;
 
+    public void Restore(bool previous) => _previous = previous;
+
     public void Reset() => _previous = false;
 }
 
