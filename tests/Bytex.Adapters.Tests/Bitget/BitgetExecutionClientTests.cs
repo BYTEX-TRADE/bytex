@@ -740,7 +740,7 @@ public sealed class BitgetExecutionClientTests
         await rig.Sink.NextOrderEventAsync<OrderCanceled>();
     }
 
-    [Fact(Skip = "BUG: #886 - the cancellation of the order a spot amend replaced cancels the amended order")]
+    [Fact]
     public async Task The_cancellation_of_the_order_a_spot_amend_replaced_does_not_cancel_the_engines_order()
     {
         // The venue's cancel-replace cancels the original under the engine's own id and rests the replacement under
