@@ -16,7 +16,7 @@ public sealed class CatalogFundingRateScaleTests : IDisposable
 
     public void Dispose() => _temp.Dispose();
 
-    [Fact(Skip = "BUG: #781 - MarketArchive truncates funding rates to 18 decimal places")]
+    [Fact]
     public async Task A_kraken_hourly_relative_funding_rate_below_1e5_round_trips_exactly()
     {
         // Kraken Futures publishes relativeFundingRate as a 14-significant-digit float (see the fixture in
@@ -33,7 +33,7 @@ public sealed class CatalogFundingRateScaleTests : IDisposable
         Assert.Equal(update, read);
     }
 
-    [Fact(Skip = "BUG: #781 - MarketArchive truncates funding rates to 18 decimal places")]
+    [Fact]
     public async Task A_small_funding_rate_is_not_truncated_to_zero()
     {
         FundingRateUpdate update = new(Sample.Btc, 0.0000000000000000004m, null, new UnixNanos(1L), new UnixNanos(2L));
@@ -44,7 +44,7 @@ public sealed class CatalogFundingRateScaleTests : IDisposable
     }
 
     // Control: the same value survives when the column declares a wider scale, which is the shape of the fix.
-    [Fact(Skip = "BUG: #781 - MarketArchive truncates funding rates to 18 decimal places")]
+    [Fact]
     public async Task Control_a_decimal_column_with_a_declared_scale_keeps_the_digits()
     {
         WideRow[] rows = [new WideRow { Rate = 0.0000060681378333333m }];
@@ -57,7 +57,7 @@ public sealed class CatalogFundingRateScaleTests : IDisposable
 
     // ----- Backward compatibility: segments written before the column was widened -----
 
-    [Fact(Skip = "BUG: #781 - MarketArchive truncates funding rates to 18 decimal places")]
+    [Fact]
     public async Task A_segment_written_with_the_old_decimal_38_18_column_still_reads_back()
     {
         FundingRateUpdate[] old =
@@ -76,7 +76,7 @@ public sealed class CatalogFundingRateScaleTests : IDisposable
         Assert.Empty(archive.Check());
     }
 
-    [Fact(Skip = "BUG: #781 - MarketArchive truncates funding rates to 18 decimal places")]
+    [Fact]
     public async Task Old_and_new_segments_of_one_key_read_back_together_and_consolidate()
     {
         FundingRateUpdate before = new(Sample.Btc, 0.000012345678901234m, null, new UnixNanos(1L), new UnixNanos(2L));
@@ -93,7 +93,7 @@ public sealed class CatalogFundingRateScaleTests : IDisposable
         Assert.Equal([before, after], await new MarketArchive(_temp.Root).FundingRatesAsync(Sample.Btc));
     }
 
-    [Fact(Skip = "BUG: #781 - MarketArchive truncates funding rates to 18 decimal places")]
+    [Fact]
     public async Task The_same_record_in_an_old_and_a_new_segment_consolidates_to_one()
     {
         // Consolidation de-duplicates on the row's JSON, and System.Text.Json writes a decimal's trailing zeros, so
@@ -107,7 +107,7 @@ public sealed class CatalogFundingRateScaleTests : IDisposable
         Assert.Equal([update], await new MarketArchive(_temp.Root).FundingRatesAsync(Sample.Btc));
     }
 
-    [Theory(Skip = "BUG: #781 - MarketArchive truncates funding rates to 18 decimal places")]
+    [Theory]
     [InlineData("1")]
     [InlineData("-1")]
     [InlineData("7.9")]
@@ -124,14 +124,14 @@ public sealed class CatalogFundingRateScaleTests : IDisposable
         Assert.Equal(update, Assert.Single(await new MarketArchive(_temp.Root).FundingRatesAsync(Sample.Btc)));
     }
 
-    [Fact(Skip = "BUG: #781 - MarketArchive truncates funding rates to 18 decimal places")]
+    [Fact]
     public async Task A_new_segment_declares_decimal_38_28_for_the_rate()
     {
         await new MarketArchive(_temp.Root).WriteFundingRatesAsync([new FundingRateUpdate(Sample.Btc, 0.01m, null, new UnixNanos(1L), new UnixNanos(2L))]);
         Assert.Equal(28, await FirstSegmentRateScaleAsync());
     }
 
-    [Fact(Skip = "BUG: #781 - MarketArchive truncates funding rates to 18 decimal places")]
+    [Fact]
     public async Task A_legacy_funding_file_still_migrates_into_the_wider_column()
     {
         // The migration re-serialises into FundingRow and compares the rows' JSON before committing, so a scale that

@@ -5,6 +5,7 @@ using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
 using Parquet.Serialization;
+using Parquet.Serialization.Attributes;
 
 namespace Bytex.Data;
 
@@ -849,6 +850,13 @@ public sealed class MarketArchive
 
         public long CreatedTime { get; set; }
 
+        /// <summary>
+        /// The rate exactly as the venue sent it. Unlike a price or a size it has no precision of its own to be
+        /// rounded to, and an unannotated decimal is written as DECIMAL(38,18), which drops every digit past the
+        /// eighteenth place: an hourly rate below 1e-5 in a 14-significant-digit feed has more than that. Scale 28 is
+        /// all a .NET decimal can hold. Segments written at (38,18) before this still read back as they were.
+        /// </summary>
+        [ParquetDecimal(38, 28)]
         public decimal Rate { get; set; }
 
         public long NextFundingTime { get; set; }
