@@ -105,14 +105,22 @@ public sealed class RedisBusStream : IAsyncDisposable
         foreach (string topic in config.Topics)
         {
             string stream = $"{_prefix}:{topic}";
-            void Handler(object message) => Enqueue(stream, topic, message);
+            Action<object> handler = message => Enqueue(stream, topic, message);
 
-            _bus.Subscribe(topic, Handler);
-            _subscriptions.Add((topic, Handler));
+            // A topic without a wildcard means everything published under it as well as on it: the engine publishes
+            // on data.quotes.{venue}.{symbol} and never on data.quotes, and the bus matches such a pattern exactly.
+            foreach (string pattern in Patterns(topic))
+            {
+                _bus.Subscribe(pattern, handler);
+                _subscriptions.Add((pattern, handler));
+            }
         }
 
         _writer = Task.Run(WriteLoop);
     }
+
+    private static string[] Patterns(string topic) =>
+        topic.Contains('*', StringComparison.Ordinal) || topic.Contains('?', StringComparison.Ordinal) ? [topic] : [topic, topic + ".*"];
 
     /// <summary>How many messages reached Redis.</summary>
     public long Published => Interlocked.Read(ref _published);
