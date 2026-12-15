@@ -261,6 +261,27 @@ public sealed class BinanceExecutionStreamTests
         Assert.Equal(1_564_745_798_939_000_000L, state.EventTime.Value);
     }
 
+    [Fact(Skip = "BUG: #1013 a cross-margin ACCOUNT_UPDATE reports the margin in use as free")]
+    public async Task A_cross_margin_ACCOUNT_UPDATE_keeps_the_margin_in_use_locked()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        WsSession session = await rig.ConnectAsync(FuturesBalance);
+        AccountBalance snapshot = Assert.Single((await rig.Sink.NextAccountStateAsync()).Balances);
+        Assert.Equal(2_607m, snapshot.Locked.Amount); // balance less availableBalance: the margin positions and orders hold
+
+        // A fill on a cross-margin account. With no isolated position the cross wallet IS the wallet, so "wb" and
+        // "cw" are equal - and the event carries no available balance at all, so it says nothing about the margin
+        // that is still held. That margin did not become free because a fill was reported.
+        await session.SendTextAsync("""
+            {"e":"ACCOUNT_UPDATE","E":1564745798939,"T":1564745798938,"a":{"m":"ORDER","B":[{"a":"USDT","wb":"122624.12345678","cw":"122624.12345678","bc":"0"}],"P":[]}}
+            """);
+
+        AccountBalance usdt = Assert.Single((await rig.Sink.NextAccountStateAsync()).Balances);
+        Assert.Equal(122_624.12345678m, usdt.Total.Amount);
+        Assert.Equal(2_607m, usdt.Locked.Amount);
+        Assert.Equal(120_017.12345678m, usdt.Free.Amount);
+    }
+
     [Fact]
     public async Task An_expired_listen_key_is_replaced_and_the_stream_is_reopened_on_the_new_key()
     {
