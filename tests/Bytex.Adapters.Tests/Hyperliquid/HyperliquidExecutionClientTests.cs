@@ -421,7 +421,7 @@ public sealed class HyperliquidExecutionClientTests
         Assert.Equal("Alo", rig.LastAction().GetProperty("orders")[0].GetProperty("t").GetProperty("limit").GetProperty("tif").GetString());
     }
 
-    [Fact(Skip = "BUG: #884 - a fill-or-kill limit is sent as a resting Gtc order")]
+    [Fact]
     public async Task A_fill_or_kill_order_is_rejected_rather_than_left_resting_on_the_book()
     {
         // The venue's limit order takes Gtc, Ioc or Alo and nothing else - Fok is refused at the deserialiser
