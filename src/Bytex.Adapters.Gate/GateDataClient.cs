@@ -289,7 +289,13 @@ public sealed class GateDataClient : DataClientBase
             trades.Add(SpotTrade(instrument, row, ts, Clock.Timestamp));
         }
 
-        return [.. trades.OrderBy(t => t.EventTime.Value).TakeLast(request.Limit ?? trades.Count).Cast<IData>()];
+        IEnumerable<TradeTick> ordered = trades.OrderBy(t => t.EventTime.Value);
+        if (request.Limit is { } limit)
+        {
+            ordered = request.Start is null ? ordered.TakeLast(limit) : ordered.Take(limit);
+        }
+
+        return [.. ordered.Cast<IData>()];
     }
 
     /// <summary>
