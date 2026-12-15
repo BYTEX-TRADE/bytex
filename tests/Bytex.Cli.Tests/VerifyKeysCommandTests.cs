@@ -305,6 +305,40 @@ public sealed class VerifyKeysCommandTests
         Assert.DoesNotContain(run.Json.GetProperty("checks").EnumerateArray(), c => c.GetProperty("name").GetString() == "coinm-futures");
     }
 
+    [Theory]
+    [InlineData("restrictions", false)]
+    [InlineData("restrictions", true)]
+    [InlineData("coinm-futures", false)]
+    [InlineData("coinm-futures", true)]
+    public async Task Binance_warnings_omit_signed_queries(string check, bool json)
+    {
+        using TempDirectory temp = new();
+        await using LoopbackServer server = new(r => r.Path switch
+        {
+            "/api/v3/account" => StubResponse.Json(BinanceAccount),
+            "/sapi/v1/account/apiRestrictions" when check == "restrictions" => StubResponse.Error(400, BinanceError(-1002, "Unauthorized")),
+            "/sapi/v1/account/apiRestrictions" => StubResponse.Json("""{"enableFutures":true}"""),
+            "/dapi/v1/balance" => StubResponse.Error(401, BinanceError(-2015, "Invalid permissions")),
+            _ => StubResponse.Error(404, "{}"),
+        });
+
+        string[] format = json ? ["--json"] : [];
+        CliResult cli = await CliRunner.RunAsync(["verify-keys", "--venue", "BINANCE", "--env-file", temp.File("keys.env", BinanceEnv), "--base-url", server.HttpBase, .. format]);
+
+        Assert.Equal(0, cli.ExitCode);
+        if (json)
+        {
+            Assert.Contains(Parse(cli).GetProperty("checks").EnumerateArray(), c =>
+                c.GetProperty("name").GetString() == check && c.GetProperty("status").GetString() == "warn");
+        }
+        else
+        {
+            Assert.Contains($"warn {check}", cli.StdOut, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain("signature=", cli.AllOutput, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Binance_mainnet_with_unreadable_restrictions_keeps_the_unknown_facts_null()
     {

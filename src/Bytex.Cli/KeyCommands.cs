@@ -320,7 +320,7 @@ internal static class KeyCommands
         }
         catch (Exception e) when (e is VenueHttpException or HttpRequestException or InvalidOperationException or JsonException)
         {
-            report.Checks.Add(new Check("warn", "restrictions", "could not read API restrictions: " + e.Message));
+            report.Checks.Add(new Check("warn", "restrictions", "could not read API restrictions: " + WithoutQuery(e.Message)));
         }
     }
 
@@ -353,7 +353,7 @@ internal static class KeyCommands
             report.Checks.Add(new Check(
                 "warn",
                 "coinm-futures",
-                "futures are enabled and the coin-margined host refused this key: " + e.Message));
+                "futures are enabled and the coin-margined host refused this key: " + WithoutQuery(e.Message)));
         }
     }
 
@@ -955,7 +955,7 @@ internal static class KeyCommands
     {
         int start = message.IndexOf('?', StringComparison.Ordinal);
         int end = start < 0 ? -1 : message.IndexOf(' ', start);
-        return start < 0 || end < 0 ? message : message.Remove(start, end - start);
+        return start < 0 ? message : message.Remove(start, (end < 0 ? message.Length : end) - start);
     }
 
     private static string? BybitCode(int code) => code switch
