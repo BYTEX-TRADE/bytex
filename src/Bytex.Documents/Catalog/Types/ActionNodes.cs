@@ -1089,7 +1089,7 @@ internal static class ActionNodes
         }
     }
 
-    private sealed class LadderNode : NodeBase, IOrderEventObserver
+    private sealed class LadderNode : NodeBase, IOrderEventObserver, IStatefulNode
     {
         private readonly Edge _edge = new();
 
@@ -1108,6 +1108,32 @@ internal static class ActionNodes
             foreach (TrackedOrder o in _orders)
             {
                 o.OnOrderEvent(e);
+            }
+        }
+
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
+        {
+            filled = _filled,
+            orders = _orders.Select(o => o.Save()).ToArray(),
+        });
+
+        public void LoadState(JsonElement state)
+        {
+            _filled = state.TryGetProperty("filled", out JsonElement f) && f.ValueKind == JsonValueKind.Number ? f.GetInt32() : 0;
+            _orders.Clear();
+            if (state.TryGetProperty("orders", out JsonElement orders) && orders.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement item in orders.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object)
+                    {
+                        continue;
+                    }
+
+                    TrackedOrder tracked = new();
+                    tracked.Load(item);
+                    _orders.Add(tracked);
+                }
             }
         }
 
