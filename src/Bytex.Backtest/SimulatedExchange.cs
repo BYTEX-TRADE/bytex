@@ -756,11 +756,14 @@ public sealed class SimulatedExchange : IMatchingEngineHost
                 Client.RaiseSubmitted(order, ts);
             }
 
-            if (!_engines.TryGetValue(first.MarketKey, out OrderMatchingEngine? engine))
+            // A list goes to one venue, but its legs can trade on different books. Check all of them
+            // before the first order can fill.
+            Order? missing = command.OrderList.Orders.FirstOrDefault(o => !_engines.ContainsKey(o.MarketKey));
+            if (missing is not null)
             {
                 foreach (Order order in command.OrderList.Orders)
                 {
-                    Client.RaiseRejected(order, $"instrument {first.MarketKey} not registered with simulated venue {Venue}", ts);
+                    OnRejected(order, $"instrument {missing.MarketKey} not registered with simulated venue {Venue}", ts);
                 }
 
                 return;
@@ -780,12 +783,12 @@ public sealed class SimulatedExchange : IMatchingEngineHost
                     return;
                 }
 
-                engine.ProcessOrder(first, ts);
+                _engines[first.MarketKey].ProcessOrder(first, ts);
                 foreach (Order child in command.OrderList.Orders.Skip(1))
                 {
                     if (first.IsClosed && first.Status == OrderStatus.Filled)
                     {
-                        engine.ProcessOrder(child, ts);
+                        _engines[child.MarketKey].ProcessOrder(child, ts);
                     }
                     else
                     {
@@ -811,7 +814,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
                     continue;
                 }
 
-                engine.ProcessOrder(order, ts);
+                _engines[order.MarketKey].ProcessOrder(order, ts);
             }
         });
     }
