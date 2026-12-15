@@ -197,6 +197,36 @@ public sealed class HeldBracketTests
     }
 
     [Fact]
+    public async Task Released_exits_are_submitted_under_their_own_algorithm_not_the_entrys()
+    {
+        // A bracket whose entry is to be worked by an execution algorithm: the strategy submits the list naming the
+        // entry's algorithm, and the exits name none. Released, each exit has to go back to the engine as any other
+        // order would - under the algorithm it names itself - or the engine hands a stop-loss to an algorithm that was
+        // only ever meant for the entry.
+        TradingRuntimeServices services = Services(out _, out MessageBus bus);
+        RecordingExecutionClient client = new(services, TestIds.Binance);
+        client.AttachSink(new Sink());
+        List<SubmitOrder> released = WatchTheEngine(bus);
+        OrderScheduleId twap = new("TWAP");
+        ClientOrderId parent = new("A-ENTRY");
+        MarketOrder entry = MarketOrder.Create(
+            TestOrders.Params("A-ENTRY", TestIds.BtcUsdt, OrderSide.Buy, "1.000", contingency: ContingencyType.Oto, orderScheduleId: twap));
+        StopMarketOrder stopLoss = StopMarketOrder.Create(
+            TestOrders.Params("A-SL", TestIds.BtcUsdt, OrderSide.Sell, "1.000", contingency: ContingencyType.Ouo, parent: parent),
+            Price.Parse("45000.00"));
+        LimitOrder takeProfit = LimitOrder.Create(
+            TestOrders.Params("A-TP", TestIds.BtcUsdt, OrderSide.Sell, "1.000", contingency: ContingencyType.Ouo, parent: parent),
+            Price.Parse("55000.00"));
+        SubmitOrderList command = new(TestIds.ModuleHost, TestIds.Strategy, List(entry, stopLoss, takeProfit), null, twap, null, Guid.NewGuid(), TestOrders.T0);
+        await client.SubmitOrderListAsync(command, CancellationToken.None);
+
+        client.EmitFilled(entry, "T-1", "1.000", "50000.00");
+
+        Assert.Equal(new[] { stopLoss.ClientOrderId, takeProfit.ClientOrderId }, released.Select(r => r.Order.ClientOrderId));
+        Assert.All(released, r => Assert.Null(r.OrderScheduleId));
+    }
+
+    [Fact]
     public async Task A_list_that_is_not_one_triggers_other_goes_to_the_venue_whole()
     {
         // One-cancels-other and one-updates-other are sets of orders that belong at the venue together: holding any
