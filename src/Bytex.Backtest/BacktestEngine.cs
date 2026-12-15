@@ -330,9 +330,9 @@ public sealed class BacktestEngine : IDisposable
                 SampleEquity(ts);
             }
 
-            if (_config.StopOnRuntimeModuleFault && _tradingRuntime.ModuleHost.Strategies.Any(s => s.IsFaulted))
+            if (_config.StopOnRuntimeModuleFault && _tradingRuntime.ModuleHost.AllComponents.Any(c => c.IsFaulted))
             {
-                _log.LogError("Stopping backtest: a strategy faulted");
+                _log.LogError("Stopping backtest: a runtime module faulted");
                 break;
             }
         }
