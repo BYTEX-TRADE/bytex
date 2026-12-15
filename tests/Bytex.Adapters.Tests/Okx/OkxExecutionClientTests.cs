@@ -887,6 +887,62 @@ public sealed class OkxExecutionClientTests
         Assert.Equal("O1", body.RootElement[0].GetProperty("clOrdId").GetString());
     }
 
+    [Fact(Skip = "BUG: #1012 OKX cancel, amend and order query address an adopted order by an id the venue never saw")]
+    public async Task An_adopted_order_is_cancelled_amended_and_queried_by_the_venues_own_id()
+    {
+        // An order placed by hand carries no clOrdId, so reconciliation adopts it under an id the engine makes up
+        // from the venue's, O-<ordId>. The venue never saw that id and would not take it as a client order id - it
+        // has a hyphen - so the order can only be reached by its ordId, which the venue's cancel, amend and order
+        // query all take in place of the clOrdId.
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        rig.Routes
+            .On("GET", OrderPath, _ => StubResponse.Json(OkxPayloads.PendingOrders(string.Empty)))
+            .On("POST", CancelPath, OkxPayloads.Envelope("""[{"clOrdId":"","ordId":"312269865356374016","sCode":"0","sMsg":""}]"""))
+            .On("POST", OkxVenue.AmendOrderPath, OkxPayloads.Envelope("""[{"clOrdId":"","ordId":"312269865356374016","reqId":"","sCode":"0","sMsg":""}]"""));
+
+        ClientOrderId adopted = new("O-312269865356374016");
+        VenueOrderId venueOrderId = new("312269865356374016");
+
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, _pair, adopted, venueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(
+                rig.TradingRuntime.Services.ModuleHostId,
+                _strategy,
+                _pair,
+                adopted,
+                venueOrderId,
+                null,
+                rig.Instrument(_pair).MakePrice(99m),
+                null,
+                null,
+                Guid.NewGuid(),
+                TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        OrderStatusReport? report = await rig.Client
+            .GenerateOrderStatusReportAsync(_pair, adopted, venueOrderId, CancellationToken.None)
+            .WaitAsync(Wait.Timeout);
+
+        RecordedRequest query = Assert.Single(rig.Server.RequestsTo(OrderPath), r => r.Method == "GET");
+        Assert.Equal("312269865356374016", query.Query("ordId"));
+        Assert.Null(query.Query("clOrdId"));
+        Assert.NotNull(report);
+
+        JsonElement cancel = Body(Assert.Single(rig.Server.RequestsTo(CancelPath)));
+        Assert.Equal("BTC-USDT", cancel.GetProperty("instId").GetString());
+        Assert.Equal("312269865356374016", cancel.TryGetProperty("ordId", out JsonElement cancelled) ? cancelled.GetString() : null);
+        Assert.False(cancel.TryGetProperty("clOrdId", out _));
+
+        JsonElement amend = Body(Assert.Single(rig.Server.RequestsTo(OkxVenue.AmendOrderPath)));
+        Assert.Equal("312269865356374016", amend.TryGetProperty("ordId", out JsonElement amended) ? amended.GetString() : null);
+        Assert.False(amend.TryGetProperty("clOrdId", out _));
+        Assert.Equal("99", amend.GetProperty("newPx").GetString());
+    }
+
     [Fact]
     public async Task A_refused_cancel_does_not_throw_at_the_caller()
     {
