@@ -127,6 +127,20 @@ public sealed class MarginHoldTests
     }
 
     [Fact]
+    public void A_stop_buy_holds_the_margin_it_will_need_at_its_trigger()
+    {
+        // 1 BTC that is bought only once the market has come up to 55 000 is 55 000 of notional: a twentieth of it is
+        // 2 750, not the 2 500 a twentieth of today's 50 000 would be.
+        using SimHarness sim = SimHarness.Perp(Tight() with { StartingBalances = [new Money(60_000m, Currencies.USDT)] });
+        sim.Quote(1000, 50_000.0m, 50_000.0m, size: 100m)
+            .At(1500, s => s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(55_000.0m))))
+            .Quote(2000, 50_000.0m, 50_000.0m, size: 100m)
+            .Run();
+
+        Assert.Equal(new Money(2_750m, Currencies.USDT), Locked(sim));
+    }
+
+    [Fact]
     public void Cancelling_an_order_gives_its_margin_back()
     {
         using SimHarness sim = SimHarness.Perp(Tight());

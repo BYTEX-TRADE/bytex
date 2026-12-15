@@ -170,6 +170,37 @@ public sealed class CashAccountTests
     }
 
     [Fact]
+    public void Venue_checks_a_stop_buy_against_its_trigger_price_not_the_market_price()
+    {
+        // 1 000 USDT would cover 9 BTC at the 100.10 ask, but a stop buys only once the market has come up to its
+        // trigger: 9 * 120.00 = 1 080 and the 2.16 taker fee, which the balance cannot pay.
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BypassRisk = true, StartingBalances = [new Money(1000m, Currencies.USDT)] });
+        StopMarketOrder? order = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Buy, sim.Qty(9m), sim.Px(120.00m))))
+            .Quote(2000, 119.90m, 120.00m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Rejected, order!.Status);
+        Assert.Equal("insufficient balance", Assert.IsType<OrderRejected>(order.LastEvent).Reason);
+        Assert.Equal(1000m, sim.Balance(Currencies.USDT));
+    }
+
+    [Fact]
+    public void A_resting_stop_buy_holds_what_it_will_spend_at_its_trigger()
+    {
+        // 5 * 120.00 = 600 and the 1.20 taker fee. Held at the 100.10 ask instead, only 501.501 would be set aside for
+        // an order that cannot fill below 120.00.
+        using SimHarness sim = SimHarness.Spot(new SimOptions { StartingBalances = [new Money(1000m, Currencies.USDT)] });
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Buy, sim.Qty(5m), sim.Px(120.00m))))
+            .Quote(2000, 100.00m, 100.10m)
+            .Run();
+
+        Assert.Equal(new Money(601.2m, Currencies.USDT), sim.Account.BalanceLocked(Currencies.USDT));
+    }
+
+    [Fact]
     public void Portfolio_reports_the_quote_currency_locked_by_a_resting_buy_order()
     {
         using SimHarness sim = SimHarness.Spot();
