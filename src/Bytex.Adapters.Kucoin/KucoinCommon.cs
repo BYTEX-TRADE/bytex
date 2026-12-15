@@ -496,8 +496,18 @@ internal static class Json
 /// </summary>
 public sealed class KucoinInstrumentProvider : InstrumentProviderBase
 {
-    /// <summary>The venue's base spot rate; a symbol's own rate is this times its fee coefficient.</summary>
-    private const decimal BaseFee = 0.001m;
+    /// <summary>
+    /// The venue's base spot rate for a fee class; a symbol's own rate is this times its fee coefficient. The venue
+    /// sorts its pairs into classes A, B and C, stated on each symbol as <c>feeCategory</c> 1, 2 and 3, and charges
+    /// them 0.1, 0.2 and 0.3 percent at the base level - its own announcements move a token "from Class C to Class B"
+    /// and its base rate "from 0.3% to 0.2%" in one sentence. A symbol that states no class is charged class A's.
+    /// </summary>
+    private static decimal BaseFee(long feeCategory) => feeCategory switch
+    {
+        2 => 0.002m,
+        3 => 0.003m,
+        _ => 0.001m,
+    };
 
     private readonly KucoinHttp _http;
 
@@ -576,6 +586,7 @@ public sealed class KucoinInstrumentProvider : InstrumentProviderBase
         decimal minFunds = item.Dec("minFunds");
         decimal makerCoefficient = item.Has("makerFeeCoefficient") ? item.Dec("makerFeeCoefficient") : 1m;
         decimal takerCoefficient = item.Has("takerFeeCoefficient") ? item.Dec("takerFeeCoefficient") : 1m;
+        decimal baseFee = BaseFee(item.Long("feeCategory"));
         UnixNanos now = UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow);
 
         return new CurrencyPair(new InstrumentSpec
@@ -594,8 +605,8 @@ public sealed class KucoinInstrumentProvider : InstrumentProviderBase
             MinQuantity = minQty > 0m ? new Quantity(minQty, sizePrecision) : null,
             MaxQuantity = maxQty > 0m && maxQty < KucoinVenue.NoSizeLimit ? new Quantity(maxQty, sizePrecision) : null,
             MinNotional = minFunds > 0m ? new Money(minFunds, quote) : null,
-            MakerFee = BaseFee * makerCoefficient,
-            TakerFee = BaseFee * takerCoefficient,
+            MakerFee = baseFee * makerCoefficient,
+            TakerFee = baseFee * takerCoefficient,
             // Nothing is borrowed on a cash pair, so the absent margin above is a fact about spot and not a figure
             // nobody read. Said here because the default is "unrecorded", which would be a different claim.
             MarginSource = MarginSource.NotMargined,
