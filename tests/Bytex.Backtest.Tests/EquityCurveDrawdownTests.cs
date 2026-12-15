@@ -78,6 +78,33 @@ public sealed class EquityCurveDrawdownTests
         Assert.Equal(7_000m, usdt.MaxDrawdown);
     }
 
+    [Theory]
+    [InlineData(OrderSide.Buy)]
+    [InlineData(OrderSide.Sell)]
+    public void A_book_only_run_marks_open_positions_at_the_side_that_would_close_them(OrderSide side)
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            StartingBalances = [new Money(1_000m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        });
+        sim.BookSnapshot(1000, bid: 100m, ask: 101m, size: 5m, levels: 2)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, side, sim.Qty(2m))))
+            .BookSnapshot(2000, bid: 90m, ask: 92m, size: 5m, levels: 2)
+            .Run();
+
+        BacktestResult result = sim.Engine.GetResult();
+        CurrencyStatistics usdt = Usdt(result);
+
+        // Long sells at the bid for 2 * (90 - 101). Short buys at the ask for 2 * (100 - 92).
+        decimal pnl = side == OrderSide.Buy ? -22m : 16m;
+        Assert.Equal(side == OrderSide.Buy ? 101m : 100m, Assert.Single(result.Fills).LastPx.Value);
+        Assert.Equal(pnl, usdt.UnrealizedPnl);
+        Assert.Equal(pnl, Assert.Single(result.Positions).UnrealizedPnl?.Amount);
+        Assert.Equal([1_000m, 1_000m + pnl], result.EquityCurves[Currencies.USDT].Select(p => p.Equity));
+        Assert.Equal(side == OrderSide.Buy ? 22m : 0m, usdt.MaxDrawdown);
+    }
+
     [Fact]
     public void A_timestamp_carrying_more_than_one_element_gets_one_point_not_one_each()
     {

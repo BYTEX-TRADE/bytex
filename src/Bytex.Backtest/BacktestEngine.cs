@@ -8,6 +8,7 @@ using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Timing;
 using Bytex.Core.Trading;
@@ -577,9 +578,12 @@ public sealed class BacktestEngine : IDisposable
 
         foreach (SimulatedExchange exchange in _exchanges.Values)
         {
-            foreach ((Currency currency, Money unrealized) in _tradingRuntime.Portfolio.UnrealizedPnls(exchange.Venue))
+            foreach (Position open in Cache.PositionsOpen(exchange.Venue))
             {
-                totals[currency] = totals.GetValueOrDefault(currency) + unrealized.Amount;
+                if (PositionReportRow.UnrealizedPnlFor(open, Cache) is { } pnl)
+                {
+                    totals[pnl.Currency] = totals.GetValueOrDefault(pnl.Currency) + pnl.Amount;
+                }
             }
         }
 
