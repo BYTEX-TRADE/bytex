@@ -252,6 +252,18 @@ public sealed class ReportsAndSerializationTests
     }
 
     [Fact]
+    public void Csv_writer_quotes_values_that_contain_a_line_break()
+    {
+        // RFC 4180, 2.6: a field holding a line break is enclosed in double quotes, or a reader takes what follows the
+        // break for a new record. A failed run of a batch carries its exception message, which can span lines.
+        BacktestBatchRow failed = new(3, "batch-003", string.Empty, string.Empty, "fast=10", 0, 0m, 0m, 0m, 0d, null, "first line\nsecond line\r\nthird line");
+
+        string csv = ReportWriter.ToCsv([failed]);
+
+        Assert.Contains(",\"first line\nsecond line\r\nthird line\",", csv, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Json_document_has_a_stable_shape_with_camel_case_names()
     {
         using SimHarness sim = StatisticsScenario.Run();
