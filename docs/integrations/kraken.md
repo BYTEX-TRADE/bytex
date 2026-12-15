@@ -292,9 +292,9 @@ without the other. So:
   client logs that the symbol has gone into isolated margin - a strategy sized
   for cross margin behaves differently under isolated and nothing else would say
   the mode had changed.
-- A figure above what the contract's first tier allows is named in the log
-  rather than left to the venue, which would refuse the preference with a
-  message nobody can act on.
+- A figure above what the contract's first tier allows refuses the execution
+  client before any preference is sent, rather than being left to the venue,
+  which would refuse the preference with a message nobody can act on.
 - A refused preference does not stop the node: usually the account is not
   entitled to the figure asked for, which a node cannot fix, and abandoning the
   start silently would be worse than trading at a leverage a person can read
