@@ -1,5 +1,6 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
@@ -11,6 +12,32 @@ namespace Bytex.Backtest.Tests;
 // bar's open or close.
 public sealed class TimeInForceTests
 {
+    [Theory]
+    [InlineData(TimeInForce.Ioc, false)]
+    [InlineData(TimeInForce.Fok, false)]
+    [InlineData(TimeInForce.Ioc, true)]
+    [InlineData(TimeInForce.Fok, true)]
+    public void Immediate_limit_without_an_ask_cancels_before_the_first_ask_arrives(TimeInForce tif, bool hasBid)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        if (hasBid)
+        {
+            UnixNanos ts = Scripted.Ms(1000);
+            BookOrder bid = new(OrderSide.Buy, sim.Px(99m), sim.Qty(1m), 1);
+            sim.Engine.AddData([new OrderBookDelta(sim.Id, BookAction.Add, bid, RecordFlags.None, 1, ts, ts)]);
+        }
+
+        LimitOrder? order = null;
+        sim.At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(100m), tif)))
+            .BookSnapshot(2000, bid: 99m, ask: 99.50m, size: 1m, levels: 1);
+        sim.Engine.Run(start: Scripted.Ms(1000));
+
+        Assert.Equal(OrderStatus.Canceled, order!.Status);
+        Assert.Equal(Scripted.Ms(1500), order.TsClosed);
+        Assert.Empty(sim.Fills(order));
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
+
     [Theory]
     [InlineData(TimeInForce.Ioc)]
     [InlineData(TimeInForce.Fok)]
