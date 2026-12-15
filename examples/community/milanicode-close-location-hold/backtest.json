@@ -1,0 +1,20 @@
+{
+  "engine": { "runId": "milanicode-close-location-hold", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Close-location hold",
+      "payload": {
+        "documentPath": "examples/community/milanicode-close-location-hold/strategy.json",
+        "strategyId": "CloseLocationHold-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
