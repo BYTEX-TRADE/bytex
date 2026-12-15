@@ -586,7 +586,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
 
     public override async Task<ExecutionMassStatus?> GenerateMassStatusAsync(UnixNanos? since, CancellationToken ct)
     {
-        IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, since, null, openOnly: true, ct).ConfigureAwait(false);
+        IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, ct).ConfigureAwait(false);
         IReadOnlyList<FillReport> fills = await GenerateFillReportsAsync(null, null, since, null, ct).ConfigureAwait(false);
         IReadOnlyList<PositionStatusReport> positions = await GeneratePositionStatusReportsAsync(null, null, null, ct).ConfigureAwait(false);
         return new ExecutionMassStatus(ClientId, AccountId, Venue, orders, fills, positions, Clock.Timestamp, Guid.NewGuid());
@@ -633,10 +633,17 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             {
                 q["openOnly"] = "0";
             }
-
-            if (start is { } s)
+            else
             {
-                q["startTime"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
+                if (start is { } s)
+                {
+                    q["startTime"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
+                }
+
+                if (end is { } e)
+                {
+                    q["endTime"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
+                }
             }
 
             string? cursor = null;
@@ -651,10 +658,17 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                 foreach (JsonElement o in result.GetProperty("list").EnumerateArray())
                 {
                     OrderStatusReport? report = ParseOrder(o);
-                    if (report is not null)
+                    if (report is null)
                     {
-                        reports.Add(report);
+                        continue;
                     }
+
+                    if (!openOnly && ((start is { } from && report.TsLast < from) || (end is { } to && report.TsLast > to)))
+                    {
+                        continue;
+                    }
+
+                    reports.Add(report);
                 }
 
                 cursor = result.Str("nextPageCursor");
