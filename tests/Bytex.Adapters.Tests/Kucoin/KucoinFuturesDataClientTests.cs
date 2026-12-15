@@ -3,6 +3,7 @@ using Bytex.Adapters.Kucoin;
 using Bytex.Adapters.Tests.Fixtures;
 using Bytex.Adapters.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -390,5 +391,37 @@ public sealed class KucoinFuturesDataClientTests
             missing.Length == 0,
             $"the KuCoin futures data client does not implement {string.Join(", ", missing)}, which the spot client "
             + "does. The base class would answer with a completed task and a caller would wait for nothing.");
+    }
+
+    [Fact]
+    public async Task Index_price_subscribe_and_unsubscribe_drive_the_contract_instrument_topic()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        await rig.Client.SubscribeAsync(
+            new SubscribeIndexPrices(_btc, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.Empty(rig.Sink.SubscriptionFailures);
+        JsonElement sub = await rig.NextControlAsync();
+        Assert.Equal("subscribe", sub.GetProperty("type").GetString());
+        Assert.Equal("/contract/instrument:XBTUSDTM", sub.GetProperty("topic").GetString());
+
+        await rig.Session.SendTextAsync("""
+            {"topic":"/contract/instrument:XBTUSDTM","type":"message","subject":"mark.index.price","data":
+             {"markPrice":84119.88,"indexPrice":84161.58,"granularity":1000,"timestamp":1729177117878}}
+            """);
+
+        Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+        IndexPriceUpdate index = Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(new Price(84161.6m, 1), index.Value);
+
+        await rig.Client.UnsubscribeAsync(
+            new UnsubscribeIndexPrices(_btc, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        JsonElement unsub = await rig.NextControlAsync();
+        Assert.Equal("unsubscribe", unsub.GetProperty("type").GetString());
+        Assert.Equal("/contract/instrument:XBTUSDTM", unsub.GetProperty("topic").GetString());
     }
 }

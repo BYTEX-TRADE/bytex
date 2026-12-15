@@ -194,6 +194,9 @@ public sealed class KucoinFuturesDataClient : DataClientBase
             case SubscribeMarkPrices m:
                 AddTopic($"/contract/instrument:{Raw(m.MarketKey)}");
                 break;
+            case SubscribeIndexPrices i:
+                AddTopic($"/contract/instrument:{Raw(i.MarketKey)}");
+                break;
             case SubscribeFundingRates f:
                 AddTopic($"/contract/instrument:{Raw(f.MarketKey)}");
                 break;
@@ -212,6 +215,7 @@ public sealed class KucoinFuturesDataClient : DataClientBase
             UnsubscribeBars b => $"/contractMarket/limitCandle:{Raw(b.CandleSeries.MarketKey)}_{Candles(b.CandleSeries.Spec)}",
             UnsubscribeOrderBookDeltas d => $"/contractMarket/level2Depth50:{Raw(d.MarketKey)}",
             UnsubscribeMarkPrices m => $"/contract/instrument:{Raw(m.MarketKey)}",
+            UnsubscribeIndexPrices i => $"/contract/instrument:{Raw(i.MarketKey)}",
             UnsubscribeFundingRates f => $"/contract/instrument:{Raw(f.MarketKey)}",
             _ => null,
         };
