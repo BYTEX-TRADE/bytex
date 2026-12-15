@@ -99,8 +99,8 @@ loop reads as the start of history. So the adapter uses `history-candles` only.
 Three measured behaviours it depends on:
 
 - Timestamps are the bar's **open, in milliseconds**; bars are re-stamped at close.
-- `endTime` bounds a candle's **open and excludes it**, so the adapter sends
-  `lastOpen + 1`.
+- `endTime` bounds a candle's **close**, not its open, so the adapter sends
+  `lastOpen + interval + 1` ms, one interval and a millisecond past the last open wanted.
 - `startTime` is **ignored** — a year-old window with both ends returned 200 rows that
   began before the start — and on spot a request with no `endTime` is refused outright.
   So no start is sent, and `BarWindow.Closed` and `Capped` decide the window.
