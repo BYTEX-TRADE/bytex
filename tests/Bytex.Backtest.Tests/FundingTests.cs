@@ -80,6 +80,24 @@ public sealed class FundingTests
     }
 
     [Fact]
+    public void Funding_is_charged_at_the_latest_price_even_when_it_was_quoted_rather_than_traded()
+    {
+        // One print at 50 000, then the market is quoted at 60 000 without trading again. The payment is on what the
+        // position is worth now, 60 000, as in the quote-only case: 6 USDT rather than the 5 the old print would make it.
+        using SimHarness sim = SimHarness.Perp(NoFees);
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .Trade(1200, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 60_000.0m, 60_000.0m)
+            .Funding(2500, Rate)
+            .Run();
+
+        FundingPayment payment = Assert.Single(sim.Exchange.FundingPayments);
+        Assert.Equal(new Money(-6m, Currencies.USDT), payment.Amount);
+        Assert.Equal(sim.Px(60_000.0m), payment.Price);
+    }
+
+    [Fact]
     public void Every_funding_time_charges_again()
     {
         using SimHarness sim = SimHarness.Perp(NoFees);

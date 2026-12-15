@@ -50,6 +50,24 @@ public sealed class LiquidationTests
     }
 
     [Fact]
+    public void A_quote_after_the_last_print_is_the_price_the_position_is_marked_at()
+    {
+        // The same fall as above, with one print at 50 000 before it and none after. The venue has seen the market at
+        // 47 400 since that print, where the account's 2 600 is all gone against a maintenance margin of 1 185; the
+        // print is history, and valuing the position at it says the account is still worth 2 600.
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .Trade(1200, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 47_400.0m, 47_400.0m)
+            .Quote(3000, 47_400.0m, 47_400.0m)
+            .Run();
+
+        Liquidation liquidation = Assert.Single(sim.Exchange.Liquidations);
+        Assert.Equal(sim.Px(47_400.0m), liquidation.Price);
+    }
+
+    [Fact]
     public void The_closing_order_is_the_venues_own_and_says_so()
     {
         using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());
