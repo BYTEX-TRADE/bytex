@@ -792,9 +792,11 @@ internal static class KeyCommands
     {
         HyperliquidExecutionClientConfig config = new() { BaseUrlHttp = baseUrl };
         HyperliquidCredentials credentials;
+        string signer;
         try
         {
             credentials = HyperliquidVenue.Credentials(config);
+            signer = credentials.Signer!;
         }
         catch (ArgumentException e)
         {
@@ -803,12 +805,12 @@ internal static class KeyCommands
             // say nothing about which.
             // Without the parameter name the framework appends, which names an argument of a method the reader of
             // this report has never seen.
+            report.KeyAccepted = false;
             report.Fail("auth", new Failure("bad_key", null, null, e.Message.Split(" (Parameter", StringSplitOptions.None)[0]));
             return;
         }
 
         using HyperliquidHttp http = new(config, loggerFactory.CreateLogger("hyperliquid"), requireCredentials: true);
-        string signer = credentials.Signer!;
         bool isWalletKey = signer.Equals(credentials.Account, StringComparison.OrdinalIgnoreCase);
 
         // Accepted, in the only sense this venue has one: the key is a valid scalar and it controls this address.
