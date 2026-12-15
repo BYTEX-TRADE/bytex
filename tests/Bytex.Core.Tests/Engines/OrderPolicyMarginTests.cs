@@ -115,7 +115,7 @@ public class OrderPolicyMarginTests
         Assert.Equal(0, h.Engine.MarginDeniedCount);
     }
 
-    [Fact(Skip = "BUG: #887 - an order that flips a position is margined on its whole size")]
+    [Fact]
     public void An_order_that_flips_a_position_is_judged_on_the_part_that_opens()
     {
         // Long 1 BTC at 1x: 50,000 of the 100,000 is posted for it, 50,000 is free. Selling 2 closes the long and
@@ -131,7 +131,7 @@ public class OrderPolicyMarginTests
         Assert.Equal(0, h.Engine.MarginDeniedCount);
     }
 
-    [Fact(Skip = "BUG: #887 - an order that flips a position is margined on its whole size")]
+    [Fact]
     public void An_order_that_flips_a_position_still_needs_margin_for_the_part_that_opens()
     {
         // The same flip with only 40,000 free: the short of 1 it opens needs 50,000, so it is still refused, and the

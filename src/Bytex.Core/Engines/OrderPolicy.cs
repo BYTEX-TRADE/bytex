@@ -620,9 +620,18 @@ public sealed class OrderPolicy : Component
                 && !order.IsReduceOnly && !WouldReduce(order))
             {
                 Quantity size = order.IsQuoteQuantity ? instrument.MakeQuantity(order.Quantity.Value / refPx.Value) : order.Quantity;
+
+                // An order against the position that is larger than it closes the position and opens the other side
+                // with the rest. Only that rest is a new position to be paid for; the part that closes gives margin back.
+                decimal net = _portfolio.NetPosition(order.MarketKey);
+                if ((net > 0m && order.IsSell) || (net < 0m && order.IsBuy))
+                {
+                    size = new Quantity(Math.Max(size.Value - Math.Abs(net), 0m), size.Precision);
+                }
+
                 Money required = marginAccount.CalculateInitialMargin(instrument, size, refPx);
                 Money free = marginAccount.BalanceFree(required.Currency) ?? Money.Zero(required.Currency);
-                if (free.Amount < required.Amount)
+                if (required.Amount > 0m && free.Amount < required.Amount)
                 {
                     MarginDeniedCount++;
                     return string.Create(
