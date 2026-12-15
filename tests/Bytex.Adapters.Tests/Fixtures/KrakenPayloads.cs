@@ -198,6 +198,16 @@ internal static class KrakenPayloads
         {"channel":"ohlc","type":"update","timestamp":"2026-09-25T17:48:26.844359566Z","data":[{"symbol":"BTC/USD","open":83729.5,"high":83745.2,"low":83729.4,"close":83744.3,"trades":33,"volume":0.21155628,"vwap":83736.4,"interval_begin":"2026-09-25T17:48:00.000000000Z","interval":1,"timestamp":"2026-09-25T17:49:00.000000Z"}]}
         """;
 
+    /// <summary>
+    /// What the venue answers an <c>ohlc</c> subscription with before any update: a snapshot of the recent candles,
+    /// oldest first, every one but the last already closed. Recorded on 2026-12-15 for BTC/USD at one minute, when it
+    /// held ten candles; the last three are kept here unedited.
+    /// </summary>
+    public const string CandleSnapshot = """
+        {"channel":"ohlc","type":"snapshot","timestamp":"2026-12-15T12:10:17.057243448Z","data":[{"symbol":"BTC/USD","open":45450.1,"high":45464.5,"low":45440.5,"close":45459.8,"trades":49,"volume":0.65552253,"vwap":45454.1,"interval_begin":"2026-12-15T12:08:00.000000000Z","interval":1,"timestamp":"2026-12-15T12:09:00.000000Z"},{"symbol":"BTC/USD","open":45459.7,"high":45495.3,"low":45428.1,"close":45483.0,"trades":77,"volume":0.68303388,"vwap":45454.3,"interval_begin":"2026-12-15T12:09:00.000000000Z","interval":1,"timestamp":"2026-12-15T12:10:00.000000Z"},{"symbol":"BTC/USD","open":45483.5,"high":45483.5,"low":45465.7,"close":45467.4,"trades":18,"volume":1.00950967,"vwap":45466.6,"interval_begin":"2026-12-15T12:10:00.000000000Z","interval":1,"timestamp":"2026-12-15T12:11:00.000000Z"}]}
+        """;
+
+
     // ----- spot: the private socket. PUBLISHED SHAPES, NOT RECORDED -----
 
     /// <summary>

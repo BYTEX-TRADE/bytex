@@ -387,12 +387,24 @@ public sealed class KrakenDataClient : DataClientBase
                     break;
 
                 case KrakenStream.OhlcChannel:
-                    foreach (JsonElement row in data.EnumerateArray())
                     {
-                        HandleCandle(row);
-                    }
+                        // A subscription opens with a snapshot of the recent candles, every one but the last already
+                        // closed. Those are history rather than bars that have just closed, so of a snapshot only the
+                        // last row of each symbol is read: the candle still forming.
+                        JsonElement[] rows = [.. data.EnumerateArray()];
+                        for (int i = 0; i < rows.Length; i++)
+                        {
+                            string symbol = rows[i].Str("symbol");
+                            if (snapshot && rows.Skip(i + 1).Any(r => r.Str("symbol") == symbol))
+                            {
+                                continue;
+                            }
 
-                    break;
+                            HandleCandle(rows[i]);
+                        }
+
+                        break;
+                    }
             }
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException)
