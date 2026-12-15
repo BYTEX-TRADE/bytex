@@ -90,7 +90,7 @@ public sealed class CsvEdgeCaseTests : IDisposable
         Assert.Single(CsvLoader.LoadBars(path, TestInstruments.BtcUsdt(), Sample.BtcMinute));
     }
 
-    [Fact(Skip = "BUG: #1077 a mapped volume column that is not in the file is silently read as zero volume")]
+    [Fact]
     public void A_mapped_optional_column_that_is_not_in_the_file_is_an_error()
     {
         // Volume is optional only while it keeps its default name. Once the caller says where it is, a file without
