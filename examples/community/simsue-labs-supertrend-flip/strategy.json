@@ -1,0 +1,182 @@
+{
+  "schemaVersion": "2.0",
+  "id": "simsue-labs-supertrend-flip",
+  "name": "Supertrend flip, both ways, with a cooldown",
+  "description": "Buy when the close crosses above the Supertrend line and sell when it closes back below it. The line is an ATR band that follows price and only tightens until price closes through it, so the strategy is in the market while the band agrees with the position and out of it the moment it does not. There is no target and no trail: the band is both the entry and the exit, and a cooldown after every close is the only brake on how often the band can be crossed.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "trend-following",
+      "supertrend",
+      "atr",
+      "long-only",
+      "flip"
+    ],
+    "createdWith": "bytex/0.10.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "period",
+      "type": "int",
+      "label": "Supertrend ATR period",
+      "value": "10",
+      "min": "2",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "multiplier",
+      "type": "decimal",
+      "label": "Supertrend multiplier",
+      "value": "3.0",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a close (bars)",
+      "value": "60",
+      "min": "0",
+      "max": "5000",
+      "step": "10"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.05",
+      "min": "0.001",
+      "max": "1",
+      "step": "0.001"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "st",
+      "type": "ind.supertrend",
+      "params": {
+        "period": {
+          "$param": "period"
+        },
+        "multiplier": {
+          "$param": "multiplier"
+        }
+      }
+    },
+    {
+      "id": "turnUp",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above"
+      }
+    },
+    {
+      "id": "turnDown",
+      "type": "cond.cross",
+      "params": {
+        "direction": "below"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "flat",
+      "type": "act.close",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "st:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "turnUp:value"
+    },
+    {
+      "from": "st:value",
+      "to": "turnUp:reference"
+    },
+    {
+      "from": "bars:close",
+      "to": "turnDown:value"
+    },
+    {
+      "from": "st:value",
+      "to": "turnDown:reference"
+    },
+    {
+      "from": "turnUp:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "turnDown:out",
+      "to": "flat:trigger"
+    }
+  ]
+}
