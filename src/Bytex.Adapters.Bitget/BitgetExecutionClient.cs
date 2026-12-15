@@ -840,12 +840,16 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             // The venue will not take a replacement under the id it is cancelling, so the engine's id carries a
             // marker. Everything that later names this order translates it back.
             body["newClientOid"] = command.ClientOrderId.Value + ReplacementSuffix;
-            if (command.Quantity is { } size)
+
+            // The replacement is a whole new order and the venue requires both its size and its price, so whichever
+            // of the two the amendment leaves alone is sent as the order already has it.
+            Order? held = Services.Cache.Order(command.ClientOrderId);
+            if ((command.Quantity ?? held?.Quantity) is { } size)
             {
                 body["size"] = Json.Fmt(size.Value);
             }
 
-            if (command.Price is { } price)
+            if ((command.Price ?? held?.Price) is { } price)
             {
                 body["price"] = Json.Fmt(price.Value);
             }
