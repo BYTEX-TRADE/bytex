@@ -675,6 +675,56 @@ public sealed class GateExecutionClientTests
         Assert.Equal(100m, usdt.Locked.Amount);
     }
 
+    [Theory(Skip = "BUG: #1803 Gate fill reports stop at the venue's first page of trades")]
+    [InlineData(GateProductType.Spot)]
+    [InlineData(GateProductType.Futures)]
+    public async Task Fill_reports_since_a_time_page_past_the_venues_first_answer(GateProductType product)
+    {
+        // Both trade reads answer 100 rows unless asked for more, and at most 1000 at a time: spot pages with `page`
+        // and filters by `from`/`to` itself; the perpetual market's my_trades knows no time at all and answers the
+        // account's newest trades, so a window is read from my_trades_timerange, paged with `offset`. Mass status
+        // asks for every fill since a time, so a busy period silently lost everything past the first answer.
+        const int Trades = 1200;
+        const long FirstTrade = 1_700_000_100;
+        await using Rig rig = await new Rig(product).ConnectAsync();
+
+        // The venue's trades, newest first, as its lists are.
+        int[] ids = [.. Enumerable.Range(1, Trades).Reverse()];
+        string SpotRow(int id) =>
+            $$"""{"id":"{{id}}","create_time":"{{FirstTrade + id}}","create_time_ms":"{{(FirstTrade + id) * 1000}}.000","currency_pair":"BTC_USDT","side":"buy","role":"taker","amount":"0.001","price":"84000","order_id":"170000001","fee":"0.000002","fee_currency":"BTC","point_fee":"0","gt_fee":"0","text":"t-O-1"}""";
+        string FuturesRow(int id, string idField) =>
+            $$"""{"{{idField}}":{{(idField == "id" ? id.ToString() : "\"" + id + "\"")}},"create_time":{{FirstTrade + id}}.000,"contract":"BTC_USDT","order_id":"900000001","size":10,"price":"84000","role":"taker","text":"t-O-1","fee":"0.0042","point_fee":"0"}""";
+        static int Limit(RecordedRequest r) => r.Query("limit") is { } l ? Math.Min(int.Parse(l, System.Globalization.CultureInfo.InvariantCulture), 1000) : 100;
+        static long? Seconds(RecordedRequest r, string name) => r.Query(name) is { } v ? long.Parse(v, System.Globalization.CultureInfo.InvariantCulture) : null;
+        IEnumerable<int> Window(RecordedRequest r) =>
+            ids.Where(id => (Seconds(r, "from") is not { } from || FirstTrade + id >= from) && (Seconds(r, "to") is not { } to || FirstTrade + id <= to));
+
+        rig.Routes
+            .On("GET", "/api/v4/spot/my_trades", r =>
+            {
+                int page = r.Query("page") is { } p ? int.Parse(p, System.Globalization.CultureInfo.InvariantCulture) : 1;
+                return StubResponse.Json("[" + string.Join(",", Window(r).Skip((page - 1) * Limit(r)).Take(Limit(r)).Select(SpotRow)) + "]");
+            })
+            .On("GET", "/api/v4/futures/usdt/my_trades", r =>
+            {
+                int offset = r.Query("offset") is { } o ? int.Parse(o, System.Globalization.CultureInfo.InvariantCulture) : 0;
+                return StubResponse.Json("[" + string.Join(",", ids.Skip(offset).Take(Limit(r)).Select(id => FuturesRow(id, "id"))) + "]");
+            })
+            .On("GET", "/api/v4/futures/usdt/my_trades_timerange", r =>
+            {
+                int offset = r.Query("offset") is { } o ? int.Parse(o, System.Globalization.CultureInfo.InvariantCulture) : 0;
+                return StubResponse.Json("[" + string.Join(",", Window(r).Skip(offset).Take(Limit(r)).Select(id => FuturesRow(id, "trade_id"))) + "]");
+            });
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(
+            rig.Traded.Id, null, UnixNanos.FromSeconds(FirstTrade), null, CancellationToken.None);
+
+        Assert.Equal(Trades, fills.Count);
+        Assert.Equal(Trades, fills.Select(f => f.TradeId).Distinct().Count());
+        Assert.Contains(fills, f => f.TradeId == new TradeId("1"));
+        Assert.Contains(fills, f => f.TradeId == new TradeId(Trades.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
     [Fact]
     public async Task A_mass_status_asks_for_orders_fills_and_positions()
     {
