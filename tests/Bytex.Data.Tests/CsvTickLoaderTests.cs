@@ -89,6 +89,31 @@ public sealed class CsvTickLoaderTests : IDisposable
         Assert.Contains($"'{missing}'", error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("\"TRD1,buy")]
+    [InlineData("TRD\"1,buy")]
+    [InlineData("TRD\"1\",buy")]
+    [InlineData("\"TRD1\"x,buy")]
+    [InlineData("\"TRD1\" \"2\",buy")]
+    public void Trade_id_quoting_errors_are_rejected(string fields)
+    {
+        string path = _temp.WriteLines("trades.csv", "timestamp,price,size,trade_id,side",
+            $"2024-01-01T00:00:00Z,100,1,{fields}");
+
+        Assert.Throws<FormatException>(() => CsvLoader.LoadTradeTicks(path, TestInstruments.BtcUsdt()));
+    }
+
+    [Fact]
+    public void Spaces_around_a_quoted_trade_id_preserve_escapes_and_the_next_field()
+    {
+        string path = _temp.WriteLines("trades.csv", "timestamp,price,size,trade_id,side",
+            "2024-01-01T00:00:00Z,100,1,  \"TRD,\"\"1\"\"\"  ,buy");
+
+        TradeTick trade = Assert.Single(CsvLoader.LoadTradeTicks(path, TestInstruments.BtcUsdt()));
+        Assert.Equal(new TradeId("TRD,\"1\""), trade.TradeId);
+        Assert.Equal(AggressorSide.Buyer, trade.Aggressor);
+    }
+
     [Fact]
     public void Default_trade_columns_map_to_every_trade_field()
     {
