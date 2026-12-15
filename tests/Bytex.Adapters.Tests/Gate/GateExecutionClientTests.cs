@@ -675,7 +675,7 @@ public sealed class GateExecutionClientTests
         Assert.Equal(100m, usdt.Locked.Amount);
     }
 
-    [Theory(Skip = "BUG: #1803 Gate fill reports stop at the venue's first page of trades")]
+    [Theory]
     [InlineData(GateProductType.Spot)]
     [InlineData(GateProductType.Futures)]
     public async Task Fill_reports_since_a_time_page_past_the_venues_first_answer(GateProductType product)
