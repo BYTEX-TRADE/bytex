@@ -430,6 +430,45 @@ public sealed class OkxExecutionClientTests
         Assert.Contains("insufficient balance", rejected.Reason, StringComparison.Ordinal);
     }
 
+    // Recorded from the venue: a refused order is answered with the envelope code 1 and "All operations failed", and
+    // the reason is in the row's sCode and sMsg, which the venue documents as the result wherever a row carries them.
+    private static string AllOperationsFailed(string clientOrderId, string code, string message) =>
+        "{\"code\":\"1\",\"data\":[{\"clOrdId\":\"" + clientOrderId + "\",\"ordId\":\"\",\"sCode\":\"" + code + "\",\"sMsg\":\"" + message
+        + "\",\"tag\":\"\",\"ts\":\"1753979177157\"}],\"inTime\":\"1753979177157408\",\"msg\":\"All operations failed\",\"outTime\":\"1753979177157874\"}";
+
+    [Fact]
+    public async Task An_order_refused_with_all_operations_failed_carries_the_venues_reason_for_it()
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        rig.Routes.On("POST", OrderPath, r => StubResponse.Json(
+            AllOperationsFailed(Body(r).GetProperty("clOrdId").GetString()!, "51008", "Order failed. Insufficient USDT balance in account.")));
+
+        MarketOrder order = rig.Orders.Market(_pair, OrderSide.Buy, rig.Instrument(_pair).MakeQuantity(0.01m));
+        await rig.SubmitAsync(order);
+
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+        OrderRejected rejected = await rig.Sink.NextOrderEventAsync<OrderRejected>();
+        Assert.Equal("Order failed. Insufficient USDT balance in account.", rejected.Reason);
+    }
+
+    [Fact]
+    public async Task An_amendment_refused_with_all_operations_failed_carries_the_venues_reason_for_it()
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        rig.Routes.On("POST", OkxVenue.AmendOrderPath, r => StubResponse.Json(
+            AllOperationsFailed(Body(r).GetProperty("clOrdId").GetString()!, "51503", "Order modification failed as the order has been filled, canceled or does not exist.")));
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, _pair, new ClientOrderId("O1"), null, null, rig.Instrument(_pair).MakePrice(99m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.IsType<OrderPendingUpdate>(await rig.Sink.NextOrderEventAsync());
+        OrderModifyRejected rejected = await rig.Sink.NextOrderEventAsync<OrderModifyRejected>();
+        Assert.Equal("Order modification failed as the order has been filled, canceled or does not exist.", rejected.Reason);
+    }
+
     [Fact]
     public async Task An_order_for_an_instrument_this_client_does_not_know_is_refused()
     {
