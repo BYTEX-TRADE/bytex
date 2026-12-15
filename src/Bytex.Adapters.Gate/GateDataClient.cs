@@ -431,12 +431,13 @@ public sealed class GateDataClient : DataClientBase
             d.Dec("a"),
             d.Bool("w"));
 
-        foreach (GateCandle closed in _candles.Accept(candleSeries, candle))
+        IReadOnlyList<GateCandle> closedCandles = _candles.Accept(candleSeries, candle, out bool isForming);
+        foreach (GateCandle closed in closedCandles)
         {
             HandleData(Bar(candleSeries, instrument, closed));
         }
 
-        if (_config.HandleRevisedBars)
+        if (_config.HandleRevisedBars && isForming)
         {
             HandleData(Bar(candleSeries, instrument, candle) with { IsRevision = true });
         }
@@ -498,6 +499,7 @@ internal sealed class GateCandles
 {
     private readonly Dictionary<string, CandleSeries> _byName = new(StringComparer.Ordinal);
     private readonly Dictionary<CandleSeries, GateCandle> _forming = new();
+    private readonly Dictionary<CandleSeries, long> _lastClosed = new();
     private readonly object _gate = new();
 
     /// <summary>Remembers that <paramref name="name"/> - the venue's "1m_BTC_USDT" - is this bar type.</summary>
@@ -516,6 +518,7 @@ internal sealed class GateCandles
             if (_byName.Remove(name, out CandleSeries candleSeries))
             {
                 _forming.Remove(candleSeries);
+                _lastClosed.Remove(candleSeries);
             }
         }
     }
@@ -530,17 +533,25 @@ internal sealed class GateCandles
 
     /// <summary>
     /// Takes an update and answers with the candles it has just closed - none, or the one it replaced. An update
-    /// older than what is held is dropped: the delivery socket sends the previous candle alongside the forming one,
-    /// so the same interval arrives again after it has been published.
+    /// older than or equal to the last closed interval (or older than the forming interval) is dropped: the delivery
+    /// socket sends the previous candle alongside the forming one, and spot/futures sockets may redeliver a closed
+    /// frame after it has already been published.
     /// </summary>
-    public IReadOnlyList<GateCandle> Accept(CandleSeries candleSeries, GateCandle update)
+    public IReadOnlyList<GateCandle> Accept(CandleSeries candleSeries, GateCandle update, out bool isForming)
     {
         lock (_gate)
         {
+            if (_lastClosed.TryGetValue(candleSeries, out long lastClosed) && update.OpenSeconds <= lastClosed)
+            {
+                isForming = false;
+                return [];
+            }
+
             if (_forming.TryGetValue(candleSeries, out GateCandle? current))
             {
                 if (update.OpenSeconds < current.OpenSeconds)
                 {
+                    isForming = false;
                     return [];
                 }
 
@@ -551,10 +562,14 @@ internal sealed class GateCandles
                     if (update.WindowClosed)
                     {
                         _forming.Remove(candleSeries);
+                        _lastClosed[candleSeries] = update.OpenSeconds;
+                        isForming = false;
                         return [current, update];
                     }
 
                     _forming[candleSeries] = update;
+                    _lastClosed[candleSeries] = current.OpenSeconds;
+                    isForming = true;
                     return [current];
                 }
             }
@@ -564,10 +579,13 @@ internal sealed class GateCandles
                 // The venue says this interval is done, so nothing more will change it and holding it would only
                 // delay the bar until the next interval's first trade - which on a quiet pair is a long time.
                 _forming.Remove(candleSeries);
+                _lastClosed[candleSeries] = update.OpenSeconds;
+                isForming = false;
                 return [update];
             }
 
             _forming[candleSeries] = update;
+            isForming = true;
             return [];
         }
     }

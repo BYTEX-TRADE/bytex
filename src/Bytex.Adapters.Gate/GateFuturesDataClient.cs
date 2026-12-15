@@ -499,12 +499,13 @@ public class GateFuturesDataClient : DataClientBase
             d.Dec("v"),
             d.Bool("w"));
 
-        foreach (GateCandle closed in _candles.Accept(candleSeries, candle))
+        IReadOnlyList<GateCandle> closedCandles = _candles.Accept(candleSeries, candle, out bool isForming);
+        foreach (GateCandle closed in closedCandles)
         {
             HandleData(Bar(candleSeries, instrument, closed));
         }
 
-        if (_config.HandleRevisedBars)
+        if (_config.HandleRevisedBars && isForming)
         {
             HandleData(Bar(candleSeries, instrument, candle) with { IsRevision = true });
         }
