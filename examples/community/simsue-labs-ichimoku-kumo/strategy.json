@@ -1,0 +1,213 @@
+{
+  "schemaVersion": "2.0",
+  "id": "simsue-labs-ichimoku-kumo",
+  "name": "Ichimoku cloud breakout, exit under the cloud",
+  "description": "Buy the bar the close crosses above the Ichimoku cloud and leave it the bar the close crosses back below the cloud, with the conversion line above the base line required at the entry and a cooldown after every close as the only brake. The cloud is the part of Ichimoku this engine had not been asked for yet (ind.ichimoku), and the interesting property is that the two edges of the cloud are not the same line: entering at the top and leaving at the bottom widens the hold without adding a round trip, which is exactly what the fee arithmetic in the README rewards. No target, no trail, no stop: the cloud is the entire rule.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "trend-following",
+      "ichimoku",
+      "cloud",
+      "long-only",
+      "breakout"
+    ],
+    "createdWith": "bytex/0.10.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "conversion",
+      "type": "int",
+      "label": "Conversion line (Tenkan) period",
+      "value": "9",
+      "min": "2",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "base",
+      "type": "int",
+      "label": "Base line (Kijun) period",
+      "value": "26",
+      "min": "2",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "spanB",
+      "type": "int",
+      "label": "Span B period",
+      "value": "52",
+      "min": "2",
+      "max": "400",
+      "step": "1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a close (bars)",
+      "value": "60",
+      "min": "0",
+      "max": "5000",
+      "step": "10"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.05",
+      "min": "0.001",
+      "max": "1",
+      "step": "0.001"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "ich",
+      "type": "ind.ichimoku",
+      "params": {
+        "conversion": {
+          "$param": "conversion"
+        },
+        "base": {
+          "$param": "base"
+        },
+        "spanB": {
+          "$param": "spanB"
+        }
+      }
+    },
+    {
+      "id": "enter",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above"
+      }
+    },
+    {
+      "id": "leave",
+      "type": "cond.cross",
+      "params": {
+        "direction": "below"
+      }
+    },
+    {
+      "id": "trend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "flat",
+      "type": "act.close",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "ich:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "enter:value"
+    },
+    {
+      "from": "ich:cloudTop",
+      "to": "enter:reference"
+    },
+    {
+      "from": "bars:close",
+      "to": "leave:value"
+    },
+    {
+      "from": "ich:cloudBottom",
+      "to": "leave:reference"
+    },
+    {
+      "from": "ich:conversion",
+      "to": "trend:a"
+    },
+    {
+      "from": "ich:base",
+      "to": "trend:b"
+    },
+    {
+      "from": "enter:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "trend:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "setup:c"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "leave:out",
+      "to": "flat:trigger"
+    }
+  ]
+}
