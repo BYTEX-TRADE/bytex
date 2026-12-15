@@ -348,7 +348,7 @@ public sealed class BacktestStatisticsTests
         Assert.Equal(0.05m, usdt.MaxDrawdownPercent);
     }
 
-    [Fact(Skip = "BUG: #1844 a fee paid outside the settlement currency never reaches that currency's P&L or curve")]
+    [Fact]
     public void A_fee_paid_in_a_currency_the_position_does_not_settle_in_is_a_loss_in_that_currency()
     {
         // The USDT perpetual pays its fee in BNB: one BNB a fill, from ten. The trade itself is flat, so the two BNB the
