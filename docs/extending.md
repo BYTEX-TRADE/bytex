@@ -9,7 +9,7 @@ fork: every one of them is a public interface and a registration.
 | A strategy | `Strategy` / `Strategy<TConfig>` | `node.AddStrategy`, or a plugin's `IStrategyProvider` | [0004](design/0004-strategy-sdk.md) |
 | A non-trading component (a monitor, a recorder) | `RuntimeModule` | `node.AddRuntimeModule` | [0004](design/0004-strategy-sdk.md) |
 | A venue or a data vendor | `IDataClient`, `IExecutionClient`, `IInstrumentProvider` | a plugin's client factories | [0005](design/0005-adapter-sdk.md) |
-| An execution algorithm | `OrderSchedule` | `node.AddOrderSchedule`, or a plugin | [0004](design/0004-strategy-sdk.md) |
+| An execution algorithm | `OrderSchedule` | `engine.AddOrderSchedule` in a backtest, or a plugin's `IOrderScheduleProvider` named in a node's `orderSchedules` | [0004](design/0004-strategy-sdk.md) |
 | An indicator | `Indicator`, or `IOrderBookIndicator` for one that reads the book | `RegisterIndicatorFor…`, and `IIndicatorFactory` to name it in configuration | [Indicators](concepts/indicators.md) |
 | A venue behaviour a backtest should charge for | `ISimulationModule` | `SimulatedVenueConfig.Modules` | [Backtesting](concepts/backtesting.md) |
 | A margin rule | `IMarginModel` | `SimulatedVenueConfig.MarginModel`, or `MarginAccount.MarginModel` | [Risk](concepts/risk.md) |
