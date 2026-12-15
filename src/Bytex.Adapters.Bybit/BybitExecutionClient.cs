@@ -812,29 +812,69 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         foreach (IReadOnlyDictionary<string, string> market in Markets(marketKey))
         {
             Dictionary<string, string> q = new(market, StringComparer.Ordinal) { ["category"] = Category };
-            JsonElement result = await _http.GetSignedAsync("/v5/position/list", q, ct).ConfigureAwait(false);
-            foreach (JsonElement p in result.GetProperty("list").EnumerateArray())
+            await AddPositionsAsync(q, reports, ct).ConfigureAwait(false);
+        }
+
+        if (marketKey is null)
+        {
+            // Listed by settle coin or base coin, the venue returns only positions with a size, so one closed at the
+            // venue - by hand, by a liquidation, while this node was down - is absent rather than reported flat, and
+            // reconciliation compares only what is reported. Each position this node still holds and the listing
+            // left out is asked about by symbol, which the venue answers whether or not the account holds one.
+            HashSet<MarketKey> reported = [.. reports.Select(r => r.MarketKey)];
+            MarketKey[] missing =
+            [
+                .. Services.Cache.PositionsOpen(Venue)
+                    .Select(p => p.MarketKey)
+                    .Distinct()
+                    .Where(id => !reported.Contains(id) && TradedHere(id))
+            ];
+
+            foreach (MarketKey id in missing)
             {
-                decimal size = p.Dec("size");
-                if (size == 0m)
-                {
-                    continue;
-                }
-
-                MarketKey posId = BybitVenue.ToMarketKey(p.Str("symbol"), _config.ProductType);
-                Instrument? instrument = _instruments.Find(posId) ?? Services.Cache.Instrument(posId);
-                if (instrument is null)
-                {
-                    continue;
-                }
-
-                reports.Add(new PositionStatusReport(AccountId, posId, p.Str("side") == "Buy" ? PositionSide.Long : PositionSide.Short, instrument.MakeQuantity(size),
-                    p.Ms("updatedTime"), Clock.Timestamp, Guid.NewGuid(), null, p.Dec("avgPrice") > 0m ? p.Dec("avgPrice") : null));
+                Dictionary<string, string> q = new(StringComparer.Ordinal) { ["category"] = Category, ["symbol"] = BybitVenue.ToRawSymbol(id) };
+                await AddPositionsAsync(q, reports, ct).ConfigureAwait(false);
             }
         }
 
         return reports;
     }
+
+    private async Task AddPositionsAsync(Dictionary<string, string> query, List<PositionStatusReport> reports, CancellationToken ct)
+    {
+        JsonElement result = await _http.GetSignedAsync("/v5/position/list", query, ct).ConfigureAwait(false);
+        foreach (JsonElement p in result.GetProperty("list").EnumerateArray())
+        {
+            MarketKey posId = BybitVenue.ToMarketKey(p.Str("symbol"), _config.ProductType);
+            Instrument? instrument = _instruments.Find(posId) ?? Services.Cache.Instrument(posId);
+            if (instrument is null)
+            {
+                continue;
+            }
+
+            decimal size = p.Dec("size");
+            if (size == 0m)
+            {
+                // Flat is still a position the venue lists, and reporting it keeps reconciliation able to close one
+                // this node thinks is open.
+                reports.Add(new PositionStatusReport(AccountId, posId, PositionSide.Flat, instrument.MakeQuantity(0m),
+                    Clock.Timestamp, Clock.Timestamp, Guid.NewGuid()));
+                continue;
+            }
+
+            reports.Add(new PositionStatusReport(AccountId, posId, p.Str("side") == "Buy" ? PositionSide.Long : PositionSide.Short, instrument.MakeQuantity(size),
+                p.Ms("updatedTime"), Clock.Timestamp, Guid.NewGuid(), null, p.Dec("avgPrice") > 0m ? p.Dec("avgPrice") : null));
+        }
+    }
+
+    /// <summary>Whether an instrument is one this client's category trades, so a position on it can be asked about here.</summary>
+    private bool TradedHere(MarketKey id) =>
+        (_instruments.Find(id) ?? Services.Cache.Instrument(id)) is { } instrument
+        && instrument.RawSymbol is { } raw
+        && BybitVenue.ToMarketKey(raw.Value, _config.ProductType) == id
+        && instrument.InstrumentClass != InstrumentClass.Spot
+        && instrument.IsInverse == (_config.ProductType == BybitProductType.Inverse)
+        && (instrument.InstrumentClass == InstrumentClass.Option) == (_config.ProductType == BybitProductType.Option);
 
     private static OrderType MapOrderType(string orderType, string stopOrderType)
     {
