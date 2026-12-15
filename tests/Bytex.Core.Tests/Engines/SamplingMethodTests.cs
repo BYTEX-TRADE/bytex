@@ -336,7 +336,7 @@ public class SamplingMethodTests
     // Why: a week bar covers a calendar week, Monday 00:00 to Monday 00:00 UTC, which is the week every venue the engine
     // asks for "1w"/"W"/"1W" candles builds (Binance, Bybit, OKX, KuCoin futures). Floored on the Unix epoch, which fell
     // on a Thursday, a computed week ran Thursday to Thursday and never matched the venue's own week candle.
-    [Fact(Skip = "BUG: #1800 computed week bars run Thursday to Thursday instead of Monday to Monday")]
+    [Fact]
     public void Week_bars_open_and_close_on_Monday_midnight_utc()
     {
         List<Bar> bars = new();

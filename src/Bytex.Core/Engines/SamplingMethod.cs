@@ -274,8 +274,15 @@ public sealed class ValueBarAggregator : BarAggregator
 /// </summary>
 public sealed class TimeBarAggregator : BarAggregator
 {
+    /// <summary>
+    /// How far the first Monday, 1970-01-05, is from the epoch, which fell on a Thursday. A week runs Monday to Monday
+    /// at every venue whose week candle this has to agree with, so its windows are counted from there.
+    /// </summary>
+    private const long WeekOriginNanos = 4L * UnixNanos.NanosPerDay;
+
     private readonly string _timerName;
     private readonly long _intervalNanos;
+    private readonly long _originNanos;
     private readonly bool _buildWithNoUpdates;
     private readonly bool _timestampOnClose;
     private UnixNanos _nextClose;
@@ -299,6 +306,7 @@ public sealed class TimeBarAggregator : BarAggregator
         }
 
         _intervalNanos = candleSeries.Spec.IntervalNanos;
+        _originNanos = candleSeries.Spec.Aggregation == SamplingMethod.Week ? WeekOriginNanos : 0L;
         _timerName = $"bar-{candleSeries}";
         _buildWithNoUpdates = buildWithNoUpdates;
         _timestampOnClose = timestampOnClose;
@@ -314,7 +322,7 @@ public sealed class TimeBarAggregator : BarAggregator
         _started = true;
         UnixNanos now = Clock.Timestamp;
         _watchingFrom = now;
-        _nextClose = now.FloorTo(_intervalNanos).AddNanos(_intervalNanos);
+        _nextClose = now.AddNanos(-_originNanos).FloorTo(_intervalNanos).AddNanos(_originNanos + _intervalNanos);
         Clock.SetTimer(_timerName, TimeSpan.FromTicks(_intervalNanos / UnixNanos.NanosPerTick), _nextClose.AddNanos(-_intervalNanos), null, OnTimer);
     }
 
