@@ -867,6 +867,44 @@ public sealed class BitgetExecutionClientTests
         Assert.Equal(LiquiditySide.Taker, fromFutures.LiquiditySide);
     }
 
+    [Fact(Skip = "BUG: #1835 Bitget fill reports stop at the venue's first page of 100 fills")]
+    public async Task Fill_reports_page_past_the_venues_first_hundred_fills()
+    {
+        // Both fill endpoints answer at most 100 rows, newest first, and give older ones only when asked with
+        // idLessThan. A busy day has more than 100 fills, and reconciliation must see all of them.
+        static string SpotRow(int id) =>
+            $$$"""{"symbol":"BTCUSDT","orderId":"1","tradeId":"{{{id}}}","orderType":"limit","side":"buy","priceAvg":"50000","size":"0.01","amount":"500","tradeScope":"taker","cTime":"1790358274804","feeDetail":{"feeCoin":"USDT","totalFee":"-0.30"}}""";
+        static string FuturesRow(int id) =>
+            $$$"""{"tradeId":"{{{id}}}","symbol":"BTCUSDT","orderId":"1","price":"50000","baseVolume":"0.01","side":"buy","tradeScope":"taker","cTime":"1790358274804","feeDetail":[{"feeCoin":"USDT","fee":"-0.30"}]}""";
+
+        // Trade ids 1000 down to 901 on the first page, 900 down to 851 on the second.
+        static IEnumerable<int> Page(string? idLessThan) => idLessThan is null
+            ? Enumerable.Range(901, 100).Reverse()
+            : int.Parse(idLessThan, System.Globalization.CultureInfo.InvariantCulture) == 901
+                ? Enumerable.Range(851, 50).Reverse()
+                : [];
+
+        await using Rig spot = await new Rig().ConnectAsync();
+        spot.Routes.On("GET", SpotFills, r => StubResponse.Json(BitgetPayloads.Envelope(
+            "[" + string.Join(",", Page(r.Query("idLessThan")).Select(SpotRow)) + "]")));
+
+        IReadOnlyList<FillReport> fromSpot = await spot.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None);
+        Assert.Equal(150, fromSpot.Count);
+        Assert.Equal(150, fromSpot.Select(f => f.TradeId).Distinct().Count());
+
+        await using Rig futures = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        futures.Routes.On("GET", FuturesFills, r =>
+        {
+            int[] rows = [.. Page(r.Query("idLessThan"))];
+            string endId = rows.Length > 0 ? rows[^1].ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+            return StubResponse.Json(BitgetPayloads.Envelope(
+                "{\"fillList\":[" + string.Join(",", rows.Select(FuturesRow)) + "],\"endId\":\"" + endId + "\"}"));
+        });
+
+        IReadOnlyList<FillReport> fromFutures = await futures.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None);
+        Assert.Equal(150, fromFutures.Count);
+    }
+
     [Fact]
     public async Task Positions_come_back_with_the_side_the_venue_names_rather_than_a_sign()
     {
