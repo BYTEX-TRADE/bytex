@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Bytex.Core.Plugins;
 using Bytex.Core.Trading;
@@ -36,7 +37,16 @@ public sealed class DocumentStrategyProvider : IStrategyProvider
         try
         {
             DocumentStrategyConfig config = ParsePayload(definition);
-            ValidationReport report = new DocumentValidator(_catalog).Validate(config.Document);
+
+            // The strategy that runs is the document with its overrides in it, so that is the one to judge: an override
+            // is held to the limits the document set for the parameter, and one naming no parameter overrides nothing.
+            string[] unknown = [.. (config.ParameterOverrides?.Keys ?? []).Where(name => config.Document.Parameter(name) is null)];
+            if (unknown.Length > 0)
+            {
+                return ValidationResult.Invalid([.. unknown.Select(name => $"parameterOverrides names '{name}', which is not a parameter of the document, so it would override nothing.")]);
+            }
+
+            ValidationReport report = new DocumentValidator(_catalog).Validate(WithOverrides(config.Document, config.ParameterOverrides));
             return report.IsValid ? ValidationResult.Valid : ValidationResult.Invalid(report.Blocks.Select(b => b.ToString()).ToArray());
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException)
@@ -51,6 +61,14 @@ public sealed class DocumentStrategyProvider : IStrategyProvider
         DocumentStrategyConfig config = ParsePayload(definition);
         return new DocumentStrategy(config, _catalog);
     }
+
+    private static StrategyDocument WithOverrides(StrategyDocument document, IReadOnlyDictionary<string, decimal>? overrides) =>
+        overrides is null || overrides.Count == 0
+            ? document
+            : document with
+            {
+                Parameters = [.. document.Parameters.Select(p => overrides.TryGetValue(p.Name, out decimal value) ? p with { Value = value.ToString(CultureInfo.InvariantCulture) } : p)],
+            };
 
     /// <summary>Accepts either a full config payload (<c>{"document": {...}, ...}</c>) or a bare document.</summary>
     public static DocumentStrategyConfig ParsePayload(StrategyDefinition definition)
