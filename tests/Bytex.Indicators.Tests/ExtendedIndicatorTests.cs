@@ -218,11 +218,19 @@ public class ExtendedIndicatorTests
         ichimoku.Update(Make.Bar(14m, 12m, 13m));
         ichimoku.Update(Make.Bar(16m, 14m, 15m));
 
+        // The cloud over the fourth bar was computed at the first, from one bar of two-bar lines.
+        Assert.False(ichimoku.IsInitialized);
+
+        ichimoku.Update(Make.Bar(18m, 16m, 17m));
+
+        // The cloud over the fifth was computed at the second, the first bar whose lines are full: (12 + 8) / 2 = 10.
         Assert.True(ichimoku.IsInitialized);
-        Assert.Equal(9m, ichimoku.ChikouReference);
+        Assert.Equal(10m, ichimoku.CloudTop);
+        Assert.Equal(10m, ichimoku.CloudBottom);
+        Assert.Equal(11m, ichimoku.ChikouReference);
     }
 
-    [Fact(Skip = "BUG: #1021 Ichimoku reports IsInitialized while the cloud over the bar was computed from windows that were not full")]
+    [Fact]
     public void Ichimoku_is_not_ready_until_the_cloud_over_this_bar_was_computed_from_full_windows()
     {
         // With the defaults the cloud over bar t is the spans computed at bar t - 26, and span B is the midpoint of the 52
