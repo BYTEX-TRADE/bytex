@@ -29,6 +29,12 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     private Task? _keepAlive;
     private CancellationTokenSource? _cts;
 
+    /// <summary>
+    /// The margin a futures balance last had held, per currency, from the one read that reports it. The stream's
+    /// ACCOUNT_UPDATE carries no available balance, so this is what a balance push keeps locked.
+    /// </summary>
+    private readonly Dictionary<Currency, decimal> _heldMargin = new();
+
     public BinanceExecutionClient(ClientId clientId, BinanceExecutionClientConfig config, TradingRuntimeServices services)
         : base(clientId, BinanceVenue.Venue, new AccountId($"{BinanceVenue.Venue}-{config.AccountType.ToString().ToUpperInvariant()}"),
             config.AccountType == BinanceAccountType.Spot ? AccountType.Cash : AccountType.Margin, null, OmsType.Netting, services)
@@ -389,7 +395,19 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             Currency currency = Currency.FromCode(b.Str("a"));
             decimal wallet = b.Dec("wb");
             decimal cross = b.Has("cw") ? b.Dec("cw") : wallet;
-            balances.Add(AccountBalance.Of(new Money(wallet, currency), new Money(Math.Max(0m, wallet - cross), currency)));
+
+            // The push carries the wallet and the cross wallet and no available balance, so the only margin it
+            // shows is what isolated positions hold - on a cross-margin account, none. The margin cross positions
+            // and open orders hold is still held, so the last amount the venue reported for it stays locked rather
+            // than the whole wallet being declared free.
+            decimal held;
+            lock (_heldMargin)
+            {
+                held = _heldMargin.GetValueOrDefault(currency);
+            }
+
+            decimal locked = Math.Clamp(Math.Max(wallet - cross, held), 0m, Math.Max(0m, wallet));
+            balances.Add(AccountBalance.Of(new Money(wallet, currency), new Money(locked, currency)));
         }
 
         GenerateAccountState(balances, [], reported: true, root.Ms("E"));
@@ -408,7 +426,13 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     Currency currency = Currency.FromCode(b.Str("asset"));
                     decimal balance = b.Dec("balance");
                     decimal available = b.Has("availableBalance") ? b.Dec("availableBalance") : balance;
-                    balances.Add(AccountBalance.Of(new Money(balance, currency), new Money(Math.Max(0m, balance - available), currency)));
+                    decimal held = Math.Max(0m, balance - available);
+                    lock (_heldMargin)
+                    {
+                        _heldMargin[currency] = held;
+                    }
+
+                    balances.Add(AccountBalance.Of(new Money(balance, currency), new Money(held, currency)));
                 }
             }
             else
