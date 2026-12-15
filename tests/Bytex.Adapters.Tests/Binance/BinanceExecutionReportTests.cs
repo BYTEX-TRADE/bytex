@@ -281,4 +281,27 @@ public sealed class BinanceExecutionReportTests
 
         Assert.Equal(MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT_250926"), Assert.Single(reports).MarketKey);
     }
+
+    [Fact]
+    public async Task Futures_mass_status_fetches_fills_for_open_positions_even_without_open_orders()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        rig.Routes
+            .On("GET", "/fapi/v1/openOrders", "[]")
+            .On("GET", "/fapi/v2/positionRisk", """
+                [{"symbol":"BTCUSDT","positionAmt":"0.250","entryPrice":"25000.5","breakEvenPrice":"0.0","markPrice":"25100.0","unRealizedProfit":"24.875","liquidationPrice":"0","leverage":"10","marginType":"cross","positionSide":"BOTH","updateTime":1625474304765}]
+                """)
+            .On("GET", "/fapi/v1/userTrades", """
+                [{"buyer":true,"commission":"0.07819010","commissionAsset":"USDT","id":698759,"maker":false,"orderId":25851813,"price":"25000.5","qty":"0.250","quoteQty":"6250.125","realizedPnl":"0.0","side":"BUY","positionSide":"BOTH","symbol":"BTCUSDT","time":1625474304765}]
+                """);
+
+        ExecutionMassStatus? status = await rig.Client.GenerateMassStatusAsync(null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.NotNull(status);
+        Assert.Empty(status.OrderReports);
+        Assert.Single(status.PositionReports);
+        FillReport fill = Assert.Single(status.FillReports);
+        Assert.Equal(MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT-PERP"), fill.MarketKey);
+        Assert.Equal(new TradeId("698759"), fill.TradeId);
+    }
 }
