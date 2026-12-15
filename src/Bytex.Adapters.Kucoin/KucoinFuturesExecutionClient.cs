@@ -454,6 +454,20 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
             return;
         }
 
+        // This market takes GTC and IOC on a limit order and nothing else. Anything else sent as GTC would be the
+        // opposite of what was asked for: a fill-or-kill order resting on the book, a GTD order that never expires.
+        bool priced = order.Type is OrderType.Limit or OrderType.StopLimit or OrderType.LimitIfTouched;
+        if (priced && order.TimeInForce is not (TimeInForce.Gtc or TimeInForce.Ioc))
+        {
+            GenerateOrderRejected(
+                order.StrategyId,
+                order.MarketKey,
+                order.ClientOrderId,
+                $"KuCoin futures takes GTC and IOC only, and this order is {order.TimeInForce}",
+                Clock.Timestamp);
+            return;
+        }
+
         Dictionary<string, object> body;
         try
         {

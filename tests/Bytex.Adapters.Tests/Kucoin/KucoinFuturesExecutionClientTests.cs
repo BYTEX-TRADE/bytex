@@ -312,6 +312,28 @@ public sealed class KucoinFuturesExecutionClientTests
     }
 
     [Fact]
+    public async Task A_time_in_force_this_market_does_not_take_is_refused_rather_than_sent_as_gtc()
+    {
+        // This market takes GTC and IOC and nothing else. A fill-or-kill order sent as GTC rests on the book instead
+        // of being killed, and a GTD order sent as GTC never expires - both the opposite of what was asked for, and
+        // nothing about the venue's answer would say so.
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder fok = rig.Track(rig.Orders.Limit(rig.Contract.Id, OrderSide.Buy, rig.Qty(0.05m), rig.Px(84_000m), TimeInForce.Fok));
+        LimitOrder gtd = rig.Track(rig.Orders.Limit(
+            rig.Contract.Id, OrderSide.Buy, rig.Qty(0.05m), rig.Px(84_000m), TimeInForce.Gtd, TestTradingRuntime.Now.AddNanos(3_600L * UnixNanos.NanosPerSecond)));
+
+        await rig.SubmitAsync(fok);
+        OrderRejected fokRejected = Assert.IsType<OrderRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(fok.ClientOrderId, fokRejected.ClientOrderId);
+
+        await rig.SubmitAsync(gtd);
+        OrderRejected gtdRejected = Assert.IsType<OrderRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(gtd.ClientOrderId, gtdRejected.ClientOrderId);
+
+        Assert.Empty(rig.Server.RequestsTo("/api/v1/orders"));
+    }
+
+    [Fact]
     public async Task Modifying_an_order_is_refused_with_the_reason_rather_than_attempted()
     {
         // The venue has no amend on this market - not for plain orders, which spot can amend, and not for stops. A
