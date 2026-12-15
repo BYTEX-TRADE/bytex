@@ -161,6 +161,50 @@ public sealed class BacktestEngineTests
     }
 
     [Fact]
+    public void Timer_set_while_the_engine_catches_up_to_the_next_element_fires_at_its_own_time_before_that_element()
+    {
+        // The script runs at 1200 and starts a 400 ms pulse that stops at 2200: it is due at 1600 and 2000, both before
+        // the next quote at 3000, so both have to fire there, in order, with the clock reading their own time.
+        using SimHarness sim = SimHarness.Spot();
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1200, s => s.Timer("pulse", TimeSpan.FromMilliseconds(400), stop: Scripted.Ms(2200)))
+            .Quote(3000, 100.00m, 100.10m)
+            .Run();
+
+        Assert.Equal(
+            [
+                "1000|quote BTCUSDT 100.00/100.10",
+                "1600|timer pulse due 1600",
+                "2000|timer pulse due 2000",
+                "3000|quote BTCUSDT 100.00/100.10",
+            ],
+            sim.Strategy.Journal);
+    }
+
+    [Fact]
+    public void Timer_set_on_a_fill_that_arrives_between_two_elements_fires_before_the_later_one()
+    {
+        // Sent at 1200 with 100 ms of latency, the order fills at 1300; whoever hears of the fill asks to be called 100 ms
+        // later, at 1400, which is before the next quote at 3000.
+        using SimHarness sim = SimHarness.Spot(new SimOptions { LatencyModel = LatencyModel.Uniform(TimeSpan.FromMilliseconds(100)) });
+        sim.Engine.TradingRuntime.MessageBus.Subscribe("events.order.*", message =>
+        {
+            if (message is OrderFilled)
+            {
+                sim.Engine.Clock.SetTimeAlert("after-fill", sim.Engine.Clock.Timestamp.AddNanos(100 * UnixNanos.NanosPerMillisecond), _ => sim.Strategy.Note("after fill"));
+            }
+        });
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(3000, 100.00m, 100.10m)
+            .Run();
+
+        Assert.Equal(
+            ["1000|quote BTCUSDT 100.00/100.10", "1400|after fill", "3000|quote BTCUSDT 100.00/100.10"],
+            sim.Strategy.Journal.Where(line => line.Contains("quote", StringComparison.Ordinal) || line.Contains("after fill", StringComparison.Ordinal)).ToList());
+    }
+
+    [Fact]
     public void Alert_due_at_the_timestamp_of_a_data_element_runs_before_that_element_is_processed()
     {
         // The order is sent at 2000 by a timer. It must trade on the 1000 quote, not on the 2000 quote.

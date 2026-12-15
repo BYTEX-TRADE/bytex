@@ -372,19 +372,67 @@ public sealed class BacktestEngine : IDisposable
             return;
         }
 
-        IReadOnlyList<TimeEventHandler> due = _clock.AdvanceTime(to);
-        foreach (TimeEventHandler handler in due)
+        // One due time at a time, the earliest of the next timer and the next command in flight, and the clock is asked
+        // again after each: a timer handler, or a fill a command produces, can set a timer that falls before `to`, and
+        // that timer has to fire at its own time - not after the next element, with the clock wound back to it.
+        while (true)
         {
-            // Set the clock to the event time so anything the handler does is stamped correctly.
-            _clock.SetTime(handler.Event.EventTime);
-            RunDueCommands(handler.Event.EventTime);
-            handler.Handle();
+            UnixNanos? timer = NextTimerDue(to);
+            if (NextCommandDue(to) is { } command && (timer is not { } first || command <= first))
+            {
+                // A command whose latency elapses between two data events is carried out then, at its own time, not at
+                // the time of the next event to arrive: that is the timestamp its acknowledgement and its fill would
+                // really have had. One that comes due with a timer is carried out before it, as it always was.
+                RunCommandsDueAt(command);
+                continue;
+            }
+
+            if (timer is not { } next)
+            {
+                break;
+            }
+
+            UnixNanos at = next < _clock.Timestamp ? _clock.Timestamp : next;
+            foreach (TimeEventHandler handler in _clock.AdvanceTime(at, setTime: false))
+            {
+                // Set the clock to the event time so anything the handler does is stamped correctly.
+                _clock.SetTime(handler.Event.EventTime);
+                RunDueCommands(handler.Event.EventTime);
+                handler.Handle();
+            }
         }
 
-        // A command whose latency elapses between two data events is carried out then, at its own time, not at the time
-        // of the next event to arrive: that is the timestamp its acknowledgement and its fill would really have had.
-        RunDueCommands(to);
         _clock.SetTime(to);
+    }
+
+    /// <summary>The earliest time a timer on the clock is due at, if one is due by <paramref name="to"/>.</summary>
+    private UnixNanos? NextTimerDue(UnixNanos to)
+    {
+        UnixNanos? earliest = null;
+        foreach (string name in _clock.TimerNames)
+        {
+            if (_clock.NextTime(name) is { } time && time <= to && (earliest is not { } current || time < current))
+            {
+                earliest = time;
+            }
+        }
+
+        return earliest;
+    }
+
+    /// <summary>The earliest time a command in flight at any venue comes due at, if one does by <paramref name="to"/>.</summary>
+    private UnixNanos? NextCommandDue(UnixNanos to)
+    {
+        UnixNanos? earliest = null;
+        foreach (SimulatedExchange exchange in _exchanges.Values)
+        {
+            if (exchange.NextDueTime is { } due && due <= to && (earliest is not { } current || due < current))
+            {
+                earliest = due;
+            }
+        }
+
+        return earliest;
     }
 
     /// <summary>
@@ -393,27 +441,18 @@ public sealed class BacktestEngine : IDisposable
     /// </summary>
     private void RunDueCommands(UnixNanos to)
     {
-        while (true)
+        while (NextCommandDue(to) is { } at)
         {
-            UnixNanos? next = null;
-            foreach (SimulatedExchange exchange in _exchanges.Values)
-            {
-                if (exchange.NextDueTime is { } due && due <= to && (next is not { } current || due < current))
-                {
-                    next = due;
-                }
-            }
+            RunCommandsDueAt(at);
+        }
+    }
 
-            if (next is not { } at)
-            {
-                return;
-            }
-
-            _clock.SetTime(at);
-            foreach (SimulatedExchange exchange in _exchanges.Values)
-            {
-                exchange.ProcessDueCommands(at);
-            }
+    private void RunCommandsDueAt(UnixNanos at)
+    {
+        _clock.SetTime(at);
+        foreach (SimulatedExchange exchange in _exchanges.Values)
+        {
+            exchange.ProcessDueCommands(at);
         }
     }
 
