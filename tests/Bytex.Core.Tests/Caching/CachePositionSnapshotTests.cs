@@ -17,7 +17,7 @@ public class CachePositionSnapshotTests
     private static QuoteTick Quote(string bid, string ask, UnixNanos ts) =>
         new(TestIds.BtcUsdt, Price.Parse(bid), Price.Parse(ask), Quantity.Parse("1.000"), Quantity.Parse("1.000"), ts, ts);
 
-    [Fact(Skip = "BUG: #1022 SnapshotPosition stamps every snapshot with the position's last fill time")]
+    [Fact]
     public void Snapshots_of_an_open_position_are_stamped_with_the_time_of_the_price_they_were_measured_at()
     {
         Cache cache = new();
