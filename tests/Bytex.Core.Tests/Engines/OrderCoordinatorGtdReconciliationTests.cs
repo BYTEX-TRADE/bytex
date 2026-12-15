@@ -18,7 +18,7 @@ public class OrderCoordinatorGtdReconciliationTests
         TestIds.BinanceAccount, TestIds.BtcUsdt, null, new VenueOrderId(venueOrderId), OrderSide.Buy, OrderType.Limit, tif, OrderStatus.Accepted,
         Quantity.Parse("1.000"), Quantity.Parse("0.000"), At(1), At(9), At(10), Guid.NewGuid(), Price: Price.Parse(price));
 
-    [Fact(Skip = "BUG: #788 - a GTD report without an expire time aborts reconciliation")]
+    [Fact]
     public void A_resting_gtd_order_reported_without_an_expire_time_is_adopted_and_does_not_abort_reconciliation()
     {
         ExecHarness h = new();
