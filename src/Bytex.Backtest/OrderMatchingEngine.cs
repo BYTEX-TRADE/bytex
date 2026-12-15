@@ -167,7 +167,6 @@ internal sealed class OrderMatchingEngine
     {
         _now = trade.EventTime;
         _last = trade.Price.Value;
-        _printSize = trade.Size.Value;
         _barBudget = null;
         _fromBar = false;
         NewTouch();
@@ -197,7 +196,9 @@ internal sealed class OrderMatchingEngine
         // matched against a queue that is already empty.
         _queue.ClearThrough(_instrument.Id, trade.Price.Value);
 
+        // Only this trade can supply print liquidity. Later quotes and books bring their own sizes.
         _print = _last;
+        _printSize = trade.Size.Value;
         try
         {
             Iterate();
@@ -205,6 +206,7 @@ internal sealed class OrderMatchingEngine
         finally
         {
             _print = null;
+            _printSize = null;
         }
 
         // A trade at the price is the other way round: it is what the orders in front of ours were waiting for, and
@@ -354,7 +356,6 @@ internal sealed class OrderMatchingEngine
         // what is left of the same budget.
         _bidSize = _barBudget;
         _askSize = _barBudget;
-        _printSize = null;
         _fromBar = true;
         NewTouch();
     }
