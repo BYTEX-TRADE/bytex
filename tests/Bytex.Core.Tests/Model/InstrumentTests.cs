@@ -62,6 +62,17 @@ public class InstrumentTests
         Assert.Equal(expected, EthPerp().MakeQuantity(D(raw), roundDown: false).ToString());
     }
 
+    [Theory]
+    [InlineData("-0.0004")] // -0.4 steps rounds to zero steps, but a decimal keeps the minus sign on that zero
+    [InlineData("-0")] // what decimal.Parse returns for "-0", and what negating a zero gives
+    public void MakeQuantity_turns_a_negative_that_comes_to_zero_into_zero(string raw)
+    {
+        // A negative input is clamped to zero ("never negative" above). One that comes to exactly zero is zero too,
+        // whichever way it is rounded.
+        Assert.Equal("0.000", EthPerp().MakeQuantity(D(raw), roundDown: false).ToString());
+        Assert.Equal("0.000", EthPerp().MakeQuantity(D(raw)).ToString());
+    }
+
     [Fact]
     public void MakeQuantity_honours_whole_contract_steps()
     {

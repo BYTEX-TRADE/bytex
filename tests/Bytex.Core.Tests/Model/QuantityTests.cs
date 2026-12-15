@@ -83,6 +83,18 @@ public class QuantityTests
         Assert.Equal(default, quantity);
     }
 
+    [Theory]
+    [InlineData("-0", 0)]
+    [InlineData("-0.000", 3)]
+    public void A_zero_written_with_a_minus_sign_is_zero(string text, byte precision)
+    {
+        // Zero is not negative, whatever sign it is written with.
+        Assert.True(Quantity.TryParse(text, out Quantity parsed));
+        Assert.Equal(Quantity.Zero(precision), parsed);
+        Assert.Equal(Quantity.Zero(precision).ToString(), parsed.ToString());
+        Assert.Equal(Quantity.Zero(precision), Quantity.Parse(text));
+    }
+
     [Fact]
     public void TryParse_returns_the_same_quantity_as_Parse()
     {

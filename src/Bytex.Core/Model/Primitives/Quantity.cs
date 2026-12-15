@@ -12,9 +12,13 @@ public readonly record struct Quantity : IComparable<Quantity>, IComparable
     public Quantity(decimal value, byte precision)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(precision, MaxPrecision);
-        ArgumentOutOfRangeException.ThrowIfNegative(value);
+
+        // By value, not by sign: a decimal can be a zero with the minus sign set - "-0" parses to one, and rounding a
+        // small negative or negating a zero makes one - and ThrowIfNegative reads that sign. Zero is not negative, so it
+        // is let through and the sign dropped, which Math.Abs does without touching the scale.
+        ArgumentOutOfRangeException.ThrowIfLessThan(value, 0m);
         Precision = precision;
-        Value = decimal.Round(value, precision, MidpointRounding.ToEven);
+        Value = Math.Abs(decimal.Round(value, precision, MidpointRounding.ToEven));
     }
 
     public decimal Value { get; }
