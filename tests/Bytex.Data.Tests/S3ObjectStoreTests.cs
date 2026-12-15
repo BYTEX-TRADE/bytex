@@ -243,3 +243,49 @@ public sealed class S3ObjectStoreTests : IAsyncLifetime
         new UnixNanos(ts),
         new UnixNanos(ts));
 }
+
+public sealed class S3BucketConflictTests
+{
+    private sealed class Conflict(string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Conflict) { Content = new StringContent(body) });
+    }
+
+    private static S3ObjectStore Store(HttpClient client) => new(
+        new S3ObjectStoreConfig { Bucket = "bucket" }, new S3Credentials("key", "secret"), client);
+
+    [Theory]
+    [InlineData("BucketAlreadyExists")]
+    [InlineData("OperationAborted")]
+    public async Task A_conflict_reports_the_service_error(string code)
+    {
+        using HttpClient client = new(new Conflict($"<Error><Code>{code}</Code><Message>Cannot create bucket</Message></Error>"));
+        using S3ObjectStore store = Store(client);
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => store.CreateBucketIfMissingAsync());
+
+        Assert.Contains(code, error.Message, StringComparison.Ordinal);
+        Assert.Contains("Cannot create bucket", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Creating_a_bucket_we_already_own_succeeds()
+    {
+        using HttpClient client = new(new Conflict("<Error xmlns='urn:s3'><Code>BucketAlreadyOwnedByYou</Code></Error>"));
+        using S3ObjectStore store = Store(client);
+
+        Assert.Null(await Record.ExceptionAsync(() => store.CreateBucketIfMissingAsync()));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("<Error><Code>BucketAlreadyOwnedByYou")]
+    public async Task A_conflict_without_a_parseable_code_fails(string body)
+    {
+        using HttpClient client = new(new Conflict(body));
+        using S3ObjectStore store = Store(client);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.CreateBucketIfMissingAsync());
+    }
+}
