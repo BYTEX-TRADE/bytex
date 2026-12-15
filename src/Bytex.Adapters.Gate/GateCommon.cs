@@ -180,6 +180,11 @@ public static class GateVenue
     public static readonly TimeSpan DefaultPingInterval = TimeSpan.FromSeconds(20);
 
     /// <summary>
+    /// The label the venue refuses a signed request with when its timestamp is too far from the venue's own clock.
+    /// </summary>
+    public const string TimestampRefusedLabel = "REQUEST_EXPIRED";
+
+    /// <summary>
     /// What the venue answers when asked about a pair or a contract it does not list. Each is a refusal of a
     /// well-formed question, so asking about an unlisted instrument leaves the provider empty rather than throwing -
     /// which is what every venue in this repository does, and what lets a caller look the instrument up afterwards
@@ -442,6 +447,13 @@ public sealed class GateHttp : IDisposable
         catch (VenueHttpException e)
         {
             (string label, string message) = ReadError(e.Body);
+            if (signed && label == GateVenue.TimestampRefusedLabel)
+            {
+                // The venue says the timestamp is too far from its own clock, so the offset it was signed with is
+                // wrong. The next signed request measures it again instead of keeping it for the rest of the half hour.
+                _clock.MarkStale();
+            }
+
             throw new GateApiException(label, message, (int)e.StatusCode);
         }
 

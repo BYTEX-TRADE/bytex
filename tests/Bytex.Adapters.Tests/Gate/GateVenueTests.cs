@@ -503,7 +503,7 @@ public sealed class GateVenueTests
         Assert.Equal("/api/v4", GateVenue.ApiPrefix);
     }
 
-    [Fact(Skip = "BUG: #971 a REQUEST_EXPIRED refusal does not make the next signed request re-measure the venue clock")]
+    [Fact]
     public async Task A_refused_timestamp_makes_the_next_signed_request_measure_the_clock_again()
     {
         // The venue refuses a signed request whose timestamp is too far from its own clock with REQUEST_EXPIRED.
