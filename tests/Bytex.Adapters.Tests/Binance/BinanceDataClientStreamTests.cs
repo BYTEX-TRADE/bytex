@@ -364,6 +364,24 @@ public sealed class BinanceDataClientStreamTests
         Assert.Equal(new Price(24_999.99m, 2), update.Deltas[1].Order.Price);
     }
 
+    [Theory]
+
+    // Both futures families take only the depth limits 5, 10, 20, 50, 100, 500 and 1000 on /depth, and answer any
+    // other with -4021 "25 is not valid depth limit" - asked of both hosts on 2026-12-15. A depth between two of
+    // them is served by the next one up, which is the smallest snapshot that still holds every level asked for.
+    [InlineData(BinanceAccountType.UsdMFutures, "bx-market:v2/BINANCE/BTCUSDT-PERP", "/fapi/v1/depth", 25, "50")]
+    [InlineData(BinanceAccountType.UsdMFutures, "bx-market:v2/BINANCE/BTCUSDT-PERP", "/fapi/v1/depth", 200, "500")]
+    [InlineData(BinanceAccountType.CoinMFutures, "bx-market:v2/BINANCE/BTCUSD_PERP", "/dapi/v1/depth", 25, "50")]
+    public async Task A_futures_book_snapshot_asks_for_a_depth_limit_the_venue_accepts(BinanceAccountType type, string market, string path, int depth, string expectedLimit)
+    {
+        await using Rig rig = await Rig.ConnectAsync(type);
+
+        await rig.Client.SubscribeAsync(Commands.Book(MarketKey.Parse(market), depth), CancellationToken.None);
+
+        RecordedRequest depthRequest = Assert.Single(rig.Server.RequestsTo(path));
+        Assert.Equal(expectedLimit, depthRequest.Query("limit"));
+    }
+
     [Fact]
     public async Task One_markPrice_message_yields_mark_price_index_price_and_funding_rate_updates()
     {

@@ -18,6 +18,9 @@ namespace Bytex.Adapters.Binance;
 /// </summary>
 public sealed class BinanceDataClient : DataClientBase
 {
+    /// <summary>The depth limits the futures families accept on their book snapshot endpoint, and no others.</summary>
+    private static readonly int[] _futuresBookLimits = [5, 10, 20, 50, 100, 500, 1000];
+
     private readonly BinanceDataClientConfig _config;
     private readonly BinanceHttp _http;
     private readonly BinanceInstrumentProvider _instruments;
@@ -403,7 +406,7 @@ public sealed class BinanceDataClient : DataClientBase
         Dictionary<string, string> query = new()
         {
             ["symbol"] = BinanceVenue.ToRawSymbol(marketKey),
-            ["limit"] = (depth <= 0 ? BinanceVenue.DefaultBookDepth : Math.Min(depth, BinanceVenue.MaxBookDepth)).ToString(CultureInfo.InvariantCulture),
+            ["limit"] = BookSnapshotLimit(depth).ToString(CultureInfo.InvariantCulture),
         };
         using JsonDocument doc = await _http.GetPublicAsync(_http.Prefix + "/depth", query, BinanceVenue.Weights.BookSnapshot, ct).ConfigureAwait(false);
         JsonElement root = doc.RootElement;
@@ -422,6 +425,17 @@ public sealed class BinanceDataClient : DataClientBase
         }
 
         HandleData(new OrderBookDeltas(marketKey, deltas, RecordFlags.Snapshot | RecordFlags.Last, sequence, now, now));
+    }
+
+    /// <summary>
+    /// The depth limit a book snapshot is asked for. Spot takes any number up to the maximum; both futures families
+    /// take only 5, 10, 20, 50, 100, 500 and 1000 and refuse any other with -4021, so there a depth between two of
+    /// them is served by the next one up.
+    /// </summary>
+    private int BookSnapshotLimit(int depth)
+    {
+        int limit = depth <= 0 ? BinanceVenue.DefaultBookDepth : Math.Min(depth, BinanceVenue.MaxBookDepth);
+        return BinanceVenue.IsFutures(_config.AccountType) ? Array.Find(_futuresBookLimits, l => l >= limit) : limit;
     }
 
     // ----- Historical requests -----
