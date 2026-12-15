@@ -77,6 +77,9 @@ public sealed class OkxExecutionClient : ExecutionClientBase
     /// <summary>What the venue calls a fill made by the resting side of the trade.</summary>
     private const string MakerExecType = "M";
 
+    /// <summary>What the orders channel's <c>amendResult</c> says when an amendment could not be applied.</summary>
+    private const string AmendFailed = "-1";
+
     private readonly OkxExecutionClientConfig _config;
     private readonly OkxHttp _http;
     private readonly OkxInstrumentProvider _instruments;
@@ -407,6 +410,18 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 OkxVenue.FromVenueSize(instrument, o.Dec("sz")),
                 o.Dec("px") > 0m ? instrument.MakePrice(o.Dec("px")) : null,
                 null,
+                ts);
+        }
+        else if (o.Str("amendResult") == AmendFailed)
+        {
+            // An amendment the venue took as a request and then could not apply. The amend endpoint answered sCode 0
+            // for the request, so this is the only place the refusal is said.
+            GenerateOrderModifyRejected(
+                strategyId,
+                marketKey,
+                clientOrderId,
+                venueOrderId,
+                o.Str("msg").Length > 0 ? o.Str("msg") : "OKX could not apply the amendment, code " + o.Str("code"),
                 ts);
         }
     }

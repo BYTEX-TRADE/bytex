@@ -507,7 +507,7 @@ public sealed class OkxExecutionClientTests
         Assert.Equal("300", Body(Assert.Single(rig.Server.RequestsTo(OkxVenue.AmendOrderPath))).GetProperty("newSz").GetString());
     }
 
-    [Fact(Skip = "BUG: #1011 OKX amendment refused on the orders stream (amendResult -1) is never reported")]
+    [Fact]
     public async Task An_amendment_the_venue_fails_on_the_stream_is_reported_as_refused()
     {
         // The amend endpoint answers sCode 0 when it has taken the REQUEST; whether the amendment was applied is
