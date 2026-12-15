@@ -3,6 +3,7 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 
 namespace Bytex.Backtest.Tests;
@@ -80,6 +81,25 @@ public sealed class MarginModelAgreementTests
         Assert.Equal(0, sim.Exchange.OpenOrderCount);
         OrderRejected rejected = Assert.Single(sim.Events.OfType<OrderRejected>());
         Assert.Contains("MARGIN", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void An_order_that_adds_to_a_position_is_margined_at_the_tier_the_position_reaches()
+    {
+        // One and a half BTC at 50 000 is 75 000 of notional, in the first tier: 3 750. A second one and a half makes
+        // the position 150 000, in the second tier, where the whole position needs a quarter: 37 500 - more than the
+        // 20 000 balance, exactly as for the same three BTC sent as one order.
+        using SimHarness sim = SimHarness.Perp(Options(Tiers(), bypassRisk: true));
+        MarketOrder? second = null;
+        sim.Quote(1000, 50_000.0m, 50_000.0m, size: 100m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1.5m))))
+            .Quote(2000, 50_000.0m, 50_000.0m, size: 100m)
+            .At(2500, s => second = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1.5m))))
+            .Quote(3000, 50_000.0m, 50_000.0m, size: 100m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Rejected, second!.Status);
+        Assert.Contains("insufficient margin", Assert.IsType<OrderRejected>(second.LastEvent).Reason, StringComparison.Ordinal);
     }
 
     [Fact]
