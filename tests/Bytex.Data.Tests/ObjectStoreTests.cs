@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using Bytex.Persistence.S3;
 
@@ -8,6 +10,7 @@ namespace Bytex.Data.Tests;
 // (a Windows drive letter is not a scheme), what a local store does with a key, and that a location with a scheme
 // nobody registered says what to do rather than being taken for a relative path and quietly making a directory called
 // "s3:".
+[Collection("environment")]
 public sealed class ObjectStoreTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "bytex-store-" + Guid.NewGuid().ToString("N")[..8]);
@@ -72,6 +75,103 @@ public sealed class ObjectStoreTests : IDisposable
 
         ArgumentException e = Assert.Throws<ArgumentException>(() => S3Location.Open("s3://"));
         Assert.Contains("names no bucket", e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_s3_location_rejects_whitespace_buckets_and_falls_back_past_blank_region_or_endpoint()
+    {
+        ArgumentException whitespace = Assert.Throws<ArgumentException>(() => S3Location.Open("s3://   /prefix"));
+        Assert.Contains("names no bucket", whitespace.Message, StringComparison.Ordinal);
+
+        string[] keys =
+        [
+            "AWS_ACCESS_KEY_ID",
+            "AWS_SECRET_ACCESS_KEY",
+            "AWS_ENDPOINT_URL_S3",
+            "AWS_ENDPOINT_URL",
+            "AWS_REGION",
+            "AWS_DEFAULT_REGION",
+        ];
+        Dictionary<string, string?> saved = keys.ToDictionary(k => k, Environment.GetEnvironmentVariable, StringComparer.Ordinal);
+
+        List<string> authHeaders = new();
+        using TcpListener listener = new(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        string loopback = $"http://127.0.0.1:{port}";
+        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(10));
+
+        Task server = Task.Run(async () =>
+        {
+            while (!cts.IsCancellationRequested)
+            {
+                TcpClient client;
+                try
+                {
+                    client = await listener.AcceptTcpClientAsync(cts.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (SocketException)
+                {
+                    break;
+                }
+
+                using (client)
+                using (NetworkStream stream = client.GetStream())
+                {
+                    byte[] buf = new byte[8192];
+                    int read = await stream.ReadAsync(buf, cts.Token);
+                    string req = Encoding.ASCII.GetString(buf, 0, read);
+                    string? auth = req.Split("\r\n")
+                        .FirstOrDefault(l => l.StartsWith("Authorization:", StringComparison.OrdinalIgnoreCase));
+                    if (auth is not null)
+                    {
+                        authHeaders.Add(auth);
+                    }
+
+                    byte[] reply = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    await stream.WriteAsync(reply, cts.Token);
+                }
+            }
+        });
+
+        try
+        {
+            Environment.SetEnvironmentVariable("AWS_ACCESS_KEY_ID", "testkey");
+            Environment.SetEnvironmentVariable("AWS_SECRET_ACCESS_KEY", "testsecret");
+            Environment.SetEnvironmentVariable("AWS_ENDPOINT_URL_S3", "   ");
+            Environment.SetEnvironmentVariable("AWS_ENDPOINT_URL", loopback);
+            Environment.SetEnvironmentVariable("AWS_REGION", "   ");
+            Environment.SetEnvironmentVariable("AWS_DEFAULT_REGION", "eu-west-1");
+
+            using (S3ObjectStore first = (S3ObjectStore)S3Location.Open($"s3://bucket/prefix?endpoint={loopback}&region="))
+            {
+                Assert.True(first.Exists("probe"));
+            }
+
+            Environment.SetEnvironmentVariable("AWS_DEFAULT_REGION", "   ");
+            using (S3ObjectStore second = (S3ObjectStore)S3Location.Open("s3://bucket.invalid/prefix?endpoint=&region="))
+            {
+                Assert.True(second.Exists("probe"));
+            }
+        }
+        finally
+        {
+            await cts.CancelAsync();
+            listener.Stop();
+            await server;
+            foreach ((string k, string? v) in saved)
+            {
+                Environment.SetEnvironmentVariable(k, v);
+            }
+        }
+
+        Assert.Equal(2, authHeaders.Count);
+        Assert.Contains("/eu-west-1/s3/aws4_request", authHeaders[0], StringComparison.Ordinal);
+        Assert.Contains("/us-east-1/s3/aws4_request", authHeaders[1], StringComparison.Ordinal);
     }
 
     // ----- what a local store does -----
