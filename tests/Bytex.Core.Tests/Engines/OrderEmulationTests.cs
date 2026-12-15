@@ -271,4 +271,24 @@ public class OrderEmulationTests
         Assert.False(stop.IsEmulated);
         Assert.Empty(h.OrderEvents.Messages.OfType<OrderEmulated>());
     }
+
+    [Fact]
+    public void Released_emulated_order_preserves_explicit_client_id_and_schedule_params()
+    {
+        ExecHarness h = new();
+        RecordingExecutionClient alt = new(h.Services, TestIds.Binance, clientId: "BINANCE-ALT");
+        h.Engine.RegisterClient(alt);
+        Dictionary<string, string> scheduleParams = new(StringComparer.Ordinal) { ["horizon"] = "00:05:00" };
+        StopMarketOrder stop = StopMarketOrder.Create(
+            Emulated("O-1", OrderSide.Buy) with { OrderScheduleParams = scheduleParams },
+            Price.Parse("51000.00"));
+
+        h.Submit(stop, clientId: new ClientId("BINANCE-ALT"));
+        Traded(h, "51000.00");
+
+        Assert.Empty(h.Client.Received<SubmitOrder>());
+        SubmitOrder routed = Assert.Single(alt.Received<SubmitOrder>());
+        Assert.Equal(new ClientId("BINANCE-ALT"), routed.ClientId);
+        Assert.Equal("00:05:00", routed.Order.OrderScheduleParams?["horizon"]);
+    }
 }

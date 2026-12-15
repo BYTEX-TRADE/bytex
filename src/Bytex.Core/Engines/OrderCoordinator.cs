@@ -44,6 +44,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     private readonly Cache _cache;
     private readonly OrderCoordinatorConfig _config;
     private readonly Dictionary<ClientId, IExecutionClient> _clients = new();
+    private readonly Dictionary<ClientOrderId, ClientId> _emulatedClientIds = new();
     private readonly Dictionary<Venue, IExecutionClient> _routing = new();
     private readonly Dictionary<StrategyId, OmsType> _omsTypes = new();
     private readonly Dictionary<MarketKey, StrategyId> _externalClaims = new();
@@ -245,6 +246,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         LastReconciliationError = null;
         LastReconciliationFailure = null;
         _emulated.Clear();
+        _emulatedClientIds.Clear();
     }
 
     protected override void OnDispose()
@@ -463,6 +465,10 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
 
         held.Add(order.ClientOrderId);
+        if (command.ClientId is { } clientId)
+        {
+            _emulatedClientIds[order.ClientOrderId] = clientId;
+        }
         Log.LogInformation("Holding {ClientOrderId} here: {Type} triggered on {Trigger} at {Price}", order.ClientOrderId, order.Type, order.EmulationTrigger, order.TriggerPrice);
 
         // A trigger the market has already reached is reached now: a stop submitted through the market does not wait
@@ -474,6 +480,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     /// <summary>Forgets an order the engine was holding: it was cancelled, it expired, or it has been released.</summary>
     private void NoLongerHeld(Order order)
     {
+        _emulatedClientIds.Remove(order.ClientOrderId);
         if (_emulated.TryGetValue(order.MarketKey, out HashSet<ClientOrderId>? held) && held.Remove(order.ClientOrderId) && held.Count == 0)
         {
             _emulated.Remove(order.MarketKey);
@@ -524,12 +531,14 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 // An order that was cancelled or that expired was dropped when it closed, so this is the second line
                 // of defence: whatever is here and no longer emulated is not this engine's to release.
                 held.Remove(id);
+                _emulatedClientIds.Remove(id);
                 continue;
             }
 
             if (order.ExpireTime is { } expiry && Clock.Timestamp >= expiry)
             {
                 held.Remove(id);
+                _emulatedClientIds.Remove(id);
                 Log.LogInformation("{ClientOrderId} expired here at {Expiry} without its trigger being reached", id, expiry);
                 Process(new OrderExpired(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, order.AccountId, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
                 continue;
@@ -617,6 +626,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             LinkedOrderIds = held.LinkedOrderIds,
             ParentOrderId = held.ParentOrderId,
             OrderScheduleId = held.OrderScheduleId,
+            OrderScheduleParams = held.OrderScheduleParams,
             ExecSpawnId = held.ExecSpawnId,
             Tags = held.Tags,
             InitId = Guid.NewGuid(),
@@ -635,7 +645,8 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         // The position the held order was submitted under, which a hedging venue is told about: it lives in the cache
         // rather than on the order, because that is where it was put when the order was first submitted.
         PositionId? positionId = _cache.PositionIdFor(replacement.ClientOrderId) ?? replacement.PositionId;
-        SubmitOrder submit = new(replacement.ModuleHostId, replacement.StrategyId, replacement, positionId, null, null, Guid.NewGuid(), Clock.Timestamp);
+        ClientId? clientId = _emulatedClientIds.Remove(held.ClientOrderId, out ClientId savedClientId) ? savedClientId : null;
+        SubmitOrder submit = new(replacement.ModuleHostId, replacement.StrategyId, replacement, positionId, null, clientId, Guid.NewGuid(), Clock.Timestamp);
         Route(submit, (c, ct) => c.SubmitOrderAsync(submit, ct));
     }
 
