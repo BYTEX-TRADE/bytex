@@ -151,6 +151,40 @@ public sealed class PartialFillTests
     }
 
     [Fact]
+    public void A_resting_buy_uses_the_crossing_quote_size_after_a_larger_trade()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.Quote(1000, 99.90m, 100.00m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(5m), sim.Px(99.50m))))
+            .Trade(2000, 100.00m, size: 5m)
+            .Quote(3000, 99.40m, 99.49m, size: 1m)
+            .Run();
+
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(sim.Qty(1m), fill.LastQty);
+        Assert.Equal(LiquiditySide.Maker, fill.LiquiditySide);
+        Assert.Equal(sim.Qty(4m), order!.LeavesQuantity);
+    }
+
+    [Fact]
+    public void A_resting_sell_uses_the_crossing_book_size_after_a_smaller_trade()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.Quote(1000, 99.90m, 100.00m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(5m), sim.Px(100.50m))))
+            .Trade(2000, 100.00m, size: 1m)
+            .BookDepth(3000, bid: 100.51m, ask: 100.60m, size: 3m, levels: 1)
+            .Run();
+
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(sim.Qty(3m), fill.LastQty);
+        Assert.Equal(LiquiditySide.Maker, fill.LiquiditySide);
+        Assert.Equal(sim.Qty(2m), order!.LeavesQuantity);
+    }
+
+    [Fact]
     public void A_bar_offers_the_share_of_its_volume_one_participant_may_take()
     {
         // A bar says what traded across its whole length rather than what was on offer at one price, so what it
