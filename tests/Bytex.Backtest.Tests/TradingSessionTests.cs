@@ -64,6 +64,7 @@ public sealed class TradingSessionTests
     {
         Assert.True(TradingSession.EndingAt(TimeSpan.FromDays(1)).IsContinuous);
         Assert.True(TradingSession.EndingAt(TimeSpan.Zero).IsContinuous);
+        Assert.True(new TradingSession(TimeSpan.FromDays(1)).IsContinuous);
         Assert.Throws<ArgumentOutOfRangeException>(() => TradingSession.EndingAt(TimeSpan.FromHours(25)));
         Assert.Throws<ArgumentOutOfRangeException>(() => TradingSession.EndingAt(TimeSpan.FromHours(-1)));
     }
