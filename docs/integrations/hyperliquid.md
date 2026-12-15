@@ -63,9 +63,9 @@ when it is holding one.
 `leverage` is applied per asset, and the same venue action sets the margin
 mode - so `crossMargin` is a field of its own rather than being inferred.
 Defaulting it silently to isolated would move every position off the shared
-collateral it was sized against. An asset whose own maximum is below the
-configured leverage is left alone with a warning rather than failing the
-connection.
+collateral it was sized against. A configured leverage above an asset's own
+maximum refuses the execution client when it connects, before any leverage is
+set, rather than being applied to the assets that grant it and skipped on the rest.
 
 The venue takes a **whole-number** leverage. Measured: `5.5` is refused at
 HTTP 422 before the signature is examined, so a fractional `leverage` is
