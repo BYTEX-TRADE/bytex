@@ -184,6 +184,18 @@ public sealed class WorkedOrderTests
     }
 
     [Fact]
+    public void A_market_order_filled_on_submission_is_no_longer_working_on_that_bar()
+    {
+        // The three-bar average first opens the gate on bar three.
+        using Run run = Backtest(Document(string.Empty), bars: 3);
+
+        Order order = Assert.Single(run.Instructions);
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.True(Assert.IsType<bool>(run.Value("filled")));
+        Assert.False(Assert.IsType<bool>(run.Value("working")));
+    }
+
+    [Fact]
     public void A_document_that_says_nothing_about_working_sends_one_order_as_it_always_did()
     {
         using Run silent = Backtest(Document(string.Empty));
