@@ -586,7 +586,9 @@ public sealed class OrderPolicy : Component
                 return $"NOTIONAL_EXCEEDS_MAX: {notional} > {maxNotional}";
             }
 
-            if (instrument.MinNotional is { } minNotional && notional.Currency.Equals(minNotional.Currency) && notional.Amount < minNotional.Amount)
+            // A venue's minimum notional does not bind a reduce-only order - Binance futures take one "unless you choose
+            // reduce only" - and a position smaller than the minimum can be closed by nothing else.
+            if (!order.IsReduceOnly && instrument.MinNotional is { } minNotional && notional.Currency.Equals(minNotional.Currency) && notional.Amount < minNotional.Amount)
             {
                 return $"NOTIONAL_LESS_THAN_MIN: {notional} < {minNotional}";
             }
