@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "hgauss-vwap-mfi-reversion",
   "name": "VWAP band reversion with MFI exhaustion",
-  "description": "Buys when the close stretches below the lower VWAP band (k sigma) while the 14-period Money Flow Index confirms seller exhaustion (MFI below its cap), targeting reversion to the VWAP midline with an ATR protective stop. Mean-reversion, one position at a time.",
+  "description": "Buys when the close stretches below the lower daily VWAP band (k sigma) while the 14-period Money Flow Index confirms seller exhaustion (MFI below its cap), targeting reversion to the VWAP midline with an ATR protective stop. Mean-reversion, one position at a time.",
   "metadata": {
     "template": false,
     "tags": [
@@ -37,6 +37,7 @@
       "name": "k",
       "type": "decimal",
       "label": "VWAP band width (sigma)",
+      "description": "Width of each VWAP band, in standard deviations of price around the daily VWAP.",
       "value": "2",
       "min": "0.5",
       "max": "4",
@@ -46,6 +47,7 @@
       "name": "mfiCap",
       "type": "decimal",
       "label": "MFI oversold cap",
+      "description": "MFI level below which money flow counts as oversold (seller exhaustion).",
       "value": "30",
       "min": "10",
       "max": "50",
@@ -55,6 +57,7 @@
       "name": "atrMult",
       "type": "decimal",
       "label": "Stop distance (ATR)",
+      "description": "Protective stop distance, in multiples of ATR(14), below the entry fill.",
       "value": "1.5",
       "min": "0.5",
       "max": "4",
@@ -64,6 +67,7 @@
       "name": "size",
       "type": "decimal",
       "label": "Trade size (BTC)",
+      "description": "BTC quantity bought per entry; the strategy holds one position at a time.",
       "value": "0.25",
       "min": "0.01",
       "max": "5",
@@ -74,6 +78,7 @@
     {
       "id": "bars",
       "type": "data.bars",
+      "label": "1-minute BTC/USDT bars",
       "params": {
         "candleSeries": "main"
       }
@@ -81,6 +86,7 @@
     {
       "id": "vwap",
       "type": "level.vwapBands",
+      "label": "Daily VWAP bands (k sigma, 50-deviation window)",
       "params": {
         "k": {
           "$param": "k"
@@ -91,6 +97,7 @@
     {
       "id": "mfi",
       "type": "ind.mfi",
+      "label": "Money Flow Index (14)",
       "params": {
         "period": 14
       }
@@ -98,6 +105,7 @@
     {
       "id": "atr",
       "type": "ind.atr",
+      "label": "Average True Range (14)",
       "params": {
         "period": 14
       }
@@ -105,6 +113,7 @@
     {
       "id": "belowLower",
       "type": "cond.compare",
+      "label": "Close below the lower band",
       "params": {
         "op": "lt"
       }
@@ -112,6 +121,7 @@
     {
       "id": "mfiLow",
       "type": "cond.compare",
+      "label": "MFI below the oversold cap",
       "params": {
         "op": "lt",
         "value": {
@@ -121,11 +131,13 @@
     },
     {
       "id": "entry",
-      "type": "cond.all"
+      "type": "cond.all",
+      "label": "Stretched down and oversold together"
     },
     {
       "id": "buy",
       "type": "act.order",
+      "label": "Market buy, fixed size, only when flat",
       "params": {
         "side": "buy",
         "orderType": "market",
@@ -141,6 +153,7 @@
     {
       "id": "protect",
       "type": "risk.exit",
+      "label": "ATR stop; target at the VWAP midline",
       "params": {
         "stop": {
           "anchor": "entry",
@@ -197,10 +210,6 @@
     {
       "from": "entry:out",
       "to": "buy:trigger"
-    },
-    {
-      "from": "atr:value",
-      "to": "buy:atr"
     },
     {
       "from": "buy:position",

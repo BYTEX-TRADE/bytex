@@ -4,12 +4,15 @@ An original mean-reversion strategy for the Bytex Engine, contributed to the Dor
 Bytex Open-Source Trading Engine Hackathon (community-strategy track).
 
 ## Trading idea
-Price mean-reverts to its daily VWAP. The strategy buys when the close stretches below
+Price mean-reverts to its daily VWAP (the engine's `level.vwapBands` session VWAP; the
+session resets at 00:00 UTC). The strategy buys when the close stretches below
 the **lower VWAP band** (k standard deviations) *and* the **Money Flow Index** (14)
 confirms seller exhaustion (MFI below its cap). It targets reversion back to the **VWAP
-midline**, protected by an ATR stop. One position at a time. It combines two inputs no
-existing example/community strategy uses (VWAP bands and MFI), so it is not a parameter
-variant of an existing entry.
+midline**, protected by an ATR stop. One position at a time. It combines two inputs that
+no other open community entry combines: the other open VWAP-band entry triggers on a
+reclaim *cross* of the lower band and carries no MFI, and the other open MFI entry is a
+squeeze *breakout* with no VWAP bands — so this is not a parameter variant of an
+existing entry.
 
 ## Market & timeframe
 - Instrument: `bx-market:v2/SIM/BTCUSDT` (BTC/USDT), 1-minute candles, `last` price.
@@ -27,6 +30,8 @@ Long when **both** hold on the bar close:
 ## Position sizing & risk
 - Fixed size **0.25 BTC** per entry; `onlyWhenFlat` → at most one open position.
 - ATR protective stop; target at the VWAP mid; single-position exposure by design.
+- The document is a two-phase state machine (Entry ↔ In position): the entry conditions
+  are only evaluated while flat, and `repeat` keeps the strategy running after each exit.
 
 ## Parameters
 | name | default | meaning |
@@ -45,13 +50,16 @@ Long when **both** hold on the bar close:
 ## Reproduce
 Engine commit: `a0e400c3438e29dd0839bca6b081491c097606b2` (BYTEX-TRADE/bytex `main`).
 
-1. Generate the deterministic sample catalog (seed 7, 5000 one-minute bars, start price 50,000):
+1. Generate the deterministic sample catalog (seed 7 — the generator's built-in default;
+   the command takes no seed argument — 5000 one-minute bars, start price 50,000, first
+   bar stamped 2025-01-01T00:01Z):
    ```sh
    dotnet run --project examples/Bytex.Examples -- write-sample-catalog catalog 5000
    ```
-2. Validate the document (same validator CI uses):
+2. Validate the document (same validator CI uses; `--catalog` also checks the document
+   against the instruments and coverage in the catalog):
    ```sh
-   dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/hgauss-vwap-mfi-reversion/strategy.json
+   dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/hgauss-vwap-mfi-reversion/strategy.json --catalog ./catalog
    ```
    → `VWAP band reversion with MFI exhaustion: valid (0 warnings)`
 3. Run the backtest:
@@ -60,9 +68,22 @@ Engine commit: `a0e400c3438e29dd0839bca6b081491c097606b2` (BYTEX-TRADE/bytex `ma
    ```
    → writes `reports/hgauss-vwap-mfi-reversion/result.json`.
 
+## Run assumptions
+- **Fees:** the sample instrument `bx-market:v2/SIM/BTCUSDT` carries maker 0.001 /
+  taker 0.001 (0.10% each side); the run paid 294.64 USDT in commissions.
+- **Fills:** the engine's simulated bar fills, evaluated at the bar close (the document
+  default); fills are capped at 10% of the bar's volume (`result.json`
+  `participation.barVolumeShare = 0.1`). Market entries and triggered stops fill as
+  taker; the resting VWAP-mid limit fills as maker.
+- **Parameter overrides:** none — the run uses the document's default values.
+- **Seed:** 7 (the generator default), 5000 one-minute bars, start price 50,000.
+
 ## Reported figures (from `result.json`; currency USDT unless noted)
 - Period: 2025-01-01T00:01Z → 2025-01-04T11:20Z (5,000 one-minute bars).
-- Orders/fills: **33**; closed positions: **11** (win rate **45.5%**, 5 winners / 6 losers).
+- Orders: **33** (11 market entries + 11 stop-market exits + 11 limit-target exits);
+  fills: **27** — 22 orders filled, 1 stop-market partially filled (liquidity-capped),
+  10 exit orders cancelled when the other exit of the same position fired.
+- Closed positions: **11** (win rate **45.5%**, 5 winners / 6 losers).
 - Start 1,000,000.00 USDT → final **999,966.06 USDT**; PnL **−33.94 USDT**; fees **294.64 USDT**.
 - Max drawdown **205.29 USDT** (0.02%); profit factor **0.86**; Sharpe −2.62; expectancy −3.09.
 - The run is slightly fee-negative on synthetic random-walk data — an honest, reproducible result, not curve-fitted.
