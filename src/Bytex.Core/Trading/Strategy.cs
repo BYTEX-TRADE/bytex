@@ -50,6 +50,16 @@ public abstract class Strategy : RuntimeModule
         RuntimeModuleId = new RuntimeModuleId(StrategyId.Value);
         Id = new Model.Identifiers.ComponentId(StrategyId.Value);
         OmsType = Config.OmsType;
+
+        // Every start, not only the first: an expiry that fell while the strategy was stopped was dropped with it, and
+        // a runtime that stops cancels every timer, so the open GTD orders are scheduled again each time it runs.
+        StateChanged += e =>
+        {
+            if (e.State == ComponentState.Running)
+            {
+                ScheduleOpenGtdExpiries();
+            }
+        };
     }
 
     public new StrategyConfig Config { get; }
@@ -453,6 +463,22 @@ public abstract class Strategy : RuntimeModule
                 CancelOrder(current);
             }
         });
+    }
+
+    private void ScheduleOpenGtdExpiries()
+    {
+        if (!Config.ManageGtdExpiry || !IsRegistered)
+        {
+            return;
+        }
+
+        foreach (Order order in Cache.Orders(strategyId: StrategyId))
+        {
+            if (!order.IsClosed)
+            {
+                ScheduleGtdExpiry(order);
+            }
+        }
     }
 
     private void CancelGtdTimer(ClientOrderId clientOrderId)

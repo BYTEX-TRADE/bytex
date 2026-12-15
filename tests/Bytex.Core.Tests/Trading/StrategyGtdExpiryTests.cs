@@ -108,6 +108,21 @@ public class StrategyGtdExpiryTests
     }
 
     [Fact]
+    public void Gtd_order_whose_expiry_passed_while_the_strategy_was_stopped_is_cancelled_when_it_starts_again()
+    {
+        using TradingRuntimeHarness h = new();
+        ProbeStrategy strategy = h.StartWithStrategy(Config());
+        LimitOrder order = SubmitGtd(h, strategy);
+
+        strategy.Stop();
+        h.Clock.AdvanceAndRun(Expiry);
+        strategy.Start();
+        h.Clock.AdvanceAndRun(Expiry + TimeSpan.FromSeconds(1));
+
+        Assert.Equal(order.ClientOrderId, Assert.Single(h.Client.Received<CancelOrder>()).ClientOrderId);
+    }
+
+    [Fact]
     public void Strategy_can_drop_the_managed_expiry_of_an_order()
     {
         using TradingRuntimeHarness h = new();
