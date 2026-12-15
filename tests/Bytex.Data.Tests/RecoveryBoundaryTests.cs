@@ -116,6 +116,20 @@ public sealed class RecoveryBoundaryTests : IDisposable
         Assert.Single(archive.Check());
     }
 
+    [Fact]
+    public async Task Corrupt_completion_checkpoint_is_rejected_and_preserved_on_resume()
+    {
+        const string checkpoint = "migration/completed.json";
+        MemoryObjectStore source = new();
+        MemoryObjectStore destination = new();
+        await Seed(source);
+        Assert.Equal(2, await LegacyArchiveMigration.ConvertAsync(source, destination));
+        await destination.WriteTextAsync(checkpoint, "CORRUPTED");
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => LegacyArchiveMigration.ConvertAsync(source, destination));
+        Assert.Equal("CORRUPTED", destination.ReadText(checkpoint));
+    }
+
     private static async Task Seed(IObjectStore source)
     {
         foreach (long t in new long[] { 10, 20 })
