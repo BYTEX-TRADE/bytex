@@ -502,16 +502,22 @@ internal static class RiskNodes
                 "percent" => _entry * (1m + away * stopParams.Obj("offset").Dec("value", 1m) / 100m),
                 _ => ctx.Dec("stopLevel") ?? _entry,
             };
-            decimal stopValue = stopParams.Str("anchor", "level") == "percent" ? anchor : ActionNodes.ApplyOffset(stopParams.Obj("offset"), instrument, anchor, ctx.Dec("atr"), away);
+            decimal rawStop = stopParams.Str("anchor", "level") == "percent" ? anchor : ActionNodes.ApplyOffset(stopParams.Obj("offset"), instrument, anchor, ctx.Dec("atr"), away);
+            decimal stopValue = instrument.MakePrice(rawStop).Value;
             if (isLong ? stopValue >= _entry : stopValue <= _entry)
             {
-                // A stop on the wrong side of the entry would fill at once; fall back to one ATR (or 1%) away.
-                decimal fallback = ctx.Dec("atr") ?? _entry * 0.01m;
-                ctx.Emit("exit", $"stop {F(instrument.MakePrice(stopValue).Value)} is not {(isLong ? "below" : "above")} the entry {F(_entry)}; placed {F(fallback)} away from the entry instead");
-                stopValue = _entry + away * fallback;
+                // A stop on the wrong side of the entry would fill at once; fall back to a positive ATR (or 1%, at least one tick) away.
+                decimal fallback = ctx.Dec("atr") is { } atr && atr > 0m ? atr : _entry * 0.01m;
+                fallback = Math.Max(fallback, instrument.PriceIncrement.Value);
+                ctx.Emit("exit", $"stop {F(stopValue)} is not {(isLong ? "below" : "above")} the entry {F(_entry)}; placed {F(fallback)} away from the entry instead");
+                stopValue = instrument.MakePrice(_entry + away * fallback).Value;
+                if (isLong ? stopValue >= _entry : stopValue <= _entry)
+                {
+                    stopValue = instrument.MakePrice(_entry + away * instrument.PriceIncrement.Value).Value;
+                }
             }
 
-            _stop = instrument.MakePrice(stopValue).Value;
+            _stop = stopValue;
             _risk = Math.Abs(_entry - _stop.Value);
 
             NodeParams targetParams = P.Obj("target");
