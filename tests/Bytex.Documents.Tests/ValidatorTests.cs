@@ -244,6 +244,20 @@ public class ValidatorTests
     }
 
     [Fact]
+    public void An_input_wired_only_from_a_disabled_node_is_not_connected()
+    {
+        // Switched off, a node is not there at all - and neither are its edges: the runtime compiles the graph without
+        // them, so an order whose trigger came only from a disabled condition can never fire. The validator has to
+        // judge the same graph, and say that the trigger is not connected.
+        StrategyDocument doc = Sound();
+        StrategyDocument off = doc with { Nodes = [.. doc.Nodes.Select(n => n.Id == "above" ? n with { Disabled = true } : n)] };
+
+        Finding missing = Block(off, Codes.InputRequired);
+        Assert.Equal("buy", missing.NodeId);
+        Assert.Equal("trigger", missing.Port);
+    }
+
+    [Fact]
     public void A_node_wired_to_nothing_is_worth_mentioning_and_no_more()
     {
         // Quotes nobody reads cost a subscription and change no decision, but they do not make the run wrong. An

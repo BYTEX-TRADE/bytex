@@ -395,6 +395,13 @@ public sealed class DocumentValidator
                 f.Add(new Finding(FindingLevel.Block, Codes.PortTypeMismatch, $"Cannot wire {output.Kind} output {e.From} into {input.Kind} input {e.To}.", toNode, toPort));
             }
 
+            // A disabled node is not there at all, and neither is an edge into or out of it: the runtime compiles the
+            // graph without them. Such an edge connects nothing, so it cannot be what satisfies a required input.
+            if (nodes[fromNode].Disabled || nodes[toNode].Disabled)
+            {
+                continue;
+            }
+
             Dictionary<string, string> map = inputs.TryGetValue(toNode, out Dictionary<string, string>? existing) ? existing : inputs[toNode] = new Dictionary<string, string>(StringComparer.Ordinal);
             if (!map.TryAdd(toPort, e.From))
             {
