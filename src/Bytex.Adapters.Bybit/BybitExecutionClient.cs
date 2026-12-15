@@ -772,29 +772,41 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         }
 
         List<FillReport> fills = new();
-        JsonElement result = await _http.GetSignedAsync("/v5/execution/list", q, ct).ConfigureAwait(false);
-        foreach (JsonElement x in result.GetProperty("list").EnumerateArray())
+        string? cursor = null;
+        do
         {
-            if (!BybitVenue.IsTradeExecution(x.Str("execType")))
+            if (cursor is not null)
             {
-                // The same history endpoint returns funding, delivery and settlement rows; a fill report made from one
-                // of those tells reconciliation about a trade that never happened.
-                continue;
+                q["cursor"] = cursor;
             }
 
-            MarketKey fillInstrument = BybitVenue.ToMarketKey(x.Str("symbol"), _config.ProductType);
-            Instrument? instrument = _instruments.Find(fillInstrument) ?? Services.Cache.Instrument(fillInstrument);
-            if (instrument is null)
+            JsonElement result = await _http.GetSignedAsync("/v5/execution/list", q, ct).ConfigureAwait(false);
+            foreach (JsonElement x in result.GetProperty("list").EnumerateArray())
             {
-                continue;
+                if (!BybitVenue.IsTradeExecution(x.Str("execType")))
+                {
+                    // The same history endpoint returns funding, delivery and settlement rows; a fill report made from one
+                    // of those tells reconciliation about a trade that never happened.
+                    continue;
+                }
+
+                MarketKey fillInstrument = BybitVenue.ToMarketKey(x.Str("symbol"), _config.ProductType);
+                Instrument? instrument = _instruments.Find(fillInstrument) ?? Services.Cache.Instrument(fillInstrument);
+                if (instrument is null)
+                {
+                    continue;
+                }
+
+                string linkId = x.Str("orderLinkId");
+                Currency feeCurrency = x.Str("feeCurrency").Length > 0 ? Currency.FromCode(x.Str("feeCurrency")) : instrument.SettlementCurrency;
+                fills.Add(new FillReport(AccountId, fillInstrument, new VenueOrderId(x.Str("orderId")), new TradeId(x.Str("execId")), x.Str("side") == "Buy" ? OrderSide.Buy : OrderSide.Sell,
+                    instrument.MakeQuantity(x.Dec("execQty")), instrument.MakePrice(x.Dec("execPrice")), new Money(x.Dec("execFee"), feeCurrency),
+                    x.Bool("isMaker") ? LiquiditySide.Maker : LiquiditySide.Taker, x.Ms("execTime"), Clock.Timestamp, Guid.NewGuid(), string.IsNullOrEmpty(linkId) ? null : new ClientOrderId(linkId)));
             }
 
-            string linkId = x.Str("orderLinkId");
-            Currency feeCurrency = x.Str("feeCurrency").Length > 0 ? Currency.FromCode(x.Str("feeCurrency")) : instrument.SettlementCurrency;
-            fills.Add(new FillReport(AccountId, fillInstrument, new VenueOrderId(x.Str("orderId")), new TradeId(x.Str("execId")), x.Str("side") == "Buy" ? OrderSide.Buy : OrderSide.Sell,
-                instrument.MakeQuantity(x.Dec("execQty")), instrument.MakePrice(x.Dec("execPrice")), new Money(x.Dec("execFee"), feeCurrency),
-                x.Bool("isMaker") ? LiquiditySide.Maker : LiquiditySide.Taker, x.Ms("execTime"), Clock.Timestamp, Guid.NewGuid(), string.IsNullOrEmpty(linkId) ? null : new ClientOrderId(linkId)));
+            cursor = result.Str("nextPageCursor");
         }
+        while (!string.IsNullOrEmpty(cursor));
 
         return fills;
     }
