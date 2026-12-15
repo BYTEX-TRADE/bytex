@@ -415,8 +415,10 @@ internal static class ConditionNodes
             decimal pHi = Math.Max(p.Open.Value, p.Close.Value), pLo = Math.Min(p.Open.Value, p.Close.Value);
             decimal cHi = Math.Max(c.Open.Value, c.Close.Value), cLo = Math.Min(c.Open.Value, c.Close.Value);
             bool engulfs = cHi > pHi && cLo < pLo;
-            bool bullish = engulfs && BarMath.IsUp(c) && !BarMath.IsUp(p);
-            bool bearish = engulfs && !BarMath.IsUp(c) && BarMath.IsUp(p);
+            // The bar before has to have gone the other way: a doji (open = close) went neither way, so it is the
+            // first half of neither pattern rather than an up bar for the bearish one only.
+            bool bullish = engulfs && BarMath.IsUp(c) && p.Close.Value < p.Open.Value;
+            bool bearish = engulfs && !BarMath.IsUp(c) && p.Close.Value > p.Open.Value;
             ctx.Set("out", P.Str("direction", "bullish") switch { "bearish" => bearish, "either" => bullish || bearish, _ => bullish });
         }
     }
