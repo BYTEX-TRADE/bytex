@@ -181,6 +181,13 @@ public abstract class Instrument
     public Currency CostCurrency => IsInverse ? BaseCurrency ?? QuoteCurrency : QuoteCurrency;
 
     /// <summary>
+    /// Currency that margin and commissions are charged in: the settlement currency for a linear instrument, which is
+    /// what the account holds even when the contract is quoted in another (a USD-quoted, USDC-settled perpetual), and
+    /// the cost currency for an inverse one.
+    /// </summary>
+    public Currency MarginCurrency => IsInverse ? CostCurrency : SettlementCurrency;
+
+    /// <summary>
     /// Creates a price rounded to the nearest valid price increment.
     /// </summary>
     public Price MakePrice(decimal value)
@@ -224,21 +231,32 @@ public abstract class Instrument
         return new Money(quantity.Value * Multiplier.Value * price.Value, QuoteCurrency);
     }
 
-    public Money CalculateInitialMargin(Quantity quantity, Price price, bool useQuoteForInverse = false)
+    /// <summary>
+    /// Notional value of a quantity at a price, in the currency margin and commissions are charged in. For a linear
+    /// instrument that is the notional re-denominated one for one in <see cref="MarginCurrency"/>; for an inverse one it
+    /// is exactly <see cref="NotionalValue"/>.
+    /// </summary>
+    public Money MarginNotional(Quantity quantity, Price price, bool useQuoteForInverse = false)
     {
         Money notional = NotionalValue(quantity, price, useQuoteForInverse);
+        return IsInverse ? notional : new Money(notional.Amount, MarginCurrency);
+    }
+
+    public Money CalculateInitialMargin(Quantity quantity, Price price, bool useQuoteForInverse = false)
+    {
+        Money notional = MarginNotional(quantity, price, useQuoteForInverse);
         return new Money(notional.Amount * MarginInit, notional.Currency);
     }
 
     public Money CalculateMaintenanceMargin(Quantity quantity, Price price, bool useQuoteForInverse = false)
     {
-        Money notional = NotionalValue(quantity, price, useQuoteForInverse);
+        Money notional = MarginNotional(quantity, price, useQuoteForInverse);
         return new Money(notional.Amount * MarginMaint, notional.Currency);
     }
 
     public Money CalculateCommission(Quantity quantity, Price price, LiquiditySide liquiditySide, bool useQuoteForInverse = false)
     {
-        Money notional = NotionalValue(quantity, price, useQuoteForInverse);
+        Money notional = MarginNotional(quantity, price, useQuoteForInverse);
         decimal rate = liquiditySide == LiquiditySide.Maker ? MakerFee : TakerFee;
         return new Money(notional.Amount * rate, notional.Currency);
     }

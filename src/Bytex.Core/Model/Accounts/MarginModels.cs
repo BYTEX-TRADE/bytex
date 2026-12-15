@@ -13,7 +13,7 @@ namespace Bytex.Core.Model.Accounts;
 /// <param name="Leverage">What the account was granted for this instrument.</param>
 /// <param name="UseQuoteForInverse">
 /// For an inverse contract, whether the notional is wanted in the quote currency rather than the base one. It is the
-/// same choice <see cref="Instrument.NotionalValue"/> takes, and it is passed through rather than decided here.
+/// same choice <see cref="Instrument.MarginNotional"/> takes, and it is passed through rather than decided here.
 /// </param>
 public readonly record struct MarginRequest(
     Instrument Instrument,
@@ -23,7 +23,7 @@ public readonly record struct MarginRequest(
     bool UseQuoteForInverse = false)
 {
     /// <summary>What the position is worth, in the currency the requirement will be in.</summary>
-    public Money Notional => Instrument.NotionalValue(Quantity, Price, UseQuoteForInverse);
+    public Money Notional => Instrument.MarginNotional(Quantity, Price, UseQuoteForInverse);
 }
 
 /// <summary>

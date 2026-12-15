@@ -79,7 +79,7 @@ public sealed record FeeSettings
 
         if (IsFixed && PerFill is { } p)
         {
-            return $"fixed {p.ToString("0.####", CultureInfo.InvariantCulture)} {instrument?.QuoteCurrency.Code ?? "quote"} per fill{NoteSuffix}";
+            return $"fixed {p.ToString("0.####", CultureInfo.InvariantCulture)} {(instrument is null ? "quote" : instrument.IsInverse ? instrument.QuoteCurrency.Code : instrument.SettlementCurrency.Code)} per fill{NoteSuffix}";
         }
 
         return instrument is null ? "venue rates" : $"venue {Pct(instrument.MakerFee)} / {Pct(instrument.TakerFee)}";

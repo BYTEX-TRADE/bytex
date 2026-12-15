@@ -113,13 +113,14 @@ public sealed class RateFeeModel : FeeModel
 
     public override Money Commission(Instrument instrument, Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide)
     {
-        Money notional = instrument.NotionalValue(lastQty, lastPx);
+        Money notional = instrument.MarginNotional(lastQty, lastPx);
         return new Money(notional.Amount * (liquiditySide == LiquiditySide.Maker ? MakerRate : TakerRate), notional.Currency);
     }
 }
 
 /// <summary>
-/// A flat amount in the instrument's quote currency on every fill.
+/// A flat amount on every fill, in the instrument's quote currency - or, for a linear instrument settled in another
+/// currency, in that settlement currency, which is the balance the venue takes fees from.
 /// </summary>
 public sealed class FixedQuoteFeeModel : FeeModel
 {
@@ -128,7 +129,7 @@ public sealed class FixedQuoteFeeModel : FeeModel
     public decimal PerFill { get; }
 
     public override Money Commission(Instrument instrument, Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide) =>
-        new(PerFill, instrument.QuoteCurrency);
+        new(PerFill, instrument.IsInverse ? instrument.QuoteCurrency : instrument.SettlementCurrency);
 }
 
 /// <summary>
@@ -163,7 +164,7 @@ public sealed class PercentFeeModel : FeeModel
 
     public override Money Commission(Instrument instrument, Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide)
     {
-        Money notional = instrument.NotionalValue(lastQty, lastPx);
+        Money notional = instrument.MarginNotional(lastQty, lastPx);
         return new Money(notional.Amount * _rate, notional.Currency);
     }
 }
