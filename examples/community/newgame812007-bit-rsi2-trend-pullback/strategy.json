@@ -1,0 +1,60 @@
+{
+  "schemaVersion": "2.0",
+  "id": "rsi2-trend-pullback",
+  "name": "RSI(2) pullback in an uptrend",
+  "description": "Long only. While the 4-hour close is above its 200-bar average, buys when the 2-period RSI shows a sharp short-term sell-off, and sells when that RSI has recovered, on a wide ATR stop, or after a time limit.",
+  "metadata": { "tags": ["mean-reversion", "trend-filter", "community"], "difficulty": "simple", "marketRegime": "trending" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 4, "aggregation": "hour", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "trendPeriod", "type": "int", "label": "Trend filter (SMA bars)", "value": "200", "min": "20", "max": "1000", "step": "1" },
+    { "name": "rsiPeriod", "type": "int", "label": "RSI period", "value": "2", "min": "2", "max": "14", "step": "1" },
+    { "name": "entryBelow", "type": "decimal", "label": "Buy when RSI is below", "value": "10", "min": "1", "max": "50", "step": "1" },
+    { "name": "exitAbove", "type": "decimal", "label": "Sell when RSI is above", "value": "70", "min": "50", "max": "99", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Stop distance (ATR)", "value": "3", "min": "0.5", "max": "10", "step": "0.5" },
+    { "name": "maxBars", "type": "int", "label": "Time stop (bars)", "value": "48", "min": "1", "max": "500", "step": "1" },
+    { "name": "size", "type": "decimal", "label": "Trade size (BTC)", "value": "0.1", "min": "0.001", "max": "10", "step": "0.01" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "trend", "type": "ind.sma", "params": { "period": { "$param": "trendPeriod" } } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": { "$param": "rsiPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "upTrend", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "oversold", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "entryBelow" } } },
+    { "id": "setup", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": { "$param": "size" } }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopAtr" } } },
+        "target": { "unit": "none", "value": "0" },
+        "trail": { "enabled": false, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": { "$param": "maxBars" } } },
+    { "id": "recovered", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "exitAbove" } } },
+    { "id": "sell", "type": "act.close" }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "trend:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "upTrend:a" },
+    { "from": "trend:value", "to": "upTrend:b" },
+    { "from": "rsi:value", "to": "oversold:a" },
+    { "from": "upTrend:out", "to": "setup:a" },
+    { "from": "oversold:out", "to": "setup:b" },
+    { "from": "setup:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" },
+    { "from": "rsi:value", "to": "recovered:a" },
+    { "from": "recovered:out", "to": "sell:trigger" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Waiting for a pullback", "nodes": ["upTrend", "oversold", "setup"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": ["recovered", "sell"] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" },
+    { "from": "manage", "to": "entry", "on": "sell:filled" }
+  ],
+  "repeat": { "enabled": true }
+}
