@@ -1,3 +1,4 @@
+using Bytex.Core.Model;
 using Bytex.Indicators.Tests.Support;
 
 namespace Bytex.Indicators.Tests;
@@ -94,6 +95,49 @@ public class TripleExponentialMovingAverageTests
     public void A_period_below_one_is_rejected(int period)
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new TripleExponentialMovingAverage(period));
+    }
+
+    [Fact]
+    public void A_step_from_a_flat_series_lands_on_the_starter_issue_value()
+    {
+        // Period 3, seven prices of 8 then 16. The final stages are EMA1 12, EMA2 10, EMA3 9,
+        // so TEMA is 3 * 12 - 3 * 10 + 9 = 15.
+        TripleExponentialMovingAverage tema = new(3);
+        for (int i = 0; i < 7; i++)
+        {
+            tema.UpdateRaw(8m);
+            Assert.Equal(8m, tema.Value);
+        }
+
+        tema.UpdateRaw(16m);
+        Assert.Equal(15m, tema.Value);
+    }
+
+    [Fact]
+    public void Period_one_reproduces_each_input_price()
+    {
+        TripleExponentialMovingAverage tema = new(1);
+        decimal[] inputs = [10m, 12.5m, 9.25m, 100m];
+        foreach (decimal input in inputs)
+        {
+            tema.UpdateRaw(input);
+            Assert.Equal(input, tema.Value);
+            Assert.True(tema.IsInitialized);
+        }
+    }
+
+    [Fact]
+    public void Quotes_contribute_the_configured_side()
+    {
+        // Ask side, period 3: the asks 12 then 16 give EMA1 14, EMA2 13, EMA3 12.5,
+        // so TEMA is 3 * 14 - 3 * 13 + 12.5 = 15.5. The bids must not leak in.
+        TripleExponentialMovingAverage tema = new(3, PriceType.Ask);
+
+        tema.Update(Make.Quote(bid: 10m, ask: 12m));
+        tema.Update(Make.Quote(bid: 10m, ask: 16m));
+
+        Assert.Equal(PriceType.Ask, tema.PriceType);
+        Assert.Equal(15.5m, tema.Value);
     }
 
     [Fact]
