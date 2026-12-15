@@ -197,6 +197,25 @@ public sealed class KucoinFuturesExecutionClientTests
         Assert.Equal(1_000m, usdt.Locked.Amount);
     }
 
+    [Fact]
+    public async Task A_cancel_by_client_order_id_names_the_contract_the_venue_requires()
+    {
+        // DELETE /api/v1/orders/client-order/{clientOid} on this market takes the contract as a REQUIRED query
+        // parameter - symbol=XBTUSDTM - exactly as spot's cancel-by-client-id does. Without it the venue cannot tell
+        // which contract the id belongs to and the order stays on the book.
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Contract.Id, OrderSide.Buy, rig.Qty(0.084m), rig.Px(84_000m)));
+        string path = "/api/v1/orders/client-order/" + order.ClientOrderId.Value;
+        rig.Routes.On("DELETE", path, KucoinPayloads.Envelope("{\"clientOid\":\"x\"}"));
+
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, order.MarketKey, order.ClientOrderId, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        RecordedRequest request = Assert.Single(rig.Server.RequestsTo(path));
+        Assert.Equal("XBTUSDTM", request.Query("symbol"));
+    }
+
     // ----- an order, in contracts -----
 
     [Fact]
