@@ -170,7 +170,7 @@ public sealed class TardisDataClientTests : IDisposable
         client.Dispose();
     }
 
-    [Fact(Skip = "BUG: #1018 book deltas from a start after the day's snapshot drop the snapshot, so the book cannot be rebuilt")]
+    [Fact]
     public async Task Book_deltas_from_a_start_after_the_days_snapshot_still_rebuild_the_whole_book()
     {
         // The vendor writes the snapshot once, just after 00:00 UTC, and every later row is a change to it. A window
