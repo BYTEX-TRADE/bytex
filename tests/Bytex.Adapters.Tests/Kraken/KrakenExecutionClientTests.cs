@@ -457,6 +457,43 @@ public sealed class KrakenExecutionClientTests
         Assert.Equal(order.ClientOrderId.Value, Form(rig.Server.RequestsTo("/0/private/AmendOrder").Single())["cl_ord_id"]);
     }
 
+    [Fact(Skip = "BUG: #1105 Kraken spot cancel sends a client order id in txid, which takes only a Kraken txid or a userref")]
+    public async Task A_cancel_of_an_order_whose_venue_id_is_unknown_names_it_by_the_client_id()
+    {
+        // CancelOrder takes a Kraken txid (or an integer userref) in txid and a client order id in its own cl_ord_id
+        // field, as AmendOrder does. A client order id sent in txid names no order the venue holds, so the cancel of
+        // an order whose acceptance was missed would never reach it.
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+
+        LimitOrder order = rig.Orders.Limit(_btc, OrderSide.Buy, rig.Instrument.MakeQuantity(0.5m), rig.Instrument.MakePrice(50_000m));
+        await rig.SubmitAsync(order);
+
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, _btc, order.ClientOrderId, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        IReadOnlyDictionary<string, string> cancel = Form(rig.Server.RequestsTo("/0/private/CancelOrder").Single());
+        Assert.Equal(order.ClientOrderId.Value, cancel.GetValueOrDefault("cl_ord_id"));
+        Assert.False(cancel.ContainsKey("txid"));
+    }
+
+    [Fact]
+    public async Task A_cancel_names_the_order_by_the_venue_id_when_it_is_known()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+
+        LimitOrder order = rig.Orders.Limit(_btc, OrderSide.Buy, rig.Instrument.MakeQuantity(0.5m), rig.Instrument.MakePrice(50_000m));
+        await rig.SubmitAsync(order);
+
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, _btc, order.ClientOrderId, new VenueOrderId("OQCLML-BW3P3-BUCMWZ"), null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        IReadOnlyDictionary<string, string> cancel = Form(rig.Server.RequestsTo("/0/private/CancelOrder").Single());
+        Assert.Equal("OQCLML-BW3P3-BUCMWZ", cancel["txid"]);
+        Assert.False(cancel.ContainsKey("cl_ord_id"));
+    }
+
     [Fact]
     public async Task A_refused_amend_is_reported_rather_than_swallowed()
     {
