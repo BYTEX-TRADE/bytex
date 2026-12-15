@@ -1,0 +1,43 @@
+{
+  "engine": {
+    "runId": "simsue-labs-vwap-band-fade",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "VWAP band fade (document)",
+      "payload": {
+        "documentPath": "./examples/community/simsue-labs-vwap-band-fade/strategy.json",
+        "strategyId": "VwapFade-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
