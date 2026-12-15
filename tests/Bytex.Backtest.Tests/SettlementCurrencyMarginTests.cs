@@ -32,7 +32,7 @@ public sealed class SettlementCurrencyMarginTests
         TakerFee = 0.0005m,
     });
 
-    [Fact(Skip = "BUG: #779 - margin and fees are worked out in the quote currency, not the settlement currency")]
+    [Fact]
     public void Initial_margin_is_required_in_the_settlement_currency_not_the_quote_currency()
     {
         using SimHarness sim = SimHarness.For(UsdcSettled(), new SimOptions
@@ -57,7 +57,7 @@ public sealed class SettlementCurrencyMarginTests
             + " " + string.Join("; ", order.Events.OfType<OrderRejected>().Select(r => r.Reason)));
     }
 
-    [Fact(Skip = "BUG: #779 - margin and fees are worked out in the quote currency, not the settlement currency")]
+    [Fact]
     public void Commission_is_charged_in_the_settlement_currency_the_account_holds()
     {
         // The account also holds the quote currency, so the venue's margin check passes and the fill happens; what

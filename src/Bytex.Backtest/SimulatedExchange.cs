@@ -1135,10 +1135,9 @@ public sealed class SimulatedExchange : IMatchingEngineHost
             return null;
         }
 
-        Money notional = instrument.NotionalValue(quantity ?? order.Quantity, instrument.MakePrice(px));
         Money margin = _config.MarginModel.Initial(new MarginRequest(
             instrument, quantity ?? order.Quantity, instrument.MakePrice(px), Leverage(order.MarketKey)));
-        return margin.Amount <= 0m ? null : new Dictionary<Currency, decimal> { [notional.Currency] = margin.Amount };
+        return margin.Amount <= 0m ? null : new Dictionary<Currency, decimal> { [margin.Currency] = margin.Amount };
     }
 
     /// <summary>Why the account cannot carry the order, or null when it can.</summary>

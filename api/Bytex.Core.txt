@@ -2700,8 +2700,10 @@ class Bytex.Core.Model.Instruments.Instrument
     MakePrice(System.Decimal value) -> Bytex.Core.Model.Primitives.Price
     MakeQuantity(System.Decimal value, System.Boolean roundDown = True) -> Bytex.Core.Model.Primitives.Quantity
     MakerFee : System.Decimal { get; }
+    MarginCurrency : Bytex.Core.Model.Primitives.Currency { get; }
     MarginInit : System.Decimal { get; }
     MarginMaint : System.Decimal { get; }
+    MarginNotional(Bytex.Core.Model.Primitives.Quantity quantity, Bytex.Core.Model.Primitives.Price price, System.Boolean useQuoteForInverse = False) -> Bytex.Core.Model.Primitives.Money
     MarginSource : Bytex.Core.Model.Instruments.MarginSource { get; }
     MaxLeverage : System.Nullable<System.Decimal> { get; }
     MaxNotional : System.Nullable<Bytex.Core.Model.Primitives.Money> { get; }
