@@ -232,4 +232,37 @@ public sealed class CsvImportCommandTests
         Assert.True(imported.ExitCode == 0, imported.AllOutput);
         Assert.Contains("Imported 1 bars", imported.StdOut, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Headerless_import_rejects_negative_and_comma_only_columns_and_normalizes_leading_zeros()
+    {
+        using TempDirectory temp = new();
+        string catalog = await CatalogWithInstrumentAsync(temp);
+        string file = temp.File("noheader.csv", "1700000040000,100.00,110.00,90.00,105.00,12.5\n");
+
+        CliResult negative = await CliRunner.RunAsync([
+            "catalog", "import-csv", "-p", catalog, "-f", file, "-k", "bars", "-i", "bx-market:v2/SIM/BTCUSDT",
+            "--candle-series", CandleSeries, "--timestamp-format", "unix_ms", "--no-header",
+            "--columns", "timestamp=0,open=1,high=2,low=3,close=4,volume=-1",
+        ]);
+        Assert.NotEqual(0, negative.ExitCode);
+
+        CliResult commaOnly = await CliRunner.RunAsync([
+            "catalog", "import-csv", "-p", catalog, "-f", file, "-k", "bars", "-i", "bx-market:v2/SIM/BTCUSDT",
+            "--candle-series", CandleSeries, "--timestamp-format", "unix_ms", "--no-header",
+            "--columns", ",",
+        ]);
+        Assert.NotEqual(0, commaOnly.ExitCode);
+        Assert.Contains("--no-header needs --columns", commaOnly.AllOutput, StringComparison.Ordinal);
+
+        CliResult padded = await CliRunner.RunAsync([
+            "catalog", "import-csv", "-p", catalog, "-f", file, "-k", "bars", "-i", "bx-market:v2/SIM/BTCUSDT",
+            "--candle-series", CandleSeries, "--timestamp-format", "unix_ms", "--no-header",
+            "--columns", "timestamp=0,open=1,high=2,low=3,close=4,volume=05",
+        ]);
+        Assert.True(padded.ExitCode == 0, padded.AllOutput);
+        IReadOnlyList<Bytex.Core.Model.Data.Bar> bars = await new Bytex.Data.MarketArchive(catalog)
+            .BarsAsync(Bytex.Core.Model.Data.CandleSeries.Parse(CandleSeries), null, null, CancellationToken.None);
+        Assert.Equal(12.5m, Assert.Single(bars).Volume.Value);
+    }
 }
