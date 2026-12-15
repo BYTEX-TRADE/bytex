@@ -126,6 +126,29 @@ public sealed class MarginHoldTests
         Assert.Contains("insufficient margin", rejected.Reason, StringComparison.Ordinal);
     }
 
+    [Fact(Skip = "BUG: #984 a hedging venue nets the long and short legs")]
+    public void On_a_hedging_venue_both_legs_keep_their_margin_and_the_hedge_realizes_nothing()
+    {
+        // Long 1 at 50 000, then short 1 at 51 000 as a leg of its own. Both legs are open, so both post margin - 2 500
+        // and 2 550 at twenty times - and nothing has been closed, so nothing is realized. What is left free, 6 000 less
+        // the two fees and the two margins, cannot carry a third order that needs 2 450.
+        using SimHarness sim = SimHarness.Perp(Tight(bypassRisk: true, oms: OmsType.Hedging) with { StartingBalances = [new Money(6_000m, Currencies.USDT)] });
+        sim.Quote(1000, 50_000.0m, 50_000.0m, size: 100m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 51_000.0m, 51_000.0m, size: 100m)
+            .At(2500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(1m))))
+            .Quote(3000, 51_000.0m, 51_000.0m, size: 100m)
+            .At(3500, s => s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(49_000.0m))))
+            .Quote(4000, 51_000.0m, 51_000.0m, size: 100m)
+            .Run();
+
+        Assert.Equal(2, sim.Engine.Cache.PositionsOpen(marketKey: sim.Id).Count);
+        Assert.Equal(6_000m - 25m - 25.5m, sim.Exchange.Balances[Currencies.USDT]);
+        Assert.Equal(new Money(5_050m, Currencies.USDT), Locked(sim));
+        OrderRejected rejected = Assert.Single(sim.Events.OfType<OrderRejected>());
+        Assert.Contains("insufficient margin", rejected.Reason, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Cancelling_an_order_gives_its_margin_back()
     {
