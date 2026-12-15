@@ -105,7 +105,7 @@ public static class OkxHistory
                     continue;
                 }
 
-                bars.Add(ToBar(k, candleSeries, instrument, new UnixNanos(openMs * UnixNanos.NanosPerMillisecond + interval)));
+                bars.Add(ToBar(k, candleSeries, instrument, CloseOf(openMs, candleSeries.Spec)));
             }
 
             // Nothing there, or a page that did not fill and so reached the end of what the venue holds in this
@@ -127,6 +127,15 @@ public static class OkxHistory
         IReadOnlyList<Bar> window = BarWindow.Closed(bars, candleSeries, start, end, now);
         return BarWindow.Capped(window, start, take);
     }
+
+    /// <summary>
+    /// When a candle that opened at <paramref name="openMs"/> closes. A month candle covers its calendar month - 28 to
+    /// 31 days - rather than the fixed thirty days an interval counts, so its close is stepped on the calendar; every
+    /// other length is fixed.
+    /// </summary>
+    private static UnixNanos CloseOf(long openMs, SamplingRule spec) => spec.Aggregation == SamplingMethod.Month
+        ? UnixNanos.FromDateTimeOffset(DateTimeOffset.FromUnixTimeMilliseconds(openMs).AddMonths(spec.Step))
+        : new UnixNanos((openMs * UnixNanos.NanosPerMillisecond) + spec.IntervalNanos);
 
     /// <summary>Which field of a candle row carries the venue's confirmation that the candle has closed.</summary>
     private const int ConfirmField = 8;

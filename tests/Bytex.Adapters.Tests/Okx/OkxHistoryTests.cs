@@ -335,6 +335,36 @@ public sealed class OkxHistoryTests
     }
 
     [Fact]
+    public async Task A_month_bar_closes_when_its_calendar_month_does_and_not_thirty_days_after_it_opens()
+    {
+        // Recorded from history-candles?instId=BTC-USDT for monthly candles on 2026-12-15: newest first, stamped with
+        // the month's open - 2026-12-01 (still forming, confirm 0), 11-01, 10-01 and 09-01 at 00:00 UTC. A month bar
+        // covers its calendar month, so September's closes at 2026-10-01, October's (31 days) at 11-01 and
+        // November's at 12-01.
+        const string Months = """
+            {"code":"0","data":[
+              ["1796083200000","59616","61500","40787.1","44588.4","272056.74460192","13275355894.66524149","13275355894.66524149","0"],
+              ["1793491200000","77532.2","81200","55134","59616","281240.67002865","18737752612.1387856","18737752612.1387856","1"],
+              ["1790812800000","83618.4","87238.3","76265.2","77532.2","169101.65097633","13880170416.7705344","13880170416.7705344","1"],
+              ["1788220800000","78582.2","87399","74955.5","83618.4","172313.12825404","13902478837.35339448","13902478837.35339448","1"]
+            ],"msg":""}
+            """;
+        await using LoopbackServer server = new(new Routes().On("GET", CandlesPath, Months).Handle);
+        CandleSeries months = CandleSeries.Parse("bx-candle:v2/OKX/BTC-USDT/month/1/last/provider");
+        UnixNanos now = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2026, 12, 15, 5, 0, 0, TimeSpan.Zero));
+
+        IReadOnlyList<Bar> bars = await OkxHistory.FetchBarsAsync(Http(server, OkxInstrumentType.Spot), Pair(), months, null, null, null, now);
+
+        Assert.Equal(
+            [
+                new DateTimeOffset(2026, 10, 1, 0, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero),
+            ],
+            bars.Select(b => b.EventTime.ToDateTimeOffset()));
+    }
+
+    [Fact]
     public async Task A_bar_length_the_venue_does_not_keep_is_refused_before_a_request_is_made()
     {
         await using LoopbackServer server = new(new Routes().On("GET", CandlesPath, OkxPayloads.SpotCandles).Handle);

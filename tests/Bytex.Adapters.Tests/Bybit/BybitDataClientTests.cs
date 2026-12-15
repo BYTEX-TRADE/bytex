@@ -433,6 +433,42 @@ public sealed class BybitDataClientTests
     }
 
     [Fact]
+    public async Task A_month_bar_closes_when_its_calendar_month_does_and_not_thirty_days_after_it_opens()
+    {
+        // Recorded from /v5/market/kline?category=linear&symbol=BTCUSDT&interval=M on 2026-12-15: newest first, each
+        // row stamped with the month's open - 2026-12-01, 11-01, 10-01 and 09-01 at 00:00 UTC. A month bar covers its
+        // calendar month, so September's closes at 2026-10-01, October's (31 days) at 11-01 and November's at 12-01.
+        // On 2026-12-31T12:00Z December is still forming: it closes at 2027-01-01, so it is not a bar yet.
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", "/v5/market/instruments-info", BybitPayloads.LinearInstrumentsPage1.Replace("cursor-page-2", string.Empty, StringComparison.Ordinal))
+            .On("GET", BybitVenue.RiskLimitPath, BybitPayloads.LinearRiskLimits)
+            .On("GET", "/v5/market/kline", BybitPayloads.Envelope("""
+                {"symbol":"BTCUSDT","category":"linear","list":[
+                  ["1796083200000","59586.7","61490.9","40769.5","44545.9","2056401.881","101722766897.1981"],
+                  ["1793491200000","77511.2","81181.1","55100","59586.7","2482162.184","163544485022.5275"],
+                  ["1790812800000","83573.8","87242.2","76232","77511.2","1618082.079","132985461163.0518"],
+                  ["1788220800000","78541.8","87383.6","74919.6","83573.8","1712214.913","137889762829.2341"]]}
+                """))
+            .Handle);
+        using BybitHttp http = new(new BybitDataClientConfig { BaseUrlHttp = server.HttpBase, ProductType = BybitProductType.Linear });
+        BybitInstrumentProvider provider = new(http, BybitProductType.Linear);
+        await provider.LoadAllAsync(CancellationToken.None);
+        CandleSeries monthly = CandleSeries.Parse("bx-candle:v2/BYBIT/BTCUSDT-PERP/month/1/last/provider");
+        UnixNanos now = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero));
+
+        IReadOnlyList<Bar> bars = await BybitHistory.FetchBarsAsync(http, provider.Find(_perp)!, monthly, null, null, null, now);
+
+        Assert.Equal(
+            [
+                new DateTimeOffset(2026, 10, 1, 0, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero),
+            ],
+            bars.Select(b => b.EventTime.ToDateTimeOffset()));
+        Assert.Equal(77511.2m, bars[1].Close.Value);
+    }
+
+    [Fact]
     public async Task Funding_history_arrives_newest_first_and_is_returned_oldest_first()
     {
         // R8.15 needs rates in the catalog before a perpetual backtest can be charged for holding one. The venue
