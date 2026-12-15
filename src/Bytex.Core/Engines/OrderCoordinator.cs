@@ -1145,7 +1145,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             OrderType.MarketIfTouched => MarketIfTouchedOrder.Create(p, report.TriggerPrice ?? Price.Zero(instrument.PricePrecision), report.TriggerType, report.ExpireTime),
             OrderType.LimitIfTouched => LimitIfTouchedOrder.Create(p, report.Price ?? Price.Zero(instrument.PricePrecision), report.TriggerPrice ?? Price.Zero(instrument.PricePrecision), report.TriggerType, report.ExpireTime, report.DisplayQuantity),
             OrderType.TrailingStopMarket => TrailingStopMarketOrder.Create(p, report.TrailingOffset ?? 0m, report.TrailingOffsetType, report.TriggerPrice, null, report.TriggerType, report.ExpireTime),
-            OrderType.TrailingStopLimit => TrailingStopLimitOrder.Create(p, report.TrailingOffset ?? 0m, 0m, report.TrailingOffsetType, report.Price, report.TriggerPrice, null, report.TriggerType, report.ExpireTime),
+            OrderType.TrailingStopLimit => TrailingStopLimitOrder.Create(p, report.TrailingOffset ?? 0m, ReportedLimitOffset(report), report.TrailingOffsetType, report.Price, report.TriggerPrice, null, report.TriggerType, report.ExpireTime),
             OrderType.MarketToLimit => MarketToLimitOrder.Create(p, report.ExpireTime, report.DisplayQuantity),
             _ => MarketOrder.Create(p with { TimeInForce = report.TimeInForce is TimeInForce.Gtd or TimeInForce.AtTheOpen or TimeInForce.AtTheClose ? TimeInForce.Gtc : report.TimeInForce }),
         };
@@ -1155,6 +1155,27 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         Log.LogInformation("Reconciled external order {ClientOrderId} ({VenueOrderId}) for {StrategyId}", clientOrderId, report.VenueOrderId, strategyId);
         Publish(order, order.InitEvent);
         return order;
+    }
+
+    /// <summary>
+    /// The limit offset of a reported trailing stop-limit. Reports carry no limit offset, only the limit and trigger prices,
+    /// so it is the distance between the two: in basis points of the trigger when the order trails in basis points (as the
+    /// matching engine reads it), otherwise in price. Without both prices it stays zero.
+    /// </summary>
+    private static decimal ReportedLimitOffset(OrderStatusReport report)
+    {
+        if (report.Price is not { } price || report.TriggerPrice is not { } trigger)
+        {
+            return 0m;
+        }
+
+        decimal distance = Math.Abs(price.Value - trigger.Value);
+        if (report.TrailingOffsetType == TrailingOffsetType.BasisPoints)
+        {
+            return trigger.Value == 0m ? 0m : distance * Scales.BasisPoints / trigger.Value;
+        }
+
+        return distance;
     }
 
     private void ReconcilePositionReport(PositionStatusReport report)
