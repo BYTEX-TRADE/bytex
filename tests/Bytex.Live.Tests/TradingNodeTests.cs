@@ -194,6 +194,27 @@ public sealed class TradingNodeTests
         await node.StopAsync().WaitAsync(_timeout);
     }
 
+    // A node is live or a sandbox: it trades on a live clock against venues. Left out altogether, its tradingRuntime
+    // section is live; written with the moduleHost id and nothing else, it used to take the tradingRuntime's own
+    // default instead, which is backtest - so a node built from such a file ran every strategy as a backtest, and a
+    // document strategy, which asks for its warm-up history only outside a backtest, traded on indicators that had
+    // never been warmed up.
+    [Fact]
+    public void A_node_configuration_that_leaves_out_the_environment_does_not_run_as_a_backtest()
+    {
+        string json = """
+            {
+              "tradingRuntime": { "moduleHostId": "TESTER-001" },
+              "heartbeatInterval": "00:00:00"
+            }
+            """;
+        TradingNodeConfig config = JsonSerializer.Deserialize<TradingNodeConfig>(json, BytexJson.Strict)!;
+
+        ArgumentException refused = Assert.Throws<ArgumentException>(() => new TradingNode(config, new PluginRegistry()));
+
+        Assert.Contains("environment", refused.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

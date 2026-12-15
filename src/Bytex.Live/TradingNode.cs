@@ -131,6 +131,18 @@ public sealed class TradingNode : IAsyncDisposable
     public TradingNode(TradingNodeConfig config, PluginRegistry? registry = null, ILoggerFactory? loggerFactory = null, ICacheDatabase? cacheDatabase = null)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
+
+        // A node trades on a live clock, live or on paper. Backtest is what a tradingRuntime section reads when it
+        // leaves "environment" out, so a node built from one ran every strategy as a backtest without a word - and a
+        // strategy that warms itself up only outside a backtest went live cold. Refused here, where every node passes.
+        if (config.TradingRuntime.Environment == TradingEnvironment.Backtest)
+        {
+            throw new ArgumentException(
+                "A trading node runs live or in a sandbox, and this one's tradingRuntime says backtest, which is also what a "
+                + "tradingRuntime section reads when it leaves the environment out. Set tradingRuntime.environment to live or sandbox.",
+                nameof(config));
+        }
+
         _registry = registry ?? new PluginRegistry();
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         _log = _loggerFactory.CreateLogger<TradingNode>();
