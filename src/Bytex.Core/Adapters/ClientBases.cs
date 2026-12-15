@@ -245,7 +245,7 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
             Log.LogInformation("Releasing {ClientOrderId} at {Venue}: {Parent} has filled", order.ClientOrderId, Venue, parent);
             Services.MessageBus.Send(
                 Endpoints.OrderCoordinatorExecute,
-                new SubmitOrder(list.ModuleHostId, list.StrategyId, order, list.PositionId, list.OrderScheduleId, list.ClientId, Guid.NewGuid(), ts));
+                new SubmitOrder(list.ModuleHostId, list.StrategyId, order, list.PositionId, order.OrderScheduleId, list.ClientId, Guid.NewGuid(), ts));
         }
     }
 
