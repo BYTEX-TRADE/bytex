@@ -72,7 +72,9 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     private const string FuturesPlaceOrderPath = "/api/v2/mix/order/place-order";
     private const string FuturesModifyOrderPath = "/api/v2/mix/order/modify-order";
     private const string FuturesCancelOrderPath = "/api/v2/mix/order/cancel-order";
-    private const string FuturesCancelAllOrdersPath = "/api/v2/mix/order/cancel-all-orders";
+    // Not cancel-all-orders: that one takes a product type and no symbol, so it cancels every contract's orders. The
+    // batch cancel without an order list cancels the orders of the one symbol it names.
+    private const string FuturesCancelSymbolOrdersPath = "/api/v2/mix/order/batch-cancel-orders";
     private const string FuturesOrderDetailPath = "/api/v2/mix/order/detail";
     private const string FuturesOpenOrdersPath = "/api/v2/mix/order/orders-pending";
     private const string FuturesOrderHistoryPath = "/api/v2/mix/order/orders-history";
@@ -928,7 +930,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
         try
         {
-            await _http.PostSignedAsync(IsFutures ? FuturesCancelAllOrdersPath : SpotCancelSymbolOrdersPath, body, ct).ConfigureAwait(false);
+            await _http.PostSignedAsync(IsFutures ? FuturesCancelSymbolOrdersPath : SpotCancelSymbolOrdersPath, body, ct).ConfigureAwait(false);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
