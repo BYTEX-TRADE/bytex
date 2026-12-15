@@ -122,6 +122,31 @@ public class OrderPolicyLimitsTests
         Assert.Equal(2, h.Engine.LossLimitDeniedCount);
     }
 
+    [Fact]
+    public void What_was_realised_before_the_engine_started_is_not_the_loss_of_its_first_period()
+    {
+        // A node that restarts finds the positions it closed before in its store, at whatever they made or lost. That
+        // was realised before the engine started, so it belongs to no period the engine measures: counted as this
+        // period's, a store whose history adds up past the limit stops a freshly started node before it has done
+        // anything at all.
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.Of(Thousand), OnLossLimit = LossLimitBreach.DenyAdds } });
+        Realize(h, -1_500m);
+        h.Engine.Start();
+
+        h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+
+        Assert.Single(h.Forwarded);
+        Assert.Empty(h.Denied);
+
+        // What is lost once it runs is the period's, counted from where the engine started: 1,000 more reaches the limit.
+        Realize(h, -1_000m, positionId: "P-2");
+        h.Submit(TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+
+        OrderDenied denied = Assert.Single(h.Denied);
+        Assert.StartsWith("LOSS_LIMIT", denied.Reason, StringComparison.Ordinal);
+        Assert.Contains(Thousand.ToString() + " lost this period", denied.Reason, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(-400, true)]
     [InlineData(-600, false)]
