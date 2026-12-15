@@ -1456,9 +1456,18 @@ internal static class ActionNodes
         public override void Evaluate(EvalContext ctx)
         {
             bool fire = _edge.Rising(ctx.Bool("trigger"));
+            // The constant stands in for an unconnected value input only; a connected one that has no value yet
+            // publishes nothing, rather than a number the strategy never computed.
+            decimal? value = ctx.IsConnected("value") ? ctx.Dec("value") : P.Dec("value", 1m);
+            if (fire && value is null)
+            {
+                ctx.Emit("signal", "nothing published: the value input has no value on this bar");
+                fire = false;
+            }
+
             if (fire)
             {
-                Services.PublishSignal(P.Str("name", "signal"), ctx.Dec("value") ?? P.Dec("value", 1m));
+                Services.PublishSignal(P.Str("name", "signal"), value!.Value);
             }
 
             ctx.Set("done", fire);
