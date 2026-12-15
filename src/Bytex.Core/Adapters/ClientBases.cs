@@ -266,7 +266,13 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
 
     public virtual async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
     {
-        foreach (Model.Orders.Order order in Services.Cache.OrdersOpen(Venue, command.MarketKey, command.StrategyId, command.OrderSide))
+        // What is resting and what is on its way: an order submitted and not yet accepted will be working in a moment,
+        // and a cancel that overtakes it is owed to it when it arrives.
+        IEnumerable<Model.Orders.Order> orders = Services.Cache.OrdersOpen(Venue, command.MarketKey, command.StrategyId, command.OrderSide)
+            .Concat(Services.Cache.OrdersInflight(Venue, command.MarketKey, command.StrategyId, command.OrderSide))
+            .DistinctBy(o => o.ClientOrderId)
+            .ToList();
+        foreach (Model.Orders.Order order in orders)
         {
             await CancelOrderAsync(new CancelOrder(command.ModuleHostId, command.StrategyId, command.MarketKey, order.ClientOrderId, order.VenueOrderId, command.ClientId, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
         }
