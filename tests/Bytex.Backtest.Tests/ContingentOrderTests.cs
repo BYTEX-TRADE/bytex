@@ -2,6 +2,7 @@ using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 
 namespace Bytex.Backtest.Tests;
 
@@ -134,6 +135,28 @@ public sealed class ContingentOrderTests
 
         Assert.Equal(OrderStatus.Canceled, pair!.Orders[0].Status);
         Assert.Equal(sim.Px(98.90m), sim.SingleFill(pair.Orders[1]).LastPx);
+    }
+
+    [Fact(Skip = "BUG: #983 an OCO leg that fills on arrival leaves its sibling working")]
+    public void One_cancels_other_pair_cancels_the_survivor_when_a_leg_fills_on_arrival()
+    {
+        // The market is already above the take-profit when the pair arrives, so the sell limit at 101.00 takes the 101.50
+        // bid at once. The stop has not reached the book yet; it must be cancelled, not worked after its sibling filled.
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? pair = null;
+        sim.Quote(1000, 101.50m, 101.60m)
+            .At(1500, s => pair = s.SubmitList(Contingent.SellExitPair(s, sim.Id, sim.Qty(1m), sim.Px(101.00m), sim.Px(99.00m))))
+            .Quote(2000, 101.50m, 101.60m)
+            .Quote(3000, 98.90m, 99.00m) // would have fired the stop had it been worked
+            .Run();
+
+        Order limit = pair!.Orders[0];
+        Order stop = pair.Orders[1];
+        Assert.Equal(sim.Px(101.50m), sim.SingleFill(limit).LastPx);
+        Assert.Equal(OrderStatus.Canceled, stop.Status);
+        Assert.Empty(sim.Fills(stop));
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+        Assert.Equal(99m, sim.Exchange.Balances[Currencies.BTC]);
     }
 
     [Fact]
