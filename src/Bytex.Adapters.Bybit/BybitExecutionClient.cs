@@ -699,7 +699,10 @@ public sealed class BybitExecutionClient : ExecutionClientBase
 
         bool byUnderlying = _config.ProductType == BybitProductType.Option;
         string parameter = byUnderlying ? "baseCoin" : "settleCoin";
-        IReadOnlyList<Instrument> held = [.. Services.Cache.Instruments(Venue).Concat(_instruments.GetAll()).DistinctBy(i => i.Id)];
+        IReadOnlyList<Instrument> held =
+        [
+            .. Services.Cache.Instruments(Venue).Concat(_instruments.GetAll()).DistinctBy(i => i.Id).Where(IsThisCategory)
+        ];
         string[] coins =
         [
             .. held
@@ -726,6 +729,28 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             parameter);
 
         return [];
+    }
+
+    /// <summary>
+    /// Whether an instrument belongs to the category this client trades. The cache holds every instrument of the
+    /// venue, spot pairs and the other contract families included, and their coins are not this market's coins.
+    /// </summary>
+    private bool IsThisCategory(Instrument instrument)
+    {
+        if (BybitVenue.ToMarketKey(instrument.RawSymbol.Value, _config.ProductType) != instrument.Id)
+        {
+            return false;
+        }
+
+        return _config.ProductType switch
+        {
+            BybitProductType.Spot => instrument.InstrumentClass == InstrumentClass.Spot,
+            BybitProductType.Option => instrument.InstrumentClass == InstrumentClass.Option,
+            BybitProductType.Inverse => instrument.InstrumentClass != InstrumentClass.Spot
+                && instrument.InstrumentClass != InstrumentClass.Option && instrument.IsInverse,
+            _ => instrument.InstrumentClass != InstrumentClass.Spot
+                && instrument.InstrumentClass != InstrumentClass.Option && !instrument.IsInverse,
+        };
     }
 
     private OrderStatusReport? ParseOrder(JsonElement o)

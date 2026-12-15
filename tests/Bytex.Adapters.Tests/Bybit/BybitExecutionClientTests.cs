@@ -583,4 +583,35 @@ public sealed class BybitExecutionClientTests
         Assert.Empty(rig.Server.Requests);
         Assert.Equal(AccountType.Cash, rig.Client.AccountType);
     }
+
+    [Fact]
+    public async Task A_whole_market_report_asks_only_for_the_settle_coins_of_this_clients_own_category()
+    {
+        // A node that trades Bybit spot beside its linear perpetuals holds spot pairs on the same venue. ETHBTC is
+        // quoted (and so settled) in BTC, which no linear contract is, so asking the linear market for settleCoin=BTC
+        // is a request about another client's instruments.
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(new Bytex.Core.Model.Instruments.CurrencyPair(new Bytex.Core.Model.Instruments.InstrumentSpec
+        {
+            Id = MarketKey.Parse("bx-market:v2/BYBIT/ETHBTC"),
+            RawSymbol = new Symbol("ETHBTC"),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.BTC,
+            BaseCurrency = Currencies.ETH,
+            PricePrecision = 6,
+            SizePrecision = 5,
+            PriceIncrement = new Price(0.000001m, 6),
+            SizeIncrement = new Quantity(0.00001m, 5),
+        }));
+        rig.Routes
+            .On("GET", "/v5/order/realtime", BybitPayloads.Envelope("""{"list":[],"nextPageCursor":""}"""))
+            .On("GET", "/v5/position/list", BybitPayloads.Envelope("""{"list":[],"nextPageCursor":""}"""));
+
+        await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, CancellationToken.None).WaitAsync(Wait.Timeout);
+        await rig.Client.GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(["USDT"], rig.Server.RequestsTo("/v5/order/realtime").Select(r => r.Query("settleCoin")));
+        Assert.Equal(["USDT"], rig.Server.RequestsTo("/v5/position/list").Select(r => r.Query("settleCoin")));
+    }
 }
