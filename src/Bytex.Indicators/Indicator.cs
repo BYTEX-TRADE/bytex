@@ -100,6 +100,11 @@ public sealed class RollingWindow
 
     public decimal Max()
     {
+        if (Count == 0)
+        {
+            return 0m;
+        }
+
         decimal max = decimal.MinValue;
         for (int i = 0; i < Count; i++)
         {
@@ -111,6 +116,11 @@ public sealed class RollingWindow
 
     public decimal Min()
     {
+        if (Count == 0)
+        {
+            return 0m;
+        }
+
         decimal min = decimal.MaxValue;
         for (int i = 0; i < Count; i++)
         {

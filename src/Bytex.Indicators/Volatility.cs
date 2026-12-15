@@ -75,8 +75,9 @@ public sealed class BollingerBands : Indicator
     public const decimal DefaultBandWidth = 2m;
 
     public BollingerBands(int period = DefaultPeriod, decimal k = DefaultBandWidth, PriceType priceType = PriceType.Last)
-        : base($"BB({period},{k})", priceType)
+        : base(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"BB({period},{k})"), priceType)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(k, 0m);
         _window = new RollingWindow(period);
         _k = k;
     }
@@ -126,8 +127,9 @@ public sealed class KeltnerChannel : Indicator
     public const int DefaultAtrPeriod = 10;
 
     public KeltnerChannel(int period = DefaultPeriod, decimal k = DefaultBandWidth, int atrPeriod = DefaultAtrPeriod)
-        : base($"KC({period},{k},{atrPeriod})")
+        : base(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"KC({period},{k},{atrPeriod})"))
     {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(k, 0m);
         _ema = new ExponentialMovingAverage(period);
         _atr = new AverageTrueRange(atrPeriod);
         _k = k;
