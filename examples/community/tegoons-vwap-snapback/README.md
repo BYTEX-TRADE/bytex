@@ -71,7 +71,12 @@ the SIM venue. The Engine writes `reports/<run-id>/result.json`; the copy
 submitted here as `result.json` is that file, unedited.
 
 Figures a reviewer can check in `result.json` (currency: USDT):
-RESULT_FIGURES
+5,000 iterations, 10 orders, 3 closed long positions (0 winners),
+ending balance 999,848.42 USDT from 1,000,000 USDT, realized PnL
+-151.58 USDT, commissions 600.61 USDT, maximum drawdown 507.72 USDT.
+In other words the snapbacks themselves were roughly break-even-to-positive
+before costs and the SIM commissions ate them — exactly the fee-sensitivity
+limit noted below, shown rather than hidden.
 
 ## Honest limits
 
