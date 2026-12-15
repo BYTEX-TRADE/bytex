@@ -1,0 +1,48 @@
+{
+  "engine": {
+    "runId": "eth-btc-ratio-reversion",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "KUCOIN",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/eth-btc-ratio-reversion/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/KUCOIN/ETH-USDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/eth-btc-ratio-reversion/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/KUCOIN/BTC-USDT/day/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "ETH/BTC ratio z-score reversion",
+      "payload": {
+        "documentPath": "./examples/community/ralphcoins-eth-btc-ratio-reversion/strategy.json",
+        "strategyId": "EthBtcRatio-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
