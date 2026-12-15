@@ -136,6 +136,26 @@ public sealed class ContingentOrderTests
         Assert.Equal(sim.Px(98.90m), sim.SingleFill(pair.Orders[1]).LastPx);
     }
 
+    [Theory]
+    [InlineData(ContingencyType.Oco)]
+    [InlineData(ContingencyType.Ouo)]
+    public void Cancelling_one_leg_of_a_linked_pair_cancels_the_other(ContingencyType contingency)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? pair = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => pair = s.SubmitList(Contingent.SellExitPair(s, sim.Id, sim.Qty(1m), sim.Px(101.00m), sim.Px(99.00m), contingency)))
+            .At(1600, s => s.Cancel(pair!.Orders[1])) // the stop-loss leg goes
+            .Quote(2000, 101.50m, 101.60m) // would fill the take-profit had it still been working
+            .Run();
+
+        Order takeProfit = pair!.Orders[0];
+        Assert.Equal(OrderStatus.Canceled, pair.Orders[1].Status);
+        Assert.Equal(OrderStatus.Canceled, takeProfit.Status);
+        Assert.Empty(sim.Fills(takeProfit));
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
+
     [Fact]
     public void Venue_without_contingent_order_support_leaves_the_linked_order_working()
     {
