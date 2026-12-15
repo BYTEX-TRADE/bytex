@@ -138,7 +138,7 @@ internal static class WarmupPlan
         _ => value.ToString() ?? string.Empty,
     };
 
-    public static IReadOnlyDictionary<string, string> ScalarParams(PlannedNode node, IReadOnlyDictionary<string, decimal> parameters)
+    public static IReadOnlyDictionary<string, string> ScalarParams(PlannedNode node, IReadOnlyDictionary<string, decimal> parameters, IReadOnlyDictionary<string, string>? textParameters = null)
     {
         Dictionary<string, string> result = new(StringComparer.Ordinal);
         if (node.Node.Params is not { ValueKind: JsonValueKind.Object } root)
@@ -159,9 +159,17 @@ internal static class WarmupPlan
                 case JsonValueKind.True or JsonValueKind.False:
                     result[property.Name] = property.Value.GetBoolean() ? "true" : "false";
                     break;
-                case JsonValueKind.Object when property.Value.TryGetProperty("$param", out JsonElement name) && name.ValueKind == JsonValueKind.String
-                    && parameters.TryGetValue(name.GetString()!, out decimal resolved):
-                    result[property.Name] = resolved.ToString("0.########", CultureInfo.InvariantCulture);
+                case JsonValueKind.Object when property.Value.TryGetProperty("$param", out JsonElement name) && name.ValueKind == JsonValueKind.String:
+                    string paramName = name.GetString()!;
+                    if (textParameters is not null && textParameters.TryGetValue(paramName, out string? textValue))
+                    {
+                        result[property.Name] = textValue;
+                    }
+                    else if (parameters.TryGetValue(paramName, out decimal resolved))
+                    {
+                        result[property.Name] = resolved.ToString("0.########", CultureInfo.InvariantCulture);
+                    }
+
                     break;
                 default:
                     break;
@@ -191,7 +199,7 @@ internal static class WarmupPlan
                 }
             }
 
-            conditions.Add(new ConditionSnapshot(node.Node.Id, node.Node.Type, node.Node.Label, output, inputs, ScalarParams(node, plan.Parameters)));
+            conditions.Add(new ConditionSnapshot(node.Node.Id, node.Node.Type, node.Node.Label, output, inputs, ScalarParams(node, plan.Parameters, plan.TextParameters)));
         }
 
         // Every node's output, not only the conditions': a chart draws the indicator, and the condition tells it
