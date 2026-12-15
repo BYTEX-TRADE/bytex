@@ -1,49 +1,258 @@
 {
   "schemaVersion": "2.0",
   "id": "simsue-labs-mfi-dip",
-  "name": "Money-flow dip inside an uptrend",
-  "description": "Buys the bar the money flow index is below its washout level while the close is still above EMA(240), and leaves when either the close falls back under the EMA or money flow runs hot. ind.mfi(14) weights each bar by the volume behind it, so the dip it counts is a dip somebody sold into; the EMA decides whether the dip is inside an uptrend or the start of one. The README carries the runs and reports which lever moved the result.",
-  "metadata": { "template": false, "tags": ["mean-reversion", "money-flow", "mfi", "long-only", "trend-filter"], "createdWith": "bytex/0.10.0", "difficulty": "intermediate", "runMode": "constant", "marketRegime": "trending" },
-  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
-  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+  "name": "Money-flow washout inside an uptrend, exit on the EMA break",
+  "description": "Buys the bar the money flow index is below its washout level while the close is still above EMA(240), and leaves only when the close falls back under the EMA. ind.mfi(14) weights each bar by the volume behind it, so the dip it counts is a dip somebody sold into; the EMA decides whether the dip is a pullback or the start of a downtrend. The MFI exit the idea was designed with is still in the document at 98, its widest value, which turns that leg off: the five-run sweep in the README shows the same entry losing 52.82 over 14 round trips with that exit at 65 and earning 196.84 over 5 with it off, that the washout level makes almost no difference once the exit is right (25 gives 190.93 against 30 at 196.84), and that 480 bars of re-entry delay is what keeps the fee bill at 26.11.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "mean-reversion",
+      "money-flow",
+      "mfi",
+      "long-only",
+      "trend-filter"
+    ],
+    "createdWith": "bytex/0.10.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
   "parameters": [
-    { "name": "mfiPeriod", "type": "int", "label": "MFI period", "value": "14", "min": "2", "max": "100", "step": "1" },
-    { "name": "washout", "type": "decimal", "label": "MFI washout level", "value": "30", "min": "2", "max": "45", "step": "1" },
-    { "name": "overbought", "type": "decimal", "label": "MFI exit level", "value": "98", "min": "55", "max": "98", "step": "1" },
-    { "name": "emaPeriod", "type": "int", "label": "Trend EMA period", "value": "240", "min": "20", "max": "1000", "step": "10" },
-    { "name": "cooldownBars", "type": "int", "label": "Re-entry delay after a close (bars)", "value": "480", "min": "1", "max": "5000", "step": "10" },
-    { "name": "size", "type": "decimal", "label": "Trade size (BTC)", "value": "0.05", "min": "0.001", "max": "1", "step": "0.001" }
+    {
+      "name": "mfiPeriod",
+      "type": "int",
+      "label": "MFI period",
+      "value": "14",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "washout",
+      "type": "decimal",
+      "label": "MFI washout level",
+      "value": "30",
+      "min": "2",
+      "max": "45",
+      "step": "1"
+    },
+    {
+      "name": "overbought",
+      "type": "decimal",
+      "label": "MFI exit level",
+      "value": "98",
+      "min": "55",
+      "max": "98",
+      "step": "1"
+    },
+    {
+      "name": "emaPeriod",
+      "type": "int",
+      "label": "Trend EMA period",
+      "value": "240",
+      "min": "20",
+      "max": "1000",
+      "step": "10"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Re-entry delay after a close (bars)",
+      "value": "480",
+      "min": "1",
+      "max": "5000",
+      "step": "10"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.05",
+      "min": "0.001",
+      "max": "1",
+      "step": "0.001"
+    }
   ],
   "nodes": [
-    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
-    { "id": "mfi", "type": "ind.mfi", "params": { "period": { "$param": "mfiPeriod" } } },
-    { "id": "ema", "type": "ind.ema", "params": { "period": { "$param": "emaPeriod" } } },
-    { "id": "wash", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "washout" } } },
-    { "id": "hot", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "overbought" } } },
-    { "id": "above", "type": "cond.compare", "params": { "op": "gt" } },
-    { "id": "broken", "type": "cond.compare", "params": { "op": "lt" } },
-    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": true } },
-    { "id": "setup", "type": "cond.all", "params": {} },
-    { "id": "leave", "type": "cond.any", "params": {} },
-    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": { "$param": "size" } }, "onlyWhenFlat": true } },
-    { "id": "flat", "type": "act.close", "params": {} }
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "mfi",
+      "type": "ind.mfi",
+      "params": {
+        "period": {
+          "$param": "mfiPeriod"
+        }
+      }
+    },
+    {
+      "id": "ema",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      }
+    },
+    {
+      "id": "wash",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "washout"
+        }
+      }
+    },
+    {
+      "id": "hot",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "overbought"
+        }
+      }
+    },
+    {
+      "id": "above",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "broken",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "leave",
+      "type": "cond.any",
+      "params": {}
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "flat",
+      "type": "act.close",
+      "params": {}
+    }
   ],
   "edges": [
-    { "from": "bars:bars", "to": "mfi:bars" },
-    { "from": "bars:bars", "to": "ema:bars" },
-    { "from": "mfi:value", "to": "wash:a" },
-    { "from": "mfi:value", "to": "hot:a" },
-    { "from": "bars:close", "to": "above:a" },
-    { "from": "ema:value", "to": "above:b" },
-    { "from": "bars:close", "to": "broken:a" },
-    { "from": "ema:value", "to": "broken:b" },
-    { "from": "wash:out", "to": "setup:a" },
-    { "from": "above:out", "to": "setup:b" },
-    { "from": "cooldown:ok", "to": "setup:c" },
-    { "from": "setup:out", "to": "buy:trigger" },
-    { "from": "broken:out", "to": "leave:a" },
-    { "from": "hot:out", "to": "leave:b" },
-    { "from": "leave:out", "to": "flat:trigger" }
+    {
+      "from": "bars:bars",
+      "to": "mfi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "mfi:value",
+      "to": "wash:a"
+    },
+    {
+      "from": "mfi:value",
+      "to": "hot:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "above:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "above:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "broken:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "broken:b"
+    },
+    {
+      "from": "wash:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "above:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "setup:c"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "broken:out",
+      "to": "leave:a"
+    },
+    {
+      "from": "hot:out",
+      "to": "leave:b"
+    },
+    {
+      "from": "leave:out",
+      "to": "flat:trigger"
+    }
   ],
-  "repeat": { "enabled": true }
+  "repeat": {
+    "enabled": true
+  }
 }
