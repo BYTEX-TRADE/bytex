@@ -596,4 +596,24 @@ public sealed class GateHistoryTests
             history.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static),
             m => m.Name == nameof(GateHistory.FetchFundingRatesAsync));
     }
+
+    [Fact]
+    public async Task Funding_settlements_before_start_are_excluded()
+    {
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", "/api/v4/futures/usdt/funding_rate", GatePayloads.FundingRates)
+            .Handle);
+
+        using GateHttp http = new(new GateDataClientConfig { ProductType = GateProductType.Futures, BaseUrlHttp = server.HttpBase });
+        IReadOnlyList<FundingRateUpdate> rates = await GateHistory.FetchFundingRatesAsync(
+            http,
+            MarketKey.Parse("bx-market:v2/GATE/BTC_USDT"),
+            UnixNanos.FromSeconds(1790294400),
+            UnixNanos.FromSeconds(1790352000),
+            UnixNanos.FromSeconds(1790352000),
+            CancellationToken.None);
+
+        Assert.Equal(3, rates.Count);
+        Assert.Equal(UnixNanos.FromSeconds(1790294400), rates[0].EventTime);
+    }
 }

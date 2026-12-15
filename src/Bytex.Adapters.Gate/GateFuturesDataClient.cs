@@ -296,7 +296,11 @@ public class GateFuturesDataClient : DataClientBase
             .FetchFundingRatesAsync(_http, request.MarketKey, request.Start, request.End, Clock.Timestamp, ct)
             .ConfigureAwait(false);
 
-        return [.. rates.TakeLast(request.Limit ?? rates.Count).Cast<IData>()];
+        IEnumerable<FundingRateUpdate> capped = request.Limit is { } limit
+            ? (request.Start is null ? rates.TakeLast(limit) : rates.Take(limit))
+            : rates;
+
+        return [.. capped.Cast<IData>()];
     }
 
     /// <summary>

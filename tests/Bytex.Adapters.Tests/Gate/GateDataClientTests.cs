@@ -521,4 +521,31 @@ public sealed class GateDataClientTests
         Assert.IsType<GateFuturesDataClient>(factory.Create(new ClientId("GATE"), new GateDataClientConfig { ProductType = GateProductType.Futures }, tradingRuntime.Services));
         Assert.IsType<GateDeliveryDataClient>(factory.Create(new ClientId("GATE"), new GateDataClientConfig { ProductType = GateProductType.Delivery }, tradingRuntime.Services));
     }
+
+    [Fact]
+    public async Task A_funding_history_request_with_start_and_limit_takes_the_oldest_settlements_from_start()
+    {
+        await using Rig rig = await ConnectAsync(GateProductType.Futures);
+        rig.Server.Handler = new Routes()
+            .On("GET", "/api/v4/futures/usdt/contracts", GatePayloads.FuturesContracts)
+            .On("GET", "/api/v4/futures/usdt/funding_rate", GatePayloads.FundingRates)
+            .Handle;
+
+        rig.TradingRuntime.Clock.SetTime(UnixNanos.FromSeconds(1790352000));
+
+        await Client(rig).RequestAsync(
+            Commands.RequestFundingRates(
+                MarketKey.Parse("bx-market:v2/GATE/BTC_USDT"),
+                UnixNanos.FromSeconds(1790236800),
+                UnixNanos.FromSeconds(1790352000),
+                limit: 2),
+            CancellationToken.None);
+
+        DataResponse response = await rig.Sink.NextResponseAsync();
+        Assert.Null(response.Error);
+        FundingRateUpdate[] rates = [.. response.Data.Cast<FundingRateUpdate>()];
+        Assert.Equal(2, rates.Length);
+        Assert.Equal(UnixNanos.FromSeconds(1790236800), rates[0].EventTime);
+        Assert.Equal(UnixNanos.FromSeconds(1790265600), rates[1].EventTime);
+    }
 }
