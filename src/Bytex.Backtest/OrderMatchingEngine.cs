@@ -222,7 +222,12 @@ internal sealed class OrderMatchingEngine
         }
     }
 
-    public void ProcessBar(Bar bar)
+    /// <param name="bar">The bar to replay.</param>
+    /// <param name="afterPrice">
+    /// Called after the orders have been matched at each price of the bar's path, so the venue can do what it does on
+    /// every price it sees - check margin - at the prices inside the bar and not only at its close.
+    /// </param>
+    public void ProcessBar(Bar bar, Action? afterPrice = null)
     {
         _now = bar.EventTime;
         _barBudget = _fillSizing == FillSizing.AvailableSize && _barVolumeShare is { } share && share > 0m
@@ -233,6 +238,7 @@ internal sealed class OrderMatchingEngine
         {
             SetPrice(bar.Close.Value);
             Iterate();
+            afterPrice?.Invoke();
             return;
         }
 
@@ -243,6 +249,7 @@ internal sealed class OrderMatchingEngine
             SetPrice(path[i]);
             _continuousMove = i > 0;
             Iterate(isBarOpen: i == 0, isBarClose: i == path.Length - 1);
+            afterPrice?.Invoke();
         }
 
         _continuousMove = false;

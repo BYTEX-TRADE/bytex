@@ -50,6 +50,22 @@ public sealed class LiquidationTests
     }
 
     [Fact]
+    public void A_bar_whose_path_falls_through_the_maintenance_margin_liquidates_at_that_price_even_if_it_closes_above()
+    {
+        // The venue sees open, high, low, close. At the 47 400 low equity is nothing against 1 185 of maintenance
+        // margin, exactly as in the quote-driven case above; the bar closing back at 50 000 does not undo that.
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Bar(60_000, 50_000.0m, 50_100.0m, 47_400.0m, 50_000.0m)
+            .Run();
+
+        Liquidation liquidation = Assert.Single(sim.Exchange.Liquidations);
+        Assert.Equal(sim.Px(47_400.0m), liquidation.Price);
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+    }
+
+    [Fact]
     public void The_closing_order_is_the_venues_own_and_says_so()
     {
         using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());
