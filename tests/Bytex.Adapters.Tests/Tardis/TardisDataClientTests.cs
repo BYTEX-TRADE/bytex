@@ -256,6 +256,55 @@ public sealed class TardisDataClientTests : IDisposable
     }
 
     [Fact]
+    public async Task A_quote_row_with_an_empty_side_does_not_fail_the_whole_day()
+    {
+        // The vendor's quotes schema: ask and bid columns are "empty if there aren't any asks" / "bids". A book with
+        // one side missing for a moment is ordinary data, not a malformed file.
+        const string csv =
+            "exchange,symbol,timestamp,local_timestamp,ask_amount,ask_price,bid_price,bid_amount\n" +
+            "binance-futures,BTCUSDT,1585699200245000,1585699200355684,2.5,6409.9,6409.8,1.25\n" +
+            "binance-futures,BTCUSDT,1585699200300000,1585699200400000,,,6409.8,1.25\n" +
+            "binance-futures,BTCUSDT,1585699200400000,1585699200500000,3.5,6410.1,6410.0,0.75\n";
+        await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(csv)));
+        (TestTradingRuntime tradingRuntime, TardisDataClient client, _) = Client(server);
+        using TestTradingRuntime tradingRuntimeLifetime = tradingRuntime;
+
+        IReadOnlyList<IData> quotes = await client.LoadQuotesAsync(_perpId, _dayStart, _dayStart.Add(TimeSpan.FromHours(1)), null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        // The two rows with both sides are quotes; the one-sided row cannot be a two-sided quote and is not one.
+        Assert.Equal(2, quotes.Count);
+        Assert.Equal(new Price(6409.80m, 2), ((QuoteTick)quotes[0]).Bid);
+        Assert.Equal(new Price(6410.10m, 2), ((QuoteTick)quotes[1]).Ask);
+        Assert.Equal(new Quantity(0.75m, 3), ((QuoteTick)quotes[1]).BidSize);
+        client.Dispose();
+    }
+
+    [Fact]
+    public async Task A_trade_row_without_an_exchange_id_is_still_a_trade()
+    {
+        // The vendor's trades schema: id is "empty if exchange does not provide one" - some venues' feeds carry no
+        // trade id at all. The trade itself is complete without it.
+        const string csv =
+            "exchange,symbol,timestamp,local_timestamp,id,side,price,amount\n" +
+            "binance-futures,BTCUSDT,1585699200245000,1585699200355684,,sell,6409.87,0.011\n" +
+            "binance-futures,BTCUSDT,1585699200490000,1585699200597389,,buy,6409.88,1.215\n";
+        await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(csv)));
+        (TestTradingRuntime tradingRuntime, TardisDataClient client, _) = Client(server);
+        using TestTradingRuntime tradingRuntimeLifetime = tradingRuntime;
+
+        IReadOnlyList<IData> trades = await client.LoadTradesAsync(_perpId, _dayStart, _dayStart.Add(TimeSpan.FromHours(1)), null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(2, trades.Count);
+        TradeTick first = Assert.IsType<TradeTick>(trades[0]);
+        TradeTick second = Assert.IsType<TradeTick>(trades[1]);
+        Assert.Equal(new Price(6409.87m, 2), first.Price);
+        Assert.Equal(AggressorSide.Buyer, second.Aggressor);
+        Assert.False(string.IsNullOrWhiteSpace(first.TradeId.Value));
+        Assert.NotEqual(first.TradeId, second.TradeId);
+        client.Dispose();
+    }
+
+    [Fact]
     public async Task Live_subscriptions_are_refused_because_tardis_is_historical_only()
     {
         await using LoopbackServer server = new();
