@@ -621,6 +621,26 @@ public sealed class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task A_fill_report_reads_every_page_of_the_trades_history()
+    {
+        // TradesHistory answers one page of trades (50 by default, at most 100). With with_cursor set, the answer
+        // carries cursor.next while more trades are available, and the next page is asked for with that cursor.
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        rig.Routes.On("POST", "/0/private/TradesHistory", request =>
+            StubResponse.Json(Form(request).TryGetValue("cursor", out string? cursor) && cursor == "page-2"
+                ? KrakenPayloads.Envelope("""
+                    {"trades":{"TRADE-1":{"ordertxid":"OQCLML-BW3P3-BUCMWA","pair":"BTC/USD","time":1790359841.1,"type":"buy","ordertype":"limit","price":"50000.0","cost":"25000.0","fee":"40.0","vol":"0.5","maker":true}},"count":1}
+                    """)
+                : KrakenPayloads.Envelope("""
+                    {"trades":{"TRADE-2":{"ordertxid":"OQCLML-BW3P3-BUCMWB","pair":"BTC/USD","time":1790359842.1,"type":"buy","ordertype":"limit","price":"50000.0","cost":"25000.0","fee":"40.0","vol":"0.5","maker":true}},"count":1,"cursor":{"next":"page-2"}}
+                    """)));
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None);
+
+        Assert.Equal(["TRADE-1", "TRADE-2"], fills.Select(f => f.TradeId.Value).Order(StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
     public async Task An_order_report_reads_the_pair_out_of_the_description_the_venue_nests_it_in()
     {
         // The pair is inside `descr` and not beside the order, which is the field a reader is most likely to look

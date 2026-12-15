@@ -781,14 +781,30 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             form["end"] = (to.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture);
         }
 
-        JsonElement data = await _http.PostSignedAsync(KrakenSpot.TradesHistoryPath, form, ct).ConfigureAwait(false);
-        List<FillReport> fills = new();
-        if (!data.TryGetProperty("trades", out JsonElement trades) || trades.ValueKind != JsonValueKind.Object)
+        // The endpoint answers one page - 50 trades unless asked for more, and never more than 100 - and says
+        // whether there is another through cursor.next, so the account's history is read until it stops saying so.
+        form["with_cursor"] = "true";
+        List<JsonElement> pages = new();
+        HashSet<string> cursors = new(StringComparer.Ordinal);
+        while (true)
         {
-            return fills;
+            JsonElement page = await _http.PostSignedAsync(KrakenSpot.TradesHistoryPath, form, ct).ConfigureAwait(false);
+            pages.Add(page);
+            if (!page.TryGetProperty("cursor", out JsonElement cursor)
+                || cursor.ValueKind != JsonValueKind.Object
+                || cursor.Str("next") is not { Length: > 0 } next
+                || !cursors.Add(next))
+            {
+                break;
+            }
+
+            form["cursor"] = next;
         }
 
-        foreach (JsonProperty trade in trades.EnumerateObject())
+        List<FillReport> fills = new();
+        foreach (JsonProperty trade in pages
+            .Where(p => p.TryGetProperty("trades", out JsonElement trades) && trades.ValueKind == JsonValueKind.Object)
+            .SelectMany(p => p.GetProperty("trades").EnumerateObject()))
         {
             JsonElement t = trade.Value;
             if (FindByRaw(t.Str("pair")) is not { } instrument)
