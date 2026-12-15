@@ -137,6 +137,32 @@ public sealed class TradingNodeTests
         Assert.Same(exec, Assert.Single(node.ExecutionClients));
     }
 
+    // A strategy definition without a payload is built with its config type's defaults. A client entry without a
+    // config - the same omission one level over - threw a NullReferenceException that named neither the client nor
+    // what was missing.
+    [Fact]
+    public async Task A_client_entry_without_a_config_is_built_with_that_clients_defaults()
+    {
+        string json = """
+            {
+              "tradingRuntime": { "moduleHostId": "TESTER-001", "environment": "live" },
+              "dataClients": [ { "factory": "FAKE", "clientId": "FAKE-DATA" } ],
+              "executionClients": [ { "factory": "FAKE", "clientId": "FAKE-EXEC", "config": null } ],
+              "heartbeatInterval": "00:00:00"
+            }
+            """;
+        TradingNodeConfig config = JsonSerializer.Deserialize<TradingNodeConfig>(json, BytexJson.Strict)!;
+        Rig rig = new();
+        await using TradingNode node = rig.Node(config);
+
+        node.Build();
+
+        (ClientId dataId, FakeDataClientConfig dataConfig, _) = Assert.Single(rig.DataFactory.Created);
+        (ClientId execId, FakeExecutionClientConfig execConfig, _) = Assert.Single(rig.ExecFactory.Created);
+        Assert.Equal((new ClientId("FAKE-DATA"), "default"), (dataId, dataConfig.Label));
+        Assert.Equal((new ClientId("FAKE-EXEC"), "default"), (execId, execConfig.Label));
+    }
+
     [Fact]
     public async Task Build_is_idempotent()
     {
