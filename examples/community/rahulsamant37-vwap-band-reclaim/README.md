@@ -20,7 +20,7 @@ band.
 - Position sizing: fixed 0.01 BTC per entry; only one position may be open
 - Protective risk: 0.75% stop from entry, 1.5R target, and a 12-bar time stop
 - Simulation assumptions: fixed 0.1% maker/taker fees, OHLC-path bar execution,
-  and no spread model
+  a 10% bar-volume participation cap, and no spread model
 
 The VWAP resets at 00:00 UTC. The band deviation lookback is 50 bars.
 
@@ -63,7 +63,9 @@ tier or a spread/slippage estimate. The backtest is a historical simulation,
 not evidence of future performance.
 
 The checked-in [`result.json`](./result.json) is the result emitted by this
-configuration. On the fixed interval, it processed 40,320 bars and recorded
+configuration with Bytex Engine 0.11.0 at source commit
+`ed4badf8f83fa5b3b210ce28157db6440fcd5759`. On the fixed interval, it
+processed 40,320 bars and recorded
 1,553 orders and 358 closed positions. The account ended at 9,337.02 USD, for
 a loss of 663.03 USD (-6.63%); commissions were 678.99 USD and maximum
 drawdown was 664.81 USD (6.65%). There were 35 winning and 323 losing

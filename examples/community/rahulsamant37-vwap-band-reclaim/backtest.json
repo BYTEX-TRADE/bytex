@@ -15,7 +15,8 @@
       "omsType": "netting",
       "accountType": "cash",
       "startingBalances": ["10000 USD"],
-      "barExecution": "ohlcPath"
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.1
     }
   ],
   "data": [
