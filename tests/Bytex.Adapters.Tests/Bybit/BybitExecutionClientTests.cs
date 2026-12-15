@@ -584,7 +584,7 @@ public sealed class BybitExecutionClientTests
         Assert.Equal(AccountType.Cash, rig.Client.AccountType);
     }
 
-    [Fact(Skip = "BUG: #988 Bybit position reports never say a position is flat")]
+    [Fact]
     public async Task A_position_the_venue_reports_empty_is_reported_flat()
     {
         // Asked by symbol, the venue answers whether or not the account holds a position, and an empty one is a row
@@ -602,7 +602,7 @@ public sealed class BybitExecutionClientTests
         Assert.Equal(0m, position.Quantity.Value);
     }
 
-    [Fact(Skip = "BUG: #988 Bybit position reports never say a position is flat")]
+    [Fact]
     public async Task A_position_this_node_holds_that_the_venue_no_longer_lists_is_reported_flat()
     {
         // Listed by settle coin, the venue returns only positions with a size, so one closed at the venue - by hand,
