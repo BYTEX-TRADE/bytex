@@ -51,4 +51,23 @@ public sealed class VersionedIdentityTests
         Assert.NotEqual(new MarketKey(new Symbol("EUR/USD"), new Venue("SIM")),
             new MarketKey(new Symbol("EUR%2FUSD"), new Venue("SIM")));
     }
+
+    [Theory]
+    [InlineData(" .BINANCE")]
+    [InlineData("BTCUSDT. ")]
+    public void Legacy_market_reader_rejects_blank_symbol_or_venue_with_FormatException(string text)
+    {
+        Assert.Throws<FormatException>(() => LegacyIdentityReader.ReadMarket(text));
+    }
+
+    [Theory]
+    [InlineData("BTCUSDT.BINANCE-1-MINUTE-1-EXTERNAL")]
+    [InlineData("BTCUSDT.BINANCE-1-MINUTE-999-EXTERNAL")]
+    [InlineData("BTCUSDT.BINANCE-1-MINUTE-BOGUS-EXTERNAL")]
+    [InlineData("BTCUSDT.BINANCE-0-MINUTE-LAST-EXTERNAL")]
+    [InlineData("BTCUSDT.BINANCE-1-BOGUS-LAST-EXTERNAL")]
+    public void Legacy_candle_reader_rejects_numeric_or_invalid_rule_parts_with_FormatException(string text)
+    {
+        Assert.Throws<FormatException>(() => LegacyIdentityReader.ReadCandle(text));
+    }
 }

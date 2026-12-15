@@ -17,7 +17,14 @@ public static class LegacyIdentityReader
             throw new FormatException("The legacy market identity requires a symbol and venue.");
         }
 
-        return new MarketKey(new Symbol(text[..separator]), new Venue(text[(separator + 1)..]));
+        string symbol = text[..separator];
+        string venue = text[(separator + 1)..];
+        if (string.IsNullOrWhiteSpace(symbol) || string.IsNullOrWhiteSpace(venue))
+        {
+            throw new FormatException("The legacy market identity requires a non-blank symbol and venue.");
+        }
+
+        return new MarketKey(new Symbol(symbol), new Venue(venue));
     }
 
     public static CandleSeries ReadCandle(string text)
@@ -30,9 +37,29 @@ public static class LegacyIdentityReader
         }
 
         int count = parts.Length;
-        SamplingRule rule = new(int.Parse(parts[count - 4], CultureInfo.InvariantCulture),
-            SamplingRule.ParseAggregation(parts[count - 3]),
-            Enum.Parse<PriceType>(parts[count - 2], true));
+        if (!int.TryParse(parts[count - 4], NumberStyles.None, CultureInfo.InvariantCulture, out int step) || step <= 0)
+        {
+            throw new FormatException("The legacy sampling rule step is invalid.");
+        }
+
+        SamplingMethod aggregation;
+        try
+        {
+            aggregation = SamplingRule.ParseAggregation(parts[count - 3]);
+        }
+        catch (ArgumentException e)
+        {
+            throw new FormatException("The legacy sampling aggregation is unknown.", e);
+        }
+
+        string priceText = parts[count - 2];
+        if (priceText.Length == 0 || char.IsAsciiDigit(priceText[0]) || priceText[0] is '+' or '-'
+            || !Enum.TryParse<PriceType>(priceText, true, out PriceType priceType) || !Enum.IsDefined(priceType))
+        {
+            throw new FormatException("The legacy sampling price type is unknown.");
+        }
+
+        SamplingRule rule = new(step, aggregation, priceType);
         CandleOrigin origin = parts[count - 1].ToUpperInvariant() switch
         {
             "EXTERNAL" => CandleOrigin.Provider,
