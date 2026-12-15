@@ -1470,6 +1470,11 @@ public sealed class SimulatedExchange : IMatchingEngineHost
                 exchange._config.AccountType == AccountType.Margin ? exchange.BuildMargins() : [],
                 reported: true,
                 ts);
+
+            if (amount.Amount < 0m)
+            {
+                exchange.CheckMargin(ts);
+            }
         }
     }
 }
