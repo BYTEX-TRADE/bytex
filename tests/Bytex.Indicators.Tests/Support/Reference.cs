@@ -95,6 +95,50 @@ internal static class Reference
     }
 
     /// <summary>
+    /// Kaufman's adaptive moving average (KAMA): seeded at index <c>period - 1</c> with the simple mean of the
+    /// first <paramref name="period"/> observations, then updated from index <paramref name="period"/> onwards
+    /// using the squared efficiency-interpolated smoothing constant.
+    /// </summary>
+    public static (decimal?[] Value, decimal?[] Efficiency) Kama(IReadOnlyList<decimal> x, int period, int fastPeriod, int slowPeriod)
+    {
+        decimal?[] values = new decimal?[x.Count];
+        decimal?[] efficiencies = new decimal?[x.Count];
+        if (x.Count <= period)
+        {
+            return (values, efficiencies);
+        }
+
+        decimal fast = 2m / (fastPeriod + 1);
+        decimal slow = 2m / (slowPeriod + 1);
+
+        decimal seedSum = 0m;
+        for (int i = 0; i < period; i++)
+        {
+            seedSum += x[i];
+        }
+
+        decimal previous = seedSum / period;
+        for (int i = period; i < x.Count; i++)
+        {
+            decimal net = Math.Abs(x[i] - x[i - period]);
+            decimal path = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                path += Math.Abs(x[j] - x[j - 1]);
+            }
+
+            decimal er = path == 0m ? 0m : net / path;
+            decimal sc = er * (fast - slow) + slow;
+            decimal current = previous + sc * sc * (x[i] - previous);
+            efficiencies[i] = er;
+            values[i] = current;
+            previous = current;
+        }
+
+        return (values, efficiencies);
+    }
+
+    /// <summary>
     /// Wilder RSI: the first average gain/loss is the simple mean of the first N changes, later ones are
     /// smoothed as (previous * (N - 1) + current) / N. No losses at all gives 100.
     /// </summary>
