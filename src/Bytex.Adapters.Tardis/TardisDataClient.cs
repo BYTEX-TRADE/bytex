@@ -225,8 +225,12 @@ public sealed class TardisDataClient : DataClientBase
             }
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
+
+            // The id is empty where the venue's feed carries none, which the vendor documents. The trade is still a
+            // trade, so it takes its position in what is returned, as the snapshot sequence below does.
+            string tradeId = row[4].Length > 0 ? row[4] : (result.Count + 1).ToString(CultureInfo.InvariantCulture);
             result.Add(new TradeTick(instrument.Id, instrument.MakePrice(Dec(row[6])), instrument.MakeQuantity(Dec(row[7])),
-                row[5] == "buy" ? AggressorSide.Buyer : row[5] == "sell" ? AggressorSide.Seller : AggressorSide.None, new TradeId(row[4]), ts, local));
+                row[5] == "buy" ? AggressorSide.Buyer : row[5] == "sell" ? AggressorSide.Seller : AggressorSide.None, new TradeId(tradeId), ts, local));
             if (limit is { } l && result.Count >= l)
             {
                 break;
@@ -252,6 +256,13 @@ public sealed class TardisDataClient : DataClientBase
             if (end is { } e && ts > e)
             {
                 break;
+            }
+
+            // A side with no orders is written as empty cells, which the vendor documents. A quote needs both sides,
+            // so such a row is not one, rather than a reason to fail the whole day.
+            if (row[4].Length == 0 || row[5].Length == 0 || row[6].Length == 0 || row[7].Length == 0)
+            {
+                continue;
             }
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
