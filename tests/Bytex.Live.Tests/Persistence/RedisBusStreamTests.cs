@@ -2,6 +2,7 @@ using Bytex.Live.Tests.Support;
 using System.Text;
 using System.Text.Json;
 using Bytex.Core.Messaging;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Persistence.Redis;
 
@@ -74,6 +75,30 @@ public sealed class RedisBusStreamTests
         Priced? read = JsonSerializer.Deserialize<Priced>(entry["payload"], Core.Serialization.BytexJson.Options);
 
         Assert.Equal(new Priced("BTCUSDT", 50_000m), read);
+    }
+
+    [Fact]
+    public async Task The_documented_topics_carry_what_the_engine_publishes_under_them()
+    {
+        // The configuration the Redis guide shows. The engine never publishes on "data.quotes" or "events.order"
+        // themselves: a quote goes out on data.quotes.{venue}.{symbol} and an order event on
+        // events.order.{strategy}, so a topic has to mean the messages published under it.
+        MemoryRedisStore store = new();
+        MessageBus bus = new(new ModuleHostId("TESTER-001"));
+        RedisBusStream stream = new(Config(["data.quotes", "events.order"]), bus, store);
+
+        bus.Publish(Topics.Quotes(MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT")), new Priced("BTCUSDT", 50_000m));
+        bus.Publish(Topics.OrderEvents(new StrategyId("EmaCross-001")), new Noted("submitted"));
+
+        // Disposing drains what was queued, so what the store holds afterwards is everything that was published.
+        await stream.DisposeAsync();
+
+        Assert.Equal(
+            ["bytex:TESTER-001:stream:data.quotes", "bytex:TESTER-001:stream:events.order"],
+            store.Streams.Keys.Order(StringComparer.Ordinal));
+        Assert.Single(store.Streams["bytex:TESTER-001:stream:data.quotes"]);
+        Assert.Single(store.Streams["bytex:TESTER-001:stream:events.order"]);
+        Assert.Equal(2, stream.Published);
     }
 
     [Fact]
