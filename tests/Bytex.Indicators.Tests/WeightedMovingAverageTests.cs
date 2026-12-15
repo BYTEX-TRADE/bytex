@@ -124,4 +124,19 @@ public class WeightedMovingAverageTests
         wma.UpdateRaw(4m);
         Assert.Equal(4m, wma.Value);
     }
+
+    [Fact]
+    public void Large_period_above_int32_triangle_threshold_does_not_overflow_weight_sum()
+    {
+        const int Period = 46_341; // 46341 * 46342 overflows signed 32-bit int
+        WeightedMovingAverage wma = new(Period);
+
+        for (int i = 0; i < Period; i++)
+        {
+            wma.UpdateRaw(10m);
+        }
+
+        Assert.True(wma.IsInitialized);
+        Check.Close(10m, wma.Value);
+    }
 }
