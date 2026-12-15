@@ -597,6 +597,12 @@ public sealed class GateExecutionClient : ExecutionClientBase
                     continue;
                 }
 
+                UnixNanos at = t.FractionalMilliseconds("create_time_ms");
+                if ((start is { } minTs && at < minTs) || (end is { } maxTs && at > maxTs))
+                {
+                    continue;
+                }
+
                 Currency feeCurrency = t.Str("fee_currency") is { Length: > 0 } code ? Currency.FromCode(code) : instrument.QuoteCurrency;
                 fills.Add(new FillReport(
                     AccountId,
@@ -608,7 +614,7 @@ public sealed class GateExecutionClient : ExecutionClientBase
                     instrument.MakePrice(t.Dec("price")),
                     new Money(t.Dec("fee"), feeCurrency),
                     t.Str("role") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker,
-                    t.FractionalMilliseconds("create_time_ms"),
+                    at,
                     Clock.Timestamp,
                     Guid.NewGuid(),
                     GateVenue.FromOrderText(t.Str("text"))));
