@@ -55,14 +55,37 @@ internal sealed class PostgresStore : IKeyValueStore, IDisposable
     /// state it is about to reload must not have it dropped from under it - so this creates and never drops.
     /// Flushing is a decision the caller makes out loud, and it deletes rows rather than tables.
     /// </para>
+    ///
+    /// <para>
+    /// Under a lock, because two nodes sharing a database start together and IF NOT EXISTS does not make the creation
+    /// safe to race: both sessions find no table, and the second to create it fails on PostgreSQL's own catalog with a
+    /// duplicate key. The lock is held to the end of the transaction, so the node that waited finds the tables there.
+    /// </para>
     /// </summary>
-    public void EnsureSchema() =>
-        Execute(
+    public void EnsureSchema()
+    {
+        using NpgsqlConnection connection = _source.OpenConnection();
+        using NpgsqlTransaction transaction = connection.BeginTransaction();
+        using (NpgsqlCommand command = new("SELECT pg_advisory_xact_lock(hashtext(@name))", connection, transaction))
+        {
+            command.Parameters.AddWithValue("name", "bytex-schema:" + _kv);
+            command.ExecuteNonQuery();
+        }
+
+        using (NpgsqlCommand command = new(
             $"CREATE TABLE IF NOT EXISTS {_kv} (key text PRIMARY KEY, value bytea NOT NULL);"
             + $"CREATE TABLE IF NOT EXISTS {_set} (key text NOT NULL, member text NOT NULL, PRIMARY KEY (key, member));"
             + $"CREATE TABLE IF NOT EXISTS {_list} (key text NOT NULL, seq bigserial PRIMARY KEY, value text NOT NULL);"
             + $"CREATE INDEX IF NOT EXISTS {_list}_key_seq ON {_list} (key, seq);"
-            + $"CREATE TABLE IF NOT EXISTS {_hash} (key text NOT NULL, field text NOT NULL, value bytea NOT NULL, PRIMARY KEY (key, field));");
+            + $"CREATE TABLE IF NOT EXISTS {_hash} (key text NOT NULL, field text NOT NULL, value bytea NOT NULL, PRIMARY KEY (key, field));",
+            connection,
+            transaction))
+        {
+            command.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+    }
 
     public byte[]? StringGet(string key)
     {
