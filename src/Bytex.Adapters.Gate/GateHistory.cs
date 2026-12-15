@@ -174,6 +174,94 @@ public static class GateHistory
             close);
 
     /// <summary>
+    /// The rows of a public trade read for a window, as the venue sends them: newest first.
+    /// <para>
+    /// Both trade reads take a window - `from` and `to` in whole seconds, `to` exclusive - and answer at most
+    /// <see cref="TradePage"/> rows of it, the newest. Asked with no window they answer the newest hundred trades and
+    /// nothing older, so a request for an earlier period has to be sent as one: filtering the newest hundred by an
+    /// earlier window leaves nothing, which reads as a period nobody traded in. A window holding more than one
+    /// answer is walked back from its end, each request ending after the second of the oldest trade the last one
+    /// returned, because an answer can stop part way through a second.
+    /// </para>
+    /// </summary>
+    internal static async Task<IReadOnlyList<JsonElement>> TradeRowsAsync(
+        GateHttp http,
+        string path,
+        string symbolField,
+        string raw,
+        UnixNanos? start,
+        UnixNanos? end,
+        int? limit,
+        UnixNanos now,
+        Func<JsonElement, UnixNanos> stamp,
+        CancellationToken ct)
+    {
+        Dictionary<string, string> query = new(StringComparer.Ordinal) { [symbolField] = raw };
+        if (start is null && end is null)
+        {
+            JsonElement recent = await http.GetPublicAsync(path, query, ct).ConfigureAwait(false);
+            return recent.ValueKind == JsonValueKind.Array ? [.. recent.EnumerateArray()] : [];
+        }
+
+        long? from = start is { } s ? s.Value / UnixNanos.NanosPerSecond : null;
+        long to = ((end ?? now).Value / UnixNanos.NanosPerSecond) + 1;
+        int wanted = limit ?? TradePage;
+        List<JsonElement> rows = new();
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        int inWindow = 0;
+        while (from is not { } bound || to > bound)
+        {
+            query["limit"] = TradePage.ToString(CultureInfo.InvariantCulture);
+            query["to"] = to.ToString(CultureInfo.InvariantCulture);
+            if (from is { } first)
+            {
+                query["from"] = first.ToString(CultureInfo.InvariantCulture);
+            }
+
+            JsonElement data = await http.GetPublicAsync(path, query, ct).ConfigureAwait(false);
+            if (data.ValueKind != JsonValueKind.Array)
+            {
+                break;
+            }
+
+            int count = 0;
+            int added = 0;
+            long oldest = long.MaxValue;
+            foreach (JsonElement row in data.EnumerateArray())
+            {
+                count++;
+                if (!seen.Add(row.Str("id")))
+                {
+                    continue;
+                }
+
+                added++;
+                rows.Add(row);
+                UnixNanos at = stamp(row);
+                oldest = Math.Min(oldest, at.Value / UnixNanos.NanosPerSecond);
+                if ((start is null || at >= start.Value) && (end is null || at <= end.Value))
+                {
+                    inWindow++;
+                }
+            }
+
+            // A short answer reached the start of the window, and one that added nothing new cannot get further.
+            // Without a start the newest trades are the ones wanted, so the walk stops once it holds enough of them.
+            if (count < TradePage || added == 0 || (start is null && inWindow >= wanted))
+            {
+                break;
+            }
+
+            to = oldest + 1;
+        }
+
+        return rows;
+    }
+
+    /// <summary>The most rows one trade read answers with, on spot and on both derivative markets.</summary>
+    private const int TradePage = 1000;
+
+    /// <summary>
     /// The funding a perpetual was charged at each settlement in a window, oldest first - which is the order
     /// everything that stores history expects and the order every other venue is read in, while the venue answers
     /// newest first.

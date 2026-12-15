@@ -300,7 +300,8 @@ public class GateFuturesDataClient : DataClientBase
     }
 
     /// <summary>
-    /// The recent trades this endpoint keeps. Two things about the row are this market's own and are silent when read
+    /// The trades of the window asked for, or the newest the venue keeps when no window is given - see
+    /// <see cref="GateHistory.TradeRowsAsync"/>. Two things about the row are this market's own and are silent when read
     /// wrongly: the size is SIGNED - negative means the taker sold - and <c>create_time_ms</c> carries a number of
     /// SECONDS with a fraction, despite its name. Reading it as milliseconds puts every trade in January 1970.
     /// </summary>
@@ -308,18 +309,20 @@ public class GateFuturesDataClient : DataClientBase
     {
         Instrument instrument = RequireLoaded(Find(request.MarketKey), request.MarketKey);
 
-        JsonElement data = await _http.GetPublicAsync(
+        IReadOnlyList<JsonElement> data = await GateHistory.TradeRowsAsync(
+            _http,
             GateFuturesVenue.Prefix(Product) + "/trades",
-            new Dictionary<string, string>(StringComparer.Ordinal) { ["contract"] = Raw(request.MarketKey) },
+            "contract",
+            Raw(request.MarketKey),
+            request.Start,
+            request.End,
+            request.Limit,
+            Clock.Timestamp,
+            row => row.FractionalSeconds("create_time_ms"),
             ct).ConfigureAwait(false);
 
         List<TradeTick> trades = new();
-        if (data.ValueKind != JsonValueKind.Array)
-        {
-            return [];
-        }
-
-        foreach (JsonElement row in data.EnumerateArray())
+        foreach (JsonElement row in data)
         {
             UnixNanos ts = row.FractionalSeconds("create_time_ms");
             if ((request.Start is { } from && ts < from) || (request.End is { } to && ts > to))
