@@ -47,6 +47,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     private readonly IKeyValueStore _db;
     private readonly ILogger _log;
     private readonly string _prefix;
+    private readonly HashSet<string> _divergedKeys = new(StringComparer.Ordinal);
 
     /// <param name="store">The ten operations, on whatever holds them.</param>
     /// <param name="prefix">Everything this node writes lives under it, and it carries the moduleHost id.</param>
@@ -75,6 +76,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
             _db.KeyDelete(IndexKey(kind));
         }
 
+        _divergedKeys.Clear();
         _log.LogInformation("Flushed stored state for {Prefix}", _prefix);
     }
 
@@ -188,7 +190,8 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         List<Order> result = new();
         foreach (string id in _db.SetMembers(IndexKey("orders")))
         {
-            IReadOnlyList<string> events = _db.ListRange(Key("orders", id));
+            string key = Key("orders", id);
+            IReadOnlyList<string> events = _db.ListRange(key);
             List<OrderEvent> list = new();
             foreach (string json in events)
             {
@@ -203,7 +206,13 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
             {
                 try
                 {
-                    result.Add(OrderUnpacker.FromEvents(list));
+                    Order order = OrderUnpacker.FromEvents(list);
+                    if (order.EventCount != events.Count)
+                    {
+                        _divergedKeys.Add(key);
+                    }
+
+                    result.Add(order);
                 }
                 catch (Exception e)
                 {
@@ -219,6 +228,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     {
         ArgumentNullException.ThrowIfNull(order);
         string key = Key("orders", order.ClientOrderId.Value);
+        _divergedKeys.Remove(key);
         _db.KeyDelete(key);
         foreach (OrderEvent e in order.Events)
         {
@@ -233,6 +243,12 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         ArgumentNullException.ThrowIfNull(order);
         string key = Key("orders", order.ClientOrderId.Value);
         long stored = _db.ListLength(key);
+        if (_divergedKeys.Remove(key) || stored > order.EventCount)
+        {
+            _db.KeyDelete(key);
+            stored = 0;
+        }
+
         for (int i = (int)stored; i < order.EventCount; i++)
         {
             _db.ListRightPush(key, EventSerializer.Serialize(order.Events[i]));
@@ -249,7 +265,8 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         List<Position> result = new();
         foreach (string id in _db.SetMembers(IndexKey("positions")))
         {
-            IReadOnlyList<string> events = _db.ListRange(Key("positions", id));
+            string key = Key("positions", id);
+            IReadOnlyList<string> events = _db.ListRange(key);
             Position? position = null;
             foreach (string json in events)
             {
@@ -276,6 +293,11 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
 
             if (position is not null)
             {
+                if (position.EventCount != events.Count)
+                {
+                    _divergedKeys.Add(key);
+                }
+
                 result.Add(position);
             }
         }
@@ -287,6 +309,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     {
         ArgumentNullException.ThrowIfNull(position);
         string key = Key("positions", position.Id.Value);
+        _divergedKeys.Remove(key);
         _db.KeyDelete(key);
         foreach (OrderFilled fill in position.Events)
         {
@@ -301,6 +324,12 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         ArgumentNullException.ThrowIfNull(position);
         string key = Key("positions", position.Id.Value);
         long stored = _db.ListLength(key);
+        if (_divergedKeys.Remove(key) || stored > position.EventCount)
+        {
+            _db.KeyDelete(key);
+            stored = 0;
+        }
+
         for (int i = (int)stored; i < position.EventCount; i++)
         {
             _db.ListRightPush(key, EventSerializer.Serialize(position.Events[i]));

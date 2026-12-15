@@ -309,4 +309,66 @@ public sealed class RedisCacheDatabaseTests
         Assert.Null(db.Get("counter"));
         Assert.Empty(db.LoadOrderLists(new Dictionary<ClientOrderId, Order>()));
     }
+
+    [Fact]
+    public void UpdatePosition_persists_new_fills_after_reloading_a_stream_with_a_duplicate_fill()
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        Instrument instrument = Instrument();
+        MarketOrder openingOrder = Submitted(instrument, "O-OPEN");
+        OrderFilled openFill = Fill(instrument, openingOrder);
+        Position position = new(instrument, openFill);
+        db.AddPosition(position);
+
+        string key = "bytex:TESTER-001:positions:P-1";
+        store.ListRightPush(key, store.ListRange(key)[0]);
+
+        Dictionary<MarketKey, Instrument> instruments = new() { [instrument.Id] = instrument };
+        Position reloaded = Assert.Single(db.LoadPositions(instruments));
+        Assert.Equal(1, reloaded.EventCount);
+
+        MarketOrder closingOrder = Submitted(instrument, "O-CLOSE");
+        OrderFilled closeFill = new(
+            _moduleHost, _strategy, instrument.Id, closingOrder.ClientOrderId, new VenueOrderId("V-2"), _account,
+            new TradeId("T-2"), new PositionId("P-1"), OrderSide.Sell, OrderType.Market,
+            instrument.MakeQuantity(0.5m), instrument.MakePrice(51_000m), Currencies.USDT,
+            new Money(25m, Currencies.USDT), LiquiditySide.Taker, Guid.NewGuid(), _ts.AddNanos(1), _ts.AddNanos(1));
+        reloaded.Apply(closeFill);
+        db.UpdatePosition(reloaded);
+
+        Position afterRestart = Assert.Single(db.LoadPositions(instruments));
+        Assert.True(afterRestart.IsClosed);
+        Assert.Equal(2, afterRestart.EventCount);
+        Assert.Equal(2, store.ListLength(key));
+    }
+
+    [Fact]
+    public void UpdateOrder_persists_new_events_after_reloading_a_stream_with_a_duplicate_fill()
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        Instrument instrument = Instrument();
+        MarketOrder order = Submitted(instrument, "O-PARTIAL");
+        order.Apply(new OrderAccepted(_moduleHost, _strategy, instrument.Id, order.ClientOrderId, _venueOrderId, _account, Guid.NewGuid(), _ts, _ts));
+        OrderFilled partial = new(
+            _moduleHost, _strategy, instrument.Id, order.ClientOrderId, _venueOrderId, _account,
+            new TradeId("T-PART-1"), new PositionId("P-1"), OrderSide.Buy, OrderType.Market,
+            instrument.MakeQuantity(0.2m), instrument.MakePrice(50_000m), Currencies.USDT,
+            new Money(10m, Currencies.USDT), LiquiditySide.Taker, Guid.NewGuid(), _ts, _ts);
+        order.Apply(partial);
+        db.AddOrder(order);
+
+        string key = "bytex:TESTER-001:orders:" + order.ClientOrderId.Value;
+        store.ListRightPush(key, store.ListRange(key)[^1]);
+
+        Order reloaded = Assert.Single(db.LoadOrders());
+        Assert.Equal(4, reloaded.EventCount);
+
+        reloaded.Apply(new OrderCanceled(_moduleHost, _strategy, instrument.Id, reloaded.ClientOrderId, _venueOrderId, _account, Guid.NewGuid(), _ts.AddNanos(1), _ts.AddNanos(1)));
+        db.UpdateOrder(reloaded);
+
+        Order afterRestart = Assert.Single(db.LoadOrders());
+        Assert.Equal(OrderStatus.Canceled, afterRestart.Status);
+        Assert.Equal(5, afterRestart.EventCount);
+        Assert.Equal(5, store.ListLength(key));
+    }
 }
