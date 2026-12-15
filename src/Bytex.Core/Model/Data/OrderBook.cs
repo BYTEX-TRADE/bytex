@@ -213,7 +213,7 @@ public sealed class OrderBook
         byte precision = 0;
         foreach (Level level in levels.Values)
         {
-            precision = level.Price.Precision;
+            precision = Math.Max(precision, level.Price.Precision);
             decimal take = Math.Min(remaining, level.Size.Value);
             cost += take * level.Price.Value;
             remaining -= take;
