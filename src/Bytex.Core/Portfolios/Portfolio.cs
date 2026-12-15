@@ -219,7 +219,9 @@ public sealed class Portfolio : Component, IPortfolio
     private Money? UnrealizedPnl(Position position)
     {
         PriceType priceType = position.IsLong ? PriceType.Bid : PriceType.Ask;
-        Price? last = _cache.Price(position.MarketKey, priceType) ?? _cache.Price(position.MarketKey, PriceType.Last);
+        Price? last = _cache.Price(position.MarketKey, priceType)
+            ?? _cache.Price(position.MarketKey, PriceType.Last)
+            ?? _cache.MarkPrice(position.MarketKey)?.Value;
         return last is { } price ? position.UnrealizedPnl(price) : null;
     }
 

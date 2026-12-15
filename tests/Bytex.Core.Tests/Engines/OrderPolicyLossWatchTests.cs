@@ -116,6 +116,22 @@ public class OrderPolicyLossWatchTests
     }
 
     [Fact]
+    public void A_mark_price_alone_can_trigger_the_open_loss_limit()
+    {
+        RiskHarness h = new(new OrderPolicyConfig { Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.Of(Thousand) } });
+        h.Cache.AddInstrument(TestInstruments.BtcPerp());
+        h.Cache.AddAccount(new MarginAccount(TestEvents.MarginState(TestIds.BybitAccount, (Currencies.USDT, 10_000m, 0m))));
+        h.AddPosition(TestInstruments.BtcPerp(), OrderSide.Buy, "1.000", "50000.0");
+        MarketDataService data = new(h.Bus, h.Cache);
+
+        data.Process(new MarkPriceUpdate(TestIds.BtcPerp, Price.Parse("49000.0"), h.Clock.Timestamp, h.Clock.Timestamp));
+
+        Assert.Equal(1, h.Engine.LossWatchCount);
+        Assert.Equal(TradingState.Reducing, h.Engine.TradingState);
+        Assert.Equal(1, h.Engine.LossLimitStoppedCount);
+    }
+
+    [Fact]
     public void The_watch_runs_no_more_often_than_its_interval()
     {
         RiskHarness h = new(new OrderPolicyConfig

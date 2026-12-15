@@ -209,6 +209,23 @@ public class PortfolioTests
     }
 
     [Fact]
+    public void Unrealized_pnl_uses_the_mark_price_only_when_no_other_price_is_available()
+    {
+        Fixture f = new();
+        f.Open(TestIds.BtcPerp, OrderSide.Sell, "2.000", "50000.0");
+        f.Cache.AddMarkPrice(new MarkPriceUpdate(TestIds.BtcPerp, Price.Parse("50500.0"), TestOrders.T0, TestOrders.T0));
+
+        Assert.Equal(Money.Parse("-1000 USDT"), f.Portfolio.UnrealizedPnl(TestIds.BtcPerp));
+        Assert.Equal(Money.Parse("-1000 USDT"), f.Portfolio.UnrealizedPnls(TestIds.Bybit)[Currencies.USDT]);
+
+        f.Cache.AddTradeTick(new TradeTick(TestIds.BtcPerp, Price.Parse("50100.0"), Quantity.Parse("1.000"), AggressorSide.Buyer, new TradeId("X"), TestOrders.T0, TestOrders.T0));
+        Assert.Equal(Money.Parse("-200 USDT"), f.Portfolio.UnrealizedPnl(TestIds.BtcPerp));
+
+        f.Quote(TestIds.BtcPerp, "50100.0", "50110.0");
+        Assert.Equal(Money.Parse("-220 USDT"), f.Portfolio.UnrealizedPnl(TestIds.BtcPerp));
+    }
+
+    [Fact]
     public void Unrealized_pnl_is_unknown_without_a_price_zero_without_positions_and_null_for_unknown_instruments()
     {
         Fixture f = new();
