@@ -1402,7 +1402,7 @@ internal static class ActionNodes
         }
     }
 
-    private sealed class ScaleOutNode : NodeBase, IOrderEventObserver
+    private sealed class ScaleOutNode : NodeBase, IOrderEventObserver, IStatefulNode
     {
         private readonly Edge _edge = new();
 
@@ -1416,8 +1416,13 @@ internal static class ActionNodes
 
         public void OnOrderEvent(OrderEvent e) => _order.OnOrderEvent(e);
 
+        public JsonElement SaveState() => _order.Save();
+
+        public void LoadState(JsonElement state) => _order.Load(state);
+
         public override void Evaluate(EvalContext ctx)
         {
+            _order.Refresh(Services);
             bool fire = _edge.Rising(ctx.Bool("trigger"));
             if (fire)
             {
