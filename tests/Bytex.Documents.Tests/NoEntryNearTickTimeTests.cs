@@ -77,7 +77,7 @@ public sealed class NoEntryNearTickTimeTests
         }
         """);
 
-    [Fact(Skip = "BUG: #780 - time-based document nodes read the last closed bar's time on tick frames")]
+    [Fact]
     public void A_trade_tick_fifteen_minutes_before_a_scheduled_event_is_inside_the_blackout()
     {
         CurrencyPair instrument = Fixtures.BtcUsdt();
@@ -161,7 +161,7 @@ public sealed class NoEntryNearTickTimeTests
         return seen;
     }
 
-    [Fact(Skip = "BUG: #780 - time-based document nodes read the last closed bar's time on tick frames")]
+    [Fact]
     public void Event_proximity_on_a_trade_tick_fifteen_minutes_before_an_event_is_near()
     {
         Annotation rateDecision = new(Guid.NewGuid(), At(14, 0), At(0, 0), null, [AnnotationScope.Global], "calendar",
@@ -179,7 +179,7 @@ public sealed class NoEntryNearTickTimeTests
         Assert.True(print.Ok, "a trade at 13:45 is 15 minutes before a 14:00 event with a 30-minute window, but event.proximity said not near");
     }
 
-    [Fact(Skip = "BUG: #780 - time-based document nodes read the last closed bar's time on tick frames")]
+    [Fact]
     public void Event_active_on_a_trade_tick_inside_a_window_that_opened_after_the_last_bar_is_active()
     {
         // Maintenance 13:30 to 13:50: it opens after the 13:00 bar and is over by the 14:00 bar, so only the print is inside it.

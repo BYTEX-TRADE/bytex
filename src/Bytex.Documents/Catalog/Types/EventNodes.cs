@@ -83,7 +83,7 @@ internal static class EventNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            long now = ctx.Bar.EventTime.Value;
+            long now = FrameTime(ctx);
             long before = P.Int("before", 30) * UnixNanos.NanosPerMinute;
             long after = P.Int("after", 30) * UnixNanos.NanosPerMinute;
             bool near = false;
@@ -124,7 +124,7 @@ internal static class EventNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            long now = ctx.Bar.EventTime.Value;
+            long now = FrameTime(ctx);
             bool active = Matching(this, Ctx, Instrument).Any(a => a.TsEnd is { } end && now >= a.EventTime.Value && now <= end.Value);
             ctx.Set("active", active);
         }
