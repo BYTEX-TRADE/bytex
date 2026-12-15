@@ -532,7 +532,9 @@ public abstract class Strategy : RuntimeModule
                 break;
 
             case ContingencyType.Oto:
-                if (e is OrderCanceled or OrderExpired)
+                // Only a parent that never filled takes its children with it. Once part of it has filled, the children
+                // that were released are what protect that part of the position.
+                if (e is OrderCanceled or OrderExpired && order.FilledQuantity.IsZero)
                 {
                     foreach (ClientOrderId linkedId in order.LinkedOrderIds)
                     {
