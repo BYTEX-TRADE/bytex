@@ -1135,9 +1135,23 @@ public sealed class SimulatedExchange : IMatchingEngineHost
             return null;
         }
 
-        Money notional = instrument.NotionalValue(quantity ?? order.Quantity, instrument.MakePrice(px));
-        Money margin = _config.MarginModel.Initial(new MarginRequest(
-            instrument, quantity ?? order.Quantity, instrument.MakePrice(px), Leverage(order.MarketKey)));
+        Quantity size = quantity ?? order.Quantity;
+        Price at = instrument.MakePrice(px);
+        decimal leverage = Leverage(order.MarketKey);
+        Money notional = instrument.NotionalValue(size, at);
+        Money margin = _config.MarginModel.Initial(new MarginRequest(instrument, size, at, leverage));
+
+        // A position sits in one bracket of a tiered requirement, not spread across several, so an order that adds to it
+        // costs what the whole position will need less what it needs now. Judged on its own, a position built in pieces
+        // would be margined at the first tier however large it grew.
+        decimal held = closes ? 0m : Math.Abs(net);
+        if (held > 0m && !order.IsQuoteQuantity)
+        {
+            Money before = _config.MarginModel.Initial(new MarginRequest(instrument, new Quantity(held, instrument.SizePrecision), at, leverage));
+            Money after = _config.MarginModel.Initial(new MarginRequest(instrument, new Quantity(held + size.Value, instrument.SizePrecision), at, leverage));
+            margin = new Money(after.Amount - before.Amount, margin.Currency);
+        }
+
         return margin.Amount <= 0m ? null : new Dictionary<Currency, decimal> { [notional.Currency] = margin.Amount };
     }
 
