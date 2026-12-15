@@ -20,6 +20,18 @@ internal static class KucoinPayloads
         ]
         """);
 
+/// <summary>
+    /// One spot pair from each of the venue's three fee classes, recorded from the live venue on 2026-12-15. BTC-USDT is
+    /// class A (feeCategory 1), FIGHT-USDT class B (2) and MTV-USDT class C (3); every coefficient is 1.
+    /// </summary>
+    public static readonly string FeeClassSymbols = Envelope("""
+        [
+          {"symbol":"BTC-USDT","name":"BTC-USDT","baseCurrency":"BTC","quoteCurrency":"USDT","feeCurrency":"USDT","market":"USDS","baseMinSize":"0.00001","quoteMinSize":"0.1","baseMaxSize":"10000000000","quoteMaxSize":"99999999","baseIncrement":"0.00000001","quoteIncrement":"0.000001","priceIncrement":"0.1","priceLimitRate":"0.01","minFunds":"0.1","isMarginEnabled":true,"enableTrading":true,"feeCategory":1,"makerFeeCoefficient":"1.00","takerFeeCoefficient":"1.00","st":false},
+          {"symbol":"FIGHT-USDT","name":"FIGHT-USDT","baseCurrency":"FIGHT","quoteCurrency":"USDT","feeCurrency":"USDT","market":"USDS","baseMinSize":"100","quoteMinSize":"0.1","baseMaxSize":"10000000000","quoteMaxSize":"99999999","baseIncrement":"1","quoteIncrement":"0.000001","priceIncrement":"0.000001","priceLimitRate":"0.05","minFunds":"0.1","isMarginEnabled":false,"enableTrading":true,"feeCategory":2,"makerFeeCoefficient":"1.00","takerFeeCoefficient":"1.00","st":false,"callauctionIsEnabled":false,"callauctionPriceFloor":"0.000001","callauctionPriceCeiling":"0.5","callauctionFirstStageStartTime":1769083200000,"callauctionSecondStageStartTime":1769086200000,"callauctionThirdStageStartTime":1769086500000,"tradingStartTime":1769086800000},
+          {"symbol":"MTV-USDT","name":"MTV-USDT","baseCurrency":"MTV","quoteCurrency":"USDT","feeCurrency":"USDT","market":"USDS","baseMinSize":"100","quoteMinSize":"0.1","baseMaxSize":"10000000000","quoteMaxSize":"99999999","baseIncrement":"1","quoteIncrement":"0.0000001","priceIncrement":"0.000000001","priceLimitRate":"0.08","minFunds":"0.1","isMarginEnabled":false,"enableTrading":true,"feeCategory":3,"makerFeeCoefficient":"1.00","takerFeeCoefficient":"1.00","st":false,"callauctionIsEnabled":false,"callauctionPriceFloor":null,"callauctionPriceCeiling":null,"callauctionFirstStageStartTime":null,"callauctionSecondStageStartTime":null,"callauctionThirdStageStartTime":null,"tradingStartTime":null}
+        ]
+        """);
+
     public static string Bullet(string wsBase, string token = "public-token-1", int pingInterval = 18000) => Envelope(
         "{\"token\":\"" + token + "\",\"instanceServers\":[{\"endpoint\":\"" + wsBase + "/endpoint\",\"encrypt\":true,\"protocol\":\"websocket\",\"pingInterval\":" + pingInterval + ",\"pingTimeout\":10000}]}");
 
