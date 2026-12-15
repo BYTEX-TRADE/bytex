@@ -286,4 +286,18 @@ public sealed class BinanceExecutionStreamTests
         Assert.Equal("listen-key-1", close.Query("listenKey"));
         Assert.False(rig.Client.IsConnected);
     }
+
+    [Fact]
+    public async Task A_TRADE_PREVENTION_report_with_EXPIRED_IN_MATCH_cancels_the_order()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        WsSession session = await rig.ConnectAsync(SpotAccount);
+        rig.Placed("O-1");
+
+        await session.SendTextAsync(ExecutionReport("O-1", string.Empty, "TRADE_PREVENTION", "EXPIRED_IN_MATCH"));
+
+        OrderCanceled canceled = await rig.Sink.NextOrderEventAsync<OrderCanceled>();
+        Assert.Equal(new ClientOrderId("O-1"), canceled.ClientOrderId);
+        Assert.Equal(new VenueOrderId("4293153"), canceled.VenueOrderId);
+    }
 }

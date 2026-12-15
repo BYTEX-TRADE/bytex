@@ -330,6 +330,13 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 }
 
                 break;
+            case "TRADE_PREVENTION":
+                if (status == "EXPIRED_IN_MATCH")
+                {
+                    GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                }
+
+                break;
             case "REJECTED":
                 GenerateOrderRejected(strategyId, marketKey, clientOrderId, o.StrOpt("r") ?? "rejected by venue", ts);
                 break;
