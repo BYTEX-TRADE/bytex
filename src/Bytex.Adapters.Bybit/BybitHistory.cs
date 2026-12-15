@@ -85,24 +85,32 @@ public static class BybitHistory
 
             JsonElement result = await http.GetPublicAsync("/v5/market/kline", query, ct).ConfigureAwait(false);
             List<Bar> page = new();
+            int rows = 0;
             long oldest = long.MaxValue;
             foreach (JsonElement k in result.GetProperty("list").EnumerateArray())
             {
+                rows++;
                 long startMs = long.Parse(k[0].GetString()!, CultureInfo.InvariantCulture);
                 oldest = Math.Min(oldest, startMs);
                 UnixNanos close = UnixNanos.FromMilliseconds(startMs).AddNanos(candleSeries.Spec.IntervalNanos);
+                if (close.Value > now.Value)
+                {
+                    // The candle still forming at the end of the window: not a bar yet, so not one of the count.
+                    continue;
+                }
+
                 page.Add(new Bar(candleSeries, instrument.MakePrice(k[1].DecValue()), instrument.MakePrice(k[2].DecValue()), instrument.MakePrice(k[3].DecValue()), instrument.MakePrice(k[4].DecValue()),
                     instrument.MakeQuantity(k[5].DecValue()), close, close));
             }
 
-            if (page.Count == 0)
+            if (rows == 0)
             {
                 break;
             }
 
             page.Reverse();
             bars.InsertRange(0, page);
-            if (page.Count < asked || (from is { } s2 && oldest <= s2))
+            if (rows < asked || (from is { } s2 && oldest <= s2))
             {
                 break;
             }

@@ -323,6 +323,22 @@ public sealed class BinanceDataClientRequestTests
     }
 
     [Fact]
+    public async Task A_limit_with_no_start_gives_that_many_closed_bars_when_the_newest_candle_is_still_forming()
+    {
+        // The venue's klines include the candle still open at endTime. Here the venue holds minutes 0 to 299 and the
+        // clock is half way through minute 299, so the newest 25 CLOSED bars are minutes 274 to 298.
+        await using Rig rig = new(barsAtVenue: 300);
+        await rig.Client.Instruments.LoadAllAsync(CancellationToken.None);
+        using BinanceHttp http = new(new BinanceDataClientConfig { BaseUrlHttp = rig.Server.HttpBase });
+        UnixNanos now = UnixNanos.FromMilliseconds(OpenOf(299) + (MinuteMs / 2));
+
+        IReadOnlyList<Bar> bars = await BinanceHistory.FetchBarsAsync(
+            http, rig.Client.Instruments.Find(_candleSeries.MarketKey)!, _candleSeries, null, null, 25, now);
+
+        Assert.Equal(Enumerable.Range(274, 25), bars.Select(IndexOf));
+    }
+
+    [Fact]
     public async Task An_empty_venue_answer_yields_an_empty_response_not_an_error()
     {
         await using Rig rig = new(barsAtVenue: 0);
