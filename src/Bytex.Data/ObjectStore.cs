@@ -125,7 +125,14 @@ public sealed class LocalObjectStore : IObjectStore
 
     public bool Exists(string key) => File.Exists(Resolve(key));
 
-    public void Delete(string key) => File.Delete(Resolve(key));
+    public void Delete(string key)
+    {
+        string path = Resolve(key);
+        if (File.Exists(path))
+        {
+            File.Delete(path);
+        }
+    }
 
     public void Move(string fromKey, string toKey)
     {
