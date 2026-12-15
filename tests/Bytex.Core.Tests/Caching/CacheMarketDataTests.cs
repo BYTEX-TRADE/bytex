@@ -179,6 +179,32 @@ public class CacheMarketDataTests
     }
 
     [Fact]
+    public void Exchange_rate_reverses_bid_and_ask_when_inverting_a_pair()
+    {
+        Cache cache = new();
+        cache.AddInstrument(TestInstruments.BtcUsdt());
+        cache.AddQuoteTick(Quote(TestIds.BtcUsdt, "49990.00", "50000.00"));
+
+        // Selling USDT buys BTC at the BTCUSDT ask. Buying USDT sells BTC at the bid.
+        Assert.Equal(1m / 50_000m, cache.ExchangeRate(Currencies.USDT, Currencies.BTC, PriceType.Bid));
+        Assert.Equal(1m / 49_990m, cache.ExchangeRate(Currencies.USDT, Currencies.BTC, PriceType.Ask));
+    }
+
+    [Fact]
+    public void Exchange_rate_crosses_both_spreads_when_bridging_through_a_common_quote()
+    {
+        Cache cache = new();
+        cache.AddInstrument(TestInstruments.BtcUsdt());
+        cache.AddInstrument(TestInstruments.EthUsdt());
+        cache.AddQuoteTick(Quote(TestIds.BtcUsdt, "49990.00", "50000.00"));
+        cache.AddQuoteTick(Quote(TestIds.EthUsdt, "2499.50", "2500.00"));
+
+        // Selling one ETH yields 2,499.50 USDT, which buys BTC at 50,000 USDT per BTC.
+        Assert.Equal(2_499.50m / 50_000m, cache.ExchangeRate(Currencies.ETH, Currencies.BTC, PriceType.Bid));
+        Assert.Equal(2_500m / 49_990m, cache.ExchangeRate(Currencies.ETH, Currencies.BTC, PriceType.Ask));
+    }
+
+    [Fact]
     public void Exchange_rate_bridges_two_pairs_through_their_common_quote_currency()
     {
         Cache cache = new();
