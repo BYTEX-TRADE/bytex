@@ -131,14 +131,14 @@ internal static class SigV4
         {
             int equals = part.IndexOf('=', StringComparison.Ordinal);
             pairs.Add(equals < 0
-                ? (Uri.UnescapeDataString(part), string.Empty)
-                : (Uri.UnescapeDataString(part[..equals]), Uri.UnescapeDataString(part[(equals + 1)..])));
+                ? (Encode(Uri.UnescapeDataString(part)), string.Empty)
+                : (Encode(Uri.UnescapeDataString(part[..equals])), Encode(Uri.UnescapeDataString(part[(equals + 1)..]))));
         }
 
         return string.Join('&', pairs
             .OrderBy(p => p.Key, StringComparer.Ordinal)
             .ThenBy(p => p.Value, StringComparer.Ordinal)
-            .Select(p => $"{Encode(p.Key)}={Encode(p.Value)}"));
+            .Select(p => $"{p.Key}={p.Value}"));
     }
 
     /// <summary>

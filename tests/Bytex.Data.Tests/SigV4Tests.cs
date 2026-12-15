@@ -143,4 +143,13 @@ public sealed class SigV4Tests
         Assert.DoesNotContain(_credentials.SecretKey, everything, StringComparison.Ordinal);
         Assert.Contains(_credentials.AccessKey, everything, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Canonical_query_sorts_parameters_after_uri_encoding()
+    {
+        // AWS SigV4 requires sorting query names and values after URI-encoding:
+        // '%' (0x25) sorts before '0' (0x30) and '-' (0x2D), whereas raw ':' (0x3A) sorts after '0' and '/' (0x2F) after '-'.
+        Assert.Equal("a%3Ab=1&a0=2", SigV4.CanonicalQuery(new Uri("https://s3.example.com/bucket?a0=2&a%3Ab=1")));
+        Assert.Equal("x=a%2Fb&x=a-b", SigV4.CanonicalQuery(new Uri("https://s3.example.com/bucket?x=a-b&x=a%2Fb")));
+    }
 }
