@@ -194,6 +194,21 @@ class Bytex.Indicators.ParabolicSar : Bytex.Indicators.Indicator, Bytex.Core.Ind
     Update(Bytex.Core.Model.Data.TradeTick tick) -> System.Void
     UpdateRaw(System.Decimal value) -> System.Void
     Value : System.Decimal { get; }
+class Bytex.Indicators.PivotPoints : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
+    .ctor()
+    Pivot : System.Decimal { get; }
+    Reset() -> System.Void
+    Resistance1 : System.Decimal { get; }
+    Resistance2 : System.Decimal { get; }
+    Resistance3 : System.Decimal { get; }
+    Support1 : System.Decimal { get; }
+    Support2 : System.Decimal { get; }
+    Support3 : System.Decimal { get; }
+    Update(Bytex.Core.Model.Data.Bar bar) -> System.Void
+    Update(Bytex.Core.Model.Data.QuoteTick tick) -> System.Void
+    Update(Bytex.Core.Model.Data.TradeTick tick) -> System.Void
+    Update(System.Decimal high, System.Decimal low, System.Decimal close) -> System.Void
+    UpdateRaw(System.Decimal value) -> System.Void
 class Bytex.Indicators.RateOfChange : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
     .ctor(System.Int32 period, Bytex.Core.Model.PriceType priceType = 4)
     DefaultPeriod = 10 : System.Int32

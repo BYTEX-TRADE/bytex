@@ -10,6 +10,12 @@ change public APIs; a patch version only fixes.
 The 0.11.0 candidate below is awaiting review and owner acceptance; it has not
 been published.
 
+### Added
+
+- Pivot points indicator (`PivotPoints`, factory name `PIVOT`, document node
+  `ind.pivot`): classic floor pivots from the previous bar - the pivot with
+  R1-R3 above and S1-S3 below, fixed for the bar in hand.
+
 ## [0.11.0] - Unreleased
 
 ### Changed

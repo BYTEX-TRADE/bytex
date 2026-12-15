@@ -60,6 +60,19 @@ internal static class IndicatorNodes
         yield return Single("ind.cmo", "CMO", "Chande momentum oscillator, -100 to 100: the share of movement that went one way", "CMO {period}",
             p => new ChandeMomentumOscillator(p.Int("period", 14), PriceTypeOf(p)), i => ((ChandeMomentumOscillator)i).Value, P.Int("period", 14));
 
+        yield return Multi("ind.pivot", "Pivot Points", "Classic floor pivots from the previous bar: the pivot with three resistances above and three supports below, fixed for the bar in hand", "Pivot Points (previous bar)",
+            _ => new PivotPoints(),
+            new (string, Func<IIndicator, decimal>)[]
+            {
+                ("pivot", i => ((PivotPoints)i).Pivot),
+                ("resistance1", i => ((PivotPoints)i).Resistance1),
+                ("resistance2", i => ((PivotPoints)i).Resistance2),
+                ("resistance3", i => ((PivotPoints)i).Resistance3),
+                ("support1", i => ((PivotPoints)i).Support1),
+                ("support2", i => ((PivotPoints)i).Support2),
+                ("support3", i => ((PivotPoints)i).Support3),
+            });
+
         yield return Multi("ind.linreg", "Linear regression", "The least-squares line through the last bars: where it ends, its slope, and how well it fits", "Regression over {period} bars",
             p => new LinearRegression(p.Int("period", 20), PriceTypeOf(p)),
             new (string, Func<IIndicator, decimal>)[] { ("value", i => ((LinearRegression)i).Value), ("slope", i => ((LinearRegression)i).Slope), ("rSquared", i => ((LinearRegression)i).RSquared) },
@@ -223,6 +236,13 @@ internal static class IndicatorNodes
         ["ind.adx:value"] = (PortUnit.Percent, 0m, 100m),
         ["ind.adx:plusDi"] = (PortUnit.Percent, 0m, 100m),
         ["ind.adx:minusDi"] = (PortUnit.Percent, 0m, 100m),
+        ["ind.pivot:pivot"] = (PortUnit.Price, null, null),
+        ["ind.pivot:resistance1"] = (PortUnit.Price, null, null),
+        ["ind.pivot:resistance2"] = (PortUnit.Price, null, null),
+        ["ind.pivot:resistance3"] = (PortUnit.Price, null, null),
+        ["ind.pivot:support1"] = (PortUnit.Price, null, null),
+        ["ind.pivot:support2"] = (PortUnit.Price, null, null),
+        ["ind.pivot:support3"] = (PortUnit.Price, null, null),
         ["ind.linreg:value"] = (PortUnit.Price, null, null),
         ["ind.linreg:slope"] = (PortUnit.Unbounded, null, null),
         ["ind.linreg:rSquared"] = (PortUnit.Ratio, 0m, 1m),
