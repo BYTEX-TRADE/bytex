@@ -1031,6 +1031,27 @@ public sealed class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task Resting_futures_orders_survive_the_reconciliation_window()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        rig.Routes.On("GET", "/derivatives/api/v3/openorders", KrakenPayloads.OpenOrders("O-RESTING"));
+        rig.Routes.On("GET", "/derivatives/api/v3/fills", KrakenPayloads.Fills("O-RESTING"));
+        rig.Routes.On("GET", "/derivatives/api/v3/openpositions", KrakenPayloads.OpenPositions);
+        UnixNanos since = UnixNanos.Parse("2026-09-26T00:00:00Z");
+
+        ExecutionMassStatus? status = await rig.Client.GenerateMassStatusAsync(since, CancellationToken.None);
+        IReadOnlyList<OrderStatusReport> open = await rig.Client.GenerateOrderStatusReportsAsync(
+            _perp, since, null, openOnly: true, CancellationToken.None);
+
+        Assert.NotNull(status);
+        Assert.Equal("O-RESTING", Assert.Single(status.OrderReports).ClientOrderId!.Value.Value);
+        Assert.Empty(status.FillReports);
+        Assert.Equal("O-RESTING", Assert.Single(open).ClientOrderId!.Value.Value);
+        Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(_perp, null, UnixNanos.Zero, openOnly: true, CancellationToken.None));
+        Assert.Empty(await rig.Client.GenerateOrderStatusReportsAsync(_perp, since, null, openOnly: false, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task An_order_report_adds_the_filled_and_unfilled_parts_back_together()
     {
         // The venue publishes what is LEFT and what has FILLED, never the original size. Taking `unfilledSize` as
