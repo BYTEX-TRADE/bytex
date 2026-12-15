@@ -160,4 +160,26 @@ public sealed class PerformanceStatisticTests
         Assert.Contains("turnover 50,000.0000", text, StringComparison.Ordinal);
         Assert.Contains("nothing -", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void StatisticFigures_copies_input_normalizes_comparer_and_throws_JsonException_on_bad_json_value()
+    {
+        Dictionary<string, decimal?> source = new(StringComparer.Ordinal) { ["alpha"] = 1.5m };
+        StatisticFigures figures = new(source);
+        int hashBefore = figures.GetHashCode();
+
+        source["alpha"] = 999m;
+        source["injected"] = 2m;
+
+        Assert.Equal(1, figures.Count);
+        Assert.Equal(1.5m, figures["alpha"]);
+        Assert.Equal(hashBefore, figures.GetHashCode());
+
+        StatisticFigures upper = new(new Dictionary<string, decimal?>(StringComparer.OrdinalIgnoreCase) { ["Alpha"] = 1.5m });
+        Assert.Equal(figures.Equals(upper), upper.Equals(figures));
+        Assert.False(figures.Equals(upper));
+
+        Assert.Throws<System.Text.Json.JsonException>(() =>
+            System.Text.Json.JsonSerializer.Deserialize<StatisticFigures>("{\"alpha\":\"not-a-number\"}"));
+    }
 }

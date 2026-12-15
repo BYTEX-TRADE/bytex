@@ -133,8 +133,11 @@ public sealed class StatisticFigures : IReadOnlyDictionary<string, decimal?>, IE
 
     private readonly IReadOnlyDictionary<string, decimal?> _figures;
 
-    public StatisticFigures(IReadOnlyDictionary<string, decimal?> figures) =>
-        _figures = figures ?? throw new ArgumentNullException(nameof(figures));
+    public StatisticFigures(IReadOnlyDictionary<string, decimal?> figures)
+    {
+        ArgumentNullException.ThrowIfNull(figures);
+        _figures = new Dictionary<string, decimal?>(figures, StringComparer.Ordinal);
+    }
 
     public decimal? this[string key] => _figures[key];
 
@@ -232,9 +235,23 @@ internal sealed class StatisticFiguresConverter : System.Text.Json.Serialization
 
         while (reader.Read() && reader.TokenType != System.Text.Json.JsonTokenType.EndObject)
         {
+            if (reader.TokenType != System.Text.Json.JsonTokenType.PropertyName)
+            {
+                throw new System.Text.Json.JsonException("Expected a statistic name.");
+            }
+
             string name = reader.GetString()!;
-            reader.Read();
-            figures[name] = reader.TokenType == System.Text.Json.JsonTokenType.Null ? null : reader.GetDecimal();
+            if (!reader.Read())
+            {
+                throw new System.Text.Json.JsonException($"Missing value for statistic '{name}'.");
+            }
+
+            figures[name] = reader.TokenType switch
+            {
+                System.Text.Json.JsonTokenType.Null => null,
+                System.Text.Json.JsonTokenType.Number => reader.GetDecimal(),
+                _ => throw new System.Text.Json.JsonException($"Statistic '{name}' must be a number or null, got {reader.TokenType}."),
+            };
         }
 
         return new StatisticFigures(figures);
