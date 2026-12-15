@@ -57,7 +57,7 @@ public sealed record FeeSettings
 
             if (Maker is < 0 or > MaxRate || Taker is < 0 or > MaxRate)
             {
-                problems.Add($"fees.maker and fees.taker must be between 0 and {MaxRate} (0 to 5 percent); 0.001 is 0.1 percent.");
+                problems.Add(string.Create(CultureInfo.InvariantCulture, $"fees.maker and fees.taker must be between 0 and {MaxRate} (0 to 5 percent); 0.001 is 0.1 percent."));
             }
         }
 
@@ -82,7 +82,7 @@ public sealed record FeeSettings
             return $"fixed {p.ToString("0.####", CultureInfo.InvariantCulture)} {instrument?.QuoteCurrency.Code ?? "quote"} per fill{NoteSuffix}";
         }
 
-        return instrument is null ? "venue rates" : $"venue {Pct(instrument.MakerFee)} / {Pct(instrument.TakerFee)}";
+        return instrument is null ? $"venue rates{NoteSuffix}" : $"venue {Pct(instrument.MakerFee)} / {Pct(instrument.TakerFee)}{NoteSuffix}";
     }
 
     private string NoteSuffix => string.IsNullOrWhiteSpace(Note) ? string.Empty : $" ({Note.Trim()})";
