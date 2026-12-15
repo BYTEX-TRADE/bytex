@@ -672,6 +672,9 @@ public sealed class SimulatedExchange : IMatchingEngineHost
     {
         while (_inflight.TryPeek(out Action? action, out (long Due, long Seq) priority) && priority.Due <= now.Value)
         {
+            // The behaviours see the clock reach the command's own time before it is carried out: a position it closes
+            // was still held up to then, and one it opens was not.
+            RunModules(new UnixNanos(priority.Due));
             _inflight.Dequeue();
             action();
         }
@@ -705,6 +708,9 @@ public sealed class SimulatedExchange : IMatchingEngineHost
     {
         if (_latency.IsZero || latency == TimeSpan.Zero)
         {
+            // Carried out now, so the behaviours see now first - a timer can act between two ticks, and a rollover it
+            // has passed is charged on what was held across it rather than on what the next tick finds.
+            RunModules(Now);
             action();
             return;
         }
