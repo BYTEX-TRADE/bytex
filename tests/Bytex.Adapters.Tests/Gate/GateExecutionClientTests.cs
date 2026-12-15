@@ -675,7 +675,7 @@ public sealed class GateExecutionClientTests
         Assert.Equal(100m, usdt.Locked.Amount);
     }
 
-    [Fact(Skip = "BUG: #968 a futures.balances push drops the margin in use and reports the whole balance as free")]
+    [Fact]
     public async Task A_derivative_balance_push_keeps_the_margin_already_in_use()
     {
         // The account read on connect says 100 of the 2500.25 is held as margin. The balances channel then sends only
