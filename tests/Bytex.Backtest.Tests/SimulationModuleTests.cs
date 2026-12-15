@@ -122,6 +122,52 @@ public sealed class SimulationModuleTests
     }
 
     [Fact]
+    public void A_position_closed_after_the_rollover_but_before_the_next_tick_is_still_charged()
+    {
+        // Held from the first second of the day until half a second past the 22:00 rollover, and closed by the strategy
+        // before the next tick arrives. It was held across the rollover, so it owes the interest on it: one contract at
+        // 50 000 at two basis points, 10 USDT. The tick that reveals the crossing comes after the close, but what is
+        // owed is what was held at the rollover, not what is left when the next price arrives.
+        using SimHarness sim = SimHarness.Perp(WithRollover(0.0002m, 0.0002m));
+        sim.Quote(OneSecond, 50_000.0m, 50_000.0m)
+            .At(OneSecond + 500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(JustAfterRollover - 500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(1m))))
+            .Quote(JustAfterRollover, 50_000.0m, 50_000.0m)
+            .Run();
+
+        Assert.Equal(new Money(-10m, Currencies.USDT), Assert.Single(sim.Exchange.ModuleCharges).Amount);
+    }
+
+    [Fact]
+    public void A_position_opened_after_the_rollover_but_before_the_next_tick_is_not_charged()
+    {
+        // The other way round: the position did not exist at 22:00, so it held nothing across the rollover.
+        using SimHarness sim = SimHarness.Perp(WithRollover(0.0002m, 0.0002m));
+        sim.Quote(OneSecond, 50_000.0m, 50_000.0m)
+            .At(JustAfterRollover - 500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(JustAfterRollover, 50_000.0m, 50_000.0m)
+            .Run();
+
+        Assert.Empty(sim.Exchange.ModuleCharges);
+    }
+
+    [Fact]
+    public void A_position_closed_by_a_delayed_order_that_lands_after_the_rollover_is_still_charged()
+    {
+        // The same crossing with latency: the close is sent before 22:00 and reaches the venue half a second after it,
+        // so the position was held across the rollover.
+        using SimHarness sim = SimHarness.Perp(WithRollover(0.0002m, 0.0002m) with { LatencyModel = LatencyModel.Uniform(TimeSpan.FromSeconds(1)) });
+        sim.Quote(OneSecond, 50_000.0m, 50_000.0m)
+            .At(OneSecond + 500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(OneSecond + 2_000, 50_000.0m, 50_000.0m)
+            .At(JustAfterRollover - 1_500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(1m))))
+            .Quote(JustAfterRollover, 50_000.0m, 50_000.0m)
+            .Run();
+
+        Assert.Equal(new Money(-10m, Currencies.USDT), Assert.Single(sim.Exchange.ModuleCharges).Amount);
+    }
+
+    [Fact]
     public void Nothing_is_charged_for_the_rollover_a_run_started_after()
     {
         // The first sight of the clock charges nothing. A run whose data begins after the rollover has held nothing
