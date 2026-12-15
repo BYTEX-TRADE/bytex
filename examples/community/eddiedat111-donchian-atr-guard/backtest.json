@@ -1,0 +1,52 @@
+{
+    "data": [
+        {
+            "candleSeries": "bx-candle:v2/SIM/BTCUSDT/day/1/last/provider",
+            "catalogPath": "./catalog-donchian-atr-guard",
+            "dataKind": "bars"
+        }
+    ],
+    "engine": {
+        "runId": "donchian-atr-guard-btcusdt-1d",
+        "tradingRuntime": {
+            "environment": "backtest",
+            "loadState": false,
+            "moduleHostId": "BACKTESTER-001",
+            "orderCoordinator": {
+                "logEvents": false
+            },
+            "saveState": false
+        }
+    },
+    "outputDirectory": "./reports-donchian-atr-guard",
+    "strategies": [
+        {
+            "name": "Eddiedat111.DonchianAtrGuard.DonchianAtrGuard",
+            "payload": {
+                "atrPeriod": 14,
+                "candleSeries": "bx-candle:v2/SIM/BTCUSDT/day/1/last/provider",
+                "entryPeriod": 20,
+                "exitPeriod": 10,
+                "killSwitchDrawdownFraction": 0.15,
+                "marketKey": "bx-market:v2/SIM/BTCUSDT",
+                "maxNotionalFraction": 0.5,
+                "riskFraction": 0.01,
+                "startingEquity": 100000,
+                "stopAtrMultiple": 2,
+                "strategyId": "DonchianAtrGuard-001"
+            },
+            "providerId": "bytex.importable"
+        }
+    ],
+    "venues": [
+        {
+            "accountType": "cash",
+            "barExecution": "ohlcPath",
+            "omsType": "netting",
+            "startingBalances": [
+                "100000 USDT"
+            ],
+            "venue": "SIM"
+        }
+    ]
+}
