@@ -457,7 +457,7 @@ public sealed class KrakenExecutionClientTests
         Assert.Equal(order.ClientOrderId.Value, Form(rig.Server.RequestsTo("/0/private/AmendOrder").Single())["cl_ord_id"]);
     }
 
-    [Fact(Skip = "BUG: #1105 Kraken spot cancel sends a client order id in txid, which takes only a Kraken txid or a userref")]
+    [Fact]
     public async Task A_cancel_of_an_order_whose_venue_id_is_unknown_names_it_by_the_client_id()
     {
         // CancelOrder takes a Kraken txid (or an integer userref) in txid and a client order id in its own cl_ord_id

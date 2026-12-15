@@ -663,12 +663,18 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
     public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
-        Dictionary<string, string> form = new(StringComparer.Ordinal)
+        // The venue takes either identity here, and the client order id is the one this node always has: a cancel that
+        // needed the venue's id would be unable to reach an order whose acceptance was missed. Each goes in its own
+        // field, as on AmendOrder - txid takes only the venue's id or an integer userref.
+        Dictionary<string, string> form = new(StringComparer.Ordinal);
+        if (command.VenueOrderId is { } venueOrderId)
         {
-            // The venue takes either identity here, and the client order id is the one this node always has: a
-            // cancel that needed the venue's id would be unable to reach an order whose acceptance was missed.
-            ["txid"] = command.VenueOrderId?.Value ?? command.ClientOrderId.Value,
-        };
+            form["txid"] = venueOrderId.Value;
+        }
+        else
+        {
+            form["cl_ord_id"] = command.ClientOrderId.Value;
+        }
 
         try
         {
