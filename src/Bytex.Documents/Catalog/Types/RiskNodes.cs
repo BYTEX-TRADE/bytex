@@ -632,7 +632,7 @@ internal static class RiskNodes
                 return;
             }
 
-            if (r < trail.Dec("afterR", 1m))
+            if (!_trailing && r < trail.Dec("afterR", 1m))
             {
                 return;
             }
