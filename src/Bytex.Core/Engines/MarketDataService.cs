@@ -631,18 +631,20 @@ public sealed class MarketDataService : Component, IDataClientSink
             Log.LogWarning("Data request {CorrelationId} failed: {Error}", response.CorrelationId, response.Error);
         }
 
-        // Cache historical results so strategies can read them immediately.
+        // Cache historical results so strategies can read them immediately. The cache keeps its newest item first, and
+        // history is usually older than what a subscription has already put there: an item older than the newest one
+        // held would become the latest trade, quote or bar - and the last price - so it is left out of the cache.
         foreach (IData item in response.Data)
         {
             switch (item)
             {
-                case QuoteTick q:
+                case QuoteTick q when _cache.QuoteTick(q.MarketKey) is not { } latestQuote || q.EventTime >= latestQuote.EventTime:
                     _cache.AddQuoteTick(q);
                     break;
-                case TradeTick t:
+                case TradeTick t when _cache.TradeTick(t.MarketKey) is not { } latestTrade || t.EventTime >= latestTrade.EventTime:
                     _cache.AddTradeTick(t);
                     break;
-                case Bar b:
+                case Bar b when _cache.Bar(b.CandleSeries) is not { } latestBar || b.EventTime > latestBar.EventTime:
                     _cache.AddBar(b);
                     break;
             }

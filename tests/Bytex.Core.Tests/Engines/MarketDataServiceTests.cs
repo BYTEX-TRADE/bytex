@@ -342,6 +342,30 @@ public class MarketDataServiceTests
     }
 
     [Fact]
+    public void History_older_than_the_live_data_does_not_become_the_latest_trade_price_or_bar()
+    {
+        // A live trade and a live bar of 00:10 are in the cache when a request for the first minute of the day is
+        // answered. What happened at 00:00:30 is not the latest trade, and the 00:01 bar is not the latest bar.
+        Harness h = new();
+        CandleSeries candleSeries = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider");
+        TradeTick live = Trade("50000.00", "1.000", At(10, 0), "LIVE");
+        Bar liveBar = new(candleSeries, Price.Parse("49900.00"), Price.Parse("50100.00"), Price.Parse("49800.00"), Price.Parse("50000.00"), Quantity.Parse("9.000"), At(10, 0), At(10, 0));
+        Bar oldBar = new(candleSeries, Price.Parse("47900.00"), Price.Parse("48100.00"), Price.Parse("47800.00"), Price.Parse("48000.00"), Quantity.Parse("3.000"), At(1, 0), At(1, 0));
+        h.Engine.Process(live);
+        h.Engine.Process(liveBar);
+
+        h.Client.RequestResult = [Trade("48000.00", "0.500", At(0, 30), "OLD")];
+        h.Bus.Send(Endpoints.MarketDataServiceRequest, new RequestTradeTicks(TestIds.BtcUsdt, TestOrders.T0, At(1, 0), null, null, Guid.NewGuid(), At(10, 0)));
+        h.Client.RequestResult = [oldBar];
+        h.Bus.Send(Endpoints.MarketDataServiceRequest, new RequestBars(candleSeries, TestOrders.T0, At(1, 0), null, null, Guid.NewGuid(), At(10, 0)));
+
+        Assert.Equal(2, h.Engine.ResponseCount);
+        Assert.Equal(live, h.Cache.TradeTick(TestIds.BtcUsdt));
+        Assert.Equal(Price.Parse("50000.00"), h.Cache.Price(TestIds.BtcUsdt, PriceType.Last));
+        Assert.Equal(liveBar, h.Cache.Bar(candleSeries));
+    }
+
+    [Fact]
     public void Request_without_a_client_is_answered_with_an_error_response()
     {
         Harness h = new(registerClient: false);
