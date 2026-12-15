@@ -1015,9 +1015,31 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         long differencesBefore = ReconciledDifferences;
         Log.LogInformation("Reconciling {Venue}: {Orders} orders, {Fills} fills, {Positions} positions", status.Venue, status.OrderReports.Count, status.FillReports.Count, status.PositionReports.Count);
 
+        var fillsByOrder = status.FillReports
+            .GroupBy(f => (f.AccountId, f.MarketKey, f.VenueOrderId))
+            .ToDictionary(g => g.Key, g => g.ToList());
         foreach (OrderStatusReport report in status.OrderReports)
         {
-            ReconcileOrderReport(report, status.FillsForOrder(report.VenueOrderId));
+            fillsByOrder.Remove((report.AccountId, report.MarketKey, report.VenueOrderId), out var fills);
+            ReconcileOrderReport(report, fills ?? []);
+        }
+
+        // Venues list open orders separately from recent trades. An order filled while disconnected
+        // can appear only in the trades. Recover it before comparing positions with the venue.
+        foreach (FillReport fill in status.FillReports
+            .Where(f => fillsByOrder.ContainsKey((f.AccountId, f.MarketKey, f.VenueOrderId)))
+            .OrderBy(f => f.EventTime))
+        {
+            Order? order = fill.ClientOrderId is { } id ? _cache.Order(id) : null;
+            order ??= _cache.OrderForVenueId(fill.VenueOrderId);
+            if (order is null || (!order.IsOpen && !order.IsInflight)
+                || order.AccountId != fill.AccountId || order.MarketKey != fill.MarketKey || order.Side != fill.OrderSide
+                || (order.VenueOrderId is { } venueId && venueId != fill.VenueOrderId))
+            {
+                continue;
+            }
+
+            ReconcileFill(order, fill);
         }
 
         foreach (PositionStatusReport report in status.PositionReports)
@@ -1073,15 +1095,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         foreach (FillReport fill in fills.OrderBy(f => f.EventTime))
         {
-            if (order.TradeIds.Contains(fill.TradeId))
-            {
-                continue;
-            }
-
-            ReconciledDifferences++;
-            Process(new OrderFilled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, fill.VenueOrderId, fill.AccountId, fill.TradeId,
-                fill.VenuePositionId, fill.OrderSide, order.Type, fill.LastQty, fill.LastPx, fill.Commission.Currency, fill.Commission, fill.LiquiditySide,
-                Guid.NewGuid(), fill.EventTime, Clock.Timestamp, true));
+            ReconcileFill(order, fill);
         }
 
         if (report.FilledQuantity > order.FilledQuantity)
@@ -1106,6 +1120,19 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 Process(new OrderExpired(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
                 break;
         }
+    }
+
+    private void ReconcileFill(Order order, FillReport fill)
+    {
+        if (order.TradeIds.Contains(fill.TradeId))
+        {
+            return;
+        }
+
+        ReconciledDifferences++;
+        Process(new OrderFilled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, fill.VenueOrderId, fill.AccountId, fill.TradeId,
+            fill.VenuePositionId, fill.OrderSide, order.Type, fill.LastQty, fill.LastPx, fill.Commission.Currency, fill.Commission, fill.LiquiditySide,
+            Guid.NewGuid(), fill.EventTime, Clock.Timestamp, true));
     }
 
     private Order? CreateExternalOrder(OrderStatusReport report)
