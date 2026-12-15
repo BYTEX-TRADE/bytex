@@ -655,6 +655,58 @@ public sealed class TradingNodeTests
     }
 
     [Fact]
+    public async Task A_check_whose_answer_was_taken_before_a_fill_the_node_has_since_had_does_not_take_the_fill_back()
+    {
+        // The venue is asked while the account is flat, and its answer takes a while to come back. In between, the
+        // strategy buys and the fill arrives. The answer still says flat - it was true when the venue gave it - and
+        // the node must not book it over the fill it has had since: that would sell back a position the account holds.
+        Rig rig = null!;
+        rig = new Rig(exec => exec.MarketFillPrice = 25_000m);
+        await using TradingNode node = rig.Node(Rig.Config() with { ReconciliationInterval = TimeSpan.FromMilliseconds(100) });
+        ProbeStrategy strategy = new(journal: rig.Journal, claims: [rig.Instrument.Id]);
+        node.AddStrategy(strategy);
+        await node.StartAsync().WaitAsync(_timeout);
+        FakeExecutionClient exec = rig.Exec;
+        MarketKey id = rig.Instrument.Id;
+        UnixNanos ts = UnixNanos.FromSeconds(1_700_000_001);
+
+        // A price, as a running node has one: a position the venue reports without an average price is valued at it.
+        rig.Data.Emit(TestInstruments.Quote(rig.Instrument, 24_999m, 25_001m, ts));
+        await WaitUntilAsync(() => node.Loop.InvokeAsync(() => node.TradingRuntime.Cache.QuoteTick(id) is not null).GetAwaiter().GetResult());
+
+        TaskCompletionSource asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        exec.MassStatus = new ExecutionMassStatus(exec.ClientId, exec.AccountId, exec.Venue, [], [],
+            [new PositionStatusReport(exec.AccountId, id, PositionSide.Flat, rig.Instrument.MakeQuantity(0m), ts, ts, Guid.NewGuid())], ts, Guid.NewGuid());
+        exec.MassStatusGate = async () =>
+        {
+            asked.TrySetResult();
+            await answer.Task;
+        };
+        await asked.Task.WaitAsync(_timeout);
+
+        // What the venue holds from here on, and what every later check is told.
+        exec.MassStatusGate = null;
+        exec.MassStatus = new ExecutionMassStatus(exec.ClientId, exec.AccountId, exec.Venue, [], [],
+            [new PositionStatusReport(exec.AccountId, id, PositionSide.Long, rig.Instrument.MakeQuantity(0.1m), ts, ts, Guid.NewGuid(), null, 25_000m)], ts, Guid.NewGuid());
+        await node.Loop.InvokeAsync(() => strategy.Submit(strategy.Orders.Market(id, OrderSide.Buy, rig.Instrument.MakeQuantity(0.1m)))).WaitAsync(_timeout);
+        await WaitUntilAsync(() => node.Loop.InvokeAsync(() => node.TradingRuntime.Cache.PositionsOpen(marketKey: id).Sum(p => p.SignedQuantity)).GetAwaiter().GetResult() == 0.1m);
+        int askedSoFar = rig.Exec.MassStatusSince.Count;
+
+        answer.SetResult();
+
+        // The next check starts only once this one has been dealt with.
+        await WaitUntilAsync(() => rig.Exec.MassStatusSince.Count > askedSoFar);
+        await node.Loop.InvokeAsync(() => { }).WaitAsync(_timeout);
+        List<Order> adopted = await node.Loop.InvokeAsync(() => node.TradingRuntime.Cache.Orders()
+            .Where(o => o.ClientOrderId.Value.StartsWith("RECON-POS", StringComparison.Ordinal)).ToList()).WaitAsync(_timeout);
+        await node.StopAsync().WaitAsync(_timeout);
+
+        Assert.Empty(adopted);
+        Assert.Equal(0, node.TradingRuntime.OrderCoordinator.ReconciledDifferences);
+    }
+
+    [Fact]
     public async Task What_the_venue_knew_and_the_node_did_not_is_counted_where_a_host_can_see_it()
     {
         // A fill the node never received: the venue reports the order filled, and the node has it as accepted.
