@@ -136,7 +136,7 @@ public sealed class DatabentoDataClientTests
         Assert.Equal(bar.EventTime, bar.CreatedTime);
     }
 
-    [Fact(Skip = "BUG: #1019 DatabentoHistory.FetchBarsAsync with no start asks for everything since 1970")]
+    [Fact]
     public async Task History_with_a_limit_and_no_start_asks_for_a_window_the_size_of_the_limit()
     {
         // A limit with no start means the newest that many. This vendor answers a range, so the range is the
