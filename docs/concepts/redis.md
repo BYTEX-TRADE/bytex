@@ -89,12 +89,15 @@ RedisBusStream stream = new(
 ```
 
 One Redis stream per topic (`{KeyPrefix}:{ModuleHostId}:stream:{topic}`), so a
-reader subscribes to what it wants rather than filtering everything. Each entry
+reader subscribes to what it wants rather than filtering everything. A topic
+carries everything the engine publishes under it: `data.quotes` takes the
+quotes published on `data.quotes.{venue}.{symbol}`, and `events.order` the
+order events of every strategy. Each entry
 carries four fields:
 
 | Field | Contents |
 |---|---|
-| `topic` | the bus topic it was published on |
+| `topic` | the configured topic it was published under |
 | `type` | the payload's .NET type name |
 | `encoding` | `json`, named rather than assumed |
 | `payload` | the message |
