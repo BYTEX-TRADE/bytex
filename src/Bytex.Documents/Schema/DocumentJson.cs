@@ -58,7 +58,9 @@ public static class DocumentJson
         switch (element.ValueKind)
         {
             case JsonValueKind.Number:
-                return new ParamValue(element.GetDecimal());
+                // A number outside decimal's range (1e100) is not a value this engine can hold; report it the
+                // same way as a non-numeric string so the validator emits PARAM_INVALID instead of crashing.
+                return element.TryGetDecimal(out decimal number) ? new ParamValue(number) : null;
             case JsonValueKind.String:
                 return decimal.TryParse(element.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out decimal d) ? new ParamValue(d) : null;
             case JsonValueKind.Object:

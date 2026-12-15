@@ -256,7 +256,7 @@ public sealed class DocumentValidator
                 f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesInvalid, $"Bar type '{b.Ref}' refers to unknown instrument '{b.Instrument}'."));
             }
 
-            if (!Enum.TryParse<SamplingMethod>(b.Aggregation, true, out _) || !Enum.TryParse<PriceType>(b.PriceType, true, out _) || !Enum.TryParse<CandleOrigin>(b.Source, true, out _) || b.Step <= 0)
+            if (!IsDefined<SamplingMethod>(b.Aggregation) || !IsDefined<PriceType>(b.PriceType) || !IsDefined<CandleOrigin>(b.Source) || b.Step <= 0)
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesInvalid, $"Bar type '{b.Ref}' has an invalid step, aggregation, price type, or source."));
             }
@@ -1093,6 +1093,13 @@ public sealed class DocumentValidator
     }
 
     private static bool TryDec(string? text, out decimal value) => decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out value);
+
+    // Enum.TryParse alone accepts any numeric string ("999" parses to an undefined member), so a candle series
+    // could declare an aggregation, price type or source that does not exist and validate cleanly; the series
+    // built from it would then never match a subscription. SamplingRule.Parse already guards with IsDefined.
+    private static bool IsDefined<TEnum>(string? text)
+        where TEnum : struct, Enum =>
+        Enum.TryParse(text, true, out TEnum value) && Enum.IsDefined(value);
 
     /// <summary>
     /// The provider a document declared for a type, or null where it declared none. Matched on the prefix before the
