@@ -509,7 +509,7 @@ public sealed class MarketArchive
                     }
                 }
 
-                bool ranged = min != long.MaxValue;
+                bool ranged = count > 0;
                 entries.Add(new CatalogEntry(label, key, count, ranged ? new UnixNanos(min) : null, ranged ? new UnixNanos(max) : null, size)
                 {
                     Rows = rows ? counted : null,
