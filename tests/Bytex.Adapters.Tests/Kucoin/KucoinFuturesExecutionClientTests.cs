@@ -379,6 +379,40 @@ public sealed class KucoinFuturesExecutionClientTests
         });
     }
 
+    // A trade between two of this node's own orders - a buy that crosses its own resting sell - is one trade id with
+    // two orders behind it, and the venue sends a match for each. Both are fills; only a repeat of the same order's
+    // match is a duplicate.
+    [Fact]
+    public async Task Two_of_this_nodes_orders_filling_against_each_other_are_both_reported()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder resting = rig.Track(rig.Orders.Limit(rig.Contract.Id, OrderSide.Sell, rig.Qty(0.01m), rig.Px(84_117m)));
+        await rig.SubmitAsync(resting);
+        await rig.Sink.NextOrderEventAsync();
+        MarketOrder taker = rig.Track(rig.Orders.Market(rig.Contract.Id, OrderSide.Buy, rig.Qty(0.01m)));
+        await rig.SubmitAsync(taker);
+        await rig.Sink.NextOrderEventAsync();
+
+        string Leg(ClientOrderId id, string orderId, string side, string liquidity, string tradeId) =>
+            Match(id, size: "10", tradeId: tradeId)
+                .Replace("492813530635034624", orderId, StringComparison.Ordinal)
+                .Replace("\"side\":\"buy\"", $"\"side\":\"{side}\"", StringComparison.Ordinal)
+                .Replace("\"liquidity\":\"taker\"", $"\"liquidity\":\"{liquidity}\"", StringComparison.Ordinal);
+
+        await rig.Session.SendTextAsync(Leg(taker.ClientOrderId, "500000000000000002", "buy", "taker", "shared-trade"));
+        await rig.Session.SendTextAsync(Leg(resting.ClientOrderId, "500000000000000001", "sell", "maker", "shared-trade"));
+
+        // A later, unrelated fill, so that a dropped leg shows as the wrong next event rather than as a wait.
+        await rig.Session.SendTextAsync(Leg(resting.ClientOrderId, "500000000000000001", "sell", "maker", "later-trade"));
+
+        OrderFilled first = Assert.IsType<OrderFilled>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(taker.ClientOrderId, first.ClientOrderId);
+
+        OrderFilled second = Assert.IsType<OrderFilled>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(resting.ClientOrderId, second.ClientOrderId);
+        Assert.Equal("shared-trade", second.TradeId.Value);
+    }
+
     [Fact]
     public async Task A_position_is_reported_in_base_currency_with_its_side_from_the_sign()
     {
