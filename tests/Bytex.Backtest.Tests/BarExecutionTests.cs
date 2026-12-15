@@ -1,5 +1,6 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
 
@@ -170,5 +171,28 @@ public sealed class BarExecutionTests
             (OrderStatus.Canceled, OrderStatus.Filled) => "stop-loss",
             _ => $"take-profit {takeProfit.Status}, stop-loss {stopLoss.Status}",
         };
+    }
+
+    [Fact]
+    public void A_coarser_bar_of_the_same_instrument_does_not_replay_prices_the_finer_bars_have_already_walked()
+    {
+        // Minute bars dip to 90 in the first minute and stay at 99 or above from the second on. The buy limit at 95 is
+        // placed at 150 s, when the market is at 100, and nothing after that trades below 99. The five-minute bar that
+        // closes at 300 s covers the same five minutes, dip included: walking it again takes the venue back to 90 and
+        // fills an order at a price the market never returned to after the order was placed.
+        using SimHarness sim = SimHarness.Spot();
+        CandleSeries fiveMinutes = new(sim.Id, new SamplingRule(5, SamplingMethod.Minute, PriceType.Last));
+        LimitOrder? order = null;
+        sim.Bar(60_000, 100.00m, 100.00m, 90.00m, 95.00m)
+            .Bar(120_000, 95.00m, 100.00m, 95.00m, 100.00m)
+            .At(150_000, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95.00m))))
+            .Bar(180_000, 100.00m, 101.00m, 99.00m, 100.00m)
+            .Bar(240_000, 100.00m, 101.00m, 99.00m, 100.00m)
+            .Bar(300_000, 100.00m, 101.00m, 99.00m, 100.00m);
+        sim.Engine.AddData([new Bar(fiveMinutes, sim.Px(100.00m), sim.Px(101.00m), sim.Px(90.00m), sim.Px(100.00m), sim.Qty(5_000m), Scripted.Ms(300_000), Scripted.Ms(300_000))]);
+        sim.Run();
+
+        Assert.Equal(OrderStatus.Accepted, order!.Status);
+        Assert.Empty(sim.Fills(order));
     }
 }

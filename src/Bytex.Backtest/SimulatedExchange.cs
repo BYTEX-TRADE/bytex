@@ -163,6 +163,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
     private readonly Dictionary<MarketKey, VenuePosition> _positions = new();
     private readonly List<FundingPayment> _funding = new();
     private readonly List<Liquidation> _liquidations = new();
+    private readonly Dictionary<MarketKey, long> _barIntervals = new();
 
     /// <summary>What a closing order the venue sent itself is tagged with, so a report can tell it from the account's own.</summary>
     public const string LiquidationTag = "LIQUIDATION";
@@ -287,6 +288,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         _balances.Clear();
         _funding.Clear();
         _liquidations.Clear();
+        _barIntervals.Clear();
         _owners.Clear();
         _reserved.Clear();
         _locked.Clear();
@@ -388,12 +390,36 @@ public sealed class SimulatedExchange : IMatchingEngineHost
     public void ProcessBar(Bar bar)
     {
         ProcessDueCommands(bar.EventTime);
-        if (_engines.TryGetValue(bar.CandleSeries.MarketKey, out OrderMatchingEngine? engine))
+        if (_engines.TryGetValue(bar.CandleSeries.MarketKey, out OrderMatchingEngine? engine) && IsFinestSeries(bar.CandleSeries))
         {
             engine.ProcessBar(bar);
         }
 
         CheckMargin(bar.EventTime);
+    }
+
+    /// <summary>
+    /// Whether a bar belongs to the finest time series this venue has been given for its instrument. A run can carry
+    /// several - minutes to trade on and hours for a signal - and a coarser bar covers a stretch the finer ones have
+    /// already walked: walking it again takes the venue back to its open and its extremes, prices that are history by
+    /// the time the bar closes, and fills orders placed since at prices the market never returned to. The strategy
+    /// still sees every bar; only the venue keeps to one series.
+    /// </summary>
+    private bool IsFinestSeries(CandleSeries series)
+    {
+        if (!series.Spec.IsTimeAggregated)
+        {
+            return true;
+        }
+
+        long interval = series.Spec.IntervalNanos;
+        if (_barIntervals.TryGetValue(series.MarketKey, out long finest) && interval > finest)
+        {
+            return false;
+        }
+
+        _barIntervals[series.MarketKey] = interval;
+        return true;
     }
 
     /// <summary>
