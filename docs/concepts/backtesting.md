@@ -529,5 +529,8 @@ venue. Read results with them in mind.
   assumed order, not what the market did. Use quote or trade ticks where the
   answer matters.
 - **Two bar execution modes.** `OhlcPath` and `CloseOnly` are the only ones.
-- **Day orders keep to UTC.** `TimeInForce.Day` expires when the UTC date
-  rolls over, whatever session calendar the venue itself keeps.
+- **A session is one daily close in UTC.** `TimeInForce.Day` expires at the end
+  of the session `SimulatedVenueConfig.Session` states (see
+  [When a day ends](#when-a-day-ends-r826)); left at `TradingSession.Continuous`
+  it expires when the UTC date rolls over. A calendar with weekends or holidays
+  cannot be stated.
