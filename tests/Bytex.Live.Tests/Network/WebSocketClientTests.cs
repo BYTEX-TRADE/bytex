@@ -234,4 +234,57 @@ public sealed class WebSocketClientTests
 
         Assert.False(client.IsConnected);
     }
+
+    [Fact]
+    public async Task Messages_queued_during_a_reconnection_are_delivered_in_fifo_order()
+    {
+        await using LoopbackServer server = new();
+        Uri url = new(server.WsBase + "/stream");
+        int attempts = 0;
+        TaskCompletionSource reconnectParked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<Uri> allowReconnect = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        WebSocketClientConfig cfg = Config(server) with
+        {
+            UrlProvider = async _ =>
+            {
+                if (Interlocked.Increment(ref attempts) == 1)
+                {
+                    return url;
+                }
+
+                reconnectParked.TrySetResult();
+                return await allowReconnect.Task.ConfigureAwait(false);
+            },
+        };
+
+        await using WebSocketClient client = new(cfg);
+        await client.ConnectAsync().WaitAsync(_timeout);
+        WsSession first = await server.NextSessionAsync();
+
+        first.Drop();
+        await reconnectParked.Task.WaitAsync(_timeout);
+
+        string[] expected = ["m1", "m2", "m3", "m4", "m5"];
+        foreach (string m in expected)
+        {
+            client.SendText(m);
+        }
+
+        using (PeriodicTimer settle = new(TimeSpan.FromMilliseconds(260)))
+        {
+            await settle.WaitForNextTickAsync();
+        }
+
+        allowReconnect.TrySetResult(url);
+        WsSession second = await server.NextSessionAsync();
+
+        string[] received = new string[expected.Length];
+        for (int i = 0; i < expected.Length; i++)
+        {
+            received[i] = await second.ReceiveTextAsync();
+        }
+
+        Assert.Equal(expected, received);
+    }
 }

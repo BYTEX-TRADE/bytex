@@ -152,24 +152,25 @@ public sealed class WebSocketClient : IAsyncDisposable
         {
             await foreach ((byte[] payload, WebSocketMessageType type) in _outbound.Reader.ReadAllAsync(ct).ConfigureAwait(false))
             {
-                ClientWebSocket? socket = _socket;
-                if (socket is not { State: WebSocketState.Open })
+                while (!ct.IsCancellationRequested)
                 {
-                    // Re-queue and wait for reconnection.
-                    _outbound.Writer.TryWrite((payload, type));
-                    await Task.Delay(CloseSettle, ct).ConfigureAwait(false);
-                    continue;
-                }
+                    ClientWebSocket? socket = _socket;
+                    if (socket is not { State: WebSocketState.Open })
+                    {
+                        await Task.Delay(CloseSettle, ct).ConfigureAwait(false);
+                        continue;
+                    }
 
-                try
-                {
-                    await socket.SendAsync(payload, type, endOfMessage: true, ct).ConfigureAwait(false);
-                }
-                catch (WebSocketException e)
-                {
-                    _log.LogWarning(e, "WebSocket send failed; message re-queued");
-                    _outbound.Writer.TryWrite((payload, type));
-                    await Task.Delay(CloseSettle, ct).ConfigureAwait(false);
+                    try
+                    {
+                        await socket.SendAsync(payload, type, endOfMessage: true, ct).ConfigureAwait(false);
+                        break;
+                    }
+                    catch (Exception e) when (e is WebSocketException or IOException or ObjectDisposedException or InvalidOperationException)
+                    {
+                        _log.LogWarning(e, "WebSocket send failed; retrying after reconnect");
+                        await Task.Delay(CloseSettle, ct).ConfigureAwait(false);
+                    }
                 }
             }
         }
