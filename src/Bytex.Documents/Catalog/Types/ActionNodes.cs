@@ -409,6 +409,12 @@ internal static class ActionNodes
                 Submit(ctx, instrument);
             }
 
+            // Submit can fill synchronously. Only a partial fill leaves the order working.
+            if (_order.PendingFilled)
+            {
+                _order.IsWorking = _order.Id is { } oid && Services.Cache.IsOrderOpen(oid);
+            }
+
             submitted |= _order.PendingSubmitted;
             filled |= _order.PendingFilled;
             rejected |= _order.PendingRejected;
@@ -444,13 +450,6 @@ internal static class ActionNodes
             if (fillPrice is { } px)
             {
                 ctx.Set("fillPrice", px);
-            }
-
-            // A worked order is not at the venue for this to read - the instruction never goes there - and the pieces
-            // have already had their say; what the cache says about an instruction is what the pieces said.
-            if (_order.PendingFilled)
-            {
-                _order.IsWorking = _order.Id is { } oid && Services.Cache.IsOrderOpen(oid);
             }
 
             _order.PendingSubmitted = false;
