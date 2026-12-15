@@ -1,0 +1,40 @@
+{
+  "engine": {
+    "runId": "0xNexel-donchian-adx-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.10,
+      "feeModel": {
+        "kind": "makerTaker"
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-sol-4h",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Donchian-ADX Trend Breakout",
+      "payload": {
+        "documentPath": "examples/community/0xNexel-donchian-adx-breakout/strategy.json",
+        "strategyId": "DonchianAdxBreakout-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
