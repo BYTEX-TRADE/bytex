@@ -56,7 +56,13 @@ public sealed class BybitDataClient : DataClientBase
             {
                 if (isReconnect && _topics.Count > 0)
                 {
-                    Send(new { op = "subscribe", args = _topics.ToList() });
+                    // In requests of at most ten topics: the venue takes no more than that in one spot subscribe and
+                    // refuses the whole request past it, so a replay of everything at once came back to a silent
+                    // socket. Ten is within every family's limit, so one rule serves all four.
+                    foreach (string[] batch in _topics.Chunk(BybitVenue.SubscribeBatch))
+                    {
+                        Send(new { op = "subscribe", args = batch });
+                    }
                 }
 
                 if (isReconnect)

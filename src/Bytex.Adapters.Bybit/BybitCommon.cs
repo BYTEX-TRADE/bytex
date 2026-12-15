@@ -139,6 +139,13 @@ public static class BybitVenue
     /// </summary>
     public const int TimestampRefusedCode = 10002;
 
+    /// <summary>
+    /// The most topics one subscribe request may carry. The venue's websocket documentation: "Spot can input up to
+    /// 10 args for each subscription request sent to one connection." The other families allow more, so this is the
+    /// limit that holds for all of them.
+    /// </summary>
+    public const int SubscribeBatch = 10;
+
     /// <summary>The window <see cref="RequestsPerWindow"/> is counted over.</summary>
     public static readonly TimeSpan RequestWindow = TimeSpan.FromSeconds(5);
 
