@@ -75,6 +75,23 @@ public sealed class BookMatchingTests
     }
 
     [Fact]
+    public void A_reduce_only_limit_cancels_the_remainder_when_the_book_walk_flattens_the_position()
+    {
+        using SimHarness sim = SimHarness.Perp();
+        LimitOrder? close = null;
+        sim.BookSnapshot(1000, bid: 100m, ask: 101m, size: 5m, levels: 3)
+            .At(1200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(1500, s => close = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(3m), sim.Px(100m), reduceOnly: true)))
+            .BookSnapshot(2000, bid: 99m, ask: 101m, size: 5m, levels: 3)
+            .Run();
+
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+        Assert.Equal(sim.Qty(1m), close!.FilledQuantity);
+        Assert.Equal(OrderStatus.Canceled, close.Status);
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
+
+    [Fact]
     public void A_seller_walks_down_the_bids()
     {
         using SimHarness sim = SimHarness.Spot();
