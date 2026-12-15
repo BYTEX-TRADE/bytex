@@ -343,12 +343,42 @@ public sealed class HyperliquidDataClientTests
     {
         await using Rig rig = await new Rig().ConnectAsync();
 
-        SubscribeCommand deltas = new SubscribeIndexPrices(rig.Btc, null, Guid.NewGuid(), TestTradingRuntime.Now);
-        await rig.Client.SubscribeAsync(deltas, CancellationToken.None);
+        SubscribeCommand unsupported = new SubscribeInstrumentStatus(rig.Btc, null, Guid.NewGuid(), TestTradingRuntime.Now);
+        await rig.Client.SubscribeAsync(unsupported, CancellationToken.None);
 
         (SubscribeCommand command, string reason) = Assert.Single(rig.Sink.SubscriptionFailures);
-        Assert.Equal(deltas, command);
+        Assert.Equal(unsupported, command);
         Assert.Contains("Hyperliquid data client", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Index_price_subscribe_and_unsubscribe_drive_active_asset_ctx()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        await rig.Client.SubscribeAsync(
+            new SubscribeIndexPrices(rig.Btc, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.Empty(rig.Sink.SubscriptionFailures);
+        JsonElement sub = await rig.NextSubscriptionAsync();
+        Assert.Equal("subscribe", sub.GetProperty("method").GetString());
+        Assert.Equal(HyperliquidChannels.ActiveAssetCtx, sub.GetProperty("subscription").GetProperty("type").GetString());
+        Assert.Equal("BTC", sub.GetProperty("subscription").GetProperty("coin").GetString());
+
+        await rig.Session.SendTextAsync(HyperliquidPayloads.ActiveAssetCtxChannel);
+        Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+        IndexPriceUpdate index = Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(83778.1m, index.Value.Value);
+
+        await rig.Client.UnsubscribeAsync(
+            new UnsubscribeIndexPrices(rig.Btc, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        JsonElement unsub = await rig.NextSubscriptionAsync();
+        Assert.Equal("unsubscribe", unsub.GetProperty("method").GetString());
+        Assert.Equal(HyperliquidChannels.ActiveAssetCtx, unsub.GetProperty("subscription").GetProperty("type").GetString());
+        Assert.Equal("BTC", unsub.GetProperty("subscription").GetProperty("coin").GetString());
     }
 
     [Fact]
