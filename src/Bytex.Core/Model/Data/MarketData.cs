@@ -354,7 +354,9 @@ public sealed class DataType : IEquatable<DataType>
     {
         ArgumentNullException.ThrowIfNull(type);
         Type = type;
-        Metadata = metadata ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        Metadata = metadata is { Count: > 0 }
+            ? new System.Collections.ObjectModel.ReadOnlyDictionary<string, string>(new Dictionary<string, string>(metadata, StringComparer.Ordinal))
+            : System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty;
         Topic = BuildTopic(type, Metadata);
     }
 
@@ -374,9 +376,17 @@ public sealed class DataType : IEquatable<DataType>
             return type.Name;
         }
 
-        IEnumerable<string> pairs = metadata.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + "=" + kv.Value);
+        IEnumerable<string> pairs = metadata
+            .OrderBy(kv => kv.Key, StringComparer.Ordinal)
+            .Select(kv => EscapeMetadataPart(kv.Key) + "=" + EscapeMetadataPart(kv.Value));
         return type.Name + "." + string.Join('.', pairs);
     }
+
+    private static string EscapeMetadataPart(string value) =>
+        value
+            .Replace("%", "%25", StringComparison.Ordinal)
+            .Replace(".", "%2E", StringComparison.Ordinal)
+            .Replace("=", "%3D", StringComparison.Ordinal);
 
     public bool Equals(DataType? other) => other is not null && string.Equals(Topic, other.Topic, StringComparison.Ordinal) && Type == other.Type;
 

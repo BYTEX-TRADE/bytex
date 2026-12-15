@@ -173,4 +173,28 @@ public class MarketDataTests
         Assert.False(plain.Equals(null));
         Assert.Throws<ArgumentNullException>(() => new DataType(null!));
     }
+
+    [Fact]
+    public void Data_type_defensively_copies_metadata_so_caller_mutations_do_not_desync_it()
+    {
+        Dictionary<string, string> raw = new(StringComparer.Ordinal) { ["kind"] = "momentum" };
+        DataType dt = DataType.Of<Signal>(raw);
+
+        raw["kind"] = "mutated";
+        raw["extra"] = "leaked";
+
+        Assert.Single(dt.Metadata);
+        Assert.Equal("momentum", dt.Metadata["kind"]);
+        Assert.Equal("Signal.kind=momentum", dt.Topic);
+    }
+
+    [Fact]
+    public void Data_types_with_delimiter_characters_in_metadata_do_not_collide_in_topic_or_equality()
+    {
+        DataType singleEntry = DataType.Of<Signal>(new Dictionary<string, string> { ["a"] = "1.b=2" });
+        DataType twoEntries = DataType.Of<Signal>(new Dictionary<string, string> { ["a"] = "1", ["b"] = "2" });
+
+        Assert.NotEqual(singleEntry.Topic, twoEntries.Topic);
+        Assert.NotEqual(singleEntry, twoEntries);
+    }
 }
