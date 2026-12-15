@@ -237,7 +237,7 @@ public sealed class BinanceExecutionReportTests
         BinanceExecRig.AssertParameters(Assert.Single(rig.Server.Requests), "symbol=BTCUSDT;orderId=25851813", "startTime;endTime");
     }
 
-    [Theory(Skip = "BUG: #1014 fill reports stop at the venue's first page of trades")]
+    [Theory]
     [InlineData(BinanceAccountType.Spot, "/api/v3/myTrades")]
     [InlineData(BinanceAccountType.UsdMFutures, "/fapi/v1/userTrades")]
     public async Task Fill_reports_since_a_time_page_past_the_venues_first_answer(BinanceAccountType type, string path)
