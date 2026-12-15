@@ -1,0 +1,68 @@
+﻿{
+  "schemaVersion": "2.0",
+  "id": "community-vwap-rsi-trend-pullback",
+  "name": "VWAP & RSI Trend-Pullback",
+  "description": "Enters long on intraday RSI pullbacks while price holds above daily VWAP, enforces a post-loss bar cooldown, and manages exits with an ATR-scaled stop-loss and R-multiple profit target.",
+  "metadata": {
+    "template": false,
+    "tags": ["trend-pullback", "vwap", "rsi", "atr", "community"],
+    "createdWith": "bytex/0.10.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "rsiPeriod", "type": "int", "label": "RSI period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "rsiOversold", "type": "decimal", "label": "RSI pullback threshold", "value": "35", "min": "15", "max": "45", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Stop loss (ATR multiple)", "value": "1.5", "min": "0.5", "max": "5.0", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Take profit (R multiple)", "value": "2.0", "min": "1.0", "max": "10.0", "step": "0.1" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown bars after loss", "value": "5", "min": "0", "max": "60", "step": "1" },
+    { "name": "size", "type": "decimal", "label": "Trade size (BTC)", "value": "0.25", "min": "0.001", "max": "10", "step": "0.01" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "vwap", "type": "ind.vwap" },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": { "$param": "rsiPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "aboveVwap", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "rsiPullback", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "rsiOversold" } } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" } } },
+    { "id": "entryGate", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": { "$param": "size" } }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": {
+      "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopAtr" } } },
+      "target": { "unit": "r", "value": { "$param": "targetR" } },
+      "trail": { "enabled": false, "afterR": "1", "to": "breakeven", "value": "0" }
+    } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "vwap:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "aboveVwap:a" },
+    { "from": "vwap:value", "to": "aboveVwap:b" },
+    { "from": "rsi:value", "to": "rsiPullback:a" },
+    { "from": "aboveVwap:out", "to": "entryGate:a" },
+    { "from": "rsiPullback:out", "to": "entryGate:b" },
+    { "from": "cooldown:ok", "to": "entryGate:c" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["aboveVwap", "rsiPullback", "cooldown", "entryGate"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}
