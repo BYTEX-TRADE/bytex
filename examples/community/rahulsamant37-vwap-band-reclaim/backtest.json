@@ -1,0 +1,40 @@
+{
+  "engine": {
+    "runId": "community-vwap-band-reclaim",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["10000 USD"],
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.1
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSD/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "VWAP band reclaim",
+      "payload": {
+        "documentPath": "./examples/community/rahulsamant37-vwap-band-reclaim/strategy.json",
+        "strategyId": "VwapBandReclaim-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
