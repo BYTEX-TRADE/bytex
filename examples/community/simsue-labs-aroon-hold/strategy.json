@@ -1,0 +1,294 @@
+{
+  "schemaVersion": "2.0",
+  "id": "simsue-labs-aroon-hold",
+  "name": "Aroon uptrend hold: enter on a fresh 25-bar high, leave on the EMA break",
+  "description": "Aroon reads when the period high and low were set rather than how far price has moved from an average. The committed rule buys when Aroon Up is at or above 90 with Aroon Down at or below 30 and the close is above EMA(240), then leaves only when the close falls back below the EMA. The Aroon-down exit the idea was designed with is still in the document and set to 100, the widest value it accepts, which turns that leg off: the five-run sweep in the README shows that exit losing 86.46 USDT over 24 round trips while the same entry with the leg off earned 265.65 over 5, and that the 480-bar re-entry delay was worth more than any entry setting.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "trend-following",
+      "aroon",
+      "long-only",
+      "time-in-market",
+      "regime-exit"
+    ],
+    "createdWith": "bytex/0.10.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "aroonPeriod",
+      "type": "int",
+      "label": "Aroon period",
+      "value": "25",
+      "min": "5",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "upEntry",
+      "type": "decimal",
+      "label": "Aroon Up entry level",
+      "value": "90",
+      "min": "50",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "downEntry",
+      "type": "decimal",
+      "label": "Aroon Down ceiling at entry",
+      "value": "30",
+      "min": "0",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "downExit",
+      "type": "decimal",
+      "label": "Aroon Down exit level",
+      "value": "100",
+      "min": "50",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "emaPeriod",
+      "type": "int",
+      "label": "Trend EMA period",
+      "value": "240",
+      "min": "20",
+      "max": "1000",
+      "step": "10"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Re-entry delay after a close (bars)",
+      "value": "480",
+      "min": "0",
+      "max": "5000",
+      "step": "10"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.05",
+      "min": "0.001",
+      "max": "1",
+      "step": "0.001"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "aroon",
+      "type": "ind.aroon",
+      "params": {
+        "period": {
+          "$param": "aroonPeriod"
+        }
+      }
+    },
+    {
+      "id": "ema",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      }
+    },
+    {
+      "id": "above",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "broken",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "fresh",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "upEntry"
+        }
+      }
+    },
+    {
+      "id": "quietDown",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "downEntry"
+        }
+      }
+    },
+    {
+      "id": "exitDown",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "downExit"
+        }
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "ready",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "setup",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "leave",
+      "type": "cond.any",
+      "params": {}
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "flat",
+      "type": "act.close",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "aroon:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "above:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "above:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "broken:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "broken:b"
+    },
+    {
+      "from": "aroon:up",
+      "to": "fresh:a"
+    },
+    {
+      "from": "aroon:down",
+      "to": "quietDown:a"
+    },
+    {
+      "from": "aroon:down",
+      "to": "exitDown:a"
+    },
+    {
+      "from": "fresh:out",
+      "to": "ready:a"
+    },
+    {
+      "from": "quietDown:out",
+      "to": "ready:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "ready:c"
+    },
+    {
+      "from": "above:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "ready:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "broken:out",
+      "to": "leave:a"
+    },
+    {
+      "from": "exitDown:out",
+      "to": "leave:b"
+    },
+    {
+      "from": "leave:out",
+      "to": "flat:trigger"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
