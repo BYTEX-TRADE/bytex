@@ -113,7 +113,7 @@ public sealed class LevelPulseTests
         return (engine.GetResult(), strategy);
     }
 
-    [Fact(Skip = "BUG: #980 level.swing and level.session publish a pulse raised on a bar the node was not evaluated on")]
+    [Fact]
     public void A_restored_strategy_does_not_fire_on_pulses_its_warm_up_raised()
     {
         // The first run sees two rising bars: no pivot, no order. Its state is what the restart loads.
@@ -132,7 +132,7 @@ public sealed class LevelPulseTests
         Assert.Empty(result.Orders);
     }
 
-    [Fact(Skip = "BUG: #980 level.swing and level.session publish a pulse raised on a bar the node was not evaluated on")]
+    [Fact]
     public void A_swing_node_entering_its_phase_does_not_fire_on_a_pivot_from_before()
     {
         // A swing high of 110 is confirmed on the third bar; every bar after it is lower than the one before, so no pivot
