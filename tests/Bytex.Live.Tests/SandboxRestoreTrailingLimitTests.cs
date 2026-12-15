@@ -50,7 +50,7 @@ public sealed class SandboxRestoreTrailingLimitTests
         ],
     };
 
-    [Fact(Skip = "BUG: #787 - a restored trailing stop-limit loses its limit offset")]
+    [Fact]
     public async Task A_restored_trailing_stop_limit_keeps_its_limit_offset_when_the_trail_moves()
     {
         Journal journal = new();
