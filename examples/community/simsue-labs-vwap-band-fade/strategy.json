@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "simsue-labs-vwap-band-fade",
   "name": "Stretched-below-VWAP fade, held for several bars",
-  "description": "Buys only after price has closed under the daily VWAP's lower band for several bars in a row, and takes the trade out at the VWAP itself. The persistence test is the point: a single close under the band is a burst, while price that keeps closing under it has been pushed away from the volume-weighted price and the band has had time to widen around the move. The trade is held to VWAP with a 2 x ATR stop, a time stop and a cooldown after every close, because on this data the fee bill decides more trades than the entry does.",
+  "description": "Buys only after price has closed under the daily VWAP's lower band for several bars in a row, and takes the trade out at the VWAP line. The persistence test is the point: a single close under the band is a burst, while price that keeps closing under it has been pushed away from the volume-weighted price for long enough that the fade is worth a round trip. The README carries five runs of the same document. Widening the band (2.0 -> 3.0 sigma) and keeping the persistence test cut the round trips from four to two and turned -51.28 into +8.04; removing the persistence test and triggering on a reclaim of the band both traded more often and ended down. With two round trips in 5,000 bars this is a mechanism worth extending on more data, not a result to trust.",
   "metadata": {
     "template": false,
     "tags": [
@@ -13,7 +13,7 @@
       "persistence"
     ],
     "createdWith": "bytex/0.10.0",
-    "difficulty": "intermediate",
+    "difficulty": "advanced",
     "runMode": "constant",
     "marketRegime": "ranging"
   },
