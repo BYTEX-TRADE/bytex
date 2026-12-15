@@ -226,7 +226,10 @@ public sealed class NodeController
             return ControllerOutcome.No($"{id} is {strategy.State} and has to be stopped before it can be removed.", Statuses());
         }
 
-        int orders = _node.TradingRuntime.Cache.OrdersOpen(strategyId: id).Count;
+        // Every order that is not finished, not only the ones resting at a venue: an order on its way there is accepted
+        // a moment later, and a stop the node triggers itself is sent when the market reaches it. Either is left to
+        // nobody once the strategy is gone.
+        int orders = _node.TradingRuntime.Cache.Orders(strategyId: id).Count(o => !o.IsClosed);
         int positions = _node.TradingRuntime.Cache.PositionsOpen(strategyId: id).Count;
         if (orders > 0 || positions > 0)
         {
