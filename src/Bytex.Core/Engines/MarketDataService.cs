@@ -168,10 +168,8 @@ public sealed class MarketDataService : Component, IDataClientSink
 
     protected override void OnStop()
     {
-        foreach (BarAggregator aggregator in _aggregators.Values)
-        {
-            aggregator.Stop();
-        }
+        StopAggregators();
+        CancelSnapshotTimers();
 
         foreach (IDataClient client in _clients.Values)
         {
@@ -184,6 +182,8 @@ public sealed class MarketDataService : Component, IDataClientSink
 
     protected override void OnReset()
     {
+        StopAggregators();
+        CancelSnapshotTimers();
         _subscriptionCounts.Clear();
         _subscriptions.Clear();
         _aggregators.Clear();
@@ -198,6 +198,11 @@ public sealed class MarketDataService : Component, IDataClientSink
 
     protected override void OnDispose()
     {
+        StopAggregators();
+        CancelSnapshotTimers();
+        _aggregators.Clear();
+        _snapshotTimers.Clear();
+
         foreach (IDataClient client in _clients.Values)
         {
             client.Dispose();
@@ -205,6 +210,27 @@ public sealed class MarketDataService : Component, IDataClientSink
 
         _clients.Clear();
         _routing.Clear();
+    }
+
+    private void StopAggregators()
+    {
+        foreach (BarAggregator aggregator in _aggregators.Values)
+        {
+            aggregator.Stop();
+        }
+    }
+
+    private void CancelSnapshotTimers()
+    {
+        if (!HasClock)
+        {
+            return;
+        }
+
+        foreach (string timerName in _snapshotTimers.Values)
+        {
+            Clock.CancelTimer(timerName);
+        }
     }
 
     // ----- Commands -----

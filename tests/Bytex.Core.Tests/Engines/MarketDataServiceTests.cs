@@ -655,6 +655,34 @@ public class MarketDataServiceTests
     }
 
     [Fact]
+    public void Stopping_and_resetting_the_engine_cancel_snapshot_and_aggregator_timers()
+    {
+        Harness h = new();
+        BusRecorder snapshots = h.Record(Topics.BookSnapshots(TestIds.BtcUsdt));
+        h.Engine.Start();
+        h.Execute(new SubscribeOrderBookSnapshots(TestIds.BtcUsdt, BookType.L2, 10, TimeSpan.FromSeconds(1), null, Guid.NewGuid(), TestOrders.T0));
+        h.Client.Push(new OrderBookDelta(TestIds.BtcUsdt, BookAction.Add, new BookOrder(OrderSide.Buy, Price.Parse("49990.00"), Quantity.Parse("2.000"), 1), RecordFlags.None, 1, TestOrders.T0, TestOrders.T0));
+        Assert.Equal(1, h.Clock.TimerCount);
+
+        h.Engine.Stop();
+
+        Assert.Equal(0, h.Clock.TimerCount);
+        h.Clock.AdvanceAndRun(At(0, 3));
+        Assert.Empty(snapshots.Messages);
+
+        // Reset from Ready (without Stop) must also cancel both snapshot and computed time-bar timers.
+        Harness readyHarness = new();
+        CandleSeries computedTime = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/computed");
+        readyHarness.Execute(new SubscribeOrderBookSnapshots(TestIds.BtcUsdt, BookType.L2, 10, TimeSpan.FromSeconds(1), null, Guid.NewGuid(), TestOrders.T0));
+        readyHarness.Execute(new SubscribeBars(computedTime, null, Guid.NewGuid(), TestOrders.T0));
+        Assert.Equal(2, readyHarness.Clock.TimerCount);
+
+        readyHarness.Engine.Reset();
+
+        Assert.Equal(0, readyHarness.Clock.TimerCount);
+    }
+
+    [Fact]
     public void Message_that_is_not_a_data_command_is_ignored()
     {
         Harness h = new();
