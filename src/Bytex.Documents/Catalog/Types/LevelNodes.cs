@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bytex.Core.Model.Data;
 using Bytex.Documents.Runtime;
 
@@ -131,7 +132,7 @@ internal static class LevelNodes
         };
     }
 
-    private sealed class RangeNode : NodeBase, IBarObserver
+    private sealed class RangeNode : NodeBase, IBarObserver, IStatefulNode
     {
         private readonly History _highs;
         private readonly History _lows;
@@ -153,6 +154,18 @@ internal static class LevelNodes
             _current = bar;
             _highs.Add(bar.High.Value);
             _lows.Add(bar.Low.Value);
+        }
+
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
+        {
+            highs = SaveHistory(_highs),
+            lows = SaveHistory(_lows),
+        });
+
+        public void LoadState(JsonElement state)
+        {
+            LoadHistory(state, "highs", _highs);
+            LoadHistory(state, "lows", _lows);
         }
 
         public override void Evaluate(EvalContext ctx)
@@ -443,7 +456,7 @@ internal static class LevelNodes
         }
     }
 
-    private sealed class ChannelNode : NodeBase, IBarObserver
+    private sealed class ChannelNode : NodeBase, IBarObserver, IStatefulNode
     {
         private readonly int _lookback;
         private readonly decimal _k;
@@ -458,6 +471,13 @@ internal static class LevelNodes
         }
 
         public void OnBar(Bar bar) => _closes.Add(bar.Close.Value);
+
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
+        {
+            closes = SaveHistory(_closes),
+        });
+
+        public void LoadState(JsonElement state) => LoadHistory(state, "closes", _closes);
 
         public override void Evaluate(EvalContext ctx)
         {
@@ -524,6 +544,34 @@ internal static class LevelNodes
             decimal above = below == price ? price + step : below + step;
             ctx.Set("above", above);
             ctx.Set("below", below);
+        }
+    }
+
+    private static decimal[] SaveHistory(History history)
+    {
+        decimal[] values = new decimal[history.Count];
+        for (int i = 0; i < history.Count; i++)
+        {
+            values[i] = history[i];
+        }
+
+        return values;
+    }
+
+    private static void LoadHistory(JsonElement state, string propertyName, History target)
+    {
+        target.Clear();
+        if (!state.TryGetProperty(propertyName, out JsonElement array) || array.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (JsonElement item in array.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.Number)
+            {
+                target.Add(item.GetDecimal());
+            }
         }
     }
 }
