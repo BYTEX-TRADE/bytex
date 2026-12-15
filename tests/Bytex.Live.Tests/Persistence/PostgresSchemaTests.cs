@@ -10,7 +10,7 @@ namespace Bytex.Live.Tests.Persistence;
 // race fails to construct its store and does not start.
 public sealed class PostgresSchemaTests
 {
-    [PostgresFact(Skip = "BUG: #1076 nodes creating the schema together on an empty database fail with a duplicate pg_type key")]
+    [PostgresFact]
     public void Nodes_starting_together_on_an_empty_database_all_get_their_tables()
     {
         const int Nodes = 8;
