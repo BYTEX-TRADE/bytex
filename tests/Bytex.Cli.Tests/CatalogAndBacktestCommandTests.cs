@@ -278,4 +278,34 @@ public sealed class CatalogAndBacktestCommandTests
         Assert.True(File.Exists(Path.Combine(reports, "cli-batch-000", "summary.txt")), "the first run wrote no report");
         Assert.True(File.Exists(Path.Combine(reports, "cli-batch-001", "summary.txt")), "the second run wrote no report");
     }
+
+    [Fact]
+    public async Task PascalCase_batch_and_mixed_case_search_configs_route_correctly_and_null_run_is_rejected()
+    {
+        using TempDirectory temp = new();
+        string catalog = await PreparedCatalogAsync(temp);
+        string reports = temp.Combine("pascal-reports");
+
+        string pascalBatch = JsonSerializer.Serialize(new
+        {
+            Run = JsonSerializer.Deserialize<JsonElement>(BacktestConfig(catalog, "pascal-batch", null)),
+            Periods = new[] { new { Start = (string?)null, End = (string?)null, Label = "full" } },
+        });
+        CliResult batchRes = await CliRunner.RunAsync(["--log-level", "Warning", "backtest", "--config", temp.File("pbatch.json", pascalBatch), "--output", reports], temp.Path);
+        Assert.True(batchRes.ExitCode == 0, batchRes.AllOutput);
+        Assert.Contains("Batch: 1 run(s), 1 finished, 0 failed (USDT)", batchRes.StdOut);
+
+        string mixedSearchNoObjective = JsonSerializer.Serialize(new
+        {
+            run = JsonSerializer.Deserialize<JsonElement>(BacktestConfig(catalog, "mixed-search", null)),
+            Space = new[] { new { path = "period", choices = new[] { "1", "2" } } },
+        });
+        CliResult searchRes = await CliRunner.RunAsync(["--log-level", "Warning", "backtest", "--config", temp.File("msearch.json", mixedSearchNoObjective), "--output", temp.Combine("search-out")], temp.Path);
+        Assert.NotEqual(0, searchRes.ExitCode);
+        Assert.Contains("A search needs an objective", searchRes.AllOutput, StringComparison.Ordinal);
+
+        CliResult nullRunRes = await CliRunner.RunAsync(["--log-level", "Warning", "backtest", "--config", temp.File("nullrun.json", """{"run": null, "periods": []}"""), "--output", temp.Combine("null-out")], temp.Path);
+        Assert.NotEqual(0, nullRunRes.ExitCode);
+        Assert.DoesNotContain("NullReferenceException", nullRunRes.AllOutput, StringComparison.Ordinal);
+    }
 }
