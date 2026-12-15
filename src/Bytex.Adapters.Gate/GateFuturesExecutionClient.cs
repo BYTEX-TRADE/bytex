@@ -104,6 +104,9 @@ public class GateFuturesExecutionClient : ExecutionClientBase
     /// <summary>The path prefix of this client's market.</summary>
     protected string Prefix => GateFuturesVenue.Prefix(Product);
 
+    private InstrumentClass ExpectedClass =>
+        _config.ProductType == GateProductType.Delivery ? InstrumentClass.Future : InstrumentClass.Swap;
+
     // ----- connection -----
 
     public override async Task ConnectAsync(CancellationToken ct)
@@ -194,13 +197,16 @@ public class GateFuturesExecutionClient : ExecutionClientBase
     {
         IReadOnlyList<Instrument> named =
             [.. _config.InstrumentProvider.LoadIds
-                .Select(id => Services.Cache.Instrument(id) ?? _instruments.Find(id))
+                .Select(Find)
                 .OfType<Instrument>()
                 .DistinctBy(i => i.Id)];
 
         return named.Count > 0
             ? named
-            : [.. Services.Cache.Instruments(Venue).Concat(_instruments.GetAll()).DistinctBy(i => i.Id)];
+            : [.. Services.Cache.Instruments(Venue)
+                .Where(i => i.InstrumentClass == ExpectedClass)
+                .Concat(_instruments.GetAll())
+                .DistinctBy(i => i.Id)];
     }
 
     private async Task ApplyLeverageAsync(CancellationToken ct)
@@ -876,7 +882,9 @@ public class GateFuturesExecutionClient : ExecutionClientBase
 
     private static string Raw(MarketKey id) => GateFuturesVenue.ToRawSymbol(id);
 
-    private Instrument? Find(MarketKey id) => _instruments.Find(id) ?? Services.Cache.Instrument(id);
+    private Instrument? Find(MarketKey id) =>
+        _instruments.Find(id)
+        ?? (Services.Cache.Instrument(id) is { } cached && cached.InstrumentClass == ExpectedClass ? cached : null);
 
     /// <summary>
     /// What goes in the order's path. The venue takes either its own id or the user's <c>text</c> id there, and the
