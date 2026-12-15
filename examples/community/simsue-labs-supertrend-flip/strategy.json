@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "simsue-labs-supertrend-flip",
   "name": "Supertrend flip, both ways, with a cooldown",
-  "description": "Buy when the close crosses above the Supertrend line and sell when it closes back below it. The line is an ATR band that follows price and only tightens until price closes through it, so the strategy is in the market while the band agrees with the position and out of it the moment it does not. There is no target and no trail: the band is both the entry and the exit, and a cooldown after every close is the only brake on how often the band can be crossed.",
+  "description": "Buy when the close crosses above the Supertrend line and sell when it closes back below it. The line is an ATR band that follows price and only tightens until price closes through it, so the position is held while the band agrees and left the bar it does not; there is no target and no trail, and a cooldown after every close is the only brake on how often the band can flip. The README's three runs are the point: on one-minute bars the band flips 19 times in 5,000 bars and the 100.05 USDT of fees is what decides the result, while a 240-bar cooldown halves the fees and the round trips and leaves the strategy flat (-0.78) because the trades it removed were the profitable ones.",
   "metadata": {
     "template": false,
     "tags": [
