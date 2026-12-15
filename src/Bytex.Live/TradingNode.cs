@@ -387,11 +387,20 @@ public sealed class TradingNode : IAsyncDisposable
         }
     }
 
-    private static T CoerceConfig<T>(object config, Type expected) where T : class
+    private static T CoerceConfig<T>(object? config, Type expected) where T : class
     {
         if (config is T typed && expected.IsInstanceOfType(config))
         {
             return typed;
+        }
+
+        // An entry that leaves its config out, or writes it as null, asks for the client's defaults - as a strategy
+        // definition without a payload does. Read as an empty object, so a setting the client cannot do without is
+        // still refused by name below rather than left null.
+        if (config is null || config is System.Text.Json.JsonElement { ValueKind: System.Text.Json.JsonValueKind.Null or System.Text.Json.JsonValueKind.Undefined })
+        {
+            using System.Text.Json.JsonDocument empty = System.Text.Json.JsonDocument.Parse("{}");
+            config = empty.RootElement.Clone();
         }
 
         if (config is System.Text.Json.JsonElement element)
