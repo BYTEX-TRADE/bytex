@@ -97,7 +97,7 @@ public sealed class LocalObjectStore : IObjectStore
     public IReadOnlyList<StoredObject> List(string prefix)
     {
         ArgumentNullException.ThrowIfNull(prefix);
-        string directory = Resolve(prefix);
+        string directory = Resolve(prefix, allowRoot: true);
         if (!Directory.Exists(directory))
         {
             return [];
@@ -175,7 +175,7 @@ public sealed class LocalObjectStore : IObjectStore
         }
     }
 
-    private string Resolve(string key)
+    private string Resolve(string key, bool allowRoot = false)
     {
         ArgumentNullException.ThrowIfNull(key);
         string relative = key.Replace('/', Path.DirectorySeparatorChar);
@@ -185,7 +185,8 @@ public sealed class LocalObjectStore : IObjectStore
         // and one holding "../" would read and write outside the catalog it was given.
         string within = Path.GetRelativePath(_root, full);
         if (Path.IsPathRooted(within) || within == ".."
-            || within.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            || within.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            || (!allowRoot && within == "."))
         {
             throw new ArgumentException($"The key '{key}' resolves outside the store's root.", nameof(key));
         }
