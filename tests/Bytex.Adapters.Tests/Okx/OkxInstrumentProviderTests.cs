@@ -191,7 +191,7 @@ public sealed class OkxInstrumentProviderTests
         Assert.Equal("USDT", btc.SettlementCurrency.Code);
     }
 
-    [Fact(Skip = "BUG: #1792 OKX spot maxLmtAmt is a USD amount but is published as MaxNotional in the pair's quote currency")]
+    [Fact]
     public async Task A_spot_pairs_usd_order_cap_is_not_published_in_another_quote_currency()
     {
         // The venue documents maxLmtAmt as the "Max USD amount for a single limit order", and it writes the same
