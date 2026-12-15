@@ -922,4 +922,38 @@ public sealed class OkxExecutionClientTests
         // Netting, because this client never sends a position side - which is what the venue's net mode means.
         Assert.Equal(OmsType.Netting, rig.Client.OmsType);
     }
+
+    [Fact]
+    public async Task Swap_client_scopes_leverage_and_reconciliation_away_from_cached_spot_and_futures_instruments()
+    {
+        await using Rig spot = new(OkxInstrumentType.Spot);
+        await spot.ConnectAsync();
+        await using Rig futures = new(OkxInstrumentType.Futures);
+        await futures.ConnectAsync();
+
+        await using Rig swap = new(OkxInstrumentType.Swap, leverage: 50m);
+        foreach (Instrument inst in spot.Client.Instruments.GetAll())
+        {
+            swap.TradingRuntime.TradingRuntime.Cache.AddInstrument(inst);
+        }
+
+        foreach (Instrument inst in futures.Client.Instruments.GetAll())
+        {
+            swap.TradingRuntime.TradingRuntime.Cache.AddInstrument(inst);
+        }
+
+        await swap.ConnectAsync();
+
+        IReadOnlyList<RecordedRequest> levRequests = swap.Server.RequestsTo(OkxVenue.SetLeveragePath);
+        Assert.NotEmpty(levRequests);
+        Assert.All(levRequests, r => Assert.EndsWith("-SWAP", Body(r).GetProperty("instId").GetString()!, StringComparison.Ordinal));
+
+        swap.Routes
+            .On("GET", PendingPath, _ => StubResponse.Json(OkxPayloads.PendingOrders("O1")))
+            .On("GET", FillsPath, OkxPayloads.Envelope("[]"))
+            .On("GET", PositionsPath, OkxPayloads.Envelope("[]"));
+
+        ExecutionMassStatus status = (await swap.Client.GenerateMassStatusAsync(null, CancellationToken.None).WaitAsync(Wait.Timeout))!;
+        Assert.Empty(status.OrderReports);
+    }
 }
