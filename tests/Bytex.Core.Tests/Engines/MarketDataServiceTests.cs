@@ -665,5 +665,30 @@ public class MarketDataServiceTests
         Assert.Equal(1, h.Engine.CommandCount);
     }
 
+    [Fact]
+    public void Unsubscribing_computed_bars_routes_underlying_unsubscribe_to_the_subscribed_client_id()
+    {
+        Harness h = new();
+        RecordingDataClient tardis = new(h.Services, null, "TARDIS");
+        h.Engine.RegisterClient(tardis);
+        ClientId tardisId = new("TARDIS");
+        CandleSeries computedTicks = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/tick/2/last/computed");
+        CandleSeries computedQuotes = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/tick/2/mid/computed");
+
+        h.Execute(new SubscribeBars(computedTicks, tardisId, Guid.NewGuid(), TestOrders.T0));
+        h.Execute(new SubscribeBars(computedQuotes, tardisId, Guid.NewGuid(), TestOrders.T0));
+        Assert.Equal(2, tardis.Subscriptions.Count);
+        Assert.Empty(h.Client.Subscriptions);
+
+        // Unsubscribing with explicit ClientId or with null ClientId must both release the feed on TARDIS, not BINANCE.
+        h.Execute(new UnsubscribeBars(computedTicks, tardisId, Guid.NewGuid(), TestOrders.T0));
+        h.Execute(new UnsubscribeBars(computedQuotes, null, Guid.NewGuid(), TestOrders.T0));
+
+        Assert.Equal(2, tardis.Unsubscriptions.Count);
+        Assert.All(tardis.Unsubscriptions, cmd => Assert.Equal(tardisId, cmd.ClientId));
+        Assert.Empty(h.Client.Unsubscriptions);
+        Assert.Empty(h.Engine.SubscribedTopics);
+    }
+
     private sealed record NewsItem(string Headline, UnixNanos EventTime, UnixNanos CreatedTime) : CustomData(EventTime, CreatedTime);
 }
