@@ -518,6 +518,11 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
+        if (ExpireIfDue(order))
+        {
+            return;
+        }
+
         if (order.IsReduceOnly && !_hedging && !WouldReduce(order))
         {
             _host.OnRejected(order, "reduce-only order would increase position", ts);
@@ -646,6 +651,11 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
+        if (ExpireIfDue(order))
+        {
+            return;
+        }
+
         if (order.IsPostOnly && price is { } p && Crosses(order.Side, p.Value))
         {
             _host.OnModifyRejected(order, "post-only modification would have crossed the book", ts);
@@ -767,6 +777,19 @@ internal sealed class OrderMatchingEngine
     /// <inheritdoc cref="OwnOrderBook.QueuePosition"/>
     public int? QueuePosition(ClientOrderId clientOrderId) => _queue.QueuePosition(clientOrderId);
 
+    // Inserts and amendments can match between market updates, so expiry must win on those paths too.
+    private bool ExpireIfDue(Order order)
+    {
+        if (order.ExpireTime is not { } expire || _now < expire)
+        {
+            return false;
+        }
+
+        Close(order);
+        _host.OnExpired(order, _now);
+        return true;
+    }
+
     private void IterateOrders(bool isBarOpen, bool isBarClose)
     {
         if (_orders.Count == 0)
@@ -781,11 +804,8 @@ internal sealed class OrderMatchingEngine
                 continue;
             }
 
-            if (order.ExpireTime is { } expire && _now >= expire)
+            if (ExpireIfDue(order))
             {
-                _orders.Remove(order);
-                Cleanup(order);
-                _host.OnExpired(order, _now);
                 continue;
             }
 

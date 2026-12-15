@@ -2,6 +2,7 @@ using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 
 namespace Bytex.Backtest.Tests;
 
@@ -66,6 +67,65 @@ public sealed class LatencyModelTests
 
         Assert.Equal(Scripted.Ms(1150), order!.TsSubmitted);
         Assert.Equal(Scripted.Ms(1150), sim.SingleFill(order).EventTime);
+    }
+
+    [Fact]
+    public void Gtd_limit_that_expires_in_flight_cannot_cross_on_arrival()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { LatencyModel = Slow });
+        LimitOrder? order = null;
+        sim.Quote(900, 100.00m, 100.10m)
+            .At(1000, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(100.20m), TimeInForce.Gtd, Scripted.Ms(1100))))
+            .Quote(1200, 100.00m, 100.10m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Expired, order!.Status);
+        Assert.Equal(Scripted.Ms(1150), order.TsClosed);
+        Assert.Empty(sim.Fills(order));
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
+
+    [Fact]
+    public void Gtd_limit_cannot_be_repriced_to_cross_at_its_expiry()
+    {
+        // The update reaches the venue at 1620, before the next quote can expire the resting order.
+        using SimHarness sim = SimHarness.Spot(new SimOptions { LatencyModel = Slow });
+        LimitOrder? order = null;
+        sim.Quote(900, 100.00m, 100.10m)
+            .At(1000, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99.00m), TimeInForce.Gtd, Scripted.Ms(1620))))
+            .Quote(1200, 100.00m, 100.10m)
+            .At(1500, s => s.Modify(order!, price: sim.Px(100.20m)))
+            .Quote(1700, 100.00m, 100.10m)
+            .Run();
+
+        Assert.Equal(Scripted.Ms(1620), order!.TsClosed);
+        Assert.Equal(OrderStatus.Expired, order.Status);
+        Assert.Equal(sim.Px(99.00m), order.Price);
+        Assert.Empty(sim.Fills(order));
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+        Assert.Equal(Money.Zero(Currencies.USDT), sim.Account.BalanceLocked(Currencies.USDT));
+    }
+
+    [Fact]
+    public void Gtd_bracket_legs_that_expire_in_flight_never_start_working()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { LatencyModel = Slow });
+        OrderList? bracket = null;
+        sim.Quote(900, 100.00m, 100.10m)
+            .At(1000, s => bracket = s.SubmitList(s.Orders.BracketOrder(
+                sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95.00m), sim.Px(110.00m),
+                entryPrice: sim.Px(100.20m), entryType: OrderType.Limit,
+                timeInForce: TimeInForce.Gtd, expireTime: Scripted.Ms(1150))))
+            .Quote(1200, 100.00m, 100.10m)
+            .Run();
+
+        Assert.All(bracket!.Orders, order =>
+        {
+            Assert.Equal(OrderStatus.Expired, order.Status);
+            Assert.Equal(Scripted.Ms(1150), order.TsClosed);
+            Assert.Empty(sim.Fills(order));
+        });
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
     }
 
     [Fact]
