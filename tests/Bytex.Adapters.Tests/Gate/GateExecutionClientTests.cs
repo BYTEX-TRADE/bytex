@@ -601,7 +601,7 @@ public sealed class GateExecutionClientTests
 
     // ----- the private stream -----
 
-    [Theory(Skip = "BUG: #1808 Gate spot stream reports a post-only or FOK miss as expired")]
+    [Theory]
     [InlineData("poc", true, TimeInForce.Gtc)]
     [InlineData("fok", false, TimeInForce.Fok)]
     public async Task A_spot_order_the_venue_ends_for_its_own_terms_is_canceled_not_expired(string finishAs, bool postOnly, TimeInForce tif)

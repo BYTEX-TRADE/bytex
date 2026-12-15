@@ -171,8 +171,8 @@ public sealed class GateExecutionClient : ExecutionClientBase
 
     /// <summary>
     /// An order's life on this venue: <c>put</c> when it reaches the book, <c>update</c> when it is amended or
-    /// partly filled, and <c>finish</c> when it leaves - filled, cancelled or expired, which the <c>finish_as</c>
-    /// field distinguishes.
+    /// partly filled, and <c>finish</c> when it leaves - filled or cancelled, which the <c>finish_as</c> field
+    /// distinguishes.
     /// </summary>
     private void HandleOrderChange(JsonElement o)
     {
@@ -224,13 +224,11 @@ public sealed class GateExecutionClient : ExecutionClientBase
                     case "filled":
                         // The fills themselves arrive on the user-trades channel with the venue's own trade ids.
                         break;
-                    case "ioc":
-                    case "stp":
-                    case "cancelled":
-                        GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
-                        break;
                     default:
-                        GenerateOrderExpired(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                        // Gate spot has no time-limited order, so nothing here ever expires: every other finish_as -
+                        // "cancelled", "ioc", "fok", "poc" (a post-only that would have taken), "stp", "small",
+                        // "depth_not_enough" and the rest - is the order cancelled, by its owner or by the venue.
+                        GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
                         break;
                 }
 
