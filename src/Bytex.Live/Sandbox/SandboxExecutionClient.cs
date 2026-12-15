@@ -208,7 +208,7 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
 
         foreach (Instrument instrument in Services.Cache.Instruments(Venue))
         {
-            _exchange.AddInstrument(instrument);
+            AddInstrument(instrument);
             AskForTheBook(instrument.Id);
         }
 
@@ -218,7 +218,7 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
         Subscribe($"data.instrument.{Venue}.*", m =>
         {
             Instrument instrument = (Instrument)m;
-            _exchange.AddInstrument(instrument);
+            AddInstrument(instrument);
             AskForTheBook(instrument.Id);
         });
 
@@ -376,6 +376,20 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
         if (marketKey is { } id && Services.Cache.OrderBook(id) is { } book)
         {
             _exchange.ProcessOrderBook(book, Services.Clock.Timestamp);
+        }
+    }
+
+    /// <summary>
+    /// Registers an instrument with the simulated venue once. A data client publishes an instrument again whenever
+    /// something asks for it, and registering it again would give the venue a new matching engine for it - one that
+    /// has never heard of the orders resting on the old one, which then never fill while the node still holds them
+    /// as working.
+    /// </summary>
+    private void AddInstrument(Instrument instrument)
+    {
+        if (!_exchange.Instruments.ContainsKey(instrument.Id))
+        {
+            _exchange.AddInstrument(instrument);
         }
     }
 

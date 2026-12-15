@@ -375,6 +375,27 @@ public sealed class SandboxExecutionClientTests
     }
 
     [Fact]
+    public async Task An_instrument_published_again_leaves_the_orders_resting_on_it_in_place()
+    {
+        // A data client publishes an instrument again whenever something asks for it - a strategy subscribing to it
+        // or requesting it - and the paper venue hears every publication. What was resting on it is still resting.
+        using Harness h = new();
+        await h.ConnectAsync();
+        h.Quote(29_999.00m, 30_000.00m, 1);
+        LimitOrder order = h.Strategy.Orders.Limit(h.Instrument.Id, OrderSide.Buy, h.Instrument.MakeQuantity(1m), h.Instrument.MakePrice(29_500.00m));
+        h.Strategy.Submit(order);
+
+        h.TradingRuntime.MarketDataService.OnInstrument(h.Instrument);
+        int openAfterRepublish = h.Client.Exchange.OpenOrderCount;
+        h.Quote(29_499.00m, 29_500.00m, 2);
+
+        Assert.Equal(1, openAfterRepublish);
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal(29_500.00m, Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>()).LastPx.Value);
+        Assert.Equal(100_000m - 29_500m, h.Total(Currencies.USDT));
+    }
+
+    [Fact]
     public async Task Mass_status_lists_resting_orders_so_a_restarted_node_can_reconcile()
     {
         using Harness h = new();
