@@ -543,6 +543,8 @@ public sealed class BybitHttp : IDisposable
     /// </summary>
     public Task MeasureClockAsync(CancellationToken ct) => _clock.MeasureAsync(ReadVenueTimeMsAsync, ct);
 
+    public long NowMs() => _clock.NowMs();
+
     /// <summary>Re-measures only when the offset is stale - after a refusal, or once it has aged out.</summary>
     private Task SyncClockAsync(CancellationToken ct) => _clock.EnsureFreshAsync(ReadVenueTimeMsAsync, ct);
 
