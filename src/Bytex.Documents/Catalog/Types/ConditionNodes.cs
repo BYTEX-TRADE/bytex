@@ -338,7 +338,7 @@ internal static class ConditionNodes
         }
     }
 
-    private sealed class HoldForNode : NodeBase
+    private sealed class HoldForNode : NodeBase, IStatefulNode
     {
         private int _count;
 
@@ -346,6 +346,10 @@ internal static class ConditionNodes
             : base(ctx)
         {
         }
+
+        public System.Text.Json.JsonElement SaveState() => System.Text.Json.JsonSerializer.SerializeToElement(new { count = _count });
+
+        public void LoadState(System.Text.Json.JsonElement state) => _count = state.TryGetProperty("count", out System.Text.Json.JsonElement c) && c.ValueKind == System.Text.Json.JsonValueKind.Number ? c.GetInt32() : 0;
 
         public override void Evaluate(EvalContext ctx)
         {
