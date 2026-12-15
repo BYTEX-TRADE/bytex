@@ -424,6 +424,25 @@ public sealed class BinanceDataClientStreamTests
         Assert.Equal("SUBSCRIBE btcusdt@kline_1m,btcusdt@markPrice@1s", await rig.NextControlMessageAsync(second));
     }
 
+    [Theory]
+    [InlineData(BinanceAccountType.UsdMFutures, "bx-candle:v2/BINANCE/BTCUSDT-PERP/second/1/last/provider")]
+    [InlineData(BinanceAccountType.CoinMFutures, "bx-candle:v2/BINANCE/BTCUSD_PERP/second/1/last/provider")]
+    public async Task One_second_bars_are_refused_on_futures_rather_than_subscribed_to_a_stream_that_never_delivers(BinanceAccountType type, string candleSeries)
+    {
+        // Measured on 2026-12-15: both futures hosts answer SUBSCRIBE btcusdt@kline_1s with {"result":null} and then
+        // send nothing for it, and their kline endpoints refuse interval=1s with -1120 "Invalid interval". Spot is
+        // the only family that publishes one-second candles. A subscription that is acknowledged and silent is a
+        // strategy waiting for bars that never come, so it has to be refused here, with a reason.
+        await using Rig rig = await Rig.ConnectAsync(type);
+        SubscribeBars command = Commands.Bars(CandleSeries.Parse(candleSeries));
+
+        await rig.Client.SubscribeAsync(command, CancellationToken.None);
+
+        (SubscribeCommand failed, string reason) = Assert.Single(rig.Sink.SubscriptionFailures);
+        Assert.Same(command, failed);
+        Assert.Contains("SubscribeBars", reason);
+    }
+
     [Fact]
     public async Task Mark_price_subscriptions_are_refused_on_spot_with_a_reason_instead_of_being_ignored()
     {

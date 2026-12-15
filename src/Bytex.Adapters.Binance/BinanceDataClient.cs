@@ -152,7 +152,7 @@ public sealed class BinanceDataClient : DataClientBase
             case SubscribeTradeTicks t:
                 AddStream($"{Lower(t.MarketKey)}@trade");
                 break;
-            case SubscribeBars b when b.CandleSeries.IsProvider:
+            case SubscribeBars b when b.CandleSeries.IsProvider && PublishesCandles(b.CandleSeries.Spec):
                 {
                     string stream = $"{Lower(b.CandleSeries.MarketKey)}@kline_{BinanceVenue.Interval(b.CandleSeries.Spec)}";
                     _klineStreams[stream] = b.CandleSeries;
@@ -181,6 +181,14 @@ public sealed class BinanceDataClient : DataClientBase
                 break;
         }
     }
+
+    /// <summary>
+    /// Whether this family publishes candles of that length. Spot publishes one-second candles and neither futures
+    /// family does: measured 2026-12-15, both futures hosts acknowledge a kline_1s subscription and then send nothing
+    /// for it, and their kline endpoints refuse interval=1s with -1120 "Invalid interval".
+    /// </summary>
+    private bool PublishesCandles(SamplingRule spec) =>
+        !(BinanceVenue.IsFutures(_config.AccountType) && spec.Aggregation == SamplingMethod.Second);
 
     public override Task UnsubscribeAsync(UnsubscribeCommand command, CancellationToken ct)
     {
