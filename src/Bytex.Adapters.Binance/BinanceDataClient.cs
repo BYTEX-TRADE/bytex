@@ -23,6 +23,12 @@ public sealed class BinanceDataClient : DataClientBase
     private readonly BinanceInstrumentProvider _instruments;
     private readonly HashSet<string> _streams = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CandleSeries> _klineStreams = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The book subscriptions by their depth stream, so a reconnect can seed each of them again from a snapshot: the
+    /// diffs sent while the socket was down are gone, and a book carried on from the next diff would miss them.
+    /// </summary>
+    private readonly Dictionary<string, (MarketKey MarketKey, int Depth)> _bookStreams = new(StringComparer.Ordinal);
     private WebSocketClient? _ws;
     private WebSocketClient? _wsMarket;
     private int _requestId;
@@ -70,7 +76,7 @@ public sealed class BinanceDataClient : DataClientBase
     private WebSocketClient CreateSocket(string url, bool market) => new(new WebSocketClientConfig { Url = new Uri(url) }, Log)
     {
         OnText = HandleMessageAsync,
-        OnConnected = isReconnect =>
+        OnConnected = async isReconnect =>
         {
             List<string> streams = _streams.Where(s => IsMarketStream(s) == market).ToList();
             if (isReconnect && streams.Count > 0)
@@ -85,7 +91,22 @@ public sealed class BinanceDataClient : DataClientBase
                 NotifyConnected();
             }
 
-            return Task.CompletedTask;
+            // The diffs sent while this socket was down are not replayed, so every book it carries is re-seeded from a
+            // fresh snapshot - after the resubscription, exactly as the first subscription was.
+            if (isReconnect)
+            {
+                foreach ((string stream, (MarketKey marketKey, int depth)) in _bookStreams.Where(b => streams.Contains(b.Key)).ToList())
+                {
+                    try
+                    {
+                        await SendBookSnapshotAsync(marketKey, depth, CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        Log.LogWarning(e, "Binance: no fresh book snapshot for {Stream} after a reconnect", stream);
+                    }
+                }
+            }
         },
         OnDisconnected = reason =>
         {
@@ -161,6 +182,7 @@ public sealed class BinanceDataClient : DataClientBase
                 }
 
             case SubscribeOrderBookDeltas d:
+                _bookStreams[$"{Lower(d.MarketKey)}@depth@{BinanceVenue.BookStreamInterval}"] = (d.MarketKey, d.Depth);
                 AddStream($"{Lower(d.MarketKey)}@depth@{BinanceVenue.BookStreamInterval}");
                 await SendBookSnapshotAsync(d.MarketKey, d.Depth, ct).ConfigureAwait(false);
                 break;
@@ -197,6 +219,7 @@ public sealed class BinanceDataClient : DataClientBase
         if (stream is not null && _streams.Remove(stream))
         {
             _klineStreams.Remove(stream);
+            _bookStreams.Remove(stream);
             Send(IsMarketStream(stream), new { method = "UNSUBSCRIBE", @params = new[] { stream }, id = Interlocked.Increment(ref _requestId) });
         }
 

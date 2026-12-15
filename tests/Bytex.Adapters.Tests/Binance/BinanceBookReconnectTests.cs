@@ -15,7 +15,7 @@ public sealed class BinanceBookReconnectTests
 {
     private static readonly MarketKey _spotBtc = MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT");
 
-    [Fact(Skip = "BUG: #844 - BinanceDataClient resumes depth diffs after a reconnect without a new book snapshot")]
+    [Fact]
     public async Task After_the_socket_reconnects_a_book_subscription_is_seeded_again_from_a_fresh_snapshot()
     {
         Routes routes = new Routes()
