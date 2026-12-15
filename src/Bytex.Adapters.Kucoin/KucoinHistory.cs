@@ -254,18 +254,20 @@ public static class KucoinHistory
 
         List<Bar> ordered = bars.DistinctBy(b => b.EventTime).OrderBy(b => b.EventTime).ToList();
 
-        if (start is { } windowStart)
+        // Where the window begins: the start given, or - for the newest `take` - the close of the first candle the
+        // walk asked for. Either way a window that begins in a quiet stretch is filled from the close before it,
+        // because a contract that has not traded for the last few intervals has no rows there at all, and the newest
+        // bars of it are flat bars at its last close rather than none.
+        UnixNanos windowStart = start ?? new UnixNanos((Math.Max(0, fromMs) * UnixNanos.NanosPerMillisecond) + interval);
+        long firstClose = (windowStart.Value + interval - 1) / interval * interval;
+        if (firstClose <= lastClose && (ordered.Count == 0 || ordered[0].EventTime.Value > firstClose)
+            && await FuturesCloseBeforeAsync(http, candleSeries, instrument, firstClose - interval, ct).ConfigureAwait(false) is { } before)
         {
-            long firstClose = (windowStart.Value + interval - 1) / interval * interval;
-            if (firstClose <= lastClose && (ordered.Count == 0 || ordered[0].EventTime.Value > firstClose)
-                && await FuturesCloseBeforeAsync(http, candleSeries, instrument, firstClose - interval, ct).ConfigureAwait(false) is { } before)
-            {
-                UnixNanos at = new(firstClose - interval);
-                ordered.Insert(0, new Bar(candleSeries, before, before, before, before, instrument.MakeQuantity(0m), at, at));
-                List<Bar> seeded = FillQuietIntervals(ordered, candleSeries, instrument, interval, lastClose);
-                seeded.RemoveAt(0);
-                return BarWindow.Capped(BarWindow.Closed(seeded, candleSeries, start, end, now), start, take);
-            }
+            UnixNanos at = new(firstClose - interval);
+            ordered.Insert(0, new Bar(candleSeries, before, before, before, before, instrument.MakeQuantity(0m), at, at));
+            List<Bar> seeded = FillQuietIntervals(ordered, candleSeries, instrument, interval, lastClose);
+            seeded.RemoveAt(0);
+            return BarWindow.Capped(BarWindow.Closed(seeded, candleSeries, start, end, now), start, take);
         }
 
         List<Bar> filled = FillQuietIntervals(ordered, candleSeries, instrument, interval, lastClose);

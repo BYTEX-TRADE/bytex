@@ -340,7 +340,7 @@ public sealed class KucoinFuturesTests
         Assert.Equal(new Price(108m, 1), bars[^1].Close);
     }
 
-    [Fact(Skip = "BUG: #940 - KuCoin futures history returns no bars when the newest intervals had no trade")]
+    [Fact]
     public async Task The_newest_bars_of_a_contract_that_has_gone_quiet_are_flat_bars_at_its_last_close()
     {
         // Asked for the newest few bars with no start, as the data client's seed asks for the newest one. The venue
