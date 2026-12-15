@@ -669,6 +669,11 @@ public sealed class MarketDataService : Component, IDataClientSink
         ArgumentNullException.ThrowIfNull(client);
         foreach (SubscribeCommand command in _subscriptions.Values)
         {
+            if (command is SubscribeBars { CandleSeries.IsComputed: true } or SubscribeOrderBookSnapshots)
+            {
+                continue;
+            }
+
             if (ReferenceEquals(ClientFor(command.ClientId, command.Venue), client))
             {
                 Dispatch(client.SubscribeAsync(command, CancellationToken.None), $"resubscribe {command.Topic}");
