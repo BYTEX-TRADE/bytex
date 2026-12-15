@@ -1,0 +1,338 @@
+{
+  "schemaVersion": "2.0",
+  "id": "iwkerq-keltner-psar-breakout",
+  "name": "Keltner PSAR Volatility Breakout",
+  "description": "Enters long on a bar-close breakout above the upper Keltner Channel when Parabolic SAR confirms an uptrend, the Keltner midline is rising, and normalized ATR volatility sits inside an active regime band. Uses risk-based sizing anchored to the Keltner midline, an ATR-buffered protective stop, an ATR trailing stop after reaching 1R, and a time stop with loss cooldown and daily loss cap.",
+  "metadata": {
+    "tags": ["breakout", "keltner", "psar", "volatility-regime", "trailing-stop"],
+    "createdWith": "bytex/0.11.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "keltnerPeriod",
+      "type": "int",
+      "label": "Keltner EMA period",
+      "value": "34",
+      "min": "10",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "keltnerMult",
+      "type": "decimal",
+      "label": "Keltner ATR multiplier",
+      "value": "2.2",
+      "min": "1.0",
+      "max": "5.0",
+      "step": "0.1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "minAtrRatio",
+      "type": "decimal",
+      "label": "Minimum ATR/close volatility ratio",
+      "value": "0.0011",
+      "min": "0.0001",
+      "max": "0.02",
+      "step": "0.0001"
+    },
+    {
+      "name": "maxAtrRatio",
+      "type": "decimal",
+      "label": "Maximum ATR/close volatility ratio",
+      "value": "0.0035",
+      "min": "0.0010",
+      "max": "0.05",
+      "step": "0.0001"
+    },
+    {
+      "name": "stopAtrMult",
+      "type": "decimal",
+      "label": "Stop buffer below Keltner midline (ATR)",
+      "value": "1.5",
+      "min": "0.2",
+      "max": "5.0",
+      "step": "0.1"
+    },
+    {
+      "name": "trailAfterR",
+      "type": "decimal",
+      "label": "Start ATR trailing after R",
+      "value": "1.0",
+      "min": "0.5",
+      "max": "4.0",
+      "step": "0.1"
+    },
+    {
+      "name": "trailAtrMult",
+      "type": "decimal",
+      "label": "Trailing stop distance behind close (ATR)",
+      "value": "3.0",
+      "min": "0.5",
+      "max": "8.0",
+      "step": "0.1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.25",
+      "min": "0.05",
+      "max": "2.5",
+      "step": "0.05"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after losing trade (bars)",
+      "value": "20",
+      "min": "1",
+      "max": "240",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "keltner",
+      "type": "ind.keltner",
+      "params": {
+        "period": { "$param": "keltnerPeriod" },
+        "k": { "$param": "keltnerMult" },
+        "atrPeriod": { "$param": "atrPeriod" }
+      }
+    },
+    {
+      "id": "midSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": 8,
+        "percent": false
+      }
+    },
+    {
+      "id": "psar",
+      "type": "ind.psar",
+      "params": {
+        "step": "0.02",
+        "maximum": "0.2"
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": { "$param": "atrPeriod" }
+      }
+    },
+    {
+      "id": "atrRatio",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "volMin",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "minAtrRatio" }
+      }
+    },
+    {
+      "id": "volMax",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": { "$param": "maxAtrRatio" }
+      }
+    },
+    {
+      "id": "volRegime",
+      "type": "cond.all"
+    },
+    {
+      "id": "psarBull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "channelRising",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "breakoutUp",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": { "$param": "cooldownBars" },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "1.5",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "regimeGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "riskGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "entrySignal",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxNotional": "25000",
+          "maxPercentOfBalance": "5"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": { "$param": "stopAtrMult" }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": { "$param": "trailAfterR" },
+          "to": "atr",
+          "value": { "$param": "trailAtrMult" }
+        },
+        "timeStopBars": 360
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "keltner:bars" },
+    { "from": "keltner:middle", "to": "midSlope:value" },
+    { "from": "bars:bars", "to": "psar:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "atr:value", "to": "atrRatio:a" },
+    { "from": "bars:close", "to": "atrRatio:b" },
+    { "from": "atrRatio:value", "to": "volMin:a" },
+    { "from": "atrRatio:value", "to": "volMax:a" },
+    { "from": "volMin:out", "to": "volRegime:a" },
+    { "from": "volMax:out", "to": "volRegime:b" },
+    { "from": "psar:direction", "to": "psarBull:a" },
+    { "from": "midSlope:value", "to": "channelRising:a" },
+    { "from": "bars:close", "to": "breakoutUp:value" },
+    { "from": "keltner:upper", "to": "breakoutUp:reference" },
+    { "from": "psarBull:out", "to": "regimeGate:a" },
+    { "from": "channelRising:out", "to": "regimeGate:b" },
+    { "from": "volRegime:out", "to": "regimeGate:c" },
+    { "from": "cooldown:ok", "to": "riskGate:a" },
+    { "from": "dailyLoss:ok", "to": "riskGate:b" },
+    { "from": "maxPos:ok", "to": "riskGate:c" },
+    { "from": "breakoutUp:out", "to": "entrySignal:a" },
+    { "from": "regimeGate:out", "to": "entrySignal:b" },
+    { "from": "riskGate:out", "to": "entrySignal:c" },
+    { "from": "entrySignal:out", "to": "buy:trigger" },
+    { "from": "keltner:middle", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "keltner:middle", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "hunt",
+      "name": "Hunt breakout",
+      "nodes": ["volMin", "volMax", "volRegime", "psarBull", "channelRising", "breakoutUp", "regimeGate", "riskGate", "entrySignal"],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "Manage trend",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "hunt", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "hunt", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
