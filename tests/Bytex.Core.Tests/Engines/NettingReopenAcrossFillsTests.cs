@@ -16,7 +16,7 @@ public class NettingReopenAcrossFillsTests
 
     private static PositionId SecondNettingId => new("bx-market:v2/BINANCE/BTCUSDT-S-001-2");
 
-    [Fact(Skip = "BUG: #846 - a netting order that closes then reopens across two fills keeps the closed position id")]
+    [Fact]
     public void Order_that_goes_flat_and_then_opens_the_other_side_points_at_the_position_it_opened()
     {
         ExecHarness h = new();
