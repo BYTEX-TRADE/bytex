@@ -586,6 +586,12 @@ internal static class ActionNodes
                 ctx.Emit("skip", "trigger ignored: position already open");
             }
 
+            if (fire && _entry.IsWorking)
+            {
+                fire = false;
+                ctx.Emit("skip", "trigger ignored: order already working");
+            }
+
             if (fire && (ctx.Dec("stop") is not { } stop || ctx.Dec("target") is not { } target))
             {
                 fire = false;
