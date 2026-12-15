@@ -483,4 +483,38 @@ public class StrategyTests
         Assert.EndsWith("-001-042-1", order.ClientOrderId.Value, StringComparison.Ordinal);
         Assert.Contains("OnOrderAccepted", strategy.Calls);
     }
+
+    [Fact]
+    public void Disposing_a_strategy_unsubscribes_its_order_and_position_event_handlers()
+    {
+        using TradingRuntimeHarness h = new();
+        ProbeStrategy first = h.StartWithStrategy(new StrategyConfig { StrategyId = TestIds.Strategy, ManageContingentOrders = true });
+
+        Assert.True(h.TradingRuntime.MessageBus.HasSubscribers(Topics.OrderEvents(TestIds.Strategy)));
+        Assert.True(h.TradingRuntime.MessageBus.HasSubscribers(Topics.PositionEvents(TestIds.Strategy)));
+
+        first.Stop();
+        Assert.True(h.TradingRuntime.ModuleHost.RemoveStrategy(TestIds.Strategy));
+
+        Assert.False(h.TradingRuntime.MessageBus.HasSubscribers(Topics.OrderEvents(TestIds.Strategy)));
+        Assert.False(h.TradingRuntime.MessageBus.HasSubscribers(Topics.PositionEvents(TestIds.Strategy)));
+
+        ProbeStrategy replacement = h.AddStrategy(new StrategyConfig { StrategyId = TestIds.Strategy, ManageContingentOrders = false });
+        replacement.Start();
+
+        ClientOrderId aId = new("O-OCO-A");
+        ClientOrderId bId = new("O-OCO-B");
+        LimitOrder a = LimitOrder.Create(TestOrders.Params(aId.Value, TestIds.BtcUsdt, OrderSide.Sell, "1.000", contingency: ContingencyType.Oco, linked: [bId]), Price.Parse("55000.00"));
+        LimitOrder b = LimitOrder.Create(TestOrders.Params(bId.Value, TestIds.BtcUsdt, OrderSide.Sell, "1.000", contingency: ContingencyType.Oco, linked: [aId]), Price.Parse("45000.00"));
+        replacement.DoSubmit(a);
+        replacement.DoSubmit(b);
+        h.Accept(a);
+        h.Accept(b);
+        h.Client.Commands.Clear();
+
+        h.Client.EmitFilled(a, "T-1", "1.000", "55000.00");
+
+        Assert.Empty(h.Client.Received<CancelOrder>());
+        Assert.Contains("OnOrderFilled", replacement.Calls);
+    }
 }
