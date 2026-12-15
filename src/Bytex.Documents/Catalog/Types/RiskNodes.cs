@@ -836,7 +836,7 @@ internal static class RiskNodes
         public override void Evaluate(EvalContext ctx)
         {
             Instrument? instrument = Instrument;
-            long now = ctx.Bar.EventTime.Value;
+            long now = Services.Clock.Timestamp.Value;
             long before = P.Int("before", 30) * UnixNanos.NanosPerMinute;
             long after = P.Int("after", 30) * UnixNanos.NanosPerMinute;
             AnnotationSeverity minSeverity = Severity(P.Str("minSeverity", "notice"));
