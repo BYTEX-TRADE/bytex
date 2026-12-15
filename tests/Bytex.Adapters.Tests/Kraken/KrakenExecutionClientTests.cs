@@ -601,6 +601,27 @@ public sealed class KrakenExecutionClientTests
         Assert.DoesNotContain(state.Balances, b => b.Currency.Code == "XXBT");
     }
 
+    [Fact(Skip = "BUG: #1104 Kraken spot balances push reports funds held by resting orders as free")]
+    public async Task A_balances_push_keeps_what_resting_orders_hold()
+    {
+        // The balances channel carries a total and no held amount: its rows are ledger entries with "balance" and
+        // "amount" and nothing like BalanceEx's hold_trade. So a push says nothing about what orders hold, and
+        // reading the missing field as zero would publish the 250 USD a resting order reserves as free to spend.
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        AccountState initial = await rig.Sink.NextAccountStateAsync();
+        Assert.Contains(initial.Balances, b => b.Currency.Code == "USD" && b.Locked.Amount == 250m);
+
+        await rig.Session.SendTextAsync("""
+            {"channel":"balances","type":"update","data":[{"ledger_id":"L4UESK-KG3EQ-UFO4T5","ref_id":"TJKLXX-PGMUI-4NTLXU","timestamp":"2026-09-25T17:50:00.000000Z","type":"deposit","asset":"USD","asset_class":"currency","category":"deposit","wallet_type":"spot","wallet_id":"main","amount":1000.0,"fee":0.0,"balance":101000.0}],"sequence":2}
+            """);
+
+        AccountState pushed = await rig.Sink.NextAccountStateAsync();
+
+        AccountBalance usd = Assert.Single(pushed.Balances, b => b.Currency.Code == "USD");
+        Assert.Equal(101_000m, usd.Total.Amount);
+        Assert.Equal(250m, usd.Locked.Amount);
+    }
+
     // ----- spot: reports -----
 
     [Fact]
