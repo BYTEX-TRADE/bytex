@@ -116,4 +116,105 @@ public class InstrumentJsonTests
     {
         Assert.Throws<ArgumentNullException>(() => InstrumentJson.Serialize(null!));
     }
+
+    [Fact]
+    public void Custom_high_precision_currency_and_notional_limits_survive_round_trip()
+    {
+        Currency micro12 = new("ZMIC12", 12, 0, "Micro Twelve", CurrencyType.Crypto);
+        CurrencyPair original = new(new InstrumentSpec
+        {
+            Id = Bytex.Core.Model.Identifiers.MarketKey.Parse("bx-market:v2/SIM/BTCZMIC12"),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = micro12,
+            BaseCurrency = Currencies.BTC,
+            PricePrecision = 12,
+            SizePrecision = 8,
+            PriceIncrement = Price.Parse("0.000000000001"),
+            SizeIncrement = Quantity.Parse("0.00000001"),
+            MinNotional = new Money(0.000000001234m, micro12),
+            MaxNotional = new Money(1.000000000005m, micro12),
+        });
+
+        Instrument restored = InstrumentJson.Deserialize(InstrumentJson.Serialize(original));
+
+        Assert.True(micro12.IsSameDefinition(restored.QuoteCurrency));
+        Assert.True(micro12.IsSameDefinition(restored.SettlementCurrency));
+        Assert.NotNull(restored.MinNotional);
+        Assert.NotNull(restored.MaxNotional);
+        Assert.True(micro12.IsSameDefinition(restored.MinNotional.Value.Currency));
+        Assert.Equal(0.000000001234m, restored.MinNotional.Value.Amount);
+        Assert.Equal("0.000000001234 ZMIC12", restored.MinNotional.Value.ToString());
+        Assert.Equal(1.000000000005m, restored.MaxNotional.Value.Amount);
+        Assert.Equal("1.000000000005 ZMIC12", restored.MaxNotional.Value.ToString());
+        Assert.Equal(0.000000001234m, restored.NotionalValue(new Quantity(1m, 0), new Price(0.000000001234m, 12)).Amount);
+    }
+
+    [Fact]
+    public void Custom_fiat_and_commodity_currencies_keep_precision_type_iso_and_name()
+    {
+        Currency pln = new("ZPLN985", 2, 985, "Polish zloty", CurrencyType.Fiat);
+        Currency xpt = new("ZXPT962", 4, 962, "Platinum ounce", CurrencyType.CommodityBacked);
+        CryptoFuture original = new(
+            new InstrumentSpec
+            {
+                Id = Bytex.Core.Model.Identifiers.MarketKey.Parse("bx-market:v2/SIM/XPTZPLN_2506"),
+                AssetClass = AssetClass.Crypto,
+                InstrumentClass = InstrumentClass.Future,
+                QuoteCurrency = pln,
+                BaseCurrency = xpt,
+                SettlementCurrency = xpt,
+                PricePrecision = 2,
+                SizePrecision = 4,
+                PriceIncrement = Price.Parse("0.01"),
+                SizeIncrement = Quantity.Parse("0.0001"),
+                MinNotional = new Money(10.25m, pln),
+            },
+            xpt,
+            TestInstruments.Activation,
+            TestInstruments.Expiration);
+
+        CryptoFuture restored = (CryptoFuture)InstrumentJson.Deserialize(InstrumentJson.Serialize(original));
+
+        Assert.True(pln.IsSameDefinition(restored.QuoteCurrency));
+        Assert.True(restored.QuoteCurrency.IsFiat);
+        Assert.True(xpt.IsSameDefinition(restored.BaseCurrency));
+        Assert.True(xpt.IsSameDefinition(restored.SettlementCurrency));
+        Assert.True(xpt.IsSameDefinition(restored.Underlying));
+        Assert.Equal("10.25 ZPLN985", restored.MinNotional!.Value.ToString());
+    }
+
+    [Fact]
+    public void Builtin_currency_instruments_omit_extra_currency_definitions()
+    {
+        string json = InstrumentJson.Serialize(TestInstruments.BtcUsdt());
+
+        Assert.DoesNotContain("Definition\"", json, StringComparison.Ordinal);
+        InstrumentAssert.Same(TestInstruments.BtcUsdt(), InstrumentJson.Deserialize(json));
+    }
+
+    [Fact]
+    public void Two_roles_can_use_the_same_code_with_different_precisions()
+    {
+        Currency fine = new("USDT", 12, 0, "Twelve decimals", CurrencyType.Crypto);
+        CurrencyPair original = new(new InstrumentSpec
+        {
+            Id = TestInstruments.BtcUsdt().Id,
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.BTC,
+            PricePrecision = 2,
+            SizePrecision = 3,
+            PriceIncrement = Price.Parse("0.01"),
+            SizeIncrement = Quantity.Parse("0.001"),
+            MinNotional = new Money(0.000000000001m, fine),
+        });
+
+        Instrument restored = InstrumentJson.Deserialize(InstrumentJson.Serialize(original));
+
+        Assert.True(Currencies.USDT.IsSameDefinition(restored.QuoteCurrency));
+        Assert.True(fine.IsSameDefinition(restored.MinNotional!.Value.Currency));
+        Assert.Equal(0.000000000001m, restored.MinNotional.Value.Amount);
+    }
 }
