@@ -611,10 +611,12 @@ public sealed class Cache : ICache
             return 1m;
         }
 
+        // A call or put quotes the premium for a right to trade the underlying.
+        // Its base and quote codes alone do not make that premium an exchange rate.
         // Direct or inverse pair on any venue.
         foreach (Instrument instrument in _instruments.Values)
         {
-            if (instrument.BaseCurrency is null)
+            if (instrument.InstrumentClass == InstrumentClass.Option || instrument.BaseCurrency is null)
             {
                 continue;
             }
@@ -633,14 +635,14 @@ public sealed class Cache : ICache
         // One hop via a common quote currency.
         foreach (Instrument a in _instruments.Values)
         {
-            if (a.BaseCurrency is null || !a.BaseCurrency.Equals(from))
+            if (a.InstrumentClass == InstrumentClass.Option || a.BaseCurrency is null || !a.BaseCurrency.Equals(from))
             {
                 continue;
             }
 
             foreach (Instrument b in _instruments.Values)
             {
-                if (b.BaseCurrency is null || !b.BaseCurrency.Equals(to) || !b.QuoteCurrency.Equals(a.QuoteCurrency))
+                if (b.InstrumentClass == InstrumentClass.Option || b.BaseCurrency is null || !b.BaseCurrency.Equals(to) || !b.QuoteCurrency.Equals(a.QuoteCurrency))
                 {
                     continue;
                 }
