@@ -9,6 +9,7 @@ using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 using Bytex.Core.Model.Reports;
 using Bytex.Core.Trading;
 
@@ -921,5 +922,74 @@ public sealed class OkxExecutionClientTests
 
         // Netting, because this client never sends a position side - which is what the venue's net mode means.
         Assert.Equal(OmsType.Netting, rig.Client.OmsType);
+    }
+
+    // ----- how far back a report reaches -----
+
+    private const long DayMs = 86_400_000L;
+
+    /// <summary>A trade or an order this many days before the test clock's now, in milliseconds.</summary>
+    private static long DaysAgo(long days) => TestTradingRuntime.Now.ToMilliseconds() - (days * DayMs);
+
+    /// <summary>
+    /// A fills endpoint as the venue documents it: /trade/fills answers the last three days and /trade/fills-history
+    /// the last three months, and both keep only what is at or after a begin. One fill ten days back and one a day back.
+    /// </summary>
+    private static StubResponse FillsWithin(RecordedRequest request, long reachDays)
+    {
+        long from = Math.Max(long.TryParse(request.Query("begin"), out long begin) ? begin : 0, DaysAgo(reachDays));
+        string rows = string.Join(",", new[] { ("F1", DaysAgo(10)), ("F2", DaysAgo(1)) }
+            .Where(f => f.Item2 >= from)
+            .Select(f => $$"""{"instType":"SPOT","instId":"BTC-USDT","tradeId":"{{f.Item1}}","ordId":"312269865356374016","clOrdId":"O1","billId":"{{f.Item1}}","fillPx":"100","fillSz":"1","side":"buy","execType":"M","feeCcy":"USDT","fee":"-0.08","ts":"{{f.Item2}}"}"""));
+        return StubResponse.Json(OkxPayloads.Envelope("[" + rows + "]"));
+    }
+
+    /// <summary>
+    /// An order history endpoint as the venue documents it: /trade/orders-history answers the last seven days and
+    /// /trade/orders-history-archive the last three months. One order filled ten days back and one a day back.
+    /// </summary>
+    private static StubResponse OrdersWithin(RecordedRequest request, long reachDays)
+    {
+        long from = Math.Max(long.TryParse(request.Query("begin"), out long begin) ? begin : 0, DaysAgo(reachDays));
+        string rows = string.Join(",", new[] { ("O1", DaysAgo(10)), ("O2", DaysAgo(1)) }
+            .Where(o => o.Item2 >= from)
+            .Select(o => $$"""{"instType":"SPOT","instId":"BTC-USDT","ordId":"{{o.Item2}}","clOrdId":"{{o.Item1}}","px":"100","sz":"1","ordType":"limit","side":"buy","tdMode":"cash","accFillSz":"1","fillSz":"1","state":"filled","avgPx":"100","fee":"-0.08","feeCcy":"USDT","reduceOnly":"false","uTime":"{{o.Item2}}","cTime":"{{o.Item2}}"}"""));
+        return StubResponse.Json(OkxPayloads.Envelope("[" + rows + "]"));
+    }
+
+    [Fact]
+    public async Task Fill_reports_from_a_start_more_than_three_days_back_include_the_older_fills()
+    {
+        // OKX: "Get transaction details (last 3 days)" is /trade/fills, and "(last 3 months)" is /trade/fills-history.
+        // A start eleven days back asks for both fills; the recent endpoint can only ever answer the newer one.
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+        rig.Routes
+            .On("GET", FillsPath, r => FillsWithin(r, 3))
+            .On("GET", "/api/v5/trade/fills-history", r => FillsWithin(r, 90));
+
+        IReadOnlyList<FillReport> fills = await rig.Client
+            .GenerateFillReportsAsync(null, null, UnixNanos.FromMilliseconds(DaysAgo(11)), null, CancellationToken.None)
+            .WaitAsync(Wait.Timeout);
+
+        Assert.Equal(new[] { "F1", "F2" }, fills.Select(f => f.TradeId.Value).Order());
+    }
+
+    [Fact]
+    public async Task Order_reports_from_a_start_more_than_seven_days_back_include_the_older_orders()
+    {
+        // OKX: "Get order history (last 7 days)" is /trade/orders-history, and "(last 3 months)" is
+        // /trade/orders-history-archive. A start eleven days back asks for both orders.
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+        rig.Routes
+            .On("GET", "/api/v5/trade/orders-history", r => OrdersWithin(r, 7))
+            .On("GET", "/api/v5/trade/orders-history-archive", r => OrdersWithin(r, 90));
+
+        IReadOnlyList<OrderStatusReport> reports = await rig.Client
+            .GenerateOrderStatusReportsAsync(null, UnixNanos.FromMilliseconds(DaysAgo(11)), null, openOnly: false, CancellationToken.None)
+            .WaitAsync(Wait.Timeout);
+
+        Assert.Equal(new[] { "O1", "O2" }, reports.Select(r => r.ClientOrderId!.Value.Value).Order());
     }
 }
