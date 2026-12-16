@@ -9,6 +9,7 @@ using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Model.Reports;
 using Bytex.Core.Trading;
@@ -596,15 +597,15 @@ public sealed class SimulatedExchange : IMatchingEngineHost
                 continue;
             }
 
-            if (!_owners.TryGetValue(marketKey, out (ModuleHostId ModuleHostId, StrategyId StrategyId) owner))
+            decimal signed = position.SignedQuantity;
+            List<(ModuleHostId ModuleHostId, StrategyId StrategyId, PositionId? PositionId, decimal Quantity)> closes = Closes(marketKey, signed);
+            if (closes.Count == 0)
             {
                 _log.LogError("{MarketKey} is being liquidated and no order has ever been sent for it, so there is nobody to close it for", marketKey);
                 continue;
             }
 
-            decimal signed = position.SignedQuantity;
             engine.ProcessCancelAll(null, null, ts);
-            Quantity size = new(Math.Abs(signed), instrument.SizePrecision);
             _liquidations.Add(new Liquidation(
                 marketKey,
                 signed,
@@ -616,24 +617,70 @@ public sealed class SimulatedExchange : IMatchingEngineHost
                 "Liquidating {Quantity} {MarketKey} at {Price}: equity {Equity} is below the {Owed} maintenance margin it requires",
                 signed, marketKey, price, equity, owed);
 
-            OrderFactory factory = new(owner.ModuleHostId, owner.StrategyId, _services.Clock, _liquidations.Count * LiquidationIdBlock);
-            MarketOrder closing = factory.Market(
-                marketKey,
-                signed > 0m ? OrderSide.Sell : OrderSide.Buy,
-                size,
-                reduceOnly: true,
-                tags: [LiquidationTag]);
-
-            // The order is the venue's, but the engine has to know it to follow what happens to it: an event for an
-            // order nobody has heard of is dropped, and the strategy would go on believing it still held the
-            // position. Registered the way an execution algorithm registers the pieces it spawns.
-            if (_services.Cache is Cache cache)
+            // One closing order for each position the engine holds on the side the venue holds, under the strategy whose
+            // position it is and for that position's own size. The venue nets every strategy's position, and its
+            // hedging positions, into one; closing all of that under whoever last sent an order put the whole quantity
+            // against one position, which the engine then flipped, while the others stayed open on a venue that was flat.
+            Dictionary<(ModuleHostId, StrategyId), OrderFactory> factories = new();
+            foreach ((ModuleHostId moduleHostId, StrategyId strategyId, PositionId? positionId, decimal quantity) in closes)
             {
-                cache.AddOrder(closing, _services.Cache.PositionsOpen(marketKey: marketKey, strategyId: owner.StrategyId).FirstOrDefault()?.Id);
+                if (!factories.TryGetValue((moduleHostId, strategyId), out OrderFactory? factory))
+                {
+                    factory = new OrderFactory(moduleHostId, strategyId, _services.Clock, _liquidations.Count * LiquidationIdBlock);
+                    factories[(moduleHostId, strategyId)] = factory;
+                }
+
+                MarketOrder closing = factory.Market(
+                    marketKey,
+                    signed > 0m ? OrderSide.Sell : OrderSide.Buy,
+                    new Quantity(quantity, instrument.SizePrecision),
+                    reduceOnly: true,
+                    tags: [LiquidationTag]);
+
+                // The order is the venue's, but the engine has to know it to follow what happens to it: an event for an
+                // order nobody has heard of is dropped, and the strategy would go on believing it still held the
+                // position. Registered the way an execution algorithm registers the pieces it spawns.
+                if (_services.Cache is Cache cache)
+                {
+                    cache.AddOrder(closing, positionId);
+                }
+
+                Submit(new SubmitOrder(moduleHostId, strategyId, closing, null, null, null, Guid.NewGuid(), ts));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Who closes how much of a venue position being liquidated: each position the engine holds on the venue's side,
+    /// oldest first, for its own size, until the venue's quantity is used up. What the engine's positions do not
+    /// account for - a position restored at the venue alone - goes to whoever last sent an order, as it always did.
+    /// </summary>
+    private List<(ModuleHostId ModuleHostId, StrategyId StrategyId, PositionId? PositionId, decimal Quantity)> Closes(MarketKey marketKey, decimal signed)
+    {
+        List<(ModuleHostId, StrategyId, PositionId?, decimal)> closes = new();
+        decimal remaining = Math.Abs(signed);
+        IEnumerable<Position> held = _services.Cache
+            .PositionsOpen(marketKey: marketKey, side: signed > 0m ? PositionSide.Long : PositionSide.Short)
+            .OrderBy(p => p.TsOpened.Value)
+            .ThenBy(p => p.Id.Value, StringComparer.Ordinal);
+        foreach (Position open in held)
+        {
+            if (remaining <= 0m)
+            {
+                break;
             }
 
-            Submit(new SubmitOrder(owner.ModuleHostId, owner.StrategyId, closing, null, null, null, Guid.NewGuid(), ts));
+            decimal quantity = Math.Min(open.Quantity.Value, remaining);
+            closes.Add((open.ModuleHostId, open.StrategyId, open.Id, quantity));
+            remaining -= quantity;
         }
+
+        if (remaining > 0m && _owners.TryGetValue(marketKey, out (ModuleHostId ModuleHostId, StrategyId StrategyId) owner))
+        {
+            closes.Add((owner.ModuleHostId, owner.StrategyId, _services.Cache.PositionsOpen(marketKey: marketKey, strategyId: owner.StrategyId).FirstOrDefault()?.Id, remaining));
+        }
+
+        return closes;
     }
 
     /// <summary>The price the venue last saw for an instrument, which is what it values a position at.</summary>
