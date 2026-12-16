@@ -326,7 +326,7 @@ public sealed class BybitDataClient : DataClientBase
             return;
         }
 
-        (decimal bid, decimal ask, decimal bidSize, decimal askSize) = _bookTops.GetValueOrDefault(instrument.Id);
+        (decimal bid, decimal ask, decimal bidSize, decimal askSize) = snapshot ? default : _bookTops.GetValueOrDefault(instrument.Id);
         foreach (JsonElement level in d.GetProperty("b").EnumerateArray())
         {
             decimal size = level[1].DecValue();
@@ -347,12 +347,12 @@ public sealed class BybitDataClient : DataClientBase
             }
         }
 
+        _bookTops[instrument.Id] = (bid, ask, bidSize, askSize);
         if (bid <= 0m || ask <= 0m)
         {
             return;
         }
 
-        _bookTops[instrument.Id] = (bid, ask, bidSize, askSize);
         HandleData(new QuoteTick(instrument.Id, instrument.MakePrice(bid), instrument.MakePrice(ask), instrument.MakeQuantity(bidSize), instrument.MakeQuantity(askSize), ts, Clock.Timestamp));
     }
 

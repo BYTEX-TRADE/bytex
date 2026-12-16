@@ -211,6 +211,23 @@ public sealed class BybitDataClientTests
     }
 
     [Fact]
+    public async Task A_one_sided_top_snapshot_does_not_reuse_the_previous_ask()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        await rig.Session.SendTextAsync(BybitPayloads.TopOfBookSnapshot);
+        await rig.Session.SendTextAsync("""
+            {"topic":"orderbook.1.BTCUSDT","type":"snapshot","ts":1672304485978,
+             "data":{"s":"BTCUSDT","b":[["16620.00","0.5"]],"a":[],"u":18521289,"seq":7961638725}}
+            """);
+        await rig.Session.SendTextAsync(BybitPayloads.PublicTrades);
+
+        QuoteTick quote = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(16_611m, quote.Ask.Value);
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+    }
+
+    [Fact]
     public async Task Public_trades_map_the_taker_side_to_the_aggressor_and_keep_the_venue_trade_id()
     {
         await using Rig rig = await new Rig().ConnectAsync();
