@@ -137,7 +137,12 @@ public sealed class HttpClientWrapper : IDisposable
 
     public HttpClientWrapper(Uri baseUrl, RateLimiter? limiter = null, RetryPolicy? retry = null, ILogger? logger = null, TimeSpan? timeout = null, IReadOnlyDictionary<string, string>? defaultHeaders = null)
     {
-        _http = new HttpClient { BaseAddress = baseUrl, Timeout = timeout ?? DefaultTimeout };
+        // Venues compress only when asked. Without this every answer arrived as plain text - Binance spot's
+        // exchangeInfo is about 18 MB that way and about 340 KB gzipped - and on an ordinary connection the
+        // uncompressed download outlasted DefaultTimeout. Only an answer that declares a Content-Encoding is
+        // decoded, so a body that is itself a gzip file served without one reaches the caller untouched.
+        SocketsHttpHandler handler = new() { AutomaticDecompression = DecompressionMethods.All };
+        _http = new HttpClient(handler, disposeHandler: true) { BaseAddress = baseUrl, Timeout = timeout ?? DefaultTimeout };
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("bytex", typeof(HttpClientWrapper).Assembly.GetName().Version?.ToString() ?? "0"));
         if (defaultHeaders is not null)
         {
