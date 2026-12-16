@@ -825,6 +825,20 @@ public sealed class Cache : ICache
 
     private void IndexOrderPosition(ClientOrderId orderId, PositionId positionId)
     {
+        if (_orderPosition.TryGetValue(orderId, out PositionId previous) && previous != positionId)
+        {
+            bool belongedToPrevious = _positions.TryGetValue(previous, out Position? previousPosition)
+                && previousPosition.ClientOrderIds.Contains(orderId);
+            if (!belongedToPrevious && _positionOrders.TryGetValue(previous, out HashSet<ClientOrderId>? previousSet))
+            {
+                previousSet.Remove(orderId);
+                if (previousSet.Count == 0)
+                {
+                    _positionOrders.Remove(previous);
+                }
+            }
+        }
+
         _orderPosition[orderId] = positionId;
         if (!_positionOrders.TryGetValue(positionId, out HashSet<ClientOrderId>? set))
         {

@@ -354,4 +354,67 @@ public class CacheOrderAndPositionIndexTests
         Assert.True(healthy);
         Assert.False(cache.CheckIntegrity());
     }
+
+    [Fact]
+    public void Reassigning_a_prelinked_order_to_a_new_position_removes_it_from_the_old_positions_orders()
+    {
+        Cache cache = new();
+        CurrencyPair instrument = TestInstruments.BtcUsdt();
+        Position first = OpenPosition(cache, instrument, "P-1", OrderSide.Buy, "1.000", "50000.00");
+
+        // O-2 is submitted against P-1, then P-1 closes via O-CLOSE before O-2 fills.
+        LimitOrder reassigned = TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Sell, "1.000", "51000.00");
+        cache.AddOrder(reassigned, first.Id);
+        Assert.Contains(reassigned, cache.OrdersForPosition(first.Id));
+
+        MarketOrder closer = TestOrders.Market("O-CLOSE", TestIds.BtcUsdt, OrderSide.Sell, "1.000");
+        cache.AddOrder(closer, first.Id);
+        OrderFilled closeFill = TestEvents.Filled(closer, "T-CLOSE", "1.000", "51000.00", positionId: first.Id);
+        closer.Apply(TestEvents.Submitted(closer));
+        closer.Apply(closeFill);
+        cache.UpdateOrder(closer);
+        first.Apply(closeFill);
+        cache.UpdatePosition(first);
+
+        // O-2 subsequently fills into a new position P-2 without ever filling into P-1.
+        PositionId secondId = new("P-2");
+        OrderFilled openSecond = TestEvents.Filled(reassigned, "T-OPEN-2", "1.000", "51000.00", positionId: secondId);
+        reassigned.Apply(TestEvents.Submitted(reassigned));
+        reassigned.Apply(TestEvents.Accepted(reassigned, "V-O-2"));
+        reassigned.Apply(openSecond);
+        cache.UpdateOrder(reassigned);
+        Position second = new(instrument, openSecond);
+        cache.AddPosition(second);
+
+        Assert.Equal(secondId, cache.PositionIdFor(reassigned.ClientOrderId));
+        Assert.Same(reassigned, Assert.Single(cache.OrdersForPosition(secondId)));
+        Assert.DoesNotContain(reassigned, cache.OrdersForPosition(first.Id));
+    }
+
+    [Fact]
+    public void A_flipping_order_that_filled_both_positions_remains_indexed_under_both()
+    {
+        Cache cache = new();
+        CurrencyPair instrument = TestInstruments.BtcUsdt();
+        Position first = OpenPosition(cache, instrument, "P-1", OrderSide.Buy, "1.000", "50000.00");
+
+        MarketOrder flipper = TestOrders.Market("O-FLIP", TestIds.BtcUsdt, OrderSide.Sell, "2.000");
+        cache.AddOrder(flipper, first.Id);
+        flipper.Apply(TestEvents.Submitted(flipper));
+
+        OrderFilled closeFirst = TestEvents.Filled(flipper, "T-FLIP-C", "1.000", "51000.00", positionId: first.Id);
+        flipper.Apply(closeFirst);
+        cache.UpdateOrder(flipper);
+        first.Apply(closeFirst);
+        cache.UpdatePosition(first);
+
+        PositionId secondId = new("P-2");
+        OrderFilled openSecond = TestEvents.Filled(flipper, "T-FLIP-O", "1.000", "51000.00", positionId: secondId);
+        flipper.Apply(openSecond);
+        Position second = new(instrument, openSecond);
+        cache.AddPosition(second);
+
+        Assert.Contains(flipper, cache.OrdersForPosition(first.Id));
+        Assert.Contains(flipper, cache.OrdersForPosition(secondId));
+    }
 }
