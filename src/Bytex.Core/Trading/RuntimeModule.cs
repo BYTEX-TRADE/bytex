@@ -393,16 +393,25 @@ public abstract class RuntimeModule : Component
         _subscriptions.Add((topic, handler));
     }
 
-    private void UnsubscribeTopic(string topic)
+    /// <summary>
+    /// Takes this runtimeModule's handlers off a topic and says whether it had any. MarketDataService counts the
+    /// subscribers of each stream, so an unsubscribe sent for a stream this runtimeModule never subscribed to would
+    /// take away another runtimeModule's count, and the venue stream with it.
+    /// </summary>
+    private bool UnsubscribeTopic(string topic)
     {
+        bool held = false;
         for (int i = _subscriptions.Count - 1; i >= 0; i--)
         {
             if (_subscriptions[i].Topic == topic)
             {
                 MessageBus.Unsubscribe(topic, _subscriptions[i].Handler);
                 _subscriptions.RemoveAt(i);
+                held = true;
             }
         }
+
+        return held;
     }
 
     private void SendDataCommand(DataCommand command) => MessageBus.Send(Endpoints.MarketDataServiceExecute, command);
@@ -486,74 +495,98 @@ public abstract class RuntimeModule : Component
 
     protected void UnsubscribeInstruments(Venue venue, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.Instruments(venue));
-        SendDataCommand(new UnsubscribeInstruments(venue, clientId, Guid.NewGuid(), Clock.Timestamp));
+        if (UnsubscribeTopic(Topics.Instruments(venue)))
+        {
+            SendDataCommand(new UnsubscribeInstruments(venue, clientId, Guid.NewGuid(), Clock.Timestamp));
+        }
     }
 
     protected void UnsubscribeInstrument(MarketKey marketKey, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.Instrument(marketKey));
-        SendDataCommand(new UnsubscribeInstrument(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        if (UnsubscribeTopic(Topics.Instrument(marketKey)))
+        {
+            SendDataCommand(new UnsubscribeInstrument(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        }
     }
 
     protected void UnsubscribeQuoteTicks(MarketKey marketKey, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.Quotes(marketKey));
-        SendDataCommand(new UnsubscribeQuoteTicks(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        if (UnsubscribeTopic(Topics.Quotes(marketKey)))
+        {
+            SendDataCommand(new UnsubscribeQuoteTicks(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        }
     }
 
     protected void UnsubscribeTradeTicks(MarketKey marketKey, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.Trades(marketKey));
-        SendDataCommand(new UnsubscribeTradeTicks(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        if (UnsubscribeTopic(Topics.Trades(marketKey)))
+        {
+            SendDataCommand(new UnsubscribeTradeTicks(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        }
     }
 
     protected void UnsubscribeBars(CandleSeries candleSeries, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.Bars(candleSeries));
-        SendDataCommand(new UnsubscribeBars(candleSeries, clientId, Guid.NewGuid(), Clock.Timestamp));
+        if (UnsubscribeTopic(Topics.Bars(candleSeries)))
+        {
+            SendDataCommand(new UnsubscribeBars(candleSeries, clientId, Guid.NewGuid(), Clock.Timestamp));
+        }
     }
 
     protected void UnsubscribeOrderBookDeltas(MarketKey marketKey, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.BookDeltas(marketKey));
-        SendDataCommand(new UnsubscribeOrderBookDeltas(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        if (UnsubscribeTopic(Topics.BookDeltas(marketKey)))
+        {
+            SendDataCommand(new UnsubscribeOrderBookDeltas(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        }
     }
 
     protected void UnsubscribeOrderBook(MarketKey marketKey, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.BookSnapshots(marketKey));
-        SendDataCommand(new UnsubscribeOrderBookSnapshots(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        if (UnsubscribeTopic(Topics.BookSnapshots(marketKey)))
+        {
+            SendDataCommand(new UnsubscribeOrderBookSnapshots(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        }
     }
 
     protected void UnsubscribeInstrumentStatus(MarketKey marketKey, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.Status(marketKey));
-        SendDataCommand(new UnsubscribeInstrumentStatus(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        if (UnsubscribeTopic(Topics.Status(marketKey)))
+        {
+            SendDataCommand(new UnsubscribeInstrumentStatus(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        }
     }
 
     protected void UnsubscribeMarkPrices(MarketKey marketKey, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.MarkPrices(marketKey));
-        SendDataCommand(new UnsubscribeMarkPrices(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        if (UnsubscribeTopic(Topics.MarkPrices(marketKey)))
+        {
+            SendDataCommand(new UnsubscribeMarkPrices(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        }
     }
 
     protected void UnsubscribeIndexPrices(MarketKey marketKey, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.IndexPrices(marketKey));
-        SendDataCommand(new UnsubscribeIndexPrices(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        if (UnsubscribeTopic(Topics.IndexPrices(marketKey)))
+        {
+            SendDataCommand(new UnsubscribeIndexPrices(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        }
     }
 
     protected void UnsubscribeFundingRates(MarketKey marketKey, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.FundingRates(marketKey));
-        SendDataCommand(new UnsubscribeFundingRates(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        if (UnsubscribeTopic(Topics.FundingRates(marketKey)))
+        {
+            SendDataCommand(new UnsubscribeFundingRates(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        }
     }
 
     protected void UnsubscribeData(DataType dataType, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.Custom(dataType));
-        SendDataCommand(new UnsubscribeData(dataType, clientId, Guid.NewGuid(), Clock.Timestamp));
+        if (UnsubscribeTopic(Topics.Custom(dataType)))
+        {
+            SendDataCommand(new UnsubscribeData(dataType, clientId, Guid.NewGuid(), Clock.Timestamp));
+        }
     }
 
     protected void UnsubscribeSignal(string name) => UnsubscribeTopic(Topics.Signal(name));

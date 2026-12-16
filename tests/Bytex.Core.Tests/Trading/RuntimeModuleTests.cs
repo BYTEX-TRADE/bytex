@@ -184,6 +184,24 @@ public class RuntimeModuleTests
     }
 
     [Fact]
+    public void Unsubscribing_a_stream_the_runtimeModule_never_subscribed_leaves_it_running_for_the_one_that_did()
+    {
+        using TradingRuntimeHarness h = new();
+        RecordingDataClient venue = new(h.TradingRuntime.Services, TestIds.Binance);
+        h.TradingRuntime.AddDataClient(venue);
+        ProbeRuntimeModule holder = new(new RuntimeModuleConfig { RuntimeModuleId = new RuntimeModuleId("Holder-001") });
+        ProbeRuntimeModule bystander = new(new RuntimeModuleConfig { RuntimeModuleId = new RuntimeModuleId("Bystander-001") });
+        h.TradingRuntime.ModuleHost.AddRuntimeModules([holder, bystander]);
+        h.TradingRuntime.Start();
+        holder.DoSubscribeQuotes(TestIds.BtcUsdt);
+
+        bystander.DoUnsubscribeQuotes(TestIds.BtcUsdt);
+
+        Assert.Empty(venue.Unsubscriptions);
+        Assert.Contains(Topics.Quotes(TestIds.BtcUsdt), h.TradingRuntime.MarketDataService.SubscribedTopics);
+    }
+
+    [Fact]
     public void Data_is_not_handled_while_the_runtimeModule_is_not_running()
     {
         Fixture f = new();
