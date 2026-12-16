@@ -2,6 +2,9 @@ name: Generate community result
 
 "on":
   workflow_dispatch:
+  push:
+    branches:
+      - community/trend-pullback-resumption
 
 permissions:
   contents: write
