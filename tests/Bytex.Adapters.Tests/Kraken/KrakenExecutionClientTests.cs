@@ -601,6 +601,22 @@ public sealed class KrakenExecutionClientTests
         Assert.DoesNotContain(state.Balances, b => b.Currency.Code == "XXBT");
     }
 
+    [Fact]
+    public async Task A_balances_snapshot_counts_only_what_the_spot_wallet_holds()
+    {
+        // The snapshot row's balance is the asset across all of its wallets, earn included. Money in an earn wallet
+        // cannot pay for a spot order, so the row total would report it as free to trade.
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        await rig.Sink.NextAccountStateAsync();
+
+        await rig.Session.SendTextAsync(KrakenPayloads.BalancesSnapshotWithEarnWallet);
+
+        AccountState state = await rig.Sink.NextAccountStateAsync();
+        AccountBalance btc = Assert.Single(state.Balances, b => b.Currency.Code == "BTC");
+        Assert.Equal(1.2m, btc.Total.Amount);
+        Assert.Equal(1.2m, btc.Free.Amount);
+    }
+
     // ----- spot: reports -----
 
     [Fact]
