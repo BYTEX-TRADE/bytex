@@ -881,4 +881,24 @@ public sealed class NodeControlTests
         Assert.False(reconciliation.TryGetProperty("lastFailureTs", out JsonElement lastFailure) && lastFailure.ValueKind != JsonValueKind.Null,
             "a node whose checks have all succeeded reports no time for a failure");
     }
+
+    [Fact]
+    public async Task A_view_carries_what_the_node_has_made_of_its_venues_own_account_of_things()
+    {
+        // Design note 0009: every status, heartbeat and view carries the reconciliation, so a host that draws a node
+        // from its view alone still sees it drifting apart from its venue.
+        await using Rig rig = await StartAsync(reconcileInterval: TimeSpan.FromMinutes(7));
+        await using NodeControlClient client = await NodeControlClient.ConnectAsync(rig.Channel, _timeout);
+        using CancellationTokenSource limit = new(_timeout);
+        await using IAsyncEnumerator<ControlMessage> messages = client.ReadAsync(limit.Token).GetAsyncEnumerator();
+        await NextAsync(messages, ControlProtocol.Hello);
+
+        await client.RequestViewAsync();
+        JsonElement view = await NextAsync(messages, ControlProtocol.View);
+
+        Assert.True(view.TryGetProperty("reconciliation", out JsonElement reconciliation), "the view carries no reconciliation");
+        Assert.Equal("00:07:00", reconciliation.GetProperty("interval").GetString());
+        Assert.Equal(0, reconciliation.GetProperty("differences").GetInt64());
+        Assert.Equal(0, reconciliation.GetProperty("failures").GetInt64());
+    }
 }
