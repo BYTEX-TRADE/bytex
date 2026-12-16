@@ -129,6 +129,10 @@ average. Cancelling the instruction stops the slices; an order the algorithm
 cannot work in slices - anything that is not a market or a limit order - is
 cancelled with the reason logged rather than left looking alive.
 
+In an order list, orders that stand on their own are each worked as they ask. A
+contingent list - a bracket, for one - whose entry names an algorithm is refused
+whole (`ALGORITHM_IN_LIST`): its exits wait for a fill the instruction never has.
+
 Because the instruction never reaches a venue, it also never fills and never
 closes: its status stays as it was written. Anything following a worked order -
 a node, a monitor - follows the slices, and
