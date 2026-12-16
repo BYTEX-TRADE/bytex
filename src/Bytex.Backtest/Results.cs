@@ -381,7 +381,12 @@ public sealed class BacktestResult
                 .OrderBy(row => row.MarketKey.Value, StringComparer.Ordinal)
                 .ToList(),
             Participation = new ParticipationSummary(
-                engine.Exchanges.Values.Select(x => x.Config.BarVolumeShare).FirstOrDefault(s => s is not null),
+                // A share of a bar bounds a fill only where fills are bounded at all: a venue filling whole takes the
+                // size asked for whatever the bar traded, whatever share it was configured with.
+                engine.Exchanges.Values
+                    .Where(x => x.Config.FillSizing == FillSizing.AvailableSize)
+                    .Select(x => x.Config.BarVolumeShare)
+                    .FirstOrDefault(s => s is not null),
                 engine.Exchanges.Values.Sum(x => x.Bounded.Fills),
                 engine.Exchanges.Values.Sum(x => x.Bounded.Quantity)),
         };
