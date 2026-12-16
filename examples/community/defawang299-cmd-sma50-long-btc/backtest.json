@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "community-sma50-long-btc", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "margin", "startingBalances": ["1000000 USDT"], "omsType": "netting" }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT-PERP/day/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "SMA50 long-only trend filter (document)",
+      "payload": { "documentPath": "./examples/community/defawang299-cmd-sma50-long-btc/strategy.json", "strategyId": "Sma50Long-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
