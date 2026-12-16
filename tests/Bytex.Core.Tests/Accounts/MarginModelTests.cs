@@ -177,4 +177,27 @@ public class MarginModelTests
         Assert.Equal(new Money(20_000m, Currencies.USDT), tiered);
         Assert.True(tiered.Amount > flat.Amount, $"the tier asks more than the flat rate ({tiered} against {flat})");
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Six_times_leverage_rounds_the_exact_half_cent_to_even(bool tiered)
+    {
+        CryptoPerpetual contract = new(Model.ModelFixtures.EthPerpSpec() with
+        {
+            QuoteCurrency = Currencies.USD,
+            SettlementCurrency = Currencies.USD,
+        });
+        MarginAccount account = new(TestEvents.MarginState(TestIds.BinanceAccount, (Currencies.USD, 100m, 0m)));
+        account.SetDefaultLeverage(6m);
+        if (tiered)
+        {
+            account.MarginModel = Tiered();
+        }
+
+        // 0.100 ETH x 1001.10 USD = 100.11 USD. Dividing by 6 gives 16.685, halfway to the odd cent.
+        Money required = account.CalculateInitialMargin(contract, Quantity.Parse("0.100"), Price.Parse("1001.10"));
+
+        Assert.Equal(new Money(16.68m, Currencies.USD), required);
+    }
 }
