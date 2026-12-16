@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using Bytex.Core.Model.Data;
 using Bytex.Documents.Runtime;
 
@@ -180,10 +182,10 @@ internal static class LevelNodes
         }
     }
 
-    private sealed class SwingNode : NodeBase, IBarObserver
+    private sealed class SwingNode : NodeBase, IBarObserver, IStatefulNode
     {
         private readonly int _strength;
-        private readonly List<Bar> _bars = new();
+        private readonly List<(decimal High, decimal Low)> _bars = new();
         private decimal? _high;
         private decimal? _low;
         private bool _newHigh;
@@ -195,9 +197,42 @@ internal static class LevelNodes
             _strength = P.Int("strength", 3);
         }
 
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
+        {
+            high = _high,
+            low = _low,
+            newHigh = _newHigh,
+            newLow = _newLow,
+            bars = _bars.Select(b => new[] { b.High, b.Low }).ToArray(),
+        });
+
+        public void LoadState(JsonElement state)
+        {
+            _high = state.TryGetProperty("high", out JsonElement high) && high.ValueKind == JsonValueKind.Number ? high.GetDecimal() : null;
+            _low = state.TryGetProperty("low", out JsonElement low) && low.ValueKind == JsonValueKind.Number ? low.GetDecimal() : null;
+            _newHigh = state.TryGetProperty("newHigh", out JsonElement nh) && nh.ValueKind == JsonValueKind.True;
+            _newLow = state.TryGetProperty("newLow", out JsonElement nl) && nl.ValueKind == JsonValueKind.True;
+            _bars.Clear();
+            if (state.TryGetProperty("bars", out JsonElement bars) && bars.ValueKind == JsonValueKind.Array)
+            {
+                int cap = _strength * 2 + 3;
+                foreach (JsonElement item in bars.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.Array && item.GetArrayLength() == 2)
+                    {
+                        _bars.Add((item[0].GetDecimal(), item[1].GetDecimal()));
+                        if (_bars.Count > cap)
+                        {
+                            _bars.RemoveAt(0);
+                        }
+                    }
+                }
+            }
+        }
+
         public void OnBar(Bar bar)
         {
-            _bars.Add(bar);
+            _bars.Add((bar.High.Value, bar.Low.Value));
             int window = _strength * 2 + 1;
             if (_bars.Count > window + 2)
             {
@@ -210,7 +245,7 @@ internal static class LevelNodes
             }
 
             int pivot = _bars.Count - 1 - _strength;
-            Bar candidate = _bars[pivot];
+            (decimal High, decimal Low) candidate = _bars[pivot];
             bool isHigh = true, isLow = true;
             for (int i = pivot - _strength; i <= pivot + _strength; i++)
             {
@@ -219,12 +254,12 @@ internal static class LevelNodes
                     continue;
                 }
 
-                if (_bars[i].High.Value >= candidate.High.Value)
+                if (_bars[i].High >= candidate.High)
                 {
                     isHigh = false;
                 }
 
-                if (_bars[i].Low.Value <= candidate.Low.Value)
+                if (_bars[i].Low <= candidate.Low)
                 {
                     isLow = false;
                 }
@@ -232,13 +267,13 @@ internal static class LevelNodes
 
             if (isHigh)
             {
-                _high = candidate.High.Value;
+                _high = candidate.High;
                 _newHigh = true;
             }
 
             if (isLow)
             {
-                _low = candidate.Low.Value;
+                _low = candidate.Low;
                 _newLow = true;
             }
         }
@@ -262,7 +297,7 @@ internal static class LevelNodes
         }
     }
 
-    private sealed class SessionNode : NodeBase, IBarObserver
+    private sealed class SessionNode : NodeBase, IBarObserver, IStatefulNode
     {
         private readonly TimeOnly _boundary;
         private DateOnly? _sessionDay;
@@ -274,6 +309,30 @@ internal static class LevelNodes
             : base(ctx)
         {
             _boundary = P.Time("boundary", new TimeOnly(0, 0));
+        }
+
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
+        {
+            sessionDay = _sessionDay?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            open = _open,
+            high = _high,
+            low = _low,
+            bars = _bars,
+            started = _started,
+        });
+
+        public void LoadState(JsonElement state)
+        {
+            _sessionDay = state.TryGetProperty("sessionDay", out JsonElement dayProp)
+                && dayProp.ValueKind == JsonValueKind.String
+                && DateOnly.TryParseExact(dayProp.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly parsedDay)
+                ? parsedDay
+                : null;
+            _open = state.TryGetProperty("open", out JsonElement o) && o.ValueKind == JsonValueKind.Number ? o.GetDecimal() : 0m;
+            _high = state.TryGetProperty("high", out JsonElement h) && h.ValueKind == JsonValueKind.Number ? h.GetDecimal() : 0m;
+            _low = state.TryGetProperty("low", out JsonElement l) && l.ValueKind == JsonValueKind.Number ? l.GetDecimal() : 0m;
+            _bars = state.TryGetProperty("bars", out JsonElement b) && b.ValueKind == JsonValueKind.Number ? b.GetInt32() : 0;
+            _started = state.TryGetProperty("started", out JsonElement st) && st.ValueKind == JsonValueKind.True;
         }
 
         public void OnBar(Bar bar)
@@ -406,10 +465,10 @@ internal static class LevelNodes
         }
     }
 
-    private sealed class PrevBarNode : NodeBase, IBarObserver
+    private sealed class PrevBarNode : NodeBase, IBarObserver, IStatefulNode
     {
         private readonly int _back;
-        private readonly List<Bar> _bars = new();
+        private readonly List<(decimal Open, decimal High, decimal Low, decimal Close)> _bars = new();
 
         public PrevBarNode(NodeBuildContext ctx)
             : base(ctx)
@@ -417,9 +476,34 @@ internal static class LevelNodes
             _back = P.Int("back", 1);
         }
 
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
+        {
+            bars = _bars.Select(b => new[] { b.Open, b.High, b.Low, b.Close }).ToArray(),
+        });
+
+        public void LoadState(JsonElement state)
+        {
+            _bars.Clear();
+            if (state.TryGetProperty("bars", out JsonElement bars) && bars.ValueKind == JsonValueKind.Array)
+            {
+                int cap = _back + 1;
+                foreach (JsonElement item in bars.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.Array && item.GetArrayLength() == 4)
+                    {
+                        _bars.Add((item[0].GetDecimal(), item[1].GetDecimal(), item[2].GetDecimal(), item[3].GetDecimal()));
+                        if (_bars.Count > cap)
+                        {
+                            _bars.RemoveAt(0);
+                        }
+                    }
+                }
+            }
+        }
+
         public void OnBar(Bar bar)
         {
-            _bars.Add(bar);
+            _bars.Add((bar.Open.Value, bar.High.Value, bar.Low.Value, bar.Close.Value));
             if (_bars.Count > _back + 1)
             {
                 _bars.RemoveAt(0);
@@ -435,11 +519,11 @@ internal static class LevelNodes
                 return;
             }
 
-            Bar b = _bars[_bars.Count - 1 - _back];
-            ctx.Set("open", b.Open.Value);
-            ctx.Set("high", b.High.Value);
-            ctx.Set("low", b.Low.Value);
-            ctx.Set("close", b.Close.Value);
+            (decimal Open, decimal High, decimal Low, decimal Close) b = _bars[_bars.Count - 1 - _back];
+            ctx.Set("open", b.Open);
+            ctx.Set("high", b.High);
+            ctx.Set("low", b.Low);
+            ctx.Set("close", b.Close);
         }
     }
 
