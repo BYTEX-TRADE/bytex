@@ -53,6 +53,8 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     private IExecutionClient? _defaultClient;
     private int _positionSequence;
 
+    private readonly Action<object> _onPriceForEmulation;
+
     public OrderCoordinator(IMessageBus bus, Cache cache, OrderCoordinatorConfig? config = null)
         : base(new ComponentId("OrderCoordinator"))
     {
@@ -61,11 +63,12 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         _bus = bus;
         _cache = cache;
         _config = config ?? new OrderCoordinatorConfig();
+        _onPriceForEmulation = OnPriceForEmulation;
         _bus.Register(Endpoints.OrderCoordinatorExecute, Execute);
         _bus.Register(Endpoints.OrderCoordinatorProcess, Process);
         foreach (string topic in EmulationTopics)
         {
-            _bus.Subscribe(topic, OnPriceForEmulation);
+            _bus.Subscribe(topic, _onPriceForEmulation);
         }
     }
 
@@ -249,6 +252,14 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     protected override void OnDispose()
     {
+        _bus.Deregister(Endpoints.OrderCoordinatorExecute);
+        _bus.Deregister(Endpoints.OrderCoordinatorProcess);
+        foreach (string topic in EmulationTopics)
+        {
+            _bus.Unsubscribe(topic, _onPriceForEmulation);
+        }
+
+        _emulated.Clear();
         foreach (IExecutionClient client in _clients.Values)
         {
             client.Dispose();

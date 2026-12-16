@@ -269,4 +269,43 @@ public class TradingRuntimeTests
         Assert.Equal(4, first.Count(l => l.StartsWith("Position", StringComparison.Ordinal)));
         Assert.Equal("QuoteTick 50010.00/50011.00 ts=1704067201", first[0]);
     }
+
+    [Fact]
+    public void Disposing_core_engines_deregisters_endpoints_and_unsubscribes_handlers()
+    {
+        Bytex.Core.Timing.TestClock clock = new(TestOrders.T0);
+        Bytex.Core.Messaging.MessageBus bus = new(TestIds.ModuleHost);
+        Bytex.Core.Caching.Cache cache = new();
+        cache.AddInstrument(TestInstruments.BtcUsdt());
+        Bytex.Core.Portfolios.Portfolio portfolio = new(cache, bus);
+        Bytex.Core.Engines.MarketDataService mds = new(bus, cache);
+        Bytex.Core.Engines.OrderPolicy policy = new(bus, cache, portfolio, new Bytex.Core.Engines.OrderPolicyConfig
+        {
+            Limits = new Bytex.Core.Engines.RiskLimits { MaxLossPerPeriod = Bytex.Core.Engines.RiskLimit.Of(new Money(100m, Currencies.USDT)) },
+            LossWatchInterval = TimeSpan.Zero,
+        });
+        Bytex.Core.Engines.OrderCoordinator coordinator = new(bus, cache);
+        portfolio.Initialize(clock, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+        mds.Initialize(clock, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+        policy.Initialize(clock, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+        coordinator.Initialize(clock, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+
+        coordinator.Dispose();
+        policy.Dispose();
+        mds.Dispose();
+        portfolio.Dispose();
+
+        Assert.False(bus.IsRegistered(Endpoints.PortfolioUpdateAccount));
+        Assert.False(bus.IsRegistered(Endpoints.OrderPolicyExecute));
+        Assert.False(bus.IsRegistered(Endpoints.OrderCoordinatorExecute));
+        Assert.False(bus.IsRegistered(Endpoints.OrderCoordinatorProcess));
+        Assert.False(bus.IsRegistered(Endpoints.MarketDataServiceExecute));
+        Assert.False(bus.IsRegistered(Endpoints.MarketDataServiceProcess));
+        Assert.False(bus.IsRegistered(Endpoints.MarketDataServiceRequest));
+        Assert.False(bus.IsRegistered(Endpoints.MarketDataServiceResponse));
+
+        QuoteTick quote = new(TestIds.BtcUsdt, Price.Parse("50000.00"), Price.Parse("50001.00"), Quantity.Parse("1"), Quantity.Parse("1"), TestOrders.T0, TestOrders.T0);
+        bus.Publish(Topics.Quotes(TestIds.BtcUsdt), quote);
+        Assert.Equal(0, policy.LossWatchCount);
+    }
 }
