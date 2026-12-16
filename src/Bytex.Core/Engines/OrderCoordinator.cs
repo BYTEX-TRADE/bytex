@@ -365,6 +365,25 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return;
         }
 
+        // An algorithm works one order and the venue is sent the slices, so a list naming one cannot go as a list. Orders
+        // that stand on their own are taken one by one; contingent legs wait on an order that would never fill itself.
+        if (command.OrderList.Orders.Any(o => o.OrderScheduleId is not null))
+        {
+            bool contingent = command.OrderList.Orders.Any(o => o.Contingency != ContingencyType.None);
+            foreach (Order order in command.OrderList.Orders)
+            {
+                if (contingent)
+                {
+                    Deny(order, "ALGORITHM_IN_LIST: the legs of a contingent list wait on an order the venue holds, and an order worked by an execution algorithm never reaches it; submit that order on its own");
+                    continue;
+                }
+
+                HandleSubmitOrder(new SubmitOrder(command.ModuleHostId, command.StrategyId, order, command.PositionId, order.OrderScheduleId, command.ClientId, Guid.NewGuid(), command.CreatedTime));
+            }
+
+            return;
+        }
+
         _cache.AddOrderList(command.OrderList);
         Route(command, (c, ct) => c.SubmitOrderListAsync(command, ct));
     }

@@ -187,6 +187,40 @@ public class OrderScheduleTests
     }
 
     [Fact]
+    public void Independent_orders_of_a_list_each_go_where_they_ask_to()
+    {
+        using Fixture f = new();
+        (TradingRuntimeHarness h, ProbeStrategy strategy, SplitAlgorithm algorithm) = (f.Harness, f.Strategy, f.Algorithm);
+        MarketOrder worked = strategy.Factory.Market(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"), orderScheduleId: algorithm.OrderScheduleId);
+        LimitOrder plain = strategy.Factory.Limit(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"), Price.Parse("40000.00"));
+
+        strategy.DoSubmitList(strategy.Factory.CreateList([worked, plain]));
+
+        // The instruction never reaches a venue: its two slices do, and the order that named no algorithm goes as it is.
+        Assert.Equal(
+            [$"{worked.ClientOrderId}-E1", $"{worked.ClientOrderId}-E2", plain.ClientOrderId.Value],
+            h.Client.Received<SubmitOrder>().Select(c => c.Order.ClientOrderId.Value));
+        Assert.Empty(h.Client.Received<SubmitOrderList>());
+    }
+
+    [Fact]
+    public void A_bracket_whose_entry_names_an_algorithm_is_refused_rather_than_sent_at_once()
+    {
+        // The exits wait for the entry to fill, and an order that is worked in slices never fills itself. Sending the
+        // entry whole is the one thing its owner asked not to happen.
+        using Fixture f = new();
+        (TradingRuntimeHarness h, ProbeStrategy strategy, SplitAlgorithm algorithm) = (f.Harness, f.Strategy, f.Algorithm);
+        OrderList bracket = strategy.Factory.BracketOrder(
+            TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"), Price.Parse("49000.00"), Price.Parse("51000.00"), entryOrderScheduleId: algorithm.OrderScheduleId);
+
+        strategy.DoSubmitList(bracket);
+
+        Assert.Empty(h.Client.Commands);
+        Assert.Empty(algorithm.Children);
+        Assert.All(bracket.Orders, o => Assert.StartsWith("ALGORITHM_IN_LIST", Assert.IsType<OrderDenied>(o.LastEvent).Reason, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Order_list_with_the_algorithm_id_hands_every_order_to_the_algorithm()
     {
         using Fixture f = new();
