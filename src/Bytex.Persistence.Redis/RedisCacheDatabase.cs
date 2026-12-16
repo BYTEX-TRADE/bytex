@@ -43,21 +43,44 @@ public sealed class RedisCacheDatabase : ICacheDatabase, IDisposable
 
     public RedisCacheDatabase(RedisCacheConfig config, ILoggerFactory? loggerFactory = null)
     {
-        ArgumentNullException.ThrowIfNull(config);
+        string prefix = CachePrefix(config);
         _connection = ConnectionMultiplexer.Connect(config.ConnectionString);
-        _store = Build(config, new RedisStore(_connection.GetDatabase(config.Database)), loggerFactory);
+        try
+        {
+            _store = Build(prefix, new RedisStore(_connection.GetDatabase(config.Database)), loggerFactory);
+        }
+        catch
+        {
+            _connection.Dispose();
+            throw;
+        }
     }
 
     internal RedisCacheDatabase(RedisCacheConfig config, IRedisStore store, ILoggerFactory? loggerFactory = null)
     {
-        ArgumentNullException.ThrowIfNull(config);
-        _store = Build(config, store ?? throw new ArgumentNullException(nameof(store)), loggerFactory);
+        _store = Build(CachePrefix(config), store ?? throw new ArgumentNullException(nameof(store)), loggerFactory);
     }
 
-    private static KeyValueCacheDatabase Build(RedisCacheConfig config, IKeyValueStore store, ILoggerFactory? loggerFactory) =>
+    private static string CachePrefix(RedisCacheConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        Validate(config.KeyPrefix, nameof(config.KeyPrefix));
+        Validate(config.ModuleHostId, nameof(config.ModuleHostId));
+        return $"{config.KeyPrefix}:{config.ModuleHostId}";
+
+        static void Validate(string value, string name)
+        {
+            if (string.IsNullOrWhiteSpace(value) || value.Any(c => c == ':' || char.IsWhiteSpace(c) || char.IsControl(c)))
+            {
+                throw new ArgumentException($"{name} must be nonblank and contain no colons, whitespace or control characters.", name);
+            }
+        }
+    }
+
+    private static KeyValueCacheDatabase Build(string prefix, IKeyValueStore store, ILoggerFactory? loggerFactory) =>
         new(
             store,
-            $"{config.KeyPrefix}:{config.ModuleHostId}",
+            prefix,
             loggerFactory?.CreateLogger<RedisCacheDatabase>() ?? NullLogger<RedisCacheDatabase>.Instance);
 
     public void Flush() => _store.Flush();

@@ -60,6 +60,24 @@ public sealed class RedisCacheDatabaseTests
 
     // ----- keys and indexes -----
 
+    [Theory]
+    [InlineData("", "TRADER-001")]
+    [InlineData("bytex-test", "")]
+    [InlineData(" ", "TRADER-001")]
+    [InlineData("bytex-test", " ")]
+    [InlineData("a:b", "c")]
+    [InlineData("a", "b:c")]
+    [InlineData("a b", "c")]
+    [InlineData("a", "b\tc")]
+    [InlineData("a\0b", "c")]
+    [InlineData("a", "b\0c")]
+    public void Invalid_cache_key_components_are_rejected(string prefix, string host)
+    {
+        RedisCacheConfig config = new() { KeyPrefix = prefix, ModuleHostId = host };
+
+        Assert.Throws<ArgumentException>(() => New(config));
+    }
+
     [Fact]
     public void Every_entity_is_stored_under_the_moduleHost_it_belongs_to_and_indexed_by_its_own_id()
     {
