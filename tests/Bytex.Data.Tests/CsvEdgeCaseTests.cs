@@ -79,6 +79,19 @@ public sealed class CsvEdgeCaseTests : IDisposable
     }
 
     [Fact]
+    public void Duplicate_mapped_headers_cannot_silently_replace_the_trade_price()
+    {
+        string path = _temp.WriteLines("trades.csv",
+            "timestamp,Last,size,LAST",
+            "2024-01-01T00:00:00Z,100,2,999");
+
+        FormatException error = Assert.Throws<FormatException>(() =>
+            CsvLoader.LoadTradeTicks(path, TestInstruments.BtcUsdt(), new CsvColumns { Price = "last" }));
+
+        Assert.Contains("last", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void A_header_is_still_the_default()
     {
         // The change must not move ground under files that already work.

@@ -63,7 +63,8 @@ public static class CsvLoader
         ArgumentNullException.ThrowIfNull(instrument);
         columns ??= new CsvColumns();
         List<Bar> bars = new();
-        foreach (Dictionary<string, string> row in ReadRows(path, columns.Separator, columns.HasHeader))
+        foreach (Dictionary<string, string> row in ReadRows(path, columns,
+            columns.Timestamp, columns.Open, columns.High, columns.Low, columns.Close, columns.Volume))
         {
             UnixNanos ts = ParseTimestamp(Get(row, columns.Timestamp), columns.TimestampFormat);
             Price open = instrument.MakePrice(Dec(Get(row, columns.Open)));
@@ -83,7 +84,8 @@ public static class CsvLoader
         ArgumentNullException.ThrowIfNull(instrument);
         columns ??= new CsvColumns();
         List<QuoteTick> ticks = new();
-        foreach (Dictionary<string, string> row in ReadRows(path, columns.Separator, columns.HasHeader))
+        foreach (Dictionary<string, string> row in ReadRows(path, columns,
+            columns.Timestamp, columns.Bid, columns.Ask, columns.BidSize, columns.AskSize))
         {
             UnixNanos ts = ParseTimestamp(Get(row, columns.Timestamp), columns.TimestampFormat);
             Price bid = instrument.MakePrice(Dec(Get(row, columns.Bid)));
@@ -102,7 +104,8 @@ public static class CsvLoader
         columns ??= new CsvColumns();
         List<TradeTick> ticks = new();
         int counter = 0;
-        foreach (Dictionary<string, string> row in ReadRows(path, columns.Separator, columns.HasHeader))
+        foreach (Dictionary<string, string> row in ReadRows(path, columns,
+            columns.Timestamp, columns.Price, columns.Size, columns.Side, columns.TradeId))
         {
             UnixNanos ts = ParseTimestamp(Get(row, columns.Timestamp), columns.TimestampFormat);
             Price price = instrument.MakePrice(Dec(Get(row, columns.Price)));
@@ -115,19 +118,26 @@ public static class CsvLoader
         return ticks.OrderBy(t => t.CreatedTime).ToList();
     }
 
-    private static IEnumerable<Dictionary<string, string>> ReadRows(string path, char separator, bool hasHeader = true)
+    private static IEnumerable<Dictionary<string, string>> ReadRows(string path, CsvColumns columns, params string[] mapped)
     {
         using StreamReader reader = new(path);
         string[]? names = null;
 
-        if (hasHeader)
+        if (columns.HasHeader)
         {
             if (reader.ReadLine() is not { } header)
             {
                 yield break;
             }
 
-            names = [.. Split(header, separator).Select(h => h.ToLowerInvariant())];
+            names = Split(header, columns.Separator);
+            foreach (string column in mapped)
+            {
+                if (names.Count(name => string.Equals(name, column, StringComparison.OrdinalIgnoreCase)) > 1)
+                {
+                    throw new FormatException($"CSV has more than one column named '{column}'.");
+                }
+            }
         }
 
         string? line;
@@ -138,7 +148,7 @@ public static class CsvLoader
                 continue;
             }
 
-            string[] values = Split(line, separator);
+            string[] values = Split(line, columns.Separator);
 
             // With no header the columns are their own positions, so a caller names them "0", "1" and so on. The
             // names are built per row rather than once, because a headerless file may have ragged rows and a column
