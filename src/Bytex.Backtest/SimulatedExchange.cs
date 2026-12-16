@@ -959,12 +959,8 @@ public sealed class SimulatedExchange : IMatchingEngineHost
 
     private void HandleContingencyOnFill(Order filled, UnixNanos ts)
     {
-        if (!_config.SupportContingentOrders)
-        {
-            return;
-        }
-
-        // Release OTO children of a filled parent.
+        // Release OTO children of a filled parent. The venue took them in and held them when the list arrived, whether
+        // or not it handles the other contingencies, so it is the venue that has to let them go.
         if (filled.Contingency == ContingencyType.Oto)
         {
             foreach (Order child in _pendingChildren.Where(c => c.ParentOrderId == filled.ClientOrderId).ToList())
@@ -980,6 +976,11 @@ public sealed class SimulatedExchange : IMatchingEngineHost
             }
         }
 
+        if (!_config.SupportContingentOrders)
+        {
+            return;
+        }
+
         // OCO/OUO: cancel the linked orders.
         if (filled.Contingency is ContingencyType.Oco or ContingencyType.Ouo || _restoredLinks.ContainsKey(filled.ClientOrderId))
         {
@@ -989,11 +990,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
 
     private void HandleContingencyOnClose(Order closed, UnixNanos ts)
     {
-        if (!_config.SupportContingentOrders)
-        {
-            return;
-        }
-
+        // The children this venue is holding for a parent that closed unfilled have nothing left to wait for.
         if (closed.Contingency == ContingencyType.Oto)
         {
             foreach (Order child in _pendingChildren.Where(c => c.ParentOrderId == closed.ClientOrderId).ToList())
