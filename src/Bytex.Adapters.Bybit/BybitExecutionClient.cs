@@ -605,6 +605,20 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         }
 
         JsonElement result = await _http.GetSignedAsync("/v5/order/realtime", q, ct).ConfigureAwait(false);
+        OrderStatusReport? live = FirstReport(result);
+        if (live is not null || (clientOrderId is null && venueOrderId is null))
+        {
+            return live;
+        }
+
+        // The realtime read keeps only the newest 500 closed orders, and none of them after a venue restart; the
+        // venue's documentation sends every older closed order to the order history, which takes the same id.
+        JsonElement history = await _http.GetSignedAsync("/v5/order/history", q, ct).ConfigureAwait(false);
+        return FirstReport(history);
+    }
+
+    private OrderStatusReport? FirstReport(JsonElement result)
+    {
         foreach (JsonElement o in result.GetProperty("list").EnumerateArray())
         {
             OrderStatusReport? report = ParseOrder(o);
