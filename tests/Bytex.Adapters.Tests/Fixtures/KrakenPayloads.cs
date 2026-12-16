@@ -226,6 +226,18 @@ internal static class KrakenPayloads
         + ",\"fees\":" + fees + ",\"liquidity_ind\":\"" + liquidity + "\",\"order_status\":\"filled\","
         + "\"timestamp\":\"2026-09-25T17:49:05.000000Z\"}]}";
 
+    /// <summary>
+    /// The venue changing a resting order by itself, which the <c>executions</c> channel reports as
+    /// <c>restated</c>: "an engine initiated amend on the order for maintenance of position or book". It carries the
+    /// order as it now stands, as a user's own amend does. PUBLISHED SHAPE.
+    /// </summary>
+    public static string Restated(string clientOrderId, string orderQty) =>
+        "{\"channel\":\"executions\",\"type\":\"update\",\"data\":[{\"exec_type\":\"restated\","
+        + "\"order_id\":\"OQCLML-BW3P3-BUCMWZ\",\"cl_ord_id\":\"" + clientOrderId
+        + "\",\"symbol\":\"BTC/USD\",\"side\":\"buy\",\"order_type\":\"limit\",\"order_qty\":" + orderQty
+        + ",\"cum_qty\":0,\"limit_price\":50000,\"amended\":true,\"order_status\":\"new\","
+        + "\"timestamp\":\"2026-09-25T17:49:01.000000Z\"}]}";
+
     /// <summary>An account's balances over REST. PUBLISHED SHAPE of <c>/0/private/BalanceEx</c>.</summary>
     public static readonly string BalanceEx = Envelope("""
         {"ZUSD":{"balance":"100000.0000","hold_trade":"250.0000"},"XXBT":{"balance":"1.5000000000","hold_trade":"0.0000000000"}}
