@@ -1,3 +1,6 @@
+using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Primitives;
 using Bytex.Indicators.Tests.Support;
 
 namespace Bytex.Indicators.Tests;
@@ -386,5 +389,61 @@ public class ExtendedIndicatorTests
 
         imbalance.Update(Make.Book([], [(101m, 7m)]));
         Assert.Equal(-1m, imbalance.Value);
+    }
+
+    [Fact]
+    public void A_book_imbalance_does_not_overflow_when_bid_and_ask_sizes_exceed_decimal_max_together()
+    {
+        // Valid Quantity sizes whose sum exceeds decimal.MaxValue (~7.92e28):
+        // (6e28 - 2e28) / (6e28 + 2e28) = 0.5 and (5e28 - 5e28) / (5e28 + 5e28) = 0.
+        static OrderBook SingleLevelBook(decimal bidSize, decimal askSize)
+        {
+            OrderBook book = new(Make.Instrument, BookType.L2);
+            book.Apply(new OrderBookDelta(Make.Instrument, BookAction.Update, new BookOrder(OrderSide.Buy, new Price(100m, 2), new Quantity(bidSize, 0), 1UL), RecordFlags.None, 1UL, Make.Epoch2024, Make.Epoch2024));
+            book.Apply(new OrderBookDelta(Make.Instrument, BookAction.Update, new BookOrder(OrderSide.Sell, new Price(101m, 2), new Quantity(askSize, 0), 2UL), RecordFlags.None, 2UL, Make.Epoch2024, Make.Epoch2024));
+            return book;
+        }
+
+        const decimal Six = 60_000_000_000_000_000_000_000_000_000m;
+        const decimal Two = 20_000_000_000_000_000_000_000_000_000m;
+        const decimal Five = 50_000_000_000_000_000_000_000_000_000m;
+
+        BookImbalance fromQuote = new(levels: 1);
+        BookImbalance fromBook = new(levels: 1);
+
+        fromQuote.Update(new QuoteTick(Make.Instrument, new Price(100m, 2), new Price(101m, 2), new Quantity(Six, 0), new Quantity(Two, 0), Make.Epoch2024, Make.Epoch2024));
+        fromBook.Update(SingleLevelBook(Six, Two));
+
+        Assert.True(fromQuote.IsInitialized);
+        Assert.True(fromBook.IsInitialized);
+        Check.Close(0.5m, fromQuote.Value, 0.0000000001m);
+        Assert.Equal(fromQuote.Value, fromBook.Value);
+        Assert.Equal(Six, fromBook.BidSize);
+        Assert.Equal(Two, fromBook.AskSize);
+
+        fromQuote.Update(new QuoteTick(Make.Instrument, new Price(100m, 2), new Price(101m, 2), new Quantity(Five, 0), new Quantity(Five, 0), Make.Epoch2024, Make.Epoch2024));
+        fromBook.Update(SingleLevelBook(Five, Five));
+
+        Assert.Equal(0m, fromQuote.Value);
+        Assert.Equal(0m, fromBook.Value);
+    }
+
+    [Fact]
+    public void A_book_imbalance_preserves_prior_state_if_depth_summation_overflows()
+    {
+        BookImbalance imbalance = new(levels: 2);
+        imbalance.Update(Make.Book([(100m, 3m)], [(101m, 1m)]));
+
+        OrderBook overflowingAsks = new(Make.Instrument, BookType.L2);
+        const decimal Five = 50_000_000_000_000_000_000_000_000_000m;
+        overflowingAsks.Apply(new OrderBookDelta(Make.Instrument, BookAction.Update, new BookOrder(OrderSide.Buy, new Price(100m, 2), new Quantity(9m, 0), 1UL), RecordFlags.None, 1UL, Make.Epoch2024, Make.Epoch2024));
+        overflowingAsks.Apply(new OrderBookDelta(Make.Instrument, BookAction.Update, new BookOrder(OrderSide.Sell, new Price(101m, 2), new Quantity(Five, 0), 2UL), RecordFlags.None, 2UL, Make.Epoch2024, Make.Epoch2024));
+        overflowingAsks.Apply(new OrderBookDelta(Make.Instrument, BookAction.Update, new BookOrder(OrderSide.Sell, new Price(102m, 2), new Quantity(Five, 0), 3UL), RecordFlags.None, 3UL, Make.Epoch2024, Make.Epoch2024));
+
+        Assert.Throws<OverflowException>(() => imbalance.Update(overflowingAsks));
+        Assert.True(imbalance.IsInitialized);
+        Assert.Equal(3m, imbalance.BidSize);
+        Assert.Equal(1m, imbalance.AskSize);
+        Assert.Equal(0.5m, imbalance.Value);
     }
 }
