@@ -846,7 +846,7 @@ internal sealed class OrderMatchingEngine
                 if (!triggered && IsStopTriggered(order.Side, CurrentTrigger(order), order.TriggerType))
                 {
                     Trigger(order);
-                    MatchLimit(order, order.Price!.Value.Value, aggressive: true);
+                    MatchLimit(order, order.Price!.Value.Value, aggressive: true, triggeredAt: CurrentTrigger(order));
                 }
                 else if (triggered)
                 {
@@ -884,7 +884,7 @@ internal sealed class OrderMatchingEngine
                 if (!triggered && IsTouched(order.Side, order.TriggerPrice!.Value.Value, order.TriggerType))
                 {
                     Trigger(order);
-                    MatchLimit(order, order.Price!.Value.Value, aggressive: true);
+                    MatchLimit(order, order.Price!.Value.Value, aggressive: true, triggeredAt: order.TriggerPrice!.Value.Value);
                 }
                 else if (triggered)
                 {
@@ -895,12 +895,32 @@ internal sealed class OrderMatchingEngine
         }
     }
 
-    private void MatchLimit(Order order, decimal limitPrice, bool aggressive)
+    private void MatchLimit(Order order, decimal limitPrice, bool aggressive, decimal? triggeredAt = null)
     {
         decimal? opposite = order.IsBuy ? _ask : _bid;
         if (opposite is null)
         {
             return;
+        }
+
+        if (aggressive && _continuousMove && triggeredAt is { } triggerPrice)
+        {
+            // The path crosses the trigger before the extreme. A passive limit can rest for the rest of the move.
+            bool marketableAtTrigger = order.IsBuy ? triggerPrice <= limitPrice : triggerPrice >= limitPrice;
+            if (marketableAtTrigger)
+            {
+                Take(order, triggerPrice, limitPrice);
+                return;
+            }
+
+            if (order.TimeInForce is TimeInForce.Ioc or TimeInForce.Fok)
+            {
+                Close(order);
+                Cancel(order);
+                return;
+            }
+
+            aggressive = false;
         }
 
         bool through = order.IsBuy ? opposite.Value < limitPrice : opposite.Value > limitPrice;
