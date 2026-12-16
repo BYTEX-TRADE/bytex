@@ -393,9 +393,10 @@ internal sealed class OrderMatchingEngine
             }
 
             decimal left = LeftAt(level.Price.Value, level.Size.Value);
-            if (left > 0m)
+            decimal fillable = _instrument.MakeQuantity(left).Value;
+            if (fillable > 0m)
             {
-                yield return (level.Price.Value, left);
+                yield return (level.Price.Value, fillable);
             }
         }
     }
@@ -1068,7 +1069,7 @@ internal sealed class OrderMatchingEngine
         // The walk is over and the order is not done: it has eaten everything it could reach. What becomes of the
         // rest is the same rule as anywhere else - a market order and an immediate-or-cancel order give it up, a
         // market-to-limit order rests it at the price it got, a limit order goes on resting at its own.
-        if (order.Type == OrderType.Market || order.TimeInForce == TimeInForce.Ioc)
+        if (order.Type == OrderType.Market || order.TimeInForce is TimeInForce.Ioc or TimeInForce.Fok)
         {
             Close(order);
             Cancel(order);
