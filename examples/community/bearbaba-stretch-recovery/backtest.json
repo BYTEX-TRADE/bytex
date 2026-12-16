@@ -1,0 +1,39 @@
+{
+    "data": [
+        {
+            "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+            "catalogPath": "./catalog",
+            "dataKind": "bars"
+        }
+    ],
+    "engine": {
+        "runId": "bearbaba-stretch-recovery",
+        "tradingRuntime": {
+            "moduleHostId": "BACKTESTER-001"
+        }
+    },
+    "outputDirectory": "./reports",
+    "strategies": [
+        {
+            "name": "Stretch recovery (document)",
+            "payload": {
+                "documentPath": "examples/community/bearbaba-stretch-recovery/strategy.json",
+                "strategyId": "StretchRecovery-001"
+            },
+            "providerId": "bytex.document"
+        }
+    ],
+    "venues": [
+        {
+            "accountType": "cash",
+            "barExecution": "ohlcPath",
+            "fillModelSeed": 42,
+            "probFillOnLimit": 1,
+            "probSlippage": 0,
+            "startingBalances": [
+                "100000 USDT"
+            ],
+            "venue": "SIM"
+        }
+    ]
+}
