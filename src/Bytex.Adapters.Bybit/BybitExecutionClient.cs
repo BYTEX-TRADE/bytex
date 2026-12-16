@@ -549,10 +549,25 @@ public sealed class BybitExecutionClient : ExecutionClientBase
 
     public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
+        Dictionary<string, object> body = new()
+        {
+            ["category"] = Category,
+            ["symbol"] = BybitVenue.ToRawSymbol(command.MarketKey),
+            ["orderLinkId"] = command.ClientOrderId.Value,
+        };
+
+        // On spot the venue reads a cancel with no filter as orderFilter=Order, which does not reach a conditional
+        // order, and the stops this client places there carry orderFilter=StopOrder (see AddTrigger).
+        if (_config.ProductType == BybitProductType.Spot
+            && Services.Cache.Order(command.ClientOrderId)?.Type is OrderType.StopMarket or OrderType.StopLimit or OrderType.MarketIfTouched or OrderType.LimitIfTouched)
+        {
+            body["orderFilter"] = "StopOrder";
+        }
+
         GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
-            await _http.PostSignedAsync("/v5/order/cancel", new { category = Category, symbol = BybitVenue.ToRawSymbol(command.MarketKey), orderLinkId = command.ClientOrderId.Value }, ct).ConfigureAwait(false);
+            await _http.PostSignedAsync("/v5/order/cancel", body, ct).ConfigureAwait(false);
         }
         catch (BybitApiException e)
         {

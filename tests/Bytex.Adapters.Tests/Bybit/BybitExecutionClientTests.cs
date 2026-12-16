@@ -164,7 +164,7 @@ public sealed class BybitExecutionClientTests
         Assert.Equal("Order does not exist", ((OrderCancelRejected)rig.Sink.AllOrderEvents[2]).Reason);
     }
 
-    [Fact(Skip = "BUG: #1838 Bybit spot cancel of a stop order omits orderFilter=StopOrder")]
+    [Fact]
     public async Task Cancelling_a_spot_stop_order_names_the_stop_order_filter_the_venue_needs()
     {
         // On spot the venue reads a cancel with no orderFilter as orderFilter=Order, which does not reach a
