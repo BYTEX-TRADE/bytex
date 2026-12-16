@@ -354,4 +354,29 @@ public class CacheOrderAndPositionIndexTests
         Assert.True(healthy);
         Assert.False(cache.CheckIntegrity());
     }
+
+    [Fact]
+    public void Updating_unregistered_orders_or_positions_throws_without_corrupting_indexes()
+    {
+        Cache cache = new();
+        CurrencyPair instrument = TestInstruments.BtcUsdt();
+        LimitOrder order = TestOrders.Limit("O-UNREG", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        order.Apply(TestEvents.Submitted(order));
+        order.Apply(TestEvents.Accepted(order, "V-UNREG"));
+
+        MarketOrder posOrder = TestOrders.Market("O-POS", TestIds.BtcUsdt, OrderSide.Buy, "1.000");
+        Position position = new(instrument, TestEvents.Filled(posOrder, "T-UNREG", "1.000", "50000.00", positionId: new PositionId("P-UNREG")));
+
+        Assert.Throws<InvalidOperationException>(() => cache.UpdateOrder(order));
+        Assert.Throws<InvalidOperationException>(() => cache.UpdateOrderPendingCancelLocal(order));
+        Assert.Throws<InvalidOperationException>(() => cache.UpdatePosition(position));
+
+        Assert.False(cache.IsOrderOpen(order.ClientOrderId));
+        Assert.False(cache.IsOrderPendingCancelLocal(order.ClientOrderId));
+        Assert.Null(cache.ClientOrderIdFor(new VenueOrderId("V-UNREG")));
+        Assert.Equal(0, cache.OwnOrders.Count);
+        Assert.False(cache.IsPositionOpen(position.Id));
+        Assert.Null(cache.PositionIdFor(posOrder.ClientOrderId));
+        Assert.True(cache.CheckIntegrity());
+    }
 }
