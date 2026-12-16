@@ -119,4 +119,59 @@ public sealed class LeverageSizingTests
         Assert.Equal(one, ten);
         Assert.InRange(one / Balance, 0.95m, 1m);
     }
+
+    /// <summary>Inverse perpetual as Bybit lists BTCUSD: quoted in USD, one contract is one dollar, margined and settled in BTC.</summary>
+    private static CryptoPerpetual InversePerp() => new(new InstrumentSpec
+    {
+        Id = new MarketKey(new Symbol("BTCUSD-PERP"), Fixtures.Sim),
+        AssetClass = AssetClass.Crypto,
+        InstrumentClass = InstrumentClass.Swap,
+        QuoteCurrency = Currencies.USD,
+        BaseCurrency = Currencies.BTC,
+        SettlementCurrency = Currencies.BTC,
+        IsInverse = true,
+        PricePrecision = 1,
+        SizePrecision = 0,
+        PriceIncrement = new Price(0.5m, 1),
+        SizeIncrement = new Quantity(1m, 0),
+        MarginInit = 0.05m,
+        MarginMaint = 0.025m,
+    });
+
+    /// <summary>The size the entry was sent with on an inverse contract and a one-bitcoin account at 1x, or 0 when nothing was sent.</summary>
+    private static decimal InverseOrderSize(string sizing)
+    {
+        CryptoPerpetual traded = InversePerp();
+        StrategyDocument document = DocumentJson.Deserialize(Document(traded.Id.ToString()).Replace("""{ "mode": "notional", "value": "10000000" }""", sizing, StringComparison.Ordinal));
+        ValidationReport report = new DocumentValidator().Validate(document);
+        Assert.True(report.IsValid, string.Join("; ", report.Findings.Select(f => f.Code + " " + f.Message)));
+
+        CandleSeries candleSeries = Fixtures.MinuteBars(traded);
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "inverse-sizing" });
+        engine.AddInstrument(traded);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Margin,
+            StartingBalances = [new Money(1m, Currencies.BTC)],
+            DefaultLeverage = 1m,
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.BTC)),
+            BarVolumeShare = null,
+        });
+        engine.AddData(Fixtures.RandomWalkBars(traded, candleSeries, 40).Cast<IData>());
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = new StrategyId("Doc-001") });
+        engine.AddStrategy(strategy);
+        engine.Run();
+
+        return engine.TradingRuntime.Cache.Orders().Select(o => o.Quantity.Value).FirstOrDefault();
+    }
+
+    [Fact]
+    public void An_inverse_contract_is_sized_in_contracts()
+    {
+        // One bitcoin at 1x carries about 50,000 one-dollar contracts at a price near 50,000, so 100 contracts fit many
+        // times over and are sent as asked, and 5,000 USD of notional is 5,000 contracts of one dollar each.
+        Assert.Equal(100m, InverseOrderSize("""{ "mode": "fixed", "value": "100" }"""));
+        Assert.Equal(5000m, InverseOrderSize("""{ "mode": "notional", "value": "5000" }"""));
+    }
 }
