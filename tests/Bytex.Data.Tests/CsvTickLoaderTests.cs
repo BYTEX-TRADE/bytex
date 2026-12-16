@@ -18,6 +18,20 @@ public sealed class CsvTickLoaderTests : IDisposable
     public void Dispose() => _temp.Dispose();
 
     [Fact]
+    public void A_quoted_decimal_comma_does_not_move_a_trade_into_the_next_second()
+    {
+        string path = _temp.WriteLines("trades.csv",
+            "timestamp,price,size,trade_id",
+            "2024-01-01T00:00:01Z,42001.50,0.125,B",
+            "\"2024-01-01T00:00:00,999999999Z\",42000.25,0.25,A");
+
+        IReadOnlyList<TradeTick> trades = CsvLoader.LoadTradeTicks(path, TestInstruments.BtcUsdt());
+
+        Assert.Equal(["A", "B"], trades.Select(t => t.TradeId.Value));
+        Assert.Equal(Jan1 + 999_999_999, trades[0].CreatedTime.Value);
+    }
+
+    [Fact]
     public void Default_quote_columns_map_to_every_quote_field()
     {
         string path = _temp.WriteLines(

@@ -228,6 +228,14 @@ public static class CsvLoader
         switch (format)
         {
             case "iso":
+                // ISO permits a decimal comma. Give UnixNanos the same fractional seconds
+                // as for a dot so that parsing does not round them to a 100 ns tick.
+                int comma = text.AsSpan().IndexOf(',');
+                if (comma >= 6 && text[comma - 6] == ':' && text[comma - 3] == ':'
+                    && comma + 1 < text.Length && char.IsAsciiDigit(text[comma + 1]))
+                {
+                    text = string.Concat(text.AsSpan(0, comma), ".", text.AsSpan(comma + 1));
+                }
                 return UnixNanos.Parse(text);
             case "unix_s":
                 return UnixNanos.FromSeconds(long.Parse(text, CultureInfo.InvariantCulture));
