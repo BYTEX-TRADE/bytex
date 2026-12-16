@@ -165,6 +165,85 @@ public sealed class RateOfChange : Indicator
 }
 
 /// <summary>
+/// Trix: the one-bar rate of change of an EMA that has been applied three times, in percent. Smoothing the
+/// price three times takes out the short cycles a single average leaves behind, so what is left is the
+/// direction of the trend it turns on. The first value needs three periods of history, because each average
+/// only starts reporting once the one feeding it has.
+/// </summary>
+public sealed class Trix : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 15;
+
+    private readonly int _period;
+    private readonly ExponentialMovingAverage _first;
+    private readonly ExponentialMovingAverage _second;
+    private readonly ExponentialMovingAverage _third;
+    private decimal _previous;
+    private bool _hasPrevious;
+
+    public Trix(int period, PriceType priceType = PriceType.Last)
+        : base($"TRIX({period})", priceType)
+    {
+        // Three averages of no period each would report the price itself for ever, which reads as a change of zero.
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _period = period;
+        _first = new ExponentialMovingAverage(period, priceType);
+        _second = new ExponentialMovingAverage(period, priceType);
+        _third = new ExponentialMovingAverage(period, priceType);
+    }
+
+    public int Period => _period;
+
+    /// <summary>Value in percent: the change in the triple-smoothed average since the previous input.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        HasInputs = true;
+        _first.UpdateRaw(value);
+        if (!_first.IsInitialized)
+        {
+            return;
+        }
+
+        _second.UpdateRaw(_first.Value);
+        if (!_second.IsInitialized)
+        {
+            return;
+        }
+
+        _third.UpdateRaw(_second.Value);
+        if (!_third.IsInitialized)
+        {
+            return;
+        }
+
+        // The first input that finds the third average initialized has nothing to compare it with yet, so the
+        // indicator reports its first value one input later rather than dividing by a number still settling.
+        if (_hasPrevious)
+        {
+            Value = _previous == 0m ? 0m : (_third.Value - _previous) / _previous * Scales.Percent;
+            IsInitialized = true;
+        }
+
+        _previous = _third.Value;
+        _hasPrevious = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _first.Reset();
+        _second.Reset();
+        _third.Reset();
+        _previous = 0m;
+        _hasPrevious = false;
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// Stochastic oscillator (%K and %D).
 /// </summary>
 public sealed class Stochastics : Indicator
