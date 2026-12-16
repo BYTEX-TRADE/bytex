@@ -315,4 +315,30 @@ public sealed class GateInstrumentProviderTests
         Assert.Equal("BI-WEEKLY", btc.Info![GateFuturesVenue.CycleInfo]);
         Assert.Equal(default, btc.Activation);
     }
+
+    [Fact]
+    public async Task Spot_parser_handles_negative_and_oversized_declared_places_via_VenuePrecision()
+    {
+        const string payload = """
+            [
+              {"id":"BIG_USDT","base":"BIG","quote":"USDT","fee":"0.2","min_base_amount":"10","min_quote_amount":"1","amount_precision":-1,"precision":-2,"trade_status":"tradable"},
+              {"id":"TINY_USDT","base":"TINY","quote":"USDT","fee":"0.2","min_base_amount":"1","min_quote_amount":"1","amount_precision":22,"precision":22,"trade_status":"tradable"}
+            ]
+            """;
+
+        await using LoopbackServer server = new();
+        GateInstrumentProvider provider = await SpotAsync(
+            new Routes().On("GET", "/api/v4/spot/currency_pairs", payload),
+            server);
+
+        Instrument big = provider.Find(MarketKey.Parse("bx-market:v2/GATE/BIG_USDT"))!;
+        Assert.Equal(0, big.PricePrecision);
+        Assert.Equal(100m, big.PriceIncrement.Value);
+        Assert.Equal(0, big.SizePrecision);
+        Assert.Equal(10m, big.SizeIncrement.Value);
+
+        Instrument tiny = provider.Find(MarketKey.Parse("bx-market:v2/GATE/TINY_USDT"))!;
+        Assert.Equal(Core.Adapters.VenuePrecision.Max, tiny.PricePrecision);
+        Assert.Equal(Core.Adapters.VenuePrecision.Max, tiny.SizePrecision);
+    }
 }
