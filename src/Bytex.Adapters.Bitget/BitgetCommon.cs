@@ -1124,10 +1124,8 @@ public sealed class BitgetInstrumentProvider : InstrumentProviderBase
             return null;
         }
 
-        (byte pricePrecision, _) = VenuePrecision.FromDeclaredPlaces(item.Long("pricePrecision"));
-        (byte sizePrecision, _) = VenuePrecision.FromDeclaredPlaces(item.Long("quantityPrecision"));
-        decimal tick = Json.Increment(pricePrecision);
-        decimal step = Json.Increment(sizePrecision);
+        (byte pricePrecision, decimal tick) = VenuePrecision.FromDeclaredPlaces(item.Long("pricePrecision"));
+        (byte sizePrecision, decimal step) = VenuePrecision.FromDeclaredPlaces(item.Long("quantityPrecision"));
 
         // The venue spells a base currency in the case it is traded under - "rCVCO" - and the symbol in upper case, so
         // the currency code is taken as written and the symbol as written, and the two agree on every pair listed.
@@ -1189,9 +1187,9 @@ public sealed class BitgetInstrumentProvider : InstrumentProviderBase
 
         // A tick is the last-digit step at the stated number of places: BTCUSDT is one step at one place, so 0.1, and
         // a contract with priceEndStep 5 at one place moves in halves.
-        (byte pricePrecision, _) = VenuePrecision.FromDeclaredPlaces(item.Long("pricePlace"));
+        (byte pricePrecision, decimal baseTick) = VenuePrecision.FromDeclaredPlaces(item.Long("pricePlace"));
         decimal endStep = item.Dec("priceEndStep");
-        decimal tick = (endStep > 0m ? endStep : 1m) * Json.Increment(pricePrecision);
+        decimal tick = (endStep > 0m ? endStep : 1m) * baseTick;
         (byte sizePrecision, _) = VenuePrecision.FromDeclaredPlaces(item.Long("volumePlace"));
         decimal step = item.Dec("sizeMultiplier");
         if (tick <= 0m || step <= 0m)
