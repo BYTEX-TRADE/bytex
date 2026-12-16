@@ -80,7 +80,9 @@ public sealed class KrakenDataClient : DataClientBase
     private readonly Dictionary<string, object> _subscriptions = new(StringComparer.Ordinal);
     private readonly Dictionary<CandleSeries, Candle> _forming = new();
     private readonly Dictionary<MarketKey, Book> _books = new();
+    private readonly HashSet<MarketKey> _bookSubscribers = [];
     private readonly object _gate = new();
+    private long _bookSequence;
     private WebSocketClient? _ws;
     private CancellationTokenSource? _closer;
 
@@ -229,6 +231,11 @@ public sealed class KrakenDataClient : DataClientBase
                 break;
 
             case SubscribeOrderBookDeltas d:
+                lock (_gate)
+                {
+                    _bookSubscribers.Add(d.MarketKey);
+                }
+
                 Add(Key(KrakenStream.BookChannel, d.MarketKey), new
                 {
                     channel = KrakenStream.BookChannel,
@@ -297,6 +304,7 @@ public sealed class KrakenDataClient : DataClientBase
             if (command is UnsubscribeOrderBookDeltas ud)
             {
                 _books.Remove(ud.MarketKey);
+                _bookSubscribers.Remove(ud.MarketKey);
             }
         }
 
@@ -450,10 +458,12 @@ public sealed class KrakenDataClient : DataClientBase
         }
 
         Book book;
-        decimal bestBid;
-        decimal bestBidQty;
-        decimal bestAsk;
-        decimal bestAskQty;
+        bool hasQuote;
+        bool emitDeltas;
+        decimal bestBid = 0m;
+        decimal bestBidQty = 0m;
+        decimal bestAsk = 0m;
+        decimal bestAskQty = 0m;
         lock (_gate)
         {
             if (!_books.TryGetValue(instrument.Id, out Book? held))
@@ -471,23 +481,97 @@ public sealed class KrakenDataClient : DataClientBase
 
             Apply(book.Bids, d, "bids");
             Apply(book.Asks, d, "asks");
-            if (book.Bids.Count == 0 || book.Asks.Count == 0)
+            emitDeltas = _bookSubscribers.Contains(instrument.Id);
+            hasQuote = book.Bids.Count > 0 && book.Asks.Count > 0;
+            if (hasQuote)
             {
-                return;
+                (bestBid, bestBidQty) = (book.Bids.First().Key, book.Bids.First().Value);
+                (bestAsk, bestAskQty) = (book.Asks.First().Key, book.Asks.First().Value);
             }
-
-            (bestBid, bestBidQty) = (book.Bids.First().Key, book.Bids.First().Value);
-            (bestAsk, bestAskQty) = (book.Asks.First().Key, book.Asks.First().Value);
         }
 
-        HandleData(new QuoteTick(
-            instrument.Id,
-            instrument.MakePrice(bestBid),
-            instrument.MakePrice(bestAsk),
-            instrument.MakeQuantity(bestBidQty),
-            instrument.MakeQuantity(bestAskQty),
-            d.Iso("timestamp"),
-            Clock.Timestamp));
+        UnixNanos ts = d.Iso("timestamp");
+        UnixNanos now = Clock.Timestamp;
+
+        if (hasQuote)
+        {
+            HandleData(new QuoteTick(
+                instrument.Id,
+                instrument.MakePrice(bestBid),
+                instrument.MakePrice(bestAsk),
+                instrument.MakeQuantity(bestBidQty),
+                instrument.MakeQuantity(bestAskQty),
+                ts,
+                now));
+        }
+
+        if (!emitDeltas)
+        {
+            return;
+        }
+
+        ulong sequence = (ulong)Interlocked.Increment(ref _bookSequence);
+        List<OrderBookDelta> deltas = [];
+        if (snapshot)
+        {
+            deltas.Add(OrderBookDelta.Clear(instrument.Id, sequence, ts, now));
+        }
+
+        ulong orderId = 0;
+        AppendBookDeltas(deltas, instrument, d, "bids", OrderSide.Buy, snapshot, sequence, ts, now, ref orderId);
+        AppendBookDeltas(deltas, instrument, d, "asks", OrderSide.Sell, snapshot, sequence, ts, now, ref orderId);
+
+        if (deltas.Count > 0)
+        {
+            HandleData(new OrderBookDeltas(
+                instrument.Id,
+                deltas,
+                snapshot ? RecordFlags.Snapshot | RecordFlags.Last : RecordFlags.Last,
+                sequence,
+                ts,
+                now));
+        }
+    }
+
+    private static void AppendBookDeltas(
+        List<OrderBookDelta> deltas,
+        Instrument instrument,
+        JsonElement d,
+        string name,
+        OrderSide side,
+        bool snapshot,
+        ulong sequence,
+        UnixNanos ts,
+        UnixNanos now,
+        ref ulong orderId)
+    {
+        if (!d.TryGetProperty(name, out JsonElement levels) || levels.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (JsonElement level in levels.EnumerateArray())
+        {
+            decimal price = level.Dec("price");
+            decimal qty = level.Dec("qty");
+            if (snapshot && qty <= 0m)
+            {
+                continue;
+            }
+
+            BookAction action = qty <= 0m
+                ? BookAction.Delete
+                : snapshot ? BookAction.Add : BookAction.Update;
+
+            deltas.Add(new OrderBookDelta(
+                instrument.Id,
+                action,
+                new BookOrder(side, instrument.MakePrice(price), instrument.MakeQuantity(Math.Max(0m, qty)), ++orderId),
+                RecordFlags.None,
+                sequence,
+                ts,
+                now));
+        }
     }
 
     private static void Apply(SortedDictionary<decimal, decimal> side, JsonElement d, string name)
