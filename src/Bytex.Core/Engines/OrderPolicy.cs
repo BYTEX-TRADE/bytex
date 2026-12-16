@@ -1003,8 +1003,18 @@ public sealed class OrderPolicy : Component
     /// Which period a moment falls in. Periods are counted off the epoch rather than from when the engine happened to
     /// start, so a day is a UTC day for every engine that measures one.
     /// </summary>
-    private long PeriodOf(UnixNanos ts) =>
-        _limits.LossPeriod.Ticks <= 0 ? 0 : ts.Value / (_limits.LossPeriod.Ticks * UnixNanos.NanosPerTick);
+    private long PeriodOf(UnixNanos ts)
+    {
+        Int128 interval = (Int128)_limits.LossPeriod.Ticks * UnixNanos.NanosPerTick;
+        if (interval <= 0)
+        {
+            return 0;
+        }
+
+        // A negative timestamp between boundaries belongs to the preceding period.
+        (Int128 period, Int128 remainder) = Int128.DivRem(ts.Value, interval);
+        return (long)period - (remainder < 0 ? 1 : 0);
+    }
 
     /// <summary>
     /// Where the venue stood when the current period opened. A period that rolled while the engine was running is
