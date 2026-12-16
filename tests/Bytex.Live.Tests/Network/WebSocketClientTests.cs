@@ -164,6 +164,36 @@ public sealed class WebSocketClientTests
     }
 
     [Fact]
+    public async Task A_throwing_disconnect_handler_does_not_stop_the_client_from_reconnecting()
+    {
+        await using LoopbackServer server = new();
+        TaskCompletionSource<bool> reconnected = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using WebSocketClient client = new(Config(server))
+        {
+            OnConnected = isReconnect =>
+            {
+                if (isReconnect)
+                {
+                    reconnected.TrySetResult(true);
+                }
+
+                return Task.CompletedTask;
+            },
+            OnDisconnected = _ => throw new InvalidOperationException("handler bug"),
+        };
+        await client.ConnectAsync().WaitAsync(_timeout);
+        WsSession first = await server.NextSessionAsync();
+
+        first.Drop();
+
+        // The stream must come back whatever the handler did: a dead receive loop means a feed that stays silent
+        // with nothing anywhere saying so.
+        WsSession second = await server.NextSessionAsync(_timeout);
+        Assert.True(await reconnected.Task.WaitAsync(_timeout));
+        Assert.Equal(first.Path, second.Path);
+    }
+
+    [Fact]
     public async Task After_a_reconnection_traffic_flows_in_both_directions_on_the_new_socket()
     {
         await using LoopbackServer server = new();

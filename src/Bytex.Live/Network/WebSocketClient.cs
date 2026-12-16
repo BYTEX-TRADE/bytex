@@ -252,7 +252,17 @@ public sealed class WebSocketClient : IAsyncDisposable
                 _log.LogWarning("WebSocket {Url} disconnected: {Message}", _config.Url, e.Message);
                 if (OnDisconnected is { } onDisconnected)
                 {
-                    await onDisconnected(e.Message).ConfigureAwait(false);
+                    // A throw from here would leave this catch, end the receive loop and skip the reconnect below:
+                    // the stream would go silent for good with nothing saying so. A handler bug is logged, the same
+                    // as one in a message handler, and the connection is restored regardless.
+                    try
+                    {
+                        await onDisconnected(e.Message).ConfigureAwait(false);
+                    }
+                    catch (Exception handlerError) when (handlerError is not OperationCanceledException)
+                    {
+                        _log.LogError(handlerError, "WebSocket disconnect handler threw; reconnecting anyway");
+                    }
                 }
 
                 await ReconnectAsync(ct).ConfigureAwait(false);
