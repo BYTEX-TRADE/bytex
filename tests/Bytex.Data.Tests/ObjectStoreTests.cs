@@ -77,6 +77,16 @@ public sealed class ObjectStoreTests : IDisposable
     // ----- what a local store does -----
 
     [Fact]
+    public void Deleting_a_key_with_missing_parents_is_a_no_op()
+    {
+        LocalObjectStore store = Local();
+
+        store.Delete("bars/never-created/1.parquet");
+
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
+    }
+
+    [Fact]
     public async Task A_key_is_the_same_key_on_every_platform()
     {
         LocalObjectStore store = Local();
