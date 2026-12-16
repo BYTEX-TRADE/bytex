@@ -502,6 +502,16 @@ public sealed class BacktestNode
                     },
                     ct).ConfigureAwait(false);
 
+                // A run that reported nothing in this currency reads as a row of zeros, which is a score nobody earned.
+                // When a whole first generation is like that the currency is a slip, and more runs would not mend it.
+                List<Currency> reported = [.. generation.Runs.SelectMany(r => r.Result?.Currencies.Select(c => c.Currency) ?? []).Distinct()];
+                if (index == 0 && reported.Count > 0 && !reported.Contains(currency))
+                {
+                    throw new InvalidOperationException(
+                        $"No run of this search reports anything in {currency.Code}, so there is nothing to judge a candidate by. "
+                        + $"The runs report {string.Join(", ", reported.Select(c => c.Code).Order(StringComparer.Ordinal))}.");
+                }
+
                 IReadOnlyList<BacktestBatchRow> rows = generation.Rows(currency);
                 for (int at = 0; at < toRun.Count; at++)
                 {
@@ -513,7 +523,7 @@ public sealed class BacktestNode
                         Index = at,
                         Point = toRun[at],
                         Run = generation.Runs[at],
-                        Fitness = row.Failure.Length == 0 ? fitness(row) : null,
+                        Fitness = generation.Runs[at].Result?.Currencies.Any(c => c.Currency.Equals(currency)) == true ? fitness(row) : null,
                     };
                 }
             }

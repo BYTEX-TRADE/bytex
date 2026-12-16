@@ -486,4 +486,20 @@ public sealed class BacktestSearchTests : IDisposable
 
         Assert.Contains("nothing to judge a candidate by", error.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task A_search_judged_in_a_currency_no_run_reports_is_refused_and_says_what_there_is()
+    {
+        // The account is in USDT. Asked for USD, every candidate used to score zero and the first one drawn was "best".
+        await WriteCatalogAsync();
+        BacktestSearchConfig search = Search("wrong-currency") with
+        {
+            Objective = new BacktestSearchObjective { Figure = "returnPercent", Currency = "USD" },
+        };
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => Node().RunSearchAsync(search));
+
+        Assert.Contains("in USD,", error.Message, StringComparison.Ordinal);
+        Assert.Contains("USDT", error.Message, StringComparison.Ordinal);
+    }
 }
