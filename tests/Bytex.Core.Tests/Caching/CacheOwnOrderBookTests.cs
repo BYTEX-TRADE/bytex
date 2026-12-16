@@ -213,6 +213,22 @@ public class CacheOwnOrderBookTests
         Assert.Equal(2, cache.OwnOrders.QueuePosition(second.ClientOrderId));
     }
 
+    [Fact]
+    public void A_print_the_book_has_already_shown_is_not_taken_off_the_queue_a_second_time()
+    {
+        // The book and the prints arrive on separate feeds and in either order. Here the level already shows the 3 that
+        // traded (5 down to 2) when the print of those 3 arrives. The remarks on OwnOrderBook promise that a smaller
+        // level is taken as a floor rather than a subtraction, "so the two cannot count the same size twice".
+        Cache cache = WithBook();
+        LimitOrder order = Resting(cache, "O-1", OrderSide.Buy, 49_000m);
+
+        cache.OwnOrders.Observe(Applied(cache, (OrderSide.Buy, 49_000m, 2m, 1UL)));
+        cache.AddTradeTick(Trade(49_000m, 3m, AggressorSide.Seller));
+
+        // 5 ahead at join, 3 traded away: 2 left, which is also what the book says. Not 0.
+        Assert.Equal(2m, cache.OwnOrders.SizeAhead(order.ClientOrderId));
+    }
+
     private static OrderBook Applied(Cache cache, params (OrderSide Side, decimal Price, decimal Size, ulong Id)[] rows)
     {
         OrderBook book = cache.GetOrCreateOrderBook(Btc.Id, BookType.L2);
