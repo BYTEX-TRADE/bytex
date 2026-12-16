@@ -12,6 +12,8 @@
     <ProjectReference Include="../../src/Bytex.Cli/Bytex.Cli.csproj" />
     <!-- The example plugin, so a test can hand the real executable a real plugin directory. -->
     <ProjectReference Include="../../examples/Bytex.Examples.Nodes/Bytex.Examples.Nodes.csproj" />
+    <!-- The example strategies, so the C# example people copy is run rather than merely shipped. -->
+    <ProjectReference Include="../../examples/Bytex.Examples/Bytex.Examples.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -44,8 +44,9 @@ public sealed class EmaCross : Strategy<EmaCrossConfig>
         _instrument = Cache.Instrument(Config.MarketKey);
         if (_instrument is null)
         {
-            Log.LogError("Instrument {MarketKey} not found; stopping", Config.MarketKey);
-            Stop();
+            // Stop() cannot be called while the strategy is still starting: it throws and leaves the strategy faulted.
+            // Without its instrument it subscribes to nothing, so it never trades.
+            Log.LogError("Instrument {MarketKey} not found; not trading", Config.MarketKey);
             return;
         }
 
