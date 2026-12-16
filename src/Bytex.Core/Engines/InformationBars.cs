@@ -72,7 +72,7 @@ public abstract class InformationBarAggregator : BarAggregator
         {
             SamplingMethod.Tick => 1m,
             SamplingMethod.Volume => size.Value,
-            _ => size.Value * price.Value,
+            _ => size.Value * Math.Abs(price.Value),
         };
 
         Builder.Update(price, size, eventTime);
@@ -80,8 +80,8 @@ public abstract class InformationBarAggregator : BarAggregator
 
         if (Crossed())
         {
-            Emit(eventTime);
             ResetFlow();
+            Emit(eventTime);
         }
     }
 

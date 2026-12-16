@@ -301,6 +301,48 @@ public class InformationBarTests
         Assert.Throws<InvalidOperationException>(() => SamplingMethod.Minute.FlowUnit());
     }
 
+    [Fact]
+    public void Value_imbalance_and_runs_bars_use_absolute_price_magnitude_for_negative_prices()
+    {
+        (BarAggregator imbalanceAgg, List<Bar> imbalanceBars) = Build(SamplingMethod.ValueImbalance, 300);
+        (BarAggregator runsAgg, List<Bar> runsBars) = Build(SamplingMethod.ValueRuns, 300);
+        ImbalanceBarAggregator imbalance = (ImbalanceBarAggregator)imbalanceAgg;
+        RunsBarAggregator runs = (RunsBarAggregator)runsAgg;
+
+        TradeTick first = Trade(-100m, 2m, AggressorSide.Buyer, 1);
+        imbalance.HandleTradeTick(first);
+        runs.HandleTradeTick(first);
+
+        Assert.Equal(200m, imbalance.Imbalance);
+        Assert.Equal(200m, runs.Buys);
+        Assert.Empty(imbalanceBars);
+        Assert.Empty(runsBars);
+
+        TradeTick second = Trade(-100m, 1m, AggressorSide.Buyer, 2);
+        imbalance.HandleTradeTick(second);
+        runs.HandleTradeTick(second);
+
+        Assert.Single(imbalanceBars);
+        Assert.Single(runsBars);
+        Assert.Equal(0m, imbalance.Imbalance);
+        Assert.Equal(0m, runs.Buys);
+    }
+
+    [Fact]
+    public void Flow_state_is_reset_before_invoking_the_bar_handler()
+    {
+        TestClock clock = new(TestOrders.T0);
+        CandleSeries series = Type(SamplingMethod.TickImbalance, 2);
+        decimal observedImbalance = -1m;
+        ImbalanceBarAggregator? aggregator = null;
+        aggregator = new ImbalanceBarAggregator(_instrument, series, _ => observedImbalance = aggregator!.Imbalance, clock);
+
+        aggregator.HandleTradeTick(Trade(100m, 1m, AggressorSide.Buyer, 1));
+        aggregator.HandleTradeTick(Trade(100m, 1m, AggressorSide.Buyer, 2));
+
+        Assert.Equal(0m, observedImbalance);
+    }
+
     private static QuoteTick Quote(decimal price, decimal size, long seconds) => new(
         _instrument.Id,
         _instrument.MakePrice(price),
