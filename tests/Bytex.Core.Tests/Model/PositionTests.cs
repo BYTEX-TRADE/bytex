@@ -133,6 +133,21 @@ public class PositionTests
         Assert.Equal(0.04959m, position.RealizedReturn);
     }
 
+    [Theory]
+    [InlineData(OrderSide.Buy, OrderSide.Sell, 1)]
+    [InlineData(OrderSide.Sell, OrderSide.Buy, -1)]
+    public void A_negative_entry_price_preserves_the_sign_of_the_realized_return(OrderSide entry, OrderSide exit, int sign)
+    {
+        FuturesContract future = EsFuture();
+        Position position = new(future, Fill(future, entry, "2", "-20.00", "T-1"));
+
+        position.Apply(Fill(future, exit, "2", "-15.00", "T-2"));
+
+        // Two contracts at 50 USD per point move 500 USD on 2,000 USD of exposure.
+        Assert.Equal(new Money(sign * 500m, Currencies.USD), position.RealizedPnl);
+        Assert.Equal(sign * 0.25m, position.RealizedReturn);
+    }
+
     [Fact]
     public void Closing_a_long_at_a_loss_realizes_a_negative_amount()
     {
