@@ -249,7 +249,11 @@ public sealed class BacktestResult
         foreach (Currency currency in touched)
         {
             List<Position> byCurrency = positions.Where(p => p.SettlementCurrency.Equals(currency)).ToList();
-            decimal realized = byCurrency.Sum(p => p.RealizedPnl.Amount);
+
+            // A position takes a fee out of its realised P&L only when the fee is in the currency it settles in. One paid
+            // in any other currency is still that currency's money gone, and nothing else here counts it.
+            List<(UnixNanos At, decimal Amount)> feesFromElsewhere = FeesFromElsewhere(positions, currency);
+            decimal realized = byCurrency.Sum(p => p.RealizedPnl.Amount) - feesFromElsewhere.Sum(f => f.Amount);
             decimal unrealized = 0m;
             foreach (Position open in byCurrency.Where(p => p.IsOpen))
             {
@@ -264,7 +268,7 @@ public sealed class BacktestResult
             // third currency used to be reported nowhere.
             decimal commissions = positions.Sum(p => p.Commissions.TryGetValue(currency, out Money c) ? c.Amount : 0m);
             decimal start = starting.GetValueOrDefault(currency);
-            List<EquityPoint> curve = Curve(engine, currency, start, byCurrency);
+            List<EquityPoint> curve = Curve(engine, currency, start, byCurrency, feesFromElsewhere);
             curves[currency] = curve;
             (decimal maxDd, decimal maxDdPct) = MaxDrawdown(curve, start);
             List<decimal> closedPnls = byCurrency.Where(p => p.IsClosed).Select(p => p.RealizedPnl.Amount).ToList();
@@ -392,15 +396,42 @@ public sealed class BacktestResult
     /// realised and unrealised profit at that moment. A run that sampled nothing - no data, or a result assembled
     /// without a run - falls back to the old reconstruction from fills, which is all that can be known then.
     /// </summary>
-    private static List<EquityPoint> Curve(BacktestEngine engine, Currency currency, decimal starting, IReadOnlyList<Position> positions)
+    private static List<EquityPoint> Curve(
+        BacktestEngine engine,
+        Currency currency,
+        decimal starting,
+        IReadOnlyList<Position> positions,
+        IReadOnlyList<(UnixNanos At, decimal Amount)> feesFromElsewhere)
     {
-        List<EquityPoint> sampled = engine.EquitySamples
-            .Where(s => s.Currency.Equals(currency))
-            .Select(s => new EquityPoint(s.Timestamp, starting + s.Total))
-            .ToList();
+        // A sample is taken once everything at its timestamp is done, so a fee charged at that timestamp is in it.
+        List<EquityPoint> sampled = new();
+        int next = 0;
+        decimal paid = 0m;
+        foreach (EquitySample sample in engine.EquitySamples.Where(s => s.Currency.Equals(currency)))
+        {
+            while (next < feesFromElsewhere.Count && feesFromElsewhere[next].At <= sample.Timestamp)
+            {
+                paid += feesFromElsewhere[next].Amount;
+                next++;
+            }
+
+            sampled.Add(new EquityPoint(sample.Timestamp, starting + sample.Total - paid));
+        }
 
         return sampled.Count > 0 ? sampled : BuildEquityCurve(positions, starting);
     }
+
+    /// <summary>
+    /// The fees paid in this currency by positions that settle in another one, oldest first: realised P&amp;L only takes
+    /// a fee in the settlement currency, so these would otherwise be missing from this currency's figures.
+    /// </summary>
+    private static List<(UnixNanos At, decimal Amount)> FeesFromElsewhere(IReadOnlyList<Position> positions, Currency currency) =>
+        [.. positions
+            .Where(p => !p.SettlementCurrency.Equals(currency))
+            .SelectMany(p => p.Events)
+            .Where(f => f.Commission.Currency.Equals(currency) && f.Commission.Amount != 0m)
+            .Select(f => (f.EventTime, f.Commission.Amount))
+            .OrderBy(f => f.EventTime)];
 
     private static List<EquityPoint> BuildEquityCurve(IReadOnlyList<Position> positions, decimal starting)
     {
