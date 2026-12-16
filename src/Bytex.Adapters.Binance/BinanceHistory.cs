@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -68,7 +69,7 @@ public static class BinanceHistory
         // element 5 MEANS differs - base units on spot and USD-margined futures, a number of contracts on the
         // coin-margined one - and it needs no branch here, because it is the unit that family's instrument is
         // sized in either way.
-        long? from = start is { } s ? Math.Max(0, s.ToMilliseconds() - intervalMs) : null;
+        long? from = start is { } s ? Math.Max(0, LookBackMs(s.ToMilliseconds(), candleSeries.Spec, intervalMs)) : null;
         long to = (end ?? now).ToMilliseconds();
 
         if (from is { } forwardFrom)
@@ -147,6 +148,26 @@ public static class BinanceHistory
 
         return BarWindow.Capped(BarWindow.Closed(bars, candleSeries, start, end, now), start, count);
     }
+
+    /// <summary>
+    /// Where a forward walk starts asking: one candle before the start, so the candle that opens before the start and
+    /// closes inside the window comes back. A month candle here is a calendar month, opening at 00:00 UTC on the
+    /// first and 28 to 31 days long, so for months that is the first of the month the start falls in - counting a
+    /// start on the first itself as the end of the month before, as a fixed interval does. A thirty-day step from a
+    /// start late in a 31-day month lands after that candle's open, and the venue, which filters by open time,
+    /// leaves it out.
+    /// </summary>
+    private static long LookBackMs(long startMs, SamplingRule spec, long intervalMs)
+    {
+        if (spec.Aggregation != SamplingMethod.Month)
+        {
+            return startMs - intervalMs;
+        }
+
+        DateTimeOffset before = DateTimeOffset.FromUnixTimeMilliseconds(startMs - 1);
+        return new DateTimeOffset(before.Year, before.Month, 1, 0, 0, 0, TimeSpan.Zero).AddMonths(1 - spec.Step).ToUnixTimeMilliseconds();
+    }
+
     /// <summary>
     /// Every funding rate charged between <paramref name="start"/> and <paramref name="end"/>, oldest first.
     /// <para>
