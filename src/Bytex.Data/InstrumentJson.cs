@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Bytex.Core.Model;
@@ -13,6 +15,14 @@ namespace Bytex.Data;
 /// </summary>
 public static class InstrumentJson
 {
+    private sealed record CurrencyDto(byte Precision, ushort IsoCode, string Name, CurrencyType Type);
+
+    private static readonly Dictionary<string, Currency> BuiltinCurrencies = typeof(Currencies)
+        .GetFields(BindingFlags.Public | BindingFlags.Static)
+        .Where(f => f.FieldType == typeof(Currency))
+        .Select(f => (Currency)f.GetValue(null)!)
+        .ToDictionary(c => c.Code, StringComparer.Ordinal);
+
     private sealed class Dto
     {
         public string Kind { get; set; } = string.Empty;
@@ -81,6 +91,18 @@ public static class InstrumentJson
 
         public Dictionary<string, string>? Info { get; set; }
 
+        public CurrencyDto? QuoteDefinition { get; set; }
+
+        public CurrencyDto? BaseDefinition { get; set; }
+
+        public CurrencyDto? SettlementDefinition { get; set; }
+
+        public CurrencyDto? UnderlyingDefinition { get; set; }
+
+        public CurrencyDto? MinNotionalDefinition { get; set; }
+
+        public CurrencyDto? MaxNotionalDefinition { get; set; }
+
         // Type-specific
         public string? Underlying { get; set; }
 
@@ -134,12 +156,18 @@ public static class InstrumentJson
             EventTime = instrument.EventTime.Value,
             CreatedTime = instrument.CreatedTime.Value,
             Info = instrument.Info.Count == 0 ? null : new Dictionary<string, string>(instrument.Info),
+            QuoteDefinition = Definition(instrument.QuoteCurrency),
+            BaseDefinition = Definition(instrument.BaseCurrency),
+            SettlementDefinition = Definition(instrument.SettlementCurrency),
+            MinNotionalDefinition = Definition(instrument.MinNotional?.Currency),
+            MaxNotionalDefinition = Definition(instrument.MaxNotional?.Currency),
         };
 
         switch (instrument)
         {
             case CryptoFuture f:
                 dto.Underlying = f.Underlying.Code;
+                dto.UnderlyingDefinition = Definition(f.Underlying);
                 dto.Activation = f.Activation.Value;
                 dto.Expiration = f.Expiration.Value;
                 break;
@@ -174,9 +202,9 @@ public static class InstrumentJson
             RawSymbol = dto.RawSymbol is null ? null : new Symbol(dto.RawSymbol),
             AssetClass = dto.AssetClass,
             InstrumentClass = dto.InstrumentClass,
-            QuoteCurrency = Currency.FromCode(dto.QuoteCurrency),
-            BaseCurrency = dto.BaseCurrency is null ? null : Currency.FromCode(dto.BaseCurrency),
-            SettlementCurrency = dto.SettlementCurrency is null ? null : Currency.FromCode(dto.SettlementCurrency),
+            QuoteCurrency = ResolveCurrency(dto.QuoteCurrency, dto.QuoteDefinition),
+            BaseCurrency = dto.BaseCurrency is null ? null : ResolveCurrency(dto.BaseCurrency, dto.BaseDefinition),
+            SettlementCurrency = dto.SettlementCurrency is null ? null : ResolveCurrency(dto.SettlementCurrency, dto.SettlementDefinition),
             IsInverse = dto.IsInverse,
             PricePrecision = dto.PricePrecision,
             SizePrecision = dto.SizePrecision,
@@ -186,8 +214,8 @@ public static class InstrumentJson
             LotSize = dto.LotSize is null ? null : Quantity.Parse(dto.LotSize),
             MaxQuantity = dto.MaxQuantity is null ? null : Quantity.Parse(dto.MaxQuantity),
             MinQuantity = dto.MinQuantity is null ? null : Quantity.Parse(dto.MinQuantity),
-            MaxNotional = dto.MaxNotional is null ? null : Money.Parse(dto.MaxNotional),
-            MinNotional = dto.MinNotional is null ? null : Money.Parse(dto.MinNotional),
+            MaxNotional = dto.MaxNotional is null ? null : ParseMoney(dto.MaxNotional, dto.MaxNotionalDefinition),
+            MinNotional = dto.MinNotional is null ? null : ParseMoney(dto.MinNotional, dto.MinNotionalDefinition),
             MaxPrice = dto.MaxPrice is null ? null : Price.Parse(dto.MaxPrice),
             MinPrice = dto.MinPrice is null ? null : Price.Parse(dto.MinPrice),
             MarginInit = dto.MarginInit,
@@ -205,11 +233,40 @@ public static class InstrumentJson
         {
             nameof(CurrencyPair) => new CurrencyPair(spec),
             nameof(CryptoPerpetual) => new CryptoPerpetual(spec),
-            nameof(CryptoFuture) => new CryptoFuture(spec, Currency.FromCode(dto.Underlying ?? dto.BaseCurrency ?? dto.QuoteCurrency), new UnixNanos(dto.Activation ?? 0), new UnixNanos(dto.Expiration ?? 0)),
+            nameof(CryptoFuture) => new CryptoFuture(spec, ResolveCurrency(dto.Underlying ?? dto.BaseCurrency ?? dto.QuoteCurrency, dto.UnderlyingDefinition), new UnixNanos(dto.Activation ?? 0), new UnixNanos(dto.Expiration ?? 0)),
             nameof(Equity) => new Equity(spec, dto.Isin),
             nameof(FuturesContract) => new FuturesContract(spec, dto.Underlying ?? string.Empty, new UnixNanos(dto.Activation ?? 0), new UnixNanos(dto.Expiration ?? 0), dto.Exchange),
             nameof(OptionContract) => new OptionContract(spec, dto.Underlying ?? string.Empty, dto.OptionKind ?? OptionKind.Call, Price.Parse(dto.StrikePrice ?? "0"), new UnixNanos(dto.Activation ?? 0), new UnixNanos(dto.Expiration ?? 0), dto.Exchange),
             _ => throw new FormatException($"Unknown instrument kind '{dto.Kind}'."),
         };
+    }
+
+    // The process registry can include user registrations unavailable to the next reader.
+    private static CurrencyDto? Definition(Currency? currency) =>
+        currency is null || (BuiltinCurrencies.TryGetValue(currency.Code, out Currency? builtin) && builtin.IsSameDefinition(currency))
+            ? null
+            : new CurrencyDto(currency.Precision, currency.IsoCode, currency.Name, currency.Type);
+
+    private static Currency ResolveCurrency(string code, CurrencyDto? definition) =>
+        definition is null
+            ? Currency.FromCode(code)
+            : new Currency(code, definition.Precision, definition.IsoCode, definition.Name, definition.Type);
+
+    private static Money ParseMoney(string text, CurrencyDto? definition)
+    {
+        if (definition is null)
+        {
+            return Money.Parse(text);
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        string[] parts = text.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != 2)
+        {
+            throw new FormatException($"Money text '{text}' must be in the form '<amount> <currency>'.");
+        }
+
+        decimal amount = decimal.Parse(parts[0], NumberStyles.Number, CultureInfo.InvariantCulture);
+        return new Money(amount, ResolveCurrency(parts[1], definition));
     }
 }
