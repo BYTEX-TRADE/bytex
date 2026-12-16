@@ -1,6 +1,7 @@
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
@@ -815,7 +816,7 @@ public sealed class Cache : ICache
             _ordersClosed.Remove(id);
         }
 
-        if (!order.IsPending)
+        if (order.LastEvent is OrderCancelRejected)
         {
             _ordersPendingCancel.Remove(id);
         }
