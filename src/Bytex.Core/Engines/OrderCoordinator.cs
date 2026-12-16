@@ -832,7 +832,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         if (oms == OmsType.Netting && position is { IsOpen: true } && position.IsOppositeSide(fill.OrderSide) && fill.LastQty > position.Quantity)
         {
             Quantity closeQty = position.Quantity;
-            Quantity openQty = new(fill.LastQty.Value - closeQty.Value, fill.LastQty.Precision);
+            Quantity openQty = fill.LastQty - closeQty;
             decimal closeFraction = closeQty.Value / fill.LastQty.Value;
             Money closeCommission = new(fill.Commission.Amount * closeFraction, fill.Commission.Currency);
             Money openCommission = fill.Commission - closeCommission;
