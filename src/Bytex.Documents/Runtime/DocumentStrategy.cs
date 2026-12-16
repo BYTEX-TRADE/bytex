@@ -450,7 +450,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
     protected override void OnBar(Bar bar)
     {
-        if (_plan is null)
+        if (_plan is null || bar.IsRevision)
         {
             return;
         }

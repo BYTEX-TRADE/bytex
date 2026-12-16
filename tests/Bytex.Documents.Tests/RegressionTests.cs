@@ -1,5 +1,6 @@
 using Bytex.Backtest;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
@@ -152,5 +153,53 @@ public sealed class RegressionTests
         using BacktestEngine margin = new(new BacktestEngineConfig { RunId = "margin" });
         margin.AddInstrument(perp);
         margin.AddVenue(new SimulatedVenueConfig { Venue = Fixtures.Sim, AccountType = AccountType.Margin, StartingBalances = [new Money(100_000m, Currencies.USDT)] });
+    }
+
+    [Fact]
+    public void Forming_revision_bars_are_ignored_and_do_not_drop_the_subsequent_closed_bar()
+    {
+        const string Json = """
+            {
+              "schemaVersion": "2.0",
+              "id": "revision-guard",
+              "name": "Revision guard",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "sma", "type": "ind.sma", "params": { "period": 2 } },
+                { "id": "gate", "type": "cond.compare", "params": { "op": "gt", "value": "999999" } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.01" }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "bars:bars", "to": "sma:bars" },
+                { "from": "bars:close", "to": "gate:a" },
+                { "from": "gate:out", "to": "buy:trigger" }
+              ]
+            }
+            """;
+
+        StrategyDocument doc = DocumentJson.Deserialize(Json);
+        Instrument instrument = Fixtures.BtcUsdt();
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+        UnixNanos t0 = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, 1, 0, 1, 0, TimeSpan.Zero));
+        UnixNanos t1 = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, 1, 0, 2, 0, TimeSpan.Zero));
+
+        Bar bar0 = new(series, instrument.MakePrice(100m), instrument.MakePrice(100m), instrument.MakePrice(100m), instrument.MakePrice(100m), instrument.MakeQuantity(1m), t0, t0);
+        Bar forming = new(series, instrument.MakePrice(100m), instrument.MakePrice(105m), instrument.MakePrice(100m), instrument.MakePrice(105m), instrument.MakeQuantity(1m), t1, t1, IsRevision: true);
+        Bar closed = new(series, instrument.MakePrice(100m), instrument.MakePrice(110m), instrument.MakePrice(100m), instrument.MakePrice(110m), instrument.MakeQuantity(2m), t1, t1, IsRevision: false);
+
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "revision-guard" });
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new SimulatedVenueConfig { Venue = Fixtures.Sim, AccountType = AccountType.Cash, StartingBalances = [new Money(100_000m, Currencies.USDT)] });
+        engine.AddData(new IData[] { bar0, forming, closed });
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = doc, StrategyId = new StrategyId("Doc-001") });
+        engine.AddStrategy(strategy);
+        engine.Run();
+
+        Assert.Equal(2, strategy.BarFrames);
+        decimal close = strategy.LastValues["bars:close"] is Price p ? p.Value : (decimal)strategy.LastValues["bars:close"]!;
+        Assert.Equal(110m, close);
+        Assert.Equal(105m, (decimal)strategy.LastValues["sma:value"]!);
     }
 }
