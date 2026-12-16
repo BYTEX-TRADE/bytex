@@ -62,46 +62,48 @@ internal static class KeyCommands
 
             try
             {
-                int loaded = EnvFile.Load(parseResult.GetValue(envFile)!);
+                // What the FILE holds is what is checked: the environment also carries whatever the launching process
+                // passed down, and a key inherited from there is not the key this report is about.
+                int loaded = EnvFile.Load(parseResult.GetValue(envFile)!, out IReadOnlyDictionary<string, string> inFile);
                 report.Checks.Add(new Check("ok", "env-file", $"{loaded} variables loaded"));
                 switch (venueName)
                 {
                     case "BYBIT":
-                        RequireKey(BybitVenue.EnvApiKey, BybitVenue.EnvApiSecret);
+                        RequireKey(inFile, BybitVenue.EnvApiKey, BybitVenue.EnvApiSecret);
                         await VerifyBybitAsync(parseResult.GetValue(baseUrl), loggerFactory, report, limit.Token).ConfigureAwait(false);
                         break;
                     case "BINANCE":
-                        RequireKey(BinanceVenue.EnvApiKey, BinanceVenue.EnvApiSecret);
+                        RequireKey(inFile, BinanceVenue.EnvApiKey, BinanceVenue.EnvApiSecret);
                         await VerifyBinanceAsync(parseResult.GetValue(baseUrl), loggerFactory, report, limit.Token).ConfigureAwait(false);
                         break;
                     case "BITGET":
-                        RequireKey(BitgetVenue.EnvApiKey, BitgetVenue.EnvApiSecret);
-                        RequireKey(BitgetVenue.EnvApiPassphrase, BitgetVenue.EnvApiPassphrase);
+                        RequireKey(inFile, BitgetVenue.EnvApiKey, BitgetVenue.EnvApiSecret);
+                        RequireKey(inFile, BitgetVenue.EnvApiPassphrase, BitgetVenue.EnvApiPassphrase);
                         await VerifyBitgetAsync(parseResult.GetValue(baseUrl), loggerFactory, report, limit.Token).ConfigureAwait(false);
                         break;
                     case "KUCOIN":
-                        RequireKey(KucoinVenue.EnvApiKey, KucoinVenue.EnvApiSecret);
-                        RequireKey(KucoinVenue.EnvApiPassphrase, KucoinVenue.EnvApiPassphrase);
+                        RequireKey(inFile, KucoinVenue.EnvApiKey, KucoinVenue.EnvApiSecret);
+                        RequireKey(inFile, KucoinVenue.EnvApiPassphrase, KucoinVenue.EnvApiPassphrase);
                         await VerifyKucoinAsync(parseResult.GetValue(baseUrl), loggerFactory, report, limit.Token).ConfigureAwait(false);
                         break;
                     case "OKX":
-                        RequireKey(OkxVenue.EnvApiKey, OkxVenue.EnvApiSecret);
-                        RequireKey(OkxVenue.EnvApiPassphrase, OkxVenue.EnvApiPassphrase);
+                        RequireKey(inFile, OkxVenue.EnvApiKey, OkxVenue.EnvApiSecret);
+                        RequireKey(inFile, OkxVenue.EnvApiPassphrase, OkxVenue.EnvApiPassphrase);
                         await VerifyOkxAsync(parseResult.GetValue(baseUrl), loggerFactory, report, limit.Token).ConfigureAwait(false);
                         break;
                     case "KRAKEN":
-                        RequireKey(KrakenVenue.EnvApiKey, KrakenVenue.EnvApiSecret);
+                        RequireKey(inFile, KrakenVenue.EnvApiKey, KrakenVenue.EnvApiSecret);
                         await VerifyKrakenAsync(parseResult.GetValue(baseUrl), loggerFactory, report, limit.Token).ConfigureAwait(false);
                         break;
                     case "GATE":
-                        RequireKey(GateVenue.EnvApiKey, GateVenue.EnvApiSecret);
+                        RequireKey(inFile, GateVenue.EnvApiKey, GateVenue.EnvApiSecret);
                         await VerifyGateAsync(parseResult.GetValue(baseUrl), loggerFactory, report, limit.Token).ConfigureAwait(false);
                         break;
                     case "HYPERLIQUID":
                         // ONE variable, and it is not a key pair: this venue issues nothing. The credential is a
                         // private key, so RequireKey is asked for the same name twice rather than for a secret
                         // that does not exist.
-                        RequireKey(HyperliquidVenue.EnvPrivateKey, HyperliquidVenue.EnvPrivateKey);
+                        RequireKey(inFile, HyperliquidVenue.EnvPrivateKey, HyperliquidVenue.EnvPrivateKey);
                         await VerifyHyperliquidAsync(parseResult.GetValue(baseUrl), loggerFactory, report, limit.Token).ConfigureAwait(false);
                         break;
                     default:
@@ -188,11 +190,11 @@ internal static class KeyCommands
             KeyAccepted is null ? null : new KeyFacts(KeyAccepted.Value, CanTrade, CanWithdraw, IpRestricted, new Markets(Spot, Futures), KeyExpiresAt);
     }
 
-    private static void RequireKey(string keyVariable, string secretVariable)
+    private static void RequireKey(IReadOnlyDictionary<string, string> inFile, string keyVariable, string secretVariable)
     {
         foreach (string variable in new[] { keyVariable, secretVariable })
         {
-            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(variable)))
+            if (!inFile.TryGetValue(variable, out string? value) || string.IsNullOrWhiteSpace(value))
             {
                 throw new MissingKeyException($"{variable} is not set in the environment file");
             }
