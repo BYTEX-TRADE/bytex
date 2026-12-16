@@ -10,6 +10,38 @@ public sealed class LegacyArchiveMigrationTests : IDisposable
     public void Dispose() { _source.Dispose(); _target.Dispose(); }
 
     [Fact]
+    public async Task A_changed_parquet_file_cannot_be_committed_under_the_original_inventory_hash()
+    {
+        const string key = "quotes/BTCUSDT.BINANCE/1-2.parquet";
+        LocalObjectStore source = new(_source.Root);
+        MemoryObjectStore target = new();
+        Task WriteQuote(string path, decimal bid) => source.WriteAsync(path, stream =>
+            ParquetSerializer.SerializeAsync(new[] { new LegacyQuote { TsEvent = 1, TsInit = 2, Bid = bid, Ask = 110m, BidSize = 1m, AskSize = 1m } }, stream));
+
+        await WriteQuote(key, 100m);
+        string file = Path.Combine(_source.Root, key);
+        byte[] original = await File.ReadAllBytesAsync(file);
+        await WriteQuote(key, 105m);
+        byte[] replacement = await File.ReadAllBytesAsync(file);
+        await File.WriteAllBytesAsync(file, original);
+
+        // Replace the input after inventory but before conversion, then restore it before resuming.
+        BoundaryFaultStore changing = new(target, path =>
+        {
+            if (path == "migration/source-inventory.json")
+            {
+                File.WriteAllBytes(file, replacement);
+            }
+            return false;
+        });
+        await Assert.ThrowsAsync<InvalidDataException>(() => LegacyArchiveMigration.ConvertAsync(source, changing));
+        await File.WriteAllBytesAsync(file, original);
+        Assert.Equal(1, await LegacyArchiveMigration.ConvertAsync(source, target));
+        MarketArchive archive = new(target);
+        Assert.Equal(100m, Assert.Single(await archive.QuoteTicksAsync(Sample.Btc)).Bid.Value);
+    }
+
+    [Fact]
     public async Task Legacy_timestamps_decimals_and_written_order_survive_and_resume_does_not_duplicate()
     {
         LocalObjectStore source = new(_source.Root);
