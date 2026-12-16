@@ -124,20 +124,43 @@ public sealed class RollingWindow
 
     public decimal StandardDeviation()
     {
-        if (Count == 0)
+        if (Count <= 1)
         {
             return 0m;
         }
 
+        decimal first = this[0];
+        bool allEqual = true;
         decimal mean = Average;
-        decimal variance = 0m;
+        decimal maxAbs = 0m;
         for (int i = 0; i < Count; i++)
         {
-            decimal d = this[i] - mean;
-            variance += d * d;
+            decimal v = this[i];
+            if (v != first)
+            {
+                allEqual = false;
+            }
+
+            decimal abs = Math.Abs(v - mean);
+            if (abs > maxAbs)
+            {
+                maxAbs = abs;
+            }
         }
 
-        return DecimalMath.Sqrt(variance / Count);
+        if (allEqual || maxAbs == 0m)
+        {
+            return 0m;
+        }
+
+        decimal scaledVariance = 0m;
+        for (int i = 0; i < Count; i++)
+        {
+            decimal scaled = (this[i] - mean) / maxAbs;
+            scaledVariance += scaled * scaled;
+        }
+
+        return maxAbs * DecimalMath.Sqrt(scaledVariance / Count);
     }
 
     public void Clear()

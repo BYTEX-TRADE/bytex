@@ -141,4 +141,27 @@ public class RollingWindowTests
 
         Assert.Equal(closes.TakeLast(7).Sum(), window.Sum);
     }
+
+    [Fact]
+    public void Standard_deviation_scales_against_underflow_overflow_and_constant_repeating_decimals()
+    {
+        RollingWindow tiny = new(2);
+        tiny.Add(0.000000000000001m);
+        tiny.Add(0.000000000000002m);
+        Assert.Equal(0.0000000000000005m, tiny.StandardDeviation());
+
+        RollingWindow huge = new(2);
+        huge.Add(1_000_000_000_000_000m);
+        huge.Add(2_000_000_000_000_000m);
+        Assert.Equal(500_000_000_000_000m, huge.StandardDeviation());
+
+        RollingWindow constant = new(20);
+        decimal value = 100_000_000_000_000m + (1m / 3m);
+        for (int i = 0; i < 20; i++)
+        {
+            constant.Add(value);
+        }
+
+        Assert.Equal(0m, constant.StandardDeviation());
+    }
 }
