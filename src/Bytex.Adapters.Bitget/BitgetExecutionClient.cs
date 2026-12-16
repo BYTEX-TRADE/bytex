@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Bytex.Core.Adapters;
 using Bytex.Core.Model;
@@ -1006,9 +1007,8 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             (false, false) => SpotOrderHistoryPath,
         };
 
-        JsonElement data = await _http.GetSignedAsync(path, _http.Query([.. parameters]), ct).ConfigureAwait(false);
         List<OrderStatusReport> reports = [];
-        foreach (JsonElement o in Items(data))
+        await foreach (JsonElement o in ReportItemsAsync(path, _http.Query([.. parameters]), ct).ConfigureAwait(false))
         {
             if (ParseOrder(o) is { } report)
             {
@@ -1042,9 +1042,9 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             parameters.Add(("endTime", e.ToMilliseconds().ToString(CultureInfo.InvariantCulture)));
         }
 
-        JsonElement data = await _http.GetSignedAsync(IsFutures ? FuturesFillsPath : SpotFillsPath, _http.Query([.. parameters]), ct).ConfigureAwait(false);
+        string path = IsFutures ? FuturesFillsPath : SpotFillsPath;
         List<FillReport> fills = [];
-        foreach (JsonElement x in Items(data))
+        await foreach (JsonElement x in ReportItemsAsync(path, _http.Query([.. parameters]), ct).ConfigureAwait(false))
         {
             Instrument? instrument = Find(_http.ToMarketKey(x.Str("symbol")));
             if (instrument is null)
@@ -1152,6 +1152,35 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     /// the same on both markets.
     /// </summary>
     private const int ReportPage = 100;
+
+    private async IAsyncEnumerable<JsonElement> ReportItemsAsync(
+        string path, Dictionary<string, string> query, [EnumeratorCancellation] CancellationToken ct)
+    {
+        HashSet<string> cursors = new(StringComparer.Ordinal);
+        while (true)
+        {
+            JsonElement data = await _http.GetSignedAsync(path, query, ct).ConfigureAwait(false);
+            string endId = IsFutures && data.ValueKind == JsonValueKind.Object ? data.Str("endId") : string.Empty;
+            if (endId.Length > 0 && !cursors.Add(endId))
+            {
+                yield break;
+            }
+
+            int count = 0;
+            foreach (JsonElement row in Items(data))
+            {
+                count++;
+                yield return row;
+            }
+
+            if (count < ReportPage || endId is "" or "0")
+            {
+                yield break;
+            }
+
+            query["idLessThan"] = endId;
+        }
+    }
 
     /// <summary>
     /// The rows of an answer. Spot answers these endpoints with a bare array and the derivatives wrap theirs in an

@@ -838,6 +838,46 @@ public sealed class BitgetExecutionClientTests
         Assert.Equal("c-1", report.ClientOrderId!.Value.Value);
     }
 
+    [Theory]
+    [InlineData("entrustedList", "/api/v2/mix/order/orders-pending", false)]
+    [InlineData("entrustedList", "/api/v2/mix/order/orders-history", false)]
+    [InlineData("fillList", FuturesFills, false)]
+    [InlineData("fillList", FuturesFills, true)]
+    public async Task Bitget_futures_reports_follow_endId_after_a_full_page(string list, string path, bool repeated)
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        string Page(int first, int count)
+        {
+            var rows = Enumerable.Range(first, count).Reverse().Select(id => new
+            {
+                orderId = $"{id}", tradeId = $"{id}", symbol = "BTCUSDT", side = "buy",
+                price = "50000", size = "0.01", baseVolume = "0.01", orderType = "limit",
+                status = "live", force = "gtc", cTime = "1790358274804",
+            });
+            return BitgetPayloads.Envelope(JsonSerializer.Serialize(
+                new Dictionary<string, object> { [list] = rows, ["endId"] = $"{first}" }));
+        }
+
+        int requests = 0;
+        rig.Routes.On("GET", path, request => StubResponse.Json((++requests) switch
+        {
+            1 => Page(2, 100),
+            2 when request.Query("idLessThan") == "2" => repeated ? Page(2, 100) : Page(1, 1),
+            _ => Page(0, 0),
+        }));
+
+        bool openOnly = path.EndsWith("orders-pending", StringComparison.Ordinal);
+        int count = list == "fillList"
+            ? (await rig.Client.GenerateFillReportsAsync(rig.Instrument, null, null, null, CancellationToken.None)).Count
+            : (await rig.Client.GenerateOrderStatusReportsAsync(rig.Instrument, null, null, openOnly, CancellationToken.None)).Count;
+
+        Assert.Equal(repeated ? 100 : 101, count);
+        RecordedRequest next = Assert.Single(rig.Server.RequestsTo(path).Skip(1));
+        Assert.Equal("2", next.Query("idLessThan"));
+        Assert.Equal("BTCUSDT", next.Query("symbol"));
+        Assert.Equal("USDT-FUTURES", next.Query("productType"));
+    }
+
     [Fact]
     public async Task Fills_are_read_from_both_shapes_the_venue_puts_a_fee_in()
     {
