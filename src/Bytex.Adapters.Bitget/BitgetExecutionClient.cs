@@ -1207,6 +1207,15 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         decimal price = o.Dec("price");
         decimal size = o.Dec("size");
         decimal filled = o.Has("baseVolume") ? o.Dec("baseVolume") : o.Dec("accBaseVolume");
+        OrderSide side = string.Equals(o.Str("side"), "buy", StringComparison.OrdinalIgnoreCase) ? OrderSide.Buy : OrderSide.Sell;
+        OrderType type = MapOrderType(o.Str("orderType"));
+        OrderStatus status = MapStatus(o.Str("status"));
+        if (!IsFutures && side == OrderSide.Buy && type == OrderType.Market && status == OrderStatus.Filled && filled > 0m)
+        {
+            // A spot market buy specifies its budget in quote currency. Its final base size is the executed volume.
+            size = filled;
+        }
+
         decimal average = o.Dec("priceAvg");
         UnixNanos created = o.Has("cTime") ? o.Ms("cTime") : Clock.Timestamp;
         UnixNanos updated = o.Has("uTime") ? o.Ms("uTime") : created;
@@ -1220,10 +1229,10 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             // one without it.
             clientOid.Length == 0 ? null : new ClientOrderId(Engine(clientOid)),
             new VenueOrderId(o.Str("orderId")),
-            string.Equals(o.Str("side"), "buy", StringComparison.OrdinalIgnoreCase) ? OrderSide.Buy : OrderSide.Sell,
-            MapOrderType(o.Str("orderType")),
+            side,
+            type,
             MapTimeInForce(force),
-            MapStatus(o.Str("status")),
+            status,
             instrument.MakeQuantity(size),
             instrument.MakeQuantity(filled),
             created,

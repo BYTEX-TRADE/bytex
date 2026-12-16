@@ -822,6 +822,25 @@ public sealed class BitgetExecutionClientTests
     }
 
     [Fact]
+    public async Task A_completed_Bitget_market_buy_has_no_quote_amount_in_its_base_quantity()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("GET", "/api/v2/spot/trade/orderInfo", BitgetPayloads.Envelope("""
+            [{"symbol":"BTCUSDT","orderId":"1","clientOid":"c-1","orderType":"market","side":"buy",
+              "size":"100","status":"filled","baseVolume":"0.002","priceAvg":"50000","quoteVolume":"100",
+              "cTime":"1790358274804","uTime":"1790358274900"}]
+            """));
+
+        OrderStatusReport report = Assert.IsType<OrderStatusReport>(await rig.Client.GenerateOrderStatusReportAsync(
+            rig.Instrument, new ClientOrderId("c-1"), null, CancellationToken.None));
+
+        Assert.Equal(OrderStatus.Filled, report.OrderStatus);
+        Assert.Equal(0.002m, report.FilledQuantity.Value);
+        Assert.Equal(report.FilledQuantity, report.Quantity);
+        Assert.Equal(0m, report.LeavesQuantity.Value);
+    }
+
+    [Fact]
     public async Task A_replaced_spot_order_is_reported_under_the_engines_own_id()
     {
         // The venue knows it by the id this client gave the replacement; the engine knows it by its own. Without
