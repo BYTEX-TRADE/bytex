@@ -118,13 +118,10 @@ internal sealed class TimerEntry
     public TimeEvent Pop(UnixNanos createdTime)
     {
         TimeEvent e = new(Name, Guid.NewGuid(), NextTime, createdTime);
-        if (Repeating)
+        // Deliver the current firing even when no further boundary fits in the schedule.
+        if (Repeating && (Int128)NextTime.Value + IntervalNanos <= (Stop ?? UnixNanos.MaxValue).Value)
         {
             NextTime = NextTime.AddNanos(IntervalNanos);
-            if (Stop is { } stop && NextTime > stop)
-            {
-                IsExpired = true;
-            }
         }
         else
         {

@@ -144,6 +144,21 @@ public class TestClockTests
         Assert.Equal(0, clock.TimerCount);
     }
 
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(50L)]
+    public void A_timer_delivers_its_last_due_firing_even_if_the_next_would_overflow(long remaining)
+    {
+        UnixNanos last = new(long.MaxValue - remaining);
+        TestClock clock = new(new UnixNanos(last.Value - 100));
+        clock.SetTimer("last", TimeSpan.FromTicks(1), stop: UnixNanos.MaxValue);
+
+        TimeEventHandler due = Assert.Single(clock.AdvanceTime(UnixNanos.MaxValue));
+
+        Assert.Equal(last, due.Event.EventTime);
+        Assert.Null(clock.NextTime("last"));
+    }
+
     [Fact]
     public void Due_events_of_different_timers_are_interleaved_by_time()
     {
