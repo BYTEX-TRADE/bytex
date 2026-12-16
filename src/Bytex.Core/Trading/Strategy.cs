@@ -67,6 +67,7 @@ public abstract class Strategy : RuntimeModule
         base.Register(moduleHostId, clock, cache, bus, portfolio, loggerFactory, post);
         // The tag shapes the client order ids the venue sees; the orders stay this strategy's, so its own events reach it.
         StrategyId idForOrders = Config.OrderIdTag is { } tag ? new StrategyId($"{StrategyId.Value.Split('-')[0]}-{tag}") : StrategyId;
+        OrderIdOwner = idForOrders;
         _orderFactory = new OrderFactory(moduleHostId, StrategyId, clock, useHyphens: Config.UseHyphensInClientOrderIds, idOwner: idForOrders);
 
         // Seed identifier counters from cached orders so ids never repeat after a restart.
@@ -83,6 +84,15 @@ public abstract class Strategy : RuntimeModule
         base.OnReset();
         ResetIdSequence();
     }
+
+    /// <summary>The identity its generated order ids read as; only its tag, after the last hyphen, appears in them.</summary>
+    internal StrategyId? OrderIdOwner { get; private set; }
+
+    /// <summary>
+    /// Numbers this strategy's orders in the same sequence as <paramref name="other"/>'s. Two strategies on one moduleHost
+    /// whose ids carry the same tag would otherwise both number from one, and their ids would repeat each other's.
+    /// </summary>
+    internal void ShareIdSequenceWith(Strategy other) => OrderFactory.ShareSequencesWith(other.OrderFactory);
 
     /// <summary>
     /// Starts the client order id sequence over, so a re-run of the same backtest numbers its orders exactly as the first

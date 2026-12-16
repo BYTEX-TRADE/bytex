@@ -8,6 +8,28 @@ using Bytex.Core.Timing;
 namespace Bytex.Core.Trading;
 
 /// <summary>
+/// The count at the end of generated identifiers. Generators whose identifiers would otherwise read the same share one.
+/// </summary>
+internal sealed class IdSequence
+{
+    public int Value { get; set; }
+
+    /// <summary>
+    /// Folds this sequence into <paramref name="shared"/> and returns it. Both sets of numbers may already be in use, so
+    /// the shared sequence carries on past their sum.
+    /// </summary>
+    public IdSequence JoinInto(IdSequence shared)
+    {
+        if (!ReferenceEquals(this, shared))
+        {
+            shared.Value += Value;
+        }
+
+        return shared;
+    }
+}
+
+/// <summary>
 /// Generates unique client order identifiers: O-{yyyyMMdd}-{HHmmss}-{moduleHost_tag}-{strategy_tag}-{count}.
 /// </summary>
 public sealed class ClientOrderIdGenerator
@@ -16,7 +38,7 @@ public sealed class ClientOrderIdGenerator
     private readonly StrategyId _strategyId;
     private readonly IClock _clock;
     private readonly bool _useHyphens;
-    private int _count;
+    private IdSequence _count = new();
 
     public ClientOrderIdGenerator(ModuleHostId moduleHostId, StrategyId strategyId, IClock clock, int initialCount = 0, bool useHyphens = true)
     {
@@ -24,21 +46,24 @@ public sealed class ClientOrderIdGenerator
         _moduleHostId = moduleHostId;
         _strategyId = strategyId;
         _clock = clock;
-        _count = initialCount;
+        _count.Value = initialCount;
         _useHyphens = useHyphens;
     }
 
-    public int Count => _count;
+    public int Count => _count.Value;
 
-    public void SetCount(int count) => _count = count;
+    public void SetCount(int count) => _count.Value = count;
 
-    public void Reset() => _count = 0;
+    public void Reset() => _count.Value = 0;
+
+    /// <summary>Numbers from now on in the same sequence as <paramref name="other"/>, which goes on past both counts.</summary>
+    internal void ShareSequence(ClientOrderIdGenerator other) => _count = _count.JoinInto(other._count);
 
     public ClientOrderId Generate()
     {
-        _count++;
+        _count.Value++;
         string stamp = _clock.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-        string value = $"O-{stamp}-{_moduleHostId.Tag}-{_strategyId.Tag}-{_count}";
+        string value = $"O-{stamp}-{_moduleHostId.Tag}-{_strategyId.Tag}-{_count.Value}";
         return new ClientOrderId(_useHyphens ? value : value.Replace("-", string.Empty, StringComparison.Ordinal));
     }
 }
@@ -48,7 +73,7 @@ public sealed class OrderListIdGenerator
     private readonly ModuleHostId _moduleHostId;
     private readonly StrategyId _strategyId;
     private readonly IClock _clock;
-    private int _count;
+    private IdSequence _count = new();
 
     public OrderListIdGenerator(ModuleHostId moduleHostId, StrategyId strategyId, IClock clock, int initialCount = 0)
     {
@@ -56,20 +81,23 @@ public sealed class OrderListIdGenerator
         _moduleHostId = moduleHostId;
         _strategyId = strategyId;
         _clock = clock;
-        _count = initialCount;
+        _count.Value = initialCount;
     }
 
-    public int Count => _count;
+    public int Count => _count.Value;
 
-    public void SetCount(int count) => _count = count;
+    public void SetCount(int count) => _count.Value = count;
 
-    public void Reset() => _count = 0;
+    public void Reset() => _count.Value = 0;
+
+    /// <summary>Numbers from now on in the same sequence as <paramref name="other"/>, which goes on past both counts.</summary>
+    internal void ShareSequence(OrderListIdGenerator other) => _count = _count.JoinInto(other._count);
 
     public OrderListId Generate()
     {
-        _count++;
+        _count.Value++;
         string stamp = _clock.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-        return new OrderListId($"OL-{stamp}-{_moduleHostId.Tag}-{_strategyId.Tag}-{_count}");
+        return new OrderListId($"OL-{stamp}-{_moduleHostId.Tag}-{_strategyId.Tag}-{_count.Value}");
     }
 }
 
@@ -114,6 +142,17 @@ public sealed class OrderFactory
     {
         _orderIds.Reset();
         _listIds.Reset();
+    }
+
+    /// <summary>
+    /// Numbers orders and lists in the same sequences as <paramref name="other"/>, for a factory whose identifiers carry
+    /// the same moduleHost and strategy tags and would otherwise repeat the other's.
+    /// </summary>
+    internal void ShareSequencesWith(OrderFactory other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        _orderIds.ShareSequence(other._orderIds);
+        _listIds.ShareSequence(other._listIds);
     }
 
     public ClientOrderId GenerateClientOrderId() => _orderIds.Generate();
