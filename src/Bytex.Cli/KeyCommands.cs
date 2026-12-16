@@ -55,17 +55,23 @@ internal static class KeyCommands
             Report report = new(venueName);
             double seconds = parseResult.GetValue(timeout);
             using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            if (seconds > 0)
-            {
-                limit.CancelAfter(TimeSpan.FromSeconds(seconds));
-            }
-
             try
             {
-                int loaded = EnvFile.Load(parseResult.GetValue(envFile)!);
-                report.Checks.Add(new Check("ok", "env-file", $"{loaded} variables loaded"));
-                switch (venueName)
+                if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds < 0 || seconds * 1000.0 >= uint.MaxValue)
                 {
+                    report.Fail("auth", new Failure("invalid_timeout", null, null, string.Create(CultureInfo.InvariantCulture, $"--timeout '{seconds}' must be finite and between 0 and 4294967 seconds.")));
+                }
+                else
+                {
+                    if (seconds > 0)
+                    {
+                        limit.CancelAfter(TimeSpan.FromSeconds(seconds));
+                    }
+
+                    int loaded = EnvFile.Load(parseResult.GetValue(envFile)!);
+                    report.Checks.Add(new Check("ok", "env-file", $"{loaded} variables loaded"));
+                    switch (venueName)
+                    {
                     case "BYBIT":
                         RequireKey(BybitVenue.EnvApiKey, BybitVenue.EnvApiSecret);
                         await VerifyBybitAsync(parseResult.GetValue(baseUrl), loggerFactory, report, limit.Token).ConfigureAwait(false);
@@ -107,6 +113,7 @@ internal static class KeyCommands
                     default:
                         report.Fail("venue", new Failure("venue_unknown", null, null, "expected one of BINANCE, BITGET, BYBIT, GATE, HYPERLIQUID, KRAKEN, KUCOIN or OKX"));
                         break;
+                }
                 }
             }
 #pragma warning disable CA1031 // The command's job is to turn every failure into a report; nothing may escape as a stack trace.

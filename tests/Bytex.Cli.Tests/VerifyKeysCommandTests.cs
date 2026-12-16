@@ -691,4 +691,16 @@ public sealed class VerifyKeysCommandTests
         Assert.Contains("KRAKEN_API_", run.Json.GetProperty("failure").GetProperty("message").GetString(), StringComparison.Ordinal);
         Assert.Empty(run.Requests);
     }
+
+    [Theory]
+    [InlineData("NaN")]
+    [InlineData("-5")]
+    [InlineData("10000000")]
+    public async Task Invalid_timeout_fails_cleanly_in_json_report(string timeoutValue)
+    {
+        Run run = await VerifyAsync("bybit", BybitEnv, r => Bybit(r, BybitKeyInfo()), "--timeout", timeoutValue);
+
+        AssertFailure(run, "invalid_timeout", null, null);
+        Assert.Empty(run.Requests);
+    }
 }
