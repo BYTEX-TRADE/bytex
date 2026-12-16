@@ -435,7 +435,10 @@ public sealed class TardisDataClient : DataClientBase
     private async IAsyncEnumerable<string[]> RowsAsync(Instrument instrument, string dataType, UnixNanos? start, UnixNanos? end, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         string exchange = ExchangeFor(instrument);
-        string symbol = instrument.RawSymbol.Value;
+        // The vendor's dataset ids are upper case whatever the venue writes, so a coin a venue spells in lower case -
+        // Hyperliquid's kPEPE - is KPEPE here. Asked for as written it is answered 404, which reads as a day with no
+        // data rather than as the wrong name.
+        string symbol = instrument.RawSymbol.Value.ToUpperInvariant();
         DateOnly first = DateOnly.FromDateTime((start ?? Clock.Timestamp.Subtract(TimeSpan.FromDays(1))).ToDateTimeUtc());
         DateOnly last = DateOnly.FromDateTime((end ?? Clock.Timestamp).ToDateTimeUtc());
         for (DateOnly day = first; day <= last; day = day.AddDays(1))
