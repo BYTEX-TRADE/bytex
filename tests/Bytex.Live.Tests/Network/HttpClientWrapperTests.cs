@@ -204,4 +204,32 @@ public sealed class HttpClientWrapperTests
 
         Assert.Equal(1499827319559L, doc.RootElement.GetProperty("serverTime").GetInt64());
     }
+
+    [Fact]
+    public async Task RateLimiter_rejects_nonpositive_interval_and_out_of_range_weights()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RateLimiter(2, TimeSpan.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RateLimiter(2, TimeSpan.FromMilliseconds(-1)));
+
+        RateLimiter limiter = new(2, TimeSpan.FromSeconds(1));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => limiter.WaitAsync(0));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => limiter.WaitAsync(-1));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => limiter.WaitAsync(3));
+    }
+
+    [Fact]
+    public void Secrets_optional_returns_null_when_environment_variable_is_whitespace()
+    {
+        string key = "BYTEX_TEST_OPTIONAL_" + Guid.NewGuid().ToString("N");
+        try
+        {
+            Environment.SetEnvironmentVariable(key, "   ");
+            Assert.Null(Secrets.Optional(null, key));
+            Assert.Null(Secrets.Optional("  ", key));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(key, null);
+        }
+    }
 }
