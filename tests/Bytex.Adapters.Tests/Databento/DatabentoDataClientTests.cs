@@ -217,7 +217,7 @@ public sealed class DatabentoDataClientTests
         Assert.Contains("no entitlement", failed.Message, StringComparison.Ordinal);
     }
 
-    [Fact(Skip = "BUG: #1818 an unresolved Databento symbol (206 Partial Content) comes back as an empty list instead of an error")]
+    [Fact]
     public async Task A_symbol_this_vendor_could_not_resolve_is_refused_rather_than_answered_with_nothing()
     {
         // The vendor answers a get_range whose symbols did not resolve with 206 Partial Content (and an X-Warning
