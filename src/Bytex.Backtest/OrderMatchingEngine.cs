@@ -602,7 +602,8 @@ internal sealed class OrderMatchingEngine
     {
         ArgumentNullException.ThrowIfNull(order);
         bool trailing = order.Type is OrderType.TrailingStopMarket or OrderType.TrailingStopLimit;
-        if (order.Type is OrderType.Market or OrderType.MarketToLimit && order.TimeInForce is not (TimeInForce.AtTheOpen or TimeInForce.AtTheClose))
+        bool unpricedMarket = order.Type == OrderType.Market || (order.Type == OrderType.MarketToLimit && order.Price is null);
+        if (unpricedMarket && order.TimeInForce is not (TimeInForce.AtTheOpen or TimeInForce.AtTheClose))
         {
             throw new ArgumentException($"A {order.Type} order with time in force {order.TimeInForce} does not rest at a venue, so there is nothing to restore.", nameof(order));
         }
