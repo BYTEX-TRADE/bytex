@@ -17,6 +17,32 @@ public sealed class CatalogRoundTripTests : IDisposable
     public void Dispose() => _temp.Dispose();
 
     [Fact]
+    public async Task A_whole_bid_does_not_round_the_ask_or_erase_its_size()
+    {
+        QuoteTick quote = new(Sample.Btc, Price.Parse("42000"), Price.Parse("42000.01"),
+            Quantity.Parse("1"), Quantity.Parse("0.00025"), Sample.At(-7), Sample.At(0));
+
+        await new MarketArchive(_temp.Root).WriteQuoteTicksAsync([quote]);
+        QuoteTick read = Assert.Single(await new MarketArchive(_temp.Root).QuoteTicksAsync(Sample.Btc));
+
+        Assert.Equal((42000.01m, 0.00025m), (read.Ask.Value, read.AskSize.Value));
+        Assert.Equal(quote, read);
+    }
+
+    [Fact]
+    public async Task A_whole_close_does_not_flatten_a_bars_price_range()
+    {
+        Bar bar = new(Sample.BtcMinute, Price.Parse("42000.1"), Price.Parse("42000.25"),
+            Price.Parse("41999.85"), Price.Parse("42000"), new Quantity(1.23456m, 5), Sample.At(-1), Sample.At(0));
+
+        await new MarketArchive(_temp.Root).WriteBarsAsync([bar]);
+        Bar read = Assert.Single(await new MarketArchive(_temp.Root).BarsAsync(Sample.BtcMinute));
+
+        Assert.Equal((42000.1m, 42000.25m, 41999.85m), (read.Open.Value, read.High.Value, read.Low.Value));
+        Assert.Equal(bar, read);
+    }
+
+    [Fact]
     public async Task Quote_ticks_round_trip_exactly()
     {
         QuoteTick[] quotes =
