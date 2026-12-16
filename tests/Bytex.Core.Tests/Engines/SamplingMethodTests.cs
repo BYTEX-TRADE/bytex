@@ -112,6 +112,35 @@ public class SamplingMethodTests
         AssertBar(bars[2], "100.00", "101.00", "100.00", "101.00", "10.000", At(0, 2));
     }
 
+    [Theory]
+    [InlineData("volume/2")]
+    [InlineData("value/20")]
+    public void A_trade_received_during_emission_starts_the_next_bar(string rule)
+    {
+        List<Bar> bars = new();
+        CandleSeries series = Type($"bx-sampling:v2/{rule}/last");
+        BarAggregator? aggregator = null;
+        aggregator = series.Spec.Aggregation == SamplingMethod.Volume
+            ? new VolumeBarAggregator(TestInstruments.BtcUsdt(), series, Receive, new TestClock())
+            : new ValueBarAggregator(TestInstruments.BtcUsdt(), series, Receive, new TestClock());
+
+        aggregator.HandleTradeTick(Trade("10.00", "2.000", At(0, 1)));
+        Assert.Single(bars);
+        aggregator.HandleTradeTick(Trade("10.00", "1.000", At(0, 3)));
+
+        Assert.Equal(2, bars.Count);
+        AssertBar(bars[1], "10.00", "10.00", "10.00", "10.00", "2.000", At(0, 3));
+
+        void Receive(Bar bar)
+        {
+            bars.Add(bar);
+            if (bars.Count == 1)
+            {
+                aggregator!.HandleTradeTick(Trade("10.00", "1.000", At(0, 2)));
+            }
+        }
+    }
+
     [Fact]
     public void Volume_bar_closes_on_a_trade_that_hits_the_step_exactly()
     {
