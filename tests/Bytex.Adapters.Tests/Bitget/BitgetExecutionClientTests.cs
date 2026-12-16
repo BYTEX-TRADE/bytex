@@ -821,7 +821,7 @@ public sealed class BitgetExecutionClientTests
         Assert.True(report.PostOnly);
     }
 
-    [Fact(Skip = "BUG: #1843 Bitget order status reports stop at the venue's first page of 100 orders")]
+    [Fact]
     public async Task Open_order_reports_page_past_the_venues_first_hundred_orders()
     {
         // Both open-order endpoints answer at most 100 rows, newest first, and give older ones only when asked with
