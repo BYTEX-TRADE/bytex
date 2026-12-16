@@ -800,7 +800,7 @@ public sealed class NodeControlServer : IAsyncDisposable
 #pragma warning restore CA1031
             {
                 _log.LogError(e, "Control channel: {What} failed", what);
-                outcome = ControllerOutcome.No(e.Message, []);
+                outcome = ControllerOutcome.No(e.Message, await StrategiesOrNoneAsync().ConfigureAwait(false));
             }
 
             _outbox.Writer.TryWrite(ControlMessage.Of(ControlProtocol.Strategies, StrategiesPayload(outcome), Now()));
@@ -810,7 +810,33 @@ public sealed class NodeControlServer : IAsyncDisposable
     private void Refuse(string reason)
     {
         _log.LogWarning("Control channel: {Reason}", reason);
-        _outbox.Writer.TryWrite(ControlMessage.Of(ControlProtocol.Strategies, StrategiesPayload(ControllerOutcome.No(reason, [])), Now()));
+
+        // A refusal carries every strategy like any other answer, so a host that shows the list from the answers
+        // does not show an empty node because one command was malformed.
+        _ = Task.Run(async () =>
+        {
+            IReadOnlyList<StrategyStatus> strategies = await StrategiesOrNoneAsync().ConfigureAwait(false);
+            _outbox.Writer.TryWrite(ControlMessage.Of(ControlProtocol.Strategies, StrategiesPayload(ControllerOutcome.No(reason, strategies)), Now()));
+        });
+    }
+
+    /// <summary>
+    /// Every strategy on the node, for an answer that has nothing else to carry them, or none when even listing them
+    /// fails - a node whose loop has stopped still answers the command rather than leaving the host waiting.
+    /// </summary>
+    private async Task<IReadOnlyList<StrategyStatus>> StrategiesOrNoneAsync()
+    {
+        try
+        {
+            return await Controller.ListAsync().ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // The answer is owed whatever went wrong behind it; the list is the part that can be left out.
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            _log.LogDebug(e, "Control channel: the strategies could not be listed for an answer");
+            return [];
+        }
     }
 
     private static object StrategiesPayload(ControllerOutcome outcome) => new
