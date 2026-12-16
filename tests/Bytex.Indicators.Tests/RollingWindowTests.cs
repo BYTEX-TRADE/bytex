@@ -141,4 +141,28 @@ public class RollingWindowTests
 
         Assert.Equal(closes.TakeLast(7).Sum(), window.Sum);
     }
+
+    [Fact]
+    public void Add_remains_atomic_on_overflow_and_avoids_spurious_overflow_on_same_sign_eviction()
+    {
+        RollingWindow w = new(2);
+        decimal half = decimal.MaxValue / 2m;
+        w.Add(half);
+        Assert.Throws<OverflowException>(() => w.Add(decimal.MaxValue));
+
+        Assert.Equal(1, w.Count);
+        Assert.False(w.IsFull);
+        Assert.Equal(half, w.Oldest);
+        Assert.Equal(half, w.Latest);
+        Assert.Equal(half, w.Sum);
+
+        RollingWindow signed = new(3);
+        decimal big = 50_000_000_000_000_000_000_000_000_000m;
+        signed.Add(-big);
+        signed.Add(big);
+        signed.Add(big);
+        signed.Add(-big);
+
+        Assert.Equal(big, signed.Sum);
+    }
 }

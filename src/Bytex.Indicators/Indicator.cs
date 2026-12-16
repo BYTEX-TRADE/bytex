@@ -65,17 +65,32 @@ public sealed class RollingWindow
 
     public void Add(decimal value)
     {
-        if (IsFull)
+        bool wasFull = IsFull;
+        decimal nextSum;
+        if (wasFull)
         {
-            Sum -= _buffer[_head];
+            decimal evicted = _buffer[_head];
+            if ((value >= 0m && evicted >= 0m) || (value <= 0m && evicted <= 0m))
+            {
+                nextSum = Sum + (value - evicted);
+            }
+            else
+            {
+                nextSum = Sum - evicted + value;
+            }
         }
         else
+        {
+            nextSum = Sum + value;
+        }
+
+        if (!wasFull)
         {
             Count++;
         }
 
         _buffer[_head] = value;
-        Sum += value;
+        Sum = nextSum;
         _head = (_head + 1) % _buffer.Length;
     }
 
