@@ -622,6 +622,12 @@ internal static class Program
                 case "bars":
                     {
                         CandleSeries bt = CandleSeries.Parse(parseResult.GetValue(candleSeries) ?? throw new InvalidOperationException("--candle-series is required for bars."));
+                        if (bt.MarketKey != id)
+                        {
+                            Console.Error.WriteLine($"--candle-series '{bt}' is for instrument '{bt.MarketKey}', which does not match --instrument '{id}'.");
+                            return 1;
+                        }
+
                         IReadOnlyList<Bar> bars = CsvLoader.LoadBars(input, instrument, bt, columns);
                         await cat.WriteBarsAsync(bars, ct).ConfigureAwait(false);
                         Console.WriteLine($"Imported {bars.Count} bars for {bt}");

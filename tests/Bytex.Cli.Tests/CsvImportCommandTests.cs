@@ -232,4 +232,20 @@ public sealed class CsvImportCommandTests
         Assert.True(imported.ExitCode == 0, imported.AllOutput);
         Assert.Contains("Imported 1 bars", imported.StdOut, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Mismatched_candle_series_instrument_is_refused_cleanly()
+    {
+        using TempDirectory temp = new();
+        string catalog = await CatalogWithInstrumentAsync(temp);
+        string file = temp.File("bars.csv", "timestamp,open,high,low,close,volume\n1700000040000,100,110,90,105,12\n");
+
+        CliResult imported = await CliRunner.RunAsync([
+            "catalog", "import-csv", "-p", catalog, "-f", file, "-k", "bars", "-i", "bx-market:v2/SIM/BTCUSDT",
+            "--candle-series", "bx-candle:v2/SIM/ETHUSDT/minute/1/last/provider", "--timestamp-format", "unix_ms",
+        ]);
+
+        Assert.Equal(1, imported.ExitCode);
+        Assert.Contains("does not match --instrument", imported.AllOutput, StringComparison.Ordinal);
+    }
 }
