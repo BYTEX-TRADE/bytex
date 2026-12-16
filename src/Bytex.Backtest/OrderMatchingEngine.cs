@@ -170,7 +170,10 @@ internal sealed class OrderMatchingEngine
         _printSize = trade.Size.Value;
         _barBudget = null;
         _fromBar = false;
-        NewTouch();
+
+        // A print says what traded, not what the book holds: the levels an order ate are still eaten until the next
+        // state of the book arrives.
+        NewTouch(bookChanged: false);
         if (!_quoted)
         {
             // Trade-only data: the print is the whole market, so both sides follow it. Dragging each side outwards and
@@ -359,13 +362,19 @@ internal sealed class OrderMatchingEngine
         NewTouch();
     }
 
-    /// <summary>Fresh liquidity: what the last touch offered has been taken or has gone.</summary>
-    private void NewTouch()
+    /// <summary>
+    /// Fresh liquidity: what the last touch offered has been taken or has gone. What was taken from the levels of the
+    /// book is forgotten only when the book itself has moved on.
+    /// </summary>
+    private void NewTouch(bool bookChanged = true)
     {
         _takenBid = 0m;
         _takenAsk = 0m;
         _takenPrint = 0m;
-        _takenAtLevel.Clear();
+        if (bookChanged)
+        {
+            _takenAtLevel.Clear();
+        }
     }
 
     /// <summary>

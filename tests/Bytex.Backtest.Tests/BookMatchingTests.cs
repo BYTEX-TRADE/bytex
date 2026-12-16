@@ -282,4 +282,23 @@ public sealed class BookMatchingTests
         Assert.Equal(10m, fill.LastQty.Value);
         Assert.Equal(100.00m, fill.LastPx.Value);
     }
+
+    [Fact]
+    public void A_print_does_not_refill_a_book_that_has_not_changed()
+    {
+        // docs/concepts/backtesting.md: "a level is eaten once per state of the book rather than refilled by whoever
+        // else is quoting". A trade print says nothing about the depth, so the book after it is the book before it.
+        using SimHarness sim = SimHarness.Spot();
+        MarketOrder? first = null;
+        MarketOrder? second = null;
+        sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 1m, levels: 3)
+            .At(1500, s => first = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(3m))))
+            .Trade(2000, 99.99m, size: 0.1m)
+            .At(2500, s => second = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(3m))))
+            .BookDepth(3000, bid: 99.99m, ask: 100.00m, size: 1m, levels: 3)
+            .Run();
+
+        Assert.Equal(sim.Qty(3m), first!.FilledQuantity);
+        Assert.Empty(sim.Fills(second!)); // the three units were taken at 1500 and nothing has put them back
+    }
 }
