@@ -54,6 +54,26 @@ public sealed class LatencyModelTests
     }
 
     [Fact]
+    public void An_earlier_command_arrival_cannot_backdate_the_next_scheduled_order()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { LatencyModel = Slow });
+        MarketOrder? first = null;
+        MarketOrder? second = null;
+        // Both alerts are registered at startup. The first execution falls between them.
+        sim.Quote(900, 100m, 100.10m)
+            .At(1000, s => first = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(1500, s => second = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(1600, 101m, 101.10m)
+            .Quote(1700, 102m, 102.10m)
+            .Run();
+
+        Assert.Equal(Scripted.Ms(1150), sim.SingleFill(first!).EventTime);
+        OrderFilled fill = sim.SingleFill(second!);
+        Assert.Equal(Scripted.Ms(1650), fill.EventTime);
+        Assert.Equal(sim.Px(101.10m), fill.LastPx);
+    }
+
+    [Fact]
     public void Delayed_order_is_stamped_with_its_arrival_time()
     {
         using SimHarness sim = SimHarness.Spot(new SimOptions { LatencyModel = Slow });

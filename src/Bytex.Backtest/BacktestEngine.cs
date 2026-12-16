@@ -375,9 +375,9 @@ public sealed class BacktestEngine : IDisposable
         IReadOnlyList<TimeEventHandler> due = _clock.AdvanceTime(to);
         foreach (TimeEventHandler handler in due)
         {
-            // Set the clock to the event time so anything the handler does is stamped correctly.
-            _clock.SetTime(handler.Event.EventTime);
             RunDueCommands(handler.Event.EventTime);
+            // Draining commands sets the clock to their arrival times. The handler needs its own event time.
+            _clock.SetTime(handler.Event.EventTime);
             handler.Handle();
         }
 
