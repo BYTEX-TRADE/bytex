@@ -174,4 +174,61 @@ public class OrderPolicyMarginTests
         Assert.Throws<ArgumentOutOfRangeException>(() => account.SetDefaultLeverage(0.5m));
         Assert.Throws<ArgumentOutOfRangeException>(() => account.SetLeverage(Perp().Id, 0m));
     }
+
+    [Theory]
+    [InlineData("50000.00", 2500, 7499, 7500)]
+    [InlineData("50000.00", 2500, 7500, 7500)]
+    [InlineData("60000.00", 3000, 7999, 8000)]
+    [InlineData("60000.00", 3000, 8000, 8000)]
+    [InlineData("45000.00", 2250, 2500, 2500)]
+    public void Adding_to_a_position_requires_the_change_in_tiered_margin(string entry, int locked, int free, int needed)
+    {
+        // One BTC at 60k plus one at 50k has 110k of entry notional. The 10% tier needs 11k less 3k posted.
+        // At 45k plus 50k the combined notional is 95k, still in the 5% tier.
+        RiskHarness h = Harness(total: locked + free, locked: locked, leverage: 20m);
+        MarginAccount account = Assert.IsType<MarginAccount>(h.Cache.AccountForVenue(TestIds.Binance));
+        account.MarginModel = new TieredMarginModel([new MarginTier(0m, 0.05m, 0.02m), new MarginTier(100000m, 0.10m, 0.04m)]);
+        h.AddPosition(Perp(), OrderSide.Buy, "1.000", entry);
+
+        h.Submit(Buy("O-ADD", "1.000"));
+
+        if (free >= needed)
+        {
+            Assert.Single(h.Forwarded);
+        }
+        else
+        {
+            Assert.Empty(h.Forwarded);
+            Assert.Contains(new Money(needed, Currencies.USDT).ToString(), Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Tiered_margin_does_not_merge_separate_open_positions()
+    {
+        RiskHarness h = Harness(total: 7500m, locked: 5000m, leverage: 20m);
+        MarginAccount account = Assert.IsType<MarginAccount>(h.Cache.AccountForVenue(TestIds.Binance));
+        account.MarginModel = new TieredMarginModel([new MarginTier(0m, 0.05m, 0.02m), new MarginTier(100000m, 0.10m, 0.04m)]);
+        h.AddPosition(Perp(), OrderSide.Buy, "1.000", "50000.00", "P-1");
+        h.AddPosition(Perp(), OrderSide.Sell, "1.000", "50000.00", "P-2");
+
+        h.Submit(Buy("O-SEPARATE", "1.000"));
+
+        Assert.Single(h.Forwarded);
+    }
+
+    [Fact]
+    public void A_tier_change_credits_the_initial_margin_reported_by_the_account()
+    {
+        RiskHarness h = Harness(total: 10000m, locked: 3000m, leverage: 20m);
+        MarginAccount account = Assert.IsType<MarginAccount>(h.Cache.AccountForVenue(TestIds.Binance));
+        account.MarginModel = new TieredMarginModel([new MarginTier(0m, 0.05m, 0.02m), new MarginTier(100000m, 0.10m, 0.04m)]);
+        account.UpdateMargin(new MarginBalance(new Money(3000m, Currencies.USDT), new Money(1000m, Currencies.USDT), Perp().Id));
+        h.AddPosition(Perp(), OrderSide.Buy, "1.000", "50000.00");
+
+        // The venue already holds 3000 of the 10000 needed, leaving exactly 7000 to post.
+        h.Submit(Buy("O-REPORTED", "1.000"));
+
+        Assert.Single(h.Forwarded);
+    }
 }

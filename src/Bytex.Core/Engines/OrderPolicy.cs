@@ -405,7 +405,7 @@ public sealed class OrderPolicy : Component
             return;
         }
 
-        string? reason = CheckOrder(instrument, order) ?? CheckLimits(instrument, order) ?? CheckCaps(instrument, order);
+        string? reason = CheckOrder(instrument, order, command.PositionId) ?? CheckLimits(instrument, order) ?? CheckCaps(instrument, order);
         if (reason is not null)
         {
             Deny(order, reason);
@@ -447,7 +447,7 @@ public sealed class OrderPolicy : Component
             Instrument? instrument = _cache.Instrument(order.MarketKey);
             string? reason = instrument is null ? $"Instrument {order.MarketKey} not found in cache"
                 : TradingState == TradingState.Reducing && !WouldReduce(order) ? "TRADING_REDUCING: order would not reduce a position"
-                : CheckOrder(instrument, order) ?? CheckLimits(instrument, order, pending) ?? CheckCaps(instrument, order, pending);
+                : CheckOrder(instrument, order, command.PositionId) ?? CheckLimits(instrument, order, pending) ?? CheckCaps(instrument, order, pending);
             if (reason is null && instrument is not null && !order.IsReduceOnly && !WouldReduce(order))
             {
                 pending.Add(instrument.Id, Notional(instrument, order));
@@ -547,7 +547,7 @@ public sealed class OrderPolicy : Component
         Forward(command);
     }
 
-    private string? CheckOrder(Instrument instrument, Order order)
+    private string? CheckOrder(Instrument instrument, Order order, PositionId? positionId)
     {
         // A quote-quantity order states its size in the quote currency: 1,000 means 1,000 USDT, not 1,000 BTC. Judging
         // it against the instrument's size rules, or costing it as a size times a price, said a 1,000 USDT buy needed
@@ -620,7 +620,7 @@ public sealed class OrderPolicy : Component
                 && !order.IsReduceOnly && !WouldReduce(order))
             {
                 Quantity size = order.IsQuoteQuantity ? instrument.MakeQuantity(order.Quantity.Value / refPx.Value) : order.Quantity;
-                Money required = marginAccount.CalculateInitialMargin(instrument, size, refPx);
+                Money required = InitialMarginForOrder(marginAccount, instrument, order, size, refPx, positionId);
                 Money free = marginAccount.BalanceFree(required.Currency) ?? Money.Zero(required.Currency);
                 if (free.Amount < required.Amount)
                 {
@@ -654,6 +654,28 @@ public sealed class OrderPolicy : Component
         }
 
         return null;
+    }
+
+    private Money InitialMarginForOrder(
+        MarginAccount account, Instrument instrument, Order order, Quantity size, Price price, PositionId? positionId)
+    {
+        // Only project a single same-side position. A net sum can hide separate hedged legs.
+        if (account.MarginModel is not TieredMarginModel || instrument.IsInverse || size.IsZero
+            || _cache.PositionsOpen(marketKey: instrument.Id) is not [Position held]
+            || held.AccountId != account.Id || held.IsLong != order.IsBuy
+            || (positionId is { } target && target != held.Id))
+        {
+            return account.CalculateInitialMargin(instrument, size, price);
+        }
+
+        // The tier applies to the whole entry notional. Only the increase has to come from free collateral.
+        Quantity combined = held.Quantity + size;
+        decimal average = (held.AvgPxOpen * held.Quantity.Value + price.Value * size.Value) / combined.Value;
+        Money projected = account.CalculateInitialMargin(instrument, combined, instrument.MakePrice(average));
+        Money posted = account.Margins.TryGetValue(instrument.Id, out MarginBalance? current) && current.Currency.Equals(projected.Currency)
+            ? current.Initial
+            : account.CalculateInitialMargin(instrument, held.Quantity, instrument.MakePrice(held.AvgPxOpen));
+        return new Money(Math.Max(0m, projected.Amount - posted.Amount), projected.Currency);
     }
 
     private static string? CheckQuantity(Instrument instrument, Quantity quantity)
