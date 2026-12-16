@@ -655,6 +655,31 @@ public sealed class TradingNodeTests
     }
 
     [Fact]
+    public async Task An_order_the_venue_never_answered_does_not_stop_the_checks_for_good()
+    {
+        // The venue's answer to an order was lost - a dropped stream, a missed message. The order stays in flight
+        // in this node until something tells it otherwise, and the periodic check is what does: skipping it for as
+        // long as the order waits means skipping it for the rest of the run, for every instrument on every venue.
+        Rig rig = new(exec => exec.AcceptNothing = true);
+        await using TradingNode node = rig.Node(Rig.Config() with
+        {
+            ConnectionTimeout = TimeSpan.FromMilliseconds(200),
+            ReconciliationInterval = TimeSpan.FromMilliseconds(100),
+        });
+        ProbeStrategy strategy = new(journal: rig.Journal);
+        node.AddStrategy(strategy);
+
+        await node.StartAsync().WaitAsync(_timeout);
+        int afterStart = rig.Exec.MassStatusSince.Count;
+
+        await node.Loop.InvokeAsync(() => strategy.Submit(strategy.Orders.Market(rig.Instrument.Id, OrderSide.Buy, rig.Instrument.MakeQuantity(0.1m)))).WaitAsync(_timeout);
+        await WaitUntilAsync(() => node.TradingRuntime.Cache.OrdersInflight().Count > 0);
+
+        await WaitUntilAsync(() => rig.Exec.MassStatusSince.Count > afterStart);
+        await node.StopAsync().WaitAsync(_timeout);
+    }
+
+    [Fact]
     public async Task What_the_venue_knew_and_the_node_did_not_is_counted_where_a_host_can_see_it()
     {
         // A fill the node never received: the venue reports the order filled, and the node has it as accepted.
