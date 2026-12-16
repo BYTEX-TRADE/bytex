@@ -790,6 +790,23 @@ public sealed class OkxExecutionClientTests
     }
 
     [Fact]
+    public async Task An_explicit_OKX_short_side_has_a_positive_contract_count()
+    {
+        await using Rig rig = new(OkxInstrumentType.Swap);
+        await rig.ConnectAsync();
+        rig.Routes.On("GET", PositionsPath, OkxPayloads.Envelope("""
+            [{"instType":"SWAP","instId":"BTC-USDT-SWAP","mgnMode":"cross",
+              "posSide":"short","pos":"300","avgPx":"100","uTime":"1700000000000"}]
+            """));
+
+        PositionStatusReport position = Assert.Single(await rig.Client
+            .GeneratePositionStatusReportsAsync(_perpetual, null, null, CancellationToken.None));
+
+        Assert.Equal(PositionSide.Short, position.PositionSide);
+        Assert.Equal(300m * Contract, position.Quantity.Value);
+    }
+
+    [Fact]
     public async Task A_negative_position_is_a_short()
     {
         await using Rig rig = new(OkxInstrumentType.Swap);
