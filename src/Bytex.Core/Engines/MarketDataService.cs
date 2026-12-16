@@ -325,7 +325,18 @@ public sealed class MarketDataService : Component, IDataClientSink
             return;
         }
 
-        Dispatch(client.RequestAsync(request, CancellationToken.None), $"request {request.GetType().Name}",
+        Task task;
+        try
+        {
+            task = client.RequestAsync(request, CancellationToken.None);
+        }
+        catch (Exception error)
+        {
+            // A non-async client can fail before returning a task. Answer on the same path as a faulted task.
+            task = Task.FromException(error);
+        }
+
+        Dispatch(task, $"request {request.GetType().Name}",
             error => OnResponse(new DataResponse(request.CommandId, client.ClientId, request.Venue, typeof(IData), [], Clock.Timestamp, request.Requester, error)));
     }
 

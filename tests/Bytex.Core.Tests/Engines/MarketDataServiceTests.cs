@@ -386,6 +386,34 @@ public class MarketDataServiceTests
         Assert.Equal(1, h.Engine.ResponseCount);
     }
 
+    private sealed class ThrowingHistoryClient(TradingRuntimeServices services)
+        : DataClientBase(new ClientId("HISTORY"), TestIds.Binance, services)
+    {
+        public override Task RequestAsync(RequestCommand command, CancellationToken ct) =>
+            throw new InvalidOperationException("History is unavailable for this instrument");
+    }
+
+    [Fact]
+    public void A_client_throwing_before_it_returns_a_task_answers_the_requester_once()
+    {
+        Harness h = new(registerClient: false);
+        ThrowingHistoryClient client = new(h.Services);
+        h.Engine.RegisterClient(client);
+        RuntimeModuleId requester = new("Monitor-001");
+        BusRecorder responses = h.Record(Topics.DataResponses(requester));
+        RequestTradeTicks request = new(TestIds.BtcUsdt, null, null, 10, client.ClientId, Guid.NewGuid(), TestOrders.T0) { Requester = requester };
+
+        h.Bus.Send(Endpoints.MarketDataServiceRequest, request);
+
+        DataResponse response = Assert.IsType<DataResponse>(Assert.Single(responses.Messages));
+        Assert.Equal(request.CommandId, response.CorrelationId);
+        Assert.Equal(client.ClientId, response.ClientId);
+        Assert.True(response.IsError);
+        Assert.Contains("History is unavailable for this instrument", response.Error!, StringComparison.Ordinal);
+        Assert.Empty(response.Data);
+        Assert.Equal(1, h.Engine.ResponseCount);
+    }
+
     [Fact]
     public void Client_without_history_support_answers_with_an_error_instead_of_silence()
     {
