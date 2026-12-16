@@ -62,6 +62,53 @@ public sealed class LegacyArchiveMigrationTests : IDisposable
         await Assert.ThrowsAsync<InvalidDataException>(() => LegacyArchiveMigration.ConvertAsync(source, new LocalObjectStore(_target.Root)));
     }
 
+    [Fact]
+    public async Task Instrument_migration_preserves_pascal_case_timestamps_instead_of_zeroing_them()
+    {
+        LocalObjectStore source = new(_source.Root);
+        const string legacyJson = """
+            {"kind":"CurrencyPair","id":"BTCUSDT.BINANCE","assetClass":"crypto","instrumentClass":"spot","quoteCurrency":"USDT","baseCurrency":"BTC","pricePrecision":2,"sizePrecision":5,"priceIncrement":"0.01","sizeIncrement":"0.00001","TsEvent":1704067200000000001,"TsInit":1704067200000000002}
+            """;
+        await source.WriteTextAsync("instruments/BTCUSDT.BINANCE.json", legacyJson);
+        LocalObjectStore target = new(_target.Root);
+
+        Assert.Equal(1, await LegacyArchiveMigration.ConvertAsync(source, target));
+        var restored = new MarketArchive(target).Instrument(Sample.Btc);
+        Assert.NotNull(restored);
+        Assert.Equal(1_704_067_200_000_000_001L, restored.EventTime.Value);
+        Assert.Equal(1_704_067_200_000_000_002L, restored.CreatedTime.Value);
+    }
+
+    [Fact]
+    public async Task Instrument_migration_accepts_pascal_case_id_and_timestamps()
+    {
+        LocalObjectStore source = new(_source.Root);
+        const string legacyJson = """
+            {"Kind":"CurrencyPair","Id":"BTCUSDT.BINANCE","AssetClass":"crypto","InstrumentClass":"spot","QuoteCurrency":"USDT","BaseCurrency":"BTC","PricePrecision":2,"SizePrecision":5,"PriceIncrement":"0.01","SizeIncrement":"0.00001","TsEvent":1704067200000000003,"TsInit":1704067200000000004}
+            """;
+        await source.WriteTextAsync("instruments/BTCUSDT.BINANCE.json", legacyJson);
+        LocalObjectStore target = new(_target.Root);
+
+        Assert.Equal(1, await LegacyArchiveMigration.ConvertAsync(source, target));
+        var restored = new MarketArchive(target).Instrument(Sample.Btc);
+        Assert.NotNull(restored);
+        Assert.Equal(Sample.Btc, restored.Id);
+        Assert.Equal(1_704_067_200_000_000_003L, restored.EventTime.Value);
+        Assert.Equal(1_704_067_200_000_000_004L, restored.CreatedTime.Value);
+    }
+
+    [Fact]
+    public async Task Instrument_migration_refuses_case_variant_conflicting_timestamp_names()
+    {
+        LocalObjectStore source = new(_source.Root);
+        const string conflictingJson = """
+            {"kind":"CurrencyPair","id":"BTCUSDT.BINANCE","assetClass":"crypto","instrumentClass":"spot","quoteCurrency":"USDT","baseCurrency":"BTC","pricePrecision":2,"sizePrecision":5,"priceIncrement":"0.01","sizeIncrement":"0.00001","tsEvent":100,"EventTime":200,"tsInit":300}
+            """;
+        await source.WriteTextAsync("instruments/BTCUSDT.BINANCE.json", conflictingJson);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => LegacyArchiveMigration.ConvertAsync(source, new LocalObjectStore(_target.Root)));
+    }
+
     public sealed class LegacyQuote
     {
         public long TsEvent { get; set; }
