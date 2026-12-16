@@ -637,6 +637,25 @@ public class MarketDataServiceTests
     }
 
     [Fact]
+    public void Resubscribe_skips_local_only_computed_bars_and_order_book_snapshots()
+    {
+        Harness h = new();
+        CandleSeries computed = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/tick/2/last/computed");
+        h.Execute(new SubscribeBars(computed, null, Guid.NewGuid(), TestOrders.T0));
+        h.Execute(new SubscribeOrderBookSnapshots(TestIds.BtcUsdt, BookType.L2, 10, TimeSpan.FromSeconds(1), null, Guid.NewGuid(), TestOrders.T0));
+        Assert.Equal(2, h.Client.Subscriptions.Count);
+        h.Client.Subscriptions.Clear();
+
+        h.Engine.Resubscribe(h.Client);
+
+        Assert.DoesNotContain(h.Client.Subscriptions, c => c is SubscribeBars { CandleSeries.IsComputed: true });
+        Assert.DoesNotContain(h.Client.Subscriptions, c => c is SubscribeOrderBookSnapshots);
+        Assert.Equal(2, h.Client.Subscriptions.Count);
+        Assert.Contains(h.Client.Subscriptions, c => c is SubscribeTradeTicks);
+        Assert.Contains(h.Client.Subscriptions, c => c is SubscribeOrderBookDeltas);
+    }
+
+    [Fact]
     public void Engine_lifecycle_drives_its_clients_and_reset_forgets_subscriptions()
     {
         Harness h = new();
