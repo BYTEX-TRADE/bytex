@@ -11,13 +11,13 @@
   ],
   "currency": "USDT",
   "expect": {
-    "fills": 86,
-    "positions": 38,
-    "closedPositions": 37,
-    "endingBalance": "986691.24110294",
-    "realizedPnl": "-990.29639706",
-    "commissions": "930.84637247",
-    "maxDrawdown": "998.38406956",
+    "fills": 90,
+    "positions": 40,
+    "closedPositions": 39,
+    "endingBalance": "986571.75024313",
+    "realizedPnl": "-1109.78725687",
+    "commissions": "980.57421445",
+    "maxDrawdown": "1117.87492937",
     "simulation": [
       "bookDepth",
       "partialFills"
