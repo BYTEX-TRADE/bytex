@@ -810,20 +810,58 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         if (instrument is null)
         {
             Log.LogWarning("Hyperliquid cannot cancel {ClientOrderId}: {Instrument} is unknown to this client", command.ClientOrderId, command.MarketKey);
+            GenerateOrderCancelRejected(
+                command.StrategyId,
+                command.MarketKey,
+                command.ClientOrderId,
+                command.VenueOrderId,
+                $"instrument {command.MarketKey} unknown to the Hyperliquid client",
+                Clock.Timestamp);
             return;
         }
 
         HyperliquidAsset asset = HyperliquidAsset.Of(instrument);
+        string cloid = HyperliquidVenue.CloidFor(command.ClientOrderId);
+        bool trackedByCloid;
+        lock (_gate)
+        {
+            trackedByCloid = _byCloid.ContainsKey(cloid);
+        }
+
+        HyperliquidAction action = !trackedByCloid
+            && command.VenueOrderId is { } vid
+            && ulong.TryParse(vid.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong oid)
+            ? HyperliquidActions.Cancel(asset.Index, oid)
+            : HyperliquidActions.CancelByCloid(asset.Index, cloid);
+
+        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
-            await _http.ExchangeAsync(
-                HyperliquidActions.CancelByCloid(asset.Index, HyperliquidVenue.CloidFor(command.ClientOrderId)),
-                _http.NextNonce(),
-                ct).ConfigureAwait(false);
+            JsonElement response = await _http.ExchangeAsync(action, _http.NextNonce(), ct).ConfigureAwait(false);
+            if (response.ValueKind == JsonValueKind.Object
+                && response.TryGetProperty("data", out JsonElement data)
+                && data.ValueKind == JsonValueKind.Object
+                && data.TryGetProperty("statuses", out JsonElement statuses)
+                && statuses.ValueKind == JsonValueKind.Array
+                && statuses.GetArrayLength() > 0
+                && statuses[0].ValueKind == JsonValueKind.Object
+                && statuses[0].TryGetProperty("error", out JsonElement error))
+            {
+                string reason = error.ValueKind == JsonValueKind.String ? error.GetString() ?? string.Empty : error.GetRawText();
+                if (reason.Length > 0)
+                {
+                    GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, reason, Clock.Timestamp);
+                }
+            }
         }
         catch (HyperliquidApiException e)
         {
             Log.LogWarning("Hyperliquid refused a cancel of {ClientOrderId}: {Reason}", command.ClientOrderId, e.Detail);
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Detail, Clock.Timestamp);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
         }
     }
 
