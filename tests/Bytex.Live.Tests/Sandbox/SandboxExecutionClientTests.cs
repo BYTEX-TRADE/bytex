@@ -425,4 +425,61 @@ public sealed class SandboxExecutionClientTests
         Assert.Equal(AccountType.Margin, client.AccountType);
         Assert.Equal(OmsType.Hedging, client.OmsType);
     }
+
+    [Fact]
+    public async Task Funding_rate_updates_are_forwarded_to_the_simulated_exchange_and_adjust_margin_balance()
+    {
+        TestClock clock = new(_t0);
+        using TradingRuntime runtime = new(new TradingRuntimeConfig { Environment = TradingEnvironment.Sandbox }, clock);
+        CryptoPerpetual perp = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSDT-PERP"), new Venue("BINANCE")),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 2,
+            SizePrecision = 3,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(0.001m, 3),
+            MarginInit = 0.05m,
+            MarginMaint = 0.025m,
+            MakerFee = 0m,
+            TakerFee = 0m,
+        });
+        runtime.Cache.AddInstrument(perp);
+        SandboxExecutionClient client = new(
+            new ClientId("BINANCE-SANDBOX"),
+            new SandboxExecutionClientConfig
+            {
+                Venue = "BINANCE",
+                AccountType = AccountType.Margin,
+                StartingBalances = ["100000 USDT"],
+                MatchAgainstBook = false,
+            },
+            runtime.Services);
+        runtime.OrderCoordinator.RegisterClient(client);
+        ProbeStrategy strategy = new();
+        runtime.ModuleHost.AddStrategy(strategy);
+        runtime.Start();
+        await client.ConnectAsync(CancellationToken.None);
+
+        UnixNanos t1 = _t0.Add(TimeSpan.FromSeconds(1));
+        clock.SetTime(t1);
+        runtime.MarketDataService.OnData(new QuoteTick(perp.Id, perp.MakePrice(50_000m), perp.MakePrice(50_000m), perp.MakeQuantity(5m), perp.MakeQuantity(5m), t1, t1));
+        strategy.Submit(strategy.Orders.Market(perp.Id, OrderSide.Buy, perp.MakeQuantity(1m)));
+
+        Account accountBefore = runtime.Cache.Account(client.AccountId)!;
+        decimal totalBefore = accountBefore.LastEvent.Balances.Single(b => b.Currency.Equals(Currencies.USDT)).Total.Amount;
+        Assert.Equal(100_000m, totalBefore);
+
+        UnixNanos t2 = _t0.Add(TimeSpan.FromSeconds(2));
+        clock.SetTime(t2);
+        runtime.MarketDataService.OnData(new FundingRateUpdate(perp.Id, 0.001m, null, t2, t2));
+
+        Account accountAfter = runtime.Cache.Account(client.AccountId)!;
+        decimal totalAfter = accountAfter.LastEvent.Balances.Single(b => b.Currency.Equals(Currencies.USDT)).Total.Amount;
+        Assert.Equal(99_950m, totalAfter);
+    }
 }
