@@ -129,6 +129,21 @@ public class PortfolioTests
     }
 
     [Fact]
+    public void An_unpriced_market_sell_locks_the_unfilled_base_quantity()
+    {
+        Fixture f = new();
+        f.Portfolio.UpdateAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.BTC, 2m, 0m)));
+        MarketOrder sell = f.OpenOrder(TestOrders.Market("O-S", TestIds.BtcUsdt, OrderSide.Sell, "1.000"));
+        sell.Apply(TestEvents.Filled(sell, "T-S", "0.250", "50000.00"));
+        f.Cache.UpdateOrder(sell);
+        f.OpenOrder(TestOrders.Market("O-B", TestIds.BtcUsdt, OrderSide.Buy, "1.000"));
+
+        IReadOnlyDictionary<Currency, Money> locked = f.Portfolio.BalancesLocked(TestIds.Binance);
+
+        Assert.Equal(Money.Parse("0.750 BTC"), Assert.Single(locked).Value);
+    }
+
+    [Fact]
     public void Locked_balance_of_an_open_stop_order_uses_its_trigger_price()
     {
         Fixture f = new();
