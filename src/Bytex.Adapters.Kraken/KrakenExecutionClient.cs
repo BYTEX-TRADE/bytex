@@ -365,7 +365,9 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
                 HandleFill(e, order, strategyId, marketKey, known, venueOrderId, instrument, ts);
                 break;
 
-            case "amended":
+            // A user's amend and the venue's own one - "restated", which it makes for maintenance of position or
+            // book - both leave the order changed at the venue and both carry the order as it now stands.
+            case "amended" or "restated":
                 GenerateOrderUpdated(
                     strategyId,
                     marketKey,

@@ -525,6 +525,27 @@ public sealed class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task An_order_the_venue_restates_is_reported_with_the_quantity_it_now_has()
+    {
+        // restated is the venue amending an order by itself, for maintenance of position or book. The order at the
+        // venue changes, so the order this node holds has to change with it.
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+
+        LimitOrder order = rig.Orders.Limit(_btc, OrderSide.Buy, rig.Instrument.MakeQuantity(0.5m), rig.Instrument.MakePrice(50_000m));
+        await rig.SubmitAsync(order);
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+        Assert.IsType<OrderAccepted>(await rig.Sink.NextOrderEventAsync());
+
+        await rig.Session.SendTextAsync(KrakenPayloads.Restated(order.ClientOrderId.Value, "0.3"));
+
+        // Sent last, so its arrival proves the message above has been read.
+        await rig.Session.SendTextAsync(KrakenPayloads.Execution(order.ClientOrderId.Value, "canceled"));
+
+        OrderUpdated updated = Assert.IsType<OrderUpdated>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(0.3m, updated.Quantity.Value);
+    }
+
+    [Fact]
     public async Task A_fill_the_venue_repeats_is_applied_once()
     {
         // The venue sends a snapshot of recent executions when the channel is subscribed and then sends updates, so
