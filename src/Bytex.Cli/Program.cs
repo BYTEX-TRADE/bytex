@@ -268,7 +268,23 @@ internal static class Program
         command.Options.Add(maxOrdersPer);
         command.SetAction(async (parseResult, ct) =>
         {
-            using ILoggerFactory loggerFactory = CreateLogging(parseResult.GetValue(logLevel)!);
+            string level = parseResult.GetValue(logLevel)!;
+            bool verbose = RunFailureFormatter.IsVerboseLevel(level);
+            using ILoggerFactory loggerFactory = RunFailureFormatter.WrapLogging(CreateLogging(level), verbose);
+            TradingNodeConfig? nodeConfig = null;
+            bool cancelled = false;
+            try
+            {
+                return await RunOnceAsync().ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                RunFailureFormatter.WriteError(e, nodeConfig, verbose, cancelled || ct.IsCancellationRequested);
+                return 1;
+            }
+
+            async Task<int> RunOnceAsync()
+            {
             if (parseResult.GetValue(envFile) is { } envPath)
             {
                 int loaded = EnvFile.Load(envPath);
@@ -279,7 +295,7 @@ internal static class Program
             string json = await File.ReadAllTextAsync(parseResult.GetValue(config)!, ct).ConfigureAwait(false);
             // Strict: a member this engine does not know is a setting somebody believed they had made, and a node that
             // skips it starts anyway and does the opposite of what was asked. See BytexJson.Strict.
-            TradingNodeConfig nodeConfig = ReadConfig<TradingNodeConfig>(json, parseResult.GetValue(config)!) ?? throw new InvalidOperationException("Invalid node configuration.");
+            nodeConfig = ReadConfig<TradingNodeConfig>(json, parseResult.GetValue(config)!) ?? throw new InvalidOperationException("Invalid node configuration.");
 
             // Adding a strategy to a running node (R5.10, control protocol 6) needs the node to know what a path means,
             // and the engine deliberately leaves that to the host: a path, not a strategy, is what crosses a control
@@ -429,6 +445,11 @@ internal static class Program
             {
                 await node.RunAsync(cts.Token).ConfigureAwait(false);
             }
+            catch
+            {
+                cancelled = cts.IsCancellationRequested;
+                throw;
+            }
             finally
             {
                 if (controlServer is not null)
@@ -438,6 +459,7 @@ internal static class Program
             }
 
             return 0;
+            }
         });
         return command;
     }
