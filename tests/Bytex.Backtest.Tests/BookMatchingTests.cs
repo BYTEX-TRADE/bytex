@@ -1,7 +1,11 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
+using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 
 namespace Bytex.Backtest.Tests;
 
@@ -281,5 +285,99 @@ public sealed class BookMatchingTests
         OrderFilled fill = Assert.Single(sim.Fills(order!));
         Assert.Equal(10m, fill.LastQty.Value);
         Assert.Equal(100.00m, fill.LastPx.Value);
+    }
+
+    [Fact]
+    public void Fill_or_kill_counts_lot_rounded_level_capacity_and_never_partially_fills_or_rests()
+    {
+        // Lot step is 10. Two ask levels hold 15 each, so each level can fill at most 10 (total fillable 20 < 30).
+        // A 30-unit FOK order must cancel with zero fills rather than partially filling 20 and resting live.
+        Instrument lotTen = LotTenSpot();
+        using SimHarness sim = SimHarness.For(lotTen, new SimOptions());
+        LimitOrder? order = null;
+        sim.Engine.AddData([
+            Depth(lotTen, 1000, [(99.99m, 50m)], [(100.00m, 15m), (100.01m, 15m)]),
+            Depth(lotTen, 2000, [(99.99m, 50m)], [(100.00m, 100m)]),
+        ]);
+        sim.At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(30m), sim.Px(100.05m), TimeInForce.Fok)))
+            .Run();
+
+        Assert.Equal(OrderStatus.Canceled, order!.Status);
+        Assert.Empty(sim.Fills(order));
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
+
+    [Fact]
+    public void Fill_or_kill_against_sub_lot_book_levels_cancels_instead_of_resting()
+    {
+        // Lot step is 10. Two ask levels hold 5 each (raw sum 10, fillable 0 + 0 = 0).
+        // A 10-unit FOK order must cancel at 1500 and must not fill on the later 2000 snapshot.
+        Instrument lotTen = LotTenSpot();
+        using SimHarness sim = SimHarness.For(lotTen, new SimOptions());
+        LimitOrder? order = null;
+        sim.Engine.AddData([
+            Depth(lotTen, 1000, [(99.99m, 50m)], [(100.00m, 5m), (100.01m, 5m)]),
+            Depth(lotTen, 2000, [(99.99m, 50m)], [(100.00m, 50m)]),
+        ]);
+        sim.At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(10m), sim.Px(100.05m), TimeInForce.Fok)))
+            .Run();
+
+        Assert.Equal(OrderStatus.Canceled, order!.Status);
+        Assert.Equal(Scripted.Ms(1500), order.TsClosed);
+        Assert.Empty(sim.Fills(order));
+    }
+
+    [Fact]
+    public void Book_walk_skips_sub_lot_dust_left_at_the_top_level_and_fills_deeper_liquidity()
+    {
+        // Lot step is 10. Asks: 100.00 x 15, 100.01 x 20.
+        // First market buy takes 10 at 100.00, leaving 5 dust (< 10). Second market buy for 10 must fill at 100.01.
+        Instrument lotTen = LotTenSpot();
+        using SimHarness sim = SimHarness.For(lotTen, new SimOptions());
+        MarketOrder? first = null;
+        MarketOrder? second = null;
+        sim.Engine.AddData([
+            Depth(lotTen, 1000, [(99.99m, 50m)], [(100.00m, 15m), (100.01m, 20m)]),
+            Depth(lotTen, 2000, [(99.99m, 50m)], [(100.00m, 15m), (100.01m, 20m)]),
+        ]);
+        sim.At(1500, s =>
+        {
+            first = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(10m)));
+            second = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(10m)));
+        }).Run();
+
+        Assert.Equal(sim.Px(100.00m), sim.SingleFill(first!).LastPx);
+        Assert.Equal(sim.Qty(10m), first!.FilledQuantity);
+        Assert.Equal(OrderStatus.Filled, second!.Status);
+        Assert.Equal(sim.Px(100.01m), sim.SingleFill(second).LastPx);
+        Assert.Equal(sim.Qty(10m), second.FilledQuantity);
+    }
+
+    private static CurrencyPair LotTenSpot() => new(new InstrumentSpec
+    {
+        Id = new MarketKey(new Symbol("DOGEUSDT"), TestInstruments.Sim),
+        AssetClass = AssetClass.Crypto,
+        InstrumentClass = InstrumentClass.Spot,
+        QuoteCurrency = Currencies.USDT,
+        BaseCurrency = Currencies.BTC,
+        PricePrecision = 2,
+        SizePrecision = 0,
+        PriceIncrement = new Price(0.01m, 2),
+        SizeIncrement = new Quantity(10m, 0),
+        MakerFee = 0.001m,
+        TakerFee = 0.002m,
+    });
+
+    private static OrderBookDepth Depth(Instrument instrument, long atMs, (decimal Price, decimal Size)[] bids, (decimal Price, decimal Size)[] asks)
+    {
+        UnixNanos ts = Scripted.Ms(atMs);
+        return new OrderBookDepth(
+            instrument.Id,
+            bids.Select(b => new BookLevel(instrument.MakePrice(b.Price), new Quantity(b.Size, 0), 1)).ToList(),
+            asks.Select(a => new BookLevel(instrument.MakePrice(a.Price), new Quantity(a.Size, 0), 1)).ToList(),
+            0,
+            (ulong)atMs,
+            ts,
+            ts);
     }
 }
