@@ -1,0 +1,64 @@
+{
+  "engine": {
+    "runId": "slx202-depth-continuation",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-009",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "margin",
+      "startingBalances": ["100000 USDT"],
+      "defaultLeverage": 1,
+      "bookType": "l2",
+      "fillSizing": "availableSize",
+      "feeModel": { "kind": "makerTaker" },
+      "fillModelSeed": 9,
+      "probSlippage": 0,
+      "latency": "00:00:00"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "book_depth",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "trades",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP"
+    }
+  ],
+  "chunkSize": 50000,
+  "strategies": [
+    {
+      "providerId": "slx202.orderbook-imbalance",
+      "name": "DepthContinuation",
+      "payload": {
+        "strategyId": "DepthContinuation-009",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP",
+        "size": 0.1,
+        "levels": 10,
+        "bookAlpha": 0.2,
+        "minImbalance": 0.35,
+        "minFlow": 0.35,
+        "excursionBps": 5,
+        "maxSpreadBps": 0.5,
+        "stopBps": 10,
+        "targetBps": 20,
+        "maxHoldSeconds": 30,
+        "cooldownSeconds": 600,
+        "sessionEndUtc": "03:00:00"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
