@@ -343,9 +343,18 @@ public sealed class BacktestEngine : IDisposable
             exchange.ProcessDueCommands(last);
         }
 
+        if (_equityDirty)
+        {
+            SampleEquity(_clock.Timestamp);
+        }
+
         if (!streaming)
         {
             _tradingRuntime.Stop();
+            if (_equityDirty)
+            {
+                SampleEquity(_clock.Timestamp);
+            }
         }
 
         stopwatch.Stop();
@@ -362,6 +371,10 @@ public sealed class BacktestEngine : IDisposable
         if (_tradingRuntime.IsRunning)
         {
             _tradingRuntime.Stop();
+            if (_equityDirty)
+            {
+                SampleEquity(_clock.Timestamp);
+            }
         }
     }
 
@@ -541,6 +554,7 @@ public sealed class BacktestEngine : IDisposable
     private readonly List<EquitySample> _equity = new();
     private readonly Dictionary<PositionId, (Currency Currency, decimal Realized)> _realizedPerPosition = new();
     private readonly Dictionary<Currency, decimal> _realized = new();
+    private bool _equityDirty;
 
     internal IReadOnlyList<EquitySample> EquitySamples => _equity;
 
@@ -555,10 +569,16 @@ public sealed class BacktestEngine : IDisposable
         decimal previous = _realizedPerPosition.TryGetValue(e.PositionId, out (Currency Currency, decimal Realized) known) ? known.Realized : 0m;
         _realizedPerPosition[e.PositionId] = (currency, e.RealizedPnl.Amount);
         _realized[currency] = _realized.GetValueOrDefault(currency) + e.RealizedPnl.Amount - previous;
+        _equityDirty = true;
     }
 
     private void SampleEquity(UnixNanos ts)
     {
+        while (_equity.Count > 0 && _equity[^1].Timestamp == ts)
+        {
+            _equity.RemoveAt(_equity.Count - 1);
+        }
+
         // Every currency the run started with, so the curve begins at the starting balance and has a point at every
         // timestamp - including the ones before anything was traded, where the account is worth exactly what it was.
         Dictionary<Currency, decimal> totals = new();
@@ -587,6 +607,8 @@ public sealed class BacktestEngine : IDisposable
         {
             _equity.Add(new EquitySample(ts, currency, total));
         }
+
+        _equityDirty = false;
     }
 
     public BacktestResult GetResult() => BacktestResult.From(this);
@@ -612,6 +634,7 @@ public sealed class BacktestEngine : IDisposable
         }
 
         _accountsInitialized = false;
+        _equityDirty = false;
         _dispatched = 0;
         _lastDispatchedTs = null;
         _lastDispatchedOrder = -1;

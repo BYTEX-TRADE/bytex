@@ -117,4 +117,78 @@ public sealed class EquityCurveDrawdownTests
         Assert.NotEqual(0d, usdt.SortinoRatio);
         Assert.Equal(2_000m, usdt.MaxDrawdown);
     }
+
+    [Fact]
+    public void Equity_curve_and_drawdown_include_fills_executed_in_OnStop()
+    {
+        // Start 100 000 with 25 USDT fixed fee per fill. Buy 1 at 1500 (-25 fee), hold through 2000, then flatten in
+        // OnStop (-25 fee). Final equity is 99 950 and max drawdown is 50 (0.05%).
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            FeeModel = new FixedFeeModel(new Money(25m, Currencies.USDT)),
+            FlattenOnStop = true,
+        });
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 50_000.0m, 50_000.0m)
+            .Run();
+
+        BacktestResult result = sim.Engine.GetResult();
+        CurrencyStatistics usdt = Usdt(result);
+        IReadOnlyList<EquityPoint> curve = result.EquityCurves[Currencies.USDT];
+
+        Assert.Equal(99_950m, usdt.EndingBalance);
+        Assert.Equal([100_000m, 99_950m], curve.Select(p => p.Equity));
+        Assert.Equal(curve.Select(p => p.Timestamp).Distinct().Count(), curve.Count);
+        Assert.Equal(50m, usdt.MaxDrawdown);
+        Assert.Equal(0.05m, usdt.MaxDrawdownPercent);
+    }
+
+    [Fact]
+    public void Equity_curve_and_drawdown_include_post_data_fills_before_run_end()
+    {
+        // One quote at 1000, then a scheduled entry at 1500 before Run(end: 2000) finishes. The fill executes in
+        // Advance(last) after the data loop and costs 25 USDT in commission.
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            FeeModel = new FixedFeeModel(new Money(25m, Currencies.USDT)),
+        });
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))));
+        sim.Engine.Run(end: Scripted.Ms(2000));
+
+        BacktestResult result = sim.Engine.GetResult();
+        CurrencyStatistics usdt = Usdt(result);
+        IReadOnlyList<EquityPoint> curve = result.EquityCurves[Currencies.USDT];
+
+        Assert.Equal(99_975m, usdt.EndingBalance);
+        Assert.Equal([100_000m, 99_975m], curve.Select(p => p.Equity));
+        Assert.Equal(25m, usdt.MaxDrawdown);
+        Assert.Equal(0.025m, usdt.MaxDrawdownPercent);
+    }
+
+    [Fact]
+    public void Streaming_end_updates_equity_curve_after_OnStop_flatten()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            FeeModel = new FixedFeeModel(new Money(25m, Currencies.USDT)),
+            FlattenOnStop = true,
+        });
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 50_000.0m, 50_000.0m);
+        sim.Engine.Run(streaming: true);
+        sim.Engine.End();
+
+        BacktestResult result = sim.Engine.GetResult();
+        CurrencyStatistics usdt = Usdt(result);
+        IReadOnlyList<EquityPoint> curve = result.EquityCurves[Currencies.USDT];
+
+        Assert.Equal(99_950m, usdt.EndingBalance);
+        Assert.Equal([100_000m, 99_950m], curve.Select(p => p.Equity));
+        Assert.Equal(curve.Select(p => p.Timestamp).Distinct().Count(), curve.Count);
+        Assert.Equal(50m, usdt.MaxDrawdown);
+        Assert.Equal(0.05m, usdt.MaxDrawdownPercent);
+    }
 }
