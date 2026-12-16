@@ -1,0 +1,239 @@
+{
+  "schemaVersion": "2.0",
+  "id": "manadgertech-vwap-band-fade",
+  "name": "VWAP band fade",
+  "description": "Fades a stretch below the lower VWAP band and takes the trade off when price crosses back through the VWAP, with an ATR stop behind the entry. The idea: a move below the lower band is a liquidity-driven overshoot, and the VWAP is where the market's own average price pulls it back to.",
+  "metadata": {
+    "tags": [
+      "mean-reversion",
+      "vwap",
+      "community"
+    ],
+    "runMode": "constant",
+    "marketRegime": "range"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "bandK",
+      "type": "decimal",
+      "label": "Band width (deviations)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "bandPeriod",
+      "type": "int",
+      "label": "Deviation window (bars)",
+      "value": "50",
+      "min": "10",
+      "max": "1000",
+      "step": "10"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "2",
+      "min": "0.5",
+      "max": "6",
+      "step": "0.25"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "120",
+      "min": "10",
+      "max": "1000",
+      "step": "10"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "vwap",
+      "type": "level.vwapBands",
+      "params": {
+        "k": {
+          "$param": "bandK"
+        },
+        "period": {
+          "$param": "bandPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "fadeIn",
+      "type": "cond.cross",
+      "params": {
+        "direction": "below",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "revert",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": "0.5"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "exit",
+      "type": "act.close"
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "3"
+        },
+        "trail": {
+          "enabled": false
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "vwap:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "fadeIn:value"
+    },
+    {
+      "from": "vwap:lower",
+      "to": "fadeIn:reference"
+    },
+    {
+      "from": "bars:close",
+      "to": "revert:value"
+    },
+    {
+      "from": "vwap:vwap",
+      "to": "revert:reference"
+    },
+    {
+      "from": "fadeIn:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "revert:out",
+      "to": "exit:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "fadeIn"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": [
+        "revert",
+        "exit"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
