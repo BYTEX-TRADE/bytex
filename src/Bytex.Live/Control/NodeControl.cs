@@ -235,6 +235,7 @@ public sealed class NodeControlServer : IAsyncDisposable
     private readonly ILoggerFactory _loggerFactory;
     private NodeController? _controller;
     private Task? _loop;
+    private volatile bool _stopRequested;
 
     public NodeControlServer(string name, TradingNode node, TimeSpan? heartbeat = null, ILoggerFactory? loggerFactory = null)
     {
@@ -575,6 +576,38 @@ public sealed class NodeControlServer : IAsyncDisposable
             catch (OperationCanceledException)
             {
             }
+
+            if (ct.IsCancellationRequested)
+            {
+                await SayByeAsync(writer).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The server is shutting down, so the node is going: it says so before its channel closes, whatever stopped it.
+    /// A host that only sees the channel close cannot tell a node that stopped from one that died. What is still
+    /// queued goes first, and a node already saying bye because a host asked it to stop does not say it twice.
+    /// The writer task has ended, so this is the only thing writing.
+    /// </summary>
+    private async Task SayByeAsync(StreamWriter writer)
+    {
+        try
+        {
+            bool said = _stopRequested;
+            while (_outbox.Reader.TryRead(out ControlMessage? queued))
+            {
+                await writer.WriteLineAsync(queued.ToLine()).ConfigureAwait(false);
+            }
+
+            if (!said)
+            {
+                await writer.WriteLineAsync(ControlMessage.Of(ControlProtocol.Bye, new { reason = "node stopping" }, Now()).ToLine()).ConfigureAwait(false);
+            }
+        }
+        catch (IOException e)
+        {
+            _log.LogDebug("Control channel {Name}: the host left before the bye: {Reason}", _name, e.Message);
         }
     }
 
@@ -725,6 +758,7 @@ public sealed class NodeControlServer : IAsyncDisposable
                     bool cancel = Flag(command.Payload, "cancelOrders");
                     bool close = Flag(command.Payload, "closePositions");
                     _log.LogWarning("Control channel: stop requested (cancel={Cancel}, close={Close})", cancel, close);
+                    _stopRequested = true;
                     _outbox.Writer.TryWrite(ControlMessage.Of(ControlProtocol.Bye, new { reason = "stop requested" }, Now()));
                     StopRequested?.Invoke(cancel, close);
                     break;
