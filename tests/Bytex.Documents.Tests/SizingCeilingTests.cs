@@ -200,4 +200,58 @@ public sealed class SizingCeilingTests
         Assert.Contains("maxPercentOfBalance", risk.Description, StringComparison.Ordinal);
         Assert.DoesNotContain("the only ceiling is", risk.Description, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Zero_free_balance_caps_sizing_and_maxPercentOfBalance_instead_of_bypassing_them()
+    {
+        static (bool SizeOk, int Orders, DocumentStrategy Strategy) RunWithZeroBalance(string sizing)
+        {
+            string json = $$"""
+                {
+                  "schemaVersion": "2.0",
+                  "id": "zero-balance-sizing",
+                  "name": "Zero balance sizing",
+                  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+                  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+                  "nodes": [
+                    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                    { "id": "gate", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+                    { "id": "size", "type": "risk.sizing", "params": { "sizing": {{sizing}} } },
+                    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": true, "sizing": {{sizing}} } }
+                  ],
+                  "edges": [
+                    { "from": "bars:close", "to": "gate:a" },
+                    { "from": "gate:out", "to": "buy:trigger" }
+                  ]
+                }
+                """;
+
+            StrategyDocument document = DocumentJson.Deserialize(json);
+            Instrument instrument = Fixtures.BtcUsdt();
+            CandleSeries candleSeries = Fixtures.MinuteBars(instrument);
+            using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "zero-balance-sizing" });
+            engine.AddInstrument(instrument);
+            engine.AddVenue(new SimulatedVenueConfig
+            {
+                Venue = Fixtures.Sim,
+                AccountType = AccountType.Cash,
+                StartingBalances = [new Money(0m, Currencies.USDT)],
+            });
+            engine.AddData(Fixtures.RandomWalkBars(instrument, candleSeries, 5).Cast<IData>());
+            DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = new Core.Model.Identifiers.StrategyId("Doc-001") });
+            engine.AddStrategy(strategy);
+            engine.Run();
+
+            return ((bool)strategy.LastValues["size:ok"]!, engine.GetResult().TotalOrders, strategy);
+        }
+
+        (bool plainOk, int plainOrders, _) = RunWithZeroBalance("""{ "mode": "fixed", "value": "0.1" }""");
+        Assert.False(plainOk);
+        Assert.Equal(0, plainOrders);
+
+        (bool cappedOk, int cappedOrders, DocumentStrategy cappedStrategy) = RunWithZeroBalance("""{ "mode": "fixed", "value": "0.1", "maxPercentOfBalance": "25" }""");
+        Assert.False(cappedOk);
+        Assert.Equal(0, cappedOrders);
+        Assert.Contains(cappedStrategy.Decisions, d => d.Kind == "sizing" && d.Message.Contains("sizing capped", StringComparison.Ordinal));
+    }
 }

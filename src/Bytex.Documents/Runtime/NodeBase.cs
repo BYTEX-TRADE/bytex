@@ -168,8 +168,13 @@ internal static class Sizing
         }
 
         // Never size beyond what the account could actually carry at the entry price.
-        if (entryPrice > 0m && BuyingPower(services, instrument) is { } affordable && affordable > 0m)
+        if (entryPrice > 0m && BuyingPower(services, instrument) is { } affordable)
         {
+            if (affordable <= 0m)
+            {
+                return null;
+            }
+
             raw = Math.Min(raw, affordable * FeeHeadroom / entryPrice);
         }
 
@@ -204,9 +209,9 @@ internal static class Sizing
             ceiling = notional / entryPrice;
         }
 
-        if (sizing.DecOrNull("maxPercentOfBalance") is { } percent && percent > 0m && FreeBalance(services, instrument) is { } balance && balance > 0m)
+        if (sizing.DecOrNull("maxPercentOfBalance") is { } percent && percent > 0m && FreeBalance(services, instrument) is { } balance)
         {
-            decimal byBalance = balance * percent / 100m / entryPrice;
+            decimal byBalance = balance <= 0m ? 0m : balance * percent / 100m / entryPrice;
             ceiling = ceiling is { } already ? Math.Min(already, byBalance) : byBalance;
         }
 
