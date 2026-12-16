@@ -241,6 +241,7 @@ public sealed class NodeControlServer : IAsyncDisposable
         _name = name;
         _node = node ?? throw new ArgumentNullException(nameof(node));
         _heartbeat = heartbeat ?? TimeSpan.FromSeconds(5);
+        ArgumentOutOfRangeException.ThrowIfLessThan(_heartbeat, TimeSpan.Zero, nameof(heartbeat));
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         _log = _loggerFactory.CreateLogger<NodeControlServer>();
     }
@@ -520,6 +521,19 @@ public sealed class NodeControlServer : IAsyncDisposable
 
         Task writerTask = Task.Run(async () =>
         {
+            if (_heartbeat == TimeSpan.Zero)
+            {
+                while (!session.IsCancellationRequested && await _outbox.Reader.WaitToReadAsync(session.Token).ConfigureAwait(false))
+                {
+                    while (_outbox.Reader.TryRead(out ControlMessage? message))
+                    {
+                        await writer.WriteLineAsync(message.ToLine()).ConfigureAwait(false);
+                    }
+                }
+
+                return;
+            }
+
             using PeriodicTimer timer = new(_heartbeat);
             Task<bool> tick = timer.WaitForNextTickAsync(session.Token).AsTask();
             while (!session.IsCancellationRequested)
@@ -562,7 +576,14 @@ public sealed class NodeControlServer : IAsyncDisposable
                     continue;
                 }
 
-                Handle(command);
+                try
+                {
+                    Handle(command);
+                }
+                catch (ChannelClosedException)
+                {
+                    _log.LogDebug("Control channel: the node's loop has stopped, ignoring {Type}", command.Type);
+                }
             }
         }
         finally
