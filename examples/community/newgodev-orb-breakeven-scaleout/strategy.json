@@ -1,0 +1,534 @@
+{
+  "schemaVersion": "2.0",
+  "id": "newgodev-orb-breakeven-scaleout",
+  "name": "Session-Gated 72h Breakout with ADX Filter, 1.5R Partial Scale-Out & Breakeven Trail",
+  "description": "Long-only BTCUSDT 1h trend-breakout strategy combining a 72-bar (3-day) completed-bar range breakout confirmed over 2 bars, EMA-200 macro filter, ADX-14 trend-strength gate, UTC session maturity gate, daily realized-loss circuit breaker, post-loss cooldown, volatility-normalized risk-percent sizing anchored to a 2.5x ATR stop, one-shot 50% partial scale-out at 1.5R unrealized profit via data.position + cond.once, breakeven stop trail lock-in, and a 168-bar (7-day) time stop.",
+  "metadata": {
+    "tags": [
+      "breakout",
+      "session",
+      "adx",
+      "scale-out",
+      "breakeven",
+      "risk-sizing",
+      "btcusdt"
+    ],
+    "createdWith": "bytex/0.11.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "h1",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rangeLookback",
+      "type": "int",
+      "label": "Breakout range lookback (bars)",
+      "value": "72",
+      "min": "12",
+      "max": "240",
+      "step": "12"
+    },
+    {
+      "name": "trendEma",
+      "type": "int",
+      "label": "Macro trend EMA period",
+      "value": "200",
+      "min": "50",
+      "max": "400",
+      "step": "10"
+    },
+    {
+      "name": "adxPeriod",
+      "type": "int",
+      "label": "ADX period",
+      "value": "14",
+      "min": "7",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "minAdx",
+      "type": "decimal",
+      "label": "Minimum ADX trend strength",
+      "value": "20",
+      "min": "10",
+      "max": "40",
+      "step": "2"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stopAtrMult",
+      "type": "decimal",
+      "label": "Initial stop distance (ATR multiple)",
+      "value": "2.5",
+      "min": "1.0",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of free balance)",
+      "value": "1.0",
+      "min": "0.2",
+      "max": "3.0",
+      "step": "0.1"
+    },
+    {
+      "name": "maxAllocPct",
+      "type": "decimal",
+      "label": "Max allocation cap (% of balance)",
+      "value": "40",
+      "min": "5",
+      "max": "100",
+      "step": "5"
+    },
+    {
+      "name": "scaleOutR",
+      "type": "decimal",
+      "label": "Partial profit scale-out trigger (R)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "3.0",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Final profit target (R)",
+      "value": "4.5",
+      "min": "1.5",
+      "max": "8.0",
+      "step": "0.5"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Maximum holding period (bars)",
+      "value": "168",
+      "min": "24",
+      "max": "480",
+      "step": "24"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "h1"
+      }
+    },
+    {
+      "id": "session",
+      "type": "level.session",
+      "params": {
+        "boundary": "00:00"
+      }
+    },
+    {
+      "id": "range",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "rangeLookback"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "emaTrend",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendEma"
+        }
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": {
+          "$param": "adxPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "atrDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtrMult"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "aboveRange",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "confirmedBreak",
+      "type": "cond.holdFor",
+      "params": {
+        "bars": 2
+      }
+    },
+    {
+      "id": "aboveTrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "strongTrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "minAdx"
+        }
+      }
+    },
+    {
+      "id": "sessionReady",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": "2"
+      }
+    },
+    {
+      "id": "dailyGuard",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "2.0",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 12,
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "gateSignal",
+      "type": "cond.all"
+    },
+    {
+      "id": "gateContext",
+      "type": "cond.all"
+    },
+    {
+      "id": "gateRisk",
+      "type": "cond.all"
+    },
+    {
+      "id": "sizer",
+      "type": "risk.sizing",
+      "params": {
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": {
+            "$param": "maxAllocPct"
+          }
+        }
+      }
+    },
+    {
+      "id": "entry",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": "0.1"
+        },
+        "onlyWhenFlat": true,
+        "tag": "orb-entry"
+      }
+    },
+    {
+      "id": "exitMgr",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": {
+            "$param": "scaleOutR"
+          },
+          "to": "breakeven",
+          "value": "0.15"
+        },
+        "anchor": "entry",
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    },
+    {
+      "id": "pos",
+      "type": "data.position"
+    },
+    {
+      "id": "hitScaleR",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "scaleOutR"
+        }
+      }
+    },
+    {
+      "id": "scaleGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "scaleOnce",
+      "type": "cond.once",
+      "params": {
+        "resetOnPhaseEntry": false
+      }
+    },
+    {
+      "id": "scaleOut",
+      "type": "act.scaleOut",
+      "params": {
+        "fraction": "50"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "session:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaTrend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrDist:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrDist:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveRange:a"
+    },
+    {
+      "from": "range:high",
+      "to": "aboveRange:b"
+    },
+    {
+      "from": "aboveRange:out",
+      "to": "confirmedBreak:in"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveTrend:a"
+    },
+    {
+      "from": "emaTrend:value",
+      "to": "aboveTrend:b"
+    },
+    {
+      "from": "adx:value",
+      "to": "strongTrend:a"
+    },
+    {
+      "from": "session:barsInSession",
+      "to": "sessionReady:a"
+    },
+    {
+      "from": "confirmedBreak:out",
+      "to": "gateSignal:a"
+    },
+    {
+      "from": "aboveTrend:out",
+      "to": "gateSignal:b"
+    },
+    {
+      "from": "strongTrend:out",
+      "to": "gateSignal:c"
+    },
+    {
+      "from": "range:ready",
+      "to": "gateSignal:d"
+    },
+    {
+      "from": "gateSignal:out",
+      "to": "gateContext:a"
+    },
+    {
+      "from": "sessionReady:out",
+      "to": "gateContext:b"
+    },
+    {
+      "from": "adx:ready",
+      "to": "gateContext:c"
+    },
+    {
+      "from": "emaTrend:ready",
+      "to": "gateContext:d"
+    },
+    {
+      "from": "gateContext:out",
+      "to": "gateRisk:a"
+    },
+    {
+      "from": "dailyGuard:ok",
+      "to": "gateRisk:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "gateRisk:c"
+    },
+    {
+      "from": "sizer:ok",
+      "to": "gateRisk:d"
+    },
+    {
+      "from": "bars:close",
+      "to": "sizer:entry"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "sizer:stop"
+    },
+    {
+      "from": "gateRisk:out",
+      "to": "entry:trigger"
+    },
+    {
+      "from": "sizer:quantity",
+      "to": "entry:quantity"
+    },
+    {
+      "from": "entry:position",
+      "to": "exitMgr:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "exitMgr:atr"
+    },
+    {
+      "from": "exitMgr:stop",
+      "to": "pos:stop"
+    },
+    {
+      "from": "pos:unrealizedR",
+      "to": "hitScaleR:a"
+    },
+    {
+      "from": "pos:open",
+      "to": "scaleGate:a"
+    },
+    {
+      "from": "hitScaleR:out",
+      "to": "scaleGate:b"
+    },
+    {
+      "from": "scaleGate:out",
+      "to": "scaleOnce:in"
+    },
+    {
+      "from": "exitMgr:closed",
+      "to": "scaleOnce:reset"
+    },
+    {
+      "from": "scaleOnce:out",
+      "to": "scaleOut:trigger"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
