@@ -358,4 +358,15 @@ public class AccountTests
 
         Assert.Empty(account.CalculatePnls(perp, open, position));
     }
+
+    [Fact]
+    public void Cash_calculate_pnls_applies_instrument_multiplier_to_base_currency_leg()
+    {
+        CurrencyPair multiplied = new(BtcUsdtSpec() with { Multiplier = new Quantity(10m, 0) });
+        OrderFilled buy = Fill(multiplied, OrderSide.Buy, "2.000000", "50.00", "T-MUL-1");
+        OrderFilled sell = Fill(multiplied, OrderSide.Sell, "2.000000", "50.00", "T-MUL-2");
+
+        Assert.Equal([new Money(20m, Currencies.BTC), Usdt("-1000")], MultiCurrencyCash().CalculatePnls(multiplied, buy, null));
+        Assert.Equal([new Money(-20m, Currencies.BTC), Usdt("1000")], MultiCurrencyCash().CalculatePnls(multiplied, sell, null));
+    }
 }
