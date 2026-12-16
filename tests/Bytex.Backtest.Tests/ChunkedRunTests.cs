@@ -78,6 +78,22 @@ public sealed class ChunkedRunTests : IDisposable
     }
 
     [Fact]
+    public void Retrying_a_rejected_chunk_does_not_replay_its_valid_prefix_twice()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        BacktestEngine engine = sim.Engine;
+        engine.AddData([Quote(1_000_000_000L, 100m)]);
+        engine.Run(streaming: true);
+
+        QuoteTick next = Quote(2_000_000_000L, 101m);
+        Assert.Throws<InvalidOperationException>(() => engine.AddData([next, Quote(500_000_000L, 99m)]));
+
+        engine.AddData([next]);
+        engine.Run();
+        Assert.Equal(2, engine.Iteration);
+    }
+
+    [Fact]
     public void Data_that_goes_backwards_is_refused_rather_than_silently_skipped()
     {
         // A chunk out of order is not a smaller problem than out-of-order data inside one: the run's cursor has
