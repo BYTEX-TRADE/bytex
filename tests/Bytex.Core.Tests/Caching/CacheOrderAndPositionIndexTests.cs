@@ -354,4 +354,31 @@ public class CacheOrderAndPositionIndexTests
         Assert.True(healthy);
         Assert.False(cache.CheckIntegrity());
     }
+
+    [Fact]
+    public void Integrity_check_detects_missing_reverse_index_entries_and_stale_closed_positions()
+    {
+        // Case 1: Initialized order transitions to Accepted without UpdateOrder -> open in _orders, missing from _ordersOpen.
+        Cache orderCache = new();
+        LimitOrder order = TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        orderCache.AddOrder(order);
+        Assert.True(orderCache.CheckIntegrity());
+
+        order.Apply(Submitted(order));
+        order.Apply(Accepted(order));
+        Assert.False(orderCache.CheckIntegrity());
+
+        // Case 2: Closed position in _positionsClosed is reopened without UpdatePosition -> stale _positionsClosed and missing from _positionsOpen.
+        Cache positionCache = new();
+        CurrencyPair instrument = TestInstruments.BtcUsdt();
+        Position position = OpenPosition(positionCache, instrument, "P-1", OrderSide.Buy, "1.000", "50000.00");
+        MarketOrder closeOrder = TestOrders.Market("O-CLOSE", TestIds.BtcUsdt, OrderSide.Sell, "1.000");
+        position.Apply(TestEvents.Filled(closeOrder, "T-CLOSE", "1.000", "51000.00", positionId: position.Id));
+        positionCache.UpdatePosition(position);
+        Assert.True(positionCache.CheckIntegrity());
+
+        MarketOrder reopenOrder = TestOrders.Market("O-REOPEN", TestIds.BtcUsdt, OrderSide.Buy, "1.000");
+        position.Apply(TestEvents.Filled(reopenOrder, "T-REOPEN", "1.000", "52000.00", positionId: position.Id));
+        Assert.False(positionCache.CheckIntegrity());
+    }
 }

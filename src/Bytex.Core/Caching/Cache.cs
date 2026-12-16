@@ -1209,6 +1209,45 @@ public sealed class Cache : ICache
             }
         }
 
+        foreach (PositionId id in _positionsClosed)
+        {
+            if (!_positions.TryGetValue(id, out Position? position) || !position.IsClosed)
+            {
+                _log.LogError("Integrity: closed index contains position {Position} which is not closed", id);
+                ok = false;
+            }
+        }
+
+        foreach (Order order in _orders.Values)
+        {
+            if (order.IsOpen && !_ordersOpen.Contains(order.ClientOrderId))
+            {
+                _log.LogError("Integrity: open order {Order} is missing from open index", order.ClientOrderId);
+                ok = false;
+            }
+
+            if (order.IsClosed && !_ordersClosed.Contains(order.ClientOrderId))
+            {
+                _log.LogError("Integrity: closed order {Order} is missing from closed index", order.ClientOrderId);
+                ok = false;
+            }
+        }
+
+        foreach (Position position in _positions.Values)
+        {
+            if (position.IsOpen && !_positionsOpen.Contains(position.Id))
+            {
+                _log.LogError("Integrity: open position {Position} is missing from open index", position.Id);
+                ok = false;
+            }
+
+            if (position.IsClosed && !_positionsClosed.Contains(position.Id))
+            {
+                _log.LogError("Integrity: closed position {Position} is missing from closed index", position.Id);
+                ok = false;
+            }
+        }
+
         return ok;
     }
 }
