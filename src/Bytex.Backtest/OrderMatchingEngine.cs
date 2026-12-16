@@ -66,7 +66,7 @@ internal sealed class OrderMatchingEngine
     private decimal? _ask;
     private decimal? _last;
     private bool _quoted;
-    private decimal? _print;
+    private (decimal Price, AggressorSide Aggressor)? _print;
     private UnixNanos _now;
 
     // What is on offer at the touch, and what orders have already taken of it in this event. Bars carry a volume for a
@@ -197,7 +197,7 @@ internal sealed class OrderMatchingEngine
         // matched against a queue that is already empty.
         _queue.ClearThrough(_instrument.Id, trade.Price.Value);
 
-        _print = _last;
+        _print = (trade.Price.Value, trade.Aggressor);
         try
         {
             Iterate();
@@ -903,6 +903,13 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
+        // A trade at this price can only serve the queue opposite its aggressor.
+        if (!aggressive && _print is { } trade && trade.Price == limitPrice
+            && trade.Aggressor == (order.IsBuy ? AggressorSide.Buyer : AggressorSide.Seller))
+        {
+            return;
+        }
+
         bool through = order.IsBuy ? opposite.Value < limitPrice : opposite.Value > limitPrice;
         bool touch = opposite.Value == limitPrice;
 
@@ -919,7 +926,7 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        if (!aggressive && _print is { } printed)
+        if (!aggressive && _print is { Price: var printed })
         {
             // A trade printed through a resting order is a trade that would have taken it: somebody paid more than our
             // offer, or sold for less than our bid, while we were in the book ahead of them. Beside real quotes this is

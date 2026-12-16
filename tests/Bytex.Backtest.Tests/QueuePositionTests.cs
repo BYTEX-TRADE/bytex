@@ -245,6 +245,23 @@ public sealed class QueuePositionTests
         Assert.Empty(sim.Fills(order!));
     }
 
+    [Theory]
+    [InlineData(OrderSide.Buy, AggressorSide.Buyer)]
+    [InlineData(OrderSide.Sell, AggressorSide.Seller)]
+    public void An_opposite_queue_print_larger_than_the_size_ahead_cannot_fill_our_order(OrderSide side, AggressorSide aggressor)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        decimal price = side == OrderSide.Buy ? 99.99m : 100m;
+        sim.BookDepth(1000, bid: 99.99m, ask: 100m, size: 5m, levels: 3)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, side, sim.Qty(2m), sim.Px(price))))
+            .Trade(2000, price, size: 7m, aggressor: aggressor)
+            .Run();
+
+        Assert.Empty(sim.Fills(order!));
+        Assert.Equal(5m, sim.Exchange.SizeAhead(order!));
+    }
+
     [Fact]
     public void A_venue_with_no_book_has_no_queue_and_fills_as_it_always_did()
     {
