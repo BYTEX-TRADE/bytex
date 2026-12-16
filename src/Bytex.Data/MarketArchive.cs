@@ -566,6 +566,12 @@ public sealed class MarketArchive
             foreach (string key in _store.List(kind).Select(o => Segment(o.Key, kind))
                 .OfType<string>().Select(UnsafeName).Distinct(StringComparer.Ordinal))
             {
+                if (kind == BarsDir ? !CandleSeries.TryParse(key, out _) : !MarketKey.TryParse(key, out _))
+                {
+                    problems.Add(new CatalogProblem(label, key, "stream", $"Invalid {kind} stream key '{key}'."));
+                    continue;
+                }
+
                 List<(string File, long Start, long End)> ranges = new();
                 try
                 {

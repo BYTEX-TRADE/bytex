@@ -39,6 +39,23 @@ public sealed class CatalogMaintenanceTests : IDisposable
     }
 
     [Fact]
+    public async Task Check_reports_a_malformed_candle_origin_without_aborting_the_catalog_scan()
+    {
+        MarketArchive catalog = Catalog();
+        string key = "bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/invalid";
+        string encoded = Bytex.Core.Serialization.ObjectKeyCodec.Encode(key);
+        await catalog.Store.WriteTextAsync($"bars/{encoded}/commits/{Guid.NewGuid():N}.json", "{}");
+        await catalog.WriteFundingRatesAsync([new FundingRateUpdate(_instrument, 0.001m, null, new UnixNanos(1), new UnixNanos(2))]);
+        ArchiveSegment funding = Assert.Single(catalog.Segments("funding", _instrument.Value));
+        await catalog.Store.WriteTextAsync(funding.ObjectKey, "corrupt");
+
+        IReadOnlyList<CatalogProblem> problems = catalog.Check();
+
+        Assert.Contains(problems, p => p.Kind == "bars" && p.Key == key);
+        Assert.Contains(problems, p => p.Kind == "funding" && p.Key == _instrument.Value);
+    }
+
+    [Fact]
     public async Task Overlapping_files_are_named_with_what_to_do_about_them()
     {
         MarketArchive catalog = Catalog();
