@@ -357,6 +357,10 @@ internal static class RiskNodes
                 else
                 {
                     Manage(ctx, instrument, managed);
+                    if (managed.IsClosed || _pendingClosed)
+                    {
+                        Release(ctx, instrument);
+                    }
                 }
             }
 
