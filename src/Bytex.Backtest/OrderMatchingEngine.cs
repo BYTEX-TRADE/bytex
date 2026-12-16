@@ -1233,7 +1233,15 @@ internal sealed class OrderMatchingEngine
             return false;
         }
 
-        Quantity converted = _instrument.MakeQuantity(order.LeavesQuantity.Value / price);
+        decimal multiplier = _instrument.Multiplier.Value;
+        decimal unitCost = _instrument.IsInverse ? multiplier : price * multiplier;
+        if (unitCost <= 0m)
+        {
+            _host.OnRejected(order, "quote quantity requires a positive contract value", _now);
+            return false;
+        }
+
+        Quantity converted = _instrument.MakeQuantity(order.LeavesQuantity.Value / unitCost);
         if (converted.IsZero)
         {
             _host.OnRejected(order, $"quote quantity {order.LeavesQuantity} buys less than the size step {_instrument.SizeIncrement} at {price}", _now);

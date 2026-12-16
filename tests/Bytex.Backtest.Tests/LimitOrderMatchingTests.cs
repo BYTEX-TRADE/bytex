@@ -1,6 +1,8 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
+using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 
@@ -185,6 +187,121 @@ public sealed class LimitOrderMatchingTests
             Assert.Equal(sim.Qty(10m), sim.SingleFill(order).LastQty);
             Assert.Equal(1_000_000m - 1000m - 2m, sim.Balance(Currencies.USDT)); // 0.2 % taker fee on 1000
         }
+    }
+
+    [Fact]
+    public void Quote_quantity_on_sub_unit_multiplier_linear_contract_converts_using_multiplier()
+    {
+        // 1 contract = 0.01 BTC. At 50,000 USDT/BTC, 1 contract costs 500 USDT, so 1,000 USDT buys 2 contracts.
+        CryptoPerpetual perp = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSDT-CT"), TestInstruments.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 1,
+            SizePrecision = 0,
+            PriceIncrement = new Price(0.1m, 1),
+            SizeIncrement = new Quantity(1m, 0),
+            Multiplier = new Quantity(0.01m, 2),
+            MarginInit = 0.05m,
+            MarginMaint = 0.025m,
+            MakerFee = 0.0002m,
+            TakerFee = 0.0005m,
+        });
+        using SimHarness sim = SimHarness.For(perp, new SimOptions
+        {
+            AccountType = AccountType.Margin,
+            DefaultLeverage = 20m,
+            StartingBalances = [new Money(100_000_000m, Currencies.USDT)],
+        });
+        MarketOrder? order = null;
+        sim.Quote(1000, 49_999.9m, 50_000.0m, size: 100m)
+            .At(1500, s => order = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1_000m), quoteQuantity: true)))
+            .Quote(2000, 49_999.9m, 50_000.0m, size: 100m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Equal(sim.Qty(2m), sim.SingleFill(order).LastQty);
+    }
+
+    [Fact]
+    public void Quote_quantity_on_multi_unit_multiplier_linear_contract_does_not_oversize()
+    {
+        // 1 contract = 10 units. At 100.0 USDT, 1 contract costs 1,000 USDT, so 1,000 USDT buys 1 contract (not 10).
+        CryptoPerpetual perp = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSDT-10CT"), TestInstruments.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 1,
+            SizePrecision = 0,
+            PriceIncrement = new Price(0.1m, 1),
+            SizeIncrement = new Quantity(1m, 0),
+            Multiplier = new Quantity(10m, 0),
+            MarginInit = 0.05m,
+            MarginMaint = 0.025m,
+            MakerFee = 0.0002m,
+            TakerFee = 0.0005m,
+        });
+        using SimHarness sim = SimHarness.For(perp, new SimOptions
+        {
+            AccountType = AccountType.Margin,
+            DefaultLeverage = 20m,
+            StartingBalances = [new Money(100_000_000m, Currencies.USDT)],
+        });
+        MarketOrder? order = null;
+        sim.Quote(1000, 99.9m, 100.0m, size: 100m)
+            .At(1500, s => order = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1_000m), quoteQuantity: true)))
+            .Quote(2000, 99.9m, 100.0m, size: 100m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Equal(sim.Qty(1m), sim.SingleFill(order).LastQty);
+    }
+
+    [Fact]
+    public void Quote_quantity_on_inverse_contract_divides_by_contract_face_value_multiplier()
+    {
+        // Inverse perpetual: each contract is worth 100 USD face value. A 1,000 USD quote-quantity order buys 10 contracts.
+        CryptoPerpetual inverse = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSD-INV"), TestInstruments.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USD,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = Currencies.BTC,
+            IsInverse = true,
+            PricePrecision = 1,
+            SizePrecision = 0,
+            PriceIncrement = new Price(0.5m, 1),
+            SizeIncrement = new Quantity(1m, 0),
+            Multiplier = new Quantity(100m, 0),
+            MarginInit = 0.05m,
+            MarginMaint = 0.025m,
+            MakerFee = 0.0002m,
+            TakerFee = 0.0005m,
+        });
+        using SimHarness sim = SimHarness.For(inverse, new SimOptions
+        {
+            AccountType = AccountType.Margin,
+            DefaultLeverage = 20m,
+            StartingBalances = [new Money(10_000m, Currencies.BTC)],
+        });
+        MarketOrder? order = null;
+        sim.Quote(1000, 49_999.5m, 50_000.0m, size: 100m)
+            .At(1500, s => order = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1_000m), quoteQuantity: true)))
+            .Quote(2000, 49_999.5m, 50_000.0m, size: 100m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Equal(sim.Qty(10m), sim.SingleFill(order).LastQty);
     }
 
     [Fact]

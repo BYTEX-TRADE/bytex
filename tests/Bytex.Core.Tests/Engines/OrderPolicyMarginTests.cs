@@ -128,6 +128,45 @@ public class OrderPolicyMarginTests
     }
 
     [Fact]
+    public void Quote_margin_uses_the_number_of_linear_contracts_the_budget_buys()
+    {
+        CryptoPerpetual contract = new(Model.ModelFixtures.EthPerpSpec() with
+        {
+            Multiplier = Quantity.Parse("0.01"),
+            SizeIncrement = Quantity.Parse("1"),
+            SizePrecision = 0,
+        });
+        RiskHarness h = new();
+        h.Cache.AddInstrument(contract);
+        MarginAccount account = new(TestEvents.MarginState(TestIds.BinanceAccount, (Currencies.USDT, 100m, 1m)));
+        account.SetDefaultLeverage(10m);
+        h.Cache.AddAccount(account);
+
+        // 1000 USDT buys 50 contracts of 0.01 ETH at 2000. Margin is 100 USDT, only 99 free.
+        h.Submit(TestOrders.Limit("O-1", contract.Id, OrderSide.Buy, "1000", "2000.00", quoteQuantity: true));
+
+        Assert.Empty(h.Forwarded);
+        Assert.Contains("100.00000000 USDT", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Quote_margin_counts_inverse_contracts_by_face_value()
+    {
+        CryptoPerpetual contract = new(Model.ModelFixtures.XbtUsdInverseSpec() with { Multiplier = Quantity.Parse("100") });
+        RiskHarness h = new();
+        h.Cache.AddInstrument(contract);
+        MarginAccount account = new(TestEvents.MarginState(new AccountId("BITMEX-001"), (Currencies.BTC, 0.001m, 0m)));
+        account.SetDefaultLeverage(10m);
+        h.Cache.AddAccount(account);
+
+        // 1000 USD buys ten contracts. 1000 / 50000 = 0.02 BTC at 10x requires 0.002 BTC.
+        h.Submit(TestOrders.Limit("O-1", contract.Id, OrderSide.Buy, "1000", "50000.0", quoteQuantity: true));
+
+        Assert.Empty(h.Forwarded);
+        Assert.Contains("0.00200000 BTC", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_cash_account_is_judged_the_way_it_always_was()
     {
         // The margin check is for margin accounts: a cash account still answers for what the order costs, which is
@@ -173,5 +212,18 @@ public class OrderPolicyMarginTests
         Assert.Throws<ArgumentOutOfRangeException>(() => account.SetDefaultLeverage(0m));
         Assert.Throws<ArgumentOutOfRangeException>(() => account.SetDefaultLeverage(0.5m));
         Assert.Throws<ArgumentOutOfRangeException>(() => account.SetLeverage(Perp().Id, 0m));
+    }
+
+    [Fact]
+    public void A_quote_budget_cannot_be_converted_with_a_zero_contract_multiplier()
+    {
+        CryptoPerpetual contract = new(Model.ModelFixtures.EthPerpSpec() with { Multiplier = Quantity.Parse("0") });
+        RiskHarness h = new();
+        h.Cache.AddInstrument(contract);
+
+        h.Submit(TestOrders.Limit("O-1", contract.Id, OrderSide.Buy, "1000", "2000.00", quoteQuantity: true));
+
+        Assert.Empty(h.Forwarded);
+        Assert.Equal("INVALID_CONTRACT_VALUE", Assert.Single(h.Denied).Reason);
     }
 }
