@@ -56,7 +56,7 @@ public static class S3Location
 
         string[] parts = rest.Split('/', 2);
         string bucket = parts[0];
-        if (bucket.Length == 0)
+        if (string.IsNullOrWhiteSpace(bucket))
         {
             throw new ArgumentException($"'{location}' names no bucket: it reads {Scheme}://bucket/prefix.", nameof(location));
         }
@@ -71,13 +71,15 @@ public static class S3Location
             }
         }
 
-        string? endpoint = options.GetValueOrDefault("endpoint")
-            ?? Environment.GetEnvironmentVariable(EnvEndpoint)
-            ?? Environment.GetEnvironmentVariable(EnvEndpointAny);
+        string? endpoint = FirstNonBlank(
+            options.GetValueOrDefault("endpoint"),
+            Environment.GetEnvironmentVariable(EnvEndpoint),
+            Environment.GetEnvironmentVariable(EnvEndpointAny));
 
-        string region = options.GetValueOrDefault("region")
-            ?? Environment.GetEnvironmentVariable(EnvRegion)
-            ?? Environment.GetEnvironmentVariable(EnvRegionDefault)
+        string region = FirstNonBlank(
+            options.GetValueOrDefault("region"),
+            Environment.GetEnvironmentVariable(EnvRegion),
+            Environment.GetEnvironmentVariable(EnvRegionDefault))
             ?? "us-east-1";
 
         bool? pathStyle = options.TryGetValue("path-style", out string? style)
@@ -92,5 +94,18 @@ public static class S3Location
             Endpoint = string.IsNullOrWhiteSpace(endpoint) ? null : endpoint,
             UsePathStyle = pathStyle,
         });
+    }
+
+    private static string? FirstNonBlank(params string?[] candidates)
+    {
+        foreach (string? candidate in candidates)
+        {
+            if (!string.IsNullOrWhiteSpace(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
     }
 }
