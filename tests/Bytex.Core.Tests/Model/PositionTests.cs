@@ -451,4 +451,37 @@ public class PositionTests
         Assert.Equal(PositionSide.Long, closed.EntrySide);
         Assert.Equal(new ClientOrderId("O-2"), closed.ClosingOrderId);
     }
+
+    [Fact]
+    public void Both_legs_of_a_self_trade_are_applied_although_they_share_the_venue_trade_id()
+    {
+        CryptoPerpetual perp = EthPerp();
+
+        // Long 10 @ 2000. Then two of the node's own orders cross each other: the venue reports the one trade, T-9,
+        // to the buying order and to the selling order. +2 and -2 at 2100 leave the position long 10. The buying leg
+        // moves the average to (10 * 2000 + 2 * 2100) / 12 = 2016.666..., so the selling leg realises
+        // (2100 - 2016.666...) * 2 = 166.666..., 166.66666667 at USDT's eight places.
+        Position position = new(perp, Fill(perp, OrderSide.Buy, "10.000", "2000.00", "T-1", clientOrderId: "O-1"));
+        position.Apply(Fill(perp, OrderSide.Buy, "2.000", "2100.00", "T-9", t: 1, clientOrderId: "O-BUY"));
+        position.Apply(Fill(perp, OrderSide.Sell, "2.000", "2100.00", "T-9", t: 1, clientOrderId: "O-SELL"));
+
+        Assert.Equal(3, position.EventCount);
+        Assert.Equal(10m, position.SignedQuantity);
+        Assert.Equal(Quantity.Parse("2.000"), position.SellQuantity);
+        Assert.Equal(Usdt("166.66666667"), position.RealizedPnl);
+    }
+
+    [Fact]
+    public void A_fill_delivered_twice_to_the_same_order_is_applied_once()
+    {
+        CryptoPerpetual perp = EthPerp();
+
+        Position position = new(perp, Fill(perp, OrderSide.Buy, "10.000", "2000.00", "T-1", clientOrderId: "O-1"));
+        position.Apply(Fill(perp, OrderSide.Sell, "4.000", "2100.00", "T-2", t: 1, clientOrderId: "O-2"));
+        position.Apply(Fill(perp, OrderSide.Sell, "4.000", "2100.00", "T-2", t: 1, clientOrderId: "O-2"));
+
+        Assert.Equal(2, position.EventCount);
+        Assert.Equal(6m, position.SignedQuantity);
+        Assert.Equal(Usdt("400.00"), position.RealizedPnl); // (2100 - 2000) * 4
+    }
 }
