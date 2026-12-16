@@ -217,6 +217,7 @@ public sealed class VolumeBarAggregator : BarAggregator
     public VolumeBarAggregator(Instrument instrument, CandleSeries candleSeries, Action<Bar> handler, IClock clock)
         : base(instrument, candleSeries, handler, clock)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(candleSeries.Spec.Step, nameof(candleSeries));
     }
 
     protected override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime)
@@ -246,6 +247,7 @@ public sealed class ValueBarAggregator : BarAggregator
     public ValueBarAggregator(Instrument instrument, CandleSeries candleSeries, Action<Bar> handler, IClock clock)
         : base(instrument, candleSeries, handler, clock)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(candleSeries.Spec.Step, nameof(candleSeries));
     }
 
     protected override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime)

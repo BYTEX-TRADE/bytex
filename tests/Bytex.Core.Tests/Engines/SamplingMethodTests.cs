@@ -81,6 +81,26 @@ public class SamplingMethodTests
         AssertBar(Assert.Single(bars), open, open, close, close, volume, At(0, 2));
     }
 
+    [Theory]
+    [InlineData(SamplingMethod.Volume, 0)]
+    [InlineData(SamplingMethod.Volume, -1)]
+    [InlineData(SamplingMethod.Value, 0)]
+    [InlineData(SamplingMethod.Value, -1)]
+    public void Split_aggregators_reject_a_step_that_cannot_consume_a_trade(SamplingMethod method, int step)
+    {
+        CandleSeries series = new(TestIds.BtcUsdt, new SamplingRule(step, method, PriceType.Last), CandleOrigin.Computed);
+
+        // A zero step would keep emitting an empty bar without consuming any of the trade.
+        if (method == SamplingMethod.Volume)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new VolumeBarAggregator(TestInstruments.BtcUsdt(), series, _ => { }, new TestClock()));
+        }
+        else
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new ValueBarAggregator(TestInstruments.BtcUsdt(), series, _ => { }, new TestClock()));
+        }
+    }
+
     [Fact]
     public void Volume_bar_closes_when_the_step_is_reached_and_carries_the_excess_into_the_next_bar()
     {
