@@ -120,7 +120,7 @@ public sealed record InstrumentRef
 public sealed record RequirementDef(string Prefix, string? Package = null, string? MinVersion = null)
 {
     public override string ToString() =>
-        Package is null ? Prefix : $"{Package} ({Prefix})" + (MinVersion is null ? string.Empty : $" {MinVersion} or later");
+        (Package is null ? Prefix : $"{Package} ({Prefix})") + (MinVersion is null ? string.Empty : $" {MinVersion} or later");
 }
 
 /// <summary>The values <see cref="StrategyDocument.Evaluation"/> takes (R13.7).</summary>

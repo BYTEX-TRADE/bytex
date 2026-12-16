@@ -147,6 +147,19 @@ public class PluginNodeTypeTests
     }
 
     [Fact]
+    public void A_requirement_with_a_version_and_no_package_names_the_version()
+    {
+        // The sentence the requirement exists for: "needs acme 1.2 or later, which is not loaded".
+        ValidationReport report = new DocumentValidator(NodeCatalog.Default)
+            .Validate(Document([new RequirementDef("acme", MinVersion: "1.2")]));
+
+        Finding finding = Assert.Single(report.Blocks, b => b.Code == Codes.NodeProviderMissing);
+
+        Assert.Contains("needs acme 1.2 or later, which is not loaded", finding.Message, StringComparison.Ordinal);
+        Assert.Equal("acme 1.2 or later", new RequirementDef("acme", MinVersion: "1.2").ToString());
+    }
+
+    [Fact]
     public void A_type_nobody_declared_is_still_an_unknown_type()
     {
         ValidationReport report = new DocumentValidator(NodeCatalog.Default).Validate(Document([]));
