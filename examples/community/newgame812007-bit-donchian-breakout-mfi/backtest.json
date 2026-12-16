@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "donchian-breakout-mfi", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "BINANCE", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Donchian breakout with trend and money-flow filters",
+      "payload": { "documentPath": "./examples/community/newgame812007-bit-donchian-breakout-mfi/strategy.json", "strategyId": "DonchianMfi-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
