@@ -341,6 +341,7 @@ public sealed class MarketArchive
 
             foreach (TData item in inFile.OrderBy(ts))
             {
+                ct.ThrowIfCancellationRequested();
                 UnixNanos t = ts(item);
                 if (any && t < highest)
                 {
