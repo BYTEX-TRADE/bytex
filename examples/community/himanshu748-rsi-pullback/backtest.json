@@ -6,23 +6,27 @@
       "environment": "backtest",
       "loadState": false,
       "saveState": false,
-      "orderCoordinator": { "logEvents": false }
+      "orderCoordinator": {
+        "logEvents": false
+      }
     }
   },
   "venues": [
     {
-      "venue": "SIM",
+      "venue": "KUCOIN",
       "omsType": "netting",
       "accountType": "cash",
-      "startingBalances": ["1000000 USDT", "10 BTC"],
+      "startingBalances": [
+        "100000 USDT"
+      ],
       "barExecution": "ohlcPath"
     }
   ],
   "data": [
     {
-      "catalogPath": "./catalog",
+      "catalogPath": "./catalog-kucoin",
       "dataKind": "bars",
-      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+      "candleSeries": "bx-candle:v2/KUCOIN/BTC-USDT/hour/1/last/provider"
     }
   ],
   "strategies": [

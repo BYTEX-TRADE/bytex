@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "himanshu748-rsi-pullback",
   "name": "RSI trend pullback",
-  "description": "Buys when a short RSI crosses back up through its pullback threshold inside a longer EMA uptrend. Risk is sized from an ATR stop before entry and managed with a 1.5R target and time stop.",
+  "description": "Buys when RSI(14) crosses back up through 32 inside a 200-hour EMA uptrend. Risk is sized from a 2 ATR stop before entry and managed with a 1.5R target and 72-hour time stop.",
   "metadata": {
     "template": false,
     "tags": [
@@ -18,7 +18,7 @@
   "instruments": [
     {
       "ref": "primary",
-      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+      "marketKey": "bx-market:v2/KUCOIN/BTC-USDT"
     }
   ],
   "candleSeriesDefinitions": [
@@ -26,7 +26,7 @@
       "ref": "main",
       "instrument": "primary",
       "step": 1,
-      "aggregation": "minute",
+      "aggregation": "hour",
       "priceType": "last",
       "source": "provider"
     }
@@ -36,7 +36,7 @@
       "name": "trendPeriod",
       "type": "int",
       "label": "Trend EMA",
-      "value": "100",
+      "value": "200",
       "min": "20",
       "max": "400",
       "step": "5"
@@ -45,7 +45,7 @@
       "name": "rsiPeriod",
       "type": "int",
       "label": "RSI period",
-      "value": "6",
+      "value": "14",
       "min": "2",
       "max": "50",
       "step": "1"
@@ -72,7 +72,7 @@
       "name": "stopAtr",
       "type": "decimal",
       "label": "Stop distance (ATR)",
-      "value": "1.5",
+      "value": "2",
       "min": "0.25",
       "max": "5",
       "step": "0.25"
@@ -99,10 +99,19 @@
       "name": "timeStopBars",
       "type": "int",
       "label": "Time stop (bars)",
-      "value": "180",
+      "value": "72",
       "min": "0",
       "max": "1000",
       "step": "10"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Take-profit target (R)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
     }
   ],
   "nodes": [
@@ -227,7 +236,9 @@
         },
         "target": {
           "unit": "r",
-          "value": "1.5"
+          "value": {
+            "$param": "targetR"
+          }
         },
         "trail": {
           "enabled": false,
