@@ -779,21 +779,29 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
 
             if (wire is null)
             {
+                GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, vid, "failed to encode order replacement for Hyperliquid", Clock.Timestamp);
                 return;
             }
 
             await _http.ExchangeAsync(HyperliquidActions.Modify(oid, wire), _http.NextNonce(), ct).ConfigureAwait(false);
+            Price? updatedPrice = !wire.TriggerIsMarket && decimal.TryParse(wire.Price, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal wirePrice)
+                ? instrument.MakePrice(wirePrice)
+                : command.Price ?? order.Price;
+            Price? updatedTrigger = wire.TriggerPrice is { Length: > 0 } wireTriggerText
+                && decimal.TryParse(wireTriggerText, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal wireTrigger)
+                ? instrument.MakePrice(wireTrigger)
+                : command.TriggerPrice ?? order.TriggerPrice;
             GenerateOrderUpdated(
                 strategyId,
                 command.MarketKey,
                 command.ClientOrderId,
                 vid,
                 command.Quantity ?? order.Quantity,
-                command.Price ?? order.Price,
-                command.TriggerPrice ?? order.TriggerPrice,
+                updatedPrice,
+                updatedTrigger,
                 Clock.Timestamp);
         }
-        catch (Exception e) when (e is HyperliquidApiException or NotSupportedException)
+        catch (Exception e) when (e is not OperationCanceledException)
         {
             GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, vid, e is HyperliquidApiException api ? api.Detail : e.Message, Clock.Timestamp);
         }
