@@ -83,7 +83,7 @@ resizes linked orders itself.
 
 - `ClientOrderId`: `O-{yyyyMMdd}-{HHmmss}-{moduleHost_tag}-{strategy_tag}-{count}`, seeded from the cache on restart so ids never repeat.
 - `VenueOrderId`: assigned by the venue on acceptance.
-- `PositionId` (netting): `{instrument}-{strategy}` for the first position; `{instrument}-{strategy}-{n}` for subsequent ones after a flat. Hedging: venue-supplied or `P-{date}-{time}-{n}`.
+- `PositionId` (netting): `{instrument}-{strategy}` for the first position; `{instrument}-{strategy}-{n}` for subsequent ones after a flat. Hedging: venue-supplied or `P-{date}-{time}-{n}`; a bracket's exits close the position its entry opened.
 
 ## Worked in slices
 
