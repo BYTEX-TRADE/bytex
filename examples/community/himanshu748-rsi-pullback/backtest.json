@@ -1,0 +1,43 @@
+{
+  "engine": {
+    "runId": "himanshu748-rsi-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "KUCOIN",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-kucoin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/KUCOIN/BTC-USDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "RSI trend pullback",
+      "payload": {
+        "documentPath": "./examples/community/himanshu748-rsi-pullback/strategy.json",
+        "strategyId": "RSIPullback-001"
+      }
+    }
+  ],
+  "outputDirectory": "./examples/community/himanshu748-rsi-pullback/reports"
+}
