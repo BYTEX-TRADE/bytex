@@ -417,6 +417,28 @@ public sealed class BybitExecutionClientTests
         return Assert.IsType<OrderStatusReport>(report);
     }
 
+    private const string EmptyOrderList = """{"list":[],"nextPageCursor":"","category":"linear"}""";
+
+    private static string OrderList(string row) => "{\"list\":[" + row + "],\"nextPageCursor\":\"\",\"category\":\"linear\"}";
+
+    [Fact]
+    public async Task An_order_query_finds_a_closed_order_the_venue_keeps_only_in_its_order_history()
+    {
+        // The realtime read keeps only the newest 500 closed orders, and none of them after a venue restart; the
+        // venue's documentation sends every older closed order to the order history. Asked about one of those, the
+        // venue still knows the order.
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        rig.Routes
+            .On("GET", "/v5/order/realtime", BybitPayloads.Envelope(EmptyOrderList))
+            .On("GET", "/v5/order/history", _ => StubResponse.Json(BybitPayloads.Envelope(OrderList(OrderRow(status: "Filled")))));
+
+        OrderStatusReport? report = await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, new ClientOrderId("O-20231114-001"), null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(OrderStatus.Filled, report?.OrderStatus);
+        Assert.Equal(new VenueOrderId("1321052653536515584"), report?.VenueOrderId);
+        Assert.Equal("O-20231114-001", Assert.Single(rig.Server.RequestsTo("/v5/order/history")).Query("orderLinkId"));
+    }
+
     [Fact]
     public async Task Asking_after_one_order_reaches_the_venue()
     {
