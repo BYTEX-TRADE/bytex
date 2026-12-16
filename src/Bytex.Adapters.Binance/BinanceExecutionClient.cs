@@ -358,7 +358,17 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
                     if (instrument is not null)
                     {
-                        GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, instrument.MakeQuantity(o.Dec("q")), instrument.MakePrice(o.Dec("p")), o.Has("sp") ? instrument.MakePrice(o.Dec("sp")) : null, ts);
+                        decimal px = o.Dec("p");
+                        decimal sp = o.Dec("sp");
+                        GenerateOrderUpdated(
+                            strategyId,
+                            marketKey,
+                            clientOrderId,
+                            venueOrderId,
+                            instrument.MakeQuantity(o.Dec("q")),
+                            px > 0m ? instrument.MakePrice(px) : null,
+                            sp > 0m ? instrument.MakePrice(sp) : null,
+                            ts);
                     }
 
                     break;
