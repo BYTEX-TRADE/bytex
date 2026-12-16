@@ -741,10 +741,17 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         decimal price = o.Dec("price");
         decimal trigger = o.Dec("triggerPrice");
         decimal avg = o.Dec("avgPrice");
+        TriggerType triggerType = (trigger > 0m ? o.Str("triggerBy") : string.Empty) switch
+        {
+            "LastPrice" => TriggerType.LastPrice,
+            "MarkPrice" => TriggerType.MarkPrice,
+            "IndexPrice" => TriggerType.IndexPrice,
+            _ => TriggerType.Default,
+        };
         return new OrderStatusReport(AccountId, marketKey, string.IsNullOrEmpty(linkId) ? null : new ClientOrderId(linkId), new VenueOrderId(o.Str("orderId")),
             o.Str("side") == "Buy" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(o.Str("orderType"), o.Str("stopOrderType")), MapTif(o.Str("timeInForce")), MapStatus(o.Str("orderStatus")),
             instrument.MakeQuantity(o.Dec("qty")), instrument.MakeQuantity(o.Dec("cumExecQty")), o.Ms("createdTime"), o.Ms("updatedTime"), Clock.Timestamp, Guid.NewGuid(),
-            price > 0m ? instrument.MakePrice(price) : null, trigger > 0m ? instrument.MakePrice(trigger) : null, TriggerType.Default, null, TrailingOffsetType.Price, null,
+            price > 0m ? instrument.MakePrice(price) : null, trigger > 0m ? instrument.MakePrice(trigger) : null, triggerType, null, TrailingOffsetType.Price, null,
             avg > 0m ? avg : null, o.Str("timeInForce") == "PostOnly", o.Bool("reduceOnly"), null, null, ContingencyType.None, o.Str("rejectReason"));
     }
 
