@@ -603,6 +603,10 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         {
             q["orderId"] = v.Value;
         }
+        else
+        {
+            return null;
+        }
 
         JsonElement result = await _http.GetSignedAsync("/v5/order/realtime", q, ct).ConfigureAwait(false);
         foreach (JsonElement o in result.GetProperty("list").EnumerateArray())
