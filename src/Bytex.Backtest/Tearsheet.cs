@@ -452,8 +452,23 @@ public static class TearsheetWriter
                 .GroupBy(o => o.Status.ToString(), StringComparer.Ordinal)
                 .OrderBy(g => g.Key, StringComparer.Ordinal)
                 .Select(g => g.Count().ToString("N0", CultureInfo.InvariantCulture) + " " + g.Key.ToLowerInvariant()))));
-            sb.Append(". Slippage against their own reference price came to ")
-              .Append(Signed(r.Orders.Sum(o => o.Slippage))).Append('.');
+            // An order's slippage is a price difference per unit, so orders are weighed by what they filled and kept to
+            // their own instrument. Adding the figures up counted one unit of a large order like the whole of a small
+            // one and put prices of different instruments in one sum.
+            List<string> slipped = [.. r.Orders
+                .Where(o => (o.Price ?? o.TriggerPrice) is not null && o.FilledQuantity.Value > 0m)
+                .GroupBy(o => o.MarketKey.ToString(), StringComparer.Ordinal)
+                .OrderBy(g => g.Key, StringComparer.Ordinal)
+                .Select(g =>
+                {
+                    decimal filled = g.Sum(o => o.FilledQuantity.Value);
+                    return Signed(g.Sum(o => o.Slippage * o.FilledQuantity.Value) / filled) + " per unit over "
+                        + N(filled, 6) + " filled on " + g.Key;
+                })];
+            sb.Append(slipped.Count == 0
+                ? ". No filled order had a reference price to slip against"
+                : ". Against their own reference price, fills slipped " + E(string.Join(", ", slipped)));
+            sb.Append('.');
         }
 
         sb.Append(" The whole table is in <code>orders.csv</code>.</p>\n");
