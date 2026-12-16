@@ -9,18 +9,22 @@ session resets at 00:00 UTC). The strategy buys when the close stretches below
 the **lower VWAP band** (k standard deviations) *and* the **Money Flow Index** (14)
 confirms seller exhaustion (MFI below its cap). It targets reversion back to the **VWAP
 midline**, protected by an ATR stop. One position at a time. Originality, re-checked
-2026-12-15 against all 99 open community entries: the VWAP-band strategies enter on a
-reclaim *cross* of the lower band (#701, #1149), a persistence-gated fade (#1151), a
-VWAP-mid reclaim (#347), a Bollinger reclaim gated above the band (#107), or — the
-closest — a level *stretch below* the band confirmed by a pin bar and RSI (#115); the
-MFI strategies pair it with a squeeze, trend, reversion or ladder gate (#694, #949,
-#1157, #26, #77, #41, #19, #1099, #348, and the compiled #70), none with VWAP bands.
-None buys the *stretch below* the band on a level condition, confirmed by MFI exhaustion,
-with a fixed entry-to-stop distance — a different entry mechanism, not a parameter
-variant. The two closest entries differ in kind: #115 buys the same level stretch but
-confirms it with a pattern instead of money flow, and #1149 gates on MFI but enters on a
-cross reclaim — both anchor their stops to the band and add a 240-bar time stop, where
-this strategy anchors to the entry fill and never times out.
+2026-12-15 against all 99 open community entries and again 2026-12-16 against the 36
+entries opened since: the VWAP-band strategies enter on a reclaim *cross* of the lower
+band (#701, #1149), a persistence-gated fade (#1151), a VWAP-mid reclaim (#347), a
+Bollinger reclaim gated above the band (#107), a cross *below* the band that fades the
+breakdown back to the VWAP behind a time stop (#1419), a trend-gated hold between the
+band and the midline with an R-target scale-out (#1205), or — the closest — a level
+*stretch below* the band confirmed by a pin bar and RSI (#115); the MFI strategies pair
+it with a squeeze, trend, reversion or ladder gate (#694, #949, #1157, #26, #77, #41,
+#19, #1099, #348, and the compiled #70) or gate a Keltner-band reclaim on an MFI floor
+(#1312), none with VWAP bands. None buys the *stretch below* the band on a level
+condition, confirmed by MFI exhaustion, with a fixed entry-to-stop distance — a
+different entry mechanism, not a parameter variant. The two closest entries differ in
+kind: #115 buys the same level stretch but confirms it with a pattern instead of money
+flow, and #1149 gates on MFI but enters on a cross reclaim — both anchor their stops to
+the band and add a 240-bar time stop, where this strategy anchors to the entry fill and
+never times out.
 
 ## Market & timeframe
 - Instrument: `bx-market:v2/SIM/BTCUSDT` (BTC/USDT), 1-minute candles, `last` price.
