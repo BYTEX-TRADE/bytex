@@ -480,4 +480,47 @@ public sealed class KucoinFuturesExecutionClientTests
 
         Assert.Equal(KucoinFuturesVenue.PrivateTopics.Order(StringComparer.Ordinal), topics.Order(StringComparer.Ordinal));
     }
+
+    [Fact]
+    public async Task CancelOrderAsync_and_GenerateOrderStatusReportAsync_fall_back_to_venue_order_id_and_emit_cancel_events()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        // 1) Adopted order cancel: client-order lookup fails with KucoinApiException -> falls back to DELETE /api/v1/orders/{venueOrderId}
+        rig.Routes
+            .On("DELETE", "/api/v1/orders/client-order/O-ADOPTED", """{"code":"100001","msg":"order not found by clientOid"}""")
+            .On("DELETE", "/api/v1/orders/492813530635034624", KucoinPayloads.Envelope("""{"cancelledOrderIds":["492813530635034624"]}"""));
+
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Contract.Id, new ClientOrderId("O-ADOPTED"), new VenueOrderId("492813530635034624"), null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Single(rig.Server.RequestsTo("/api/v1/orders/492813530635034624"));
+        Assert.IsType<OrderPendingCancel>(Assert.Single(rig.Sink.AllOrderEvents));
+
+        // 2) Refused cancel with no venue fallback emits OrderPendingCancel + OrderCancelRejected
+        rig.Routes.On("DELETE", "/api/v1/orders/client-order/O-MISSING", """{"code":"100001","msg":"order already done"}""");
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Contract.Id, new ClientOrderId("O-MISSING"), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(3, rig.Sink.AllOrderEvents.Count);
+        Assert.IsType<OrderPendingCancel>(rig.Sink.AllOrderEvents[1]);
+        OrderCancelRejected rejected = Assert.IsType<OrderCancelRejected>(rig.Sink.AllOrderEvents[2]);
+        Assert.Equal("order already done", rejected.Reason);
+
+        // 3) Adopted order single status query: byClientOid fails -> falls back to GET /api/v1/orders/{venueOrderId}
+        rig.Routes
+            .On("GET", "/api/v1/orders/byClientOid", """{"code":"100001","msg":"order not found"}""")
+            .On("GET", "/api/v1/orders/492813530635034624", KucoinPayloads.Envelope("""
+                {"id":"492813530635034624","symbol":"XBTUSDTM","type":"limit","side":"buy","price":"84000.0",
+                 "size":10,"dealSize":0,"dealValue":0,"isActive":true,"timeInForce":"GTC","clientOid":"","createdAt":1729177117878,"updatedAt":1729177117900}
+                """));
+
+        OrderStatusReport? report = await rig.Client.GenerateOrderStatusReportAsync(
+            rig.Contract.Id, new ClientOrderId("O-ADOPTED"), new VenueOrderId("492813530635034624"), CancellationToken.None);
+
+        Assert.NotNull(report);
+        Assert.Equal(new VenueOrderId("492813530635034624"), report!.VenueOrderId);
+    }
 }

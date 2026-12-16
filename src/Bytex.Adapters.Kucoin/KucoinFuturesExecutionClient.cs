@@ -572,15 +572,39 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
     public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
+        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
             await _http
                 .DeleteSignedAsync("/api/v1/orders/client-order/" + Uri.EscapeDataString(command.ClientOrderId.Value), null, ct)
                 .ConfigureAwait(false);
         }
+        catch (KucoinApiException first) when (command.VenueOrderId is { } vid)
+        {
+            try
+            {
+                await _http
+                    .DeleteSignedAsync("/api/v1/orders/" + Uri.EscapeDataString(vid.Value), null, ct)
+                    .ConfigureAwait(false);
+            }
+            catch (KucoinApiException e)
+            {
+                Log.LogWarning("KuCoin futures refused a cancel of {ClientOrderId} ({VenueOrderId}): {Reason}", command.ClientOrderId, vid, e.Msg);
+                GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, vid, e.Msg.Length > 0 ? e.Msg : first.Msg, Clock.Timestamp);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, vid, e.Message, Clock.Timestamp);
+            }
+        }
         catch (KucoinApiException e)
         {
             Log.LogWarning("KuCoin futures refused a cancel of {ClientOrderId}: {Reason}", command.ClientOrderId, e.Msg);
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Msg.Length > 0 ? e.Msg : e.Message, Clock.Timestamp);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
         }
     }
 
@@ -619,18 +643,28 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
 
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)
     {
-        try
+        if (clientOrderId is { } c)
         {
-            if (clientOrderId is { } c)
+            try
             {
                 JsonElement byClient = await _http
                     .GetSignedAsync("/api/v1/orders/byClientOid", new Dictionary<string, string> { ["clientOid"] = c.Value }, ct)
                     .ConfigureAwait(false);
 
-                return byClient.ValueKind == JsonValueKind.Object ? ParseOrder(byClient) : null;
+                if (byClient.ValueKind == JsonValueKind.Object && ParseOrder(byClient) is { } found)
+                {
+                    return found;
+                }
             }
+            catch (KucoinApiException)
+            {
+                // Adopted orders may not have a matching clientOid at the venue; fall back to venueOrderId below.
+            }
+        }
 
-            if (venueOrderId is { } v)
+        if (venueOrderId is { } v)
+        {
+            try
             {
                 JsonElement byId = await _http
                     .GetSignedAsync("/api/v1/orders/" + Uri.EscapeDataString(v.Value), null, ct)
@@ -638,10 +672,10 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
 
                 return byId.ValueKind == JsonValueKind.Object ? ParseOrder(byId) : null;
             }
-        }
-        catch (KucoinApiException)
-        {
-            return null;
+            catch (KucoinApiException)
+            {
+                return null;
+            }
         }
 
         return null;
