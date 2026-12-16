@@ -12,9 +12,14 @@ public sealed class RelativeStrengthIndex : Indicator
     /// <summary>The period this indicator is conventionally used with.</summary>
     public const int DefaultPeriod = 14;
 
+    private const decimal ScaleFactor = 1_000_000_000_000m;
+    private const decimal RescaleThreshold = 0.000001m;
+    private const int ScaleDigits = 12;
+
     private readonly int _period;
     private decimal _avgGain;
     private decimal _avgLoss;
+    private int _scaleExp;
     private decimal _last;
     private int _count;
 
@@ -45,16 +50,44 @@ public sealed class RelativeStrengthIndex : Indicator
         decimal loss = change < 0m ? -change : 0m;
         _count++;
 
-        if (_count <= _period)
+        // Use a running mean while seeding. Scale tiny changes before division so they survive warm-up.
+        if (_avgGain == 0m && _avgLoss == 0m && (gain != 0m || loss != 0m))
         {
-            _avgGain += gain / _period;
-            _avgLoss += loss / _period;
+            _scaleExp = Math.Max(gain, loss) < RescaleThreshold ? ScaleDigits : 0;
         }
-        else
+
+        decimal scaledGain = gain;
+        decimal scaledLoss = loss;
+        if (gain != 0m || loss != 0m)
         {
-            _avgGain = (_avgGain * (_period - 1) + gain) / _period;
-            _avgLoss = (_avgLoss * (_period - 1) + loss) / _period;
+            int incomingScale = 0;
+            while (_scaleExp > incomingScale)
+            {
+                if (scaledGain < RescaleThreshold && scaledLoss < RescaleThreshold)
+                {
+                    scaledGain *= ScaleFactor;
+                    scaledLoss *= ScaleFactor;
+                    incomingScale += ScaleDigits;
+                }
+                else
+                {
+                    _avgGain /= ScaleFactor;
+                    _avgLoss /= ScaleFactor;
+                    _scaleExp -= ScaleDigits;
+
+                    if (_avgGain == 0m && _avgLoss == 0m)
+                    {
+                        _scaleExp = incomingScale;
+                        break;
+                    }
+                }
+            }
         }
+
+        int divisor = Math.Min(_count, _period);
+        _avgGain += (scaledGain - _avgGain) / divisor;
+        _avgLoss += (scaledLoss - _avgLoss) / divisor;
+        RescaleIfSmall();
 
         Value = _avgLoss == 0m ? Scales.Percent : Scales.Percent - (Scales.Percent / (1m + (_avgGain / _avgLoss)));
         IsInitialized = _count >= _period;
@@ -65,9 +98,20 @@ public sealed class RelativeStrengthIndex : Indicator
         base.Reset();
         _avgGain = 0m;
         _avgLoss = 0m;
+        _scaleExp = 0;
         _last = 0m;
         _count = 0;
         Value = 0m;
+    }
+
+    private void RescaleIfSmall()
+    {
+        while ((_avgGain > 0m || _avgLoss > 0m) && _avgGain < RescaleThreshold && _avgLoss < RescaleThreshold)
+        {
+            _avgGain *= ScaleFactor;
+            _avgLoss *= ScaleFactor;
+            _scaleExp += ScaleDigits;
+        }
     }
 }
 
