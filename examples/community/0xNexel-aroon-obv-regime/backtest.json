@@ -1,0 +1,40 @@
+{
+  "engine": {
+    "runId": "0xNexel-aroon-obv-regime",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.10,
+      "feeModel": {
+        "kind": "makerTaker"
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-eth-4h",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Aroon-OBV Regime Trend Follower",
+      "payload": {
+        "documentPath": "examples/community/0xNexel-aroon-obv-regime/strategy.json",
+        "strategyId": "AroonObvRegime-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
