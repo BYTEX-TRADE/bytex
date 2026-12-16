@@ -120,6 +120,28 @@ public class UnixNanosTests
     }
 
     [Fact]
+    public void A_full_Gregorian_cycle_keeps_the_sign_of_the_difference()
+    {
+        UnixNanos first = UnixNanos.Parse("1700-01-01T00:00:00Z");
+        UnixNanos last = UnixNanos.Parse("2100-01-01T00:00:00Z");
+        TimeSpan cycle = TimeSpan.FromDays((400 * 365) + 97);
+
+        Assert.Equal(cycle, last - first);
+        Assert.Equal(-cycle, first.Since(last));
+    }
+
+    [Fact]
+    public void A_long_duration_can_move_between_two_representable_instants()
+    {
+        UnixNanos first = UnixNanos.Parse("1700-01-01T00:00:00Z");
+        UnixNanos last = UnixNanos.Parse("2100-01-01T00:00:00Z");
+        TimeSpan cycle = TimeSpan.FromDays((400 * 365) + 97);
+
+        Assert.Equal(last, first + cycle);
+        Assert.Equal(first, last - cycle);
+    }
+
+    [Fact]
     public void Difference_is_a_time_span_truncated_to_ticks()
     {
         UnixNanos earlier = new(Jan2024Nanos);

@@ -117,13 +117,13 @@ public readonly record struct UnixNanos(long Value) : IComparable<UnixNanos>, IC
 
     public long ToMicroseconds() => Value / NanosPerMicrosecond;
 
-    public UnixNanos Add(TimeSpan span) => new(checked(Value + span.Ticks * NanosPerTick));
+    public UnixNanos Add(TimeSpan span) => new(checked((long)(Value + ((Int128)span.Ticks * NanosPerTick))));
 
-    public UnixNanos Subtract(TimeSpan span) => new(checked(Value - span.Ticks * NanosPerTick));
+    public UnixNanos Subtract(TimeSpan span) => new(checked((long)(Value - ((Int128)span.Ticks * NanosPerTick))));
 
     public UnixNanos AddNanos(long nanos) => new(checked(Value + nanos));
 
-    public TimeSpan Since(UnixNanos earlier) => TimeSpan.FromTicks((Value - earlier.Value) / NanosPerTick);
+    public TimeSpan Since(UnixNanos earlier) => TimeSpan.FromTicks((long)(((Int128)Value - earlier.Value) / NanosPerTick));
 
     public UnixNanos FloorTo(long intervalNanos)
     {
