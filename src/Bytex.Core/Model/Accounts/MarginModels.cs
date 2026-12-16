@@ -73,7 +73,17 @@ public sealed class RateMarginModel : IMarginModel
     public Money Initial(in MarginRequest request)
     {
         Money notional = request.Notional;
-        return new Money(notional.Amount * request.Instrument.InitialMarginRate(request.Leverage), notional.Currency);
+        return InitialAtRate(notional, request.Leverage, request.Instrument.MarginInit);
+    }
+
+    internal static Money InitialAtRate(Money notional, decimal leverage, decimal floor)
+    {
+        // Dividing by leverage avoids moving an exact half cent by rounding a recurring reciprocal first.
+        decimal effectiveLeverage = leverage > 0m ? leverage : 1m;
+        decimal amount = floor >= 1m / effectiveLeverage
+            ? notional.Amount * floor
+            : notional.Amount / effectiveLeverage;
+        return new Money(amount, notional.Currency);
     }
 
     public Money Maintenance(in MarginRequest request)
@@ -178,8 +188,7 @@ public sealed class TieredMarginModel : IMarginModel
     {
         Money notional = request.Notional;
         decimal rate = TierFor(Math.Abs(notional.Amount)).InitialRate;
-        decimal fromLeverage = request.Leverage <= 0m ? 1m : 1m / request.Leverage;
-        return new Money(notional.Amount * Math.Max(rate, fromLeverage), notional.Currency);
+        return RateMarginModel.InitialAtRate(notional, request.Leverage, rate);
     }
 
     public Money Maintenance(in MarginRequest request)
