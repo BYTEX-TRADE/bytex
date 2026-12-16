@@ -150,6 +150,21 @@ public sealed class CsvTickLoaderTests : IDisposable
     }
 
     [Fact]
+    public void Generated_trade_ids_avoid_real_ids_appearing_later_in_the_file()
+    {
+        string path = _temp.WriteLines("trades.csv",
+            "timestamp,price,size,trade_id",
+            "2024-01-01T00:00:00Z,100,1",
+            "2024-01-01T00:00:00Z,100,1,1",
+            "2024-01-01T00:00:00Z,100,1",
+            "2024-01-01T00:00:00Z,100,1,3");
+
+        IReadOnlyList<TradeTick> ticks = CsvLoader.LoadTradeTicks(path, TestInstruments.BtcUsdt());
+
+        Assert.Equal(["2", "1", "4", "3"], ticks.Select(t => t.TradeId.Value));
+    }
+
+    [Fact]
     public void Custom_trade_columns_are_honoured()
     {
         string path = _temp.WriteLines("trades.csv", "T|P|Q|Taker|Id", "1704067200123|100.5|2|S|abc-1");

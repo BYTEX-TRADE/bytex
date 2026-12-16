@@ -101,15 +101,34 @@ public static class CsvLoader
         ArgumentNullException.ThrowIfNull(instrument);
         columns ??= new CsvColumns();
         List<TradeTick> ticks = new();
-        int counter = 0;
+        List<int> missingIds = [];
         foreach (Dictionary<string, string> row in ReadRows(path, columns.Separator, columns.HasHeader))
         {
             UnixNanos ts = ParseTimestamp(Get(row, columns.Timestamp), columns.TimestampFormat);
             Price price = instrument.MakePrice(Dec(Get(row, columns.Price)));
             Quantity size = new(Dec(Get(row, columns.Size)), instrument.SizePrecision);
             AggressorSide aggressor = ParseSide(GetOptional(row, columns.Side));
-            string tradeId = GetOptional(row, columns.TradeId) ?? (++counter).ToString(CultureInfo.InvariantCulture);
-            ticks.Add(new TradeTick(instrument.Id, price, size, aggressor, new TradeId(tradeId), ts, ts));
+            string? tradeId = GetOptional(row, columns.TradeId);
+            if (tradeId is null) { missingIds.Add(ticks.Count); }
+            ticks.Add(new TradeTick(instrument.Id, price, size, aggressor, tradeId is null ? default : new TradeId(tradeId), ts, ts));
+        }
+
+        // An explicit id on a later row must also be reserved before numbering the gaps.
+        if (missingIds.Count > 0)
+        {
+            HashSet<TradeId> supplied = [.. ticks.Where(t => t.TradeId != default).Select(t => t.TradeId)];
+            int counter = 0;
+            foreach (int index in missingIds)
+            {
+                TradeId id;
+                do
+                {
+                    id = new TradeId((++counter).ToString(CultureInfo.InvariantCulture));
+                }
+                while (supplied.Contains(id));
+
+                ticks[index] = ticks[index] with { TradeId = id };
+            }
         }
 
         return ticks.OrderBy(t => t.CreatedTime).ToList();
