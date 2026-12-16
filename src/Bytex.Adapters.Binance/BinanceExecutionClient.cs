@@ -202,7 +202,11 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         _cts = new CancellationTokenSource();
         _keepAlive = Task.Run(() => KeepAliveLoopAsync(_cts.Token), CancellationToken.None);
 
-        _userStream = new WebSocketClient(new WebSocketClientConfig { Url = new Uri($"{BinanceVenue.WsBase(_config)}/ws/{_listenKey}") }, Log)
+        // The USD-margined host routes its streams by kind - /public, /market and /private - and decommissioned the
+        // unrouted paths on 2026-04-23: a user stream left on /ws there connects and is then pushed nothing. The
+        // coin-margined host was not split, and spot answers on its own host.
+        string route = _config.AccountType == BinanceAccountType.UsdMFutures ? "/private" : string.Empty;
+        _userStream = new WebSocketClient(new WebSocketClientConfig { Url = new Uri($"{BinanceVenue.WsBase(_config)}{route}/ws/{_listenKey}") }, Log)
         {
             OnText = HandleUserMessageAsync,
             OnDisconnected = reason =>
