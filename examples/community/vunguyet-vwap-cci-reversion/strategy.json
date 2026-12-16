@@ -1,0 +1,261 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Mean-reversion long: price trades at a measurable discount to daily VWAP while CCI is oversold, held briefly to confirm the discount persists rather than a single wick. Exits when price reclaims VWAP or CCI reaches overbought.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "price:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "vwap:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "cci:bars"
+    },
+    {
+      "from": "price:value",
+      "to": "discount:value"
+    },
+    {
+      "from": "vwap:value",
+      "to": "discount:reference"
+    },
+    {
+      "from": "discount:value",
+      "to": "cheap:a"
+    },
+    {
+      "from": "cci:value",
+      "to": "oversold:a"
+    },
+    {
+      "from": "cheap:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "oversold:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "setupHeld:in"
+    },
+    {
+      "from": "setupHeld:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "price:value",
+      "to": "reclaimed:a"
+    },
+    {
+      "from": "vwap:value",
+      "to": "reclaimed:b"
+    },
+    {
+      "from": "cci:value",
+      "to": "hot:a"
+    },
+    {
+      "from": "reclaimed:out",
+      "to": "exitSignal:a"
+    },
+    {
+      "from": "hot:out",
+      "to": "exitSignal:b"
+    },
+    {
+      "from": "exitSignal:out",
+      "to": "exit:trigger"
+    }
+  ],
+  "id": "vunguyet-vwap-cci-reversion",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "simple",
+    "marketRegime": "ranging",
+    "runMode": "constant",
+    "tags": [
+      "mean-reversion",
+      "vwap",
+      "community"
+    ]
+  },
+  "name": "VWAP discount CCI reversion",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "price",
+      "params": {
+        "period": 1
+      },
+      "type": "ind.sma"
+    },
+    {
+      "id": "vwap",
+      "type": "ind.vwap"
+    },
+    {
+      "id": "cci",
+      "params": {
+        "period": {
+          "$param": "cciPeriod"
+        }
+      },
+      "type": "ind.cci"
+    },
+    {
+      "id": "discount",
+      "params": {
+        "unit": "percent"
+      },
+      "type": "ind.distance"
+    },
+    {
+      "id": "cheap",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "discountPct"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "oversold",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "cciEntry"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "setupHeld",
+      "params": {
+        "bars": 3
+      },
+      "type": "cond.holdFor"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "sizePercent"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "reclaimed",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "hot",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "cciExit"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "exitSignal",
+      "type": "cond.any"
+    },
+    {
+      "id": "exit",
+      "type": "act.close"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "CCI period",
+      "max": "100",
+      "min": "5",
+      "name": "cciPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "VWAP discount entry (%)",
+      "max": "0",
+      "min": "-5",
+      "name": "discountPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "-0.3"
+    },
+    {
+      "label": "CCI oversold entry",
+      "max": "0",
+      "min": "-300",
+      "name": "cciEntry",
+      "step": "10",
+      "type": "decimal",
+      "value": "-100"
+    },
+    {
+      "label": "CCI overbought exit",
+      "max": "300",
+      "min": "0",
+      "name": "cciExit",
+      "step": "10",
+      "type": "decimal",
+      "value": "100"
+    },
+    {
+      "label": "Position size (% of balance)",
+      "max": "50",
+      "min": "1",
+      "name": "sizePercent",
+      "step": "1",
+      "type": "decimal",
+      "value": "10"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0"
+}
