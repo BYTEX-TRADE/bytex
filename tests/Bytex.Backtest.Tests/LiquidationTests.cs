@@ -258,4 +258,78 @@ public sealed class LiquidationTests
         Assert.Equal(Currencies.USDT, row.Currency);
         Assert.True(row.Equity < row.MaintenanceMargin);
     }
+
+    [Fact]
+    public void Each_hedging_position_the_venue_nets_together_is_closed_for_its_own_size()
+    {
+        // Two longs of half a contract each, opened as separate hedging positions, are one contract at the venue. The
+        // venue closes that contract; the engine has to close both halves. Booking the whole contract against the
+        // first half flipped it into a short and left the second half open on a venue that holds nothing.
+        //
+        // By hand, fees zero: margin 2 x 1 250 = 2 500 of 2 600. At 47 400 the account is worth 2 600 - 2 600 = 0
+        // against a maintenance margin of 2.5% x 47 400 = 1 185, so the venue closes. Each half then realises
+        // (47 400 - 50 000) x 0.5 = -1 300, and the account ends with 2 600 - 2 x 1 300 = 0.
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin() with { OmsType = OmsType.Hedging });
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(0.5m))))
+            .At(1600, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(0.5m))))
+            .Quote(2000, 47_400.0m, 47_400.0m)
+            .Quote(3000, 47_400.0m, 47_400.0m)
+            .Run();
+
+        Assert.Equal(1m, Assert.Single(sim.Exchange.Liquidations).SignedQuantity);
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+        Assert.Equal(2, sim.Positions.Count);
+        Assert.All(sim.Positions, p =>
+        {
+            Assert.True(p.IsClosed, $"{p.Id} is still {p.Side} {p.Quantity} on a venue that holds nothing");
+            Assert.Equal(new Money(-1_300m, Currencies.USDT), p.RealizedPnl);
+        });
+
+        BacktestResult result = sim.Engine.GetResult();
+        Assert.Equal(0, result.Trades.OpenPositions);
+        Assert.Equal(2, result.Trades.Losers);
+        Assert.Equal(-1_300m, result.Trades.LargestLoser);
+        CurrencyStatistics usdt = Assert.Single(result.Currencies);
+        Assert.Equal(-2_600m, usdt.RealizedPnl);
+        Assert.Equal(0m, usdt.UnrealizedPnl);
+        Assert.Equal(0m, usdt.EndingBalance);
+    }
+
+    [Fact]
+    public void A_position_two_strategies_share_at_the_venue_is_closed_under_each_of_them()
+    {
+        // Two strategies long the same contract on one netting venue: one position at the venue, one each in the
+        // engine. The closing used to go out under whichever strategy sent the last order, for the whole venue
+        // quantity, so that strategy's long was flipped into a short and the other strategy's long stayed open.
+        //
+        // The same figures as above, one half per strategy: each realises -1 300 and nothing is left open.
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());
+        ScriptedStrategy other = new(new ScriptedStrategyConfig { StrategyId = new StrategyId("Other-002"), QuoteSubscriptions = [sim.Id] });
+        sim.Engine.AddStrategy(other);
+        other.At(Scripted.Ms(1600), s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(0.5m))));
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(0.5m))))
+            .Quote(2000, 47_400.0m, 47_400.0m)
+            .Quote(3000, 47_400.0m, 47_400.0m)
+            .Run();
+
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+        foreach (StrategyId strategy in new[] { SimHarness.StrategyId, other.StrategyId })
+        {
+            Position position = Assert.Single(sim.Positions, p => p.StrategyId == strategy);
+            Assert.True(position.IsClosed, $"{strategy} is still {position.Side} {position.Quantity} on a venue that holds nothing");
+            Assert.Equal(new Money(-1_300m, Currencies.USDT), position.RealizedPnl);
+
+            Order closing = Assert.Single(sim.Engine.Cache.Orders(), o => o.StrategyId == strategy && o.Tags?.Contains(SimulatedExchange.LiquidationTag) == true);
+            Assert.True(closing.IsReduceOnly);
+            Assert.Equal(sim.Qty(0.5m), closing.FilledQuantity);
+        }
+
+        BacktestResult result = sim.Engine.GetResult();
+        Assert.Equal(2, result.Trades.ClosedPositions);
+        Assert.Equal(0, result.Trades.OpenPositions);
+        Assert.Equal(0, result.Trades.ShortPositions);
+        Assert.Equal(-2_600m, Assert.Single(result.Currencies).TotalPnl);
+    }
 }
