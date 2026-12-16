@@ -82,14 +82,41 @@ public sealed record BacktestSearchObjective
             ["totalPnl"] = row => row.TotalPnl,
             ["returnPercent"] = row => row.ReturnPercent,
             ["maxDrawdownPercent"] = row => row.MaxDrawdownPercent,
-            ["sharpeRatio"] = row => (decimal)row.SharpeRatio,
+            ["sharpeRatio"] = row => SafeDecimal(row.SharpeRatio),
             ["profitFactor"] = row => row.ProfitFactor ?? decimal.MaxValue,
             ["trades"] = row => row.Trades,
         };
 
+    private static decimal SafeDecimal(double value)
+    {
+        if (double.IsNaN(value))
+        {
+            return decimal.MinValue;
+        }
+
+        if (double.IsPositiveInfinity(value) || value >= (double)decimal.MaxValue)
+        {
+            return decimal.MaxValue;
+        }
+
+        if (double.IsNegativeInfinity(value) || value <= (double)decimal.MinValue)
+        {
+            return decimal.MinValue;
+        }
+
+        return (decimal)value;
+    }
+
     /// <summary>This objective as the function the search actually uses; higher is always better by the time it is used.</summary>
     public Func<BacktestBatchRow, decimal> Fitness()
     {
+        if (Figure.Equals("sharpeRatio", StringComparison.OrdinalIgnoreCase))
+        {
+            return row => double.IsNaN(row.SharpeRatio)
+                ? decimal.MinValue
+                : Minimize ? -SafeDecimal(row.SharpeRatio) : SafeDecimal(row.SharpeRatio);
+        }
+
         Func<BacktestBatchRow, decimal> figure;
         if (Figures.TryGetValue(Figure, out Func<BacktestBatchRow, decimal>? built))
         {

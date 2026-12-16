@@ -486,4 +486,36 @@ public sealed class BacktestSearchTests : IDisposable
 
         Assert.Contains("nothing to judge a candidate by", error.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Sharpe_ratio_objective_handles_non_finite_and_extreme_values_without_overflow()
+    {
+        static BacktestBatchRow RowWithSharpe(double sharpe) => new(
+            Index: 0,
+            RunId: "r-0",
+            Instrument: "BTCUSDT",
+            Period: "2025",
+            Parameters: "tradeSize=1",
+            Trades: 5,
+            TotalPnl: 100m,
+            ReturnPercent: 1m,
+            MaxDrawdownPercent: 0.5m,
+            SharpeRatio: sharpe,
+            ProfitFactor: 1.5m,
+            Failure: string.Empty);
+
+        Func<BacktestBatchRow, decimal> maximize = new BacktestSearchObjective { Figure = "sharpeRatio", Currency = "USDT" }.Fitness();
+        Func<BacktestBatchRow, decimal> minimize = new BacktestSearchObjective { Figure = "sharpeRatio", Currency = "USDT", Minimize = true }.Fitness();
+
+        Assert.Equal(decimal.MinValue, maximize(RowWithSharpe(double.NaN)));
+        Assert.Equal(decimal.MinValue, minimize(RowWithSharpe(double.NaN)));
+        Assert.Equal(decimal.MaxValue, maximize(RowWithSharpe(double.PositiveInfinity)));
+        Assert.Equal(decimal.MinValue, maximize(RowWithSharpe(double.NegativeInfinity)));
+        Assert.Equal(decimal.MaxValue, maximize(RowWithSharpe(1e30)));
+        Assert.Equal(decimal.MinValue, maximize(RowWithSharpe(-1e30)));
+        Assert.Equal(decimal.MaxValue, maximize(RowWithSharpe((double)decimal.MaxValue)));
+        Assert.Equal(decimal.MinValue, maximize(RowWithSharpe((double)decimal.MinValue)));
+        Assert.Equal(1.25m, maximize(RowWithSharpe(1.25)));
+        Assert.Equal(-1.25m, minimize(RowWithSharpe(1.25)));
+    }
 }
