@@ -1062,6 +1062,37 @@ public sealed class KrakenExecutionClientTests
         Assert.Equal(LiquiditySide.Taker, fill.LiquiditySide);
     }
 
+    [Fact]
+    public async Task Futures_client_ignores_cached_spot_instruments_during_leverage_guard_and_order_lookup()
+    {
+        await using FuturesRig rig = new(leverage: 5m);
+        CurrencyPair spotBtc = new(new InstrumentSpec
+        {
+            Id = MarketKey.Parse("bx-market:v2/KRAKEN/BTC-USD"),
+            RawSymbol = new Symbol("BTC/USD"),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USD,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = Currencies.USD,
+            PricePrecision = 1,
+            SizePrecision = 8,
+            PriceIncrement = new Price(0.1m, 1),
+            SizeIncrement = new Quantity(0.00000001m, 8),
+            MaxLeverage = 1m,
+        });
+        rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(spotBtc);
+
+        await rig.ConnectAsync();
+
+        MarketOrder spotOrder = rig.Orders.Market(spotBtc.Id, OrderSide.Buy, spotBtc.MakeQuantity(0.01m));
+        await rig.SubmitAsync(spotOrder);
+
+        OrderRejected rejected = Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Contains("unknown", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(rig.Server.RequestsTo("/derivatives/api/v3/sendorder"));
+    }
+
     // ----- the two clients of one venue, compared -----
 
     [Fact]
