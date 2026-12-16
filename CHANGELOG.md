@@ -7,6 +7,11 @@ change public APIs; a patch version only fixes.
 
 ## [Unreleased]
 
+### Added
+
+- Stochastic RSI indicator (`STOCHRSI` factory key): stochastic calculation
+  over initialized Wilder RSI readings, unsmoothed 0-100, flat range reads 50.
+
 The 0.11.0 candidate below is awaiting review and owner acceptance; it has not
 been published.
 

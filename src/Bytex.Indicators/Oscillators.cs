@@ -165,6 +165,70 @@ public sealed class RateOfChange : Indicator
 }
 
 /// <summary>
+/// Stochastic RSI: the stochastic calculation applied to initialized Wilder
+/// RSI readings, unsmoothed, on a 0-100 scale. Only RSI readings that are
+/// themselves initialized enter the rolling range, so warm-up readings never
+/// widen or narrow it. A flat RSI range reads 50: the current reading is
+/// neither at the top nor the bottom of a range that has no height.
+/// </summary>
+public sealed class StochasticRelativeStrengthIndex : Indicator
+{
+    /// <summary>The periods this indicator is conventionally used with.</summary>
+    public const int DefaultRsiPeriod = 14;
+
+    /// <summary>The periods this indicator is conventionally used with.</summary>
+    public const int DefaultRangePeriod = 14;
+
+    private const decimal NeutralValue = 50m;
+
+    private readonly int _rsiPeriod;
+    private readonly RelativeStrengthIndex _rsi;
+    private readonly RollingWindow _range;
+
+    public StochasticRelativeStrengthIndex(int rsiPeriod = DefaultRsiPeriod, int rangePeriod = DefaultRangePeriod, PriceType priceType = PriceType.Last)
+        : base($"STOCHRSI({rsiPeriod},{rangePeriod})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(rsiPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(rangePeriod, 1);
+        _rsiPeriod = rsiPeriod;
+        _rsi = new RelativeStrengthIndex(rsiPeriod, priceType);
+        _range = new RollingWindow(rangePeriod);
+    }
+
+    public int RsiPeriod => _rsiPeriod;
+
+    public int RangePeriod => _range.Capacity;
+
+    /// <summary>Value in the range 0-100 once initialized.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _rsi.UpdateRaw(value);
+        HasInputs = true;
+        if (!_rsi.IsInitialized)
+        {
+            return;
+        }
+
+        _range.Add(_rsi.Value);
+        decimal highest = _range.Max();
+        decimal lowest = _range.Min();
+        decimal range = highest - lowest;
+        Value = range == 0m ? NeutralValue : (_rsi.Value - lowest) / range * Scales.Percent;
+        IsInitialized = _range.IsFull;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _rsi.Reset();
+        _range.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// Stochastic oscillator (%K and %D).
 /// </summary>
 public sealed class Stochastics : Indicator
