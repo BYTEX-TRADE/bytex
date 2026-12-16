@@ -245,6 +245,31 @@ public sealed class BinanceExecutionStreamTests
     }
 
     [Fact]
+    public async Task A_futures_AMENDMENT_with_zero_stop_or_limit_price_omits_TriggerPrice_and_Price()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        WsSession session = await rig.ConnectAsync(FuturesBalance);
+        rig.Placed("O-AMEND-1");
+        rig.Placed("O-AMEND-2");
+
+        await session.SendTextAsync("""
+            {"e":"ORDER_TRADE_UPDATE","E":1568879465651,"T":1568879465650,"o":{"s":"BTCUSDT","c":"O-AMEND-1","S":"BUY","o":"LIMIT","f":"GTC","q":"0.500","p":"25100.5","ap":"0","sp":"0","x":"AMENDMENT","X":"NEW","i":8886780,"l":"0","z":"0","L":"0","T":1568879465650,"t":0,"m":false,"R":false,"wt":"CONTRACT_PRICE","ot":"LIMIT","ps":"BOTH"}}
+            """);
+        OrderUpdated limitUpdated = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        Assert.Equal(new ClientOrderId("O-AMEND-1"), limitUpdated.ClientOrderId);
+        Assert.Equal(25_100.5m, limitUpdated.Price!.Value.Value);
+        Assert.Null(limitUpdated.TriggerPrice);
+
+        await session.SendTextAsync("""
+            {"e":"ORDER_TRADE_UPDATE","E":1568879465652,"T":1568879465651,"o":{"s":"BTCUSDT","c":"O-AMEND-2","S":"SELL","o":"STOP_MARKET","f":"GTC","q":"0.500","p":"0","ap":"0","sp":"24000.0","x":"AMENDMENT","X":"NEW","i":8886781,"l":"0","z":"0","L":"0","T":1568879465651,"t":0,"m":false,"R":false,"wt":"CONTRACT_PRICE","ot":"STOP_MARKET","ps":"BOTH"}}
+            """);
+        OrderUpdated stopUpdated = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        Assert.Equal(new ClientOrderId("O-AMEND-2"), stopUpdated.ClientOrderId);
+        Assert.Null(stopUpdated.Price);
+        Assert.Equal(24_000.0m, stopUpdated.TriggerPrice!.Value.Value);
+    }
+
+    [Fact]
     public async Task A_futures_ACCOUNT_UPDATE_reports_the_wallet_balance()
     {
         await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
