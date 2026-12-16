@@ -62,7 +62,7 @@ public sealed class DcaNodeTests
 
     private sealed record Run(BacktestResult Result, DocumentStrategy Strategy, ICache Cache, Instrument Instrument);
 
-    private static Run Go(string json, int bars = 120)
+    private static Run Go(string json, int bars = 120, IReadOnlyList<Bar>? input = null)
     {
         StrategyDocument document = DocumentJson.Deserialize(json);
         ValidationReport report = new DocumentValidator().Validate(document);
@@ -78,7 +78,7 @@ public sealed class DcaNodeTests
             AccountType = AccountType.Cash,
             StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
         });
-        engine.AddData(Fixtures.RandomWalkBars(instrument, candleSeries, bars).Cast<IData>());
+        engine.AddData((input ?? Fixtures.RandomWalkBars(instrument, candleSeries, bars)).Cast<IData>());
         DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = new StrategyId("Doc-001") });
         engine.AddStrategy(strategy);
         engine.Run();
@@ -90,6 +90,39 @@ public sealed class DcaNodeTests
             .Where(o => o.Tags.Any(t => t.StartsWith("dca:", StringComparison.Ordinal)))
             .OrderBy(o => o.Tags.First(t => t.StartsWith("dca:", StringComparison.Ordinal)), StringComparer.Ordinal)
             .ToList();
+
+    [Fact]
+    public void One_safety_order_filled_across_three_bars_counts_as_one_rung()
+    {
+        Instrument instrument = Fixtures.BtcUsdt();
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+        List<Bar> bars = [];
+        void Add(decimal price, decimal volume)
+        {
+            Price p = instrument.MakePrice(price);
+            UnixNanos ts = new((bars.Count + 1) * series.Spec.IntervalNanos);
+            bars.Add(new Bar(series, p, p, p, p, instrument.MakeQuantity(volume), ts, ts));
+        }
+
+        // Establish a falling trend, trigger the buy and allow its safety order to rest.
+        for (int i = 0; i < 30; i++)
+        {
+            Add(50_000m - i * 10m, 10m);
+        }
+
+        Add(51_000m, 10m);
+        Add(51_000m, 10m);
+        // At 10% participation the single 0.05 order fills in pieces of 0.02, 0.02 and 0.01.
+        Add(50_000m, 0.2m);
+        Add(50_000m, 0.2m);
+        Add(50_000m, 0.2m);
+
+        Run run = Go(Document(count: 1), input: bars);
+        Order rung = Assert.Single(Rungs(run));
+        Assert.Equal(OrderStatus.Filled, rung.Status);
+        Assert.Equal(3, run.Result.Fills.Count(f => f.ClientOrderId == rung.ClientOrderId));
+        Assert.Equal(1m, (decimal)run.Strategy.LastValues["safety:filledCount"]!);
+    }
 
     [Fact]
     public void Every_rung_sits_where_the_scales_put_it()
