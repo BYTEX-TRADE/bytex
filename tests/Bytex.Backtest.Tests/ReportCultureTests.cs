@@ -161,6 +161,32 @@ public sealed class ReportCultureTests
     }
 
     [Fact]
+    public void A_quote_quantity_too_small_for_one_step_is_refused_the_same_way_under_any_culture()
+    {
+        // The amount and the step in this refusal are Quantities; the price it was converted at is a bare decimal.
+        // 0.05 USDT at an ask of 100.15 is 0.000499 BTC, which is less than the 0.001 step.
+        string invariant = QuoteQuantityRefusal();
+
+        using (new CommaDecimalCulture())
+        {
+            Assert.Equal(invariant, QuoteQuantityRefusal());
+        }
+
+        Assert.EndsWith("at 100.15", invariant, StringComparison.Ordinal);
+    }
+
+    private static string QuoteQuantityRefusal()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BypassRisk = true });
+        sim.Quote(1_000, 100.05m, 100.15m)
+            .At(1_500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(0.05m), quoteQuantity: true)))
+            .Quote(2_000, 100.05m, 100.15m)
+            .Run();
+
+        return Assert.Single(sim.Events.OfType<Core.Model.Events.OrderRejected>()).Reason;
+    }
+
+    [Fact]
     public void A_restored_position_that_cannot_be_restored_says_so_the_same_way()
     {
         using SimHarness sim = SimHarness.Perp(new SimOptions { AccountType = AccountType.Margin });
