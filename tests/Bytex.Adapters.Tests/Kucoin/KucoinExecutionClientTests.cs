@@ -688,6 +688,44 @@ public sealed class KucoinExecutionClientTests
         Assert.Equal((new Price(49_000m, 1), new Price(48_900m, 1), new VenueOrderId("vs93gptvr9t2fsql003l8k5p")), (stop.TriggerPrice, stop.Price, stop.VenueOrderId));
     }
 
+    [Theory]
+    [InlineData(false, 101)]
+    [InlineData(true, 100)]
+    public async Task Kucoin_spot_fill_reports_follow_lastId_without_replaying_a_page(bool repeated, int expected)
+    {
+        await using Rig rig = new();
+        const string Path = "/api/v1/hf/fills";
+        static string Page(int lastId, int count) => KucoinPayloads.Envelope(JsonSerializer.Serialize(new
+        {
+            items = Enumerable.Range(lastId, count).Reverse().Select(id => new
+            {
+                id, tradeId = id, orderId = "O1", symbol = "BTC-USDT", side = "buy",
+                size = "0.01", price = "50000", fee = "0.1", liquidity = "maker", createdAt = 1_729_577_515_000L + id,
+            }),
+            lastId,
+        }));
+        int requests = 0;
+        rig.Routes.On("GET", Path, request => StubResponse.Json((++requests) switch
+        {
+            1 => Page(2, 100),
+            2 when request.Query("lastId") == "2" => repeated ? Page(2, 100) : Page(1, 1),
+            _ => Page(0, 0),
+        }));
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(
+            rig.Instrument.Id, new VenueOrderId("O1"), UnixNanos.FromMilliseconds(1_729_577_515_000),
+            UnixNanos.FromMilliseconds(1_729_577_516_000), CancellationToken.None);
+
+        Assert.Equal(expected, fills.Count);
+        Assert.Equal(expected, fills.Select(f => f.TradeId).Distinct().Count());
+        RecordedRequest next = Assert.Single(rig.Server.RequestsTo(Path).Skip(1));
+        Assert.Equal("2", next.Query("lastId"));
+        Assert.Equal("BTC-USDT", next.Query("symbol"));
+        Assert.Equal("O1", next.Query("orderId"));
+        Assert.Equal("1729577515000", next.Query("startAt"));
+        Assert.Equal("1729577516000", next.Query("endAt"));
+    }
+
     [Fact]
     public async Task Fill_reports_carry_the_venues_own_fee()
     {
