@@ -210,4 +210,69 @@ public sealed class TimeInForceTests
         Assert.Equal(sim.Px(99.50m), sim.SingleFill(order!).LastPx);
         Assert.Equal(OrderStatus.Filled, order!.Status);
     }
+
+    [Theory]
+    [InlineData(BarExecutionMode.OhlcPath)]
+    [InlineData(BarExecutionMode.CloseOnly)]
+    public void Day_order_on_daily_bars_trades_through_the_bar_of_its_own_day(BarExecutionMode mode)
+    {
+        // Bars are stamped on their close, so the bar stamped at the second midnight is the day the order was placed for.
+        const long day = 86_400_000L;
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BarExecution = mode });
+        LimitOrder? order = null;
+        sim.Bar(day, 100.00m, 101.00m, 99.00m, 100.00m)
+            .At(day + 1, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95.00m), TimeInForce.Day)))
+            .Bar(2 * day, 100.00m, 105.00m, 90.00m, 94.00m)
+            .Run();
+
+        Assert.Equal(sim.Px(95.00m), sim.SingleFill(order!).LastPx);
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+    }
+
+    [Fact]
+    public void Day_order_the_bar_of_its_day_did_not_reach_expires_at_that_close()
+    {
+        const long day = 86_400_000L;
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.Bar(day, 100.00m, 101.00m, 99.00m, 100.00m)
+            .At(day + 1, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95.00m), TimeInForce.Day)))
+            .Bar(2 * day, 100.00m, 105.00m, 98.00m, 104.00m)
+            .Bar(3 * day, 104.00m, 105.00m, 90.00m, 94.00m) // the next day, at a price that would have filled it
+            .Run();
+
+        Assert.Empty(sim.Fills(order!));
+        Assert.Equal(OrderStatus.Expired, order!.Status);
+        Assert.Equal(Scripted.Ms(2 * day), order.TsClosed);
+    }
+
+    [Fact]
+    public void Day_order_trades_through_the_bar_that_closes_the_venues_session()
+    {
+        // The session ends at 21:00 and the bar stamped 21:00 is its last hour.
+        const long hour = 3_600_000L;
+        using SimHarness sim = SimHarness.Spot(new SimOptions { Session = TradingSession.EndingAt(TimeSpan.FromHours(21)) });
+        LimitOrder? order = null;
+        sim.Bar(20 * hour, 100.00m, 101.00m, 99.00m, 100.00m)
+            .At((20 * hour) + 1, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95.00m), TimeInForce.Day)))
+            .Bar(21 * hour, 100.00m, 101.00m, 94.00m, 96.00m)
+            .Run();
+
+        Assert.Equal(sim.Px(95.00m), sim.SingleFill(order!).LastPx);
+    }
+
+    [Theory]
+    [InlineData(120_000, OrderStatus.Filled)] // good till the close of the bar that reaches its price
+    [InlineData(90_000, OrderStatus.Expired)] // gone part-way through it: the bar cannot say the price came first
+    public void Gtd_order_trades_through_a_bar_that_closes_at_its_expiry(long expireMs, OrderStatus expected)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.Bar(60_000, 100.00m, 101.00m, 99.00m, 100.00m)
+            .At(60_001, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95.00m), TimeInForce.Gtd, Scripted.Ms(expireMs))))
+            .Bar(120_000, 100.00m, 101.00m, 94.00m, 96.00m)
+            .Run();
+
+        Assert.Equal(expected, order!.Status);
+    }
 }
