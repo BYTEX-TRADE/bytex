@@ -244,6 +244,15 @@ public sealed class DatabentoDataClient : DataClientBase
                 $"Databento answered {(int)response.StatusCode} for {schema} on {dataset}: {Trim(body)}");
         }
 
+        if (response.StatusCode == HttpStatusCode.PartialContent)
+        {
+            // The vendor's answer when a symbol did not resolve: a success status with the reason in X-Warning. Read
+            // as a success it is an empty list, the same answer as a period in which nothing traded.
+            string warning = response.Headers.TryGetValues("X-Warning", out IEnumerable<string>? warnings) ? string.Join(" ", warnings) : "no warning given";
+            throw new InvalidOperationException(
+                $"Databento could not resolve {symbolType} '{symbol}' on {dataset} for {schema} (206 Partial Content): {Trim(warning)}");
+        }
+
         string[] lines = body.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         if (lines.Length == 0)
         {

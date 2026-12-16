@@ -218,6 +218,24 @@ public sealed class DatabentoDataClientTests
     }
 
     [Fact]
+    public async Task A_symbol_this_vendor_could_not_resolve_is_refused_rather_than_answered_with_nothing()
+    {
+        // The vendor answers a get_range whose symbols did not resolve with 206 Partial Content (and an X-Warning
+        // header) rather than an error. Read as a success, a mistyped or expired contract comes back as an empty list,
+        // which is the same answer as "nothing traded in that period".
+        await using LoopbackServer server = new(new Routes()
+            .On("POST", "/v0/timeseries.get_range", _ => new StubResponse(206, string.Empty, "text/csv"))
+            .Handle);
+
+        (_, DatabentoDataClient client) = Client(server);
+
+        InvalidOperationException refused = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => client.LoadTradesAsync(_instrument, "ESZ9", new UnixNanos(1), new UnixNanos(2)));
+
+        Assert.Contains("ESZ9", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_missing_column_is_refused_rather_than_defaulted()
     {
         // A zero price reads as data. The whole reason for asking in a named format is that a column either is there
