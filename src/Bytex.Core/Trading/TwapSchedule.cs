@@ -198,14 +198,22 @@ public sealed class TwapSchedule : OrderSchedule
 
             // A slice the venue would refuse is not a slice: with a minimum size, the order is cut into as many pieces
             // as it can be cut into, and the pace is kept by sending fewer, larger ones rather than a stream of
-            // rejections.
+            // rejections. When MinQuantity is not an exact multiple of SizeIncrement, MakeQuantity floors down, so the
+            // effective minimum per slice is MinQuantity rounded up to the next SizeIncrement step.
             if (instrument.MinQuantity is { } min && min.Value > 0m)
             {
-                wanted = Math.Max(1, Math.Min(wanted, (int)Math.Floor(total / min.Value)));
+                decimal step = instrument.SizeIncrement.Value;
+                decimal effectiveMin = step > 0m ? Math.Ceiling(min.Value / step) * step : min.Value;
+                wanted = Math.Max(1, Math.Min(wanted, (int)Math.Floor(total / effectiveMin)));
+            }
+
+            if (wanted == 1)
+            {
+                return new Slicing(1, order.Quantity, total);
             }
 
             Quantity slice = instrument.MakeQuantity(total / wanted);
-            if (slice.Value <= 0m)
+            if (slice.Value <= 0m || (instrument.MinQuantity is { } floorMin && slice.Value < floorMin.Value))
             {
                 // The whole order is smaller than one step of size: it goes out as it is, in one.
                 return new Slicing(1, order.Quantity, total);

@@ -262,6 +262,57 @@ public sealed class TwapScheduleTests
     }
 
     [Fact]
+    public void Slices_never_floor_below_MinQuantity_when_MinQuantity_is_not_a_multiple_of_SizeIncrement()
+    {
+        CryptoPerpetual instrument = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSDT-MINSTEP"), TestInstruments.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 1,
+            SizePrecision = 3,
+            PriceIncrement = new Price(0.1m, 1),
+            SizeIncrement = new Quantity(0.01m, 3),
+            MinQuantity = new Quantity(0.015m, 3),
+            MarginInit = 0.05m,
+            MarginMaint = 0.025m,
+        });
+
+        using SimHarness sim = SimHarness.For(instrument, new SimOptions
+        {
+            AccountType = AccountType.Margin,
+            StartingBalances = [new Money(100_000m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        });
+        sim.Engine.AddOrderSchedule(new TwapSchedule(new TwapScheduleConfig
+        {
+            OrderScheduleId = Twap,
+            Horizon = TimeSpan.FromSeconds(4),
+            Interval = TimeSpan.FromSeconds(1),
+        }));
+
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(0.03m), orderScheduleId: Twap)))
+            .Quote(2000, 50_000.0m, 50_000.0m)
+            .Quote(3000, 50_000.0m, 50_000.0m)
+            .Quote(4000, 50_000.0m, 50_000.0m)
+            .Quote(5000, 50_000.0m, 50_000.0m)
+            .Run();
+
+        IReadOnlyList<Order> slices = Slices(sim);
+
+        Assert.Single(slices);
+        Assert.All(slices, o => Assert.True(o.Quantity.Value >= 0.015m, $"a slice of {o.Quantity} is under the venue's minimum 0.015"));
+        Assert.Equal(0.03m, slices.Sum(o => o.Quantity.Value));
+        Assert.Empty(sim.Events.OfType<OrderRejected>());
+        Assert.Empty(sim.Events.OfType<OrderDenied>());
+        Assert.Equal(0.03m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
+    }
+
+    [Fact]
     public void On_a_hedging_venue_every_slice_lands_on_the_position_the_order_was_submitted_under()
     {
         // A venue that hedges opens a position per fill unless it is told which position the order belongs to. Slices
