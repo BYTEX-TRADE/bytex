@@ -365,12 +365,12 @@ public sealed class TimeBarAggregator : BarAggregator
 
         if (Builder.IsInitialized)
         {
-            Bar bar = Builder.Build(eventTime, Clock.Timestamp);
+            Bar bar = Builder.Build(eventTime, e.CreatedTime);
             Handler(bar);
         }
         else if (_buildWithNoUpdates && Builder.Count == 0)
         {
-            Bar bar = Builder.BuildFromLastClose(eventTime, Clock.Timestamp);
+            Bar bar = Builder.BuildFromLastClose(eventTime, e.CreatedTime);
             if (!bar.Close.IsZero)
             {
                 Handler(bar);
