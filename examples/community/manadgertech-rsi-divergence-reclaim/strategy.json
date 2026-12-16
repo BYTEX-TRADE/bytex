@@ -1,8 +1,8 @@
 {
   "schemaVersion": "2.0",
   "id": "manadgertech-rsi2-snapback",
-  "name": "RSI-2 oversold snapback",
-  "description": "Buys a short-period RSI washout (RSI(2) below the entry threshold) and protects the trade with a stop under the recent swing low at an ATR distance, a 2R target and a trail to breakeven after 1R. The idea: a two-bar RSI extreme marks a short-term capitulation inside a market that keeps trading, so the edge is the snapback, not the trend.",
+  "name": "RSI-2 oversold snapback with a cooldown",
+  "description": "Buys a short-period RSI washout (RSI(2) below 5), then stands down for 60 bars after any close. The cooldown is the point: the raw signal fires far more often than the snapback pays for, so the edge has to survive turnover before it is worth taking. Stop at the swing low offset by 1.5 ATR(14), 3R target, trail to breakeven after 1R, 60-bar time stop.",
   "metadata": {
     "tags": [
       "mean-reversion",
@@ -158,6 +158,14 @@
         "op": "lt",
         "value": "5"
       }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": "60",
+        "afterAnyClose": true
+      }
     }
   ],
   "edges": [
@@ -196,6 +204,10 @@
     {
       "from": "atr:value",
       "to": "protect:atr"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:b"
     }
   ],
   "phases": [
@@ -204,7 +216,8 @@
       "name": "Entry",
       "nodes": [
         "rsiOk",
-        "entry"
+        "entry",
+        "cooldown"
       ],
       "initial": true
     },
