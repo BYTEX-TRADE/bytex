@@ -130,6 +130,18 @@ public class ValidatorTests
         Assert.True(Check(Sound() with { SchemaVersion = "2.7" }).IsValid);
     }
 
+    [Theory]
+    [InlineData("""{ "period": 1e100 }""")]
+    [InlineData("""{ "period": { "$param": "  " } }""")]
+    public void Malformed_numeric_inputs_are_reported_on_the_node_instead_of_aborting_validation(string parameters)
+    {
+        StrategyDocument doc = Sound();
+        NodeDef[] nodes = doc.Nodes.Select(n => n.Id == "avg" ? n with { Params = Json(parameters) } : n).ToArray();
+
+        Finding finding = Block(doc with { Nodes = nodes }, Codes.ParamInvalid);
+        Assert.Equal("avg", finding.NodeId);
+    }
+
     [Fact]
     public void A_document_says_what_it_trades_and_what_it_watches()
     {
