@@ -570,6 +570,48 @@ public class MarketDataServiceTests
         Assert.Equal((Price.Parse("10.00"), Price.Parse("15.00"), Price.Parse("9.00"), Price.Parse("14.00"), Quantity.Parse("3.000")), (bar.Open, bar.High, bar.Low, bar.Close, bar.Volume));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_new_L2_feed_keeps_both_levels_after_an_L1_subscription_ends(bool snapshots)
+    {
+        Harness h = new();
+        MarketKey id = TestIds.BtcUsdt;
+        h.Execute(new SubscribeOrderBookDeltas(id, BookType.L1, 1, null, Guid.NewGuid(), TestOrders.T0));
+        h.Client.Push(Quote("95.00", "101.00"));
+        h.Execute(new UnsubscribeOrderBookDeltas(id, null, Guid.NewGuid(), TestOrders.T0));
+
+        if (snapshots)
+        {
+            h.Execute(new SubscribeOrderBookSnapshots(id, BookType.L2, 10, TimeSpan.FromSeconds(1), null, Guid.NewGuid(), TestOrders.T0));
+        }
+        else
+        {
+            h.Execute(new SubscribeOrderBookDeltas(id, BookType.L2, 10, null, Guid.NewGuid(), TestOrders.T0));
+        }
+
+        h.Client.Push(new OrderBookDelta(id, BookAction.Add, new BookOrder(OrderSide.Buy, Price.Parse("100.00"), Quantity.Parse("2"), 1), RecordFlags.None, 1, TestOrders.T0, TestOrders.T0));
+        h.Client.Push(new OrderBookDelta(id, BookAction.Add, new BookOrder(OrderSide.Buy, Price.Parse("99.00"), Quantity.Parse("3"), 2), RecordFlags.Last, 2, TestOrders.T0, TestOrders.T0));
+
+        OrderBook book = h.Cache.OrderBook(id)!;
+        Assert.Equal(Price.Parse("100.00"), book.BestBidPrice);
+        Assert.Equal(2, book.BidLevelCount);
+        Assert.Null(book.BestAskPrice);
+        Assert.Equal(BookType.L2, book.BookType);
+    }
+
+    [Fact]
+    public void Resubscribing_at_the_same_depth_preserves_the_cached_book()
+    {
+        Harness h = new();
+        MarketKey id = TestIds.BtcUsdt;
+        h.Execute(new SubscribeOrderBookDeltas(id, BookType.L2, 10, null, Guid.NewGuid(), TestOrders.T0));
+        OrderBook book = h.Cache.OrderBook(id)!;
+        h.Execute(new UnsubscribeOrderBookDeltas(id, null, Guid.NewGuid(), TestOrders.T0));
+        h.Execute(new SubscribeOrderBookDeltas(id, BookType.L2, 10, null, Guid.NewGuid(), TestOrders.T0));
+        Assert.Same(book, h.Cache.OrderBook(id));
+    }
+
     [Fact]
     public void Book_deltas_build_the_cached_book_and_are_published_as_a_batch()
     {
