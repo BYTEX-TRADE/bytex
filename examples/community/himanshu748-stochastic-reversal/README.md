@@ -93,6 +93,8 @@ Expected data properties:
 - Last candle open time: `2025-12-31T23:00:00Z`
 - CSV SHA-256: `e298a9300ce8a2504f4c5860c64ca6a604437055c795b7742c6be688b858e2f0`
 
+Engine commit used for the reference run: `a0e400c3438e29dd0839bca6b081491c097606b2`. The submission changes only files under its community example directory; no engine code is modified.
+
 The download script uses only Python's standard library. It retries transient KuCoin API failures, checks the expected row count, and prints the checksum of the CSV it writes.
 
 ## Files
