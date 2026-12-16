@@ -413,7 +413,9 @@ public class GateFuturesDataClient : DataClientBase
                     ForEach(result, HandleCandle);
                     break;
                 case GateStream.FuturesPrefix + GateStream.Tickers:
-                    ForEach(result, HandleTicker);
+                    UnixNanos messageTime = root.Has("time_ms") ? root.Ms("time_ms")
+                        : root.Has("time") ? root.Seconds("time") : Clock.Timestamp;
+                    ForEach(result, row => HandleTicker(row, messageTime));
                     break;
 
                 case GateStream.FuturesPrefix + GateStream.OrderBook:
@@ -526,14 +528,14 @@ public class GateFuturesDataClient : DataClientBase
     /// fields EMPTY STRINGS rather than absent, which is the venue saying a dated contract is not funded; an empty
     /// string parses to zero, so a rate of nought would be published as though it had been measured.
     /// </summary>
-    private void HandleTicker(JsonElement d)
+    private void HandleTicker(JsonElement d, UnixNanos messageTime)
     {
         if (Find(GateFuturesVenue.ToMarketKey(d.Str("contract"))) is not { } instrument)
         {
             return;
         }
 
-        UnixNanos ts = d.Has("t") ? d.Ms("t") : Clock.Timestamp;
+        UnixNanos ts = d.Has("t") ? d.Ms("t") : messageTime;
         if (d.Str("mark_price") is { Length: > 0 } mark)
         {
             HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(Parse(mark)), ts, Clock.Timestamp));
