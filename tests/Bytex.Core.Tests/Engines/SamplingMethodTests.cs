@@ -333,6 +333,30 @@ public class SamplingMethodTests
         Assert.Equal(0, aggregator.Incomplete);
     }
 
+    // Why: a week bar covers a calendar week, Monday 00:00 to Monday 00:00 UTC, which is the week every venue the engine
+    // asks for "1w"/"W"/"1W" candles builds (Binance, Bybit, OKX, KuCoin futures). Floored on the Unix epoch, which fell
+    // on a Thursday, a computed week ran Thursday to Thursday and never matched the venue's own week candle.
+    [Fact]
+    public void Week_bars_open_and_close_on_Monday_midnight_utc()
+    {
+        List<Bar> bars = new();
+        UnixNanos monday = UnixNanos.Parse("2024-01-01T00:00:00Z");
+        TestClock clock = new(monday);
+        TimeBarAggregator aggregator = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/week/1/last"), bars.Add, clock);
+        aggregator.Start();
+
+        Assert.Equal(UnixNanos.Parse("2024-01-08T00:00:00Z"), clock.NextTime("bar-bx-candle:v2/BINANCE/BTCUSDT/week/1/last/computed"));
+
+        aggregator.HandleTradeTick(Trade("100.00", "1.000", UnixNanos.Parse("2024-01-02T09:00:00Z")));
+        aggregator.HandleTradeTick(Trade("104.00", "2.000", UnixNanos.Parse("2024-01-05T09:00:00Z")));
+        aggregator.HandleTradeTick(Trade("102.00", "1.000", UnixNanos.Parse("2024-01-07T23:00:00Z")));
+        clock.AdvanceAndRun(UnixNanos.Parse("2024-01-08T00:00:00Z"));
+
+        Bar bar = Assert.Single(bars);
+        AssertBar(bar, "100.00", "104.00", "100.00", "102.00", "4.000", UnixNanos.Parse("2024-01-08T00:00:00Z"));
+        Assert.Equal(0, aggregator.Incomplete);
+    }
+
     [Fact]
     public void Stop_cancels_the_timer_so_no_further_bars_are_emitted()
     {
