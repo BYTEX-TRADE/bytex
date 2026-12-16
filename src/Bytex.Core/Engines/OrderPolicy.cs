@@ -576,19 +576,29 @@ public sealed class OrderPolicy : Component
             }
         }
 
+        // Inverse contract counts have a fixed quote face even when no market price is available.
+        if (instrument.IsInverse && !order.IsQuoteQuantity)
+        {
+            Money face = new(order.Quantity.Value * instrument.Multiplier.Value, instrument.QuoteCurrency);
+            if (CheckNotionalBounds(instrument, face) is { } reason)
+            {
+                return reason;
+            }
+        }
+
         Price? reference = ReferencePrice(order);
         if (reference is { } refPx)
         {
-            // The quote quantity already IS the notional; converting it again multiplied money by a price.
-            Money notional = Notional(instrument, order)!.Value;
-            if (instrument.MaxNotional is { } maxNotional && notional.Currency.Equals(maxNotional.Currency) && notional.Amount > maxNotional.Amount)
+            if (instrument.IsInverse && refPx.Value <= 0m)
             {
-                return $"NOTIONAL_EXCEEDS_MAX: {notional} > {maxNotional}";
+                return "INVALID_INVERSE_PRICE";
             }
 
-            if (instrument.MinNotional is { } minNotional && notional.Currency.Equals(minNotional.Currency) && notional.Amount < minNotional.Amount)
+            // Per-order and portfolio caps are denominated in the instrument's cost currency.
+            Money notional = Notional(instrument, order)!.Value;
+            if (CheckNotionalBounds(instrument, notional) is { } reason)
             {
-                return $"NOTIONAL_LESS_THAN_MIN: {notional} < {minNotional}";
+                return reason;
             }
 
             if (_config.MaxNotionalPerOrder.TryGetValue(order.MarketKey, out decimal maxPerOrder) && notional.Amount > maxPerOrder)
@@ -630,6 +640,21 @@ public sealed class OrderPolicy : Component
                         $"INSUFFICIENT_MARGIN: {required} needed at {marginAccount.Leverage(instrument.Id)}x leverage, {free} free");
                 }
             }
+        }
+
+        return null;
+    }
+
+    private static string? CheckNotionalBounds(Instrument instrument, Money notional)
+    {
+        if (instrument.MaxNotional is { } max && notional.Currency.Equals(max.Currency) && notional.Amount > max.Amount)
+        {
+            return $"NOTIONAL_EXCEEDS_MAX: {notional} > {max}";
+        }
+
+        if (instrument.MinNotional is { } min && notional.Currency.Equals(min.Currency) && notional.Amount < min.Amount)
+        {
+            return $"NOTIONAL_LESS_THAN_MIN: {notional} < {min}";
         }
 
         return null;
@@ -798,13 +823,24 @@ public sealed class OrderPolicy : Component
         order.Price ?? order.TriggerPrice ?? _cache.Price(order.MarketKey, order.IsBuy ? PriceType.Ask : PriceType.Bid) ?? _cache.Price(order.MarketKey, PriceType.Last);
 
     /// <summary>
-    /// What an order is worth, or null when nothing prices it. A quote-quantity order already names its notional; any
-    /// other has to be costed at a reference price.
+    /// What an order is worth in cost currency, or null when nothing prices it.
     /// </summary>
-    private Money? Notional(Instrument instrument, Order order) =>
-        order.IsQuoteQuantity ? new Money(order.Quantity.Value, instrument.QuoteCurrency)
-        : ReferencePrice(order) is { } reference ? instrument.NotionalValue(order.Quantity, reference)
-        : null;
+    private Money? Notional(Instrument instrument, Order order)
+    {
+        if (order.IsQuoteQuantity && !instrument.IsInverse)
+        {
+            return new Money(order.Quantity.Value, instrument.QuoteCurrency);
+        }
+
+        if (ReferencePrice(order) is not { } reference)
+        {
+            return null;
+        }
+
+        return order.IsQuoteQuantity
+            ? new Money(order.Quantity.Value / reference.Value, instrument.CostCurrency)
+            : instrument.NotionalValue(order.Quantity, reference);
+    }
 
     /// <summary>What the open-loss watch listens to: everything that changes what an open position is worth.</summary>
     private static readonly string[] WatchedTopics = [Topics.AllQuotes, Topics.AllTrades, Topics.AllBars, Topics.AllMarkPrices];
