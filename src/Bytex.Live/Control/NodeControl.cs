@@ -310,6 +310,7 @@ public sealed class NodeControlServer : IAsyncDisposable
             tradingState = _node.TradingState.ToString(),
             halted = _node.IsHalted,
             limits = LimitsPayload(),
+            reconciliation = ReconciliationPayload(),
             venues = MatchingPayload(),
             accounts = cache.Accounts().Select(a => new
             {
