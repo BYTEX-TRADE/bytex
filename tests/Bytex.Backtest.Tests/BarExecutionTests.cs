@@ -145,6 +145,73 @@ public sealed class BarExecutionTests
         Assert.Equal(sim.Px(99.50m), sim.SingleFill(order!).LastPx);
     }
 
+    [Fact]
+    public void Sell_stop_limit_triggered_inside_a_bar_fills_at_trigger_instead_of_missing_the_stop()
+    {
+        // Bar opens at 100.00 and trades continuously down to 95.00, passing through trigger 99.00 and limit 98.50.
+        // Because the limit (98.50) is marketable when the trigger (99.00) is crossed, it fills as taker at 99.00.
+        using SimHarness sim = SimHarness.Spot();
+        StopLimitOrder? order = null;
+        sim.Bar(60_000, 100.00m, 100.00m, 100.00m, 100.00m)
+            .At(90_000, s => order = s.Submit(s.Orders.StopLimit(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(98.50m), sim.Px(99.00m))))
+            .Bar(120_000, 100.00m, 100.20m, 95.00m, 96.00m)
+            .Run();
+
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(sim.Px(99.00m), fill.LastPx);
+        Assert.Equal(LiquiditySide.Taker, fill.LiquiditySide);
+    }
+
+    [Fact]
+    public void Buy_stop_limit_triggered_inside_a_bar_fills_at_trigger_instead_of_missing_the_stop()
+    {
+        // Bar opens at 100.00 and trades continuously up to 103.00, passing through trigger 101.00 and limit 101.50.
+        using SimHarness sim = SimHarness.Spot();
+        StopLimitOrder? order = null;
+        sim.Bar(60_000, 100.00m, 100.00m, 100.00m, 100.00m)
+            .At(90_000, s => order = s.Submit(s.Orders.StopLimit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(101.50m), sim.Px(101.00m))))
+            .Bar(120_000, 100.00m, 103.00m, 99.80m, 102.00m)
+            .Run();
+
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(sim.Px(101.00m), fill.LastPx);
+        Assert.Equal(LiquiditySide.Taker, fill.LiquiditySide);
+    }
+
+    [Fact]
+    public void Buy_limit_if_touched_triggered_inside_a_bar_fills_at_trigger_not_the_bars_low()
+    {
+        // Bar trades down from 100.00 through 99.50 to 98.00. A buy LIT with trigger 99.50 and limit 99.50 becomes
+        // marketable at 99.50 and must fill at 99.50 rather than getting look-ahead fills at the 98.00 bar low.
+        using SimHarness sim = SimHarness.Spot();
+        LimitIfTouchedOrder? order = null;
+        sim.Bar(60_000, 100.00m, 100.00m, 100.00m, 100.00m)
+            .At(90_000, s => order = s.Submit(s.Orders.LimitIfTouched(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99.50m), sim.Px(99.50m))))
+            .Bar(120_000, 100.00m, 100.20m, 98.00m, 99.00m)
+            .Run();
+
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(sim.Px(99.50m), fill.LastPx);
+        Assert.Equal(LiquiditySide.Taker, fill.LiquiditySide);
+    }
+
+    [Fact]
+    public void Buy_limit_if_touched_with_passive_limit_fills_as_maker_at_its_limit_when_the_bar_trades_through()
+    {
+        // Trigger 99.50, limit 99.00 (below trigger): at 99.50 the order rests at 99.00, then fills as maker at 99.00
+        // as the bar continues down to 98.00 - not as taker at the 98.00 extreme.
+        using SimHarness sim = SimHarness.Spot();
+        LimitIfTouchedOrder? order = null;
+        sim.Bar(60_000, 100.00m, 100.00m, 100.00m, 100.00m)
+            .At(90_000, s => order = s.Submit(s.Orders.LimitIfTouched(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99.00m), sim.Px(99.50m))))
+            .Bar(120_000, 100.00m, 100.20m, 98.00m, 99.00m)
+            .Run();
+
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(sim.Px(99.00m), fill.LastPx);
+        Assert.Equal(LiquiditySide.Maker, fill.LiquiditySide);
+    }
+
     /// <summary>
     /// Opens a long at 100.00, places a linked take-profit (100.80) and stop-loss (96.00), replays one bar and
     /// reports which exit was filled.
