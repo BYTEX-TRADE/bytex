@@ -1,6 +1,7 @@
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
@@ -429,6 +430,10 @@ public sealed class Cache : ICache
         if (OwnOrders.PriceOf(order.ClientOrderId) != resting)
         {
             OwnOrders.Joined(order, resting, OrderBook(order.MarketKey), order.TsLast);
+        }
+        else if (order.LastEvent is OrderFilled { LiquiditySide: LiquiditySide.Maker } fill && fill.LastPx.Value == resting)
+        {
+            OwnOrders.ReachedFront(order.ClientOrderId);
         }
     }
 
