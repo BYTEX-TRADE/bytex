@@ -59,6 +59,8 @@ internal sealed class ArchiveJournal(IObjectStore store)
         }
     }
 
+    // Keep manifest order for stable row sorts. A later backfill can start before
+    // an earlier write and still come after it at their shared timestamp.
     internal IReadOnlyList<ArchiveSegment> Active(string prefix)
     {
         RefuseLegacy(prefix);
@@ -93,8 +95,7 @@ internal sealed class ArchiveJournal(IObjectStore store)
             }
         }
         return [.. commits.OrderBy(c => c.Commit.Sequence).ThenBy(c => c.Id, StringComparer.Ordinal)
-            .SelectMany(c => c.Commit.Segments).Where(s => !replaced.Contains(s.ObjectKey))
-            .OrderBy(s => s.Start)];
+            .SelectMany(c => c.Commit.Segments).Where(s => !replaced.Contains(s.ObjectKey))];
     }
 
     internal void RefuseLegacy(string prefix)
