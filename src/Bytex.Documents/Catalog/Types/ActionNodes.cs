@@ -977,9 +977,15 @@ internal static class ActionNodes
             for (int i = 0; i < count; i++)
             {
                 Price price = instrument.MakePrice(low + ((high - low) * i / (count - 1)));
-                if (instrument.MinNotional is { } min && instrument.NotionalValue(size, price).Amount < min.Amount)
+
+                // Measured in the minimum's own currency: an inverse contract is worth its multiplier in the quote
+                // currency, and a coin amount held against a minimum in dollars would refuse every level there is.
+                if (instrument.MinNotional is { } min
+                    && instrument.NotionalValue(size, price, useQuoteForInverse: min.Currency.Equals(instrument.QuoteCurrency)) is var notional
+                    && notional.Currency.Equals(min.Currency)
+                    && notional.Amount < min.Amount)
                 {
-                    ctx.Emit("skip", $"level {i + 1} of {count} at {F(price.Value)} not placed: {F(instrument.NotionalValue(size, price).Amount)} is below the venue's minimum of {F(min.Amount)}");
+                    ctx.Emit("skip", $"level {i + 1} of {count} at {F(price.Value)} not placed: {F(notional.Amount)} is below the venue's minimum of {F(min.Amount)}");
                     continue;
                 }
 
