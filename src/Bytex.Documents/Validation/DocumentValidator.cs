@@ -1092,7 +1092,7 @@ public sealed class DocumentValidator
         }
     }
 
-    private static bool TryDec(string? text, out decimal value) => decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out value);
+    private static bool TryDec(string? text, out decimal value) => decimal.TryParse(text, DocumentJson.NumberText, CultureInfo.InvariantCulture, out value);
 
     /// <summary>
     /// The provider a document declared for a type, or null where it declared none. Matched on the prefix before the

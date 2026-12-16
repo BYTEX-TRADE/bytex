@@ -52,6 +52,13 @@ public static class DocumentJson
     public static StrategyDocument Deserialize(JsonElement element) =>
         element.Deserialize<StrategyDocument>(Options) ?? throw new JsonException("The document is empty.");
 
+    /// <summary>
+    /// How a number written as text is read: digits, a leading sign and a decimal point, as the exported schema has it.
+    /// No thousands separator and no trailing sign - under those "0,5" is 5 and "5-" is -5, where whoever wrote them
+    /// meant a half and nothing at all.
+    /// </summary>
+    internal const NumberStyles NumberText = NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
+
     /// <summary>Reads a numeric parameter value, accepting numbers, numeric strings, or {"$param": name}.</summary>
     public static ParamValue? ReadParamValue(JsonElement element)
     {
@@ -60,7 +67,7 @@ public static class DocumentJson
             case JsonValueKind.Number:
                 return new ParamValue(element.GetDecimal());
             case JsonValueKind.String:
-                return decimal.TryParse(element.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out decimal d) ? new ParamValue(d) : null;
+                return decimal.TryParse(element.GetString(), NumberText, CultureInfo.InvariantCulture, out decimal d) ? new ParamValue(d) : null;
             case JsonValueKind.Object:
                 return element.TryGetProperty("$param", out JsonElement p) && p.ValueKind == JsonValueKind.String ? new ParamValue(p.GetString()!) : null;
             default:

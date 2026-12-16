@@ -322,7 +322,7 @@ public sealed class ParamValueJsonConverter : JsonConverter<ParamValue>
             case JsonTokenType.Number:
                 return new ParamValue(reader.GetDecimal());
             case JsonTokenType.String:
-                return new ParamValue(decimal.Parse(reader.GetString()!, System.Globalization.CultureInfo.InvariantCulture));
+                return new ParamValue(decimal.Parse(reader.GetString()!, DocumentJson.NumberText, System.Globalization.CultureInfo.InvariantCulture));
             case JsonTokenType.StartObject:
                 {
                     using JsonDocument doc = JsonDocument.ParseValue(ref reader);
