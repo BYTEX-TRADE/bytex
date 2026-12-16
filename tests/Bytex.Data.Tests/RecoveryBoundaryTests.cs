@@ -98,6 +98,24 @@ public sealed class RecoveryBoundaryTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Start", -1L)]
+    [InlineData("End", 1L)]
+    public async Task A_missing_manifest_bound_cannot_silently_prune_a_quote(string member, long instant)
+    {
+        MemoryObjectStore store = new();
+        MarketArchive archive = new(store);
+        await archive.WriteQuoteTicksAsync([Sample.Quote(-Sample.T0 - 1), Sample.Quote(-Sample.T0 + 1)]);
+        string key = Assert.Single(store.List("quotes"), o => o.Key.Contains("/commits/", StringComparison.Ordinal)).Key;
+        JsonObject manifest = JsonNode.Parse(store.ReadText(key))!.AsObject();
+        Assert.True(manifest["Segments"]![0]!.AsObject().Remove(member));
+        await store.WriteTextAsync(key, manifest.ToJsonString());
+
+        Bytex.Core.Model.Primitives.UnixNanos time = new(instant);
+        await Assert.ThrowsAsync<System.Text.Json.JsonException>(() => archive.QuoteTicksAsync(Sample.Btc, time, time));
+        Assert.Single(archive.Check());
+    }
+
+    [Theory]
     [InlineData("Segments")]
     [InlineData("ObjectKey")]
     [InlineData("Replaces")]
