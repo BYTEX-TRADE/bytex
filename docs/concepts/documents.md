@@ -63,7 +63,8 @@ flow, events).
 ## When it is evaluated (R13.7)
 
 A document is walked once per close of its first candle series, and by default at no
-other time. `evaluation` asks for more:
+other time. A node fed by the bars of another instrument acts on that instrument
+and at the last close of those bars. `evaluation` asks for more:
 
 | `evaluation` | A frame happens |
 |---|---|
