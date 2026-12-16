@@ -196,6 +196,36 @@ public sealed class LeverageTests
     }
 
     [Fact]
+    public async Task Binance_sets_and_checks_the_leverage_only_on_its_own_markets_instruments()
+    {
+        // One venue name, three markets: a node trading more than one of them holds all their instruments under
+        // BINANCE. A USD-margined client must not check its leverage against a coin-margined contract's ceiling, nor
+        // post it to its own host for a spot pair or a coin-margined symbol.
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures, leverage: 3);
+        var cache = rig.TradingRuntime.TradingRuntime.Cache;
+        cache.AddInstrument(BinanceExecRig.CoinMPerpetual(maxLeverage: 2));
+        cache.AddInstrument(new CurrencyPair(new InstrumentSpec
+        {
+            Id = MarketKey.Parse("bx-market:v2/BINANCE/ETHBTC"),
+            RawSymbol = new Symbol("ETHBTC"),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Bytex.Core.Model.Primitives.Currencies.BTC,
+            BaseCurrency = Bytex.Core.Model.Primitives.Currencies.ETH,
+            PricePrecision = 5,
+            SizePrecision = 4,
+            PriceIncrement = new Bytex.Core.Model.Primitives.Price(0.00001m, 5),
+            SizeIncrement = new Bytex.Core.Model.Primitives.Quantity(0.0001m, 4),
+        }));
+
+        await rig.ConnectAsync("""{"assets":[],"positions":[]}""");
+
+        Assert.True(rig.Client.IsConnected);
+        RecordedRequest set = Assert.Single(rig.Server.RequestsTo(BinanceVenue.LeveragePath(BinanceAccountType.UsdMFutures)));
+        Assert.Equal("BTCUSDT", set.Query("symbol"));
+    }
+
+    [Fact]
     public async Task A_venue_refusing_the_leverage_does_not_stop_the_node()
     {
         // Usually the venue saying the account is not entitled to the figure asked for, which a node cannot fix. It

@@ -66,7 +66,18 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     /// provider fetch them - so both are read.
     /// </summary>
     private IReadOnlyList<Instrument> Tradable() =>
-        [.. Services.Cache.Instruments(Venue).Concat(_instruments.GetAll()).DistinctBy(i => i.Id)];
+        [.. Services.Cache.Instruments(Venue).Where(InThisMarket).Concat(_instruments.GetAll()).DistinctBy(i => i.Id)];
+
+    /// <summary>
+    /// Whether an instrument belongs to the market this client trades. All three markets share the venue name, so a
+    /// node trading more than one holds the others' instruments under the same venue.
+    /// </summary>
+    private bool InThisMarket(Instrument instrument) => _config.AccountType switch
+    {
+        BinanceAccountType.Spot => instrument.InstrumentClass == InstrumentClass.Spot,
+        BinanceAccountType.CoinMFutures => instrument.InstrumentClass != InstrumentClass.Spot && instrument.IsInverse,
+        _ => instrument.InstrumentClass != InstrumentClass.Spot && !instrument.IsInverse,
+    };
 
     /// <summary>
     /// Sets the configured leverage at the venue, per symbol, before anything is traded.
