@@ -1038,6 +1038,9 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         Order? order = report.ClientOrderId is { } clientOrderId ? _cache.Order(clientOrderId) : null;
         order ??= _cache.OrderForVenueId(report.VenueOrderId);
 
+        // An order it had never heard of is one difference, however many events it then takes to bring it up to date;
+        // an order it did know is one more when the venue had it in a different state.
+        bool adopted = false;
         if (order is null)
         {
             order = CreateExternalOrder(report);
@@ -1045,17 +1048,28 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             {
                 return;
             }
+
+            ReconciledDifferences++;
+            adopted = true;
         }
+
+        bool corrected = false;
 
         // Bring the order to the reported status, generating the events that were missed.
         if (order.Status == OrderStatus.Initialized || order.Status == OrderStatus.Submitted)
         {
+            corrected = true;
             if (report.OrderStatus != OrderStatus.Rejected)
             {
                 Process(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, Guid.NewGuid(), report.TsAccepted, Clock.Timestamp, true));
             }
             else
             {
+                if (!adopted)
+                {
+                    ReconciledDifferences++;
+                }
+
                 Process(new OrderRejected(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.AccountId, report.CancelReason ?? "reported rejected", Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
                 return;
             }
@@ -1063,11 +1077,13 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         if (report.TsTriggered is { } tsTriggered && order.Status == OrderStatus.Accepted)
         {
+            corrected = true;
             Process(new OrderTriggered(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, Guid.NewGuid(), tsTriggered, Clock.Timestamp, true));
         }
 
         if (report.Quantity != order.Quantity || (report.Price is { } px && order.Price is { } opx && px != opx) || (report.TriggerPrice is { } tpx && order.TriggerPrice is { } otpx && tpx != otpx))
         {
+            corrected = true;
             Process(new OrderUpdated(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, report.Quantity, report.Price, report.TriggerPrice, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
         }
 
@@ -1100,11 +1116,18 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         switch (report.OrderStatus)
         {
             case OrderStatus.Canceled when !order.IsClosed:
+                corrected = true;
                 Process(new OrderCanceled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
                 break;
             case OrderStatus.Expired when !order.IsClosed:
+                corrected = true;
                 Process(new OrderExpired(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
                 break;
+        }
+
+        if (corrected && !adopted)
+        {
+            ReconciledDifferences++;
         }
     }
 
@@ -1151,7 +1174,6 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         };
 
         _cache.AddOrder(order);
-        ReconciledDifferences++;
         Log.LogInformation("Reconciled external order {ClientOrderId} ({VenueOrderId}) for {StrategyId}", clientOrderId, report.VenueOrderId, strategyId);
         Publish(order, order.InitEvent);
         return order;
