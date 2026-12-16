@@ -32,6 +32,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
     private readonly Dictionary<string, ClientOrderId> _engineIds = new(StringComparer.Ordinal);
     private readonly Dictionary<ClientOrderId, string> _venueOids = new();
     private readonly Dictionary<string, ClientOrderId> _stopVenueIds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _replacedStopVenueIds = new(StringComparer.Ordinal);
     private readonly Dictionary<ClientOrderId, int> _replacements = new();
     private readonly object _gate = new();
     private WebSocketClient? _ws;
@@ -244,7 +245,14 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         {
             // Only a stop order that is current: the cancel of one that a modification replaced is this client's own doing
             // and must not close the engine's order.
-            order = _stopVenueIds.TryGetValue(venueOrderId.Value, out ClientOrderId id) ? Services.Cache.Order(id) : null;
+            if (_replacedStopVenueIds.Contains(venueOrderId.Value))
+            {
+                return;
+            }
+
+            order = _stopVenueIds.TryGetValue(venueOrderId.Value, out ClientOrderId id)
+                ? Services.Cache.Order(id)
+                : Services.Cache.OrderForVenueId(venueOrderId);
         }
 
         if (order is null)
@@ -542,9 +550,20 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         {
             // Forgotten before the cancel goes out: the stream's "cancel" for it is this client's own doing.
             oldVenueIds = _stopVenueIds.Where(kv => kv.Value == command.ClientOrderId).Select(kv => kv.Key).ToList();
+            if (order.VenueOrderId is { } existingVenueId && !oldVenueIds.Contains(existingVenueId.Value, StringComparer.Ordinal))
+            {
+                oldVenueIds.Add(existingVenueId.Value);
+            }
+
+            if (command.VenueOrderId is { } cmdVenueId && !oldVenueIds.Contains(cmdVenueId.Value, StringComparer.Ordinal))
+            {
+                oldVenueIds.Add(cmdVenueId.Value);
+            }
+
             foreach (string id in oldVenueIds)
             {
                 _stopVenueIds.Remove(id);
+                _replacedStopVenueIds.Add(id);
             }
         }
 
@@ -559,6 +578,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             {
                 foreach (string id in oldVenueIds)
                 {
+                    _replacedStopVenueIds.Remove(id);
                     _stopVenueIds[id] = command.ClientOrderId;
                 }
             }
