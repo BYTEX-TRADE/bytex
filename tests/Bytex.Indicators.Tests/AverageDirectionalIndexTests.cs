@@ -191,4 +191,42 @@ public class AverageDirectionalIndexTests
         Check.Close(200m / 3m, adx.PlusDi);
         Assert.Equal(0m, adx.MinusDi);
     }
+
+    [Theory]
+    [InlineData(2, 120)]
+    [InlineData(14, 950)]
+    public void Prolonged_flat_bars_preserve_directional_ratios_and_adx(int period, int flatBars)
+    {
+        // Bar 1 seeds (100, 100, 100); Bar 2 gives +DM = 1, -DM = 0, TR = 1; Bar 3 gives +DM = 0, -DM = 0.5, TR = 1.5.
+        // Remaining seed moves and subsequent flat bars have TR = +DM = -DM = 0, scaling all three Wilder sums by
+        // (period - 1) / period together. Their ratios stay invariant: +DI = 40, -DI = 20, DX = 100/3, ADX = 100/3.
+        AverageDirectionalIndex adx = new(period);
+        adx.Update(Make.Bar(high: 100m, low: 100m, close: 100m));
+        adx.Update(Make.Bar(high: 101m, low: 100m, close: 100m));
+        adx.Update(Make.Bar(high: 101m, low: 99.5m, close: 100m));
+
+        for (int i = 0; i < flatBars; i++)
+        {
+            adx.Update(Make.Bar(high: 100m, low: 100m, close: 100m));
+        }
+
+        Assert.True(adx.IsInitialized);
+        Check.Close(40m, adx.PlusDi, 0.0000000001m);
+        Check.Close(20m, adx.MinusDi, 0.0000000001m);
+        Assert.True(adx.PlusDi + adx.MinusDi <= 100m);
+        Check.Close(100m / 3m, adx.Value, 0.0000000001m);
+
+        // Resuming movement after flat decay must absorb the new directional move cleanly.
+        adx.Update(Make.Bar(high: 102m, low: 100m, close: 102m));
+        Check.Close(100m, adx.PlusDi, 0.0000000001m);
+        Check.Close(0m, adx.MinusDi, 0.0000000001m);
+
+        // Reset must clear any internal scale state so replay matches a fresh instance.
+        adx.Reset();
+        adx.Update(Make.Bar(high: 100m, low: 100m, close: 100m));
+        adx.Update(Make.Bar(high: 101m, low: 100m, close: 100m));
+        adx.Update(Make.Bar(high: 101m, low: 99.5m, close: 100m));
+        Check.Close(40m, adx.PlusDi, 0.0000000001m);
+        Check.Close(20m, adx.MinusDi, 0.0000000001m);
+    }
 }

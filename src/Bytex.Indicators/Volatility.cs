@@ -254,6 +254,10 @@ public sealed class AverageDirectionalIndex : Indicator
     /// <summary>The period this indicator is conventionally used with.</summary>
     public const int DefaultPeriod = 14;
 
+    private const decimal ScaleFactor = 1_000_000_000_000m;
+    private const decimal RescaleThreshold = 0.000001m;
+    private const int ScaleDigits = 12;
+
     private readonly int _period;
     private decimal _lastHigh;
     private decimal _lastLow;
@@ -261,6 +265,7 @@ public sealed class AverageDirectionalIndex : Indicator
     private decimal _smoothedTr;
     private decimal _smoothedPlusDm;
     private decimal _smoothedMinusDm;
+    private int _scaleExp;
     private decimal _adx;
     private decimal _dxSum;
     private int _dxCount;
@@ -313,9 +318,53 @@ public sealed class AverageDirectionalIndex : Indicator
         }
         else
         {
-            _smoothedTr = _smoothedTr - _smoothedTr / _period + tr;
-            _smoothedPlusDm = _smoothedPlusDm - _smoothedPlusDm / _period + plusDm;
-            _smoothedMinusDm = _smoothedMinusDm - _smoothedMinusDm / _period + minusDm;
+            _smoothedTr -= _smoothedTr / _period;
+            _smoothedPlusDm -= _smoothedPlusDm / _period;
+            _smoothedMinusDm -= _smoothedMinusDm / _period;
+
+            if (tr != 0m || plusDm != 0m || minusDm != 0m)
+            {
+                decimal scaledTr = tr;
+                decimal scaledPlus = plusDm;
+                decimal scaledMinus = minusDm;
+                int incomingScale = 0;
+
+                while (_scaleExp > incomingScale)
+                {
+                    if (scaledTr < RescaleThreshold && scaledPlus < RescaleThreshold && scaledMinus < RescaleThreshold)
+                    {
+                        scaledTr *= ScaleFactor;
+                        scaledPlus *= ScaleFactor;
+                        scaledMinus *= ScaleFactor;
+                        incomingScale += ScaleDigits;
+                    }
+                    else
+                    {
+                        _smoothedTr /= ScaleFactor;
+                        _smoothedPlusDm /= ScaleFactor;
+                        _smoothedMinusDm /= ScaleFactor;
+                        _scaleExp -= ScaleDigits;
+
+                        if (_smoothedTr == 0m && _smoothedPlusDm == 0m && _smoothedMinusDm == 0m)
+                        {
+                            _scaleExp = incomingScale;
+                            break;
+                        }
+                    }
+                }
+
+                _smoothedTr += scaledTr;
+                _smoothedPlusDm += scaledPlus;
+                _smoothedMinusDm += scaledMinus;
+            }
+
+            while (_smoothedTr > 0m && _smoothedTr < RescaleThreshold && _smoothedPlusDm < RescaleThreshold && _smoothedMinusDm < RescaleThreshold)
+            {
+                _smoothedTr *= ScaleFactor;
+                _smoothedPlusDm *= ScaleFactor;
+                _smoothedMinusDm *= ScaleFactor;
+                _scaleExp += ScaleDigits;
+            }
         }
 
         if (_smoothedTr == 0m)
@@ -355,6 +404,7 @@ public sealed class AverageDirectionalIndex : Indicator
         base.Reset();
         _lastHigh = _lastLow = _lastClose = 0m;
         _smoothedTr = _smoothedPlusDm = _smoothedMinusDm = 0m;
+        _scaleExp = 0;
         _adx = _dxSum = 0m;
         _dxCount = 0;
         _count = 0;
