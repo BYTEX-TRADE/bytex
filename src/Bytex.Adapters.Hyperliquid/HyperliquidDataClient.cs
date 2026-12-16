@@ -724,7 +724,9 @@ public static class HyperliquidChannels
             writer.WriteString(Coin, coin);
             if (interval is not null)
             {
-                writer.WriteString(CandleInterval, interval);
+                // "interval", not the "i" a candle message carries it under: the venue refuses a subscription
+                // spelled with the data's field name on its error channel, and no candle ever arrives.
+                writer.WriteString("interval", interval);
             }
 
             writer.WriteEndObject();
