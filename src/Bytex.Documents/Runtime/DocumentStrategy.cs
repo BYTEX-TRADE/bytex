@@ -850,7 +850,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
         foreach (PlannedNode node in plan.Nodes)
         {
-            if (node.PhaseId is { } phase && phase != _phase)
+            if (!node.IsActiveIn(_phase))
             {
                 continue;
             }
@@ -918,7 +918,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         EvaluationPlan plan = _plan!;
         if (!initial && _phase is { } old)
         {
-            foreach (PlannedNode node in plan.Nodes.Where(n => n.PhaseId == old))
+            foreach (PlannedNode node in plan.Nodes.Where(n => n.IsInPhase(old)))
             {
                 (node.Evaluator as IPhaseAware)?.OnPhaseExited();
             }
@@ -927,7 +927,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         _phase = phaseId;
         if (phaseId is not null)
         {
-            foreach (PlannedNode node in plan.Nodes.Where(n => n.PhaseId == phaseId))
+            foreach (PlannedNode node in plan.Nodes.Where(n => n.IsInPhase(phaseId)))
             {
                 (node.Evaluator as IPhaseAware)?.OnPhaseEntered();
             }

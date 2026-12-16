@@ -221,4 +221,46 @@ public sealed class PhaseAndExitLevelTests
         Assert.NotEmpty(result.Positions);
         Assert.DoesNotContain(strategy.Decisions, d => d.Kind is "skip" or "rejected" && d.Message.Contains("entry", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void A_node_listed_in_multiple_phases_evaluates_in_each_of_them_and_skips_other_phases()
+    {
+        const string multiPhaseDoc = """
+            {
+              "schemaVersion": "2.0",
+              "id": "multi-phase-shared-node",
+              "name": "Multi-phase shared node",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "parameters": [],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "sharedCond", "type": "cond.compare", "params": { "op": "gt", "value": 0 } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "bars:close", "to": "sharedCond:a" },
+                { "from": "sharedCond:out", "to": "buy:trigger" }
+              ],
+              "phases": [
+                { "id": "setup", "name": "Setup", "nodes": [ "sharedCond" ], "initial": true },
+                { "id": "retest", "name": "Retest", "nodes": [ "sharedCond" ] },
+                { "id": "manage", "name": "Manage", "nodes": [] }
+              ],
+              "transitions": [],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        StrategyDocument doc = DocumentJson.Deserialize(multiPhaseDoc);
+        ValidationReport report = new DocumentValidator().Validate(doc);
+        Assert.True(report.IsValid, string.Join("; ", report.Blocks.Select(b => b.Message)));
+
+        (BacktestResult result, DocumentStrategy strategy) = Fixtures.RunBacktest(doc, bars: 20);
+
+        Assert.Equal("setup", strategy.CurrentPhase);
+        Assert.NotNull(strategy.LastFrame);
+        Assert.Contains(strategy.LastFrame!.Conditions, c => c.NodeId == "sharedCond" && c.Output == true);
+        Assert.NotEmpty(result.Orders);
+    }
 }

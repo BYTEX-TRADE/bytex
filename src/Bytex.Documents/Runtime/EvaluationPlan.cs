@@ -10,14 +10,25 @@ namespace Bytex.Documents.Runtime;
 /// <summary>One compiled node: its evaluator, its wiring, and which phase it belongs to.</summary>
 public sealed class PlannedNode
 {
+    private readonly HashSet<string>? _phases;
+
     public PlannedNode(NodeDef node, NodeTypeDescriptor descriptor, INodeEvaluator evaluator, IReadOnlyDictionary<string, string> inputs, CandleSeries? sourceCandleSeries, string? phaseId)
+        : this(node, descriptor, evaluator, inputs, sourceCandleSeries, phaseId is null ? null : [phaseId])
+    {
+    }
+
+    internal PlannedNode(NodeDef node, NodeTypeDescriptor descriptor, INodeEvaluator evaluator, IReadOnlyDictionary<string, string> inputs, CandleSeries? sourceCandleSeries, IReadOnlyList<string>? phases)
     {
         Node = node;
         Descriptor = descriptor;
         Evaluator = evaluator;
         Inputs = inputs;
         SourceCandleSeries = sourceCandleSeries;
-        PhaseId = phaseId;
+        if (phases is { Count: > 0 })
+        {
+            PhaseId = phases[0];
+            _phases = new HashSet<string>(phases, StringComparer.Ordinal);
+        }
     }
 
     public NodeDef Node { get; }
@@ -33,6 +44,10 @@ public sealed class PlannedNode
 
     /// <summary>null: always active.</summary>
     public string? PhaseId { get; }
+
+    internal bool IsActiveIn(string? phase) => _phases is null || (phase is not null && _phases.Contains(phase));
+
+    internal bool IsInPhase(string phase) => _phases is not null && _phases.Contains(phase);
 }
 
 /// <summary>
@@ -160,12 +175,18 @@ public sealed class EvaluationPlan
             throw new InvalidOperationException("The document graph contains a cycle; validate it before running.");
         }
 
-        Dictionary<string, string> phaseOf = new(StringComparer.Ordinal);
+        Dictionary<string, List<string>> phasesOf = new(StringComparer.Ordinal);
         foreach (PhaseDef phase in document.Phases)
         {
             foreach (string nodeId in phase.Nodes)
             {
-                phaseOf[nodeId] = phase.Id;
+                if (!phasesOf.TryGetValue(nodeId, out List<string>? list))
+                {
+                    list = new List<string>();
+                    phasesOf[nodeId] = list;
+                }
+
+                list.Add(phase.Id);
             }
         }
 
@@ -203,7 +224,7 @@ public sealed class EvaluationPlan
             Instrument? instrument = services.Cache.Instrument(marketKey);
             NodeBuildContext build = new(document, node, descriptor, nodeParams, instrument, marketKey, source, nodeInputs.Keys.ToHashSet(StringComparer.Ordinal), services);
             INodeEvaluator evaluator = (descriptor.Factory ?? throw new InvalidOperationException($"Node type '{node.Type}' has no runtime."))(build);
-            planned.Add(new PlannedNode(node, descriptor, evaluator, nodeInputs, source, phaseOf.GetValueOrDefault(id)));
+            planned.Add(new PlannedNode(node, descriptor, evaluator, nodeInputs, source, phasesOf.GetValueOrDefault(id)));
         }
 
         string? initialPhase = document.Phases.FirstOrDefault(p => p.Initial)?.Id ?? document.Phases.FirstOrDefault()?.Id;

@@ -176,7 +176,7 @@ internal static class WarmupPlan
         List<ConditionSnapshot> conditions = new();
         foreach (PlannedNode node in plan.Nodes)
         {
-            if (node.Descriptor.Kind != NodeKind.Condition || (node.PhaseId is { } own && own != phase))
+            if (node.Descriptor.Kind != NodeKind.Condition || !node.IsActiveIn(phase))
             {
                 continue;
             }
