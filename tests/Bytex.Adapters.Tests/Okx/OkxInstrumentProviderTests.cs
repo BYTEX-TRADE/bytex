@@ -192,6 +192,33 @@ public sealed class OkxInstrumentProviderTests
     }
 
     [Fact]
+    public async Task A_spot_pairs_usd_order_cap_is_not_published_in_another_quote_currency()
+    {
+        // The venue documents maxLmtAmt as the "Max USD amount for a single limit order", and it writes the same
+        // 20000000 on every pair. On a USDT pair that is the cap in the quote currency, near enough; on a pair quoted
+        // in lira or in bitcoin it is not, and publishing it in that currency tells the order policy that BTC-TRY
+        // stops at 20 million lira (well under a million dollars) and ETH-BTC at 20 million bitcoin.
+        static string Row(string instId, string baseCcy, string quoteCcy) =>
+            "{\"baseCcy\":\"" + baseCcy + "\",\"ctMult\":\"\",\"ctType\":\"\",\"ctVal\":\"\",\"ctValCcy\":\"\",\"expTime\":\"\","
+            + "\"instFamily\":\"\",\"instId\":\"" + instId + "\",\"instType\":\"SPOT\",\"lever\":\"\",\"listTime\":\"1611907686000\","
+            + "\"lotSz\":\"0.00000001\",\"maxLmtAmt\":\"20000000\",\"maxLmtSz\":\"9999999999\",\"maxMktAmt\":\"1000000\","
+            + "\"maxMktSz\":\"1000000\",\"minSz\":\"0.00001\",\"quoteCcy\":\"" + quoteCcy + "\",\"settleCcy\":\"\",\"state\":\"live\","
+            + "\"tickSz\":\"0.1\",\"uly\":\"\"}";
+
+        string catalog = OkxPayloads.Envelope("[" + string.Join(',', Row("BTC-USDT", "BTC", "USDT"), Row("BTC-TRY", "BTC", "TRY"), Row("ETH-BTC", "ETH", "BTC")) + "]");
+        await using LoopbackServer server = new(new Routes().On("GET", InstrumentsPath, catalog).Handle);
+        OkxInstrumentProvider provider = await LoadedAsync(server, OkxInstrumentType.Spot);
+
+        // A dollar-pegged quote keeps the cap, which is what it means there.
+        Instrument usdt = provider.Find(MarketKey.Parse("bx-market:v2/OKX/BTC-USDT"))!;
+        Assert.Equal(new Money(20000000m, usdt.QuoteCurrency), usdt.MaxNotional);
+
+        // Any other quote cannot be given a USD figure without a price, so it gets none rather than a wrong one.
+        Assert.Null(provider.Find(MarketKey.Parse("bx-market:v2/OKX/BTC-TRY"))!.MaxNotional);
+        Assert.Null(provider.Find(MarketKey.Parse("bx-market:v2/OKX/ETH-BTC"))!.MaxNotional);
+    }
+
+    [Fact]
     public async Task A_pair_the_venue_is_not_trading_is_left_out()
     {
         await using LoopbackServer server = new(Catalog().Handle);
