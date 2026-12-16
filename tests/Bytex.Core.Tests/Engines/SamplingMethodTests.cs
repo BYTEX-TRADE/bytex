@@ -246,6 +246,40 @@ public class SamplingMethodTests
     }
 
     [Fact]
+    public void Time_bars_closed_in_a_multi_interval_clock_advance_carry_each_timers_created_time()
+    {
+        List<Bar> bars = new();
+        TestClock clock = new(At(0, 0));
+        TimeBarAggregator aggregator = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/1/last"), bars.Add, clock, buildWithNoUpdates: true);
+        aggregator.Start();
+        aggregator.HandleTradeTick(Trade("100.00", "1.000", At(0, 10)));
+
+        // Advancing from 00:00 to 03:30 fires timers at 01:00, 02:00, and 03:00; each bar was created at its boundary, not at 03:30.
+        clock.AdvanceAndRun(At(3, 30));
+
+        Assert.Equal([At(1, 0), At(2, 0), At(3, 0)], bars.Select(b => b.CreatedTime));
+    }
+
+    [Fact]
+    public void Time_bar_created_time_uses_timer_event_time_when_clock_timestamp_is_not_updated()
+    {
+        List<Bar> bars = new();
+        TestClock clock = new(At(0, 0));
+        TimeBarAggregator aggregator = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/1/last"), bars.Add, clock);
+        aggregator.Start();
+        aggregator.HandleTradeTick(Trade("100.00", "1.000", At(0, 10)));
+
+        foreach (TimeEventHandler handler in clock.AdvanceTime(At(1, 0), setTime: false))
+        {
+            handler.Handle();
+        }
+
+        Bar bar = Assert.Single(bars);
+        Assert.Equal(At(1, 0), bar.EventTime);
+        Assert.Equal(At(1, 0), bar.CreatedTime);
+    }
+
+    [Fact]
     public void No_bar_is_invented_before_the_first_tick_even_when_empty_bars_are_enabled()
     {
         List<Bar> bars = new();
