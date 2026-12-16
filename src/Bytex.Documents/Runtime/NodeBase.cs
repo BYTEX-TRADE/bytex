@@ -129,24 +129,24 @@ internal static class Sizing
                 raw = value;
                 break;
             case "notional":
-                raw = entryPrice <= 0m ? 0m : value / entryPrice;
+                raw = entryPrice <= 0m ? 0m : value / UnitValue(instrument, entryPrice);
                 break;
             case "percentOfBalance":
                 {
-                    decimal? balance = FreeBalance(services, instrument);
-                    raw = balance is null || entryPrice <= 0m ? 0m : balance.Value * value / 100m / entryPrice;
+                    decimal? balance = QuoteBalance(services, instrument, entryPrice);
+                    raw = balance is null || entryPrice <= 0m ? 0m : balance.Value * value / 100m / UnitValue(instrument, entryPrice);
                     break;
                 }
 
             case "riskPercent":
                 {
-                    decimal? balance = FreeBalance(services, instrument);
+                    decimal? balance = QuoteBalance(services, instrument, entryPrice);
                     if (balance is null || stopPrice is null)
                     {
                         return null;
                     }
 
-                    decimal distance = Math.Abs(entryPrice - stopPrice.Value);
+                    decimal distance = LossPerUnit(instrument, entryPrice, stopPrice.Value);
                     raw = distance <= 0m ? 0m : balance.Value * value / 100m / distance;
                     break;
                 }
@@ -170,7 +170,7 @@ internal static class Sizing
         // Never size beyond what the account could actually carry at the entry price.
         if (entryPrice > 0m && BuyingPower(services, instrument) is { } affordable && affordable > 0m)
         {
-            raw = Math.Min(raw, affordable * FeeHeadroom / entryPrice);
+            raw = Math.Min(raw, InQuote(services, instrument, affordable * FeeHeadroom, entryPrice) / UnitValue(instrument, entryPrice));
         }
 
         if (instrument.MaxQuantity is { } max && raw > max.Value)
@@ -201,12 +201,12 @@ internal static class Sizing
         decimal? ceiling = null;
         if (sizing.DecOrNull("maxNotional") is { } notional && notional > 0m)
         {
-            ceiling = notional / entryPrice;
+            ceiling = notional / UnitValue(instrument, entryPrice);
         }
 
-        if (sizing.DecOrNull("maxPercentOfBalance") is { } percent && percent > 0m && FreeBalance(services, instrument) is { } balance && balance > 0m)
+        if (sizing.DecOrNull("maxPercentOfBalance") is { } percent && percent > 0m && QuoteBalance(services, instrument, entryPrice) is { } balance && balance > 0m)
         {
-            decimal byBalance = balance * percent / 100m / entryPrice;
+            decimal byBalance = balance * percent / 100m / UnitValue(instrument, entryPrice);
             ceiling = ceiling is { } already ? Math.Min(already, byBalance) : byBalance;
         }
 
@@ -245,7 +245,9 @@ internal static class Sizing
         return free / instrument.InitialMarginRate(margin.Leverage(instrument.Id));
     }
 
-    public static decimal? FreeBalance(IStrategyServices services, Instrument instrument)
+    public static decimal? FreeBalance(IStrategyServices services, Instrument instrument) => FreeMoney(services, instrument)?.Amount;
+
+    private static Money? FreeMoney(IStrategyServices services, Instrument instrument)
     {
         Core.Model.Accounts.Account? account = services.Cache.AccountForVenue(instrument.Venue);
         if (account is null)
@@ -253,7 +255,40 @@ internal static class Sizing
             return null;
         }
 
-        Money? free = account.BalanceFree(instrument.QuoteCurrency) ?? account.BalanceFree(instrument.SettlementCurrency) ?? account.BalanceTotal(instrument.QuoteCurrency);
-        return free?.Amount;
+        return account.BalanceFree(instrument.QuoteCurrency) ?? account.BalanceFree(instrument.SettlementCurrency) ?? account.BalanceTotal(instrument.QuoteCurrency);
     }
+
+    /// <summary>
+    /// What one unit of the instrument's quantity is worth in the quote currency at this price. A linear instrument
+    /// counts its quantity in the base currency, so a unit is worth the price. An inverse contract counts it in
+    /// contracts, and a contract is worth its multiplier in the quote currency whatever the price: one dollar on a
+    /// one-dollar BTCUSD contract.
+    /// </summary>
+    private static decimal UnitValue(Instrument instrument, decimal price) => instrument.IsInverse ? instrument.Multiplier.Value : price;
+
+    /// <summary>
+    /// What one unit loses between the entry and the stop, in the quote currency at the entry price. An inverse
+    /// contract loses its multiplier times |1/entry - 1/stop| in the coin it settles in, which at the entry price is
+    /// its multiplier times |entry - stop| / stop.
+    /// </summary>
+    private static decimal LossPerUnit(Instrument instrument, decimal entryPrice, decimal stopPrice)
+    {
+        if (!instrument.IsInverse)
+        {
+            return Math.Abs(entryPrice - stopPrice);
+        }
+
+        return stopPrice <= 0m ? 0m : instrument.Multiplier.Value * Math.Abs(entryPrice - stopPrice) / stopPrice;
+    }
+
+    /// <summary>The free balance in the quote currency at this price.</summary>
+    private static decimal? QuoteBalance(IStrategyServices services, Instrument instrument, decimal price) =>
+        FreeBalance(services, instrument) is { } balance ? InQuote(services, instrument, balance, price) : null;
+
+    /// <summary>
+    /// An amount of the currency the free balance is held in, in the quote currency at this price. An inverse contract
+    /// is margined in the coin it settles in, so its balance is a number of coins, each worth the price.
+    /// </summary>
+    private static decimal InQuote(IStrategyServices services, Instrument instrument, decimal amount, decimal price) =>
+        instrument.IsInverse && FreeMoney(services, instrument) is { } free && !free.Currency.Equals(instrument.QuoteCurrency) ? amount * price : amount;
 }
