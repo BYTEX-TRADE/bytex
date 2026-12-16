@@ -44,42 +44,48 @@ public sealed class BookImbalance : Indicator, IOrderBookIndicator
     public void Update(OrderBook book)
     {
         ArgumentNullException.ThrowIfNull(book);
-        BidSize = book.Bids(_levels).Sum(level => level.Size.Value);
-        AskSize = book.Asks(_levels).Sum(level => level.Size.Value);
-        HasInputs = true;
-
-        decimal total = BidSize + AskSize;
-
-        // An empty book is not level: it is nothing to measure, and a zero would read as "balanced". So the value stays
-        // where it was and the indicator says it is not ready.
-        if (total == 0m)
-        {
-            IsInitialized = false;
-            return;
-        }
-
-        Value = (BidSize - AskSize) / total;
-        IsInitialized = true;
+        decimal bidSize = book.Bids(_levels).Sum(level => level.Size.Value);
+        decimal askSize = book.Asks(_levels).Sum(level => level.Size.Value);
+        Apply(bidSize, askSize);
     }
 
     /// <summary>
     /// A quote is the top of a book, so a quote's sizes are the imbalance of a one-level book. Useful where a venue
     /// gives quotes and no depth, and honest about what it measured: one level, however many were asked for.
     /// </summary>
-    public override void Update(QuoteTick tick)
-    {
-        BidSize = tick.BidSize.Value;
-        AskSize = tick.AskSize.Value;
-        HasInputs = true;
+    public override void Update(QuoteTick tick) => Apply(tick.BidSize.Value, tick.AskSize.Value);
 
-        decimal total = BidSize + AskSize;
-        if (total == 0m)
+    private void Apply(decimal bidSize, decimal askSize)
+    {
+        decimal scale = Math.Max(bidSize, askSize);
+
+        // An empty book is not level: it is nothing to measure, and a zero would read as "balanced". So the value stays
+        // where it was and the indicator says it is not ready.
+        if (scale == 0m)
         {
+            BidSize = 0m;
+            AskSize = 0m;
+            HasInputs = true;
             IsInitialized = false;
             return;
         }
 
-        Value = (BidSize - AskSize) / total;
+        decimal value;
+        if (bidSize <= decimal.MaxValue - askSize)
+        {
+            value = (bidSize - askSize) / (bidSize + askSize);
+        }
+        else
+        {
+            decimal scaledBid = bidSize / scale;
+            decimal scaledAsk = askSize / scale;
+            value = (scaledBid - scaledAsk) / (scaledBid + scaledAsk);
+        }
+
+        BidSize = bidSize;
+        AskSize = askSize;
+        Value = value;
+        HasInputs = true;
         IsInitialized = true;
     }
 
