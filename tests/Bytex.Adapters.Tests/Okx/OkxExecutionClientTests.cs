@@ -749,6 +749,27 @@ public sealed class OkxExecutionClientTests
     }
 
     [Fact]
+    public async Task Both_OKX_fill_paths_use_the_execution_timestamp()
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        Instrument instrument = rig.Instrument(_pair);
+        LimitOrder order = rig.Orders.Limit(_pair, OrderSide.Buy, instrument.MakeQuantity(1m), instrument.MakePrice(100m));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        string clientId = order.ClientOrderId.Value;
+        rig.Routes.On("GET", FillsPath, OkxPayloads.Fills(clientId)
+            .Replace("\"ts\":", "\"fillTime\":\"1700000000123\",\"ts\":", StringComparison.Ordinal));
+
+        await rig.Session.SendTextAsync(OkxPayloads.OrderFilled(clientId)
+            .Replace("\"fillTime\":\"1700000000500\"", "\"fillTime\":\"1700000000123\"", StringComparison.Ordinal));
+        OrderFilled live = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        FillReport report = Assert.Single(await rig.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None));
+
+        Assert.Equal(1_700_000_000_123_000_000L, live.EventTime.Value);
+        Assert.Equal(live.EventTime, report.EventTime);
+    }
+
+    [Fact]
     public async Task A_fill_report_negates_the_venues_fee_and_names_the_engines_order()
     {
         await using Rig rig = new();
