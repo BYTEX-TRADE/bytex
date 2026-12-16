@@ -308,6 +308,30 @@ public static class BinanceVenue
     };
 
     /// <summary>
+    /// Where a spot account's user data is subscribed to: the venue's WebSocket API, at /ws-api/v3 on the sibling of
+    /// the stream host - ws-api.binance.com beside stream.binance.com, ws-api.testnet.binance.vision beside
+    /// stream.testnet.binance.vision. Spot retired its listen keys on 2026-02-20: POST, PUT and DELETE
+    /// /api/v3/userDataStream are no longer served, and a userDataStream.subscribe.signature request on this
+    /// connection is what replaced them. Derived from the configured stream base, so a test network reached through
+    /// baseUrlWs keeps its user data on that network.
+    /// </summary>
+    internal static Uri SpotUserDataUrl(IBinanceSettings s)
+    {
+        UriBuilder api = new(new Uri(WsBase(s)));
+        if (api.Host.StartsWith(StreamHostPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            api.Host = WsApiHostPrefix + api.Host[StreamHostPrefix.Length..];
+        }
+
+        api.Path = WsApiPath;
+        return api.Uri;
+    }
+
+    private const string StreamHostPrefix = "stream.";
+    private const string WsApiHostPrefix = "ws-api.";
+    private const string WsApiPath = "/ws-api/v3";
+
+    /// <summary>
     /// The venue's own clock for a family. Measured 2026-09-30 on all three bases: <c>/api/v3/time</c>,
     /// <c>/fapi/v1/time</c> and <c>/dapi/v1/time</c> each answer <c>{"serverTime":...}</c> in milliseconds.
     /// </summary>
@@ -615,6 +639,32 @@ public sealed class BinanceHttp : IDisposable
         string url = $"{path}?{queryString}&signature={signature}";
         string text = await _http.SendAsync(method, url, null, null, null, weight, ct).ConfigureAwait(false);
         return JsonDocument.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text);
+    }
+
+    /// <summary>
+    /// The WebSocket API request that subscribes this key to its spot account's user data,
+    /// userDataStream.subscribe.signature. Signed as the WebSocket API signs every request - HMAC-SHA256 with the
+    /// secret over the parameters sorted by name and joined as name=value pairs - and stamped with the venue's
+    /// clock, like a signed REST request.
+    /// </summary>
+    internal async Task<string> UserDataSubscriptionAsync(int id, CancellationToken ct)
+    {
+        await SyncClockAsync(ct).ConfigureAwait(false);
+
+        if (_apiKey is null || _apiSecret is null)
+        {
+            throw new InvalidOperationException("Binance API credentials are required for this request.");
+        }
+
+        long timestamp = _clock.NowMs();
+        string payload = string.Create(CultureInfo.InvariantCulture, $"apiKey={_apiKey}&recvWindow={_recvWindow}&timestamp={timestamp}");
+        string signature = HmacSigner.Sha256Hex(_apiSecret, payload);
+        return JsonSerializer.Serialize(new
+        {
+            id,
+            method = "userDataStream.subscribe.signature",
+            @params = new { apiKey = _apiKey, recvWindow = _recvWindow, timestamp, signature },
+        });
     }
 
     public void Dispose() => _http.Dispose();

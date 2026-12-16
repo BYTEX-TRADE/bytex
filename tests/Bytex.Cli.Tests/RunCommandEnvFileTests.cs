@@ -163,7 +163,7 @@ public sealed class RunCommandEnvFileTests
         Assert.Contains("Trading node TESTER-001 stopped", result.StdOut);
         Assert.Single(venues.Server.RequestsTo("/api/v3/openOrders")); // reconciliation asked Binance for open orders
         Assert.Single(venues.Server.RequestsTo("/v5/order/realtime")); // and Bybit
-        Assert.Contains(venues.Server.RequestsTo("/api/v3/userDataStream"), r => r.Method == "DELETE"); // the listen key was closed on the way out
+        Assert.Empty(venues.Server.RequestsTo("/api/v3/userDataStream")); // spot user data is a WebSocket API subscription, with no listen key to open or close
     }
 
     [Fact]

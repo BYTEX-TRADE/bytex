@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Bytex.Adapters.Binance;
 using Bytex.Adapters.Tests.Support;
 using Bytex.Core.Model;
@@ -26,15 +29,23 @@ public sealed class BinanceExecutionStreamTests
         {"e":"executionReport","E":1499405658658,"s":"BTCUSDT","c":"{{clientId}}","S":"BUY","o":"LIMIT","f":"GTC","q":"1.00000000","p":"25000.10","P":"0.00000000","F":"0.00000000","g":-1,"C":"{{originalClientId}}","x":"{{execType}}","X":"{{status}}","r":"{{reject}}","i":4293153,"l":"{{lastQty}}","z":"{{lastQty}}","L":"{{lastPx}}","n":"0.00012500","N":"BNB","T":1499405658657,"t":77,"I":8641984,"w":true,"m":true,"M":false,"O":1499405658657,"Z":"0.00000000","Y":"0.00000000","Q":"0.00000000"}
         """;
 
+    /// <summary>What the venue's WebSocket API answers to an accepted subscription request.</summary>
+    private const string Subscribed = """{"id":1,"status":200,"result":{"subscriptionId":0}}""";
+
+    /// <summary>The documented executionReport for O-1 being accepted, in the envelope the WebSocket API delivers it in.</summary>
+    private const string NewOrderInEnvelope = """
+        {"subscriptionId":0,"event":{"e":"executionReport","E":1499405658658,"s":"BTCUSDT","c":"O-1","S":"BUY","o":"LIMIT","f":"GTC","q":"1.00000000","p":"25000.10","P":"0.00000000","F":"0.00000000","g":-1,"C":"","x":"NEW","X":"NEW","r":"NONE","i":4293153,"l":"0.00000000","z":"0.00000000","L":"0.00000000","n":"0","N":null,"T":1499405658657,"t":-1,"I":8641984,"w":true,"m":false,"M":false,"O":1499405658657,"Z":"0.00000000","Y":"0.00000000","Q":"0.00000000"}}
+        """;
+
     [Fact]
-    public async Task Connecting_publishes_the_rest_account_snapshot_and_opens_the_listen_key_stream()
+    public async Task Connecting_publishes_the_rest_account_snapshot_and_opens_the_user_data_stream()
     {
         await using BinanceExecRig rig = new(BinanceAccountType.Spot);
 
-        WsSession session = await rig.ConnectAsync(SpotAccount, "listen-key-1");
+        WsSession session = await rig.ConnectAsync(SpotAccount);
 
         AccountState state = await rig.Sink.NextAccountStateAsync();
-        Assert.Equal("/ws/listen-key-1", session.Path);
+        Assert.Equal("/ws-api/v3", session.Path);
         Assert.Equal(new AccountId("BINANCE-SPOT"), state.AccountId);
         Assert.True(state.Reported);
         Assert.Equal(["BTC", "USDT"], state.Balances.Select(b => b.Currency.Code)); // the all-zero LTC row is dropped
@@ -43,11 +54,44 @@ public sealed class BinanceExecutionStreamTests
         Assert.Equal(0.5m, btc.Locked.Amount);
         Assert.Equal(1.5m, btc.Free.Amount);
         BinanceExecRig.AssertSigned(Assert.Single(rig.Server.RequestsTo("/api/v3/account")));
-        RecordedRequest listenKey = Assert.Single(rig.Server.RequestsTo("/api/v3/userDataStream"));
-        Assert.Equal("POST", listenKey.Method);
-        Assert.Equal(BinanceExecRig.ApiKey, listenKey.Header("X-MBX-APIKEY"));
-        Assert.Null(listenKey.Query("signature")); // listen keys need the key header only
+        Assert.Empty(rig.Server.RequestsTo("/api/v3/userDataStream")); // spot listen keys were retired on 2026-02-20
         Assert.True(rig.Client.IsConnected);
+    }
+
+    /// <summary>
+    /// A spot account receives its user data through the venue's WebSocket API. Spot retired its listen keys on
+    /// 2026-02-20 - POST, PUT and DELETE /api/v3/userDataStream are no longer served - and what its documentation
+    /// gives instead is a userDataStream.subscribe.signature request on a WebSocket API connection, signed with the
+    /// key's secret over the request's parameters sorted by name. Events then arrive inside an envelope naming the
+    /// subscription.
+    /// </summary>
+    [Fact]
+    public async Task A_spot_account_subscribes_to_its_user_data_on_the_websocket_api_with_a_signed_request()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        WsSession session = await rig.ConnectAsync(SpotAccount);
+        LimitOrder order = rig.Placed("O-1");
+
+        Assert.Equal("/ws-api/v3", session.Path);
+        Assert.Empty(rig.Server.RequestsTo("/api/v3/userDataStream"));
+        using JsonDocument request = JsonDocument.Parse(await session.ReceiveTextAsync());
+        JsonElement parameters = request.RootElement.GetProperty("params");
+        string payload = string.Join('&', parameters.EnumerateObject()
+            .Where(p => p.Name != "signature")
+            .OrderBy(p => p.Name, StringComparer.Ordinal)
+            .Select(p => p.Name + "=" + (p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() : p.Value.GetRawText())));
+        string signature = Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(BinanceExecRig.ApiSecret), Encoding.UTF8.GetBytes(payload)));
+        Assert.Equal("userDataStream.subscribe.signature", request.RootElement.GetProperty("method").GetString());
+        Assert.Equal(BinanceExecRig.ApiKey, parameters.GetProperty("apiKey").GetString());
+        Assert.True(parameters.TryGetProperty("timestamp", out _), "a signed request carries its timestamp");
+        Assert.Equal(signature, parameters.GetProperty("signature").GetString());
+
+        await session.SendTextAsync(Subscribed);
+        await session.SendTextAsync(NewOrderInEnvelope);
+
+        OrderAccepted accepted = await rig.Sink.NextOrderEventAsync<OrderAccepted>();
+        Assert.Equal(order.ClientOrderId, accepted.ClientOrderId);
+        Assert.Equal(new VenueOrderId("4293153"), accepted.VenueOrderId);
     }
 
     [Fact]
@@ -264,8 +308,8 @@ public sealed class BinanceExecutionStreamTests
     [Fact]
     public async Task An_expired_listen_key_is_replaced_and_the_stream_is_reopened_on_the_new_key()
     {
-        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
-        WsSession first = await rig.ConnectAsync(SpotAccount, "listen-key-1", "listen-key-2");
+        await using BinanceExecRig rig = new(BinanceAccountType.CoinMFutures);
+        WsSession first = await rig.ConnectAsync(FuturesBalance, "listen-key-1", "listen-key-2");
 
         await first.SendTextAsync("""{"e":"listenKeyExpired","E":1576653824250,"listenKey":"listen-key-1"}""");
         WsSession second = await rig.Server.NextSessionAsync();
@@ -277,13 +321,12 @@ public sealed class BinanceExecutionStreamTests
     [Fact]
     public async Task Disconnect_closes_the_listen_key_at_the_venue()
     {
-        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
-        await rig.ConnectAsync(SpotAccount, "listen-key-1");
+        await using BinanceExecRig rig = new(BinanceAccountType.CoinMFutures);
+        await rig.ConnectAsync(FuturesBalance, "listen-key-1");
 
         await rig.Client.DisconnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
 
-        RecordedRequest close = Assert.Single(rig.Server.RequestsTo("/api/v3/userDataStream"), r => r.Method == "DELETE");
-        Assert.Equal("listen-key-1", close.Query("listenKey"));
+        Assert.Single(rig.Server.RequestsTo("/dapi/v1/listenKey"), r => r.Method == "DELETE");
         Assert.False(rig.Client.IsConnected);
     }
 }
