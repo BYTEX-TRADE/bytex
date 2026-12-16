@@ -100,6 +100,22 @@ public class OrderPolicyLimitsTests
     }
 
     [Fact]
+    public void A_daily_loss_before_the_epoch_does_not_carry_over_into_january_first()
+    {
+        RiskLimits limits = new() { MaxLossPerPeriod = RiskLimit.Of(Thousand), LossPeriod = TimeSpan.FromDays(1), OnLossLimit = LossLimitBreach.DenyAdds };
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = limits }, now: new UnixNanos(-1));
+        Realize(h, -1_200m);
+        h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+        AssertDenied(h, "LOSS_LIMIT");
+
+        h.Clock.SetTime(UnixNanos.Zero);
+        h.Submit(TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+
+        Assert.Single(h.Forwarded);
+        Assert.Single(h.Denied);
+    }
+
+    [Fact]
     public void The_loss_is_measured_from_where_the_period_opened()
     {
         // The account lost 1,200 before this period: the limit is about what the period loses, so the period that
