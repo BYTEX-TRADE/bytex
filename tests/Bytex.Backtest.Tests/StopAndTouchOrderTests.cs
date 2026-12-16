@@ -1,7 +1,9 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 
 namespace Bytex.Backtest.Tests;
 
@@ -200,5 +202,70 @@ public sealed class StopAndTouchOrderTests
         OrderFilled fill = sim.SingleFill(order!);
         Assert.Equal(sim.Px(100.60m), fill.LastPx);
         Assert.Equal(LiquiditySide.Taker, fill.LiquiditySide);
+    }
+
+    [Fact]
+    public void Stop_order_with_mark_price_trigger_ignores_quote_wicks_and_triggers_on_mark_price_update()
+    {
+        // A sell stop triggered on MarkPrice must ignore a bid wick below 49,500 while mark is still 50,000,
+        // and trigger only when MarkPriceUpdate reaches <= 49,500 (filling at the live bid).
+        using SimHarness sim = SimHarness.Perp();
+        StopMarketOrder? order = null;
+        UnixNanos t1 = Scripted.Ms(1000);
+        UnixNanos t3 = Scripted.Ms(3000);
+        sim.Engine.AddData([
+            new MarkPriceUpdate(sim.Id, sim.Px(50_000.0m), t1, t1),
+            new MarkPriceUpdate(sim.Id, sim.Px(49_490.0m), t3, t3),
+        ]);
+        sim.Quote(1000, 50_000.0m, 50_000.1m)
+            .At(1500, s => order = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(49_500.0m), TriggerType.MarkPrice)))
+            .Quote(2000, 49_400.0m, 49_400.1m) // quote wick below trigger while mark is 50,000.0
+            .At(2200, s => s.Note("status " + order!.Status))
+            .Quote(2500, 49_600.0m, 49_600.1m)
+            .Run();
+
+        Assert.Contains("2200|status Accepted", sim.Strategy.Journal);
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(Scripted.Ms(3000), fill.EventTime);
+        Assert.Equal(sim.Px(49_600.0m), fill.LastPx);
+    }
+
+    [Fact]
+    public void Stop_order_with_index_price_trigger_ignores_quotes_and_triggers_on_index_price_update()
+    {
+        // A buy stop triggered on IndexPrice must ignore an ask above 50,500 while index is still 50,000,
+        // and trigger only when IndexPriceUpdate reaches >= 50,500 (filling at the live ask).
+        using SimHarness sim = SimHarness.Perp();
+        StopMarketOrder? order = null;
+        UnixNanos t1 = Scripted.Ms(1000);
+        UnixNanos t3 = Scripted.Ms(3000);
+        sim.Engine.AddData([
+            new IndexPriceUpdate(sim.Id, sim.Px(50_000.0m), t1, t1),
+            new IndexPriceUpdate(sim.Id, sim.Px(50_510.0m), t3, t3),
+        ]);
+        sim.Quote(1000, 50_000.0m, 50_000.1m)
+            .At(1500, s => order = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(50_500.0m), TriggerType.IndexPrice)))
+            .Quote(2000, 50_600.0m, 50_600.1m)
+            .At(2500, s => s.Note("status " + order!.Status))
+            .Run();
+
+        Assert.Contains("2500|status Accepted", sim.Strategy.Journal);
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(Scripted.Ms(3000), fill.EventTime);
+        Assert.Equal(sim.Px(50_600.1m), fill.LastPx);
+    }
+
+    [Fact]
+    public void Mark_price_stop_stays_untriggered_on_quotes_when_no_mark_price_has_arrived()
+    {
+        using SimHarness sim = SimHarness.Perp();
+        StopMarketOrder? order = null;
+        sim.Quote(1000, 50_000.0m, 50_000.1m)
+            .At(1500, s => order = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(49_500.0m), TriggerType.MarkPrice)))
+            .Quote(2000, 49_000.0m, 49_000.1m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Accepted, order!.Status);
+        Assert.Empty(sim.Fills(order));
     }
 }
