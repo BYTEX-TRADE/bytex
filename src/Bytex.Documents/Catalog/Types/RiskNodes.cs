@@ -809,7 +809,11 @@ internal static class RiskNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            decimal exposure = Math.Abs(Services.Portfolio.NetExposure(Ctx.MarketKey)?.Amount ?? 0m);
+            // The cap is written in the quote currency. An inverse contract's notional is its multiplier in the quote
+            // currency whatever the price, where the portfolio values it in the coin it settles in.
+            decimal exposure = Instrument is { IsInverse: true } inverse
+                ? Math.Abs(Services.Portfolio.NetPosition(Ctx.MarketKey)) * inverse.Multiplier.Value
+                : Math.Abs(Services.Portfolio.NetExposure(Ctx.MarketKey)?.Amount ?? 0m);
             ctx.Set("exposure", exposure);
             ctx.Set("ok", exposure < P.Dec("maxNotional", 10_000m));
         }
