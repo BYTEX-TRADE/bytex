@@ -644,7 +644,15 @@ public class GateFuturesExecutionClient : ExecutionClientBase
 
             // The amended size keeps the ORDER's side, which the venue refuses to change, so it is read off the
             // order this node holds rather than guessed from the amendment.
-            bool buy = Services.Cache.Order(command.ClientOrderId)?.IsBuy ?? true;
+            Order? order = Services.Cache.Order(command.ClientOrderId)
+                ?? (command.VenueOrderId is { } venueId ? Services.Cache.OrderForVenueId(venueId) : null);
+            if (order is null)
+            {
+                GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, $"order {command.ClientOrderId} not in cache; cannot determine order side for signed size amendment", Clock.Timestamp);
+                return;
+            }
+
+            bool buy = order.IsBuy;
             long contracts;
             try
             {
