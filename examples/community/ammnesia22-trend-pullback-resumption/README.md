@@ -29,7 +29,11 @@ only traded after a real pullback, not on every RSI cross.
 ## Backtest
 
 `backtest.json` in this folder is the engine backtest configuration
-and `result.json` is the unedited engine output for it.
+and `result.json` is the unedited engine output for it. The catalog is
+the bundled deterministic sample catalog (synthetic random-walk bars,
+seed 42), written with 90,000 one-minute bars so the 4h aggregation
+has about 375 bars - enough for the EMA100 warm-up. This proves the
+document runs end to end in the engine; it is not market performance.
 
 An independent Python sanity backtest on public Binance BTCUSDT 4h
 data (warm-up from 2023-11-01, trading 2024-01-01 to 2026-12-15 UTC,
@@ -38,7 +42,7 @@ next bar open), with a disclosed parameter sweep, lives at
 https://github.com/ammnesia22/bytex-hackathon-prep/tree/main/backtest
 
 | Metric (Python sanity check) | Value |
-| --- | --- |
+| --- | ---: |
 | Starting balance | 10000.00 USDT |
 | Final equity | 10766.42 USDT |
 | Total return | 7.66% |
@@ -51,12 +55,17 @@ https://github.com/ammnesia22/bytex-hackathon-prep/tree/main/backtest
 | Exposure | 28.29% of bars |
 
 The Python numbers will differ from the engine result: sizing and
-trailing-stop details are not identical.
+trailing-stop details are not identical, and the engine run above
+uses synthetic sample data.
 
-## Validate it yourself
+## Reproduce it yourself
+
+From the repository root:
 
 ```bash
 dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/ammnesia22-trend-pullback-resumption/strategy.json
+dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog-ammnesia22 90000
+dotnet run --project src/Bytex.Cli -- backtest --config examples/community/ammnesia22-trend-pullback-resumption/backtest.json --output ./reports
 ```
 
 ## Risk note
