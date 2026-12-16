@@ -269,7 +269,9 @@ public sealed class Position
         decimal raw;
         if (Instrument.IsInverse)
         {
-            raw = ((1m / openPx) - (1m / closePx)) * quantity * multiplier;
+            // Divide the full face value so a rounded reciprocal cannot move a settlement midpoint.
+            decimal face = quantity * multiplier;
+            raw = (face / openPx) - (face / closePx);
         }
         else
         {
@@ -311,26 +313,7 @@ public sealed class Position
             return Money.Zero(SettlementCurrency);
         }
 
-        decimal multiplier = Instrument.Multiplier.Value;
-        decimal pnl;
-        if (Instrument.IsInverse)
-        {
-            decimal inverseDiff = (1m / AvgPxOpen) - (1m / lastPrice.Value);
-            pnl = inverseDiff * Quantity.Value * multiplier;
-            if (Side == PositionSide.Short)
-            {
-                pnl = -pnl;
-            }
-        }
-        else
-        {
-            pnl = (lastPrice.Value - AvgPxOpen) * Quantity.Value * multiplier;
-            if (Side == PositionSide.Short)
-            {
-                pnl = -pnl;
-            }
-        }
-
+        decimal pnl = CalculatePnl(AvgPxOpen, lastPrice.Value, Quantity.Value, IsLong);
         return new Money(pnl, SettlementCurrency);
     }
 

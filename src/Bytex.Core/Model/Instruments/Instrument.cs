@@ -218,7 +218,7 @@ public abstract class Instrument
                 return new Money(quantity.Value * Multiplier.Value, QuoteCurrency);
             }
 
-            return new Money(quantity.Value * Multiplier.Value * (1m / price.Value), BaseCurrency ?? QuoteCurrency);
+            return new Money(quantity.Value * Multiplier.Value / price.Value, BaseCurrency ?? QuoteCurrency);
         }
 
         return new Money(quantity.Value * Multiplier.Value * price.Value, QuoteCurrency);
