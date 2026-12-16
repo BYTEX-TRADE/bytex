@@ -185,9 +185,22 @@ public abstract class Instrument
     /// </summary>
     public Price MakePrice(decimal value)
     {
-        decimal increment = PriceIncrement.Value;
-        decimal rounded = Math.Round(value / increment, 0, MidpointRounding.ToEven) * increment;
-        return new Price(rounded, PricePrecision);
+        return new Price(NearestIncrement(value, PriceIncrement.Value), PricePrecision);
+    }
+
+    private static decimal NearestIncrement(decimal value, decimal increment)
+    {
+        // Dividing first can round a nearby value onto a midpoint. Compare the two distances directly.
+        decimal remainder = value % increment;
+        decimal towardZero = value - remainder;
+        decimal distance = Math.Abs(remainder);
+        decimal otherDistance = increment - distance;
+        if (distance < otherDistance || (distance == otherDistance && (towardZero / increment) % 2m == 0m))
+        {
+            return towardZero;
+        }
+
+        return towardZero + (Math.Sign(remainder) * increment);
     }
 
     /// <summary>
@@ -195,14 +208,13 @@ public abstract class Instrument
     /// </summary>
     public Quantity MakeQuantity(decimal value, bool roundDown = true)
     {
-        decimal increment = SizeIncrement.Value;
-        decimal steps = value / increment;
-        decimal rounded = (roundDown ? Math.Floor(steps) : Math.Round(steps, 0, MidpointRounding.ToEven)) * increment;
-        if (rounded < 0m)
+        if (value < 0m)
         {
-            rounded = 0m;
+            return Quantity.Zero(SizePrecision);
         }
 
+        decimal increment = SizeIncrement.Value;
+        decimal rounded = roundDown ? value - (value % increment) : NearestIncrement(value, increment);
         return new Quantity(rounded, SizePrecision);
     }
 
