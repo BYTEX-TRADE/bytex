@@ -650,11 +650,6 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
     public override async Task<IReadOnlyList<OrderStatusReport>> GenerateOrderStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, bool openOnly, CancellationToken ct)
     {
         Dictionary<string, string> query = new(StringComparer.Ordinal) { ["pageSize"] = "200" };
-        if (openOnly)
-        {
-            query["status"] = "active";
-        }
-
         if (marketKey is { } id)
         {
             query["symbol"] = Raw(id);
@@ -671,12 +666,20 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         }
 
         List<OrderStatusReport> reports = new();
-        JsonElement data = await _http.GetSignedAsync("/api/v1/orders", query, ct).ConfigureAwait(false);
-        foreach (JsonElement o in Items(data))
+
+        // The venue answers for one status at a time and, asked without one, answers with the done orders only, so
+        // every order is the active list and the done list.
+        string[] statuses = openOnly ? ["active"] : ["active", "done"];
+        foreach (string status in statuses)
         {
-            if (ParseOrder(o) is { } report)
+            query["status"] = status;
+            JsonElement data = await _http.GetSignedAsync("/api/v1/orders", query, ct).ConfigureAwait(false);
+            foreach (JsonElement o in Items(data))
             {
-                reports.Add(report);
+                if (ParseOrder(o) is { } report)
+                {
+                    reports.Add(report);
+                }
             }
         }
 
