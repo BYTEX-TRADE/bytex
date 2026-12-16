@@ -267,6 +267,25 @@ public sealed class GateDataClientTests
         Assert.Equal(4.5979m, quote.AskSize.Value);
     }
 
+    [Theory]
+    [InlineData(GateProductType.Delivery, 1_790_360_096_905L)]
+    [InlineData(GateProductType.Futures, 1_790_359_194_966L)]
+    public async Task Gate_tickers_use_the_exchange_envelope_time_when_the_row_has_no_timestamp(
+        GateProductType product, long expectedMs)
+    {
+        await using Rig rig = await ConnectAsync(product);
+        await rig.Session.SendTextAsync(product == GateProductType.Delivery
+            ? GatePayloads.DeliveryTicker
+            : GatePayloads.FuturesTicker);
+
+        MarkPriceUpdate mark = Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+        IndexPriceUpdate index = Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync());
+
+        Assert.Equal(UnixNanos.FromMilliseconds(expectedMs), mark.EventTime);
+        Assert.Equal(mark.EventTime, index.EventTime);
+        Assert.Equal(TestTradingRuntime.Now, mark.CreatedTime);
+    }
+
     [Fact]
     public async Task The_mark_price_the_index_and_the_funding_rate_arrive_on_one_channel()
     {
