@@ -54,6 +54,18 @@ public static class TearsheetWriter
     private const int ChartHeight = 260;
     private const int UnderwaterHeight = 120;
 
+    /// <summary>What a simulated venue models of its own; anything else in a run's modelled list is a behaviour it added.</summary>
+    private static readonly string[] VenueCapabilities =
+    [
+        SimulationCapabilities.PartialFills,
+        SimulationCapabilities.Funding,
+        SimulationCapabilities.BookDepth,
+        SimulationCapabilities.Liquidation,
+        SimulationCapabilities.TickSizePath,
+        SimulationCapabilities.BarWalkBounded,
+        SimulationCapabilities.StatedBarOrder,
+    ];
+
     /// <summary>The page, as text.</summary>
     public static string ToHtml(BacktestResult result)
     {
@@ -403,7 +415,12 @@ public static class TearsheetWriter
         sb.Append("<p data-field=\"ModuleCharges\"><strong>Venue behaviours.</strong> ");
         if (r.ModuleCharges.Count == 0)
         {
-            sb.Append("The run added none, so nothing was charged by one.");
+            // A behaviour that was added and found nothing to charge is not one that was never added. The modelled list
+            // names every behaviour a run added beside the venue's own capabilities, so what is left of it is the former.
+            List<string> added = [.. r.Simulation.Except(VenueCapabilities, StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal)];
+            sb.Append(added.Count == 0
+                ? "The run added none, so nothing was charged by one."
+                : E(string.Join(", ", added)) + (added.Count == 1 ? " was" : " were") + " added and charged nothing.");
         }
         else
         {
