@@ -819,18 +819,23 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         }
 
         string clientOid = o.Str("clientOid");
+        OrderSide side = o.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell;
         bool limit = o.Str("type") == "limit";
         decimal price = o.Dec("price");
         decimal trigger = o.Dec("stopPrice");
+        string stop = o.Str("stop");
         Quantity size = KucoinFuturesVenue.ToQuantity(instrument, o.Dec("size"));
         Quantity filled = KucoinFuturesVenue.ToQuantity(instrument, o.Dec("dealSize"));
         decimal dealValue = o.Dec("dealValue");
 
-        OrderType type = (trigger > 0m, limit) switch
+        bool ifTouched = (side == OrderSide.Buy && stop == "down") || (side == OrderSide.Sell && stop == "up");
+        OrderType type = (trigger > 0m, ifTouched, limit) switch
         {
-            (true, true) => OrderType.StopLimit,
-            (true, false) => OrderType.StopMarket,
-            (false, true) => OrderType.Limit,
+            (true, true, true) => OrderType.LimitIfTouched,
+            (true, true, false) => OrderType.MarketIfTouched,
+            (true, false, true) => OrderType.StopLimit,
+            (true, false, false) => OrderType.StopMarket,
+            (false, _, true) => OrderType.Limit,
             _ => OrderType.Market,
         };
 
@@ -848,7 +853,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
             instrument.Id,
             clientOid.Length == 0 ? null : new ClientOrderId(clientOid),
             new VenueOrderId(o.Str("id")),
-            o.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
+            side,
             type,
             o.Str("timeInForce") == "IOC" ? TimeInForce.Ioc : TimeInForce.Gtc,
             status,

@@ -480,4 +480,30 @@ public sealed class KucoinFuturesExecutionClientTests
 
         Assert.Equal(KucoinFuturesVenue.PrivateTopics.Order(StringComparer.Ordinal), topics.Order(StringComparer.Ordinal));
     }
+
+    [Theory]
+    [InlineData("buy", "down", "market", OrderType.MarketIfTouched)]
+    [InlineData("buy", "down", "limit", OrderType.LimitIfTouched)]
+    [InlineData("sell", "up", "market", OrderType.MarketIfTouched)]
+    [InlineData("sell", "up", "limit", OrderType.LimitIfTouched)]
+    [InlineData("buy", "up", "market", OrderType.StopMarket)]
+    [InlineData("buy", "up", "limit", OrderType.StopLimit)]
+    [InlineData("sell", "down", "market", OrderType.StopMarket)]
+    [InlineData("sell", "down", "limit", OrderType.StopLimit)]
+    public async Task Rest_order_reports_distinguish_stop_and_if_touched_from_side_and_stop_direction(
+        string side, string stopDirection, string venueType, OrderType expected)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        string priceField = venueType == "limit" ? "\"price\":\"84000.0\"," : "\"price\":\"0\",";
+        rig.Routes.On("GET", "/api/v1/orders", KucoinPayloads.Envelope($$"""
+            {"items":[{"id":"stop-1","symbol":"XBTUSDTM","type":"{{venueType}}","side":"{{side}}",{{priceField}}
+              "stop":"{{stopDirection}}","stopPrice":"83500.0","size":10,"dealSize":0,"dealValue":0,
+              "isActive":true,"timeInForce":"GTC","clientOid":"probe-stop","createdAt":1729177117878,"updatedAt":1729177117900}]}
+            """));
+
+        OrderStatusReport report = Assert.Single(
+            await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, CancellationToken.None));
+
+        Assert.Equal(expected, report.OrderType);
+    }
 }
