@@ -219,7 +219,7 @@ public sealed class TardisDataClientTests : IDisposable
         client.Dispose();
     }
 
-    [Theory(Skip = "BUG: #1823 Tardis keeps Kraken spot days before 2026-07-10 under XBT/XDG names, so BTC/USD and DOGE/USD come back empty")]
+    [Theory]
     [InlineData("BTC/USD", "BTC", "USD", "XBT-USD")]
     [InlineData("DOGE/USD", "DOGE", "USD", "XDG-USD")]
     [InlineData("ETH/BTC", "ETH", "BTC", "ETH-XBT")]

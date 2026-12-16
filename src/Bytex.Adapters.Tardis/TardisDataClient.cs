@@ -435,11 +435,11 @@ public sealed class TardisDataClient : DataClientBase
     private async IAsyncEnumerable<string[]> RowsAsync(Instrument instrument, string dataType, UnixNanos? start, UnixNanos? end, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         string exchange = ExchangeFor(instrument);
-        string symbol = instrument.RawSymbol.Value;
         DateOnly first = DateOnly.FromDateTime((start ?? Clock.Timestamp.Subtract(TimeSpan.FromDays(1))).ToDateTimeUtc());
         DateOnly last = DateOnly.FromDateTime((end ?? Clock.Timestamp).ToDateTimeUtc());
         for (DateOnly day = first; day <= last; day = day.AddDays(1))
         {
+            string symbol = DatasetSymbol(exchange, instrument.RawSymbol.Value, day);
             string path = $"{exchange}/{dataType}/{day.Year}/{day.Month:00}/{day.Day:00}/{symbol}.csv.gz";
             byte[]? payload = await DownloadAsync(path, ct).ConfigureAwait(false);
             if (payload is null)
@@ -467,6 +467,38 @@ public sealed class TardisDataClient : DataClientBase
                 yield return line.Split(',');
             }
         }
+    }
+
+    /// <summary>The first day the vendor stored Kraken spot under BTC and DOGE rather than XBT and XDG.</summary>
+    internal static readonly DateOnly KrakenRenameDay = new(2026, 7, 10);
+
+    /// <summary>The venue's old spellings, which the vendor's Kraken spot files carry for every day before the rename.</summary>
+    private static readonly IReadOnlyDictionary<string, string> KrakenOldNames =
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["BTC"] = "XBT", ["DOGE"] = "XDG" };
+
+    /// <summary>
+    /// The vendor's dataset id for a symbol on a day.
+    ///
+    /// <para>
+    /// Dataset ids have <c>/</c> and <c>:</c> replaced with <c>-</c> (the vendor's datasets reference), so Kraken's
+    /// <c>BTC/USD</c> is <c>BTC-USD</c>. And Kraken spot was recorded under the venue's old names - <c>XBT-USD</c>,
+    /// <c>XDG-USD</c>, <c>ETH-XBT</c> - until <see cref="KrakenRenameDay"/>; the vendor's own exchange list ends every
+    /// XBT and XDG id on that day and starts its BTC and DOGE twin on it. Asked for under the new name, an earlier day
+    /// is answered 404, which reads as a day with no data.
+    /// </para>
+    /// </summary>
+    internal static string DatasetSymbol(string exchange, string rawSymbol, DateOnly day)
+    {
+        string[] parts = rawSymbol.Split('/', ':');
+        if (exchange == "kraken" && day < KrakenRenameDay)
+        {
+            for (int i = 0; i < parts.Length; i++)
+            {
+                parts[i] = KrakenOldNames.TryGetValue(parts[i], out string? old) ? old : parts[i];
+            }
+        }
+
+        return string.Join('-', parts);
     }
 
     private async Task<byte[]?> DownloadAsync(string path, CancellationToken ct)
