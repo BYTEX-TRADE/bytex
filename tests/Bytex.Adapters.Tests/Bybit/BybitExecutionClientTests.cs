@@ -299,6 +299,58 @@ public sealed class BybitExecutionClientTests
         Assert.Equal(new Price(24_900m, 1), updated.Price);
     }
 
+    [Fact]
+    public async Task Stream_resolves_empty_orderLinkId_uses_cache_for_pending_update_and_dedups_executions_after_order_validation()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        (WsSession session, _, _) = await rig.ConnectAsync(Wallet);
+        AccountId account = rig.Client.AccountId;
+
+        // 1) PendingUpdate for an instrument present only in Services.Cache (not provider)
+        Core.Model.Instruments.CryptoPerpetual cachedDoge = new(new Core.Model.Instruments.InstrumentSpec
+        {
+            Id = MarketKey.Parse("bx-market:v2/BYBIT/DOGEUSDT-PERP"),
+            RawSymbol = new Symbol("DOGEUSDT"),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currency.FromCode("DOGE", 8),
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 4,
+            SizePrecision = 1,
+            PriceIncrement = new Price(0.0001m, 4),
+            SizeIncrement = new Quantity(0.1m, 1),
+        });
+        rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(cachedDoge);
+        LimitOrder dogeOrder = rig.Orders.Limit(cachedDoge.Id, OrderSide.Buy, cachedDoge.MakeQuantity(100m), cachedDoge.MakePrice(0.15m));
+        dogeOrder.Apply(new OrderSubmitted(dogeOrder.ModuleHostId, dogeOrder.StrategyId, dogeOrder.MarketKey, dogeOrder.ClientOrderId, account, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        dogeOrder.Apply(new OrderAccepted(dogeOrder.ModuleHostId, dogeOrder.StrategyId, dogeOrder.MarketKey, dogeOrder.ClientOrderId, new VenueOrderId("5cf98598-39a7-459e-97bf-76ca765ee020"), account, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        dogeOrder.Apply(new OrderPendingUpdate(dogeOrder.ModuleHostId, dogeOrder.StrategyId, dogeOrder.MarketKey, dogeOrder.ClientOrderId, dogeOrder.VenueOrderId, account, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(dogeOrder);
+
+        // Empty orderLinkId + PendingUpdate resolves by orderId and looks up instrument from Services.Cache
+        await session.SendTextAsync(OrderMessage("New", linkId: "", qty: "120.0", price: "0.1600"));
+        OrderEvent firstEvent = await rig.Sink.NextOrderEventAsync();
+        OrderUpdated dogeUpdated = Assert.IsType<OrderUpdated>(firstEvent);
+        Assert.Equal(dogeOrder.ClientOrderId, dogeUpdated.ClientOrderId);
+        Assert.Equal(120m, dogeUpdated.Quantity.Value);
+        Assert.Equal(0.16m, dogeUpdated.Price!.Value.Value);
+
+        // 2) Execution arriving before order is cached must not poison _seenExecutions
+        string earlyExec = ExecutionMessage("exec-early", linkId: "O-LATE").Replace("5cf98598-39a7-459e-97bf-76ca765ee020", "late-venue-id", StringComparison.Ordinal);
+        string sentinelExec = ExecutionMessage("exec-sentinel", linkId: "O-LATE").Replace("5cf98598-39a7-459e-97bf-76ca765ee020", "late-venue-id", StringComparison.Ordinal);
+        await session.SendTextAsync(earlyExec);
+        await session.SendTextAsync(OrderMessage("Cancelled", linkId: "", qty: "120.0", price: "0.1600"));
+        Assert.IsType<OrderCanceled>(await rig.Sink.NextOrderEventAsync());
+
+        rig.Placed("O-LATE");
+        await session.SendTextAsync(earlyExec);
+        await session.SendTextAsync(sentinelExec);
+
+        OrderFilled earlyFill = Assert.IsType<OrderFilled>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(new TradeId("exec-early"), earlyFill.TradeId);
+    }
+
     private static string ExecutionMessage(string execId, string execType = "Trade", string linkId = "O-1", string feeCurrency = "") => $$"""
         {"id":"592324803b2785-26fa-4214-9963-bdd4727f07be","topic":"execution","creationTime":1672364174455,"data":[{"category":"linear","symbol":"BTCUSDT","execFee":"0.0075015","execId":"{{execId}}","execPrice":"25005.0","execQty":"0.500","execType":"{{execType}}","execValue":"12502.5","isMaker":false,"feeRate":"0.0006","orderId":"5cf98598-39a7-459e-97bf-76ca765ee020","orderLinkId":"{{linkId}}","orderPrice":"25010.0","orderQty":"0.500","orderType":"Market","stopOrderType":"UNKNOWN","side":"Sell","execTime":"1672364174443","feeCurrency":"{{feeCurrency}}","closedSize":"0"}]}
         """;

@@ -252,14 +252,15 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         }
 
         string linkId = o.Str("orderLinkId");
-        if (string.IsNullOrEmpty(linkId))
+        string orderId = o.Str("orderId");
+        if (string.IsNullOrEmpty(linkId) && string.IsNullOrEmpty(orderId))
         {
             return;
         }
 
         // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
         // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(linkId, o.Str("orderId")) is not { } order)
+        if (OrderPlacedHere(linkId, orderId) is not { } order)
         {
             return;
         }
@@ -267,7 +268,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         ClientOrderId clientOrderId = order.ClientOrderId;
         MarketKey marketKey = order.MarketKey;
         StrategyId strategyId = order.StrategyId;
-        VenueOrderId venueOrderId = new(o.Str("orderId"));
+        VenueOrderId venueOrderId = new(orderId);
         UnixNanos ts = o.Has("updatedTime") ? o.Ms("updatedTime") : Clock.Timestamp;
 
         switch (o.Str("orderStatus"))
@@ -276,7 +277,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             case "Untriggered":
                 if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized or OrderStatus.PendingUpdate)
                 {
-                    if (order is { Status: OrderStatus.PendingUpdate } && _instruments.Find(marketKey) is { } instrument)
+                    if (order is { Status: OrderStatus.PendingUpdate } && (_instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey)) is { } instrument)
                     {
                         decimal px = o.Dec("price");
                         decimal tp = o.Dec("triggerPrice");
@@ -321,12 +322,6 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             return;
         }
 
-        string execId = x.Str("execId");
-        if (!_seenExecutions.Add(execId))
-        {
-            return;
-        }
-
         // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
         // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
         // The client id used to be invented here - "O-" plus the venue's own id, for a row carrying no link id -
@@ -343,6 +338,18 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         if (instrument is null)
         {
             return;
+        }
+
+        string execId = x.Str("execId");
+        if (execId.Length > 0)
+        {
+            lock (_seenExecutions)
+            {
+                if (!_seenExecutions.Add(execId))
+                {
+                    return;
+                }
+            }
         }
 
         StrategyId strategyId = order.StrategyId;
