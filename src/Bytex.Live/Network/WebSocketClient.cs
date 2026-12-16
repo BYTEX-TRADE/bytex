@@ -280,7 +280,7 @@ public sealed class WebSocketClient : IAsyncDisposable
                 await OpenSocketAsync(ct, isReconnect: true).ConfigureAwait(false);
                 return;
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 return;
             }
