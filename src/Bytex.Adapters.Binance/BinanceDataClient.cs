@@ -386,7 +386,9 @@ public sealed class BinanceDataClient : DataClientBase
             HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("i")), eventTime, now));
         }
 
-        if (d.Has("r"))
+        // A dated contract is not funded, and its frame says so with "T":0 and an "r" of zero rather than by leaving
+        // the fields out.
+        if (d.Has("r") && d.Str("r").Length > 0 && !(d.Has("T") && d.Long("T") == 0))
         {
             HandleData(new FundingRateUpdate(instrument.Id, d.Dec("r"), d.Has("T") ? d.Ms("T") : null, eventTime, now));
         }

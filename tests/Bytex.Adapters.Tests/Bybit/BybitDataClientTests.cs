@@ -316,6 +316,29 @@ public sealed class BybitDataClientTests
     }
 
     [Fact]
+    public async Task A_dated_contracts_ticker_publishes_no_funding_rate()
+    {
+        // Recorded on 2026-12-15 on tickers.BTCUSDT-01JAN27: a dated linear contract's ticker carries
+        // "fundingRate":"" and "nextFundingTime":"". The contract is not funded, so there is no rate to publish -
+        // not a rate of zero due at 1970-01-01.
+        await using Rig rig = await new Rig(instrumentsAtVenue: BybitPayloads.LinearInstrumentsPage2).ConnectAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"topic":"tickers.BTCUSDT-26SEP25","type":"snapshot","data":{"symbol":"BTCUSDT-26SEP25","tickDirection":"ZeroMinusTick","price24hPcnt":"-0.05403","lastPrice":"44950.1","prevPrice24h":"47517.5","highPrice24h":"47517.5","lowPrice24h":"43848.6","prevPrice1h":"45205.1","markPrice":"45611.6","indexPrice":"45582.0","openInterest":"1.284","openInterestValue":"58565.29","turnover24h":"21664.5649","volume24h":"0.4850","deliveryTime":"2025-09-26T08:00:00Z","basisRate":"0.0004735","deliveryFeeRate":"0","predictedDeliveryPrice":"0.0","basis":"-624.97","basisRateYear":"0.01423606","singleOpenInterest":"0.642","singleOpenInterestValue":"29282.65","nextFundingTime":"","fundingRate":"","bid1Price":"45509.3","bid1Size":"0.098","ask1Price":"45684.0","ask1Size":"0.002"},"cs":17906499198,"ts":1797359103419}
+            """);
+        await rig.Session.SendTextAsync(BybitPayloads.PublicTrades.Replace("BTCUSDT", "BTCUSDT-26SEP25", StringComparison.Ordinal));
+
+        MarkPriceUpdate mark = Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(MarketKey.Parse("bx-market:v2/BYBIT/BTCUSDT-26SEP25"), mark.MarketKey);
+
+        // The next thing out is the trade: nothing about funding came out of the ticker.
+        IData next = await rig.Sink.NextDataAsync();
+        Assert.False(next is FundingRateUpdate, $"a dated contract was given a funding rate due at {(next as FundingRateUpdate)?.NextFundingTime}");
+        Assert.IsType<TradeTick>(next);
+    }
+
+    [Fact]
     public async Task Mark_price_subscriptions_are_refused_on_spot_with_a_reason()
     {
         await using Rig rig = await new Rig(type: BybitProductType.Spot).ConnectAsync();

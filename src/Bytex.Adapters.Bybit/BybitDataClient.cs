@@ -455,9 +455,11 @@ public sealed class BybitDataClient : DataClientBase
             HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("indexPrice")), ts, now));
         }
 
-        if (d.Has("fundingRate"))
+        // A dated contract is not funded, and its ticker says so with an empty fundingRate and nextFundingTime
+        // rather than by leaving the fields out.
+        if (d.Str("fundingRate").Length > 0)
         {
-            HandleData(new FundingRateUpdate(instrument.Id, d.Dec("fundingRate"), d.Has("nextFundingTime") ? d.Ms("nextFundingTime") : null, ts, now));
+            HandleData(new FundingRateUpdate(instrument.Id, d.Dec("fundingRate"), d.Str("nextFundingTime").Length > 0 ? d.Ms("nextFundingTime") : null, ts, now));
         }
     }
 

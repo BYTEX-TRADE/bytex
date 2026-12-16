@@ -385,6 +385,31 @@ public sealed class BinanceDataClientStreamTests
     }
 
     [Fact]
+    public async Task A_dated_contracts_mark_price_frame_publishes_no_funding_rate()
+    {
+        // Recorded on the USD-margined host on 2026-12-15 for BTCUSDT_261225: a dated contract's frame carries
+        // "r":"0.00000000" and "T":0, the venue's way of saying the contract is not funded and has no next
+        // settlement. It is not a rate of zero due at 1970-01-01.
+        await using Rig rig = await Rig.ConnectAsync(BinanceAccountType.UsdMFutures);
+
+        await rig.Market!.SendTextAsync("""
+            {"stream":"btcusdt_250926@markPrice@1s","data":{"e":"markPriceUpdate","E":1797359163001,"s":"BTCUSDT_250926","p":"45619.01815942","ap":"45619.01815942","P":"45460.46988816","i":"45609.37326087","r":"0.00000000","T":0,"st":1}}
+            """);
+        await rig.Market!.SendTextAsync(BinancePayloads.MarkPriceUpdate);
+
+        MarkPriceUpdate datedMark = Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+        IndexPriceUpdate datedIndex = Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT_250926"), datedMark.MarketKey);
+        Assert.Equal(datedMark.MarketKey, datedIndex.MarketKey);
+
+        // The next thing out is the perpetual's frame: nothing about funding came out of the dated one.
+        IData next = await rig.Sink.NextDataAsync();
+        Assert.False(next is FundingRateUpdate, $"a dated contract was given a funding rate due at {(next as FundingRateUpdate)?.NextFundingTime}");
+        MarkPriceUpdate perpetualMark = Assert.IsType<MarkPriceUpdate>(next);
+        Assert.Equal(_perpBtc, perpetualMark.MarketKey);
+    }
+
+    [Fact]
     public async Task On_futures_klines_go_to_the_market_route_and_quotes_to_the_public_route()
     {
         // The venue acknowledges a kline subscription on the public route and then never delivers it, so the route is part of the contract.
