@@ -97,6 +97,23 @@ public sealed class RecoveryBoundaryTests : IDisposable
         Assert.Empty(restarted.Check());
     }
 
+    [Fact]
+    public async Task Conflicting_replacement_lists_cannot_reactivate_consolidated_segments()
+    {
+        MemoryObjectStore store = new();
+        MarketArchive archive = new(store);
+        await archive.WriteQuoteTicksAsync([Sample.Quote(1)]);
+        await archive.WriteQuoteTicksAsync([Sample.Quote(2)]);
+        Assert.Equal(2, await archive.ConsolidateAsync("quotes", Sample.Btc.Value));
+        string key = Assert.Single(store.List("quotes"), o => o.Key.EndsWith(".json", StringComparison.Ordinal)
+            && JsonNode.Parse(store.ReadText(o.Key))!["Replaces"]!.AsArray().Count == 2).Key;
+        string manifest = store.ReadText(key);
+        await store.WriteTextAsync(key, manifest[..^1] + ",\"Replaces\":[]}");
+
+        await Assert.ThrowsAsync<System.Text.Json.JsonException>(() => archive.QuoteTicksAsync(Sample.Btc));
+        Assert.Single(archive.Check());
+    }
+
     [Theory]
     [InlineData("Segments")]
     [InlineData("ObjectKey")]
