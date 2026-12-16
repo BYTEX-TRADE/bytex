@@ -570,13 +570,13 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     {
         IReadOnlyList<Instrument> named =
             [.. _config.InstrumentProvider.LoadIds
-                .Select(id => Services.Cache.Instrument(id) ?? _instruments.Find(id))
+                .Select(Find)
                 .OfType<Instrument>()
                 .DistinctBy(i => i.Id)];
 
         return named.Count > 0
             ? named
-            : [.. Services.Cache.Instruments(Venue).Concat(_instruments.GetAll()).DistinctBy(i => i.Id)];
+            : [.. Services.Cache.Instruments(Venue).Where(BelongsToClient).Concat(_instruments.GetAll()).DistinctBy(i => i.Id)];
     }
 
     private async Task ApplyLeverageAsync(CancellationToken ct)
@@ -658,7 +658,18 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
     // ----- helpers -----
 
-    private Instrument? Find(MarketKey id) => _instruments.Find(id) ?? Services.Cache.Instrument(id);
+    private bool BelongsToClient(Instrument instrument) => _config.ProductType switch
+    {
+        BitgetProductType.Spot => instrument.InstrumentClass == InstrumentClass.Spot,
+        BitgetProductType.UsdtFutures => instrument.InstrumentClass is InstrumentClass.Swap or InstrumentClass.Future
+            && instrument.SettlementCurrency.Code is "USDT" or "SUSDT",
+        BitgetProductType.UsdcFutures => instrument.InstrumentClass is InstrumentClass.Swap or InstrumentClass.Future
+            && instrument.SettlementCurrency.Code is "USDC" or "SUSDC",
+        _ => false,
+    };
+
+    private Instrument? Find(MarketKey id) =>
+        _instruments.Find(id) ?? (Services.Cache.Instrument(id) is { } cached && BelongsToClient(cached) ? cached : null);
 
     private string Raw(MarketKey id) => _http.ToRawSymbol(id);
 

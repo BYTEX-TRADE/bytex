@@ -909,4 +909,58 @@ public sealed class BitgetExecutionClientTests
 
         Assert.Equal("USDT-FUTURES", Assert.Single(rig.Server.RequestsTo(FuturesPositions)).Query("productType"));
     }
+
+    [Fact]
+    public async Task Futures_client_ignores_cached_instruments_from_other_Bitget_product_families()
+    {
+        await using Rig rig = new(BitgetProductType.UsdtFutures, leverage: 3m);
+
+        CurrencyPair spotDoge = new(new InstrumentSpec
+        {
+            Id = MarketKey.Parse("bx-market:v2/BITGET/DOGEUSDT"),
+            RawSymbol = new Symbol("DOGEUSDT"),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currency.FromCode("DOGE", 8),
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 4,
+            SizePrecision = 1,
+            PriceIncrement = new Price(0.0001m, 4),
+            SizeIncrement = new Quantity(0.1m, 1),
+        });
+        CryptoPerpetual usdcPerp = new(new InstrumentSpec
+        {
+            Id = MarketKey.Parse("bx-market:v2/BITGET/BTCPERP-USDC"),
+            RawSymbol = new Symbol("BTCPERP"),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDC,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = Currencies.USDC,
+            PricePrecision = 1,
+            SizePrecision = 3,
+            PriceIncrement = new Price(0.1m, 1),
+            SizeIncrement = new Quantity(0.001m, 3),
+        });
+        rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(spotDoge);
+        rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(usdcPerp);
+
+        await rig.ConnectAsync();
+
+        IReadOnlyList<RecordedRequest> leverageCalls = rig.Server.RequestsTo(BitgetVenue.LeveragePath);
+        Assert.NotEmpty(leverageCalls);
+        Assert.DoesNotContain(leverageCalls, r => r.Body.Contains("\"DOGEUSDT\"", StringComparison.Ordinal));
+        Assert.DoesNotContain(leverageCalls, r => r.Body.Contains("\"BTCPERP\"", StringComparison.Ordinal));
+
+        MarketOrder spotOrder = rig.Orders.Market(spotDoge.Id, OrderSide.Buy, spotDoge.MakeQuantity(10m));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(spotOrder);
+        await rig.Client.SubmitOrderAsync(
+            new SubmitOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, spotOrder, null, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        OrderRejected rejected = Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Contains("unknown", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(rig.Server.RequestsTo(FuturesPlaceOrder));
+    }
 }
