@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
 
@@ -511,17 +512,22 @@ public static class TearsheetWriter
             List<PositionReportRow> rows = [.. r.Positions.OrderBy(p => p.TsOpened.Value)];
             // The last of them rather than the first: somebody scanning a report wants where the strategy ended up.
             List<PositionReportRow> shown = rows.Count > MaxRows ? [.. rows.TakeLast(MaxRows)] : rows;
+
+            // A price reads in its instrument's own ticks, which the fills carry: at two places a whole trade in a coin
+            // worth cents is the same price in and out.
+            Dictionary<MarketKey, int> places = r.Fills.GroupBy(f => f.MarketKey).ToDictionary(g => g.Key, g => Math.Max(2, g.Max(f => (int)f.LastPx.Precision)));
             sb.Append("<table>\n<thead>\n<tr><th>Opened</th><th>Instrument</th><th>Side</th><th>Quantity</th><th>Entry</th><th>Exit</th><th>P&amp;L</th><th>Return</th><th>Held</th></tr>\n</thead>\n<tbody>\n");
             foreach (PositionReportRow p in shown)
             {
+                int ticks = places.GetValueOrDefault(p.MarketKey, 2);
                 decimal pnl = p.RealizedPnl.Amount + (p.UnrealizedPnl?.Amount ?? 0m);
                 sb.Append(pnl > 0m ? "<tr class=\"up\">" : pnl < 0m ? "<tr class=\"down\">" : "<tr>");
                 sb.Append("<td>").Append(Time(p.TsOpened)).Append("</td>");
                 sb.Append("<td>").Append(E(p.MarketKey.ToString())).Append("</td>");
                 sb.Append("<td>").Append(E(p.EntrySide.ToString())).Append("</td>");
                 sb.Append("<td>").Append(N(p.PeakQuantity.Value, 6)).Append("</td>");
-                sb.Append("<td>").Append(N(p.AvgPxOpen)).Append("</td>");
-                sb.Append("<td>").Append(p.AvgPxClose is { } exit ? N(exit) : "open").Append("</td>");
+                sb.Append("<td>").Append(N(p.AvgPxOpen, ticks)).Append("</td>");
+                sb.Append("<td>").Append(p.AvgPxClose is { } exit ? N(exit, ticks) : "open").Append("</td>");
                 sb.Append("<td>").Append(Signed(pnl)).Append(' ').Append(E(p.RealizedPnl.Currency.Code)).Append("</td>");
                 sb.Append("<td>").Append(Signed(p.RealizedReturn * Scales.Percent)).Append("%</td>");
                 sb.Append("<td>").Append(p.Duration is { } held ? E(held.ToString(null, CultureInfo.InvariantCulture)) : "open").Append("</td></tr>\n");

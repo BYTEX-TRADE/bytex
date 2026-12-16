@@ -2,6 +2,9 @@ using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
 using Bytex.Backtest.Tests.Support;
+using Bytex.Core.Model;
+using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
 
 namespace Bytex.Backtest.Tests;
@@ -172,6 +175,38 @@ public sealed class TearsheetTests
 
         // And the average of them, which is the figure a reader compares two strategies on.
         Assert.Contains((result.Trades.AverageReturn * 100m).ToString("N2", CultureInfo.InvariantCulture) + "%", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_position_shows_its_prices_in_the_ticks_of_its_instrument()
+    {
+        // A coin quoted to five places, bought at 0.08123 and sold at 0.08201: 10,000 of them make 7.80. Rounded to
+        // cents both prices read 0.08, a trade that went nowhere beside a profit it cannot explain.
+        CurrencyPair doge = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("DOGEUSDT"), TestInstruments.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currency.FromCode("DOGE"),
+            PricePrecision = 5,
+            SizePrecision = 0,
+            PriceIncrement = new Price(0.00001m, 5),
+            SizeIncrement = new Quantity(1m, 0),
+        });
+        using SimHarness sim = SimHarness.For(doge, new SimOptions { StartingBalances = [new Money(10_000m, Currencies.USDT)] });
+        sim.Quote(1000, 0.08122m, 0.08123m, 1_000_000m).Quote(2000, 0.08201m, 0.08202m, 1_000_000m).Quote(3000, 0.08201m, 0.08202m, 1_000_000m);
+        sim.At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(10_000m))));
+        sim.At(2500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(10_000m))));
+        sim.Run();
+
+        XElement row = Parse(TearsheetWriter.ToHtml(sim.Engine.GetResult())).Descendants()
+            .Single(e => e.Attribute("data-field")?.Value == "Positions")
+            .Descendants().Single(e => e.Name.LocalName == "tbody")
+            .Elements().Single();
+        string[] cells = [.. row.Elements().Select(e => e.Value)];
+
+        Assert.Equal(["0.08123", "0.08201", "+7.80 USDT"], cells[4..7]);
     }
 
     [Fact]
