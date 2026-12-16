@@ -708,13 +708,25 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
             ? new(StringComparer.Ordinal) { ["order_id"] = venueOrderId.Value }
             : new(StringComparer.Ordinal) { ["cliOrdId"] = command.ClientOrderId.Value };
 
+        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
-            await _http.PostSignedAsync(KrakenFuturesVenue.CancelOrderPath, form, ct).ConfigureAwait(false);
+            JsonElement data = await _http.PostSignedAsync(KrakenFuturesVenue.CancelOrderPath, form, ct).ConfigureAwait(false);
+            if (data.TryGetProperty("cancelStatus", out JsonElement status)
+                && status.Str("status") is { Length: > 0 } outcome
+                && outcome != "cancelled")
+            {
+                GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, outcome, Clock.Timestamp);
+            }
         }
         catch (KrakenApiException e)
         {
             Log.LogWarning("Kraken futures refused a cancel of {ClientOrderId}: {Reason}", command.ClientOrderId, e.Code);
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Code, Clock.Timestamp);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
         }
     }
 
