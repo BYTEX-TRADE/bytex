@@ -391,9 +391,12 @@ public sealed class MarketDataService : Component, IDataClientSink
         }
 
         // Subscribe to the underlying source.
-        SubscribeCommand source = candleSeries.Spec.PriceType == PriceType.Last
-            ? new SubscribeTradeTicks(candleSeries.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime)
-            : new SubscribeQuoteTicks(candleSeries.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime);
+        SubscribeCommand source = candleSeries.Spec.PriceType switch
+        {
+            PriceType.Last => new SubscribeTradeTicks(candleSeries.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime),
+            PriceType.Mark => new SubscribeMarkPrices(candleSeries.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime),
+            _ => new SubscribeQuoteTicks(candleSeries.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime),
+        };
         HandleSubscribe(source);
     }
 
@@ -402,9 +405,12 @@ public sealed class MarketDataService : Component, IDataClientSink
         if (_aggregators.Remove(candleSeries, out BarAggregator? aggregator))
         {
             aggregator.Stop();
-            UnsubscribeCommand source = candleSeries.Spec.PriceType == PriceType.Last
-                ? new UnsubscribeTradeTicks(candleSeries.MarketKey, null, Guid.NewGuid(), Clock.Timestamp)
-                : new UnsubscribeQuoteTicks(candleSeries.MarketKey, null, Guid.NewGuid(), Clock.Timestamp);
+            UnsubscribeCommand source = candleSeries.Spec.PriceType switch
+            {
+                PriceType.Last => new UnsubscribeTradeTicks(candleSeries.MarketKey, null, Guid.NewGuid(), Clock.Timestamp),
+                PriceType.Mark => new UnsubscribeMarkPrices(candleSeries.MarketKey, null, Guid.NewGuid(), Clock.Timestamp),
+                _ => new UnsubscribeQuoteTicks(candleSeries.MarketKey, null, Guid.NewGuid(), Clock.Timestamp),
+            };
             HandleUnsubscribe(source);
         }
     }
@@ -452,7 +458,7 @@ public sealed class MarketDataService : Component, IDataClientSink
 
                 _cache.AddQuoteTick(quote);
                 UpdateL1Book(quote);
-                foreach (BarAggregator aggregator in AggregatorsFor(quote.MarketKey, quotes: true))
+                foreach (BarAggregator aggregator in AggregatorsFor(quote.MarketKey, PriceType.Mid))
                 {
                     aggregator.HandleQuoteTick(quote);
                 }
@@ -467,7 +473,7 @@ public sealed class MarketDataService : Component, IDataClientSink
                 }
 
                 _cache.AddTradeTick(trade);
-                foreach (BarAggregator aggregator in AggregatorsFor(trade.MarketKey, quotes: false))
+                foreach (BarAggregator aggregator in AggregatorsFor(trade.MarketKey, PriceType.Last))
                 {
                     aggregator.HandleTradeTick(trade);
                 }
@@ -523,6 +529,11 @@ public sealed class MarketDataService : Component, IDataClientSink
 
             case MarkPriceUpdate mark:
                 _cache.AddMarkPrice(mark);
+                foreach (BarAggregator aggregator in AggregatorsFor(mark.MarketKey, PriceType.Mark))
+                {
+                    aggregator.HandleMarkPrice(mark);
+                }
+
                 _bus.Publish(Topics.MarkPrices(mark.MarketKey), mark);
                 break;
 
@@ -580,7 +591,7 @@ public sealed class MarketDataService : Component, IDataClientSink
         }
     }
 
-    private IEnumerable<BarAggregator> AggregatorsFor(MarketKey marketKey, bool quotes)
+    private IEnumerable<BarAggregator> AggregatorsFor(MarketKey marketKey, PriceType source)
     {
         foreach (BarAggregator aggregator in _aggregators.Values)
         {
@@ -589,8 +600,9 @@ public sealed class MarketDataService : Component, IDataClientSink
                 continue;
             }
 
-            bool wantsQuotes = aggregator.CandleSeries.Spec.PriceType != PriceType.Last;
-            if (wantsQuotes == quotes)
+            // Bid, ask and mid all come from the same quote feed.
+            PriceType priceType = aggregator.CandleSeries.Spec.PriceType;
+            if (source == PriceType.Mid ? priceType is PriceType.Bid or PriceType.Ask or PriceType.Mid : priceType == source)
             {
                 yield return aggregator;
             }

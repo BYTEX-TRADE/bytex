@@ -32,7 +32,8 @@ symbol, sampling method, step, price basis, origin.
   `VALUEIMBALANCE`, `TICKRUNS`, `VOLUMERUNS`, `VALUERUNS`. An underscore between
   the words is accepted when reading one (`TICK_IMBALANCE`); the canonical form
   written back is without.
-- Price type: `BID`, `ASK`, `MID`, `LAST`.
+- Price type: `BID`, `ASK`, `MID`, `LAST`. Computed time and tick bars also
+  support `MARK`. A mark update contributes a price and zero traded volume.
 - Origin: `provider` (venue-built) or `computed` (built by MarketDataService from ticks or finer provider candles of the same price basis).
 
 Computed time candles close on the clock's timer; set
