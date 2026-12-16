@@ -688,6 +688,31 @@ public sealed class GateExecutionClientTests
         Assert.NotEmpty(rig.Server.RequestsTo("/api/v4/futures/usdt/positions"));
     }
 
+    // ----- the private stream -----
+
+    /// <summary>
+    /// A fill on the futures user-trades channel carries the fee the venue charged for it, as the venue documents the
+    /// channel: <c>fee</c> beside <c>point_fee</c> on every row. An account below the base tier, or one paying with a
+    /// referral or VIP discount, is charged less than the contract's published taker rate, and a commission worked out
+    /// from that rate books a fee the venue never took.
+    /// </summary>
+    [Fact]
+    public async Task A_streamed_derivative_fill_books_the_fee_the_venue_charged()
+    {
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+        WsSession session = await rig.Server.NextSessionAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Traded.Id, OrderSide.Buy, rig.Qty(0.05m), rig.Px(83_000m)));
+
+        // 500 contracts of 0.0001 BTC at 83000 is 4150 USDT of notional. The venue charged 1.245 USDT for it (3 basis
+        // points); the contract's published taker rate of 7.5 basis points would make it 3.1125.
+        await session.SendTextAsync(GatePayloads.FuturesUserTrade("t-" + order.ClientOrderId.Value, size: 500, price: "83000", role: "taker", fee: "1.245"));
+
+        OrderFilled fill = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal(0.05m, fill.LastQty.Value);
+        Assert.Equal(1.245m, fill.Commission.Amount);
+        Assert.Equal("USDT", fill.Commission.Currency.Code);
+    }
+
     // ----- the three markets against each other -----
 
     [Fact]

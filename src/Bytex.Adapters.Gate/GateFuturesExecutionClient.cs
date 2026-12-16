@@ -429,9 +429,10 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             price,
             instrument.SettlementCurrency,
 
-            // The stream carries no fee on this market, so the commission comes from the instrument's own rate. A
-            // fill read over REST carries the venue's figure and reconciliation replaces this with it.
-            instrument.CalculateCommission(filled, price, liquidity),
+            // The fee the venue charged, which the user-trades channel carries on every row as it does over REST.
+            // The instrument's published rate stands in only when a row carries none: an account on a discount or a
+            // lower tier is charged less than that rate, and a fill is booked once.
+            t.Has("fee") ? new Money(t.Dec("fee"), instrument.SettlementCurrency) : instrument.CalculateCommission(filled, price, liquidity),
             liquidity,
             t.FractionalSeconds("create_time"));
     }
