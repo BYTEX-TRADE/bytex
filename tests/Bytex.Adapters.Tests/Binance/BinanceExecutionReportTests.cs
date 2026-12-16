@@ -164,6 +164,19 @@ public sealed class BinanceExecutionReportTests
     }
 
     [Fact]
+    public async Task Spot_iceberg_order_reports_keep_the_visible_slice_separate_from_the_total()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        string row = OrderRow().Replace("\"icebergQty\":\"0.00000000\"", "\"icebergQty\":\"0.12500000\"", StringComparison.Ordinal);
+
+        OrderStatusReport report = await SingleReportAsync(rig, row);
+
+        Assert.Equal(rig.Qty(1m), report.Quantity);
+        Assert.Equal(rig.Qty(0.125m), report.DisplayQuantity);
+        Assert.Null((await SingleReportAsync(rig, OrderRow())).DisplayQuantity);
+    }
+
+    [Fact]
     public async Task A_stop_price_becomes_the_trigger_price()
     {
         await using BinanceExecRig rig = new(BinanceAccountType.Spot);

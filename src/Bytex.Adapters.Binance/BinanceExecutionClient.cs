@@ -847,6 +847,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         string clientId = o.StrOpt("clientOrderId") ?? string.Empty;
         decimal price = o.Has("price") ? o.Dec("price") : 0m;
         decimal stopPrice = o.Has("stopPrice") ? o.Dec("stopPrice") : 0m;
+        decimal iceberg = !_futures && o.Has("icebergQty") ? o.Dec("icebergQty") : 0m;
         decimal avgPx = o.Has("avgPrice") ? o.Dec("avgPrice") : 0m;
         decimal executed = o.Dec("executedQty");
         decimal cumQuote = o.Has("cummulativeQuoteQty") ? o.Dec("cummulativeQuoteQty") : 0m;
@@ -861,7 +862,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             AccountId, marketKey, string.IsNullOrEmpty(clientId) ? null : EngineId(clientId), new VenueOrderId(o.Long("orderId").ToString(CultureInfo.InvariantCulture)),
             o.Str("side") == "BUY" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(o.Str("type"), _futures), MapTif(o.StrOpt("timeInForce")), MapStatus(o.Str("status")),
             instrument.MakeQuantity(o.Dec("origQty")), instrument.MakeQuantity(executed), UnixNanos.FromMilliseconds(time), UnixNanos.FromMilliseconds(update), Clock.Timestamp, Guid.NewGuid(),
-            price > 0m ? instrument.MakePrice(price) : null, stopPrice > 0m ? instrument.MakePrice(stopPrice) : null, TriggerType.Default, null, TrailingOffsetType.Price, null,
+            price > 0m ? instrument.MakePrice(price) : null, stopPrice > 0m ? instrument.MakePrice(stopPrice) : null, TriggerType.Default, null, TrailingOffsetType.Price,
+            iceberg > 0m ? instrument.MakeQuantity(iceberg) : null,
             avgPx > 0m ? avgPx : null, o.StrOpt("timeInForce") == "GTX", o.Bool("reduceOnly"));
     }
 
