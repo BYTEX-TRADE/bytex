@@ -615,6 +615,38 @@ public sealed class BybitInverseAndOptionTests
         Assert.Equal(new Quantity(18.55m, 2), second.BidSize);
     }
 
+    /// <summary>
+    /// GET /v5/market/instruments-info?category=option&amp;baseCoin=ETH, one contract as the live venue answered on
+    /// 2026-12-16. Every ETH option carries the same two-step tick: 0.01 below a premium of 5 and 0.1 from 5 up, in
+    /// priceFilter.tickSizeStep, while priceFilter.tickSize states only the coarse 0.1 and minPrice is 0.01.
+    /// </summary>
+    private const string EthOptionInstruments = """
+        {"retCode":0,"retMsg":"OK","result":{"category":"option","nextPageCursor":"","list":[
+          {"symbolId": 471150, "symbol": "ETH-1JAN27-1850-C-USDT", "status": "Trading", "baseCoin": "ETH", "quoteCoin": "USDT", "settleCoin": "USDT", "optionsType": "Call", "launchTime": "1796889600000", "deliveryTime": "1798790400000", "deliveryFeeRate": "0.00015", "priceFilter": {"minPrice": "0.01", "maxPrice": "41000", "tickSize": "0.1", "tickSizeStep": [{"min": "0", "max": "5", "tickSize": "0.01"}, {"min": "5", "max": "", "tickSize": "0.1"}]}, "lotSizeFilter": {"maxOrderQty": "5000", "minOrderQty": "0.1", "qtyStep": "0.1"}, "displayName": "ETHUSDT-1JAN27-1850-C"}
+        ]},"retExtInfo":{},"time":1797403932077}
+        """;
+
+    /// <summary>The option tickers topic for that contract, recorded live on 2026-12-16: bid 2.91, ask 3.</summary>
+    private const string EthOptionTicker = """
+        {"topic":"tickers.ETH-1JAN27-1850-C-USDT","ts":1797403932077,"type":"snapshot","id":"tickers.ETH-1JAN27-1850-C-USDT-85808697828-1797403932077","data":{"symbol":"ETH-1JAN27-1850-C-USDT","bidPrice":"2.91","bidSize":"334.4","bidIv":"0.7233","askPrice":"3","askSize":"500","askIv":"0.7272","lastPrice":"3.19","highPrice24h":"3.2","lowPrice24h":"2.4","markPrice":"2.53539611","indexPrice":"1391.76547724","markPriceIv":"0.7067","underlyingPrice":"1393.33","openInterest":"918.5","turnover24h":"702608.757","volume24h":"507.8","totalVolume":"1139","totalTurnover":"1611415","delta":"0.03294779","gamma":"0.00035613","vega":"0.21480003","theta":"-0.47296385","predictedDeliveryPrice":"0","change24h":"-0.003125"}}
+        """;
+
+    [Fact]
+    public async Task An_option_quoted_below_its_tick_boundary_keeps_the_venues_finer_tick()
+    {
+        // The venue quotes this call at 2.91 / 3: a premium under 5 moves in hundredths. Rounding it to the 0.1 the
+        // contract states for premiums of 5 and up publishes a bid of 2.9 that nobody is bidding.
+        await using DataRig rig = new(BybitProductType.Option);
+        rig.Routes.On("GET", "/v5/market/instruments-info", EthOptionInstruments);
+        await rig.ConnectAsync();
+
+        await rig.Session.SendTextAsync(EthOptionTicker);
+
+        QuoteTick quote = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(2.91m, quote.Bid.Value);
+        Assert.Equal(3m, quote.Ask.Value);
+    }
+
     [Fact]
     public async Task An_options_trades_are_subscribed_by_underlying_and_arrive_named_by_contract()
     {

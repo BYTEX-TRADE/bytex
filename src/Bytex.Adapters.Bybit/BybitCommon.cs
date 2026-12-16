@@ -868,7 +868,7 @@ public sealed class BybitInstrumentProvider : InstrumentProviderBase
             ? published
             : (implied, implied);
         JsonElement lotFilter = item.GetProperty("lotSizeFilter");
-        decimal tickSize = priceFilter.Dec("tickSize");
+        decimal tickSize = SmallestTick(priceFilter);
         decimal step = _productType == BybitProductType.Spot ? lotFilter.Dec("basePrecision") : lotFilter.Dec("qtyStep");
         if (tickSize <= 0m || step <= 0m)
         {
@@ -976,6 +976,30 @@ public sealed class BybitInstrumentProvider : InstrumentProviderBase
         }
 
         return new CryptoFuture(spec with { InstrumentClass = InstrumentClass.Future }, baseCurrency, item.Ms("launchTime"), item.Ms("deliveryTime"));
+    }
+
+    /// <summary>
+    /// The finest price step the venue accepts on a contract. Where the step depends on the price the venue lists the
+    /// tiers in <c>tickSizeStep</c> and states only one of them as <c>tickSize</c>: every ETH option is 0.01 below a
+    /// premium of 5 and 0.1 from 5 up, with <c>tickSize</c> 0.1. Taking that one rounded every premium under 5 to a
+    /// tenth, so a bid of 2.91 was published as 2.9.
+    /// </summary>
+    private static decimal SmallestTick(JsonElement priceFilter)
+    {
+        decimal tick = priceFilter.Dec("tickSize");
+        if (priceFilter.TryGetProperty("tickSizeStep", out JsonElement steps) && steps.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement step in steps.EnumerateArray())
+            {
+                decimal stepTick = step.Dec("tickSize");
+                if (stepTick > 0m && (tick <= 0m || stepTick < tick))
+                {
+                    tick = stepTick;
+                }
+            }
+        }
+
+        return tick;
     }
 
     /// <summary>
