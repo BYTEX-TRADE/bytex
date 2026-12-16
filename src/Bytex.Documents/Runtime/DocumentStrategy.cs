@@ -759,7 +759,10 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         }
 
         PublishWarmup();
-        List<Bar> held = _heldBack.OrderBy(b => b.EventTime).ToList();
+        List<Bar> held = _heldBack
+            .OrderBy(b => b.EventTime)
+            .ThenBy(b => b.CandleSeries == plan.PrimaryCandleSeries ? 1 : 0)
+            .ToList();
         _heldBack.Clear();
         foreach (Bar bar in held)
         {

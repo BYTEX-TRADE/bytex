@@ -317,4 +317,80 @@ public sealed class WarmupAndSnapshotTests
         Assert.True(Condition(entering, "anywhere").Output);
         Assert.Equal("0", Condition(entering, "anywhere").Params["value"]);
     }
+
+    [Fact]
+    public void Held_back_live_bars_at_same_timestamp_evaluate_secondary_bars_before_primary()
+    {
+        StrategyDocument multi = DocumentJson.Deserialize("""
+            {
+              "schemaVersion": "2.0",
+              "id": "held-back-tie-order",
+              "name": "Held-back tie order",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [
+                { "ref": "m1", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" },
+                { "ref": "m5", "instrument": "primary", "step": 5, "aggregation": "minute", "priceType": "last", "source": "provider" }
+              ],
+              "nodes": [
+                { "id": "p", "type": "data.bars", "params": { "candleSeries": "m1" } },
+                { "id": "s", "type": "data.bars", "params": { "candleSeries": "m5" } },
+                { "id": "above", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.01" }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "s:close", "to": "above:a" },
+                { "from": "above:out", "to": "buy:trigger" }
+              ],
+              "repeat": { "enabled": false }
+            }
+            """);
+
+        CandleSeries primarySeries = new(_instrument.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last), CandleOrigin.Provider);
+        CandleSeries secondarySeries = new(_instrument.Id, new SamplingRule(5, SamplingMethod.Minute, PriceType.Last), CandleOrigin.Provider);
+        UnixNanos t0 = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        UnixNanos t1 = t0.AddNanos(5 * 60_000_000_000L);
+        UnixNanos t2 = t1.AddNanos(5_000_000_000L);
+
+        // Emit primary live bar BEFORE secondary live bar at the identical t1 timestamp while warmup is still pending,
+        // then advance clock past WarmupStartDelayNanos + WarmupTimeout via a secondary bar at t2 to trigger FinishWarmup().
+        Bar pHeld = new(primarySeries, _instrument.MakePrice(100m), _instrument.MakePrice(101m), _instrument.MakePrice(99m), _instrument.MakePrice(100m), _instrument.MakeQuantity(1m), t1, t1);
+        Bar sHeld = new(secondarySeries, _instrument.MakePrice(200m), _instrument.MakePrice(201m), _instrument.MakePrice(199m), _instrument.MakePrice(200m), _instrument.MakeQuantity(1m), t1, t1);
+        Bar sLater = new(secondarySeries, _instrument.MakePrice(200m), _instrument.MakePrice(201m), _instrument.MakePrice(199m), _instrument.MakePrice(200m), _instrument.MakeQuantity(1m), t2, t2);
+
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "held-back-tie" });
+        engine.AddInstrument(_instrument);
+        engine.TradingRuntime.AddDataClient(new SilentDataClient(Fixtures.Sim, engine.TradingRuntime.Services));
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Cash,
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT)],
+        });
+        // Add in order pHeld -> sHeld so OrderBy(EventTime) alone would keep pHeld before sHeld.
+        engine.AddData([pHeld, sHeld, sLater]);
+        DocumentStrategy strategy = new(new DocumentStrategyConfig
+        {
+            Document = multi,
+            StrategyId = new StrategyId("Doc-HBT"),
+            Environment = TradingEnvironment.Sandbox,
+            WarmupBars = 5,
+            WarmupTimeout = TimeSpan.FromMilliseconds(50),
+        });
+        engine.AddStrategy(strategy);
+        engine.Run(t1);
+
+        // At t1 (the only primary frame), s:close must already be 200 so buy:trigger fires once.
+        Assert.Equal(1, engine.GetResult().TotalOrders);
+    }
+
+    private sealed class SilentDataClient : Bytex.Core.Adapters.DataClientBase
+    {
+        public SilentDataClient(Venue venue, Bytex.Core.Adapters.TradingRuntimeServices services)
+            : base(new ClientId("SILENT-WARMUP"), venue, services)
+        {
+        }
+
+        public override Task RequestAsync(Bytex.Core.Model.Commands.RequestCommand command, CancellationToken ct) =>
+            Task.CompletedTask;
+    }
 }
