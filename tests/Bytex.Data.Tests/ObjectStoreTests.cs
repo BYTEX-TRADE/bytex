@@ -120,6 +120,23 @@ public sealed class ObjectStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task An_open_reader_keeps_a_complete_snapshot_across_text_replacement()
+    {
+        LocalObjectStore store = Local();
+        const string Key = "instruments/market.json";
+        await store.WriteTextAsync(Key, "old-data");
+        using FileStream reader = new(Path.Combine(_root, Key), FileMode.Open, FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete, bufferSize: 1);
+        Assert.Equal('o', (char)reader.ReadByte());
+
+        await store.WriteTextAsync(Key, "new-text");
+
+        using StreamReader remaining = new(reader);
+        Assert.Equal("ld-data", await remaining.ReadToEndAsync());
+        Assert.Equal("new-text", store.ReadText(Key));
+    }
+
+    [Fact]
     public async Task A_move_replaces_what_is_there_and_leaves_nothing_behind()
     {
         LocalObjectStore store = Local();
