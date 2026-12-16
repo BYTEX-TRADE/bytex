@@ -135,6 +135,26 @@ public sealed class Position
             throw new ArgumentException($"Fill instrument {fill.MarketKey} does not match position {MarketKey}.", nameof(fill));
         }
 
+        if (fill.PositionId is { } positionId && positionId != Id)
+        {
+            throw new ArgumentException($"Fill position {positionId} does not match position {Id}.", nameof(fill));
+        }
+
+        if (fill.AccountId is { } accountId && accountId != AccountId)
+        {
+            throw new ArgumentException($"Fill account {accountId} does not match position account {AccountId}.", nameof(fill));
+        }
+
+        if (fill.StrategyId != StrategyId)
+        {
+            throw new ArgumentException($"Fill strategy {fill.StrategyId} does not match position strategy {StrategyId}.", nameof(fill));
+        }
+
+        if (!fill.LastQty.IsPositive)
+        {
+            throw new ArgumentException("Fill quantity must be positive.", nameof(fill));
+        }
+
         if (_tradeIds.Contains(fill.TradeId))
         {
             return;
