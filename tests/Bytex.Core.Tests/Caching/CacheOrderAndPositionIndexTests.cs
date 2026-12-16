@@ -354,4 +354,36 @@ public class CacheOrderAndPositionIndexTests
         Assert.True(healthy);
         Assert.False(cache.CheckIntegrity());
     }
+
+    [Fact]
+    public void Replacing_an_order_updates_cached_order_lists_and_prunes_stale_secondary_indexes()
+    {
+        Cache cache = new();
+        OrderScheduleId twap = new("TWAP");
+        ClientOrderId spawnId = new("O-PARENT");
+        StopLimitOrder held = StopLimitOrder.Create(
+            TestOrders.Params("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", orderScheduleId: twap, execSpawnId: spawnId),
+            Price.Parse("50000.00"),
+            Price.Parse("49900.00"));
+        LimitOrder sibling = TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Sell, "1.000", "52000.00");
+        cache.AddOrder(held);
+        cache.AddOrder(sibling);
+        held.Apply(TestEvents.Submitted(held));
+        held.Apply(TestEvents.Accepted(held, "V-OLD"));
+        cache.UpdateOrder(held);
+        cache.AddOrderList(new OrderList(new OrderListId("OL-1"), [held, sibling]));
+
+        LimitOrder replacement = TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        replacement.Apply(TestEvents.Submitted(replacement));
+        replacement.Apply(TestEvents.Accepted(replacement, "V-NEW"));
+        cache.ReplaceOrder(replacement);
+
+        OrderList list = cache.OrderList(new OrderListId("OL-1"))!;
+        Assert.Same(replacement, list.Orders[0]);
+        Assert.Same(sibling, list.Orders[1]);
+        Assert.Null(cache.OrderForVenueId(new VenueOrderId("V-OLD")));
+        Assert.Same(replacement, cache.OrderForVenueId(new VenueOrderId("V-NEW")));
+        Assert.Empty(cache.OrdersForOrderSchedule(twap));
+        Assert.Empty(cache.OrdersForExecSpawn(spawnId));
+    }
 }
