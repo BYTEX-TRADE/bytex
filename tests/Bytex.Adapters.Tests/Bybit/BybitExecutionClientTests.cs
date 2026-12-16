@@ -490,6 +490,22 @@ public sealed class BybitExecutionClientTests
     }
 
     [Theory]
+    [InlineData("MarkPrice", TriggerType.MarkPrice)]
+    [InlineData("IndexPrice", TriggerType.IndexPrice)]
+    [InlineData("LastPrice", TriggerType.LastPrice)]
+    [InlineData("", TriggerType.Default)]
+    public async Task Conditional_order_reports_preserve_the_trigger_price_source(string source, TriggerType expected)
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        string row = OrderRow(status: "Untriggered", stopOrderType: "Stop")
+            .Replace("\"triggerPrice\":\"0\"", $"\"triggerPrice\":\"24000.0\",\"triggerBy\":\"{source}\"", StringComparison.Ordinal);
+
+        OrderStatusReport report = await SingleReportAsync(rig, row);
+
+        Assert.Equal(expected, report.TriggerType);
+    }
+
+    [Theory]
     [InlineData("Market", "", OrderType.Market)]
     [InlineData("Limit", "", OrderType.Limit)]
     [InlineData("Market", "UNKNOWN", OrderType.Market)]
