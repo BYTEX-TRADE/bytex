@@ -275,8 +275,11 @@ public sealed class TrackedOrder
         switch (e)
         {
             case OrderFilled f:
+                // An order filled in pieces is one order, and its price is what the pieces averaged.
                 PendingFilled = true;
-                FillPrice = f.LastPx.Value;
+                FilledQuantity += f.LastQty.Value;
+                FilledValue += f.LastQty.Value * f.LastPx.Value;
+                FillPrice = FilledValue / FilledQuantity;
                 PositionId = f.PositionId ?? PositionId;
                 break;
             case OrderDenied denied:
