@@ -138,9 +138,8 @@ public sealed class LocalObjectStore : IObjectStore
 
     public async Task WriteTextAsync(string key, string text, CancellationToken ct = default)
     {
-        string path = Resolve(key);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        await File.WriteAllTextAsync(path, text, ct).ConfigureAwait(false);
+        ArgumentNullException.ThrowIfNull(text);
+        await WriteAsync(key, stream => stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(text), ct).AsTask(), ct).ConfigureAwait(false);
     }
 
     public Task<Stream> OpenReadAsync(string key, CancellationToken ct = default) =>
@@ -162,7 +161,15 @@ public sealed class LocalObjectStore : IObjectStore
                 await write(stream).ConfigureAwait(false);
             }
 
-            File.Move(working, path, overwrite: true);
+            if (File.Exists(path))
+            {
+                // Keep readers that share deletion on the original version, including on Windows.
+                File.Replace(working, path, destinationBackupFileName: null);
+            }
+            else
+            {
+                File.Move(working, path, overwrite: true);
+            }
         }
         catch
         {
