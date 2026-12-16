@@ -1,0 +1,39 @@
+{
+  "engine": {
+    "runId": "flow-gap",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": ["10000 USDT", "0 BTC"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./artifacts/flow-gap/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Two-bar money flow gap",
+      "payload": {
+        "documentPath": "./examples/community/therealXiaomanChu-flow-gap/strategy.json",
+        "strategyId": "FlowGap-001"
+      }
+    }
+  ],
+  "outputDirectory": "./artifacts/flow-gap/reports"
+}
