@@ -7,7 +7,9 @@ using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Model.Reports;
 using Bytex.Core.Plugins;
 using Bytex.Core.Trading;
 using Bytex.Live.Control;
@@ -880,5 +882,72 @@ public sealed class NodeControlTests
             "a node whose checks have all succeeded reports no reason for a failure");
         Assert.False(reconciliation.TryGetProperty("lastFailureTs", out JsonElement lastFailure) && lastFailure.ValueKind != JsonValueKind.Null,
             "a node whose checks have all succeeded reports no time for a failure");
+    }
+
+    [Fact]
+    public async Task Flatten_closes_a_position_the_node_holds_for_no_strategy_on_it()
+    {
+        // A position the venue reported at start-up, on an instrument no strategy claims, is adopted under EXTERNAL. It
+        // is counted in every status, and flatten is documented to close every position, so it closes this one too.
+        Journal journal = new();
+        PluginRegistry registry = new();
+        Instrument instrument = TestInstruments.BtcUsdt("FAKE");
+        ExecutionMassStatus reported = new(new ClientId("FAKE-EXEC"), new AccountId("FAKE-001"), new Venue("FAKE"), [], [],
+            [new PositionStatusReport(new AccountId("FAKE-001"), instrument.Id, PositionSide.Long, new Quantity(0.25m, 5), new UnixNanos(1), new UnixNanos(1), Guid.NewGuid(), AvgPxOpen: 50_000m)],
+            new UnixNanos(1), Guid.NewGuid());
+        FakeDataClientFactory dataFactory = new(journal);
+        FakeExecutionClientFactory execFactory = new(journal)
+        {
+            Configure = exec =>
+            {
+                exec.MarketFillPrice = 50_000m;
+                exec.MassStatus = reported;
+            },
+        };
+        registry.AddDataClientFactory(dataFactory);
+        registry.AddExecutionClientFactory(execFactory);
+
+        await using TradingNode node = new(
+            new TradingNodeConfig
+            {
+                TradingRuntime = new TradingRuntimeConfig { Environment = TradingEnvironment.Live, ModuleHostId = new ModuleHostId("TESTER-001") },
+                DataClients = [new ClientEntry("FAKE", "FAKE-DATA", new FakeDataClientConfig())],
+                ExecutionClients = [new ClientEntry("FAKE", "FAKE-EXEC", new FakeExecutionClientConfig())],
+                HeartbeatInterval = TimeSpan.Zero,
+            },
+            registry);
+        node.AddInstrument(instrument);
+        node.AddStrategy(new ProbeStrategy("Probe-001"));
+        string channel = "ctl-" + Guid.NewGuid().ToString("N")[..8];
+        await using NodeControlServer server = new(channel, node, TimeSpan.FromMinutes(10));
+        server.Start();
+        await node.StartAsync().WaitAsync(_timeout);
+        FakeExecutionClient exec = execFactory.Created.Single().Client;
+
+        Position adopted = Assert.Single(await node.Loop.InvokeAsync(() => node.TradingRuntime.Cache.PositionsOpen()).WaitAsync(_timeout));
+        Assert.Equal(StrategyId.External, adopted.StrategyId);
+
+        await using NodeControlClient client = await NodeControlClient.ConnectAsync(channel, _timeout);
+        using CancellationTokenSource limit = new(_timeout);
+        await using IAsyncEnumerator<ControlMessage> messages = client.ReadAsync(limit.Token).GetAsyncEnumerator();
+        await NextAsync(messages, ControlProtocol.Hello);
+
+        await client.FlattenAsync();
+
+        // The status is built on the loop behind the flatten, so once it is here the flatten has run.
+        await client.RequestStatusAsync();
+        await NextAsync(messages, ControlProtocol.Status);
+        DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (DateTime.UtcNow < deadline && !exec.Submitted.Any(c => c.Order.IsReduceOnly))
+        {
+            await Task.Delay(10);
+        }
+
+        SubmitOrder close = Assert.Single(exec.Submitted, c => c.Order.IsReduceOnly);
+        Assert.Equal(OrderSide.Sell, close.Order.Side);
+        Assert.Equal(instrument.MakeQuantity(0.25m), close.Order.Quantity);
+        Assert.Equal(instrument.Id, close.Order.MarketKey);
+
+        await node.StopAsync().WaitAsync(_timeout);
     }
 }

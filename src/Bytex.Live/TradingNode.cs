@@ -1012,28 +1012,35 @@ public sealed class TradingNode : IAsyncDisposable
 /// </summary>
 public static class ShutdownHelper
 {
-    public static void Flatten(Strategy strategy, TradingRuntime tradingRuntime, bool cancelOrders, bool closePositions)
+    public static void Flatten(Strategy strategy, TradingRuntime tradingRuntime, bool cancelOrders, bool closePositions) =>
+        Flatten(strategy.StrategyId, tradingRuntime, cancelOrders, closePositions);
+
+    /// <summary>
+    /// The same for what the node holds under a strategy id with no strategy behind it: a position or an order adopted
+    /// from the venue at reconciliation for no claiming strategy is held as EXTERNAL.
+    /// </summary>
+    internal static void Flatten(StrategyId strategyId, TradingRuntime tradingRuntime, bool cancelOrders, bool closePositions)
     {
         ModuleHostId moduleHostId = tradingRuntime.ModuleHostId;
         UnixNanos now = tradingRuntime.Clock.Timestamp;
         if (cancelOrders)
         {
-            foreach (MarketKey marketKey in tradingRuntime.Cache.OrdersOpen(strategyId: strategy.StrategyId).Select(o => o.MarketKey).Distinct().ToList())
+            foreach (MarketKey marketKey in tradingRuntime.Cache.OrdersOpen(strategyId: strategyId).Select(o => o.MarketKey).Distinct().ToList())
             {
                 tradingRuntime.MessageBus.Send(Core.Model.Commands.Endpoints.OrderPolicyExecute,
-                    new Core.Model.Commands.CancelAllOrders(moduleHostId, strategy.StrategyId, marketKey, null, null, Guid.NewGuid(), now));
+                    new Core.Model.Commands.CancelAllOrders(moduleHostId, strategyId, marketKey, null, null, Guid.NewGuid(), now));
             }
         }
 
         if (closePositions)
         {
-            OrderFactory factory = new(moduleHostId, strategy.StrategyId, tradingRuntime.Clock, tradingRuntime.Cache.Orders(strategyId: strategy.StrategyId).Count + 1000);
-            foreach (Core.Model.Positions.Position position in tradingRuntime.Cache.PositionsOpen(strategyId: strategy.StrategyId))
+            OrderFactory factory = new(moduleHostId, strategyId, tradingRuntime.Clock, tradingRuntime.Cache.Orders(strategyId: strategyId).Count + 1000);
+            foreach (Core.Model.Positions.Position position in tradingRuntime.Cache.PositionsOpen(strategyId: strategyId))
             {
                 Core.Model.Orders.MarketOrder order = factory.Market(position.MarketKey, position.Side.ClosingSide(), position.Quantity, reduceOnly: true, tags: ["SHUTDOWN"]);
                 tradingRuntime.Cache.AddOrder(order, position.Id);
                 tradingRuntime.MessageBus.Send(Core.Model.Commands.Endpoints.OrderPolicyExecute,
-                    new Core.Model.Commands.SubmitOrder(moduleHostId, strategy.StrategyId, order, position.Id, null, null, Guid.NewGuid(), now));
+                    new Core.Model.Commands.SubmitOrder(moduleHostId, strategyId, order, position.Id, null, null, Guid.NewGuid(), now));
             }
         }
     }
