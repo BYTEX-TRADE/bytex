@@ -33,6 +33,16 @@ internal abstract class NodeBase : INodeEvaluator
     {
     }
 
+    /// <summary>
+    /// Evaluates a trigger input: discrete <see cref="Catalog.ValueKind.Pulse"/> outputs fire on every true frame,
+    /// while sustained <see cref="Catalog.ValueKind.Bool"/> conditions fire only on a rising edge.
+    /// </summary>
+    protected bool Triggered(EvalContext ctx, Edge edge, string input = "trigger")
+    {
+        bool current = ctx.Bool(input);
+        return Ctx.IsPulseInput(input) ? current : edge.Rising(current);
+    }
+
     protected static string F(decimal value) => value.ToString("0.########", System.Globalization.CultureInfo.InvariantCulture);
 }
 

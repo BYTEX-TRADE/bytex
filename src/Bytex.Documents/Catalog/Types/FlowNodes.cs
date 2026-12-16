@@ -143,7 +143,7 @@ internal static class FlowNodes
                 _count = 0;
             }
 
-            if (_edge.Rising(ctx.Bool("increment")))
+            if (Triggered(ctx, _edge, "increment"))
             {
                 _count++;
             }
@@ -204,7 +204,7 @@ internal static class FlowNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
+            bool fire = Triggered(ctx, _edge);
             if (fire)
             {
                 ctx.Emit("complete", "run complete");

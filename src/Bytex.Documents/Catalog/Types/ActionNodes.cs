@@ -381,7 +381,7 @@ internal static class ActionNodes
         {
             Instrument instrument = RequireInstrument();
             _order.Refresh(Services);
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
+            bool fire = Triggered(ctx, _edge);
             bool onlyWhenFlat = P.Bool("onlyWhenFlat", true);
             if (fire && onlyWhenFlat && !Services.Portfolio.IsFlat(instrument.Id))
             {
@@ -579,7 +579,7 @@ internal static class ActionNodes
         {
             Instrument instrument = RequireInstrument();
             _entry.Refresh(Services);
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
+            bool fire = Triggered(ctx, _edge);
             if (fire && P.Bool("onlyWhenFlat", true) && !Services.Portfolio.IsFlat(instrument.Id))
             {
                 fire = false;
@@ -738,7 +738,7 @@ internal static class ActionNodes
                 Cancel(ctx, "the position closed");
             }
 
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
+            bool fire = Triggered(ctx, _edge);
             if (fire && position is null)
             {
                 fire = false;
@@ -1125,7 +1125,7 @@ internal static class ActionNodes
             }
 
             bool working = _orders.Any(o => o.IsWorking);
-            if (_edge.Rising(ctx.Bool("trigger")) && !working && ctx.Dec("from") is { } from && ctx.Dec("to") is { } to)
+            if (Triggered(ctx, _edge) && !working && ctx.Dec("from") is { } from && ctx.Dec("to") is { } to)
             {
                 int levels = P.Int("levels", 4);
                 OrderSide side = Side(P.Str("side", "buy"));
@@ -1188,7 +1188,7 @@ internal static class ActionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
+            bool fire = Triggered(ctx, _edge);
             if (fire)
             {
                 string scope = P.Str("scope", "all");
@@ -1242,7 +1242,7 @@ internal static class ActionNodes
         public override void Evaluate(EvalContext ctx)
         {
             _order.Refresh(Services);
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
+            bool fire = Triggered(ctx, _edge);
             if (fire && !Services.Portfolio.IsFlat(Ctx.MarketKey))
             {
                 Close(ctx);
@@ -1299,7 +1299,7 @@ internal static class ActionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
+            bool fire = Triggered(ctx, _edge);
             if (fire && ctx.Dec("price") is { } priceValue)
             {
                 Instrument instrument = RequireInstrument();
@@ -1380,7 +1380,7 @@ internal static class ActionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
+            bool fire = Triggered(ctx, _edge);
             if (fire && ctx.Dec("price") is { } priceValue)
             {
                 Instrument instrument = RequireInstrument();
@@ -1418,7 +1418,7 @@ internal static class ActionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
+            bool fire = Triggered(ctx, _edge);
             if (fire)
             {
                 Instrument instrument = RequireInstrument();
@@ -1455,7 +1455,7 @@ internal static class ActionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
+            bool fire = Triggered(ctx, _edge);
             if (fire)
             {
                 Services.PublishSignal(P.Str("name", "signal"), ctx.Dec("value") ?? P.Dec("value", 1m));
@@ -1478,7 +1478,7 @@ internal static class ActionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
+            bool fire = Triggered(ctx, _edge);
             if (fire)
             {
                 ctx.Emit("note", P.Str("message", "note"));

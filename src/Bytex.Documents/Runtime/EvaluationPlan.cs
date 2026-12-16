@@ -199,9 +199,23 @@ public sealed class EvaluationPlan
 
             sourceCandleSeries[id] = source;
 
+            HashSet<string> pulseInputs = new(StringComparer.Ordinal);
+            foreach ((string inputPort, string from) in nodeInputs)
+            {
+                (string fromNode, string fromPort) = EdgeDef.Split(from);
+                if (byId.TryGetValue(fromNode, out NodeDef? upstreamNode)
+                    && catalog.Find(upstreamNode.Type)?.Output(fromPort)?.Kind == ValueKind.Pulse)
+                {
+                    pulseInputs.Add(inputPort);
+                }
+            }
+
             MarketKey marketKey = nodeParams.StrOrNull("instrument") is { } iref && instrumentRefs.TryGetValue(iref, out MarketKey resolved) ? resolved : source?.MarketKey ?? primaryInstrument;
             Instrument? instrument = services.Cache.Instrument(marketKey);
-            NodeBuildContext build = new(document, node, descriptor, nodeParams, instrument, marketKey, source, nodeInputs.Keys.ToHashSet(StringComparer.Ordinal), services);
+            NodeBuildContext build = new(document, node, descriptor, nodeParams, instrument, marketKey, source, nodeInputs.Keys.ToHashSet(StringComparer.Ordinal), services)
+            {
+                PulseInputs = pulseInputs,
+            };
             INodeEvaluator evaluator = (descriptor.Factory ?? throw new InvalidOperationException($"Node type '{node.Type}' has no runtime."))(build);
             planned.Add(new PlannedNode(node, descriptor, evaluator, nodeInputs, source, phaseOf.GetValueOrDefault(id)));
         }
