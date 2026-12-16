@@ -212,7 +212,7 @@ public static class HyperliquidHistory
             // hour - the venue writes it a few tens of milliseconds late, measured at .015 to .068 past - so the
             // cursor moves to one past the newest row rather than to a computed boundary, which would either skip a
             // settlement or fetch the same page for ever.
-            if (count < HyperliquidVenue.FundingPage || newest == long.MinValue)
+            if (count < HyperliquidVenue.FundingPage || newest < cursor || newest == long.MaxValue)
             {
                 break;
             }
