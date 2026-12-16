@@ -91,7 +91,9 @@ deserialises `payload` into the strategy's config type and calls its
 constructor.
 
 A file may contain an array of run configurations; they are executed in
-sequence and each gets its own report directory under `outputDirectory`.
+sequence and each gets its own report directory under `outputDirectory`, named
+after its `runId`. A run id used again in the same array is numbered: `sample`,
+`sample-001`.
 
 ## Run a strategy document
 

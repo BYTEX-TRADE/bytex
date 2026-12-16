@@ -105,6 +105,23 @@ public sealed class BacktestNodeTests : IDisposable
     }
 
     [Fact]
+    public async Task Runs_of_one_list_that_share_an_id_keep_a_report_directory_each()
+    {
+        await WriteGoldenCatalogAsync();
+        string output = Path.Combine(_root, "reports");
+
+        IReadOnlyList<BacktestResult> results = await NodeWithEmaProvider().RunAsync(
+            [GoldenRun("copied", 2m, outputDirectory: output), GoldenRun("copied", 4m, outputDirectory: output), GoldenRun("copied", 2m, outputDirectory: output)]);
+
+        Assert.Equal(["copied", "copied-001", "copied-002"], results.Select(r => r.RunId));
+        Assert.Equal(results.Select(r => r.RunId), Directory.GetDirectories(output).Select(d => Path.GetFileName(d)).Order(StringComparer.Ordinal));
+
+        // Each directory holds its own run: the second traded twice the size of the first.
+        Assert.Contains("\"endingBalance\": 9995.564", await File.ReadAllTextAsync(Path.Combine(output, "copied", "result.json")), StringComparison.Ordinal);
+        Assert.Contains("\"endingBalance\": 9991.128", await File.ReadAllTextAsync(Path.Combine(output, "copied-001", "result.json")), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Quote_data_from_the_catalog_drives_the_simulated_venue()
     {
         MarketArchive catalog = new(CatalogPath);
