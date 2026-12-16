@@ -251,11 +251,14 @@ public sealed class MarketDataService : Component, IDataClientSink
                 return;
             case SubscribeOrderBookDeltas deltas:
                 _bookTypes[deltas.MarketKey] = deltas.BookType;
-                _cache.GetOrCreateOrderBook(deltas.MarketKey, deltas.BookType);
+                // A previous subscription may have left a book that applies different depth rules.
+                // The first subscriber to the new feed decides how its deltas are interpreted.
+                if (_cache.OrderBook(deltas.MarketKey)?.BookType != deltas.BookType)
+                {
+                    _cache.AddOrderBook(new OrderBook(deltas.MarketKey, deltas.BookType));
+                }
                 break;
             case SubscribeOrderBookSnapshots snapshots:
-                _bookTypes[snapshots.MarketKey] = snapshots.BookType;
-                _cache.GetOrCreateOrderBook(snapshots.MarketKey, snapshots.BookType);
                 StartSnapshotTimer(snapshots);
                 // Snapshots are produced locally from deltas; ensure a delta feed exists.
                 HandleSubscribe(new SubscribeOrderBookDeltas(snapshots.MarketKey, snapshots.BookType, snapshots.Depth, snapshots.ClientId, Guid.NewGuid(), snapshots.CreatedTime));
