@@ -347,4 +347,66 @@ public sealed class BacktestStatisticsTests
         Assert.Equal(50m, usdt.MaxDrawdown);
         Assert.Equal(0.05m, usdt.MaxDrawdownPercent);
     }
+
+    [Fact]
+    public void Constant_positive_daily_returns_report_zero_sharpe_instead_of_floating_point_noise()
+    {
+        // Start 100 000 with zero fees across three consecutive UTC days:
+        // Day 0: buy 100 at 100 -> mark at 200 -> equity 110 000 (+10%).
+        // Day 1: add 10 at 200 -> mark at 300 -> equity 121 000 (+10%).
+        // Day 2: add 11 at 300 -> mark at 400 -> equity 133 100 (+10%).
+        // All three daily returns equal 0.1, so the true sample standard deviation is 0 and Sharpe must be 0.
+        const long day = StatisticsScenario.Day;
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            StartingBalances = [new Money(100_000m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        });
+        sim.Quote(1000, 100.0m, 100.0m, size: 1000m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(100m))))
+            .Quote(2000, 200.0m, 200.0m, size: 1000m)
+            .At(day + 500, s => s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(10m))))
+            .Quote(day + 2000, 300.0m, 300.0m, size: 1000m)
+            .At((2 * day) + 500, s => s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(11m))))
+            .Quote((2 * day) + 2000, 400.0m, 400.0m, size: 1000m)
+            .Run();
+
+        BacktestResult result = sim.Engine.GetResult();
+        CurrencyStatistics usdt = Usdt(result);
+
+        Assert.Equal([100_000m, 110_000m, 121_000m, 133_100m], result.EquityCurves[Currencies.USDT].Select(p => p.Equity));
+        Assert.Equal(0d, usdt.SharpeRatio);
+        Assert.Equal(0d, usdt.SortinoRatio);
+    }
+
+    [Fact]
+    public void Constant_negative_daily_returns_report_zero_sharpe_and_exact_sortino()
+    {
+        // Start 100 000 with zero fees across three consecutive UTC days:
+        // Day 0: short 100 at 100 -> mark at 200 -> equity 90 000 (-10%).
+        // Day 1: buy 10 at 200 (-1 000 realised, short 90) -> mark at 300 -> equity 81 000 (-10%).
+        // Day 2: buy 9 at 300 (-2 800 realised, short 81) -> mark at 400 -> equity 72 900 (-10%).
+        // Daily returns are [-0.1, -0.1, -0.1]: sample std is 0 (Sharpe = 0), downside dev is 0.1 (Sortino = -sqrt(252)).
+        const long day = StatisticsScenario.Day;
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            StartingBalances = [new Money(100_000m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        });
+        sim.Quote(1000, 100.0m, 100.0m, size: 1000m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Sell, sim.Qty(100m))))
+            .Quote(2000, 200.0m, 200.0m, size: 1000m)
+            .At(day + 500, s => s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(10m))))
+            .Quote(day + 2000, 300.0m, 300.0m, size: 1000m)
+            .At((2 * day) + 500, s => s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(9m))))
+            .Quote((2 * day) + 2000, 400.0m, 400.0m, size: 1000m)
+            .Run();
+
+        BacktestResult result = sim.Engine.GetResult();
+        CurrencyStatistics usdt = Usdt(result);
+
+        Assert.Equal([100_000m, 90_000m, 81_000m, 72_900m], result.EquityCurves[Currencies.USDT].Select(p => p.Equity));
+        Assert.Equal(0d, usdt.SharpeRatio);
+        Assert.Equal(-Math.Sqrt(252d), usdt.SortinoRatio, 6);
+    }
 }
