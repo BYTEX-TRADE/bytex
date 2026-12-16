@@ -1,28 +1,21 @@
 {
-  "schemaVersion": "1.0",
-  "kind": "backtest",
-  "venue": "binance",
-  "range": {
-    "startUtc": "2024-01-01T00:00:00Z",
-    "endUtc": "2026-12-15T00:00:00Z"
-  },
-  "downloadRange": {
-    "startUtc": "2023-11-01T00:00:00Z",
-    "endUtc": "2026-12-15T00:00:00Z"
-  },
-  "startingBalances": {
-    "USDT": 10000
-  },
-  "fees": {
-    "makerBps": 10,
-    "takerBps": 10
-  },
-  "slippageBps": 5,
-  "warmupBars": 200,
-  "payload": {
-    "documentPath": "examples/community/ammnesia22-trend-pullback-resumption/strategy.json",
-    "dataCatalogDirectory": "./catalog",
-    "downloadCandleInterval": "4h",
-    "includeTradeTicks": false
-  }
+  "runs": [
+    {
+      "id": "ammnesia22-trend-pullback-resumption",
+      "kind": "document",
+      "payload": {
+        "documentPath": "examples/community/ammnesia22-trend-pullback-resumption/strategy.json",
+        "parameters": { "emaPeriod": "100", "rsiLevel": "50", "atrMult": "3", "riskPct": "0.5" }
+      },
+      "data": {
+        "source": "catalog",
+        "path": "./catalog-ammnesia22",
+        "candleSeries": ["bx-candle:v2/SIM/BTCUSDT/minute/240/last/provider"],
+        "warmupBars": 0
+      },
+      "execution": { "feeBps": 10, "slippageBps": 5, "rejectOnInsufficientBalance": true },
+      "range": { "from": "2025-01-01T00:00:00Z", "to": "2025-03-01T00:00:00Z" },
+      "startingBalances": { "USDT": "10000" }
+    }
+  ]
 }
