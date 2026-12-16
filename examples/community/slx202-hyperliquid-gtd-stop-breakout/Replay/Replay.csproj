@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Slx202HyperliquidGtdStopBreakout.csproj" />
+    <ProjectReference Include="../../../../src/Bytex.Adapters.Hyperliquid/Bytex.Adapters.Hyperliquid.csproj" />
+    <ProjectReference Include="../../../../src/Bytex.Backtest/Bytex.Backtest.csproj" />
+  </ItemGroup>
+</Project>
