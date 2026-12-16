@@ -90,6 +90,16 @@ internal static class HyperliquidPayloads
         {"channel":"trades","data":[{"coin":"BTC","side":"B","px":"83770.0","sz":"0.00819","time":1790358604045,"hash":"0x0000000000000000000000000000000000000000000000000000000000000000","tid":437413095582311,"users":["0x10d944a35f99c141b9121ec3693000531825bef8","0x1a2e6afa298b1cc50939b4b2b0b430e3c1ef3459"]},{"coin":"BTC","side":"A","px":"83769.0","sz":"0.0048","time":1790358606027,"hash":"0xa7c8a1a1ff42f7b2a9420445311dcb0201b500879a4616844b914cf4be46d19d","tid":784469253141982,"users":["0xdfdac7220711df4e8c362db7d11eef2bd0c51188","0x1a2e6afa298b1cc50939b4b2b0b430e3c1ef3459"]}]}
         """;
 
+    /// <summary>
+    /// What the trades channel sends first after a reconnect. The venue opens every trades subscription with its
+    /// most recent trades - measured on 2026-12-16: thirty BTC trades from the previous ten seconds arrived before
+    /// any new one, with no flag marking them as a snapshot. So after a reconnect the two trades of
+    /// <see cref="TradesChannel"/> come again, followed here by one made while the socket was down.
+    /// </summary>
+    public const string TradesChannelAfterReconnect = """
+        {"channel":"trades","data":[{"coin":"BTC","side":"B","px":"83770.0","sz":"0.00819","time":1790358604045,"hash":"0x0000000000000000000000000000000000000000000000000000000000000000","tid":437413095582311,"users":["0x10d944a35f99c141b9121ec3693000531825bef8","0x1a2e6afa298b1cc50939b4b2b0b430e3c1ef3459"]},{"coin":"BTC","side":"A","px":"83769.0","sz":"0.0048","time":1790358606027,"hash":"0xa7c8a1a1ff42f7b2a9420445311dcb0201b500879a4616844b914cf4be46d19d","tid":784469253141982,"users":["0xdfdac7220711df4e8c362db7d11eef2bd0c51188","0x1a2e6afa298b1cc50939b4b2b0b430e3c1ef3459"]},{"coin":"BTC","side":"B","px":"83771.0","sz":"0.012","time":1790358609517,"hash":"0x3c1e5b7a90d24f6e8a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6071","tid":918273645501234,"users":["0x10d944a35f99c141b9121ec3693000531825bef8","0x1a2e6afa298b1cc50939b4b2b0b430e3c1ef3459"]}]}
+        """;
+
     /// <summary>A real best-bid-and-offer message. The two sides are an ARRAY, not two named fields.</summary>
     public const string BboChannel = """
         {"channel":"bbo","data":{"coin":"BTC","time":1790358617881,"bbo":[{"px":"83757.0","sz":"22.61305","n":81},{"px":"83758.0","sz":"0.00016","n":1}]}}
