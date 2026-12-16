@@ -42,6 +42,11 @@ public static class LegacyArchiveMigration
             if (destination.List(string.Empty).Count != 0) { throw new InvalidDataException("A new migration destination must be empty."); }
             await AtomicTextAsync(destination, inventoryKey, inventory, ct).ConfigureAwait(false);
         }
+        const string completionKey = "migration/completed.json";
+        if (destination.Exists(completionKey) && destination.ReadText(completionKey) != inventory)
+        {
+            throw new InvalidDataException("Migration completion checkpoint differs from the source inventory.");
+        }
         int converted = 0;
         foreach (Input input in inputs)
         {
@@ -115,7 +120,7 @@ public static class LegacyArchiveMigration
                 throw new InvalidDataException("Source changed while being converted; destination must not be accepted.");
             }
         }
-        await AtomicTextAsync(destination, "migration/completed.json", inventory, ct).ConfigureAwait(false);
+        await AtomicTextAsync(destination, completionKey, inventory, ct).ConfigureAwait(false);
         return converted;
     }
 
