@@ -104,6 +104,26 @@ public class OrderPolicyCashBalanceTests
         AssertInsufficient(h);
     }
 
+    [Theory]
+    [InlineData(AccountType.Cash)]
+    [InlineData(AccountType.Margin)]
+    public void A_quote_sized_sale_at_a_zero_bid_is_denied_instead_of_disappearing(AccountType type)
+    {
+        RiskHarness h = new();
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        Account account = type == AccountType.Cash
+            ? new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.BTC, 1m, 0m)))
+            : new MarginAccount(TestEvents.MarginState(TestIds.BinanceAccount, (Currencies.USDT, 1000m, 0m)));
+        h.Cache.AddAccount(account);
+        h.Cache.AddQuoteTick(new QuoteTick(TestIds.BtcUsdt, Price.Parse("0.00"), Price.Parse("50000.00"),
+            Quantity.Zero(3), Quantity.Parse("1.000"), TestOrders.T0, TestOrders.T0));
+
+        h.Submit(TestOrders.Market("O-S", TestIds.BtcUsdt, OrderSide.Sell, "500", quoteQuantity: true));
+
+        Assert.Empty(h.Forwarded);
+        Assert.Equal("PRICE_NOT_POSITIVE", Assert.Single(h.Denied).Reason);
+    }
+
     [Fact]
     public void Reduce_only_order_skips_the_balance_check()
     {

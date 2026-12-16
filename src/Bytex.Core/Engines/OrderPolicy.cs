@@ -600,6 +600,11 @@ public sealed class OrderPolicy : Component
             {
                 // A quote-quantity buy costs exactly the amount it names; a sell of that much quote currency has to
                 // deliver the base it converts to at the reference price.
+                if (order.IsQuoteQuantity && order.IsSell && !refPx.IsPositive)
+                {
+                    return "PRICE_NOT_POSITIVE";
+                }
+
                 Money required = order.IsQuoteQuantity
                     ? order.IsBuy
                         ? new Money(order.Quantity.Value, instrument.QuoteCurrency)
@@ -619,6 +624,11 @@ public sealed class OrderPolicy : Component
             if (_config.CheckMargin && _cache.AccountForVenue(order.MarketKey.Venue) is MarginAccount marginAccount
                 && !order.IsReduceOnly && !WouldReduce(order))
             {
+                if (order.IsQuoteQuantity && !refPx.IsPositive)
+                {
+                    return "PRICE_NOT_POSITIVE";
+                }
+
                 Quantity size = order.IsQuoteQuantity ? instrument.MakeQuantity(order.Quantity.Value / refPx.Value) : order.Quantity;
                 Money required = marginAccount.CalculateInitialMargin(instrument, size, refPx);
                 Money free = marginAccount.BalanceFree(required.Currency) ?? Money.Zero(required.Currency);
