@@ -192,4 +192,50 @@ public sealed class SignedRequestsUseVenueTimeTests
             offenders.Count == 0,
             "these sign with this machine's clock instead of the venue's: " + string.Join(", ", offenders));
     }
+
+    [Fact]
+    public async Task A_failed_connect_measurement_does_not_leave_every_signed_request_retrying_a_down_time_endpoint()
+    {
+        VenueClock clock = new("TEST");
+        int reads = 0;
+
+        await clock.MeasureAsync(
+            _ =>
+            {
+                reads++;
+                throw new HttpRequestException("the venue's time endpoint is down");
+            },
+            CancellationToken.None);
+
+        // Connecting failed to read the time endpoint, so the clock stays unmeasured and falls back to the host
+        // clock rather than blocking every subsequent signed request on the same broken time endpoint.
+        await clock.EnsureFreshAsync(
+            _ =>
+            {
+                reads++;
+                return Task.FromResult(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            },
+            CancellationToken.None);
+
+        Assert.Equal(1, reads);
+        Assert.False(clock.IsMeasured);
+    }
+
+    [Fact]
+    public async Task MeasureAsync_with_null_reader_throws_without_marking_an_unmeasured_clock_stale()
+    {
+        VenueClock clock = new("TEST");
+        await Assert.ThrowsAsync<ArgumentNullException>(() => clock.MeasureAsync(null!, CancellationToken.None));
+
+        int reads = 0;
+        await clock.EnsureFreshAsync(
+            _ =>
+            {
+                reads++;
+                return Task.FromResult(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            },
+            CancellationToken.None);
+
+        Assert.Equal(0, reads);
+    }
 }

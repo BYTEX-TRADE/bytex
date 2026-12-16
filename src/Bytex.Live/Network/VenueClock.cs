@@ -47,7 +47,7 @@ public sealed class VenueClock
     private readonly string _venue;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private long _offsetMs;
-    private DateTimeOffset _measuredAt = DateTimeOffset.MinValue;
+    private long _measuredAtUtcTicks;
     private volatile bool _stale;
 
     public VenueClock(string venue, ILogger? logger = null)
@@ -60,7 +60,7 @@ public sealed class VenueClock
     public long OffsetMs => Interlocked.Read(ref _offsetMs);
 
     /// <summary>Whether an offset has ever been measured. A clock that has not is not wrong, only unadjusted.</summary>
-    public bool IsMeasured => _measuredAt != DateTimeOffset.MinValue;
+    public bool IsMeasured => Interlocked.Read(ref _measuredAtUtcTicks) != 0L;
 
     /// <summary>The venue's time now, in milliseconds since the epoch.</summary>
     public long NowMs() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + OffsetMs;
@@ -85,16 +85,22 @@ public sealed class VenueClock
     /// machine's clock, which is what the engine did before this existed.
     /// </para>
     /// </summary>
-    private bool NeedsMeasuring() => _stale || (IsMeasured && DateTimeOffset.UtcNow - _measuredAt >= SyncInterval);
+    private bool NeedsMeasuring()
+    {
+        if (_stale)
+        {
+            return true;
+        }
+
+        long measuredTicks = Interlocked.Read(ref _measuredAtUtcTicks);
+        return measuredTicks != 0L && DateTimeOffset.UtcNow.UtcTicks - measuredTicks >= SyncInterval.Ticks;
+    }
 
     /// <summary>
     /// Measures now, whatever the last measurement said. This is what connecting calls.
     /// </summary>
-    public Task MeasureAsync(Func<CancellationToken, Task<long>> readVenueMs, CancellationToken ct)
-    {
-        _stale = true;
-        return EnsureFreshAsync(readVenueMs, ct);
-    }
+    public Task MeasureAsync(Func<CancellationToken, Task<long>> readVenueMs, CancellationToken ct) =>
+        MeasureCoreAsync(readVenueMs, force: true, ct);
 
     /// <summary>
     /// Measures the offset if one is due - see <see cref="NeedsMeasuring"/>.
@@ -106,10 +112,13 @@ public sealed class VenueClock
     /// before, and refusing to trade because a time endpoint is down would be worse than the drift it guards.
     /// </para>
     /// </summary>
-    public async Task EnsureFreshAsync(Func<CancellationToken, Task<long>> readVenueMs, CancellationToken ct)
+    public Task EnsureFreshAsync(Func<CancellationToken, Task<long>> readVenueMs, CancellationToken ct) =>
+        MeasureCoreAsync(readVenueMs, force: false, ct);
+
+    private async Task MeasureCoreAsync(Func<CancellationToken, Task<long>> readVenueMs, bool force, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(readVenueMs);
-        if (!NeedsMeasuring())
+        if (!force && !NeedsMeasuring())
         {
             return;
         }
@@ -118,7 +127,7 @@ public sealed class VenueClock
         try
         {
             // Another caller may have measured it while this one waited.
-            if (!NeedsMeasuring())
+            if (!force && !NeedsMeasuring())
             {
                 return;
             }
@@ -132,7 +141,7 @@ public sealed class VenueClock
             long hostMs = before + ((after - before) / 2);
             long offset = venueMs - hostMs;
             Interlocked.Exchange(ref _offsetMs, offset);
-            _measuredAt = DateTimeOffset.UtcNow;
+            Interlocked.Exchange(ref _measuredAtUtcTicks, DateTimeOffset.UtcNow.UtcTicks);
             _stale = false;
 
             if (Math.Abs(offset) > 0)
