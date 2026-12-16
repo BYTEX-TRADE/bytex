@@ -30,7 +30,7 @@ public readonly record struct QuoteTick(
 {
     MarketKey? IData.MarketKey => MarketKey;
 
-    public Price Mid => new((Bid.Value + Ask.Value) / 2m, (byte)Math.Min(Bid.Precision + 1, Price.MaxPrecision));
+    public Price Mid => new((Bid.Value + Ask.Value) / 2m, (byte)Math.Min(Math.Max(Bid.Precision, Ask.Precision) + 1, Price.MaxPrecision));
 
     public decimal Spread => Ask.Value - Bid.Value;
 
