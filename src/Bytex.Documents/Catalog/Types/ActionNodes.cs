@@ -727,8 +727,11 @@ internal static class ActionNodes
                 rung.Refresh(Services);
                 if (rung.PendingFilled)
                 {
-                    _filled++;
                     rung.PendingFilled = false;
+                    if (rung.Id is { } id && Services.Cache.Order(id)?.Status == OrderStatus.Filled)
+                    {
+                        _filled++;
+                    }
                 }
             }
 
