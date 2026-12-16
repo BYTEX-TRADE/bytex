@@ -30,9 +30,20 @@ public static class LegacyIdentityReader
         }
 
         int count = parts.Length;
-        SamplingRule rule = new(int.Parse(parts[count - 4], CultureInfo.InvariantCulture),
-            SamplingRule.ParseAggregation(parts[count - 3]),
-            Enum.Parse<PriceType>(parts[count - 2], true));
+        if (!int.TryParse(parts[count - 4], NumberStyles.Integer, CultureInfo.InvariantCulture, out int step))
+        {
+            throw new FormatException("The legacy candle step is invalid.");
+        }
+
+        string priceText = parts[count - 2];
+        if (int.TryParse(priceText, NumberStyles.Integer, CultureInfo.InvariantCulture, out _)
+            || !Enum.TryParse<PriceType>(priceText, ignoreCase: true, out PriceType priceType)
+            || !Enum.IsDefined(priceType))
+        {
+            throw new FormatException("The legacy candle price type is unknown.");
+        }
+
+        SamplingRule rule = new(step, SamplingRule.ParseAggregation(parts[count - 3]), priceType);
         CandleOrigin origin = parts[count - 1].ToUpperInvariant() switch
         {
             "EXTERNAL" => CandleOrigin.Provider,

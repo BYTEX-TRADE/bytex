@@ -51,4 +51,11 @@ public sealed class VersionedIdentityTests
         Assert.NotEqual(new MarketKey(new Symbol("EUR/USD"), new Venue("SIM")),
             new MarketKey(new Symbol("EUR%2FUSD"), new Venue("SIM")));
     }
+
+    [Theory]
+    [InlineData("BTCUSDT.BINANCE-1-MINUTE-1-EXTERNAL")]
+    [InlineData("BTCUSDT.BINANCE-1-MINUTE-UNKNOWN-EXTERNAL")]
+    [InlineData("BTCUSDT.BINANCE-999999999999-MINUTE-LAST-EXTERNAL")]
+    public void Legacy_candle_reader_rejects_numeric_or_unknown_price_types_and_overflowing_steps_with_format_exception(string text)
+        => Assert.Throws<FormatException>(() => LegacyIdentityReader.ReadCandle(text));
 }
