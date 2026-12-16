@@ -433,6 +433,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         _decisions.Clear();
         _annotations.Clear();
         _frame.Clear();
+        _frame.Closes.Clear();
         _warmup.Clear();
         _warmupRequests.Clear();
         _warmupBars.Clear();
@@ -545,6 +546,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             progress.Last = bar.EventTime;
         }
 
+        _frame.Closes[bar.CandleSeries] = bar.Close.Value;
         if (_indicators.TryGetValue(bar.CandleSeries, out List<IIndicator>? indicators))
         {
             foreach (IIndicator indicator in indicators)
@@ -855,7 +857,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
                 continue;
             }
 
-            EvalContext ctx = new(_frame, node.Node.Id, node.Inputs, _services!);
+            EvalContext ctx = new(_frame, node.Node.Id, node.Inputs, _services!) { Source = node.SourceCandleSeries };
             if (warm && node.Descriptor.Kind == NodeKind.Action)
             {
                 // A warm-up bar places nothing. The action only learns what its trigger looked like, so that a condition

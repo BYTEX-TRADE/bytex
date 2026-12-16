@@ -204,6 +204,9 @@ public sealed class Frame
     /// <summary>The trade that caused this frame, where one did.</summary>
     public TradeTick? Trade { get; internal set; }
 
+    /// <summary>The last close of every bar type so far. A frame is the primary one's, but not every node reads it.</summary>
+    internal Dictionary<CandleSeries, decimal> Closes { get; } = new();
+
     public void Clear() => _values.Clear();
 
     public void Set(string key, object? value) => _values[key] = value;
@@ -229,6 +232,9 @@ public sealed class EvalContext
     }
 
     public Frame Frame => _frame;
+
+    /// <summary>The bar type feeding the node, null when it has none.</summary>
+    internal CandleSeries? Source { get; init; }
 
     public string NodeId => _nodeId;
 
@@ -258,8 +264,12 @@ public sealed class EvalContext
     /// trade's price. On a bar-close frame it is exactly <c>Bar.Close</c>, which is what every node used before this
     /// existed - so reading it changes nothing until a document asks for tick evaluation, and then it is the only
     /// reading that makes sense. A node that specifically means "the last bar's close" says <c>Bar.Close</c>.
+    /// <para>
+    /// A frame is about the primary instrument, so a node fed by the bars of another one is given the last close of
+    /// those: it trades that instrument, and the primary's price says nothing about what it costs.
+    /// </para>
     /// </summary>
-    public decimal Last => _frame.Trigger switch
+    public decimal Last => Source is { } source && source.MarketKey != _frame.Bar.CandleSeries.MarketKey && _frame.Closes.TryGetValue(source, out decimal close) ? close : _frame.Trigger switch
     {
         FrameTrigger.Quote when _frame.Quote is { } q => (q.Bid.Value + q.Ask.Value) / 2m,
         FrameTrigger.Trade when _frame.Trade is { } t => t.Price.Value,
