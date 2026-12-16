@@ -260,9 +260,10 @@ public sealed class GateExecutionClient : ExecutionClientBase
         }
 
         string tradeId = t.Str("id");
+        string orderId = t.Str("order_id");
         lock (_gate)
         {
-            if (tradeId.Length > 0 && !_seenTrades.Add(tradeId))
+            if (tradeId.Length > 0 && !_seenTrades.Add($"{marketKey}:{orderId}:{tradeId}"))
             {
                 return;
             }
