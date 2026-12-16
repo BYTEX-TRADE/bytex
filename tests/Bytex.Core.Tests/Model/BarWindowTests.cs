@@ -64,6 +64,18 @@ public sealed class BarWindowTests
     }
 
     [Fact]
+    public void A_forming_revision_cannot_replace_a_final_close_in_history()
+    {
+        Bar final = At(10) with { High = _instrument.MakePrice(2m) };
+        Bar forming = final with { IsRevision = true, Close = final.High };
+        Bar incomplete = At(11) with { IsRevision = true };
+
+        IReadOnlyList<Bar> window = BarWindow.Closed([forming, final, incomplete], _candleSeries, null, null, new UnixNanos(Minutes(12)));
+
+        Assert.Equal(final, Assert.Single(window));
+    }
+
+    [Fact]
     public void An_end_beyond_now_is_bounded_by_now()
     {
         IReadOnlyList<Bar> window = BarWindow.Closed([At(10), At(11), At(12)], _candleSeries, null, new UnixNanos(Minutes(100)), new UnixNanos(Minutes(11)));
