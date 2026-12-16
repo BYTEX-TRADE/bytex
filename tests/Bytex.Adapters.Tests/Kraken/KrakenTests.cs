@@ -283,6 +283,22 @@ public sealed class KrakenTests
     }
 
     [Fact]
+    public void A_socket_base_that_is_not_the_venues_own_host_is_not_rewritten()
+    {
+        // A proxy or a recorder on any host but the venue's - a container name, a LAN address - serves both halves
+        // the way a loopback one does. Only the venue's own public host has a private twin to substitute; any other
+        // host has to keep the private socket on itself, or the private half bypasses the proxy and goes to the
+        // venue directly, on the proxy's port.
+        KrakenExecutionClientConfig proxied = new() { BaseUrlWs = "wss://kraken-proxy.example:8443" };
+
+        Uri address = KrakenVenue.PrivateWsAddress(proxied);
+
+        Assert.Equal("kraken-proxy.example", address.Host);
+        Assert.Equal(8443, address.Port);
+        Assert.Equal(KrakenVenue.WsVersion, address.AbsolutePath);
+    }
+
+    [Fact]
     public void The_two_platforms_answer_on_different_hosts()
     {
         Assert.Equal("https://api.kraken.com", KrakenVenue.HttpBase(new KrakenDataClientConfig()));
