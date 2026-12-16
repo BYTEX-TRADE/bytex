@@ -165,6 +165,28 @@ public sealed class BybitExecutionClientTests
     }
 
     [Fact]
+    public async Task Cancelling_a_spot_stop_order_names_the_stop_order_filter_the_venue_needs()
+    {
+        // On spot the venue reads a cancel with no orderFilter as orderFilter=Order, which does not reach a
+        // conditional order; this client places its spot stops with orderFilter=StopOrder.
+        await using BybitExecRig rig = new(BybitProductType.Spot);
+        rig.Routes.On("POST", "/v5/order/create", _ok);
+        rig.Routes.On("POST", "/v5/order/cancel", _ok);
+        Order stop = Build(rig, "stop-market-sell");
+        Order limit = Build(rig, "limit-gtc");
+        await rig.SubmitAsync(stop);
+        await rig.SubmitAsync(limit);
+
+        await rig.Client.CancelOrderAsync(new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, BybitExecRig.Strategy, rig.Instrument.Id, stop.ClientOrderId, null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None).WaitAsync(Wait.Timeout);
+        await rig.Client.CancelOrderAsync(new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, BybitExecRig.Strategy, rig.Instrument.Id, limit.ClientOrderId, null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        RecordedRequest[] cancels = [.. rig.Server.Requests.Where(r => r.Path == "/v5/order/cancel")];
+        Assert.Equal(2, cancels.Length);
+        BybitExecRig.AssertBody(cancels[0], "category=spot;symbol=BTCUSDT;orderLinkId=" + stop.ClientOrderId.Value + ";orderFilter=StopOrder", string.Empty);
+        BybitExecRig.AssertBody(cancels[1], "category=spot;orderLinkId=" + limit.ClientOrderId.Value, "orderFilter");
+    }
+
+    [Fact]
     public async Task Amend_sends_only_the_fields_being_changed_and_a_refusal_becomes_OrderModifyRejected()
     {
         await using BybitExecRig rig = new(BybitProductType.Linear);
