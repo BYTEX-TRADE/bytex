@@ -49,11 +49,13 @@ public static class LegacyArchiveMigration
             if (parts.Length == 2 && parts[0] == "instruments" && input.Key.EndsWith(".json", StringComparison.Ordinal))
             {
                 JsonObject obj = JsonNode.Parse(source.ReadText(input.Key))?.AsObject() ?? throw new JsonException("Empty instrument.");
-                string oldId = obj["id"]?.GetValue<string>() ?? throw new JsonException("Instrument id missing.");
+                string idKey = FindUniqueKey(obj, "id") ?? throw new JsonException("Instrument id missing.");
+                string oldId = obj[idKey]?.GetValue<string>() ?? throw new JsonException("Instrument id missing.");
                 string id = Market(oldId).Value;
+                if (idKey != "id") { obj.Remove(idKey); }
                 obj["id"] = id;
-                Rename(obj, "tsEvent", "eventTime");
-                Rename(obj, "tsInit", "createdTime");
+                RenameIgnoreCase(obj, "tsEvent", "eventTime");
+                RenameIgnoreCase(obj, "tsInit", "createdTime");
                 string json = obj.ToJsonString();
                 _ = InstrumentJson.Deserialize(json);
                 await AtomicTextAsync(destination, "instruments/" + Bytex.Core.Serialization.ObjectKeyCodec.Encode(id) + ".json", json, ct).ConfigureAwait(false);
@@ -154,6 +156,32 @@ public static class LegacyArchiveMigration
         if (obj.ContainsKey(newName)) { throw new InvalidDataException($"Both timestamp names present: {oldName}, {newName}"); }
         JsonNode? value = obj[oldName];
         obj.Remove(oldName);
+        obj[newName] = value;
+    }
+
+    private static string? FindUniqueKey(JsonObject obj, string name)
+    {
+        string? match = null;
+        foreach (KeyValuePair<string, JsonNode?> property in obj)
+        {
+            if (string.Equals(property.Key, name, StringComparison.OrdinalIgnoreCase))
+            {
+                if (match is not null) { throw new InvalidDataException($"Duplicate property name differing only by case: {match}, {property.Key}"); }
+                match = property.Key;
+            }
+        }
+
+        return match;
+    }
+
+    private static void RenameIgnoreCase(JsonObject obj, string oldName, string newName)
+    {
+        string? oldKey = FindUniqueKey(obj, oldName);
+        string? newKey = FindUniqueKey(obj, newName);
+        if (oldKey is null) { return; }
+        if (newKey is not null) { throw new InvalidDataException($"Both timestamp names present: {oldName}, {newName}"); }
+        JsonNode? value = obj[oldKey];
+        obj.Remove(oldKey);
         obj[newName] = value;
     }
 
