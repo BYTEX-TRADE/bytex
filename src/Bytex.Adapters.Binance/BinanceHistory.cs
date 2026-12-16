@@ -187,6 +187,11 @@ public static class BinanceHistory
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(http);
+        if (startMs is null or <= 0)
+        {
+            return await FetchNewestFundingRatesAsync(http, marketKey, endMs, limit, ct).ConfigureAwait(false);
+        }
+
         List<FundingRateUpdate> rates = new();
         long? from = startMs;
         while (true)
@@ -225,6 +230,70 @@ public static class BinanceHistory
 
             // One millisecond after the newest of this page, or the same page comes back for ever.
             from = newest + 1L;
+        }
+
+        return rates;
+    }
+
+    /// <summary>
+    /// Funding with no start, walked BACKWARDS from the end and returned oldest first.
+    /// <para>
+    /// Without a start the venue answers the newest rows up to the end rather than the oldest, and at most five
+    /// hundred of them whatever limit is sent - measured on 2026-12-16 on both futures hosts: a limit of 1,000 with no
+    /// startTime, or with startTime=0, which it reads as none, answered 500. So a page shorter than the limit is not
+    /// the beginning of the history, and a walk that stopped on one returned about five months of an eight-hourly
+    /// perpetual's settlements as if they were all of them. Each page ends one millisecond before the oldest of the
+    /// last, until one comes back empty or the limit is met.
+    /// </para>
+    /// </summary>
+    private static async Task<IReadOnlyList<FundingRateUpdate>> FetchNewestFundingRatesAsync(
+        BinanceHttp http,
+        MarketKey marketKey,
+        long? endMs,
+        int? limit,
+        CancellationToken ct)
+    {
+        List<List<FundingRateUpdate>> pages = new();
+        int total = 0;
+        long? before = endMs;
+        while ((limit is not { } wanted || total < wanted) && before is not <= 0)
+        {
+            Dictionary<string, string> query = new()
+            {
+                ["symbol"] = BinanceVenue.ToRawSymbol(marketKey),
+                ["limit"] = BinanceVenue.FundingPage.ToString(CultureInfo.InvariantCulture),
+            };
+            if (before is { } ends)
+            {
+                query["endTime"] = ends.ToString(CultureInfo.InvariantCulture);
+            }
+
+            using JsonDocument doc = await http.GetPublicAsync(http.Prefix + "/fundingRate", query, BinanceVenue.Weights.Trades, ct).ConfigureAwait(false);
+            List<FundingRateUpdate> page = new();
+            long oldest = long.MaxValue;
+            foreach (JsonElement r in doc.RootElement.EnumerateArray())
+            {
+                long ms = r.Long("fundingTime");
+                oldest = Math.Min(oldest, ms);
+                UnixNanos ts = UnixNanos.FromMilliseconds(ms);
+                page.Add(new FundingRateUpdate(marketKey, r.Dec("fundingRate"), null, ts, ts));
+            }
+
+            if (page.Count == 0)
+            {
+                break;
+            }
+
+            pages.Add(page);
+            total += page.Count;
+            before = oldest - 1L;
+        }
+
+        // Each page is oldest first and each is older than the one before it.
+        List<FundingRateUpdate> rates = new(total);
+        for (int i = pages.Count - 1; i >= 0; i--)
+        {
+            rates.AddRange(pages[i]);
         }
 
         return rates;

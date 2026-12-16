@@ -68,15 +68,20 @@ public sealed class BinanceDataClientRequestTests
         /// Binance semantics for funding history, measured on the live venue on 2026-09-23: rows inside
         /// [startTime, endTime], oldest first, at most a thousand to a page. The rate of a row is its index, so a
         /// test can say which rows it got.
+        /// <para>
+        /// And measured on 2026-12-16 on both futures hosts: with no startTime - or with startTime=0, which the venue
+        /// reads as none - it answers the NEWEST rows up to endTime, and at most five hundred of them whatever limit is
+        /// sent (limit=1000 answered 500, limit=700 answered 500, limit=5 answered 5).
+        /// </para>
         /// </summary>
         private static StubResponse Funding(RecordedRequest request, int fundingAtVenue)
         {
-            long? start = request.Query("startTime") is { } s ? long.Parse(s, CultureInfo.InvariantCulture) : null;
+            long? start = request.Query("startTime") is { } s && long.Parse(s, CultureInfo.InvariantCulture) is > 0 and long from ? from : null;
             long? end = request.Query("endTime") is { } e ? long.Parse(e, CultureInfo.InvariantCulture) : null;
-            int limit = Math.Min(1000, request.Query("limit") is { } l ? int.Parse(l, CultureInfo.InvariantCulture) : 100);
-            IEnumerable<int> page = Enumerable.Range(0, fundingAtVenue)
-                .Where(i => (start is null || FundingAt(i) >= start) && (end is null || FundingAt(i) <= end))
-                .Take(limit);
+            int limit = Math.Min(start is null ? 500 : 1000, request.Query("limit") is { } l ? int.Parse(l, CultureInfo.InvariantCulture) : 100);
+            List<int> matching = [.. Enumerable.Range(0, fundingAtVenue)
+                .Where(i => (start is null || FundingAt(i) >= start) && (end is null || FundingAt(i) <= end))];
+            IEnumerable<int> page = start is null ? matching.TakeLast(limit) : matching.Take(limit);
             StringBuilder rows = new();
             foreach (int i in page)
             {
@@ -154,7 +159,24 @@ public sealed class BinanceDataClientRequestTests
         Assert.Equal(
             Enumerable.Range(0, 4).Select(i => UnixNanos.FromMilliseconds(FundingAt(i))),
             response.Data.Cast<FundingRateUpdate>().Select(f => f.EventTime));
-        Assert.Equal("1000", Assert.Single(rig.Server.RequestsTo("/fapi/v1/fundingRate")).Query("limit"));
+        Assert.Equal("1000", rig.Server.RequestsTo("/fapi/v1/fundingRate").First().Query("limit"));
+    }
+
+    [Fact]
+    public async Task Funding_history_with_no_start_is_not_cut_at_the_newest_page_the_venue_answers()
+    {
+        // Asked with no start the venue answers only the newest five hundred settlements, even for a limit of a
+        // thousand, so a page shorter than the limit is not the beginning of the history: a perpetual charged every
+        // eight hours has about five and a half months in one such page.
+        await using Rig rig = new(0, new BinanceDataClientConfig { AccountType = BinanceAccountType.UsdMFutures }, fundingAtVenue: 1_500);
+
+        DataResponse response = await rig.RequestAsync(Commands.RequestFundingRates(MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT"), null, null, null));
+
+        List<FundingRateUpdate> rates = [.. response.Data.Cast<FundingRateUpdate>()];
+        Assert.Equal(1_500, rates.Count);
+        Assert.Equal(UnixNanos.FromMilliseconds(FundingAt(0)), rates[0].EventTime);
+        Assert.Equal(UnixNanos.FromMilliseconds(FundingAt(1_499)), rates[^1].EventTime);
+        Assert.Equal(rates.OrderBy(r => r.EventTime.Value).Select(r => r.EventTime), rates.Select(r => r.EventTime));
     }
 
     [Fact]
@@ -166,7 +188,9 @@ public sealed class BinanceDataClientRequestTests
 
         Assert.Equal(2_500, response.Data.Count);
         Assert.Equal(2_500, response.Data.Cast<FundingRateUpdate>().Select(f => f.EventTime).Distinct().Count());
-        Assert.Equal(3, rig.Server.RequestsTo("/fapi/v1/fundingRate").Count);
+        // Five pages of the five hundred the venue answers without a start, and the empty one that says there is
+        // nothing older.
+        Assert.Equal(6, rig.Server.RequestsTo("/fapi/v1/fundingRate").Count);
     }
 
     [Fact]
