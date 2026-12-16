@@ -352,6 +352,21 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             }
         }
 
+        if (!_config.AllowUnknownInstruments)
+        {
+            Order? missing = command.OrderList.Orders.FirstOrDefault(o => _cache.Instrument(o.MarketKey) is null);
+            if (missing is not null)
+            {
+                string reason = $"Instrument {missing.MarketKey} not found in cache";
+                foreach (Order order in command.OrderList.Orders)
+                {
+                    Deny(order, reason);
+                }
+
+                return;
+            }
+        }
+
         // A list goes to the venue as a list, so its legs are the venue's to trigger. An order asking to be held here
         // inside one would have to be sent on its own, which would break the contingency the list was submitted for:
         // the list is refused rather than half sent, and every order in it is told so.
@@ -648,6 +663,14 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             if (command is SubmitOrder submit)
             {
                 Deny(submit.Order, $"No execution client for {command.MarketKey.Venue}");
+            }
+            else if (command is SubmitOrderList submitList)
+            {
+                string reason = $"No execution client for {command.MarketKey.Venue}";
+                foreach (Order order in submitList.OrderList.Orders)
+                {
+                    Deny(order, reason);
+                }
             }
 
             return;
