@@ -36,6 +36,23 @@ internal abstract class NodeBase : INodeEvaluator
     protected static string F(decimal value) => value.ToString("0.########", System.Globalization.CultureInfo.InvariantCulture);
 }
 
+/// <summary>Base for edge-triggered nodes whose trigger edge resets when their phase is entered.</summary>
+internal abstract class EdgeNodeBase : NodeBase, IPhaseAware
+{
+    protected EdgeNodeBase(NodeBuildContext ctx)
+        : base(ctx)
+    {
+    }
+
+    protected readonly Edge _edge = new();
+
+    public void OnPhaseEntered() => _edge.Reset();
+
+    public void OnPhaseExited()
+    {
+    }
+}
+
 /// <summary>Detects a rising edge on a boolean input, the standard trigger for actions and transitions.</summary>
 internal sealed class Edge
 {

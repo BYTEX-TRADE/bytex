@@ -193,10 +193,8 @@ internal static class FlowNodes
         }
     }
 
-    private sealed class CompleteRunNode : NodeBase
+    private sealed class CompleteRunNode : EdgeNodeBase
     {
-        private readonly Edge _edge = new();
-
         public CompleteRunNode(NodeBuildContext ctx)
             : base(ctx)
         {
