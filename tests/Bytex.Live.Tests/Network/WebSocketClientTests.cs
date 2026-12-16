@@ -234,4 +234,24 @@ public sealed class WebSocketClientTests
 
         Assert.False(client.IsConnected);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public async Task Non_positive_ping_interval_disables_pings_without_throwing_on_connect_or_timer(int seconds)
+    {
+        await using LoopbackServer server = new();
+        WebSocketClientConfig cfg = Config(server, ping: "{\"op\":\"ping\"}") with
+        {
+            PingInterval = TimeSpan.FromSeconds(seconds),
+        };
+        await using WebSocketClient client = new(cfg);
+
+        await client.ConnectAsync().WaitAsync(_timeout);
+        WsSession session = await server.NextSessionAsync();
+
+        Assert.True(client.IsConnected);
+        client.SendText("hello");
+        Assert.Equal("hello", await session.ReceiveTextAsync());
+    }
 }
