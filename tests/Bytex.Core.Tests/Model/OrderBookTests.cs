@@ -43,6 +43,39 @@ public class OrderBookTests
         Assert.Empty(book.Asks());
     }
 
+    [Theory]
+    [InlineData("delta")]
+    [InlineData("batch")]
+    [InlineData("mixed")]
+    [InlineData("depth")]
+    [InlineData("quote")]
+    public void A_foreign_market_cannot_clear_or_replace_the_book_even_inside_a_batch(string input)
+    {
+        OrderBook book = new(_btc, BookType.L1);
+        book.Apply(Delta(BookAction.Add, OrderSide.Buy, "100.00", "1"));
+        book.Apply(Delta(BookAction.Add, OrderSide.Sell, "100.50", "3"));
+        MarketKey other = EthPerp().Id;
+        OrderBookDelta clear = OrderBookDelta.Clear(_btc, 7, At(1), At(1));
+        OrderBookDelta foreign = OrderBookDelta.Clear(other, 8, At(1), At(1));
+
+        Action apply = input switch
+        {
+            "delta" => () => book.Apply(foreign),
+            "batch" => () => book.Apply(new OrderBookDeltas(other, [clear], RecordFlags.Snapshot, 7, At(1), At(1))),
+            "mixed" => () => book.Apply(new OrderBookDeltas(_btc, [clear, foreign], RecordFlags.Snapshot, 8, At(1), At(1))),
+            "depth" => () => book.Apply(new OrderBookDepth(other, [], [], RecordFlags.Snapshot, 8, At(1), At(1))),
+            "quote" => () => book.Apply(new QuoteTick(other, Price.Parse("1"), Price.Parse("2"), Quantity.Parse("1"), Quantity.Parse("1"), At(1), At(1))),
+            _ => throw new ArgumentOutOfRangeException(nameof(input)),
+        };
+
+        Assert.Throws<ArgumentException>(apply);
+        Assert.Equal(Price.Parse("100.00"), book.BestBidPrice);
+        Assert.Equal(Price.Parse("100.50"), book.BestAskPrice);
+        Assert.Equal(2, book.UpdateCount);
+        Assert.Equal(1UL, book.Sequence);
+        Assert.Equal(T0, book.TsLast);
+    }
+
     [Fact]
     public void A_one_sided_book_has_a_best_price_but_no_spread()
     {
