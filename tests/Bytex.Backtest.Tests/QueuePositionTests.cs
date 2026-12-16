@@ -148,6 +148,45 @@ public sealed class QueuePositionTests
     }
 
     [Fact]
+    public void An_order_amended_to_a_larger_size_joins_the_back_of_the_queue()
+    {
+        // Price-time priority: more size is new size, and it queues behind whoever is already resting at the price.
+        // Five rested ahead, five traded, so the order reached the front; five more arrived behind it. Doubling the
+        // order puts it behind those five, so the next two that trade are theirs, not ours.
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(99.99m))))
+            .Trade(2000, 99.99m, size: 5m, aggressor: AggressorSide.Seller)
+            .BookDepth(3000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .At(3500, s => s.Modify(order!, quantity: sim.Qty(4m)))
+            .BookDepth(4000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .Trade(5000, 99.99m, size: 2m, aggressor: AggressorSide.Seller)
+            .Run();
+
+        Assert.Equal(sim.Qty(4m), order!.Quantity);
+        Assert.Empty(sim.Fills(order));
+        Assert.Equal(3m, sim.Exchange.SizeAhead(order));
+    }
+
+    [Fact]
+    public void An_order_amended_to_a_smaller_size_keeps_its_place_in_the_queue()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(4m), sim.Px(99.99m))))
+            .Trade(2000, 99.99m, size: 3m, aggressor: AggressorSide.Seller)
+            .BookDepth(3000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .At(3500, s => s.Modify(order!, quantity: sim.Qty(2m)))
+            .BookDepth(4000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .Run();
+
+        Assert.Equal(sim.Qty(2m), order!.Quantity);
+        Assert.Equal(2m, sim.Exchange.SizeAhead(order));
+    }
+
+    [Fact]
     public void Two_of_our_own_orders_at_one_price_are_ranked_by_who_arrived_first()
     {
         using SimHarness sim = SimHarness.Spot();

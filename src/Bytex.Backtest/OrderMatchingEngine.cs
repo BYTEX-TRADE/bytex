@@ -659,7 +659,16 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
+        bool upsized = newQuantity > order.Quantity;
         _host.OnUpdated(order, newQuantity, price ?? order.Price, triggerPrice ?? order.TriggerPrice, ts);
+
+        // More size is new size: under price-time priority it queues behind whoever already rests at the price, so the
+        // order leaves its place and rejoins at the back. Less size keeps the place it had.
+        if (upsized)
+        {
+            _queue.Left(order.ClientOrderId);
+        }
+
         if (triggerPrice is not null && _trailingTriggers.ContainsKey(order.ClientOrderId))
         {
             _trailingTriggers[order.ClientOrderId] = triggerPrice.Value.Value;
