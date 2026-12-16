@@ -59,5 +59,6 @@
     { "from": "armed", "to": "watching", "on": "trendBreak:out" },
     { "from": "manage", "to": "watching", "on": "protect:closed" },
     { "from": "manage", "to": "watching", "on": "exit:filled" }
-  ]
+  ],
+  "repeat": { "enabled": true }
 }
