@@ -481,6 +481,11 @@ public sealed class MarketDataService : Component, IDataClientSink
                     return;
                 }
 
+                if (!ValidateSequence(Topics.Bars(bar.CandleSeries), bar.EventTime))
+                {
+                    return;
+                }
+
                 _cache.AddBar(bar);
                 foreach (BarAggregator aggregator in _aggregators.Values)
                 {
@@ -522,16 +527,31 @@ public sealed class MarketDataService : Component, IDataClientSink
                 break;
 
             case MarkPriceUpdate mark:
+                if (!ValidateSequence(Topics.MarkPrices(mark.MarketKey), mark.EventTime))
+                {
+                    return;
+                }
+
                 _cache.AddMarkPrice(mark);
                 _bus.Publish(Topics.MarkPrices(mark.MarketKey), mark);
                 break;
 
             case IndexPriceUpdate index:
+                if (!ValidateSequence(Topics.IndexPrices(index.MarketKey), index.EventTime))
+                {
+                    return;
+                }
+
                 _cache.AddIndexPrice(index);
                 _bus.Publish(Topics.IndexPrices(index.MarketKey), index);
                 break;
 
             case FundingRateUpdate funding:
+                if (!ValidateSequence(Topics.FundingRates(funding.MarketKey), funding.EventTime))
+                {
+                    return;
+                }
+
                 _cache.AddFundingRate(funding);
                 _bus.Publish(Topics.FundingRates(funding.MarketKey), funding);
                 break;
