@@ -615,7 +615,10 @@ public sealed class NodeControlServer : IAsyncDisposable
                 {
                     if (command.Payload is not { } payload || payload.ValueKind != JsonValueKind.Object)
                     {
+                        // Answered like limits that could not be read: the host is told nothing changed rather than
+                        // left waiting for a status that never comes.
                         _log.LogWarning("Control channel: limits without a payload; nothing changed");
+                        SendFromLoop(ControlProtocol.Status, StatusPayload);
                         break;
                     }
 
