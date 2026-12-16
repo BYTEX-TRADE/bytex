@@ -579,6 +579,11 @@ public sealed class OrderPolicy : Component
         Price? reference = ReferencePrice(order);
         if (reference is { } refPx)
         {
+            if (order.IsQuoteQuantity && QuotePerContract(instrument, refPx) <= 0m)
+            {
+                return "INVALID_CONTRACT_VALUE";
+            }
+
             // The quote quantity already IS the notional; converting it again multiplied money by a price.
             Money notional = Notional(instrument, order)!.Value;
             if (instrument.MaxNotional is { } maxNotional && notional.Currency.Equals(maxNotional.Currency) && notional.Amount > maxNotional.Amount)
@@ -603,7 +608,7 @@ public sealed class OrderPolicy : Component
                 Money required = order.IsQuoteQuantity
                     ? order.IsBuy
                         ? new Money(order.Quantity.Value, instrument.QuoteCurrency)
-                        : cash.CalculateBalanceLocked(instrument, order.Side, instrument.MakeQuantity(order.Quantity.Value / refPx.Value), refPx)
+                        : cash.CalculateBalanceLocked(instrument, order.Side, ContractsForQuote(instrument, order.Quantity, refPx), refPx)
                     : cash.CalculateBalanceLocked(instrument, order.Side, order.Quantity, refPx);
                 Money free = cash.BalanceFree(required.Currency) ?? Money.Zero(required.Currency);
                 if (free.Amount < required.Amount)
@@ -619,7 +624,7 @@ public sealed class OrderPolicy : Component
             if (_config.CheckMargin && _cache.AccountForVenue(order.MarketKey.Venue) is MarginAccount marginAccount
                 && !order.IsReduceOnly && !WouldReduce(order))
             {
-                Quantity size = order.IsQuoteQuantity ? instrument.MakeQuantity(order.Quantity.Value / refPx.Value) : order.Quantity;
+                Quantity size = order.IsQuoteQuantity ? ContractsForQuote(instrument, order.Quantity, refPx) : order.Quantity;
                 Money required = marginAccount.CalculateInitialMargin(instrument, size, refPx);
                 Money free = marginAccount.BalanceFree(required.Currency) ?? Money.Zero(required.Currency);
                 if (free.Amount < required.Amount)
@@ -634,6 +639,13 @@ public sealed class OrderPolicy : Component
 
         return null;
     }
+
+    private static Quantity ContractsForQuote(Instrument instrument, Quantity budget, Price price) =>
+        instrument.MakeQuantity(budget.Value / QuotePerContract(instrument, price));
+
+    // An inverse contract already states its face value in quote currency.
+    private static decimal QuotePerContract(Instrument instrument, Price price) =>
+        instrument.IsInverse ? instrument.Multiplier.Value : instrument.Multiplier.Value * price.Value;
 
     /// <summary>What can be checked about an amount of quote currency: that it is there, and that it is not absurd.</summary>
     private static string? CheckQuoteQuantity(Instrument instrument, Quantity quantity)
