@@ -431,4 +431,65 @@ public sealed class TickEvaluationTests
         Assert.Equal(2, onQuotes.BarFrames);
         Assert.Equal(2, onTrades.BarFrames);
     }
+
+    [Fact]
+    public void Restored_strategy_evaluates_live_ticks_after_warmup_before_the_next_bar_closes()
+    {
+        Instrument instrument = Instrument();
+        CandleSeries candleSeries = Bars(instrument);
+        StrategyDocument document = Document(EvaluationModes.Trade, recorder: true);
+        List<Bar> warmup =
+        [
+            Bar(instrument, candleSeries, 0, 100m, 101m, 99m, 100m),
+            Bar(instrument, candleSeries, 1, 100m, 102m, 100m, 101m),
+            Bar(instrument, candleSeries, 2, 101m, 103m, 101m, 102m),
+        ];
+
+        List<Seen> firstSeen = [];
+        (_, DocumentStrategy initial) = Run(document, warmup.Cast<IData>(), CatalogWith(firstSeen));
+        IDictionary<string, byte[]> saved = initial.Save();
+
+        List<Seen> restoredSeen = [];
+        List<IData> liveTicks =
+        [
+            Trade(instrument, 3, Minute / 4, 104m),
+            Trade(instrument, 3, Minute / 2, 105m),
+        ];
+
+        using BacktestEngine engine = new(new BacktestEngineConfig
+        {
+            RunId = "ticks-restored",
+            TradingRuntime = new Core.TradingRuntime.TradingRuntimeConfig
+            {
+                Environment = TradingEnvironment.Backtest,
+                LoadState = true,
+                SaveState = false,
+            },
+        });
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Cash,
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
+        });
+        engine.AddData(liveTicks);
+        DocumentStrategy restored = new(
+            new DocumentStrategyConfig
+            {
+                Document = document,
+                StrategyId = new StrategyId("Doc-001"),
+                WarmupHistory = warmup,
+            },
+            CatalogWith(restoredSeen));
+        engine.AddStrategy(restored);
+        engine.TradingRuntime.Cache.SaveRuntimeModuleState(restored.RuntimeModuleId, saved);
+        engine.Run();
+
+        Assert.Equal(0, restored.BarFrames);
+        Assert.Equal(2, restored.TickFrames);
+        Assert.Equal(2, restoredSeen.Count);
+        Assert.All(restoredSeen, s => Assert.Equal(FrameTrigger.Trade, s.Trigger));
+        Assert.Equal([104m, 105m], restoredSeen.Select(s => s.Last).ToArray());
+    }
 }

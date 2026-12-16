@@ -562,9 +562,13 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         }
 
         // A restored strategy keeps the phase and the node state it saved; its warm-up only refills indicators and levels.
-        if (bar.CandleSeries == _plan!.PrimaryCandleSeries && !(warm && _restored))
+        if (bar.CandleSeries == _plan!.PrimaryCandleSeries)
         {
-            EvaluateFrame(bar, warm);
+            _lastBar = bar;
+            if (!(warm && _restored))
+            {
+                EvaluateFrame(bar, warm);
+            }
         }
 
         if (!warm)
