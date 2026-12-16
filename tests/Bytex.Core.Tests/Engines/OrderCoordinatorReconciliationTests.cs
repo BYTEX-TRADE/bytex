@@ -169,6 +169,21 @@ public class OrderCoordinatorReconciliationTests
     }
 
     [Fact]
+    public void A_rejected_claim_batch_cannot_route_external_orders_to_the_failed_strategy()
+    {
+        ExecHarness h = new();
+        h.Engine.RegisterExternalOrderClaims(TestIds.Strategy, [TestIds.BtcUsdt]);
+
+        Assert.Throws<InvalidOperationException>(() =>
+            h.Engine.RegisterExternalOrderClaims(TestIds.OtherStrategy, [TestIds.EthUsdt, TestIds.BtcUsdt]));
+        h.Engine.ReconcileOrderReport(Report("V-ETH", OrderStatus.Accepted, "1.000", "0.000", marketKey: TestIds.EthUsdt), []);
+        h.Engine.ReconcileOrderReport(Report("V-BTC", OrderStatus.Accepted, "1.000", "0.000"), []);
+
+        Assert.Equal(StrategyId.External, Assert.Single(h.Cache.Orders(marketKey: TestIds.EthUsdt)).StrategyId);
+        Assert.Equal(TestIds.Strategy, Assert.Single(h.Cache.Orders(marketKey: TestIds.BtcUsdt)).StrategyId);
+    }
+
+    [Fact]
     public void Instrument_can_be_claimed_by_only_one_strategy()
     {
         ExecHarness h = new();
