@@ -670,13 +670,31 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
             query["endAt"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
         }
 
+        const int maxPages = 100;
         List<OrderStatusReport> reports = new();
-        JsonElement data = await _http.GetSignedAsync("/api/v1/orders", query, ct).ConfigureAwait(false);
-        foreach (JsonElement o in Items(data))
+        HashSet<VenueOrderId> seen = new();
+        for (int page = 1; page <= maxPages; page++)
         {
-            if (ParseOrder(o) is { } report)
+            if (page > 1)
             {
-                reports.Add(report);
+                query["currentPage"] = page.ToString(CultureInfo.InvariantCulture);
+            }
+
+            JsonElement data = await _http.GetSignedAsync("/api/v1/orders", query, ct).ConfigureAwait(false);
+            int count = 0;
+            foreach (JsonElement o in Items(data))
+            {
+                count++;
+                if (ParseOrder(o) is { } report && seen.Add(report.VenueOrderId))
+                {
+                    reports.Add(report);
+                }
+            }
+
+            long totalPage = data.ValueKind == JsonValueKind.Object ? data.Long("totalPage") : 0;
+            if (totalPage <= page || count == 0)
+            {
+                break;
             }
         }
 
@@ -706,31 +724,55 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
             query["endAt"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
         }
 
+        const int maxPages = 100;
         List<FillReport> fills = new();
-        JsonElement data = await _http.GetSignedAsync("/api/v1/fills", query, ct).ConfigureAwait(false);
-        foreach (JsonElement x in Items(data))
+        HashSet<TradeId> seen = new();
+        for (int page = 1; page <= maxPages; page++)
         {
-            Instrument? instrument = FindByRaw(x.Str("symbol"));
-            if (instrument is null)
+            if (page > 1)
             {
-                continue;
+                query["currentPage"] = page.ToString(CultureInfo.InvariantCulture);
             }
 
-            Currency feeCurrency = x.Str("feeCurrency").Length > 0 ? Currency.FromCode(x.Str("feeCurrency")) : instrument.QuoteCurrency;
-            fills.Add(new FillReport(
-                AccountId,
-                instrument.Id,
-                new VenueOrderId(x.Str("orderId")),
-                new TradeId(x.Str("tradeId")),
-                x.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
-                KucoinFuturesVenue.ToQuantity(instrument, x.Dec("size")),
-                instrument.MakePrice(x.Dec("price")),
-                new Money(x.Dec("fee"), feeCurrency),
-                x.Str("liquidity") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker,
-                x.Has("tradeTime") ? x.Ns("tradeTime") : x.Ms("createdAt"),
-                Clock.Timestamp,
-                Guid.NewGuid(),
-                null));
+            JsonElement data = await _http.GetSignedAsync("/api/v1/fills", query, ct).ConfigureAwait(false);
+            int count = 0;
+            foreach (JsonElement x in Items(data))
+            {
+                count++;
+                Instrument? instrument = FindByRaw(x.Str("symbol"));
+                if (instrument is null)
+                {
+                    continue;
+                }
+
+                TradeId tradeId = new(x.Str("tradeId"));
+                if (!seen.Add(tradeId))
+                {
+                    continue;
+                }
+
+                Currency feeCurrency = x.Str("feeCurrency").Length > 0 ? Currency.FromCode(x.Str("feeCurrency")) : instrument.QuoteCurrency;
+                fills.Add(new FillReport(
+                    AccountId,
+                    instrument.Id,
+                    new VenueOrderId(x.Str("orderId")),
+                    tradeId,
+                    x.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
+                    KucoinFuturesVenue.ToQuantity(instrument, x.Dec("size")),
+                    instrument.MakePrice(x.Dec("price")),
+                    new Money(x.Dec("fee"), feeCurrency),
+                    x.Str("liquidity") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker,
+                    x.Has("tradeTime") ? x.Ns("tradeTime") : x.Ms("createdAt"),
+                    Clock.Timestamp,
+                    Guid.NewGuid(),
+                    null));
+            }
+
+            long totalPage = data.ValueKind == JsonValueKind.Object ? data.Long("totalPage") : 0;
+            if (totalPage <= page || count == 0)
+            {
+                break;
+            }
         }
 
         return fills;

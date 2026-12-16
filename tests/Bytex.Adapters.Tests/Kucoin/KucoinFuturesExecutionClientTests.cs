@@ -480,4 +480,25 @@ public sealed class KucoinFuturesExecutionClientTests
 
         Assert.Equal(KucoinFuturesVenue.PrivateTopics.Order(StringComparer.Ordinal), topics.Order(StringComparer.Ordinal));
     }
+
+    [Fact]
+    public async Task Order_and_fill_reports_paginate_across_currentPage_up_to_totalPage()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes
+            .On("GET", "/api/v1/orders", r => StubResponse.Json(KucoinPayloads.Envelope(r.Query("currentPage") == "2"
+                ? """{"currentPage":2,"totalPage":2,"items":[{"id":"ord-2","symbol":"XBTUSDTM","type":"limit","side":"sell","price":"85000.0","size":10,"dealSize":0,"dealValue":0,"isActive":true,"timeInForce":"GTC","clientOid":"c-2","createdAt":1729177117878,"updatedAt":1729177117900}]}"""
+                : """{"currentPage":1,"totalPage":2,"items":[{"id":"ord-1","symbol":"XBTUSDTM","type":"limit","side":"buy","price":"84000.0","size":10,"dealSize":0,"dealValue":0,"isActive":true,"timeInForce":"GTC","clientOid":"c-1","createdAt":1729177117878,"updatedAt":1729177117900}]}""")))
+            .On("GET", "/api/v1/fills", r => StubResponse.Json(KucoinPayloads.Envelope(r.Query("currentPage") == "2"
+                ? """{"currentPage":2,"totalPage":2,"items":[{"symbol":"XBTUSDTM","tradeId":"t-2","orderId":"ord-2","side":"sell","size":10,"price":"85000","fee":"1.0","feeCurrency":"USDT","liquidity":"maker","tradeTime":1729177118878000000}]}"""
+                : """{"currentPage":1,"totalPage":2,"items":[{"symbol":"XBTUSDTM","tradeId":"t-1","orderId":"ord-1","side":"buy","size":10,"price":"84000","fee":"1.0","feeCurrency":"USDT","liquidity":"taker","tradeTime":1729177117878000000}]}""")));
+
+        IReadOnlyList<OrderStatusReport> orders = await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, CancellationToken.None);
+        Assert.Equal(["ord-1", "ord-2"], orders.Select(o => o.VenueOrderId.Value));
+        Assert.Equal(2, rig.Server.RequestsTo("/api/v1/orders").Count);
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None);
+        Assert.Equal(["t-1", "t-2"], fills.Select(f => f.TradeId.Value));
+        Assert.Equal(2, rig.Server.RequestsTo("/api/v1/fills").Count);
+    }
 }
