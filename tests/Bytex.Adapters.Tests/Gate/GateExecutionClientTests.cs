@@ -599,6 +599,32 @@ public sealed class GateExecutionClientTests
         Assert.Equal("BTC_USDT", sent.Query("contract"));
     }
 
+    // ----- the private stream -----
+
+    [Theory]
+    [InlineData("poc", true, TimeInForce.Gtc)]
+    [InlineData("fok", false, TimeInForce.Fok)]
+    public async Task A_spot_order_the_venue_ends_for_its_own_terms_is_canceled_not_expired(string finishAs, bool postOnly, TimeInForce tif)
+    {
+        // Gate spot has no time-limited order, so nothing there ever expires: every finish_as other than "filled" is
+        // the venue cancelling the order - "poc" a post-only that would have taken, "fok" a fill-or-kill it could not
+        // fill whole. Binance's stream reports the same misses as cancellations, and so should this one.
+        await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
+        WsSession session = await rig.Server.NextSessionAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(
+            rig.Traded.Id, OrderSide.Buy, rig.Qty(0.05m), rig.Px(84_000m), timeInForce: tif, postOnly: postOnly,
+            clientOrderId: new ClientOrderId("O-1")));
+
+        await session.SendTextAsync($$"""
+            {"time":1790350001,"time_ms":1790350001123,"channel":"spot.orders","event":"update","result":[
+              {"id":"170000001","text":"t-O-1","create_time_ms":"1790350001000","update_time_ms":"1790350001100","currency_pair":"BTC_USDT","type":"limit","side":"buy","amount":"0.05","price":"84000","time_in_force":"{{finishAs}}","left":"0.05","filled_total":"0","event":"finish","finish_as":"{{finishAs}}"}]}
+            """);
+
+        OrderEvent ended = await rig.Sink.NextOrderEventAsync();
+        OrderCanceled canceled = Assert.IsType<OrderCanceled>(ended);
+        Assert.Equal(order.ClientOrderId, canceled.ClientOrderId);
+    }
+
     // ----- reports -----
 
     [Fact]
