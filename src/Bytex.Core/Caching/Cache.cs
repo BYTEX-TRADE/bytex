@@ -749,6 +749,11 @@ public sealed class Cache : ICache
     public void UpdateOrder(Order order)
     {
         ArgumentNullException.ThrowIfNull(order);
+        if (!_orders.ContainsKey(order.ClientOrderId))
+        {
+            throw new InvalidOperationException($"Order {order.ClientOrderId} is not in the cache.");
+        }
+
         if (order.VenueOrderId is { } venueOrderId)
         {
             _venueOrderIndex[venueOrderId] = order.ClientOrderId;
@@ -769,6 +774,11 @@ public sealed class Cache : ICache
     public void UpdateOrderPendingCancelLocal(Order order)
     {
         ArgumentNullException.ThrowIfNull(order);
+        if (!_orders.ContainsKey(order.ClientOrderId))
+        {
+            throw new InvalidOperationException($"Order {order.ClientOrderId} is not in the cache.");
+        }
+
         _ordersPendingCancel.Add(order.ClientOrderId);
     }
 
@@ -991,6 +1001,11 @@ public sealed class Cache : ICache
     public void UpdatePosition(Position position)
     {
         ArgumentNullException.ThrowIfNull(position);
+        if (!_positions.ContainsKey(position.Id))
+        {
+            throw new InvalidOperationException($"Position {position.Id} is not in the cache.");
+        }
+
         foreach (ClientOrderId orderId in position.ClientOrderIds)
         {
             IndexOrderPosition(orderId, position.Id);
