@@ -641,6 +641,23 @@ public sealed class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task Closed_order_reports_paginate_via_ofs_up_to_count()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        rig.Routes.On("POST", "/0/private/ClosedOrders", r => StubResponse.Json(KrakenPayloads.Envelope(
+            r.Body.Contains("ofs=2", StringComparison.Ordinal)
+                ? """{"closed":{"ORD-3":{"cl_ord_id":"C-3","status":"closed","opentm":1790359843.0,"descr":{"pair":"BTC/USD","type":"sell","ordertype":"limit","price":"51000.0"},"vol":"0.1","vol_exec":"0.1","price":"51000.0"}},"count":3}"""
+                : """{"closed":{"ORD-1":{"cl_ord_id":"C-1","status":"closed","opentm":1790359841.0,"descr":{"pair":"BTC/USD","type":"buy","ordertype":"limit","price":"50000.0"},"vol":"0.1","vol_exec":"0.1","price":"50000.0"},"ORD-2":{"cl_ord_id":"C-2","status":"closed","opentm":1790359842.0,"descr":{"pair":"ETH/USD","type":"buy","ordertype":"limit","price":"3000.0"},"vol":"1.0","vol_exec":"1.0","price":"3000.0"}},"count":3}""")));
+
+        IReadOnlyList<OrderStatusReport> reports = await rig.Client.GenerateOrderStatusReportsAsync(_btc, null, null, openOnly: false, CancellationToken.None);
+
+        Assert.Equal(["ORD-1", "ORD-3"], reports.Select(r => r.VenueOrderId.Value));
+        IReadOnlyList<RecordedRequest> calls = rig.Server.RequestsTo("/0/private/ClosedOrders");
+        Assert.Equal(2, calls.Count);
+        Assert.Contains("ofs=2", calls[1].Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_cash_account_reports_no_positions_rather_than_an_empty_answer_nobody_asked_for()
     {
         await using SpotRig rig = await new SpotRig().ConnectAsync();
