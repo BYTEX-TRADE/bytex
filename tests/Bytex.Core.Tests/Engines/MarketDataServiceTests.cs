@@ -477,6 +477,25 @@ public class MarketDataServiceTests
         return data;
     }
 
+    // Why: a strategy may subscribe to another computed series from its own bar handler. That handler runs while the
+    // trade that closed its bar is still being handed to the aggregators, and that trade must still be published.
+    [Fact]
+    public void A_bar_handler_that_subscribes_another_computed_series_does_not_lose_the_trade_that_closed_the_bar()
+    {
+        Harness h = new();
+        CandleSeries twoTicks = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/tick/2/last/computed");
+        CandleSeries fiveVolume = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/volume/5/last/computed");
+        BusRecorder trades = h.Record(Topics.Trades(TestIds.BtcUsdt));
+        h.Bus.Subscribe(Topics.Bars(twoTicks), _ => h.Execute(new SubscribeBars(fiveVolume, null, Guid.NewGuid(), TestOrders.T0)));
+        h.Execute(new SubscribeBars(twoTicks, null, Guid.NewGuid(), TestOrders.T0));
+
+        h.Client.Push(Trade("100.00", "1.000", At(0, 1), "T-1"));
+        Exception? error = Record.Exception(() => h.Client.Push(Trade("101.00", "1.000", At(0, 2), "T-2")));
+
+        Assert.Null(error);
+        Assert.Equal(2, trades.Messages.Count);
+    }
+
     [Fact]
     public void Internal_quote_bars_subscribe_to_quotes_and_ignore_trades()
     {
