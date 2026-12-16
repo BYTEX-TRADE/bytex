@@ -34,6 +34,23 @@ public sealed class LegacyArchiveMigrationTests : IDisposable
     }
 
     [Fact]
+    public async Task Migration_refuses_two_legacy_definitions_for_the_same_instrument()
+    {
+        MemoryObjectStore source = new();
+        MemoryObjectStore target = new();
+        var definition = System.Text.Json.Nodes.JsonNode.Parse(InstrumentJson.Serialize(TestInstruments.BtcUsdt()))!;
+        definition["id"] = "BTCUSDT.BINANCE";
+        await source.WriteTextAsync("instruments/a.json", definition.ToJsonString());
+        definition["makerFee"] = 0.0009m;
+        await source.WriteTextAsync("instruments/b.json", definition.ToJsonString());
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => LegacyArchiveMigration.ConvertAsync(source, target));
+
+        Assert.False(target.Exists("migration/completed.json"));
+        Assert.Equal(0.0002m, new MarketArchive(target).Instrument(Sample.Btc)!.MakerFee);
+    }
+
+    [Fact]
     public async Task A_changed_source_is_refused_on_resume()
     {
         LocalObjectStore source = new(_source.Root);
