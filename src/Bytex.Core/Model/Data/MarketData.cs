@@ -81,7 +81,7 @@ public readonly record struct SamplingRule(int Step, SamplingMethod Aggregation,
     public bool IsInformationBased() => Aggregation.IsInformationBased();
 
     /// <summary>Length of one bar in nanoseconds for time-based aggregations.</summary>
-    public long IntervalNanos => Aggregation switch
+    public long IntervalNanos => checked(Aggregation switch
     {
         SamplingMethod.Millisecond => Step * UnixNanos.NanosPerMillisecond,
         SamplingMethod.Second => Step * UnixNanos.NanosPerSecond,
@@ -91,7 +91,7 @@ public readonly record struct SamplingRule(int Step, SamplingMethod Aggregation,
         SamplingMethod.Week => Step * 7L * UnixNanos.NanosPerDay,
         SamplingMethod.Month => Step * UnixNanos.DaysPerMonth * UnixNanos.NanosPerDay,
         _ => throw new InvalidOperationException($"{Aggregation} is not time based."),
-    };
+    });
 
     public TimeSpan Interval => TimeSpan.FromTicks(IntervalNanos / UnixNanos.NanosPerTick);
 
