@@ -35,6 +35,21 @@ public sealed class MigrationCommandTests
     }
 
     [Fact]
+    public async Task Archive_migration_refuses_a_missing_local_source_before_creating_checkpoints()
+    {
+        using TempDirectory temp = new();
+        string source = temp.Combine("missing");
+        string target = temp.Combine("target");
+
+        CliResult result = await CliRunner.RunAsync(["migrate", "archive", "--source", source, "--destination", target]);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains(source, result.StdErr, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(source));
+        Assert.False(Directory.Exists(target));
+    }
+
+    [Fact]
     public async Task Archive_conversion_resumes_and_recovery_output_does_not_delete_objects()
     {
         using TempDirectory temp = new();

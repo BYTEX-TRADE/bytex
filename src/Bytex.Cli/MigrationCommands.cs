@@ -16,7 +16,15 @@ internal static class MigrationCommands
         archive.Options.Add(destination);
         archive.SetAction(async (result, ct) =>
         {
-            int count = await LegacyArchiveMigration.ConvertAsync(ObjectStores.Open(result.GetValue(source)!), ObjectStores.Open(result.GetValue(destination)!), ct).ConfigureAwait(false);
+            string from = result.GetValue(source)!;
+            // Opening a local store creates its directory, which would turn a missing source into an empty archive.
+            if (!from.Contains("://", StringComparison.Ordinal) && !Directory.Exists(from))
+            {
+                Console.Error.WriteLine($"Archive source directory '{from}' does not exist.");
+                return 1;
+            }
+
+            int count = await LegacyArchiveMigration.ConvertAsync(ObjectStores.Open(from), ObjectStores.Open(result.GetValue(destination)!), ct).ConfigureAwait(false);
             Console.WriteLine($"Verified {count} source objects. Source preserved; destination checkpoint complete.");
             return 0;
         });
