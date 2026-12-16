@@ -10,6 +10,13 @@ change public APIs; a patch version only fixes.
 The 0.11.0 candidate below is awaiting review and owner acceptance; it has not
 been published.
 
+### Fixed
+
+- **Trade statistics now separate settlement currencies.** Each currency in
+  `result.json` includes its own `trades` object. When trades close in several
+  currencies, the four aggregate winner and loser amounts are zero. The
+  tearsheet reports the amounts by currency. See design note 0014.
+
 ## [0.11.0] - Unreleased
 
 ### Changed
