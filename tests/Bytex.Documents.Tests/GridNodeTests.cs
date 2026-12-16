@@ -60,7 +60,7 @@ public sealed class GridNodeTests
 
     private sealed record Run(BacktestResult Result, DocumentStrategy Strategy, ICache Cache, Instrument Instrument);
 
-    private static Run Go(string json, int bars = 400, Instrument? instrument = null)
+    private static Run Go(string json, int bars = 400, Instrument? instrument = null, AccountType accountType = AccountType.Cash)
     {
         StrategyDocument document = DocumentJson.Deserialize(json);
         ValidationReport report = new DocumentValidator().Validate(document);
@@ -70,11 +70,15 @@ public sealed class GridNodeTests
         CandleSeries candleSeries = Fixtures.MinuteBars(instrument);
         using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "act-grid" });
         engine.AddInstrument(instrument);
+        // A margin account here is one margined in bitcoin, which is what an inverse contract settles in.
+        Money[] balances = accountType == AccountType.Cash
+            ? [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)]
+            : [new Money(10m, Currencies.BTC)];
         engine.AddVenue(new SimulatedVenueConfig
         {
             Venue = Fixtures.Sim,
-            AccountType = AccountType.Cash,
-            StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
+            AccountType = accountType,
+            StartingBalances = balances,
         });
         engine.AddData(Fixtures.RandomWalkBars(instrument, candleSeries, bars).Cast<IData>());
         DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = Doc });
@@ -209,6 +213,42 @@ public sealed class GridNodeTests
 
         // Said once, not once a bar: the range never changed, so there was nothing to say again.
         Assert.Equal(Levels, run.Strategy.Decisions.Count(d => d.Kind == "skip" && d.Message.Contains("below the venue's minimum", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void A_minimum_in_the_quote_currency_is_held_against_what_an_inverse_level_is_worth_in_it()
+    {
+        // One-dollar inverse contracts with a five-dollar minimum order value, as Bybit lists BTCUSD. A level of 100
+        // contracts is worth 100 USD at any price - twenty times the minimum - so every level of the range is placed.
+        CryptoPerpetual inverse = new(new InstrumentSpec
+        {
+            Id = Fixtures.BtcUsdt().Id,
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USD,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = Currencies.BTC,
+            IsInverse = true,
+            PricePrecision = 1,
+            SizePrecision = 0,
+            PriceIncrement = new Price(0.5m, 1),
+            SizeIncrement = new Quantity(1m, 0),
+            MinQuantity = new Quantity(1m, 0),
+            MinNotional = new Money(5m, Currencies.USD),
+            MarginInit = 0.05m,
+            MarginMaint = 0.025m,
+            MakerFee = 0.0002m,
+            TakerFee = 0.0005m,
+        });
+        (decimal low, decimal high) = Range(inverse);
+
+        Run run = Go(Document(low, high, size: 100m), instrument: inverse, accountType: AccountType.Margin);
+
+        Assert.DoesNotContain(run.Strategy.Decisions, d => d.Kind == "skip" && d.Message.Contains("below the venue's minimum", StringComparison.Ordinal));
+        IReadOnlyList<Order> first = Rungs(run, "entry").Take(Levels).ToList();
+        Assert.Equal(Levels, first.Count);
+        Assert.Equal(Enumerable.Range(0, Levels).Select(i => inverse.MakePrice(low + ((high - low) * i / (Levels - 1))).Value), first.Select(o => o.Price!.Value.Value));
+        Assert.All(first, o => Assert.Equal(100m, o.Quantity.Value));
     }
 
     [Fact]
