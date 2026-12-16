@@ -19,6 +19,9 @@ namespace Bytex.Adapters.Bybit;
 /// </summary>
 public sealed class BybitExecutionClient : ExecutionClientBase
 {
+    /// <summary>The longest period one /v5/execution/list request covers, as the venue documents it: seven days.</summary>
+    private const long FillWindowMs = 7L * 24L * 60L * 60L * 1000L;
+
     private readonly BybitExecutionClientConfig _config;
     private readonly BybitHttp _http;
     private readonly BybitInstrumentProvider _instruments;
@@ -761,24 +764,67 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             q["orderId"] = v.Value;
         }
 
-        if (start is { } s)
-        {
-            q["startTime"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
-        }
-
-        if (end is { } e)
-        {
-            q["endTime"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
-        }
-
         List<FillReport> fills = new();
-        JsonElement result = await _http.GetSignedAsync("/v5/execution/list", q, ct).ConfigureAwait(false);
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach ((long? from, long? to) in FillWindows(venueOrderId, start, end))
+        {
+            q.Remove("startTime");
+            q.Remove("endTime");
+            if (from is { } s)
+            {
+                q["startTime"] = s.ToString(CultureInfo.InvariantCulture);
+            }
+
+            if (to is { } e)
+            {
+                q["endTime"] = e.ToString(CultureInfo.InvariantCulture);
+            }
+
+            JsonElement result = await _http.GetSignedAsync("/v5/execution/list", q, ct).ConfigureAwait(false);
+            AddFills(result, seen, fills);
+        }
+
+        return fills;
+    }
+
+    /// <summary>
+    /// The time windows a fill read is asked for in. The venue answers a startTime on its own with the seven days
+    /// that follow it and refuses a startTime and endTime further apart than that, so a longer period is asked for a
+    /// week at a time up to its end, or up to now when it has none. An order id makes the venue ignore both times.
+    /// </summary>
+    private IReadOnlyList<(long? From, long? To)> FillWindows(VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end)
+    {
+        long? endMs = end?.ToMilliseconds();
+        if (venueOrderId is not null || start is not { } begins)
+        {
+            return [(start?.ToMilliseconds(), endMs)];
+        }
+
+        long fromMs = begins.ToMilliseconds();
+        long untilMs = endMs ?? Clock.Timestamp.ToMilliseconds();
+        if (untilMs - fromMs <= FillWindowMs)
+        {
+            return [(fromMs, endMs)];
+        }
+
+        List<(long? From, long? To)> windows = new();
+        for (long windowStart = fromMs; windowStart <= untilMs; windowStart += FillWindowMs + 1L)
+        {
+            windows.Add((windowStart, Math.Min(windowStart + FillWindowMs, untilMs)));
+        }
+
+        return windows;
+    }
+
+    private void AddFills(JsonElement result, HashSet<string> seen, List<FillReport> fills)
+    {
         foreach (JsonElement x in result.GetProperty("list").EnumerateArray())
         {
-            if (!BybitVenue.IsTradeExecution(x.Str("execType")))
+            if (!BybitVenue.IsTradeExecution(x.Str("execType")) || !seen.Add(x.Str("execId")))
             {
                 // The same history endpoint returns funding, delivery and settlement rows; a fill report made from one
-                // of those tells reconciliation about a trade that never happened.
+                // of those tells reconciliation about a trade that never happened. A trade two windows both list is
+                // reported once.
                 continue;
             }
 
@@ -795,8 +841,6 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                 instrument.MakeQuantity(x.Dec("execQty")), instrument.MakePrice(x.Dec("execPrice")), new Money(x.Dec("execFee"), feeCurrency),
                 x.Bool("isMaker") ? LiquiditySide.Maker : LiquiditySide.Taker, x.Ms("execTime"), Clock.Timestamp, Guid.NewGuid(), string.IsNullOrEmpty(linkId) ? null : new ClientOrderId(linkId)));
         }
-
-        return fills;
     }
 
     public override async Task<IReadOnlyList<PositionStatusReport>> GeneratePositionStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, CancellationToken ct)
