@@ -563,59 +563,110 @@ public sealed class GateExecutionClient : ExecutionClientBase
         return reports;
     }
 
+    /// <summary>
+    /// The account's fills on each pair, between <paramref name="start"/> and <paramref name="end"/>.
+    /// <para>
+    /// The venue bounds the window itself, and in a way that is silent when it is not respected: given only a
+    /// <c>from</c> it answers the SEVEN days after it, and it refuses a <c>from</c>..<c>to</c> range longer than thirty
+    /// days. So a start further back than a week is not sent on its own - that would answer the oldest week and drop
+    /// every fill since - but walked forward to the end, or to now, in ranges the venue accepts.
+    /// </para>
+    /// </summary>
     public override async Task<IReadOnlyList<FillReport>> GenerateFillReportsAsync(MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, CancellationToken ct)
     {
         List<FillReport> fills = new();
+        HashSet<string> seen = new(StringComparer.Ordinal);
         foreach (MarketKey id in marketKey is { } one ? [one] : OpenPairs())
         {
-            Dictionary<string, string> query = new(StringComparer.Ordinal) { ["currency_pair"] = GateVenue.ToRawSymbol(id) };
-            if (venueOrderId is { } v)
+            foreach ((long? from, long? to) in FillWindows(start, end))
             {
-                query["order_id"] = v.Value;
-            }
-
-            if (start is { } from)
-            {
-                query["from"] = (from.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture);
-            }
-
-            if (end is { } to)
-            {
-                query["to"] = (to.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture);
-            }
-
-            JsonElement data = await _http.GetSignedAsync("/spot/my_trades", query, ct).ConfigureAwait(false);
-            if (data.ValueKind != JsonValueKind.Array)
-            {
-                continue;
-            }
-
-            foreach (JsonElement t in data.EnumerateArray())
-            {
-                if (Find(GateVenue.ToMarketKey(t.Str("currency_pair"))) is not { } instrument)
+                Dictionary<string, string> query = new(StringComparer.Ordinal) { ["currency_pair"] = GateVenue.ToRawSymbol(id) };
+                if (venueOrderId is { } v)
                 {
-                    continue;
+                    query["order_id"] = v.Value;
                 }
 
-                Currency feeCurrency = t.Str("fee_currency") is { Length: > 0 } code ? Currency.FromCode(code) : instrument.QuoteCurrency;
-                fills.Add(new FillReport(
-                    AccountId,
-                    instrument.Id,
-                    new VenueOrderId(t.Str("order_id")),
-                    new TradeId(t.Str("id")),
-                    t.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
-                    instrument.MakeQuantity(t.Dec("amount")),
-                    instrument.MakePrice(t.Dec("price")),
-                    new Money(t.Dec("fee"), feeCurrency),
-                    t.Str("role") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker,
-                    t.FractionalMilliseconds("create_time_ms"),
-                    Clock.Timestamp,
-                    Guid.NewGuid(),
-                    GateVenue.FromOrderText(t.Str("text"))));
+                if (from is { } f)
+                {
+                    query["from"] = f.ToString(CultureInfo.InvariantCulture);
+                }
+
+                if (to is { } l)
+                {
+                    query["to"] = l.ToString(CultureInfo.InvariantCulture);
+                }
+
+                JsonElement data = await _http.GetSignedAsync("/spot/my_trades", query, ct).ConfigureAwait(false);
+                if (data.ValueKind == JsonValueKind.Array)
+                {
+                    ReadFills(data, seen, fills);
+                }
             }
         }
 
         return fills;
+    }
+
+    /// <summary>
+    /// The widest <c>from</c>..<c>to</c> range the trade list accepts, in seconds: thirty days, less the second that
+    /// keeps the two ends inside it.
+    /// </summary>
+    private const long FillWindowSeconds = (30 * 86_400) - 1;
+
+    /// <summary>
+    /// The windows a fill read is sent as. With no start, the request is the venue's own default and is left as it
+    /// was. With one, ranges of at most <see cref="FillWindowSeconds"/> from the start to the end - or to now - each
+    /// sharing its last second with the next, so a fill in that second is read twice and reported once.
+    /// </summary>
+    private IEnumerable<(long? From, long? To)> FillWindows(UnixNanos? start, UnixNanos? end)
+    {
+        long? last = end is { } e ? e.Value / UnixNanos.NanosPerSecond : null;
+        if (start is not { } s)
+        {
+            yield return (null, last);
+            yield break;
+        }
+
+        long stop = last ?? Clock.Timestamp.Value / UnixNanos.NanosPerSecond;
+        long from = s.Value / UnixNanos.NanosPerSecond;
+        do
+        {
+            long to = Math.Min(stop, from + FillWindowSeconds);
+            yield return (from, to);
+            from = to;
+        }
+        while (from < stop);
+    }
+
+    /// <summary>The fills of one answer, each trade once however many windows it came back in.</summary>
+    private void ReadFills(JsonElement data, HashSet<string> seen, List<FillReport> fills)
+    {
+        foreach (JsonElement t in data.EnumerateArray())
+        {
+            // Keyed by pair, order and trade: the venue numbers trades per pair, and a trade with the account on both
+            // sides appears once for each of its two orders.
+            if (!seen.Add(t.Str("currency_pair") + "|" + t.Str("order_id") + "|" + t.Str("id"))
+                || Find(GateVenue.ToMarketKey(t.Str("currency_pair"))) is not { } instrument)
+            {
+                continue;
+            }
+
+            Currency feeCurrency = t.Str("fee_currency") is { Length: > 0 } code ? Currency.FromCode(code) : instrument.QuoteCurrency;
+            fills.Add(new FillReport(
+                AccountId,
+                instrument.Id,
+                new VenueOrderId(t.Str("order_id")),
+                new TradeId(t.Str("id")),
+                t.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
+                instrument.MakeQuantity(t.Dec("amount")),
+                instrument.MakePrice(t.Dec("price")),
+                new Money(t.Dec("fee"), feeCurrency),
+                t.Str("role") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker,
+                t.FractionalMilliseconds("create_time_ms"),
+                Clock.Timestamp,
+                Guid.NewGuid(),
+                GateVenue.FromOrderText(t.Str("text"))));
+        }
     }
 
     /// <summary>

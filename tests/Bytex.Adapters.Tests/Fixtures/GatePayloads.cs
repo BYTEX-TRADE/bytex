@@ -324,4 +324,14 @@ internal static class GatePayloads
     public const string FuturesPositions = """
         [{"user":12345678,"contract":"BTC_USDT","size":-500,"leverage":"10","risk_limit":"500000","leverage_max":"200","maintenance_rate":"0.003","value":"4188","margin":"418.8","entry_price":"83500","liq_price":"91000","mark_price":"83760.7","unrealised_pnl":"-13","realised_pnl":"0","mode":"single","update_time":1790350000,"cross_leverage_limit":"0"},{"user":12345678,"contract":"ETH_USDT","size":0,"leverage":"10","risk_limit":"300000","leverage_max":"200","maintenance_rate":"0.003","value":"0","margin":"0","entry_price":"0","liq_price":"0","mark_price":"2699.1","unrealised_pnl":"0","realised_pnl":"0","mode":"single","update_time":1790350000,"cross_leverage_limit":"0"}]
         """;
+
+    /// <summary>
+    /// One spot fill as <c>GET /spot/my_trades</c> is documented to answer it (the venue's Trade model), for building
+    /// lists of fills at chosen times. <c>create_time_ms</c> is a string of milliseconds, as on the public trades.
+    /// </summary>
+    public static string SpotMyTrade(string id, long createSeconds) =>
+        "{\"id\":\"" + id + "\",\"create_time\":\"" + createSeconds + "\",\"create_time_ms\":\"" + createSeconds + "000.000\","
+        + "\"currency_pair\":\"BTC_USDT\",\"side\":\"buy\",\"role\":\"taker\",\"amount\":\"0.01\",\"price\":\"83000\","
+        + "\"order_id\":\"170000001\",\"fee\":\"0.00002\",\"fee_currency\":\"BTC\",\"point_fee\":\"0\",\"gt_fee\":\"0\","
+        + "\"text\":\"t-O-1\",\"sequence_id\":\"" + id + "\"}";
 }

@@ -676,6 +676,45 @@ public sealed class GateExecutionClientTests
     }
 
     [Fact]
+    public async Task Spot_fill_reports_from_a_start_more_than_a_week_back_reach_the_present()
+    {
+        // GET /spot/my_trades answers the seven days after "from" when no "to" is sent, and refuses a from..to range
+        // longer than thirty days (the venue's documented rules); the stub answers the same way. The account filled
+        // ten days ago and one day ago. Asked for its fills since eleven days ago, both are the answer.
+        await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
+        long now = TestTradingRuntime.Now.Value / UnixNanos.NanosPerSecond;
+        (long At, string Row)[] trades =
+        [
+            (now - (10 * Day), GatePayloads.SpotMyTrade("F-1", now - (10 * Day))),
+            (now - Day, GatePayloads.SpotMyTrade("F-2", now - Day)),
+        ];
+        rig.Routes.On("GET", "/api/v4/spot/my_trades", r => SpotTradesBetween(trades, r.Query("from"), r.Query("to"), now));
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(
+            rig.Traded.Id, null, UnixNanos.FromSeconds(now - (11 * Day)), null, CancellationToken.None);
+
+        Assert.Equal(new[] { "F-1", "F-2" }, fills.Select(f => f.TradeId.Value).Order());
+    }
+
+    private const long Day = 86_400;
+
+    // The spot trade list's window rules: seven days after "from", or before "to", when only one is sent; the last
+    // seven days when neither is; a refusal when the two are more than thirty days apart.
+    private static StubResponse SpotTradesBetween((long At, string Row)[] trades, string? fromText, string? toText, long now)
+    {
+        long? from = fromText is null ? null : long.Parse(fromText, System.Globalization.CultureInfo.InvariantCulture);
+        long? to = toText is null ? null : long.Parse(toText, System.Globalization.CultureInfo.InvariantCulture);
+        long last = to ?? (from + (7 * Day)) ?? now;
+        long first = from ?? (last - (7 * Day));
+        if (last - first > 30 * Day)
+        {
+            return StubResponse.Error(400, GatePayloads.Error("INVALID_PARAM_VALUE", "time range cannot exceed 30 days"));
+        }
+
+        return StubResponse.Json("[" + string.Join(',', trades.Where(t => t.At >= first && t.At <= last).Select(t => t.Row)) + "]");
+    }
+
+    [Fact]
     public async Task A_mass_status_asks_for_orders_fills_and_positions()
     {
         await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
