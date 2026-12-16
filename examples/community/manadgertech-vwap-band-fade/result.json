@@ -1,0 +1,87 @@
+{
+  "runId": "vwap-band-fade",
+  "moduleHostId": "BACKTESTER-001",
+  "runStarted": 1797382779110888800,
+  "runFinished": 1797382779336211900,
+  "backtestStart": 1735689660000000000,
+  "backtestEnd": 1735989600000000000,
+  "elapsedSeconds": 0.2252895,
+  "iterations": 5000,
+  "totalEvents": 350,
+  "totalOrders": 72,
+  "totalPositions": 19,
+  "faultedStrategies": [],
+  "currencies": [
+    {
+      "currency": "USDT",
+      "startingBalance": 1000000,
+      "endingBalance": 999529.70912679,
+      "realizedPnl": -470.29087321,
+      "unrealizedPnl": 0,
+      "totalPnl": -470.29087321,
+      "totalCommissions": 978.77043957,
+      "returnPercent": -0.047029087321,
+      "maxDrawdown": 584.73944321,
+      "maxDrawdownPercent": 0.058473069136447585,
+      "sharpeRatio": -12.73200700776801,
+      "sortinoRatio": -10.82579655712948,
+      "profitFactor": 0.311350924289535,
+      "expectancy": -24.75215122157895,
+      "custom": {}
+    },
+    {
+      "currency": "BTC",
+      "startingBalance": 10,
+      "endingBalance": 10.0,
+      "realizedPnl": 0,
+      "unrealizedPnl": 0,
+      "totalPnl": 0,
+      "totalCommissions": 0,
+      "returnPercent": 0,
+      "maxDrawdown": 0,
+      "maxDrawdownPercent": 0,
+      "sharpeRatio": 0,
+      "sortinoRatio": 0,
+      "profitFactor": 0,
+      "expectancy": 0,
+      "custom": {}
+    }
+  ],
+  "trades": {
+    "totalPositions": 19,
+    "closedPositions": 19,
+    "openPositions": 0,
+    "winners": 9,
+    "losers": 10,
+    "breakeven": 0,
+    "winRate": 0.47368421052631576,
+    "averageWinner": 23.625240137777777,
+    "averageLoser": -68.291803445,
+    "largestWinner": 50.75151,
+    "largestLoser": -141.78053,
+    "averageReturn": -0.0009220238086326639,
+    "averageDurationSeconds": 1149.4736842,
+    "longPositions": 19,
+    "shortPositions": 0
+  },
+  "participation": {
+    "barVolumeShare": 0.1,
+    "boundedFills": 18,
+    "boundedQuantity": 5.233429
+  },
+  "simulation": [
+    "bookDepth",
+    "partialFills"
+  ],
+  "applied": [
+    "partialFills"
+  ],
+  "marginSources": [
+    "unrecorded"
+  ],
+  "leverages": [],
+  "funding": [],
+  "liquidations": [],
+  "moduleCharges": [],
+  "_note": "Summary of the Engine result. The per-order, per-fill, per-position and equity-curve arrays are omitted to keep this file small; run the backtest command in README.md to regenerate the full result.json."
+}
