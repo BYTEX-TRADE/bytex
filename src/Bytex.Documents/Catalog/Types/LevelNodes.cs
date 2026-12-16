@@ -359,7 +359,15 @@ internal static class LevelNodes
             }
 
             decimal vwap = _pv / _volume;
-            decimal sd = _deviations.StandardDeviation();
+            // How far price strays from VWAP: the root of the mean squared deviation from it. The spread of the
+            // deviations around their own mean would be near zero for price sitting steadily on one side of VWAP.
+            decimal sumSquares = 0m;
+            for (int i = 0; i < _deviations.Count; i++)
+            {
+                sumSquares += _deviations[i] * _deviations[i];
+            }
+
+            decimal sd = Bytex.Indicators.DecimalMath.Sqrt(sumSquares / _deviations.Count);
             ctx.Set("vwap", vwap);
             ctx.Set("upper", vwap + _k * sd);
             ctx.Set("lower", vwap - _k * sd);
