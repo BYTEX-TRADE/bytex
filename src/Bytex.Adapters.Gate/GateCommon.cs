@@ -442,6 +442,11 @@ public sealed class GateHttp : IDisposable
         catch (VenueHttpException e)
         {
             (string label, string message) = ReadError(e.Body);
+            if (signed && string.Equals(label, "REQUEST_EXPIRED", StringComparison.OrdinalIgnoreCase))
+            {
+                _clock.MarkStale();
+            }
+
             throw new GateApiException(label, message, (int)e.StatusCode);
         }
 
