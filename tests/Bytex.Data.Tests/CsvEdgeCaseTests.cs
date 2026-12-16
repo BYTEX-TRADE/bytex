@@ -33,6 +33,21 @@ public sealed class CsvEdgeCaseTests : IDisposable
     }
 
     [Fact]
+    public void Quoted_line_breaks_in_a_trade_id_do_not_create_phantom_trades()
+    {
+        string path = _temp.WriteText("trades.csv",
+            "timestamp,price,size,trade_id\r\n" +
+            "2024-01-01T00:00:00Z,100,2,\"part \"\"one\"\"\r\n2024-01-01T00:00:01Z,999,3,two\"\r\n" +
+            "2024-01-01T00:00:02Z,101,1,last");
+
+        IReadOnlyList<TradeTick> trades = CsvLoader.LoadTradeTicks(path, TestInstruments.BtcUsdt());
+
+        Assert.Equal([100m, 101m], trades.Select(t => t.Price.Value));
+        Assert.Equal("part \"one\"\r\n2024-01-01T00:00:01Z,999,3,two", trades[0].TradeId.Value);
+        Assert.Equal("last", trades[1].TradeId.Value);
+    }
+
+    [Fact]
     public void A_doubled_quote_inside_a_quoted_field_is_one_quote()
     {
         // What every writer of these files means by it, and the reason trimming the outer quotes is not enough:

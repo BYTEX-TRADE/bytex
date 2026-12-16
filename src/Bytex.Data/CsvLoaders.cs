@@ -122,7 +122,7 @@ public static class CsvLoader
 
         if (hasHeader)
         {
-            if (reader.ReadLine() is not { } header)
+            if (ReadRecord(reader) is not { } header)
             {
                 yield break;
             }
@@ -131,7 +131,7 @@ public static class CsvLoader
         }
 
         string? line;
-        while ((line = reader.ReadLine()) is not null)
+        while ((line = ReadRecord(reader)) is not null)
         {
             if (string.IsNullOrWhiteSpace(line))
             {
@@ -155,8 +155,34 @@ public static class CsvLoader
         }
     }
 
+    private static string? ReadRecord(StreamReader reader)
+    {
+        System.Text.StringBuilder record = new();
+        bool quoted = false;
+        int next;
+        while ((next = reader.Read()) >= 0)
+        {
+            char c = (char)next;
+            if (c == '"')
+            {
+                // A doubled quote toggles twice, leaving the field open.
+                quoted = !quoted;
+            }
+            else if (!quoted && c is '\r' or '\n')
+            {
+                if (c == '\r' && reader.Peek() == '\n') { reader.Read(); }
+                return record.ToString();
+            }
+
+            record.Append(c);
+        }
+
+        if (quoted) { throw new FormatException("The CSV ended inside a quoted field."); }
+        return record.Length == 0 ? null : record.ToString();
+    }
+
     /// <summary>
-    /// One CSV line as its fields, honouring quotes.
+    /// One CSV record as its fields, honouring quotes.
     ///
     /// <para>
     /// Splitting on the separator was wrong for any file that quotes its fields, which is what quoting is for: a
