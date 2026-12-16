@@ -27,6 +27,13 @@ namespace Bytex.Adapters.Gate;
 /// </summary>
 public class GateFuturesDataClient : DataClientBase
 {
+    /// <summary>
+    /// The candle lengths the delivery socket refuses although the perpetual socket serves them - measured on
+    /// 2026-12-16, each answered "invalid interval provided". Every other length in <see cref="GateVenue.Interval"/>
+    /// is served on both.
+    /// </summary>
+    private static readonly string[] _deliverySocketRefuses = ["3m", "3d"];
+
     private readonly GateDataClientConfig _config;
     private readonly GateHttp _http;
     private readonly InstrumentProviderBase _instruments;
@@ -166,6 +173,15 @@ public class GateFuturesDataClient : DataClientBase
 
             case SubscribeTradeTicks t:
                 Add(GateStream.FuturesPrefix + GateStream.Trades, [Raw(t.MarketKey)]);
+                break;
+
+            case SubscribeBars b when b.CandleSeries.IsProvider && Product == GateProductType.Delivery
+                && _deliverySocketRefuses.Contains(GateVenue.Interval(b.CandleSeries.Spec)):
+                Sink.OnSubscriptionFailed(
+                    ClientId,
+                    command,
+                    $"Gate's delivery socket refuses {GateVenue.Interval(b.CandleSeries.Spec)} candles (\"invalid interval provided\"); "
+                    + "it serves every other length the perpetual market does");
                 break;
 
             case SubscribeBars b when b.CandleSeries.IsProvider:
