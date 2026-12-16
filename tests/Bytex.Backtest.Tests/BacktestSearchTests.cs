@@ -486,4 +486,181 @@ public sealed class BacktestSearchTests : IDisposable
 
         Assert.Contains("nothing to judge a candidate by", error.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task A_candidate_whose_strategy_faulted_receives_no_fitness_and_cannot_win_a_search()
+    {
+        // Two bars (100 -> 90), zero fees, 10 000 USDT starting balance:
+        // - "healthy" buys 10 on bar 0 and marks at 90 on bar 1 -> -100 USDT -> MaxDrawdownPercent = 1%, Fitness = -1.
+        // - "fault" throws on bar 0 -> FaultedStrategies = ["FaultProbe-001"], MaxDrawdownPercent = 0%.
+        // Under Minimize maxDrawdownPercent, a faulted run must receive null fitness so it never beats healthy candidates
+        // or enters the next generation as an elite.
+        MarketArchive catalog = new(CatalogPath);
+        await catalog.WriteInstrumentsAsync([_spot]);
+        Core.Model.Data.CandleSeries series = Scripted.MinuteBars(_spot);
+        await catalog.WriteBarsAsync(
+        [
+            Scripted.Bar(_spot, 60_000, 100m, 100m, 100m, 100m, 1_000m),
+            Scripted.Bar(_spot, 120_000, 90m, 90m, 90m, 90m, 1_000m),
+        ]);
+
+        PluginRegistry registry = new();
+        registry.AddStrategyProvider(new FaultProbeProvider());
+        BacktestNode node = new(registry);
+
+        BacktestRunConfig run = new()
+        {
+            Engine = new BacktestEngineConfig { RunId = "fault-search" },
+            Venues =
+            [
+                new BacktestVenueConfig
+                {
+                    Venue = "SIM",
+                    StartingBalances = ["10000 USDT"],
+                    FeeModel = new FeeModelConfig { Kind = FeeModelConfig.Percent, Rate = 0m },
+                },
+            ],
+            Data = [new BacktestDataConfig { CatalogPath = CatalogPath, DataKind = "bars", CandleSeries = series }],
+            Strategies = [FaultProbeProvider.Definition(_spot.Id, series, "healthy")],
+        };
+
+        BacktestSearchConfig search = new()
+        {
+            Run = run,
+            Space = [new BacktestSearchParameter { Path = "mode", Choices = ["fault", "healthy"] }],
+            Population = 6,
+            Generations = 2,
+            Elites = 1,
+            Seed = 7,
+            Objective = new BacktestSearchObjective { Figure = "maxDrawdownPercent", Currency = "USDT", Minimize = true },
+        };
+
+        BacktestSearch searched = await node.RunSearchAsync(search);
+
+        Assert.Contains(searched.Candidates, c => c.Point.Values["mode"] == "fault");
+        Assert.Contains(searched.Candidates, c => c.Point.Values["mode"] == "healthy");
+        Assert.All(
+            searched.Candidates.Where(c => c.Point.Values["mode"] == "fault"),
+            c =>
+            {
+                Assert.NotEmpty(c.Run.Result!.FaultedStrategies);
+                Assert.Null(c.Fitness);
+            });
+        Assert.All(
+            searched.Candidates.Where(c => c.Point.Values["mode"] == "healthy"),
+            c => Assert.Equal(-1m, c.Fitness));
+        Assert.NotNull(searched.Best);
+        Assert.Equal("mode=healthy", searched.Best!.PointText);
+        Assert.Equal(-1m, searched.Best.Fitness);
+        Assert.Equal("mode=healthy", searched.Generations[1].Candidates[0].PointText);
+    }
+
+    [Fact]
+    public async Task A_search_where_every_candidate_faults_reports_no_best_candidate()
+    {
+        MarketArchive catalog = new(CatalogPath);
+        await catalog.WriteInstrumentsAsync([_spot]);
+        Core.Model.Data.CandleSeries series = Scripted.MinuteBars(_spot);
+        await catalog.WriteBarsAsync([Scripted.Bar(_spot, 60_000, 100m, 100m, 100m, 100m, 1_000m)]);
+
+        PluginRegistry registry = new();
+        registry.AddStrategyProvider(new FaultProbeProvider());
+        BacktestNode node = new(registry);
+
+        BacktestRunConfig run = new()
+        {
+            Engine = new BacktestEngineConfig { RunId = "all-fault" },
+            Venues = [new BacktestVenueConfig { Venue = "SIM", StartingBalances = ["10000 USDT"] }],
+            Data = [new BacktestDataConfig { CatalogPath = CatalogPath, DataKind = "bars", CandleSeries = series }],
+            Strategies = [FaultProbeProvider.Definition(_spot.Id, series, "fault")],
+        };
+
+        BacktestSearchConfig search = new()
+        {
+            Run = run,
+            Space = [new BacktestSearchParameter { Path = "mode", Choices = ["fault"] }],
+            Population = 2,
+            Generations = 1,
+            Elites = 1,
+            Seed = 1,
+            Objective = new BacktestSearchObjective { Figure = "returnPercent", Currency = "USDT" },
+        };
+
+        BacktestSearch searched = await node.RunSearchAsync(search);
+
+        Assert.All(searched.Candidates, c => Assert.Null(c.Fitness));
+        Assert.Null(searched.Best);
+    }
+
+    private sealed record FaultProbeConfig : Core.Trading.StrategyConfig
+    {
+        public required Core.Model.Identifiers.MarketKey MarketKey { get; init; }
+
+        public required Core.Model.Data.CandleSeries CandleSeries { get; init; }
+
+        public required string Mode { get; init; }
+    }
+
+    private sealed class FaultProbeStrategy : Core.Trading.Strategy<FaultProbeConfig>
+    {
+        private bool _acted;
+
+        public FaultProbeStrategy(FaultProbeConfig config)
+            : base(config)
+        {
+        }
+
+        protected override void OnStart() => SubscribeBars(Config.CandleSeries);
+
+        protected override void OnBar(Core.Model.Data.Bar bar)
+        {
+            if (_acted)
+            {
+                return;
+            }
+
+            _acted = true;
+            if (string.Equals(Config.Mode, "fault", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("bad search parameter");
+            }
+
+            Instrument instrument = Cache.Instrument(Config.MarketKey)!;
+            SubmitOrder(OrderFactory.Market(Config.MarketKey, Core.Model.OrderSide.Buy, instrument.MakeQuantity(10m)));
+        }
+    }
+
+    private sealed class FaultProbeProvider : IStrategyProvider
+    {
+        public const string ProviderId = "tests.fault-probe";
+
+        public string Id => ProviderId;
+
+        public static StrategyDefinition Definition(Core.Model.Identifiers.MarketKey marketKey, Core.Model.Data.CandleSeries candleSeries, string mode) =>
+            new(
+                ProviderId,
+                "fault-probe",
+                System.Text.Json.JsonSerializer.SerializeToElement(new
+                {
+                    marketKey = marketKey.Value,
+                    candleSeries = candleSeries.ToString(),
+                    mode,
+                }));
+
+        public IReadOnlyList<StrategyDescriptor> Describe() => [new StrategyDescriptor("fault-probe", "Fault probe (tests)", null, null)];
+
+        public Core.Plugins.ValidationResult Validate(StrategyDefinition definition) => Core.Plugins.ValidationResult.Valid;
+
+        public Core.Trading.Strategy Create(StrategyDefinition definition)
+        {
+            System.Text.Json.JsonElement p = definition.Payload;
+            return new FaultProbeStrategy(new FaultProbeConfig
+            {
+                StrategyId = new Core.Model.Identifiers.StrategyId("FaultProbe-001"),
+                MarketKey = Core.Model.Identifiers.MarketKey.Parse(p.GetProperty("marketKey").GetString()!),
+                CandleSeries = Core.Model.Data.CandleSeries.Parse(p.GetProperty("candleSeries").GetString()!),
+                Mode = p.GetProperty("mode").GetString()!,
+            });
+        }
+    }
 }

@@ -505,15 +505,19 @@ public sealed class BacktestNode
                 IReadOnlyList<BacktestBatchRow> rows = generation.Rows(currency);
                 for (int at = 0; at < toRun.Count; at++)
                 {
-                    made[BacktestSearchPlanner.Key(toRun[at])] = generation.Runs[at];
+                    BacktestBatchRun batchRun = generation.Runs[at];
+                    made[BacktestSearchPlanner.Key(toRun[at])] = batchRun;
                     BacktestBatchRow row = rows[at];
+                    // A run whose strategy faulted stopped early rather than completing as written, so its figures
+                    // are not valid evidence for ranking or breeding (e.g. 0% drawdown from crashing on bar 0).
+                    bool faulted = (batchRun.Result?.FaultedStrategies.Count ?? 0) > 0;
                     seen[BacktestSearchPlanner.Key(toRun[at])] = new BacktestSearchCandidate
                     {
                         Generation = index,
                         Index = at,
                         Point = toRun[at],
-                        Run = generation.Runs[at],
-                        Fitness = row.Failure.Length == 0 ? fitness(row) : null,
+                        Run = batchRun,
+                        Fitness = row.Failure.Length == 0 && !faulted ? fitness(row) : null,
                     };
                 }
             }
