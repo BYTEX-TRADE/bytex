@@ -922,4 +922,23 @@ public sealed class OkxExecutionClientTests
         // Netting, because this client never sends a position side - which is what the venue's net mode means.
         Assert.Equal(OmsType.Netting, rig.Client.OmsType);
     }
+
+    [Fact]
+    public async Task Derivative_account_states_carry_configured_default_leverage_while_spot_does_not()
+    {
+        await using Rig swap = new(OkxInstrumentType.Swap, leverage: 3m);
+        await swap.LoggedInAsync();
+
+        AccountState snapshot = await swap.Sink.NextAccountStateAsync();
+        Assert.Equal(3m, snapshot.DefaultLeverage);
+
+        await swap.Session.SendTextAsync("""{"arg":{"channel":"account"},"data":[{"uTime":"1700000000000","details":[{"ccy":"USDT","eq":"5000","availEq":"4500"}]}]}""");
+        AccountState update = await swap.Sink.NextAccountStateAsync();
+        Assert.Equal(3m, update.DefaultLeverage);
+
+        await using Rig spot = new(OkxInstrumentType.Spot, leverage: 3m);
+        await spot.ConnectAsync();
+        AccountState spotState = await spot.Sink.NextAccountStateAsync();
+        Assert.Null(spotState.DefaultLeverage);
+    }
 }

@@ -483,7 +483,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
 
         if (all.Count > 0)
         {
-            GenerateAccountState(all, [], reported: true, account.Filled("uTime") ? account.Ms("uTime") : Clock.Timestamp);
+            GenerateAccountState(all, [], reported: true, account.Filled("uTime") ? account.Ms("uTime") : Clock.Timestamp, defaultLeverage: IsSpot ? null : _config.Leverage);
         }
     }
 
