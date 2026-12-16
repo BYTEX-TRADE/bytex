@@ -62,19 +62,41 @@ public sealed record VenueCollateral
     public VenueCollateral(CollateralKind kind, IReadOnlyList<Currency> currencies)
     {
         ArgumentNullException.ThrowIfNull(currencies);
+        Currency[] snapshot = currencies.Count == 0 ? [] : [.. currencies];
+        if (snapshot.Any(static c => c is null))
+        {
+            throw new ArgumentException("Collateral currencies cannot contain null.", nameof(currencies));
+        }
 
-        if (kind == CollateralKind.Currencies && currencies.Count == 0)
+        if (kind == CollateralKind.Currencies && snapshot.Length == 0)
         {
             throw new ArgumentException("A family collateralised in a fixed set has to name it.", nameof(currencies));
         }
 
-        if (kind != CollateralKind.Currencies && currencies.Count > 0)
+        if (kind != CollateralKind.Currencies && snapshot.Length > 0)
         {
             throw new ArgumentException($"Collateral of {kind} is decided per instrument, so it carries no currencies.", nameof(currencies));
         }
 
         Kind = kind;
-        Currencies = currencies;
+        Currencies = snapshot;
+    }
+
+    public bool Equals(VenueCollateral? other) =>
+        other is not null
+        && Kind == other.Kind
+        && Currencies.SequenceEqual(other.Currencies);
+
+    public override int GetHashCode()
+    {
+        HashCode hash = new();
+        hash.Add(Kind);
+        foreach (Currency currency in Currencies)
+        {
+            hash.Add(currency);
+        }
+
+        return hash.ToHashCode();
     }
 
     public CollateralKind Kind { get; }
