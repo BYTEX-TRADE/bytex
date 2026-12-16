@@ -309,4 +309,44 @@ public class OrderFillTests
 
         Assert.Throws<ArgumentOutOfRangeException>(() => OrderUnpacker.FromInitialized(init));
     }
+
+    [Fact]
+    public void A_zero_quantity_fill_is_rejected_without_changing_status_or_poisoning_trade_id_dedup()
+    {
+        LimitOrder order = AcceptedLimit();
+        int eventsBefore = order.EventCount;
+        OrderFilled zeroFill = Fill(order, "0.000000", "100.00", "T-1", commission: Usdt("0.10"), t: 6);
+
+        Assert.Throws<ArgumentException>(() => order.Apply(zeroFill));
+
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+        Assert.True(order.FilledQuantity.IsZero);
+        Assert.Equal(Quantity.Parse("10.000000"), order.LeavesQuantity);
+        Assert.Empty(order.TradeIds);
+        Assert.Empty(order.Commissions);
+        Assert.Equal(eventsBefore, order.EventCount);
+
+        // The real execution carrying the same TradeId must still be accepted afterwards.
+        order.Apply(Fill(order, "4.000000", "100.00", "T-1", t: 7));
+        Assert.Equal(OrderStatus.PartiallyFilled, order.Status);
+        Assert.Equal(Quantity.Parse("4.000000"), order.FilledQuantity);
+    }
+
+    [Fact]
+    public void A_fill_with_mismatched_side_or_market_is_rejected_without_mutating_state()
+    {
+        LimitOrder order = AcceptedLimit(OrderSide.Buy);
+        int eventsBefore = order.EventCount;
+        OrderFilled wrongSide = Fill(order, "4.000000", "100.00", "T-SIDE") with { OrderSide = OrderSide.Sell };
+        OrderFilled wrongMarket = Fill(order, "4.000000", "100.00", "T-MKT") with { MarketKey = EthPerp().Id };
+
+        Assert.Throws<ArgumentException>(() => order.Apply(wrongSide));
+        Assert.Throws<ArgumentException>(() => order.Apply(wrongMarket));
+
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+        Assert.True(order.FilledQuantity.IsZero);
+        Assert.Equal(Quantity.Parse("10.000000"), order.LeavesQuantity);
+        Assert.Empty(order.TradeIds);
+        Assert.Equal(eventsBefore, order.EventCount);
+    }
 }
