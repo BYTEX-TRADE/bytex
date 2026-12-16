@@ -181,6 +181,20 @@ public class OrderCoordinatorPositionTests
     }
 
     [Fact]
+    public void Netting_flip_preserves_a_fractional_remainder_of_a_whole_unit_fill()
+    {
+        ExecHarness h = new();
+        h.FillMarket("O-1", OrderSide.Buy, "0.750", "50000.00");
+        MarketOrder sell = h.SubmitAndAccept(TestOrders.Market("O-2", TestIds.BtcUsdt, OrderSide.Sell, "1.000"));
+
+        h.Engine.Process(TestEvents.Filled(sell, "T-2", "1", "52000.00"));
+
+        Assert.Equal(-0.250m, Assert.Single(h.Cache.PositionsOpen()).SignedQuantity);
+        Assert.Equal(Quantity.Parse("1.000"), sell.FilledQuantity);
+        Assert.Equal(OrderStatus.Filled, sell.Status);
+    }
+
+    [Fact]
     public void Netting_redelivered_flipping_fill_is_ignored_like_any_duplicate()
     {
         ExecHarness h = new();
