@@ -353,6 +353,13 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         }
 
         engine.RestoreOrder(order, venueOrderId);
+        // A repeated trade ID would make the order discard its first fill after restart as a duplicate.
+        _venueOrderCount = Math.Max(_venueOrderCount, RestoredSequence(venueOrderId.Value, "V-"));
+        foreach (TradeId tradeId in order.TradeIds)
+        {
+            _tradeCount = Math.Max(_tradeCount, RestoredSequence(tradeId.Value, "T-"));
+        }
+
         _orders[order.ClientOrderId] = order;
         Reserve(order);
         if (linkedOrderIds is { Count: > 0 })
@@ -884,6 +891,12 @@ public sealed class SimulatedExchange : IMatchingEngineHost
     }
 
     // ----- IMatchingEngineHost -----
+
+    private static long RestoredSequence(string id, string prefix) =>
+        id.StartsWith(prefix, StringComparison.Ordinal)
+        && long.TryParse(id.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out long sequence)
+            ? sequence
+            : 0;
 
     public VenueOrderId NextVenueOrderId() => new($"V-{++_venueOrderCount}");
 

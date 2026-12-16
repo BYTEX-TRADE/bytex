@@ -96,6 +96,26 @@ public sealed class PartialFillTests
     }
 
     [Fact]
+    public void The_first_fill_after_restore_does_not_reuse_a_previous_trade_identifier()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.Quote(1000, 99.90m, 100m, size: 2m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(5m), sim.Px(100m))))
+            .Quote(2000, 101m, 101.10m);
+        sim.Engine.Run(streaming: true);
+        Assert.Equal(sim.Qty(3m), order!.LeavesQuantity);
+
+        sim.Exchange.Reset();
+        sim.Exchange.RestoreOrder(order, order.VenueOrderId!.Value);
+        sim.Quote(3000, 99.90m, 100m, size: 3m).Run();
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal([2m, 3m], sim.Fills(order).Select(f => f.LastQty.Value));
+        Assert.NotEqual(order.VenueOrderId, sim.Exchange.NextVenueOrderId());
+    }
+
+    [Fact]
     public void One_touch_cannot_be_taken_twice()
     {
         // Three on the ask and two orders wanting three each: the first takes what is there and the second finds the
