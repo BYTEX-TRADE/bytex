@@ -1,0 +1,301 @@
+{
+  "schemaVersion": "2.0",
+  "id": "piost-quiet-band-reversion",
+  "name": "Quiet-band mean reversion",
+  "description": "Buys a close that reclaims the lower Bollinger band only while ADX says there is no strong trend to fight and CCI is still washed out; exits at the band middle, on a 1.5 ATR stop, or after a 120-bar time stop. A 30-bar cooldown after a losing close keeps it from repeatedly catching the same falling market.",
+  "metadata": {
+    "tags": [
+      "mean-reversion",
+      "bollinger",
+      "adx-filter"
+    ],
+    "difficulty": "simple",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "bandPeriod",
+      "type": "int",
+      "label": "Bollinger period (bars)",
+      "value": "20",
+      "min": "5",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "bandK",
+      "type": "decimal",
+      "label": "Bollinger width (sigma)",
+      "value": "2",
+      "min": "0.5",
+      "max": "4",
+      "step": "0.1"
+    },
+    {
+      "name": "adxPeriod",
+      "type": "int",
+      "label": "ADX period (bars)",
+      "value": "14",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "adxCap",
+      "type": "decimal",
+      "label": "Enter only below this ADX",
+      "value": "25",
+      "min": "5",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "cciCap",
+      "type": "decimal",
+      "label": "Enter only below this CCI",
+      "value": "-80",
+      "min": "-300",
+      "max": "0",
+      "step": "5"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "sizePct",
+      "type": "decimal",
+      "label": "Position size (% of balance)",
+      "value": "5",
+      "min": "1",
+      "max": "50",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "bands",
+      "type": "ind.bbands",
+      "params": {
+        "period": {
+          "$param": "bandPeriod"
+        },
+        "k": {
+          "$param": "bandK"
+        }
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": {
+          "$param": "adxPeriod"
+        }
+      }
+    },
+    {
+      "id": "cci",
+      "type": "ind.cci",
+      "params": {
+        "period": 20
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "reclaim",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "quiet",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "adxCap"
+        }
+      }
+    },
+    {
+      "id": "washedOut",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "cciCap"
+        }
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 30,
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "sizePct"
+          },
+          "maxPercentOfBalance": "20"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "level",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 120
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bands:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "cci:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "bands:lower",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "adx:value",
+      "to": "quiet:a"
+    },
+    {
+      "from": "cci:value",
+      "to": "washedOut:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "quiet:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "washedOut:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "bands:middle",
+      "to": "protect:targetLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
