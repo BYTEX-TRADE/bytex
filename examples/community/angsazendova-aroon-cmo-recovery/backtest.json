@@ -1,0 +1,37 @@
+{
+  "engine": {
+    "runId": "aroon-cmo-recovery",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT", "0 BTC"],
+      "barExecution": "ohlcPath",
+      "fillSizing": "availableSize",
+      "barVolumeShare": 0.1,
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillModelSeed": 41
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./artifacts/aroon-cmo-catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Aroon and dual-horizon CMO recovery",
+      "payload": {
+        "documentPath": "./examples/community/angsazendova-aroon-cmo-recovery/strategy.json",
+        "strategyId": "AroonCmoRecovery-001"
+      }
+    }
+  ],
+  "outputDirectory": "./artifacts/aroon-cmo-reports"
+}
