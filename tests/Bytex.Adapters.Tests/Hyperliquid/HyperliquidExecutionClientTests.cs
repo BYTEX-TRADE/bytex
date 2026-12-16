@@ -32,10 +32,12 @@ public sealed class HyperliquidExecutionClientTests
 
     private sealed class Rig : IAsyncDisposable
     {
+        private readonly Func<RecordedRequest, StubResponse>? _onExchange;
         private WsSession? _session;
 
-        public Rig(decimal? leverage = null, bool crossMargin = true)
+        public Rig(decimal? leverage = null, bool crossMargin = true, Func<RecordedRequest, StubResponse>? onExchange = null)
         {
+            _onExchange = onExchange;
             Server = new LoopbackServer(Handle);
             TradingRuntime = new TestTradingRuntime();
             Client = new HyperliquidExecutionClient(new ClientId("HYPERLIQUID"), new HyperliquidExecutionClientConfig
@@ -75,7 +77,7 @@ public sealed class HyperliquidExecutionClientTests
         {
             if (request.Path == HyperliquidVenue.ExchangePath)
             {
-                return StubResponse.Json(HyperliquidPayloads.ExchangeOrderAccepted);
+                return _onExchange?.Invoke(request) ?? StubResponse.Json(HyperliquidPayloads.ExchangeOrderAccepted);
             }
 
             if (request.Path != HyperliquidVenue.InfoPath)
@@ -696,6 +698,42 @@ public sealed class HyperliquidExecutionClientTests
         await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>();
         OrderUpdated updated = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
         Assert.Equal(0.02m, updated.Quantity.Value);
+    }
+
+    [Fact]
+    public async Task ModifyOrderAsync_reports_rounded_wire_price_and_rejects_on_non_api_exceptions()
+    {
+        StubResponse nextExchange = StubResponse.Json(HyperliquidPayloads.ExchangeOrderAccepted);
+        await using Rig rig = await new Rig(onExchange: _ => nextExchange).ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83000m)));
+        await rig.SubmitAsync(order);
+        await rig.Sink.NextOrderEventAsync<OrderSubmitted>();
+        await rig.Session.SendTextAsync(OrderUpdate(order.ClientOrderId));
+        await rig.Sink.NextOrderEventAsync<OrderAccepted>();
+
+        // 1) 82543.7 rounds to 5 sig figs -> 82544 on the wire; OrderUpdated must reflect the rounded venue price
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(
+                rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Btc.Id, order.ClientOrderId, null,
+                rig.Btc.MakeQuantity(0.02m), rig.Btc.MakePrice(82543.7m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.Equal("82544", rig.LastAction().GetProperty("order").GetProperty("p").GetString());
+        await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>();
+        OrderUpdated updated = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        Assert.Equal(82544m, updated.Price!.Value.Value);
+
+        // 2) Unexpected non-cancel exception (malformed JSON response) emits OrderModifyRejected instead of leaving PendingUpdate stuck
+        nextExchange = new StubResponse(200, "not-valid-json");
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(
+                rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Btc.Id, order.ClientOrderId, null,
+                rig.Btc.MakeQuantity(0.03m), rig.Btc.MakePrice(82000m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>();
+        OrderModifyRejected rejected = await rig.Sink.NextOrderEventAsync<OrderModifyRejected>();
+        Assert.NotEmpty(rejected.Reason);
     }
 
     [Fact]
