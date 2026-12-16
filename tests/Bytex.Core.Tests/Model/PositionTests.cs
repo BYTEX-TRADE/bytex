@@ -451,4 +451,48 @@ public class PositionTests
         Assert.Equal(PositionSide.Long, closed.EntrySide);
         Assert.Equal(new ClientOrderId("O-2"), closed.ClosingOrderId);
     }
+
+    [Fact]
+    public void A_fill_for_another_position_account_or_strategy_is_rejected_without_mutating_state()
+    {
+        CryptoPerpetual perp = EthPerp();
+        Position position = new(perp, Fill(perp, OrderSide.Buy, "10.000", "2000.00", "T-1", positionId: "P-LONG"));
+
+        OrderFilled otherPosition = Fill(perp, OrderSide.Sell, "10.000", "2100.00", "T-2", positionId: "P-SHORT");
+        OrderFilled otherAccount = Fill(perp, OrderSide.Sell, "10.000", "2100.00", "T-3", positionId: "P-LONG") with { AccountId = new AccountId("BINANCE-002") };
+        OrderFilled otherStrategy = Fill(perp, OrderSide.Sell, "10.000", "2100.00", "T-4", positionId: "P-LONG") with { StrategyId = new StrategyId("Other-001") };
+
+        Assert.Throws<ArgumentException>(() => position.Apply(otherPosition));
+        Assert.Throws<ArgumentException>(() => position.Apply(otherAccount));
+        Assert.Throws<ArgumentException>(() => position.Apply(otherStrategy));
+
+        Assert.Equal(PositionSide.Long, position.Side);
+        Assert.Equal(Quantity.Parse("10.000"), position.Quantity);
+        Assert.Equal(Money.Zero(Currencies.USDT), position.RealizedPnl);
+        Assert.Equal(1, position.EventCount);
+    }
+
+    [Fact]
+    public void Zero_quantity_fills_are_rejected_on_construction_and_apply()
+    {
+        CryptoPerpetual perp = EthPerp();
+        OrderFilled zeroOpen = Fill(perp, OrderSide.Buy, "0.000", "2000.00", "T-0");
+
+        Assert.Throws<ArgumentException>(() => new Position(perp, zeroOpen));
+
+        Position position = new(perp, Fill(perp, OrderSide.Buy, "5.000", "2000.00", "T-1", t: 1));
+        OrderFilled zeroApply = Fill(perp, OrderSide.Sell, "0.000", "2100.00", "T-2", Usdt("1.00"), t: 9);
+
+        Assert.Throws<ArgumentException>(() => position.Apply(zeroApply));
+
+        Assert.Equal(Quantity.Parse("5.000"), position.Quantity);
+        Assert.Equal(Money.Zero(Currencies.USDT), position.RealizedPnl);
+        Assert.Equal(At(1), position.TsLast);
+        Assert.Equal(1, position.EventCount);
+
+        // Real fill with the same TradeId must still be applied.
+        position.Apply(Fill(perp, OrderSide.Sell, "5.000", "2100.00", "T-2", t: 10));
+        Assert.Equal(PositionSide.Flat, position.Side);
+        Assert.Equal(Usdt("500.00"), position.RealizedPnl);
+    }
 }
