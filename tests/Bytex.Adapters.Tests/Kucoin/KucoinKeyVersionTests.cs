@@ -118,6 +118,39 @@ public sealed class KucoinKeyVersionTests
     }
 
     [Fact]
+    public async Task A_retry_under_the_other_version_that_is_refused_as_well_does_not_settle_on_it()
+    {
+        // A current key whose very first signed request is refused for a reason that is not the version - the venue
+        // failing for a moment - is signed once more as the older version, and the venue refuses that one for its
+        // version. Neither version has worked, so neither may be kept: the next request is signed as the current
+        // version again, which this key needs, and goes through.
+        List<string> seen = new();
+        int calls = 0;
+        await using LoopbackServer server = new(new Routes().On("GET", "/api/v1/accounts", r =>
+        {
+            string version = r.Header("KC-API-KEY-VERSION") ?? "?";
+            seen.Add(version);
+            if (++calls == 1)
+            {
+                return StubResponse.Json(KucoinPayloads.Error("500000", "Internal Server Error"));
+            }
+
+            return version == KucoinVenue.DefaultApiKeyVersion
+                ? StubResponse.Json(KucoinPayloads.Accounts)
+                : StubResponse.Json(KucoinPayloads.Error(WrongVersion, "KC-API-KEY-VERSION doesn't match"));
+        }).Handle);
+
+        using KucoinHttp http = new(Config(server), requireCredentials: true);
+
+        await Assert.ThrowsAsync<KucoinApiException>(() => http.GetSignedAsync("/api/v1/accounts", null, CancellationToken.None));
+        Exception? second = await Record.ExceptionAsync(() => http.GetSignedAsync("/api/v1/accounts", null, CancellationToken.None));
+
+        Assert.Equal([KucoinVenue.DefaultApiKeyVersion, KucoinVenue.FallbackApiKeyVersion, KucoinVenue.DefaultApiKeyVersion], seen);
+        Assert.Null(second);
+        Assert.Equal(KucoinVenue.DefaultApiKeyVersion, http.KeyVersion);
+    }
+
+    [Fact]
     public async Task A_version_somebody_wrote_down_is_not_second_guessed()
     {
         // A person who stated a version gets the venue's own refusal for it. Retrying under another one would hide

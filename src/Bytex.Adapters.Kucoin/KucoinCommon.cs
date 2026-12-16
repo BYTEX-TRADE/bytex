@@ -223,6 +223,7 @@ public sealed class KucoinHttp : IDisposable
     private readonly object _versionGate = new();
     private string _keyVersion;
     private bool _versionSettled;
+    private bool _versionWorked;
 
     public KucoinHttp(IKucoinSettings settings, ILogger? logger = null, bool requireCredentials = false)
     {
@@ -306,21 +307,40 @@ public sealed class KucoinHttp : IDisposable
         {
             return await SendOnceAsync(method, path, query, json, signed, ct).ConfigureAwait(false);
         }
-        catch (KucoinApiException e) when (signed && TrySettleOnTheOtherKeyVersion(e))
+        catch (KucoinApiException e) when (signed && TrySettleOnTheOtherKeyVersion(e, out string previous))
         {
             // The same request, signed as the other version. Only ever one extra attempt, and only while the version
             // is still a guess: once a request has succeeded, or once one has failed for a reason that is not the
             // version, this stops happening.
-            return await SendOnceAsync(method, path, query, json, signed, ct).ConfigureAwait(false);
+            try
+            {
+                return await SendOnceAsync(method, path, query, json, signed, ct).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // Refused under the other version as well, so neither has worked and neither is kept: the version
+                // goes back to the one it was and is still a guess for the next signed request.
+                lock (_versionGate)
+                {
+                    if (!_versionWorked)
+                    {
+                        _keyVersion = previous;
+                        _versionSettled = false;
+                    }
+                }
+
+                throw;
+            }
         }
     }
 
     /// <summary>
     /// Whether this refusal is worth trying the other key version for, and if so switches to it. A key version is
-    /// only ever guessed when nothing stated one, and it is only ever guessed once.
+    /// only ever guessed when nothing stated one, and a guess is kept only if the request signed with it is answered.
     /// </summary>
-    private bool TrySettleOnTheOtherKeyVersion(KucoinApiException refusal)
+    private bool TrySettleOnTheOtherKeyVersion(KucoinApiException refusal, out string previous)
     {
+        previous = string.Empty;
         if (KucoinVenue.ErrorsThatAreNotTheKeyVersion.Contains(refusal.Code))
         {
             return false;
@@ -333,6 +353,7 @@ public sealed class KucoinHttp : IDisposable
                 return false;
             }
 
+            previous = _keyVersion;
             _keyVersion = _keyVersion == KucoinVenue.DefaultApiKeyVersion
                 ? KucoinVenue.FallbackApiKeyVersion
                 : KucoinVenue.DefaultApiKeyVersion;
@@ -372,6 +393,7 @@ public sealed class KucoinHttp : IDisposable
             lock (_versionGate)
             {
                 _versionSettled = true;
+                _versionWorked = true;
             }
         }
 
