@@ -1,0 +1,33 @@
+{
+  "engine": {
+    "runId": "azerinvest-keltner-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-keltner",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Trend-Filtered Keltner Pullback",
+      "payload": {
+        "documentPath": "./examples/community/azerinvest-keltner-pullback/strategy.json",
+        "strategyId": "KeltnerPullback-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports-keltner"
+}
