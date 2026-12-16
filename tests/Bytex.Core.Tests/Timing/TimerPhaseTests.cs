@@ -59,6 +59,28 @@ public sealed class TimerPhaseTests
     }
 
     [Fact]
+    public void Resumption_preserves_a_daily_phase_across_a_Gregorian_cycle()
+    {
+        UnixNanos anchor = UnixNanos.Parse("1700-01-01T00:00:00Z");
+        UnixNanos now = UnixNanos.Parse("2100-01-01T00:00:00Z");
+        TimerSchedule schedule = new(anchor.Value, 86_400_000_000_000L);
+
+        (UnixNanos next, long skipped) = TimerResumption.NextFrom(schedule, now);
+
+        // 400 years contain 97 leap days. The firing exactly at now is also missed.
+        Assert.Equal((400 * 365) + 97 + 1, skipped);
+        Assert.Equal(UnixNanos.Parse("2100-01-02T00:00:00Z"), next);
+    }
+
+    [Fact]
+    public void Resumption_cannot_wrap_an_unrepresentable_next_boundary_into_the_past()
+    {
+        TimerSchedule schedule = new(long.MaxValue - 50, 100);
+
+        Assert.Throws<OverflowException>(() => TimerResumption.NextFrom(schedule, UnixNanos.MaxValue));
+    }
+
+    [Fact]
     public void A_long_outage_is_counted_rather_than_walked()
     {
         // A month down against a one-second timer is two and a half million boundaries. The count has to be right and
