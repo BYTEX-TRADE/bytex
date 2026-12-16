@@ -918,7 +918,8 @@ public sealed class OrderPolicy : Component
         ModuleHostId moduleHostId = _bus.ModuleHostId;
         UnixNanos now = Clock.Timestamp;
 
-        foreach (IGrouping<StrategyId, Order> byStrategy in _cache.OrdersOpen().GroupBy(o => o.StrategyId))
+        IEnumerable<Order> working = _cache.OrdersOpen().Concat(_cache.OrdersEmulated());
+        foreach (IGrouping<StrategyId, Order> byStrategy in working.GroupBy(o => o.StrategyId))
         {
             foreach (MarketKey marketKey in byStrategy.Select(o => o.MarketKey).Distinct().ToList())
             {

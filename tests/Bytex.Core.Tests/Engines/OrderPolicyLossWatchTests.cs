@@ -3,6 +3,7 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
@@ -272,6 +273,26 @@ public class OrderPolicyLossWatchTests
         Assert.Contains("LOSS_LIMIT_FLATTEN", closing.Order.Tags);
         Assert.Equal(new PositionId("P-OPEN"), closing.PositionId);
         Assert.Equal(resting.StrategyId, closing.StrategyId);
+    }
+
+    [Fact]
+    public void Flatten_cancels_a_market_with_only_an_emulated_stop()
+    {
+        RiskHarness h = Harness(new RiskLimits { MaxLossPerPeriod = RiskLimit.Of(Thousand), OnLossLimit = LossLimitBreach.Flatten });
+        OpenLong(h);
+        OrderParams parameters = TestOrders.Params("O-STOP", TestIds.BtcUsdt, OrderSide.Buy, "0.500") with { EmulationTrigger = TriggerType.LastPrice };
+        StopMarketOrder stop = StopMarketOrder.Create(parameters, Price.Parse("52000.00"));
+        h.Cache.AddOrder(stop);
+        stop.Apply(new OrderEmulated(stop.ModuleHostId, stop.StrategyId, stop.MarketKey,
+            stop.ClientOrderId, Guid.NewGuid(), h.Clock.Timestamp, h.Clock.Timestamp));
+        h.Cache.UpdateOrder(stop);
+
+        PriceIs(h, "48500.00");
+
+        Assert.Equal(TradingState.Reducing, h.Engine.TradingState);
+        CancelAllOrders cancel = Assert.Single(h.Forwarded.OfType<CancelAllOrders>());
+        Assert.Equal(stop.MarketKey, cancel.MarketKey);
+        Assert.Equal(stop.StrategyId, cancel.StrategyId);
     }
 
     [Fact]
