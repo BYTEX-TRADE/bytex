@@ -573,13 +573,15 @@ public sealed class BybitDataClient : DataClientBase
 
     private async Task<IReadOnlyList<IData>> FetchTradesAsync(RequestTradeTicks request, CancellationToken ct)
     {
+        const int SpotTradePage = 60;
+        int page = _config.ProductType == BybitProductType.Spot ? SpotTradePage : BybitVenue.TradePage;
         Instrument instrument = RequireLoaded(_instruments.Find(request.MarketKey) ?? Services.Cache.Instrument(request.MarketKey), request.MarketKey);
 
         Dictionary<string, string> query = new()
         {
             ["category"] = _http.Category,
             ["symbol"] = BybitVenue.ToRawSymbol(request.MarketKey),
-            ["limit"] = Math.Min(BybitVenue.TradePage, request.Limit ?? BybitVenue.TradePage).ToString(CultureInfo.InvariantCulture),
+            ["limit"] = Math.Min(page, request.Limit ?? page).ToString(CultureInfo.InvariantCulture),
         };
         JsonElement result = await _http.GetPublicAsync("/v5/market/recent-trade", query, ct).ConfigureAwait(false);
         List<IData> trades = new();

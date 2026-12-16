@@ -478,6 +478,23 @@ public sealed class BybitDataClientTests
         Assert.Equal(["1000", "1000", "500"], rig.Server.RequestsTo("/v5/market/kline").Select(r => r.Query("limit")));
     }
 
+    [Theory]
+    [InlineData(BybitProductType.Spot, null, "60")]
+    [InlineData(BybitProductType.Spot, 61, "60")]
+    [InlineData(BybitProductType.Spot, 10, "10")]
+    [InlineData(BybitProductType.Linear, null, "1000")]
+    public async Task Recent_trade_page_size_respects_the_spot_maximum(BybitProductType type, int? limit, string expected)
+    {
+        await using Rig rig = new(type: type);
+        MarketKey id = BybitVenue.ToMarketKey("BTCUSDT", type);
+
+        DataResponse response = await rig.RequestAsync(Commands.RequestTrades(id, limit: limit));
+
+        Assert.False(response.IsError, response.Error);
+        RecordedRequest request = Assert.Single(rig.Server.RequestsTo("/v5/market/recent-trade"));
+        Assert.Equal(expected, request.Query("limit"));
+    }
+
     [Fact]
     public async Task Recent_trades_arrive_newest_first_and_are_returned_oldest_first()
     {
