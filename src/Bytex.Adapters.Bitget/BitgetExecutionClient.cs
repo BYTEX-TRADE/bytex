@@ -367,14 +367,15 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     private void HandleOrderUpdate(JsonElement o)
     {
         string clientOid = o.Str("clientOid");
-        if (clientOid.Length == 0)
+        string orderId = o.Str("orderId");
+        if (clientOid.Length == 0 && orderId.Length == 0)
         {
             return;
         }
 
         // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
         // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(clientOid, o.Str("orderId")) is not { } order)
+        if (OrderPlacedHere(clientOid, orderId) is not { } order)
         {
             return;
         }
@@ -424,6 +425,15 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
     private void HandleFill(JsonElement o, Order? order, StrategyId strategyId, Instrument instrument, ClientOrderId clientOrderId, VenueOrderId venueOrderId, UnixNanos ts)
     {
+        decimal size = o.Dec("baseVolume");
+        decimal price = o.Dec("fillPrice");
+        if (size <= 0m || price <= 0m)
+        {
+            // A state change with no increment on it - the venue closing an order that filled in an earlier push -
+            // which is not a fill and must not be booked as one.
+            return;
+        }
+
         string tradeId = o.Str("tradeId");
         if (tradeId.Length > 0)
         {
@@ -434,15 +444,6 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                     return;
                 }
             }
-        }
-
-        decimal size = o.Dec("baseVolume");
-        decimal price = o.Dec("fillPrice");
-        if (size <= 0m || price <= 0m)
-        {
-            // A state change with no increment on it - the venue closing an order that filled in an earlier push -
-            // which is not a fill and must not be booked as one.
-            return;
         }
 
         Quantity filled = instrument.MakeQuantity(size);

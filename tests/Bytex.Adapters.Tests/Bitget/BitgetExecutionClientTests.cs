@@ -718,6 +718,46 @@ public sealed class BitgetExecutionClientTests
         Assert.Equal(2, rig.Sink.AllOrderEvents.Count(e => e is OrderFilled));
     }
 
+    [Fact]
+    public async Task Stream_resolves_empty_clientOid_by_orderId_and_does_not_dedup_zero_size_fills()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder adopted = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m));
+        adopted.Apply(new OrderSubmitted(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument, adopted.ClientOrderId, rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        adopted.Apply(new OrderAccepted(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument, adopted.ClientOrderId, new VenueOrderId("V-ADOPTED-1"), rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(adopted);
+
+        // 1) Zero-size push carrying tradeId "t-zero" must NOT poison _seenTrades for the subsequent real fill
+        await rig.Session.SendTextAsync(Fill(adopted.ClientOrderId.Value, "t-zero", "0"));
+        await rig.Session.SendTextAsync(Fill(adopted.ClientOrderId.Value, "t-zero", "0.004"));
+
+        // 2) Push with empty clientOid must resolve via orderId ("V-ADOPTED-1")
+        await rig.Session.SendTextAsync("""
+            {"action":"snapshot","arg":{"instType":"SPOT","channel":"orders","instId":"default"},
+             "data":[{"instId":"BTCUSDT","orderId":"V-ADOPTED-1","clientOid":"","price":"50000",
+                      "size":"0.01","orderType":"limit","force":"gtc","side":"buy","status":"cancelled",
+                      "cTime":"1790358274804","uTime":"1790358274999"}],"ts":1790358274999}
+            """);
+
+        // Sentinel on a known clientOid so failure is immediate rather than timing out
+        LimitOrder sentinel = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(sentinel);
+        await rig.Session.SendTextAsync($$"""
+            {"action":"snapshot","arg":{"instType":"SPOT","channel":"orders","instId":"default"},
+             "data":[{"instId":"BTCUSDT","orderId":"V-SENTINEL","clientOid":"{{sentinel.ClientOrderId.Value}}","price":"50000",
+                      "size":"0.01","orderType":"limit","force":"gtc","side":"buy","status":"live",
+                      "cTime":"1790358274804","uTime":"1790358275000"}],"ts":1790358275000}
+            """);
+
+        OrderFilled filled = Assert.IsType<OrderFilled>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(adopted.ClientOrderId, filled.ClientOrderId);
+        Assert.Equal(0.004m, filled.LastQty.Value);
+
+        OrderCanceled canceled = Assert.IsType<OrderCanceled>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(adopted.ClientOrderId, canceled.ClientOrderId);
+        Assert.Equal(new VenueOrderId("V-ADOPTED-1"), canceled.VenueOrderId);
+    }
+
     [Theory]
     [InlineData("cancelled")]
     [InlineData("canceled")]
