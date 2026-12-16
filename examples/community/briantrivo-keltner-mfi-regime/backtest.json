@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "briantrivo-keltner-mfi-regime",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Keltner MFI Pullback Regime",
+      "payload": {
+        "documentPath": "examples/community/briantrivo-keltner-mfi-regime/strategy.json",
+        "strategyId": "KeltnerMfiRegime-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
