@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "2.0",
+  "id": "flow-gap",
+  "name": "Two-bar money flow gap",
+  "description": "Test whether volume-weighted buying pressure can precede a rebound while close-to-close momentum is weak.",
+  "instruments": [{ "ref": "spot", "marketKey": "bx-market:v2/SIM/BTCUSDT" }],
+  "candleSeriesDefinitions": [
+    { "ref": "minute", "instrument": "spot", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "period", "type": "int", "label": "Oscillator lookback (bars)", "value": "14", "min": "2", "max": "100", "step": "1" },
+    { "name": "gap", "type": "decimal", "label": "Minimum MFI minus RSI (points)", "value": "12", "min": "0", "max": "50", "step": "1" },
+    { "name": "size", "type": "decimal", "label": "Order size (BTC)", "value": "0.01", "min": "0.001", "max": "0.05", "step": "0.001" }
+  ],
+  "nodes": [
+    { "id": "tape", "type": "data.bars", "params": { "candleSeries": "minute" } },
+    { "id": "flow", "type": "ind.mfi", "params": { "period": { "$param": "period" } } },
+    { "id": "strength", "type": "ind.rsi", "params": { "period": { "$param": "period" } } },
+    { "id": "range", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "spread", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "separated", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "gap" } } },
+    { "id": "positiveFlow", "type": "cond.compare", "params": { "op": "gt", "value": "50" } },
+    { "id": "weakClose", "type": "cond.compare", "params": { "op": "lt", "value": "45" } },
+    { "id": "rest", "type": "risk.cooldown", "params": { "bars": 14, "afterAnyClose": true } },
+    { "id": "setup", "type": "cond.all" },
+    { "id": "confirmed", "type": "cond.holdFor", "params": { "bars": 2 } },
+    { "id": "enter", "type": "act.order", "params": {
+        "side": "buy", "orderType": "market", "onlyWhenFlat": true,
+        "sizing": { "mode": "fixed", "value": { "$param": "size" } }
+    } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": "2" } },
+        "target": { "unit": "r", "value": "2" },
+        "trail": { "enabled": false },
+        "timeStopBars": 30
+    } }
+  ],
+  "edges": [
+    { "from": "tape:bars", "to": "flow:bars" },
+    { "from": "tape:bars", "to": "strength:bars" },
+    { "from": "tape:bars", "to": "range:bars" },
+    { "from": "flow:value", "to": "spread:a" },
+    { "from": "strength:value", "to": "spread:b" },
+    { "from": "spread:value", "to": "separated:a" },
+    { "from": "flow:value", "to": "positiveFlow:a" },
+    { "from": "strength:value", "to": "weakClose:a" },
+    { "from": "separated:out", "to": "setup:a" },
+    { "from": "positiveFlow:out", "to": "setup:b" },
+    { "from": "weakClose:out", "to": "setup:c" },
+    { "from": "rest:ok", "to": "setup:d" },
+    { "from": "setup:out", "to": "confirmed:in" },
+    { "from": "confirmed:out", "to": "enter:trigger" },
+    { "from": "enter:position", "to": "protect:position" },
+    { "from": "range:value", "to": "protect:atr" }
+  ],
+  "repeat": { "enabled": true }
+}
