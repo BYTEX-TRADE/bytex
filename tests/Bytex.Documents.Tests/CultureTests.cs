@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bytex.Backtest;
 using Bytex.Documents.Runtime;
 using Bytex.Documents.Schema;
@@ -32,6 +33,32 @@ public sealed class CultureTests
 
             Assert.Equal(invariant, DocumentJson.Serialize(restored));
         }
+    }
+
+    [Fact]
+    public void A_number_written_as_text_with_a_comma_is_not_read_as_thousands()
+    {
+        // "0,5" is a half where the comma is the decimal mark, and it is not a number in the invariant text a document
+        // is written in. Read with thousands separators allowed it became 5: ten times what somebody meant.
+        JsonElement raw = JsonSerializer.SerializeToElement(new { value = "0,5", period = "1,4", sign = "5-" });
+
+        Assert.Null(DocumentJson.ReadParamValue(raw.GetProperty("value")));
+        Assert.Null(DocumentJson.ReadParamValue(raw.GetProperty("period")));
+        Assert.Null(DocumentJson.ReadParamValue(raw.GetProperty("sign")));
+
+        // A node parameter that is not a number falls back to its default rather than becoming a different number.
+        NodeParams sizing = new(raw, new Dictionary<string, decimal>(StringComparer.Ordinal));
+        Assert.Equal(1m, sizing.Dec("value", 1m));
+
+        // The same text as a document parameter's value is refused, not resolved to 5.
+        StrategyDocument document = Fixtures.Example("ema-cross");
+        StrategyDocument comma = document with { Parameters = [.. document.Parameters, new ParameterDef { Name = "risk", Value = "0,5" }] };
+        Assert.Contains(new DocumentValidator().Validate(comma).Blocks, f => f.Code == Codes.ParameterInvalid && f.Message.Contains("'risk'", StringComparison.Ordinal));
+        Assert.False(DocumentValidator.ResolveParameters(comma, null).ContainsKey("risk"));
+
+        // Plain numbers written as text are still read.
+        Assert.Equal(0.5m, DocumentJson.ReadParamValue(JsonSerializer.SerializeToElement("0.5"))?.Literal);
+        Assert.Equal(-2m, DocumentJson.ReadParamValue(JsonSerializer.SerializeToElement("-2"))?.Literal);
     }
 
     [Fact]
