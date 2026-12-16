@@ -526,6 +526,24 @@ public sealed class BacktestResult
             return 0d;
         }
 
+        // Identical non-dyadic returns (such as three days of 0.1) do not average back to themselves in binary
+        // floating point, leaving a ~1e-17 residual in (r - mean) that turns a zero-variance series into ~1e16.
+        double first = returns[0];
+        bool constant = true;
+        for (int i = 1; i < returns.Count; i++)
+        {
+            if (returns[i] != first)
+            {
+                constant = false;
+                break;
+            }
+        }
+
+        if (constant)
+        {
+            return 0d;
+        }
+
         double mean = returns.Average();
         double std = Math.Sqrt(returns.Sum(r => (r - mean) * (r - mean)) / (returns.Count - 1));
         return std == 0d ? 0d : mean / std * Math.Sqrt(Scales.TradingDaysPerYear);
