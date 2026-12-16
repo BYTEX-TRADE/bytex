@@ -17,6 +17,7 @@ public sealed class Position
     private readonly Dictionary<Currency, Money> _commissions = new();
     private decimal _signedQuantity;
     private decimal _closedQuantity;
+    private decimal _grossRealizedPnl;
 
     public Position(Instrument instrument, OrderFilled fill)
     {
@@ -205,7 +206,7 @@ public sealed class Position
             decimal closeQty = Math.Min(lastQty, Math.Abs(_signedQuantity));
             AvgPxClose = WeightedAverage(AvgPxClose ?? 0m, _closedQuantity, lastPx, closeQty);
             _closedQuantity += closeQty;
-            RealizedPnl += CalculateRealizedPnl(closeQty, lastPx, fill.Commission, isLong: false);
+            RealizePnl(closeQty, lastPx, isLong: false);
             decimal remainder = lastQty - closeQty;
             if (remainder > 0m)
             {
@@ -231,7 +232,7 @@ public sealed class Position
             decimal closeQty = Math.Min(lastQty, _signedQuantity);
             AvgPxClose = WeightedAverage(AvgPxClose ?? 0m, _closedQuantity, lastPx, closeQty);
             _closedQuantity += closeQty;
-            RealizedPnl += CalculateRealizedPnl(closeQty, lastPx, fill.Commission, isLong: true);
+            RealizePnl(closeQty, lastPx, isLong: true);
             decimal remainder = lastQty - closeQty;
             if (remainder > 0m)
             {
@@ -251,16 +252,12 @@ public sealed class Position
         }
     }
 
-    private Money CalculateRealizedPnl(decimal closeQty, decimal closePx, Money commission, bool isLong)
+    private void RealizePnl(decimal closeQty, decimal closePx, bool isLong)
     {
-        decimal pnl = CalculatePnl(AvgPxOpen, closePx, closeQty, isLong);
-        Money result = new(pnl, SettlementCurrency);
-        if (commission.Currency.Equals(SettlementCurrency))
-        {
-            result -= commission;
-        }
-
-        return result;
+        // Round the accumulated gross amount once. Fractions of a currency unit from partial closes add up.
+        _grossRealizedPnl += CalculatePnl(AvgPxOpen, closePx, closeQty, isLong);
+        Money gross = new(_grossRealizedPnl, SettlementCurrency);
+        RealizedPnl = _commissions.TryGetValue(SettlementCurrency, out Money fees) ? gross - fees : gross;
     }
 
     private decimal CalculatePnl(decimal openPx, decimal closePx, decimal quantity, bool isLong)
