@@ -360,6 +360,28 @@ public sealed class BacktestSearchTests : IDisposable
     }
 
     [Fact]
+    public async Task Search_reuses_a_run_only_when_every_parameter_matches_even_with_delimiters()
+    {
+        await WriteCatalogAsync();
+        BacktestSearchConfig search = Search() with
+        {
+            Population = 32,
+            Generations = 1,
+            Space =
+            [
+                new BacktestSearchParameter { Path = "label", Choices = ["x", "x|tag=y"] },
+                new BacktestSearchParameter { Path = "tag", Choices = ["y|tag=z", "z"] },
+            ],
+        };
+
+        BacktestSearch result = await Node().RunSearchAsync(search, Currencies.USDT, Fitness);
+
+        Assert.Equal(4, result.Candidates.Select(c => (c.Point.Values["label"], c.Point.Values["tag"])).Distinct().Count());
+        Assert.Equal(4, result.Ran);
+        Assert.All(result.Candidates, c => Assert.Equal(c.Point.Values, c.Run.Parameters));
+    }
+
+    [Fact]
     public async Task A_point_the_search_has_already_run_is_not_run_again()
     {
         // Elites are carried over by definition, so without this a search pays for the same answer every generation.
