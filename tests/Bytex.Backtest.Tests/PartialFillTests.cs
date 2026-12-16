@@ -348,6 +348,25 @@ public sealed class PartialFillTests
     }
 
     [Fact]
+    public void A_venue_that_fills_whole_does_not_report_a_share_of_the_bar_as_its_bound()
+    {
+        // WholeFills fills the size asked for whatever the bar traded, so the run assumed the whole bar was there for
+        // it. The default share of a bar bounded nothing here, and the result must not name it as what the run assumed.
+        using SimHarness sim = SimHarness.Spot(new SimOptions { FillSizing = FillSizing.WholeFills });
+        MarketOrder? order = null;
+        sim.Bar(1000, 100m, 101m, 99m, 100m, volume: 100m)
+            .At(1500, s => order = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(50m))))
+            .Bar(2000, 100m, 101m, 99m, 100m, volume: 100m)
+            .Run();
+
+        Assert.Equal(sim.Qty(50m), order!.FilledQuantity);
+
+        BacktestResult result = sim.Engine.GetResult();
+        Assert.Equal(0, result.Participation.BoundedFills);
+        Assert.Null(result.Participation.BarVolumeShare);
+    }
+
+    [Fact]
     public void What_filled_is_what_the_position_holds()
     {
         // The point of all of it: a position is the size that could actually be bought, not the size that was asked
