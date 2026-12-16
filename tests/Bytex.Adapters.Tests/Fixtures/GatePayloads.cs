@@ -324,4 +324,24 @@ internal static class GatePayloads
     public const string FuturesPositions = """
         [{"user":12345678,"contract":"BTC_USDT","size":-500,"leverage":"10","risk_limit":"500000","leverage_max":"200","maintenance_rate":"0.003","value":"4188","margin":"418.8","entry_price":"83500","liq_price":"91000","mark_price":"83760.7","unrealised_pnl":"-13","realised_pnl":"0","mode":"single","update_time":1790350000,"cross_leverage_limit":"0"},{"user":12345678,"contract":"ETH_USDT","size":0,"leverage":"10","risk_limit":"300000","leverage_max":"200","maintenance_rate":"0.003","value":"0","margin":"0","entry_price":"0","liq_price":"0","mark_price":"2699.1","unrealised_pnl":"0","realised_pnl":"0","mode":"single","update_time":1790350000,"cross_leverage_limit":"0"}]
         """;
+
+    /// <summary>
+    /// Best bid and ask off the delivery socket, on a dated contract with nothing bid. The venue documents an empty
+    /// side of <c>futures.book_ticker</c> this way - the price an EMPTY STRING and the size 0 - so this is the documented
+    /// shape on the recorded message below rather than a recording: no Gate contract had an empty side when it was
+    /// looked for.
+    /// </summary>
+    public const string DeliveryBookTickerNoBids = """
+        {"time":1790360095,"time_ms":1790360095100,"channel":"futures.book_ticker","event":"update","result":{"t":1790360095090,"u":7,"s":"BTC_USDT_20261009","b":"","B":0,"a":"84160.2","A":6}}
+        """;
+
+    /// <summary>The same contract with nothing offered: the ask price an empty string and its size 0.</summary>
+    public const string DeliveryBookTickerNoAsks = """
+        {"time":1790360096,"time_ms":1790360096100,"channel":"futures.book_ticker","event":"update","result":{"t":1790360096090,"u":8,"s":"BTC_USDT_20261009","b":"84150.1","B":4,"a":"","A":0}}
+        """;
+
+    /// <summary>Best bid and ask off the delivery socket, both sides present.</summary>
+    public const string DeliveryBookTicker = """
+        {"time":1790360097,"time_ms":1790360097100,"channel":"futures.book_ticker","event":"update","result":{"t":1790360097090,"u":9,"s":"BTC_USDT_20261009","b":"84150.1","B":4,"a":"84160.2","A":6}}
+        """;
 }

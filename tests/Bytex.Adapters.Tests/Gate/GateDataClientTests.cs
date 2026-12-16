@@ -326,6 +326,27 @@ public sealed class GateDataClientTests
     }
 
     [Fact]
+    public async Task A_book_ticker_with_an_empty_side_is_not_a_quote()
+    {
+        // The venue documents an empty side of futures.book_ticker as an empty price string with a size of 0. Read as
+        // a number that is a bid or an ask of 0, and a quote with a bid of 0 has a mid of half the ask. A book with no
+        // bid or no ask is not a quote - the depth snapshot below is already read that way - so the first quote out
+        // is the third message, the first with both sides.
+        await using Rig rig = await ConnectAsync(GateProductType.Delivery);
+        await Client(rig).SubscribeAsync(Commands.Quotes(MarketKey.Parse("bx-market:v2/GATE/BTC_USDT_20261009")), CancellationToken.None);
+        await rig.Session.ReceiveTextAsync();
+
+        await rig.Session.SendTextAsync(GatePayloads.DeliveryBookTickerNoBids);
+        await rig.Session.SendTextAsync(GatePayloads.DeliveryBookTickerNoAsks);
+        await rig.Session.SendTextAsync(GatePayloads.DeliveryBookTicker);
+
+        QuoteTick quote = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(84150.1m, quote.Bid.Value);
+        Assert.Equal(84160.2m, quote.Ask.Value);
+        Assert.Equal(UnixNanos.FromMilliseconds(1790360097090), quote.EventTime);
+    }
+
+    [Fact]
     public async Task A_dated_contract_has_no_funding_to_subscribe_to()
     {
         await using Rig rig = await ConnectAsync(GateProductType.Delivery);
