@@ -9,6 +9,14 @@ public class CsvTimestampTests
     private const long Jan1 = 1_704_067_200_000_000_000L;
 
     [Theory]
+    [InlineData("2024-01-01T00:00:00,123456789Z", Jan1 + 123_456_789)]
+    [InlineData("2024-01-01T01:00:00,999999999+01:00", Jan1 + 999_999_999)]
+    public void Iso_decimal_comma_keeps_nanosecond_precision(string text, long expected)
+    {
+        Assert.Equal(expected, CsvLoader.ParseTimestamp(text, "iso").Value);
+    }
+
+    [Theory]
     [InlineData("2024-01-01T00:00:00Z", Jan1)]
     [InlineData("2024-01-01T00:00:00+00:00", Jan1)]
     [InlineData("2024-01-01T02:00:00+02:00", Jan1)]
