@@ -96,6 +96,28 @@ public sealed class PartialFillTests
     }
 
     [Fact]
+    public void A_market_to_limit_remainder_can_be_restored_at_its_working_limit()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        MarketToLimitOrder? order = null;
+        sim.Quote(1000, 99.90m, 100m, size: 2m)
+            .At(1500, s => order = s.Submit(s.Orders.MarketToLimit(sim.Id, OrderSide.Buy, sim.Qty(5m))))
+            .Quote(2000, 100.40m, 100.50m);
+        sim.Engine.Run(streaming: true);
+        Assert.Equal(sim.Px(100m), order!.Price);
+        Assert.Equal(sim.Qty(3m), order.LeavesQuantity);
+
+        sim.Exchange.Reset();
+        sim.Exchange.RestoreOrder(order, order.VenueOrderId!.Value);
+
+        var report = Assert.Single(sim.Exchange.GenerateMassStatus().OrderReports);
+        Assert.Equal(order.ClientOrderId, report.ClientOrderId);
+        Assert.Equal(sim.Px(100m), report.Price);
+        Assert.Equal(sim.Qty(3m), report.LeavesQuantity);
+        sim.Engine.End();
+    }
+
+    [Fact]
     public void One_touch_cannot_be_taken_twice()
     {
         // Three on the ask and two orders wanting three each: the first takes what is there and the second finds the
