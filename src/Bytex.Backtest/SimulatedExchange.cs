@@ -1141,10 +1141,41 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         return margin.Amount <= 0m ? null : new Dictionary<Currency, decimal> { [notional.Currency] = margin.Amount };
     }
 
+    /// <summary>
+    /// What an order needs beyond what its linked legs already hold. The legs of a one-cancels-other or
+    /// one-updates-other list share one quantity - at most one of them trades it - so a venue that works the list holds
+    /// the money for it once, not once per leg.
+    /// </summary>
+    private Dictionary<Currency, decimal>? LessLinkedHolds(Order order, Dictionary<Currency, decimal>? required)
+    {
+        if (required is null || !_config.SupportContingentOrders || order.Contingency is not (ContingencyType.Oco or ContingencyType.Ouo))
+        {
+            return required;
+        }
+
+        foreach (ClientOrderId linked in order.LinkedOrderIds)
+        {
+            if (!_reserved.TryGetValue(linked, out Dictionary<Currency, decimal>? held))
+            {
+                continue;
+            }
+
+            foreach ((Currency currency, decimal amount) in held)
+            {
+                if (required.TryGetValue(currency, out decimal needed))
+                {
+                    required[currency] = Math.Max(0m, needed - amount);
+                }
+            }
+        }
+
+        return required;
+    }
+
     /// <summary>Why the account cannot carry the order, or null when it can.</summary>
     private string? Unaffordable(Order order)
     {
-        Dictionary<Currency, decimal>? required = Requirement(order);
+        Dictionary<Currency, decimal>? required = LessLinkedHolds(order, Requirement(order));
         if (required is null)
         {
             return null;
@@ -1171,7 +1202,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
     private bool Reserve(Order order, Quantity? quantity = null, Price? price = null)
     {
         bool changed = Release(order);
-        Dictionary<Currency, decimal>? required = Requirement(order, quantity, price);
+        Dictionary<Currency, decimal>? required = LessLinkedHolds(order, Requirement(order, quantity, price));
         if (required is null || required.Count == 0)
         {
             return changed;

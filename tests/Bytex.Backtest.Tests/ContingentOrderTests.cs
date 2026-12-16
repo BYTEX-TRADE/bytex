@@ -2,6 +2,7 @@ using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 
 namespace Bytex.Backtest.Tests;
 
@@ -134,6 +135,24 @@ public sealed class ContingentOrderTests
 
         Assert.Equal(OrderStatus.Canceled, pair!.Orders[0].Status);
         Assert.Equal(sim.Px(98.90m), sim.SingleFill(pair.Orders[1]).LastPx);
+    }
+
+    [Fact]
+    public void One_cancels_other_pair_on_a_cash_account_needs_the_shared_quantity_only_once()
+    {
+        // At most one leg of the pair can ever trade, so selling the one BTC the account holds through either leg is
+        // covered by that one BTC: both legs work, and the other one is cancelled when the stop sells it.
+        using SimHarness sim = SimHarness.Spot(new SimOptions { StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(1m, Currencies.BTC)] });
+        OrderList? pair = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => pair = s.SubmitList(Contingent.SellExitPair(s, sim.Id, sim.Qty(1m), sim.Px(101.00m), sim.Px(99.00m))))
+            .Quote(2000, 98.90m, 99.00m) // the stop fires at the 98.90 bid
+            .Run();
+
+        Assert.Equal("Initialized,Submitted,Accepted,Triggered,Filled", SimHarness.EventNames(pair!.Orders[1]));
+        Assert.Equal(sim.Px(98.90m), sim.SingleFill(pair.Orders[1]).LastPx);
+        Assert.Equal(OrderStatus.Canceled, pair.Orders[0].Status);
+        Assert.Equal(0m, sim.Balance(Currencies.BTC));
     }
 
     [Fact]
