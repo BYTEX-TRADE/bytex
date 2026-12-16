@@ -1,0 +1,9 @@
+Backtest memeshee-zb-continuation (BACKTESTER-001)
+  Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-14T21:20:00.0000000Z
+  Iterations:  20000 in 3.082s
+  Orders:      256   Positions: 86 (closed 86, open 0)
+  Win rate:    46.5 %   Winners: 40   Losers: 46   Avg duration: 02:20:14.6511627
+  [USDT] start 1,000,000.00  end 1,002,698.95  pnl 2,698.95 (0.27%)  realized 2,698.95  unrealized 0.00  fees 2,954.29
+           max drawdown 675.28 (0.07%)  sharpe 8.81  sortino 24.25  profit factor 1.83  expectancy 31.38
+  [BTC] start 10.00  end 10.00  pnl 0.00 (0.00%)  realized 0.00  unrealized 0.00  fees 0.00
+           max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00

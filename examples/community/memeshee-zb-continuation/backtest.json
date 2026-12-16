@@ -1,0 +1,21 @@
+{
+  "engine": { "runId": "memeshee-zb-continuation", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Z-band exhaustion fade",
+      "payload": {
+        "documentPath": "./examples/community/memeshee-zb-continuation/strategy.json",
+        "strategyId": "ZBandExhaustion-001",
+        "parameterOverrides": {}
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
