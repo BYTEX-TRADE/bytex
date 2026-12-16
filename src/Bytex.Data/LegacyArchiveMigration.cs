@@ -86,6 +86,13 @@ public static class LegacyArchiveMigration
                     continue;
                 }
                 await using Stream stream = await source.OpenReadAsync(input.Key, ct).ConfigureAwait(false);
+                // A published segment is reused on resume. Verify the actual input stream before
+                // binding any converted rows to the inventory hash in its manifest.
+                if (Convert.ToHexString(await SHA256.HashDataAsync(stream, ct).ConfigureAwait(false)) != input.Hash)
+                {
+                    throw new InvalidDataException("Source changed after inventory. No segment committed for " + input.Key);
+                }
+                stream.Position = 0;
                 var decoded = await ParquetSerializer.DeserializeUntypedAsync(stream, cancellationToken: ct).ConfigureAwait(false);
                 List<JsonObject> rows = [];
                 foreach (var row in decoded.Data)
