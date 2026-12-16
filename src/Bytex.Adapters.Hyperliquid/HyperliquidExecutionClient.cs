@@ -868,7 +868,8 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             ct).ConfigureAwait(false);
 
         return answer.TryGetProperty(OrderField, out JsonElement wrapped) && wrapped.TryGetProperty(OrderField, out JsonElement o)
-            ? ParseOrder(o, wrapped.Str(HyperliquidChannels.Status))
+            ? ParseOrder(o, wrapped.Str(HyperliquidChannels.Status),
+                wrapped.Has(HyperliquidChannels.StatusTimestamp) ? wrapped.Ms(HyperliquidChannels.StatusTimestamp) : null)
             : null;
     }
 
@@ -1020,7 +1021,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     /// One of the venue's resting orders as a report. The trigger fields are what make this read worth using: an
     /// order with a trigger price is a stop or a take-profit, and one without is a plain limit.
     /// </summary>
-    private OrderStatusReport? ParseOrder(JsonElement o, string status)
+    private OrderStatusReport? ParseOrder(JsonElement o, string status, UnixNanos? statusTime = null)
     {
         Instrument? instrument = FindByCoin(o.Str(HyperliquidChannels.Coin));
         if (instrument is null)
@@ -1059,7 +1060,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             instrument.MakeQuantity(original),
             instrument.MakeQuantity(Math.Max(0m, original - size)),
             created,
-            created,
+            statusTime ?? created,
             Clock.Timestamp,
             Guid.NewGuid(),
             o.Dec(LimitPx) > 0m ? instrument.MakePrice(o.Dec(LimitPx)) : null,

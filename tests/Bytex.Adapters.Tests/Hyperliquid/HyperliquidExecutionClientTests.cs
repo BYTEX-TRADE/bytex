@@ -735,6 +735,24 @@ public sealed class HyperliquidExecutionClientTests
     }
 
     [Fact]
+    public async Task A_Hyperliquid_order_query_separates_creation_and_status_timestamps()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Server.Handler = _ => StubResponse.Json("""
+            {"status":"order","order":{"status":"canceled","statusTimestamp":1700000060000,
+             "order":{"coin":"BTC","side":"B","limitPx":"83000","sz":"0.01","origSz":"0.01",
+                      "oid":12345,"timestamp":1700000000000,"orderType":"Limit","isTrigger":false,
+                      "triggerPx":"0","reduceOnly":false,"cloid":null}}}
+            """);
+
+        OrderStatusReport report = Assert.IsType<OrderStatusReport>(await rig.Client.GenerateOrderStatusReportAsync(
+            rig.Btc.Id, null, new VenueOrderId("12345"), CancellationToken.None));
+
+        Assert.Equal(UnixNanos.FromMilliseconds(1_700_000_000_000), report.TsAccepted);
+        Assert.Equal(UnixNanos.FromMilliseconds(1_700_000_060_000), report.TsLast);
+    }
+
+    [Fact]
     public async Task The_mass_status_asks_for_orders_fills_and_positions()
     {
         await using Rig rig = await new Rig().ConnectAsync();
