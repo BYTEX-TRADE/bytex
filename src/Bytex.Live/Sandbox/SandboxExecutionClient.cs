@@ -215,6 +215,7 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
         Subscribe($"data.quotes.{Venue}.*", m => OnMarketData((IData)m));
         Subscribe($"data.trades.{Venue}.*", m => OnMarketData((IData)m));
         Subscribe($"data.bars.*.{Venue}-*", m => OnMarketData((IData)m));
+        Subscribe($"data.funding.{Venue}.*", m => OnMarketData((IData)m));
         Subscribe($"data.instrument.{Venue}.*", m =>
         {
             Instrument instrument = (Instrument)m;
@@ -417,6 +418,9 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
                 break;
             case Bar bar:
                 _exchange.ProcessBar(bar);
+                break;
+            case FundingRateUpdate funding:
+                _exchange.ProcessFundingRate(funding);
                 break;
         }
     }
