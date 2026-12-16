@@ -170,7 +170,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     }
 
     /// <summary>
-    /// Creates the bucket if it is not there, and says nothing when it already is.
+    /// Creates the bucket if it is not there, and succeeds if we already own it.
     ///
     /// <para>
     /// Explicit, and never done on the way to a read or a write. A store that created a bucket because a key was
@@ -190,12 +190,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         request.Content.Headers.ContentLength = bytes.Length;
         using HttpResponseMessage response = await SendAsync(request, BucketPath(), SigV4.HexHash(bytes), ct).ConfigureAwait(false);
 
-        if (response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.OK or HttpStatusCode.NoContent)
-        {
-            return;
-        }
-
-        await EnsureAsync(response, "CREATE BUCKET", _config.Bucket, ct).ConfigureAwait(false);
+        await EnsureAsync(response, "CREATE BUCKET", _config.Bucket, ct, allowOwnedBucket: true).ConfigureAwait(false);
     }
 
     public void Dispose()
@@ -322,7 +317,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     /// A failure carries the service's own error code, because that is the only part of it that says what to do:
     /// <c>NoSuchBucket</c>, <c>AccessDenied</c> and <c>SignatureDoesNotMatch</c> are three different jobs.
     /// </summary>
-    private static async Task EnsureAsync(HttpResponseMessage response, string what, string key, CancellationToken ct)
+    private static async Task EnsureAsync(HttpResponseMessage response, string what, string key, CancellationToken ct, bool allowOwnedBucket = false)
     {
         if (response.IsSuccessStatusCode)
         {
@@ -336,8 +331,14 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
             if (body.Length > 0 && body.TrimStart().StartsWith('<'))
             {
                 XDocument document = XDocument.Parse(body);
-                XNamespace ns = document.Root?.GetDefaultNamespace() ?? XNamespace.None;
+                XNamespace ns = document.Root?.Name.Namespace ?? XNamespace.None;
                 code = document.Descendants(ns + "Code").FirstOrDefault()?.Value ?? string.Empty;
+                if (allowOwnedBucket && response.StatusCode == HttpStatusCode.Conflict
+                    && document.Root?.Name.LocalName == "Error"
+                    && document.Root.Element(ns + "Code")?.Value == "BucketAlreadyOwnedByYou")
+                {
+                    return;
+                }
             }
         }
         catch (System.Xml.XmlException)
