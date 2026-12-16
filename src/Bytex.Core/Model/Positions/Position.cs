@@ -162,15 +162,15 @@ public sealed class Position
         if (fill.IsBuy)
         {
             HandleBuy(lastQty, lastPx, fill);
-            BuyQuantity = new Quantity(BuyQuantity.Value + lastQty, Quantity.Precision);
+            BuyQuantity = ExecutionQuantity(BuyQuantity.Value + lastQty);
         }
         else
         {
             HandleSell(lastQty, lastPx, fill);
-            SellQuantity = new Quantity(SellQuantity.Value + lastQty, Quantity.Precision);
+            SellQuantity = ExecutionQuantity(SellQuantity.Value + lastQty);
         }
 
-        Quantity = new Quantity(Math.Abs(_signedQuantity), Instrument.SizePrecision);
+        Quantity = ExecutionQuantity(Math.Abs(_signedQuantity));
         if (Quantity > PeakQuantity)
         {
             PeakQuantity = Quantity;
@@ -189,6 +189,14 @@ public sealed class Position
             TsClosed = null;
             ClosingOrderId = null;
         }
+    }
+
+    private Quantity ExecutionQuantity(decimal value)
+    {
+        // Preserve finer executions, but use the instrument precision again as soon as the size fits.
+        // A close order submitted with unnecessary decimal places can be rejected by the order policy.
+        Quantity standard = new(value, Instrument.SizePrecision);
+        return standard.Value == value ? standard : Quantity.FromDecimal(value);
     }
 
     private void HandleBuy(decimal lastQty, decimal lastPx, OrderFilled fill)
