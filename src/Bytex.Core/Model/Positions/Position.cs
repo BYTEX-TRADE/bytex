@@ -195,6 +195,12 @@ public sealed class Position
     {
         if (_signedQuantity >= 0m)
         {
+            if (_signedQuantity == 0m)
+            {
+                AvgPxClose = null;
+                _closedQuantity = 0m;
+            }
+
             // Opening or increasing a long.
             AvgPxOpen = WeightedAverage(AvgPxOpen, _signedQuantity, lastPx, lastQty);
             ApplyCommissionOnly(fill.Commission);
@@ -210,6 +216,8 @@ public sealed class Position
             if (remainder > 0m)
             {
                 AvgPxOpen = lastPx;
+                AvgPxClose = null;
+                _closedQuantity = 0m;
             }
         }
 
@@ -221,6 +229,12 @@ public sealed class Position
     {
         if (_signedQuantity <= 0m)
         {
+            if (_signedQuantity == 0m)
+            {
+                AvgPxClose = null;
+                _closedQuantity = 0m;
+            }
+
             // Opening or increasing a short.
             AvgPxOpen = WeightedAverage(AvgPxOpen, Math.Abs(_signedQuantity), lastPx, lastQty);
             ApplyCommissionOnly(fill.Commission);
@@ -236,6 +250,8 @@ public sealed class Position
             if (remainder > 0m)
             {
                 AvgPxOpen = lastPx;
+                AvgPxClose = null;
+                _closedQuantity = 0m;
             }
         }
 

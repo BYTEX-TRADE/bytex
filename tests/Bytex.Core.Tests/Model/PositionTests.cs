@@ -451,4 +451,68 @@ public class PositionTests
         Assert.Equal(PositionSide.Long, closed.EntrySide);
         Assert.Equal(new ClientOrderId("O-2"), closed.ClosingOrderId);
     }
+
+    [Fact]
+    public void Flipping_a_position_resets_avg_px_close_for_the_new_leg()
+    {
+        CryptoPerpetual perp = EthPerp();
+        Position position = new(perp, Fill(perp, OrderSide.Buy, "10.000", "2000.00", "T-1"));
+
+        // Flip Long 10 -> Short 5 at 2100: Long realizes (2100 - 2000) * 10 = +1000; new Short 5 has no closing fills yet.
+        position.Apply(Fill(perp, OrderSide.Sell, "15.000", "2100.00", "T-2"));
+        Assert.Equal(2100m, position.AvgPxOpen);
+        Assert.Null(position.AvgPxClose);
+
+        // Close Short 5 in two parts: 2 @ 2040 and 3 @ 1990 -> weighted close average (2*2040 + 3*1990) / 5 = 2010.
+        position.Apply(Fill(perp, OrderSide.Buy, "2.000", "2040.00", "T-3"));
+        Assert.Equal(2040m, position.AvgPxClose);
+
+        position.Apply(Fill(perp, OrderSide.Buy, "3.000", "1990.00", "T-4"));
+        Assert.Equal(2010m, position.AvgPxClose);
+        Assert.Equal(Usdt("1450.00"), position.RealizedPnl); // 1000 + 120 + 330
+
+        // Replay must produce identical close average and realized P&L.
+        Position replay = new(perp, position.Events[0]);
+        for (int i = 1; i < position.EventCount; i++)
+        {
+            replay.Apply(position.Events[i]);
+        }
+
+        Assert.Equal(2010m, replay.AvgPxClose);
+        Assert.Equal(Usdt("1450.00"), replay.RealizedPnl);
+    }
+
+    [Fact]
+    public void Reopening_a_flat_position_resets_avg_px_close_while_keeping_cumulative_realized_pnl()
+    {
+        CryptoPerpetual perp = EthPerp();
+        Position position = new(perp, Fill(perp, OrderSide.Buy, "10.000", "2000.00", "T-1"));
+        position.Apply(Fill(perp, OrderSide.Sell, "10.000", "2100.00", "T-2"));
+        Assert.Equal(2100m, position.AvgPxClose);
+
+        // Reopen Long 5 @ 2200: fresh leg has AvgPxOpen = 2200 and no closing fills yet.
+        position.Apply(Fill(perp, OrderSide.Buy, "5.000", "2200.00", "T-3"));
+        Assert.Equal(2200m, position.AvgPxOpen);
+        Assert.Null(position.AvgPxClose);
+        Assert.Equal(Usdt("1000.00"), position.RealizedPnl);
+
+        // Close Long 5 @ 2300: AvgPxClose must be 2300, not (10*2100 + 5*2300)/15 = 2166.67.
+        position.Apply(Fill(perp, OrderSide.Sell, "5.000", "2300.00", "T-4"));
+        Assert.Equal(2300m, position.AvgPxClose);
+        Assert.Equal(Usdt("1500.00"), position.RealizedPnl);
+    }
+
+    [Fact]
+    public void Scaling_out_and_back_in_without_going_flat_keeps_prior_partial_close_average()
+    {
+        CryptoPerpetual perp = EthPerp();
+        Position position = new(perp, Fill(perp, OrderSide.Buy, "10.000", "2000.00", "T-1"));
+        position.Apply(Fill(perp, OrderSide.Sell, "4.000", "2100.00", "T-2"));
+        position.Apply(Fill(perp, OrderSide.Buy, "4.000", "2200.00", "T-3"));
+        position.Apply(Fill(perp, OrderSide.Sell, "10.000", "2300.00", "T-4"));
+
+        // Same open leg throughout: (4 * 2100 + 10 * 2300) / 14 = 31400 / 14.
+        Assert.Equal(31_400m / 14m, position.AvgPxClose);
+        Assert.Equal(Usdt("2600.00"), position.RealizedPnl); // (2100-2000)*4 + (2300-2080)*10 = 400 + 2200
+    }
 }
