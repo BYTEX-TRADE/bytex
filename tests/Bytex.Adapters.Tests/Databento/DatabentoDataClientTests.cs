@@ -157,6 +157,29 @@ public sealed class DatabentoDataClientTests
         Assert.Contains("never published", refused.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("bx-sampling:v2/minute/1/bid")]
+    [InlineData("bx-sampling:v2/minute/1/ask")]
+    [InlineData("bx-sampling:v2/minute/1/mid")]
+    public async Task A_price_basis_this_vendor_does_not_aggregate_is_refused_rather_than_served_from_trades(string spec)
+    {
+        // The vendor's ohlcv schemas are aggregated from trades and from nothing else, so a minute bar of the bid is a
+        // bar type it does not publish. Serving its trade bars under that name hands back last-price bars labelled
+        // as bid, ask or mid bars, and nothing downstream could tell.
+        await using LoopbackServer server = new(new Routes()
+            .On("POST", "/v0/timeseries.get_range", BarsCsv)
+            .Handle);
+
+        (_, DatabentoDataClient client) = Client(server);
+        CandleSeries candleSeries = new(_instrument, SamplingRule.Parse(spec));
+
+        InvalidOperationException refused = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => client.LoadBarsAsync(candleSeries, "ESZ4", new UnixNanos(1), new UnixNanos(2)));
+
+        Assert.Contains("trades", refused.Message, StringComparison.Ordinal);
+        Assert.Empty(server.Requests);
+    }
+
     [Fact]
     public async Task The_request_carries_the_parameters_this_vendor_names()
     {
