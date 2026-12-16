@@ -170,6 +170,7 @@ public static class CsvLoader
         List<string> fields = new();
         System.Text.StringBuilder current = new();
         bool quoted = false;
+        bool afterQuote = false;
 
         for (int i = 0; i < line.Length; i++)
         {
@@ -188,21 +189,39 @@ public static class CsvLoader
                 else
                 {
                     quoted = false;
+                    afterQuote = true;
                 }
-            }
-            else if (c == '"')
-            {
-                quoted = true;
             }
             else if (c == separator)
             {
                 fields.Add(current.ToString().Trim());
                 current.Clear();
+                afterQuote = false;
             }
-            else
+            else if (afterQuote)
+            {
+                if (!char.IsWhiteSpace(c))
+                {
+                    throw new FormatException("Unexpected character after a closing CSV quote.");
+                }
+            }
+            else if (c == '"')
+            {
+                if (current.Length != 0)
+                {
+                    throw new FormatException("Unexpected quote inside an unquoted CSV field.");
+                }
+                quoted = true;
+            }
+            else if (current.Length != 0 || !char.IsWhiteSpace(c))
             {
                 current.Append(c);
             }
+        }
+
+        if (quoted)
+        {
+            throw new FormatException("Unclosed quoted CSV field.");
         }
 
         fields.Add(current.ToString().Trim());
