@@ -1328,9 +1328,17 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         {
             foreach (Order order in engine.OpenOrders)
             {
+                (decimal? offset, TrailingOffsetType offsetType) = order switch
+                {
+                    TrailingStopMarketOrder market => (market.TrailingOffset, market.TrailingOffsetType),
+                    TrailingStopLimitOrder limit => (limit.TrailingOffset, limit.TrailingOffsetType),
+                    _ => ((decimal?)null, TrailingOffsetType.Price),
+                };
                 orders.Add(new OrderStatusReport(AccountId, order.MarketKey, order.ClientOrderId, engine.VenueOrderIdFor(order.ClientOrderId) ?? new VenueOrderId("V-0"),
                     order.Side, order.Type, order.TimeInForce, order.Status, order.Quantity, order.FilledQuantity, order.TsAccepted ?? order.CreatedTime, order.TsLast, Now, Guid.NewGuid(),
-                    order.Price, order.TriggerPrice, order.TriggerType, Tags: order.Tags));
+                    order.Price, order.TriggerPrice, order.TriggerType, offset, offsetType, order.DisplayQuantity,
+                    PostOnly: order.IsPostOnly, ReduceOnly: order.IsReduceOnly, ExpireTime: order.ExpireTime,
+                    OrderListId: order.OrderListId, Contingency: order.Contingency, Tags: order.Tags));
             }
         }
 
