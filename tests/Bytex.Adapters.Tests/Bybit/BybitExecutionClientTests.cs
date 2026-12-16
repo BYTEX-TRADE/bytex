@@ -583,4 +583,24 @@ public sealed class BybitExecutionClientTests
         Assert.Empty(rig.Server.Requests);
         Assert.Equal(AccountType.Cash, rig.Client.AccountType);
     }
+
+    [Fact]
+    public async Task Leveraged_linear_account_states_carry_configured_default_leverage_while_spot_does_not()
+    {
+        await using BybitExecRig linear = new(BybitProductType.Linear, leverage: 5m);
+        linear.Routes.On("POST", BybitVenue.LeveragePath, BybitPayloads.Envelope("{}"));
+        (WsSession session, _, _) = await linear.ConnectAsync(Wallet);
+
+        AccountState snapshot = await linear.Sink.NextAccountStateAsync();
+        Assert.Equal(5m, snapshot.DefaultLeverage);
+
+        await session.SendTextAsync("""{"topic":"wallet","creationTime":1672364262474,"data":[{"accountType":"UNIFIED","coin":[{"coin":"USDT","walletBalance":"1000.5","locked":"0","totalOrderIM":"0","totalPositionIM":"0"}]}]}""");
+        AccountState update = await linear.Sink.NextAccountStateAsync();
+        Assert.Equal(5m, update.DefaultLeverage);
+
+        await using BybitExecRig spot = new(BybitProductType.Spot, leverage: 5m);
+        await spot.ConnectAsync(Wallet);
+        AccountState spotState = await spot.Sink.NextAccountStateAsync();
+        Assert.Null(spotState.DefaultLeverage);
+    }
 }
