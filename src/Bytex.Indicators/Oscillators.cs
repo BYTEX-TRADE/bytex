@@ -295,3 +295,76 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Coppock curve: a weighted moving average of the sum of two rates of change.
+/// Conventionally WMA(10) of ROC(14) + ROC(11), in percent; a long-horizon
+/// momentum oscillator whose zero crossings mark trend turns.
+/// </summary>
+public sealed class CoppockCurve : Indicator
+{
+    /// <summary>The WMA period this indicator is conventionally used with.</summary>
+    public const int DefaultWmaPeriod = 10;
+
+    /// <summary>The long ROC period this indicator is conventionally used with.</summary>
+    public const int DefaultLongRocPeriod = 14;
+
+    /// <summary>The short ROC period this indicator is conventionally used with.</summary>
+    public const int DefaultShortRocPeriod = 11;
+
+    private readonly int _longRocPeriod;
+    private readonly int _shortRocPeriod;
+    private readonly RollingWindow _prices;
+    private readonly WeightedMovingAverage _wma;
+
+    public CoppockCurve(
+        int wmaPeriod = DefaultWmaPeriod,
+        int longRocPeriod = DefaultLongRocPeriod,
+        int shortRocPeriod = DefaultShortRocPeriod,
+        PriceType priceType = PriceType.Last)
+        : base($"COPPOCK({wmaPeriod},{longRocPeriod},{shortRocPeriod})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(wmaPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(longRocPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(shortRocPeriod, 1);
+        _longRocPeriod = longRocPeriod;
+        _shortRocPeriod = shortRocPeriod;
+        _prices = new RollingWindow(Math.Max(longRocPeriod, shortRocPeriod) + 1);
+        _wma = new WeightedMovingAverage(wmaPeriod);
+    }
+
+    /// <summary>Value in percent; zero until both ROCs and the WMA have warmed up.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _prices.Add(value);
+        HasInputs = true;
+
+        int count = _prices.Count;
+        if (count <= Math.Max(_longRocPeriod, _shortRocPeriod))
+        {
+            return;
+        }
+
+        decimal longAgo = _prices[count - 1 - _longRocPeriod];
+        decimal shortAgo = _prices[count - 1 - _shortRocPeriod];
+        if (longAgo == 0m || shortAgo == 0m)
+        {
+            return;
+        }
+
+        decimal rocSum = ((value - longAgo) / longAgo + (value - shortAgo) / shortAgo) * Scales.Percent;
+        _wma.UpdateRaw(rocSum);
+        IsInitialized = _wma.IsInitialized;
+        Value = IsInitialized ? _wma.Value : 0m;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _prices.Clear();
+        _wma.Reset();
+        Value = 0m;
+    }
+}
