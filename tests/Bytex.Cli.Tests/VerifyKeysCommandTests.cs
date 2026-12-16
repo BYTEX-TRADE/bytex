@@ -445,6 +445,28 @@ public sealed class VerifyKeysCommandTests
     }
 
     [Fact]
+    public async Task A_key_inherited_from_the_launching_environment_is_not_checked_in_place_of_the_file()
+    {
+        // The report is about the file it was given: --env-file is required, and no_key_in_file says "the file has no
+        // key or no secret for this venue; nothing was sent". A host that runs this check usually has variables of its
+        // own, so a pair the file does not hold must not be picked up from the process that launched the check.
+        using TempDirectory temp = new();
+        await using LoopbackServer server = new(r => Bybit(r, BybitKeyInfo()));
+        Dictionary<string, string> inherited = new(StringComparer.Ordinal)
+        {
+            ["BYBIT_API_KEY"] = Key,
+            ["BYBIT_API_SECRET"] = Secret,
+        };
+
+        CliResult cli = await CliRunner.RunAsync(
+            ["verify-keys", "--venue", "BYBIT", "--env-file", temp.File("keys.env", "# nothing here\n"), "--json", "--base-url", server.HttpBase],
+            environment: inherited);
+
+        AssertFailure(new Run(cli, Parse(cli), server.Requests), "no_key_in_file", null, null);
+        Assert.Empty(server.Requests);
+    }
+
+    [Fact]
     public async Task An_unknown_venue_is_venue_unknown()
     {
         // A name no adapter will ever carry. This test used to name KRAKEN, which stopped being unknown the day the

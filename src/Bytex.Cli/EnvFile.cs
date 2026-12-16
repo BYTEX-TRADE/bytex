@@ -6,13 +6,22 @@ namespace Bytex.Cli;
 /// </summary>
 internal static class EnvFile
 {
-    public static int Load(string path)
+    public static int Load(string path) => Load(path, out _);
+
+    /// <param name="path">The file.</param>
+    /// <param name="variables">
+    /// What the file itself says, by name, the last line naming a variable winning as it does in the environment. A
+    /// caller that reports on the file reads this rather than the environment, which also holds whatever the launching
+    /// process passed down.
+    /// </param>
+    public static int Load(string path, out IReadOnlyDictionary<string, string> variables)
     {
         if (!File.Exists(path))
         {
             throw new FileNotFoundException($"Environment file not found: {path}", path);
         }
 
+        Dictionary<string, string> read = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         int count = 0;
         foreach (string raw in File.ReadAllLines(path))
         {
@@ -41,9 +50,11 @@ internal static class EnvFile
             }
 
             Environment.SetEnvironmentVariable(key, value);
+            read[key] = value;
             count++;
         }
 
+        variables = read;
         return count;
     }
 }
