@@ -10,6 +10,11 @@ change public APIs; a patch version only fixes.
 The 0.11.0 candidate below is awaiting review and owner acceptance; it has not
 been published.
 
+### Added
+
+- `KaufmanAdaptiveMovingAverage` in `Bytex.Indicators`, available through the
+  built-in factory as `KAMA` with period, fast, slow and priceType settings.
+
 ## [0.11.0] - Unreleased
 
 ### Changed

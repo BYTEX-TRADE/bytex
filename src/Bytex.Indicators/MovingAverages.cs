@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 
@@ -9,7 +10,12 @@ public abstract class MovingAverage : Indicator
     public const int DefaultPeriod = 20;
 
     protected MovingAverage(string name, int period, PriceType priceType)
-        : base($"{name}({period})", priceType)
+        : this(period, string.Create(CultureInfo.InvariantCulture, $"{name}({period})"), priceType)
+    {
+    }
+
+    private protected MovingAverage(int period, string displayName, PriceType priceType)
+        : base(displayName, priceType)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
         Period = period;
