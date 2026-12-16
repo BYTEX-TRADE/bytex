@@ -219,6 +219,13 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 client.Start();
             }
         }
+
+        // An order this engine was holding when the node stopped comes back from the store still Emulated, and nothing
+        // but this engine ever releases it: one not taken back here is a stop that never fires.
+        foreach (Order order in _cache.OrdersEmulated())
+        {
+            Keep(order);
+        }
     }
 
     protected override void OnStop()
@@ -456,6 +463,18 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return false;
         }
 
+        Keep(order);
+        Log.LogInformation("Holding {ClientOrderId} here: {Type} triggered on {Trigger} at {Price}", order.ClientOrderId, order.Type, order.EmulationTrigger, order.TriggerPrice);
+
+        // A trigger the market has already reached is reached now: a stop submitted through the market does not wait
+        // for the next tick to notice what it could see when it arrived.
+        Review(order.MarketKey);
+        return true;
+    }
+
+    /// <summary>Puts an order among those held on the instrument whose price will release it.</summary>
+    private void Keep(Order order)
+    {
         if (!_emulated.TryGetValue(order.MarketKey, out HashSet<ClientOrderId>? held))
         {
             held = new HashSet<ClientOrderId>();
@@ -463,12 +482,6 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
 
         held.Add(order.ClientOrderId);
-        Log.LogInformation("Holding {ClientOrderId} here: {Type} triggered on {Trigger} at {Price}", order.ClientOrderId, order.Type, order.EmulationTrigger, order.TriggerPrice);
-
-        // A trigger the market has already reached is reached now: a stop submitted through the market does not wait
-        // for the next tick to notice what it could see when it arrived.
-        Review(order.MarketKey);
-        return true;
     }
 
     /// <summary>Forgets an order the engine was holding: it was cancelled, it expired, or it has been released.</summary>
