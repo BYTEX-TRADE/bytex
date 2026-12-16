@@ -40,6 +40,7 @@ public sealed class HyperliquidDataClient : DataClientBase
     /// <summary>The newest state of each forming candle, so the one before it can be published when it closes.</summary>
     private readonly Dictionary<CandleSeries, Bar> _lastForming = new();
     private readonly object _gate = new();
+    private long _bookSequence;
     private WebSocketClient? _ws;
 
     public HyperliquidDataClient(ClientId clientId, HyperliquidDataClientConfig config, TradingRuntimeServices services)
@@ -389,19 +390,69 @@ public sealed class HyperliquidDataClient : DataClientBase
         JsonElement bids = levels[0];
         JsonElement asks = levels[1];
         if (bids.ValueKind != JsonValueKind.Array || asks.ValueKind != JsonValueKind.Array
-            || bids.GetArrayLength() == 0 || asks.GetArrayLength() == 0)
+            || (bids.GetArrayLength() == 0 && asks.GetArrayLength() == 0))
         {
             return;
         }
 
-        HandleData(new QuoteTick(
-            instrument.Id,
-            instrument.MakePrice(bids[0].Dec(HyperliquidChannels.Price)),
-            instrument.MakePrice(asks[0].Dec(HyperliquidChannels.Price)),
-            instrument.MakeQuantity(bids[0].Dec(HyperliquidChannels.Size)),
-            instrument.MakeQuantity(asks[0].Dec(HyperliquidChannels.Size)),
-            d.Ms(HyperliquidChannels.Time),
-            Clock.Timestamp));
+        UnixNanos ts = d.Ms(HyperliquidChannels.Time);
+        UnixNanos now = Clock.Timestamp;
+
+        if (bids.GetArrayLength() > 0 && asks.GetArrayLength() > 0)
+        {
+            HandleData(new QuoteTick(
+                instrument.Id,
+                instrument.MakePrice(bids[0].Dec(HyperliquidChannels.Price)),
+                instrument.MakePrice(asks[0].Dec(HyperliquidChannels.Price)),
+                instrument.MakeQuantity(bids[0].Dec(HyperliquidChannels.Size)),
+                instrument.MakeQuantity(asks[0].Dec(HyperliquidChannels.Size)),
+                ts,
+                now));
+        }
+
+        ulong sequence = (ulong)Interlocked.Increment(ref _bookSequence);
+        List<OrderBookDelta> deltas = new(1 + bids.GetArrayLength() + asks.GetArrayLength())
+        {
+            OrderBookDelta.Clear(instrument.Id, sequence, ts, now),
+        };
+        ulong orderId = 0;
+        foreach (JsonElement level in bids.EnumerateArray())
+        {
+            decimal size = level.Dec(HyperliquidChannels.Size);
+            if (size <= 0m)
+            {
+                continue;
+            }
+
+            deltas.Add(new OrderBookDelta(
+                instrument.Id,
+                BookAction.Add,
+                new BookOrder(OrderSide.Buy, instrument.MakePrice(level.Dec(HyperliquidChannels.Price)), instrument.MakeQuantity(size), ++orderId),
+                RecordFlags.None,
+                sequence,
+                ts,
+                now));
+        }
+
+        foreach (JsonElement level in asks.EnumerateArray())
+        {
+            decimal size = level.Dec(HyperliquidChannels.Size);
+            if (size <= 0m)
+            {
+                continue;
+            }
+
+            deltas.Add(new OrderBookDelta(
+                instrument.Id,
+                BookAction.Add,
+                new BookOrder(OrderSide.Sell, instrument.MakePrice(level.Dec(HyperliquidChannels.Price)), instrument.MakeQuantity(size), ++orderId),
+                RecordFlags.None,
+                sequence,
+                ts,
+                now));
+        }
+
+        HandleData(new OrderBookDeltas(instrument.Id, deltas, RecordFlags.Snapshot | RecordFlags.Last, sequence, ts, now));
     }
 
     /// <summary>
