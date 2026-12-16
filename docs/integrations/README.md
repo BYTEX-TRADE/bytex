@@ -33,7 +33,7 @@ So there is a second, opt-in set that runs **the same providers against the real
 venues** and holds them to the same assertions (R12.10):
 
 ```bash
-BYTEX_LIVE_VENUE_TESTS=1 dotnet test tests/Bytex.Adapters.Tests --filter "FullyQualifiedName~Live"
+BYTEX_LIVE_VENUE_TESTS=1 dotnet test tests/Bytex.Adapters.Tests --filter "FullyQualifiedName~Bytex.Adapters.Tests.Live."
 ```
 
 Without that variable they report SKIP with the reason, because a test that
