@@ -173,6 +173,12 @@ public sealed class NodeBuildContext
 
     public IStrategyServices Services { get; }
 
+    private static readonly IReadOnlySet<string> EmptyPulseInputs = new HashSet<string>(StringComparer.Ordinal);
+
+    internal IReadOnlySet<string> PulseInputs { get; init; } = EmptyPulseInputs;
+
+    internal bool IsPulseInput(string input) => PulseInputs.Contains(input);
+
     public bool IsConnected(string input) => ConnectedInputs.Contains(input);
 }
 
