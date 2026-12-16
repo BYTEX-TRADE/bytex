@@ -119,6 +119,19 @@ public class MoneyTests
     }
 
     [Fact]
+    public void Money_arithmetic_keeps_the_finer_amount_when_currency_codes_match()
+    {
+        Currency coarse = new("USDT", 2, 0, "Tether", CurrencyType.Crypto);
+        Money balance = new(10m, coarse);
+        Money fee = new(0.001m, Currencies.USDT);
+
+        Assert.Equal(10.001m, (balance + fee).Amount);
+        Assert.Equal(fee + balance, balance + fee);
+        Assert.Equal(9.999m, (balance - fee).Amount);
+        Assert.Equal(-(fee - balance), balance - fee);
+    }
+
+    [Fact]
     public void Arithmetic_between_different_currencies_throws()
     {
         Money usd = new(1m, Currencies.USD);
