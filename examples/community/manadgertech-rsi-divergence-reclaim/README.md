@@ -1,7 +1,8 @@
 # RSI-2 oversold snapback (community strategy)
 
 A short-horizon mean-reversion strategy written as an Engine v2 strategy document: it buys a
-two-period RSI washout and manages the trade with an ATR stop under the recent swing low.
+two-period RSI washout, stands down for a while after every close, and manages the trade with an
+ATR stop under the recent swing low.
 
 ## Idea
 
@@ -23,6 +24,8 @@ dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 5
 ## Rules
 
 - Entry: RSI(2) below 5, long only, one position at a time (`onlyWhenFlat`).
+- Cooldown: 60 bars after any close (`risk.cooldown`). Without it the signal fires far more often
+  than the snapback pays for, and the extra turnover is what turns a small edge into a loss.
 - Sizing: fixed 0.5 BTC per entry.
 - Stop: the recent swing low (`level.swing`, strength 3 bars each side) offset by 1.5 ATR(14).
 - Target: 3R.
@@ -47,20 +50,21 @@ Currency: USDT, account starting balance 1,000,000 USDT plus 10 BTC.
 
 | Figure | Value |
 | --- | --- |
-| Orders | 245 |
-| Positions | 74 (73 closed, 1 open) |
-| Win rate | 27.4% (20 winners, 53 losers) |
-| Final account value | 967,726.36 USDT |
-| PnL | -3,511.59 USDT (-0.35%) |
-| Fees | 3,875.47 USDT |
-| Max drawdown | 3,653.55 USDT (0.37%) |
-| Profit factor | 0.28 |
-| Expectancy | -46.88 USDT per trade |
-| Average trade duration | 00:29:50 |
+| Orders | 126 |
+| Positions | 37 (36 closed, 1 open) |
+| Win rate | 36.1% (13 winners, 23 losers) |
+| Final account value | 969,986.91 USDT |
+| PnL | -1,251.04 USDT (-0.13%) |
+| Fees | 1,920.01 USDT |
+| Max drawdown | 1,437.11 USDT (0.14%) |
+| Profit factor | 0.41 |
+| Expectancy | -32.27 USDT per trade |
+| Average trade duration | 00:35:18 |
 
-The result is reported as it came out: the strategy loses money on this data, and fees are
-slightly larger than the net loss, so most of the damage is turnover rather than a directional
-bias. It is published as a reproducible baseline for the idea, not as a profitable system. A
+The result is reported as it came out: the strategy still loses money on this data, and fees are
+larger than the net loss, so most of the damage is turnover rather than a directional bias. The
+cooldown is what was added to test that reading: it cuts the orders from 245 to 126 and the loss
+from -0.35% to -0.13%, which supports the turnover explanation without making the strategy profitable. It is published as a reproducible baseline for the idea, not as a profitable system. A
 reviewer can check the figures above against `reports/rsi-divergence-reclaim/result.json` and
 `reports/rsi-divergence-reclaim/equity_BTC.csv`.
 
