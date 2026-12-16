@@ -165,4 +165,69 @@ public sealed class ExitAnchorTests
         Assert.DoesNotContain(restarted.Decisions, d => d.Kind == "exit" && d.Message.StartsWith("average entry moved", StringComparison.Ordinal));
         Assert.True(before.Quantity.Value > 0m);
     }
+
+    [Fact]
+    public void Sub_tick_percent_stop_falls_back_off_entry_instead_of_rounding_to_zero_risk()
+    {
+        CurrencyPair coarse = new(new InstrumentSpec
+        {
+            Id = Fixtures.BtcUsdt().Id,
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.BTC,
+            PricePrecision = 0,
+            SizePrecision = 5,
+            PriceIncrement = new Price(1m, 0),
+            SizeIncrement = new Quantity(0.00001m, 5),
+            MinQuantity = new Quantity(0.00001m, 5),
+            MakerFee = 0.001m,
+            TakerFee = 0.001m,
+        });
+
+        string subTickDoc = """
+            {
+              "schemaVersion": "2.0",
+              "id": "subtick-stop",
+              "name": "Sub-tick stop",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "always", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.1" }, "onlyWhenFlat": true } },
+                { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "percent", "offset": { "unit": "percent", "value": "0.4" } }, "target": { "unit": "r", "value": "2" }, "trail": { "enabled": false } } }
+              ],
+              "edges": [
+                { "from": "bars:close", "to": "always:a" },
+                { "from": "always:out", "to": "buy:trigger" },
+                { "from": "buy:position", "to": "protect:position" }
+              ]
+            }
+            """;
+
+        StrategyDocument doc = DocumentJson.Deserialize(subTickDoc);
+        CandleSeries series = Fixtures.MinuteBars(coarse);
+        UnixNanos t0 = new(series.Spec.IntervalNanos);
+        Bar b1 = new(series, coarse.MakePrice(100m), coarse.MakePrice(100m), coarse.MakePrice(100m), coarse.MakePrice(100m), coarse.MakeQuantity(10m), t0, t0);
+        Bar b2 = new(series, coarse.MakePrice(100m), coarse.MakePrice(100m), coarse.MakePrice(100m), coarse.MakePrice(100m), coarse.MakeQuantity(10m), t0.AddNanos(series.Spec.IntervalNanos), t0.AddNanos(series.Spec.IntervalNanos));
+
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "subtick-stop" });
+        engine.AddInstrument(coarse);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Cash,
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT)],
+        });
+        engine.AddData([b1, b2]);
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = doc, StrategyId = new StrategyId("Doc-SUB") });
+        engine.AddStrategy(strategy);
+        engine.Run();
+
+        Order stop = Assert.Single(engine.TradingRuntime.Cache.OrdersOpen(marketKey: coarse.Id, strategyId: new StrategyId("Doc-SUB")), o => o.Tags.Contains("exit:stop"));
+        Order target = Assert.Single(engine.TradingRuntime.Cache.OrdersOpen(marketKey: coarse.Id, strategyId: new StrategyId("Doc-SUB")), o => o.Tags.Contains("exit:target"));
+        Assert.Equal(99m, stop.TriggerPrice!.Value.Value);
+        Assert.Equal(102m, target.Price!.Value.Value);
+    }
 }
