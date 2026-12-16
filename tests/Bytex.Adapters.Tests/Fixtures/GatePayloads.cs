@@ -301,6 +301,16 @@ internal static class GatePayloads
         {"user":12345678,"currency":"USDT","total":"2500.25","unrealised_pnl":"0","position_margin":"100","order_margin":"0","available":"2400.25","point":"0","bonus":"0","in_dual_mode":false,"enable_credit":true,"position_initial_margin":"100","maintenance_margin":"3"}
         """;
 
+    /// <summary>
+    /// One row of the futures user-trades channel, in the shape the venue documents for it: the signed size in
+    /// contracts, the order's text, the role, and the fee charged with the points fee beside it.
+    /// </summary>
+    public static string FuturesUserTrade(string text, long size, string price, string role, string fee) =>
+        "{\"time\":1790350200,\"time_ms\":1790350200123,\"channel\":\"futures.usertrades\",\"event\":\"update\",\"result\":[{"
+        + "\"id\":\"3335259\",\"create_time\":1790350200,\"create_time_ms\":1790350200321,\"contract\":\"BTC_USDT\","
+        + "\"order_id\":\"900000001\",\"size\":" + size.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"price\":\"" + price + "\","
+        + "\"role\":\"" + role + "\",\"text\":\"" + text + "\",\"fee\":" + fee + ",\"point_fee\":0}]}";
+
     /// <summary>A spot order, as the venue is documented to answer one. The client order id lives in <c>text</c>.</summary>
     public static string SpotOrder(string text, string status = "open", string left = "0.5", string finishAs = "") =>
         "{\"id\":\"170000001\",\"text\":\"" + text + "\",\"create_time\":\"1790350000\",\"update_time\":\"1790350100\","
