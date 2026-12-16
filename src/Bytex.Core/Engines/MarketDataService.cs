@@ -580,8 +580,14 @@ public sealed class MarketDataService : Component, IDataClientSink
         }
     }
 
+    /// <summary>
+    /// The aggregators a tick goes to, taken before the first of them sees it. An aggregator that closes a bar publishes
+    /// it there and then, and a handler of that bar may subscribe or unsubscribe another computed series, so the set
+    /// cannot be walked live. One removed meanwhile is skipped: it has been stopped and is no longer fed.
+    /// </summary>
     private IEnumerable<BarAggregator> AggregatorsFor(MarketKey marketKey, bool quotes)
     {
+        List<BarAggregator> targets = new();
         foreach (BarAggregator aggregator in _aggregators.Values)
         {
             if (aggregator.CandleSeries.MarketKey != marketKey)
@@ -591,6 +597,14 @@ public sealed class MarketDataService : Component, IDataClientSink
 
             bool wantsQuotes = aggregator.CandleSeries.Spec.PriceType != PriceType.Last;
             if (wantsQuotes == quotes)
+            {
+                targets.Add(aggregator);
+            }
+        }
+
+        foreach (BarAggregator aggregator in targets)
+        {
+            if (_aggregators.TryGetValue(aggregator.CandleSeries, out BarAggregator? current) && ReferenceEquals(current, aggregator))
             {
                 yield return aggregator;
             }
