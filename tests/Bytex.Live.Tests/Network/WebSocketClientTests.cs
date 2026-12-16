@@ -141,6 +141,39 @@ public sealed class WebSocketClientTests
     }
 
     [Fact]
+    public async Task An_io_error_in_a_message_handler_keeps_the_healthy_socket_in_service()
+    {
+        await using LoopbackServer server = new();
+        TaskCompletionSource<string> outcome = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using WebSocketClient client = new(Config(server))
+        {
+            OnText = text =>
+            {
+                if (text == "bad")
+                {
+                    throw new IOException("local sink failed");
+                }
+
+                outcome.TrySetResult(text);
+                return Task.CompletedTask;
+            },
+            OnDisconnected = _ =>
+            {
+                outcome.TrySetResult("disconnected");
+                return Task.CompletedTask;
+            },
+        };
+        await client.ConnectAsync().WaitAsync(_timeout);
+        WsSession session = await server.NextSessionAsync();
+
+        await session.SendTextAsync("bad");
+        await session.SendTextAsync("next");
+
+        Assert.Equal("next", await outcome.Task.WaitAsync(_timeout));
+        Assert.True(client.IsConnected);
+    }
+
+    [Fact]
     public async Task A_dropped_connection_is_reported_then_reopened_and_flagged_as_a_reconnection()
     {
         await using LoopbackServer server = new();
