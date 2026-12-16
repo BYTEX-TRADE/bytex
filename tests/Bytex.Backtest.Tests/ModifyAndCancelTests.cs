@@ -213,6 +213,34 @@ public sealed class ModifyAndCancelTests
     }
 
     [Fact]
+    public void Mass_status_preserves_the_execution_instructions_of_working_orders()
+    {
+        using SimHarness sim = SimHarness.Perp();
+        sim.Quote(1000, 100m, 100.1m)
+            .At(1500, s =>
+            {
+                s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(2m)));
+                s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(2m), sim.Px(110m),
+                    TimeInForce.Gtd, Scripted.Ms(5000), postOnly: true, displayQuantity: sim.Qty(1m)));
+                s.Submit(s.Orders.TrailingStopMarket(sim.Id, OrderSide.Sell, sim.Qty(2m),
+                    50m, TrailingOffsetType.BasisPoints, reduceOnly: true));
+            })
+            .Quote(2000, 100m, 100.1m)
+            .Run();
+
+        var reports = sim.Exchange.GenerateMassStatus().OrderReports;
+        var limit = Assert.Single(reports, r => r.OrderType == OrderType.Limit);
+        Assert.True(limit.PostOnly);
+        Assert.Equal(Scripted.Ms(5000), limit.ExpireTime);
+        Assert.Equal(sim.Qty(1m), limit.DisplayQuantity);
+
+        var stop = Assert.Single(reports, r => r.OrderType == OrderType.TrailingStopMarket);
+        Assert.True(stop.ReduceOnly);
+        Assert.Equal(50m, stop.TrailingOffset);
+        Assert.Equal(TrailingOffsetType.BasisPoints, stop.TrailingOffsetType);
+    }
+
+    [Fact]
     public void Mass_status_lists_working_orders_and_the_net_position_as_the_venue_sees_them()
     {
         using SimHarness sim = SimHarness.Perp();
