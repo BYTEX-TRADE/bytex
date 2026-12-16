@@ -109,7 +109,7 @@ public sealed class WebSocketClient : IAsyncDisposable
             socket.Options.SetRequestHeader(key, value);
         }
 
-        socket.Options.KeepAliveInterval = _config.PingInterval;
+        socket.Options.KeepAliveInterval = _config.PingInterval > TimeSpan.Zero ? _config.PingInterval : Timeout.InfiniteTimeSpan;
         Uri url = _config.UrlProvider is { } provider ? await provider(ct).ConfigureAwait(false) : _config.Url;
         await socket.ConnectAsync(url, ct).ConfigureAwait(false);
         _socket = socket;
@@ -180,7 +180,7 @@ public sealed class WebSocketClient : IAsyncDisposable
 
     private async Task PingLoopAsync(CancellationToken ct)
     {
-        if (_config.PingMessage is null)
+        if (_config.PingMessage is null || _config.PingInterval <= TimeSpan.Zero)
         {
             return;
         }
