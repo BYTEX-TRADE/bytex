@@ -177,4 +177,21 @@ public sealed class ContingentOrderTests
         Assert.Equal(stopLoss.VenueOrderId, Assert.Single(atVenue, r => r.ClientOrderId == stopLoss.ClientOrderId).VenueOrderId);
         Assert.Equal(takeProfit.VenueOrderId, Assert.Single(atVenue, r => r.ClientOrderId == takeProfit.ClientOrderId).VenueOrderId);
     }
+
+    [Fact]
+    public void Without_contingent_order_support_the_exits_of_a_resting_entry_still_start_working_when_it_fills()
+    {
+        // The venue holds a bracket's exits until the entry fills whether or not it handles the other contingencies;
+        // an entry that fills on arrival releases them at once, and one that rests has to release them when it fills.
+        using SimHarness sim = SimHarness.Spot(new SimOptions { SupportContingentOrders = false });
+        OrderList? bracket = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => bracket = s.SubmitList(s.Orders.BracketOrder(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95.00m), sim.Px(101.00m), entryPrice: sim.Px(99.00m), entryType: OrderType.Limit)))
+            .Quote(3000, 98.80m, 98.90m) // the entry fills
+            .Quote(4000, 101.50m, 101.60m) // the target is reached
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, bracket!.Orders[0].Status);
+        Assert.Equal(sim.Px(101.00m), sim.SingleFill(bracket.Orders[2]).LastPx);
+    }
 }
