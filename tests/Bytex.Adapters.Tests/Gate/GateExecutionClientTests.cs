@@ -750,4 +750,55 @@ public sealed class GateExecutionClientTests
         OrderRejected rejected = await rig.Sink.NextOrderEventAsync<OrderRejected>();
         Assert.Equal("not enough balance", rejected.Reason);
     }
+
+    [Fact]
+    public async Task Amending_quantity_of_an_uncached_futures_order_is_rejected_instead_of_defaulting_to_buy()
+    {
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+
+        // Uncached order: side is unknown, so amending quantity must reject instead of sending a positive BUY size.
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(
+                rig.TradingRuntime.Services.ModuleHostId,
+                Rig.Strategy,
+                rig.Traded.Id,
+                new ClientOrderId("O-MISSING"),
+                new VenueOrderId("900000001"),
+                rig.Qty(0.03m),
+                rig.Px(84_000m),
+                null,
+                null,
+                Guid.NewGuid(),
+                TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.DoesNotContain(rig.Server.Requests, r => r.Method == "PUT");
+        OrderModifyRejected rejected = await rig.Sink.NextOrderEventAsync<OrderModifyRejected>();
+        Assert.Equal(new ClientOrderId("O-MISSING"), rejected.ClientOrderId);
+        Assert.Contains("side", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+
+        // Cached SELL order looked up via VenueOrderId fallback still sends a negative signed size.
+        LimitOrder sellOrder = rig.Orders.Limit(rig.Traded.Id, OrderSide.Sell, rig.Qty(0.05m), rig.Px(85_000m), clientOrderId: new ClientOrderId("O-SELL-REAL"));
+        VenueOrderId sellVenueId = new("900000001");
+        sellOrder.Apply(new OrderSubmitted(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, sellOrder.MarketKey, sellOrder.ClientOrderId, rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        sellOrder.Apply(new OrderAccepted(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, sellOrder.MarketKey, sellOrder.ClientOrderId, sellVenueId, rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.Track(sellOrder);
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(
+                rig.TradingRuntime.Services.ModuleHostId,
+                Rig.Strategy,
+                rig.Traded.Id,
+                new ClientOrderId("O-ALIAS"),
+                sellVenueId,
+                rig.Qty(0.03m),
+                rig.Px(84_000m),
+                null,
+                null,
+                Guid.NewGuid(),
+                TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.Equal(-300, rig.Body("/api/v4/futures/usdt/orders/900000001").GetProperty("size").GetInt64());
+    }
 }
