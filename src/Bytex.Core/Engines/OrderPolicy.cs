@@ -256,6 +256,8 @@ public sealed class OrderPolicy : Component
     /// <summary>The period in which the engine last stopped its own trading: it does that once per period, not once per price.</summary>
     private long? _stoppedPeriod;
 
+    private readonly Action<object> _onPriceSeen;
+
     public OrderPolicy(IMessageBus bus, Cache cache, IPortfolio portfolio, OrderPolicyConfig? config = null)
         : base(new ComponentId("OrderPolicy"))
     {
@@ -267,14 +269,27 @@ public sealed class OrderPolicy : Component
         _portfolio = portfolio;
         _config = config ?? new OrderPolicyConfig();
         _limits = _config.Limits;
+        _onPriceSeen = OnPriceSeen;
         _bus.Register(Endpoints.OrderPolicyExecute, Execute);
 
         // The open-loss watch is driven by whatever moves what an open position is worth. One throttled handler, and
         // it leaves at once when there is no loss limit to watch, so a node with no limits pays a field read per price.
         foreach (string topic in WatchedTopics)
         {
-            _bus.Subscribe(topic, OnPriceSeen);
+            _bus.Subscribe(topic, _onPriceSeen);
         }
+
+        StateChanged += e =>
+        {
+            if (e.State == ComponentState.Disposed)
+            {
+                _bus.Deregister(Endpoints.OrderPolicyExecute);
+                foreach (string topic in WatchedTopics)
+                {
+                    _bus.Unsubscribe(topic, _onPriceSeen);
+                }
+            }
+        };
     }
 
     public OrderPolicyConfig Config => _config;

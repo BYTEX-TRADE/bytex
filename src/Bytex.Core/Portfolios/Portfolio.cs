@@ -68,6 +68,13 @@ public sealed class Portfolio : Component, IPortfolio
         _writableCache = cache as Cache;
         _bus = bus;
         _bus.Register(Endpoints.PortfolioUpdateAccount, m => UpdateAccount((AccountState)m));
+        StateChanged += e =>
+        {
+            if (e.State == ComponentState.Disposed)
+            {
+                _bus.Deregister(Endpoints.PortfolioUpdateAccount);
+            }
+        };
     }
 
     public Account? Account(Venue venue) => _cache.AccountForVenue(venue);

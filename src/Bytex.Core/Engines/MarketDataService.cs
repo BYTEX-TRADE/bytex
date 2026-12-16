@@ -198,6 +198,10 @@ public sealed class MarketDataService : Component, IDataClientSink
 
     protected override void OnDispose()
     {
+        _bus.Deregister(Endpoints.MarketDataServiceExecute);
+        _bus.Deregister(Endpoints.MarketDataServiceProcess);
+        _bus.Deregister(Endpoints.MarketDataServiceRequest);
+        _bus.Deregister(Endpoints.MarketDataServiceResponse);
         foreach (IDataClient client in _clients.Values)
         {
             client.Dispose();
