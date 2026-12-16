@@ -348,6 +348,27 @@ public sealed class PartialFillTests
     }
 
     [Fact]
+    public void A_reduce_only_order_cut_to_the_position_was_not_bounded_by_the_size_on_offer()
+    {
+        // Long 1, reduce-only sell 3, on a venue told to fill whole: the venue closes the 1 and cancels the other 2
+        // because of the position, not because the market had less to give. No fill was bounded by the size on offer,
+        // and a venue never set up to bound fills cannot have applied it.
+        using SimHarness sim = SimHarness.Perp(new SimOptions { FillSizing = FillSizing.WholeFills });
+        MarketOrder? close = null;
+        sim.Quote(1000, 50_000.0m, 50_000.1m)
+            .At(1100, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(1500, s => close = s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(3m), reduceOnly: true)))
+            .Quote(2000, 50_000.0m, 50_000.1m)
+            .Run();
+
+        Assert.Equal(sim.Qty(1m), close!.FilledQuantity);
+        BacktestResult result = sim.Engine.GetResult();
+        Assert.DoesNotContain(SimulationCapabilities.PartialFills, result.Simulation);
+        Assert.Equal(0, result.Participation.BoundedFills);
+        Assert.DoesNotContain(SimulationCapabilities.PartialFills, result.Applied);
+    }
+
+    [Fact]
     public void What_filled_is_what_the_position_holds()
     {
         // The point of all of it: a position is the size that could actually be bought, not the size that was asked

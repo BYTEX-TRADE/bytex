@@ -1134,6 +1134,10 @@ internal sealed class OrderMatchingEngine
             offered = Math.Max(0m, (offered ?? 0m) - ahead);
         }
 
+        // Whether the market is what held this fill back. A reduce-only order cut to the position, or an iceberg showing
+        // only part of itself, is held back by the order, not by the size on offer, and is not a bounded fill.
+        bool bounded = offered is { } onOffer && onOffer < wanted;
+
         if (liquiditySide == LiquiditySide.Maker && order.DisplayQuantity is { } shown && shown.Value > 0m)
         {
             offered = offered is { } available ? Math.Min(available, shown.Value) : shown.Value;
@@ -1194,7 +1198,7 @@ internal sealed class OrderMatchingEngine
             _orders.Add(order);
         }
 
-        if (!whole)
+        if (bounded)
         {
             BoundedFills++;
             BoundedQuantity += fill.Value;
