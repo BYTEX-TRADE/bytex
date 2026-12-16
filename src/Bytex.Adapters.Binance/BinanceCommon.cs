@@ -478,8 +478,13 @@ public static class BinanceVenue
     /// <summary>Which asset a futures contract is margined and settled in; the base coin on the coin-margined family.</summary>
     public const string MarginAssetField = "marginAsset";
 
+    /// <summary>
+    /// The venue's code for a candle step. Its candles are built from trades, so a series on any other price - bid,
+    /// ask, mid or mark - is refused here rather than answered with trade candles under that series' name.
+    /// </summary>
     public static string Interval(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
     {
+        _ when spec.PriceType != PriceType.Last => throw new NotSupportedException($"Binance builds its candles from trades and has no {spec.PriceType} candles for {spec}."),
         (SamplingMethod.Second, 1) => "1s",
         (SamplingMethod.Minute, 1) => "1m",
         (SamplingMethod.Minute, 3) => "3m",
