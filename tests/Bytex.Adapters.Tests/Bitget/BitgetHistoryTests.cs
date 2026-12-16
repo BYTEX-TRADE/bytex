@@ -36,12 +36,23 @@ public sealed class BitgetHistoryTests
     /// <summary>Eight hours, which is the settlement interval of most of this venue's contracts.</summary>
     private const long FundingIntervalMs = 8L * 60L * 60L * 1000L;
 
+    /// <summary>A whole day boundary, for the day-granularity stub.</summary>
+    private const long FirstDayOpenMs = 1_699_920_000_000;
+
+    private const long DayMs = 24L * 60L * 60L * 1000L;
+
+    /// <summary>The page the futures endpoint answers a day granularity with, whatever limit is asked for.</summary>
+    private const int DayPageAtVenue = 90;
+
     private static readonly CandleSeries _candleSeries = CandleSeries.Parse("bx-candle:v2/BITGET/BTCUSDT-PERP/minute/1/last/provider");
     private static readonly MarketKey _perp = MarketKey.Parse("bx-market:v2/BITGET/BTCUSDT-PERP");
+    private static readonly CandleSeries _days = CandleSeries.Parse("bx-candle:v2/BITGET/BTCUSDT-PERP/day/1/last/provider");
 
     private static long OpenOf(int i) => FirstOpenMs + (i * MinuteMs);
 
     private static long FundingAt(int i) => FirstOpenMs + (i * FundingIntervalMs);
+
+    private static long DayOpenOf(int i) => FirstDayOpenMs + (i * DayMs);
 
     private static Instrument Contract() => new CryptoPerpetual(new InstrumentSpec
     {
@@ -96,6 +107,28 @@ public sealed class BitgetHistoryTests
             // Seven columns, as the derivative endpoint really answers: open time, open, high, low, close, the volume
             // in base currency, and the turnover in quote currency.
             rows.Append(CultureInfo.InvariantCulture, $"[\"{OpenOf(i)}\",\"{100 + i}\",\"{101 + i}\",\"{99 + i}\",\"{100 + i}\",\"{i + 1}\",\"0\"]");
+        }
+
+        return StubResponse.Json(BitgetPayloads.Envelope($"[{rows}]"));
+    }
+
+    /// <summary>
+    /// The derivative history-candles endpoint answering a day granularity, as measured: the same rules as
+    /// <see cref="Candles"/>, except that a page holds at most ninety rows whatever limit is asked for.
+    /// </summary>
+    private static StubResponse DayCandles(RecordedRequest request, int barsAtVenue)
+    {
+        long? end = request.Query("endTime") is { } e ? long.Parse(e, CultureInfo.InvariantCulture) : null;
+        List<int> page = [.. Enumerable.Range(0, barsAtVenue).Where(i => end is null || DayOpenOf(i) + DayMs <= end).TakeLast(DayPageAtVenue)];
+        StringBuilder rows = new();
+        foreach (int i in page)
+        {
+            if (rows.Length > 0)
+            {
+                rows.Append(',');
+            }
+
+            rows.Append(CultureInfo.InvariantCulture, $"[\"{DayOpenOf(i)}\",\"{100 + i}\",\"{101 + i}\",\"{99 + i}\",\"{100 + i}\",\"{i + 1}\",\"0\"]");
         }
 
         return StubResponse.Json(BitgetPayloads.Envelope($"[{rows}]"));
@@ -223,6 +256,29 @@ public sealed class BitgetHistoryTests
         Assert.Equal(UnixNanos.FromMilliseconds(OpenOf(45) + MinuteMs), bars[0].EventTime);
         Assert.Equal(UnixNanos.FromMilliseconds(OpenOf(49) + MinuteMs), bars[^1].EventTime);
     }
+
+    [Fact]
+    public async Task Day_bars_are_walked_past_a_page_the_venue_answers_short()
+    {
+        // Measured on 2026-12-16 on BTCUSDT USDT-FUTURES: asked for two hundred rows, history-candles answers a day
+        // granularity with 90 (1D and 1Dutc alike; 12H 180, 3D 30, 1W 13), and the next page, ending at the oldest of
+        // those, holds the 90 days before them. Four hours and below, and spot's 1day, answer the full two hundred. So
+        // a page shorter than asked for is not the beginning of the venue's history.
+        const int atVenue = 300;
+        const int wanted = 250;
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", BitgetHistory.FuturesHistoryCandlesPath, r => DayCandles(r, atVenue))
+            .Handle);
+        using BitgetHttp http = Http(server);
+
+        IReadOnlyList<Bar> bars = await BitgetHistory.FetchBarsAsync(
+            http, Contract(), _days, null, null, wanted, UnixNanos.FromMilliseconds(DayOpenOf(atVenue)));
+
+        Assert.Equal(wanted, bars.Count);
+        Assert.Equal(UnixNanos.FromMilliseconds(DayOpenOf(atVenue - wanted) + DayMs), bars[0].EventTime);
+        Assert.Equal(UnixNanos.FromMilliseconds(DayOpenOf(atVenue - 1) + DayMs), bars[^1].EventTime);
+    }
+
 
     /// <summary>
     /// A window with both ends given holds every bar that opens in it, which is the rule

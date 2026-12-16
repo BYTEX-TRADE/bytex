@@ -105,8 +105,15 @@ public static class BitgetHistory
             long oldest = long.MaxValue;
             foreach (JsonElement row in data.EnumerateArray())
             {
-                count++;
                 long openMs = row[0].LongValue();
+                if (openMs >= endExclusiveMs)
+                {
+                    // Not older than the page before it: a venue answering the same rows twice would otherwise have
+                    // them counted twice.
+                    continue;
+                }
+
+                count++;
                 oldest = Math.Min(oldest, openMs);
                 UnixNanos close = UnixNanos.FromMilliseconds(openMs).AddNanos(interval);
                 bars.Add(new Bar(
@@ -124,9 +131,12 @@ public static class BitgetHistory
                     close));
             }
 
-            // A page that did not fill has reached the end of what the venue holds, and a page that reached the start
-            // of the window has nothing older worth asking for.
-            if (count < BitgetVenue.HistoryCandlePage || oldest == long.MaxValue || (startMs is { } s && oldest <= s))
+            // An EMPTY page has reached the end of what the venue holds, and a page that reached the start of the
+            // window has nothing older worth asking for. A SHORT page has not: asked for two hundred, the futures
+            // endpoint answers a day with 90 rows, twelve hours with 180, three days with 30 and a week with 13
+            // (measured 2026-12-16), and the page before them is there to be asked for. Stopping on a short page
+            // returned three months of day bars for a request of a year.
+            if (count == 0 || oldest == long.MaxValue || (startMs is { } s && oldest <= s))
             {
                 break;
             }
