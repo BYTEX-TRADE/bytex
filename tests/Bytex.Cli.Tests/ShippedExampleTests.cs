@@ -85,6 +85,26 @@ public sealed class ShippedExampleTests
             return;
         }
 
+        // A community entry ships the engine's output alongside its two inputs. Check the
+        // report against the sibling run configuration and its own order and position counts.
+        if (relative.StartsWith("community/", StringComparison.Ordinal) && Path.GetFileName(relative) == "result.json")
+        {
+            string directory = Path.GetDirectoryName(Path.Combine(Examples().FullName, relative))!;
+            using JsonDocument config = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "backtest.json")));
+            string? runId = root.GetProperty("runId").GetString();
+            Assert.False(string.IsNullOrWhiteSpace(runId));
+            if (config.RootElement.TryGetProperty("engine", out JsonElement engine) && engine.TryGetProperty("runId", out JsonElement expected))
+            {
+                Assert.Equal(expected.GetString(), runId);
+            }
+
+            Assert.NotEmpty(root.GetProperty("currencies").EnumerateArray());
+            Assert.Equal(root.GetProperty("totalOrders").GetInt32(), root.GetProperty("orders").GetArrayLength());
+            Assert.Equal(root.GetProperty("totalPositions").GetInt32(), root.GetProperty("positions").GetArrayLength());
+            Assert.Equal(JsonValueKind.Array, root.GetProperty("fills").ValueKind);
+            return;
+        }
+
         if (root.TryGetProperty("executionClients", out _))
         {
             Assert.NotNull(JsonSerializer.Deserialize<TradingNodeConfig>(json, BytexJson.Options));
