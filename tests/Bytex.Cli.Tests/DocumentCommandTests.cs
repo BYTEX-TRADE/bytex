@@ -1,4 +1,7 @@
+using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using Bytex.Backtest;
 using Bytex.Cli.Tests.Support;
 
 namespace Bytex.Cli.Tests;
@@ -129,6 +132,63 @@ public sealed class DocumentCommandTests
 
         // The point it reports is one the space allows, so it can be re-run as it stands.
         Assert.Matches(@"Best: parameterOverrides\.fast=[234] ", result.StdOut);
+    }
+
+    [Fact]
+    public async Task The_best_point_of_a_search_that_wants_less_is_printed_with_the_figure_its_run_reported()
+    {
+        // A search that wants less of a figure ranks by that figure turned upside down, so that higher is better
+        // inside it. The line that names the best point names the figure as well - "returnPercent x" - and x has to
+        // be the return the run actually made, the number its own report holds, not the ranking score.
+        using TempDirectory temp = new();
+        string catalog = temp.Combine("catalog");
+        await CliRunner.RunAsync(["catalog", "add-instrument", "--path", catalog, "--file", temp.File("btcusdt.json", InstrumentJson)]);
+        await CliRunner.RunAsync(["catalog", "import-csv", "-p", catalog, "-f", temp.File("bars.csv", Bars()), "-k", "bars", "-i", "bx-market:v2/SIM/BTCUSDT", "--candle-series", CandleSeries, "--timestamp-format", "unix_ms"]);
+        string documents = temp.Combine("documents");
+        await CliRunner.RunAsync(["documents", "examples", "-o", documents]);
+        string reports = temp.Combine("reports");
+
+        string config = temp.File("search-least.json", JsonSerializer.Serialize(new
+        {
+            run = new
+            {
+                engine = new { runId = "least-search", tradingRuntime = new { moduleHostId = "BACKTESTER-001" } },
+                venues = new[] { new { venue = "SIM", accountType = "cash", startingBalances = new[] { "1000000 USDT", "10 BTC" } } },
+                data = new[] { new { catalogPath = catalog, dataKind = "bars", candleSeries = CandleSeries } },
+                strategies = new[]
+                {
+                    new
+                    {
+                        providerId = "bytex.document",
+                        name = "EMA cross (document)",
+                        payload = new { documentPath = Path.Combine(documents, "ema-cross.json"), strategyId = "EmaCrossDoc-001", parameterOverrides = new { fast = 2, slow = 3 } },
+                    },
+                },
+                outputDirectory = reports,
+            },
+            space = new[] { new { path = "parameterOverrides.fast", min = 2, max = 4, step = 1 } },
+            population = 3,
+            generations = 2,
+            elites = 1,
+            seed = 5,
+            objective = new { figure = "returnPercent", currency = "USDT", minimize = true },
+        }));
+
+        CliResult result = await CliRunner.RunAsync(["--log-level", "Warning", "backtest", "--config", config], temp.Path);
+
+        Assert.True(result.ExitCode == 0, result.AllOutput);
+        Match best = Regex.Match(result.StdOut, @"Best: .+ \(returnPercent (?<figure>\S+)\) in (?<run>\S+)");
+        Assert.True(best.Success, result.StdOut);
+
+        // The run's own report says what it returned.
+        BacktestResult? run = JsonSerializer.Deserialize<BacktestResult>(
+            await File.ReadAllTextAsync(Path.Combine(reports, best.Groups["run"].Value, "result.json")),
+            Core.Serialization.BytexJson.Options);
+        Assert.NotNull(run);
+        decimal returned = run!.Currencies.Single(c => c.Currency.Code == "USDT").ReturnPercent;
+        Assert.True(returned != 0m, "the best run returned nothing, so a figure printed upside down would look the same");
+
+        Assert.Equal(returned, decimal.Parse(best.Groups["figure"].Value, NumberStyles.Number, CultureInfo.InvariantCulture));
     }
 
     [Fact]
