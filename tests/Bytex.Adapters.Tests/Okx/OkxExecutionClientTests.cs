@@ -674,6 +674,31 @@ public sealed class OkxExecutionClientTests
     }
 
     [Fact]
+    public async Task Trade_ids_are_deduplicated_per_OKX_instrument()
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        MarketKey eth = MarketKey.Parse("bx-market:v2/OKX/ETH-USDT");
+        LimitOrder first = rig.Orders.Limit(_pair, OrderSide.Buy, rig.Instrument(_pair).MakeQuantity(1m), rig.Instrument(_pair).MakePrice(100m));
+        LimitOrder second = rig.Orders.Limit(eth, OrderSide.Buy, rig.Instrument(eth).MakeQuantity(1m), rig.Instrument(eth).MakePrice(100m));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(first);
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(second);
+        string btcFill = OkxPayloads.OrderFilled(first.ClientOrderId.Value);
+        string ethFill = OkxPayloads.OrderFilled(second.ClientOrderId.Value)
+            .Replace("BTC-USDT", "ETH-USDT", StringComparison.Ordinal)
+            .Replace("312269865356374016", "312269865356374017", StringComparison.Ordinal);
+
+        await rig.Session.SendTextAsync(btcFill);
+        await rig.Session.SendTextAsync(btcFill);
+        await rig.Session.SendTextAsync(ethFill);
+        await rig.Session.SendTextAsync(OkxPayloads.OrderCanceled(first.ClientOrderId.Value));
+
+        Assert.Equal(_pair, (await rig.Sink.NextOrderEventAsync<OrderFilled>()).MarketKey);
+        Assert.Equal(eth, (await rig.Sink.NextOrderEventAsync<OrderFilled>()).MarketKey);
+        await rig.Sink.NextOrderEventAsync<OrderCanceled>();
+    }
+
+    [Fact]
     public async Task The_same_trade_arriving_twice_is_booked_once()
     {
         // A reconnection replays, and a phantom fill drifts the position away from the venue's for good.
