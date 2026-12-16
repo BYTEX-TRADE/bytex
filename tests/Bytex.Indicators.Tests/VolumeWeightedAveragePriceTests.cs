@@ -150,4 +150,16 @@ public class VolumeWeightedAveragePriceTests
             Check.Close(priceVolume / volume, vwap.Value, because: $"index {i}");
         }
     }
+
+    [Fact]
+    public void UpdateRaw_rejects_negative_volume_without_poisoning_accumulated_state()
+    {
+        VolumeWeightedAveragePrice vwap = new();
+        DateOnly day = new(2024, 1, 1);
+        vwap.UpdateRaw(100m, 10m, day);
+
+        ArgumentOutOfRangeException ex = Assert.Throws<ArgumentOutOfRangeException>(() => vwap.UpdateRaw(200m, -10m, day));
+        Assert.Equal("volume", ex.ParamName);
+        Assert.Equal(100m, vwap.Value);
+    }
 }
