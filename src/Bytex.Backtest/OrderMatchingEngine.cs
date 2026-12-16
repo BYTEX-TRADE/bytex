@@ -60,6 +60,9 @@ internal sealed class OrderMatchingEngine
     // between the last step and this one. Between bars, and on a quote or a trade, it jumps, so a trigger in between
     // was never traded at.
     private bool _continuousMove;
+
+    // True while the prices of a bar are replayed. A bar is stamped on its close, so they were all traded before _now.
+    private bool _insideBar;
     private readonly Dictionary<ClientOrderId, decimal> _trailingTriggers = new();
     private readonly Dictionary<ClientOrderId, decimal> _pendingActivation = new();
     private decimal? _bid;
@@ -225,6 +228,30 @@ internal sealed class OrderMatchingEngine
     public void ProcessBar(Bar bar)
     {
         _now = bar.EventTime;
+        _insideBar = true;
+        try
+        {
+            ReplayBar(bar);
+        }
+        finally
+        {
+            _insideBar = false;
+        }
+
+        // An order whose end is the bar's own close has now had the whole of its last bar.
+        foreach (Order order in _orders.ToList())
+        {
+            if (_orders.Contains(order))
+            {
+                ExpireIfDue(order);
+            }
+        }
+
+        ReconcileQueue();
+    }
+
+    private void ReplayBar(Bar bar)
+    {
         _barBudget = _fillSizing == FillSizing.AvailableSize && _barVolumeShare is { } share && share > 0m
             ? bar.Volume.Value * share
             : null;
@@ -767,6 +794,31 @@ internal sealed class OrderMatchingEngine
     /// <inheritdoc cref="OwnOrderBook.QueuePosition"/>
     public int? QueuePosition(ClientOrderId clientOrderId) => _queue.QueuePosition(clientOrderId);
 
+    /// <summary>
+    /// Expires an order whose time is up. Inside a bar the moment judged is the last one before its close: a bar
+    /// stamped at midnight is what traded up to midnight, so it is the last bar of the day that ends there and not the
+    /// first of the next.
+    /// </summary>
+    private bool ExpireIfDue(Order order)
+    {
+        UnixNanos at = _insideBar ? _now.AddNanos(-1) : _now;
+
+        // A day order does not outlive the SESSION it was placed in (R8.26). On a venue that never closes that is the
+        // UTC day, which is what this checked before there was a session to state; on one that closes in the evening,
+        // an order placed after the close belongs to the next session rather than expiring at once.
+        bool due = (order.ExpireTime is { } expire && at >= expire)
+            || (order.TimeInForce == TimeInForce.Day && _session.HasEnded(order.TsAccepted ?? order.CreatedTime, at));
+        if (!due)
+        {
+            return false;
+        }
+
+        _orders.Remove(order);
+        Cleanup(order);
+        _host.OnExpired(order, _now);
+        return true;
+    }
+
     private void IterateOrders(bool isBarOpen, bool isBarClose)
     {
         if (_orders.Count == 0)
@@ -781,22 +833,8 @@ internal sealed class OrderMatchingEngine
                 continue;
             }
 
-            if (order.ExpireTime is { } expire && _now >= expire)
+            if (ExpireIfDue(order))
             {
-                _orders.Remove(order);
-                Cleanup(order);
-                _host.OnExpired(order, _now);
-                continue;
-            }
-
-            // A day order does not outlive the SESSION it was placed in (R8.26). On a venue that never closes that is
-            // the UTC day, which is what this checked before there was a session to state; on one that closes in the
-            // evening, an order placed after the close belongs to the next session rather than expiring at once.
-            if (order.TimeInForce == TimeInForce.Day && _session.HasEnded(order.TsAccepted ?? order.CreatedTime, _now))
-            {
-                _orders.Remove(order);
-                Cleanup(order);
-                _host.OnExpired(order, _now);
                 continue;
             }
 
