@@ -461,9 +461,16 @@ internal static class ActionNodes
         private void Submit(EvalContext ctx, Instrument instrument)
         {
             OrderSide side = Side(P.Str("side", "buy"));
-            // The price the frame is about, which on a bar close is the bar's close and on a tick is the tick (R13.7).
-            decimal basePrice = ctx.Dec("price") ?? ctx.Last;
             string orderType = P.Str("orderType", "market");
+            decimal? wiredPrice = ctx.Dec("price");
+            if (orderType != "market" && ctx.IsConnected("price") && wiredPrice is null)
+            {
+                ctx.Emit("skip", "trigger ignored: price input has no value");
+                return;
+            }
+
+            // The price the frame is about, which on a bar close is the bar's close and on a tick is the tick (R13.7).
+            decimal basePrice = wiredPrice ?? ctx.Last;
             int direction = side == OrderSide.Buy ? -1 : 1;
             if (orderType is "stopMarket" or "stopLimit")
             {
@@ -590,6 +597,11 @@ internal static class ActionNodes
             {
                 fire = false;
                 ctx.Emit("skip", "trigger ignored: stop or target missing");
+            }
+            else if (fire && ctx.IsConnected("entry") && ctx.Dec("entry") is null)
+            {
+                fire = false;
+                ctx.Emit("skip", "trigger ignored: entry price missing");
             }
             else if (fire)
             {
