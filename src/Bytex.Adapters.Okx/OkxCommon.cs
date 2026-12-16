@@ -360,6 +360,22 @@ public static class OkxVenue
     /// </summary>
     public const string UnderlyingInfo = "underlying";
 
+    /// <summary>
+    /// Where a derivative records the venue's own trading rule, and the rule that marks an X-Perp. OKX lists its X-Perps
+    /// under FUTURES with a five-year expiry and documents the rule as "perpetual-style futures"; unlike the contracts
+    /// beside them that deliver, they are charged funding every eight hours, and the venue serves their funding on the
+    /// same endpoint and channel as a swap's.
+    /// </summary>
+    internal const string RuleTypeInfo = "ruleType";
+
+    /// <inheritdoc cref="RuleTypeInfo"/>
+    internal const string XPerpRuleType = "xperp";
+
+    /// <summary>Whether the venue charges funding on this instrument: every swap, and of the dated market only its X-Perps.</summary>
+    internal static bool IsFunded(Instrument instrument) =>
+        instrument.InstrumentClass == InstrumentClass.Swap
+        || (instrument.Info.TryGetValue(RuleTypeInfo, out string? rule) && rule == XPerpRuleType);
+
     /// <summary>The venue's own <c>instType</c>, which is what selects a market on almost every request.</summary>
     public static string InstType(OkxInstrumentType type) => type switch
     {

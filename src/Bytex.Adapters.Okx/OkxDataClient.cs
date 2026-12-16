@@ -228,7 +228,7 @@ public sealed class OkxDataClient : DataClientBase
                 Add(d.Depth is > 0 and <= SmallBookDepth ? ChannelBooks5 : ChannelBooks, Raw(d.MarketKey));
                 return;
 
-            case SubscribeFundingRates f when PaysFunding:
+            case SubscribeFundingRates f when PaysFunding(f.MarketKey):
                 Add(ChannelFundingRate, Raw(f.MarketKey));
                 return;
 
@@ -297,8 +297,17 @@ public sealed class OkxDataClient : DataClientBase
 
     private bool IsDerivative => _config.InstrumentType is OkxInstrumentType.Swap or OkxInstrumentType.Futures;
 
-    /// <summary>Only perpetuals are funded; a dated contract converges by delivering instead.</summary>
-    private bool PaysFunding => _config.InstrumentType == OkxInstrumentType.Swap;
+    /// <summary>
+    /// Whether the venue charges funding on this instrument. Every perpetual is funded and a dated contract that
+    /// delivers is not - but the dated market also lists the venue's X-Perps, which are, so on that market it is a
+    /// question about the instrument and not the client.
+    /// </summary>
+    private bool PaysFunding(MarketKey id) => _config.InstrumentType switch
+    {
+        OkxInstrumentType.Swap => true,
+        OkxInstrumentType.Futures => Find(id) is { } instrument && OkxVenue.IsFunded(instrument),
+        _ => false,
+    };
 
     private string? Underlying(MarketKey id) =>
         Find(id)?.Info?.GetValueOrDefault(OkxVenue.UnderlyingInfo) is { Length: > 0 } index ? index : null;
@@ -668,7 +677,7 @@ public sealed class OkxDataClient : DataClientBase
                 case RequestTradeTicks rt:
                     SendResponse(rt, typeof(TradeTick), await FetchTradesAsync(rt, ct).ConfigureAwait(false));
                     break;
-                case RequestFundingRates rf when PaysFunding:
+                case RequestFundingRates rf when PaysFunding(rf.MarketKey):
                     SendResponse(rf, typeof(FundingRateUpdate), await FetchFundingRatesAsync(rf, ct).ConfigureAwait(false));
                     break;
                 case RequestInstrument ri:

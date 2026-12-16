@@ -1159,10 +1159,12 @@ public sealed class OkxPlugin : Core.Plugins.IPlugin, IVenuePlugin
                 // sized in the base coin. Checked against all 244 of them.
                 InstrumentClasses = [InstrumentClass.Future],
 
-                // A dated contract converges on spot by delivering rather than by being funded, so it is charged
-                // none - which is why this cannot be a venue-wide fact even though two of the three markets share
-                // an endpoint.
-                PaysFunding = false,
+                // A dated contract that delivers converges on spot by delivering rather than by being funded, so it
+                // is charged none. But this market also lists the venue's X-Perps - ruleType "xperp", documented as
+                // "perpetual-style futures" with a five-year expiry - and those are funded every eight hours, on the
+                // same endpoint and channel as a swap: 269 of the market's contracts on 2026-12-16. So the family is
+                // charged funding, as Binance's coin-margined one is for holding perpetuals beside its quarterlies.
+                PaysFunding = true,
                 Collateral = VenueCollateral.Quote,
                 HttpBase = OkxVenue.DefaultHttpBase,
                 WsBase = OkxVenue.DefaultWsBase,
@@ -1181,9 +1183,9 @@ public sealed class OkxPlugin : Core.Plugins.IPlugin, IVenuePlugin
                     ListInstruments = true,
                     BarHistory = true,
 
-                    // No funding is charged here, so there is none to fetch. The helper exists for the swap family
-                    // beside it, which is exactly why this has to be declared per family.
-                    FundingHistory = false,
+                    // For the X-Perps, which are charged it. A contract that delivers has none, and the venue refuses
+                    // the request for one.
+                    FundingHistory = true,
                     MarketData = true,
                     Execution = true,
                     AmendOrders = true,
