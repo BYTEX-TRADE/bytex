@@ -750,4 +750,58 @@ public sealed class GateExecutionClientTests
         OrderRejected rejected = await rig.Sink.NextOrderEventAsync<OrderRejected>();
         Assert.Equal("not enough balance", rejected.Reason);
     }
+
+    [Fact]
+    public async Task Trade_deduplication_scopes_by_market_and_order_id_for_spot_and_futures_usertrades()
+    {
+        // Spot: two orders sharing the same trade id (self-trade) must both fill while exact duplicates are suppressed.
+        await using (Rig spotRig = await new Rig(GateProductType.Spot).ConnectAsync())
+        {
+            WsSession session = await spotRig.Server.NextSessionAsync();
+            LimitOrder maker = spotRig.Track(spotRig.Orders.Limit(spotRig.Traded.Id, OrderSide.Buy, spotRig.Qty(0.1m), spotRig.Px(83_000m), clientOrderId: new ClientOrderId("O-1")));
+            LimitOrder taker = spotRig.Track(spotRig.Orders.Limit(spotRig.Traded.Id, OrderSide.Sell, spotRig.Qty(0.1m), spotRig.Px(83_000m), clientOrderId: new ClientOrderId("O-2")));
+
+            await session.SendTextAsync("""
+                {"time":1700000000,"channel":"spot.usertrades","event":"update","result":[
+                  {"id":"55555","order_id":"170000001","text":"t-O-1","currency_pair":"BTC_USDT","side":"buy","role":"maker","amount":"0.1","price":"83000","fee":"0.01","fee_currency":"USDT","create_time_ms":"1700000000000"},
+                  {"id":"55555","order_id":"170000002","text":"t-O-2","currency_pair":"BTC_USDT","side":"sell","role":"taker","amount":"0.1","price":"83000","fee":"0.02","fee_currency":"USDT","create_time_ms":"1700000000000"},
+                  {"id":"55555","order_id":"170000001","text":"t-O-1","currency_pair":"BTC_USDT","side":"buy","role":"maker","amount":"0.1","price":"83000","fee":"0.01","fee_currency":"USDT","create_time_ms":"1700000000000"},
+                  {"id":"55556","order_id":"170000001","text":"t-O-1","currency_pair":"BTC_USDT","side":"buy","role":"maker","amount":"0.05","price":"83000","fee":"0.005","fee_currency":"USDT","create_time_ms":"1700000000001"}
+                ]}
+                """);
+
+            OrderFilled f1 = await spotRig.Sink.NextOrderEventAsync<OrderFilled>();
+            Assert.Equal((maker.ClientOrderId, new TradeId("55555")), (f1.ClientOrderId, f1.TradeId));
+            OrderFilled f2 = await spotRig.Sink.NextOrderEventAsync<OrderFilled>();
+            Assert.Equal((taker.ClientOrderId, new TradeId("55555")), (f2.ClientOrderId, f2.TradeId));
+            OrderFilled f3 = await spotRig.Sink.NextOrderEventAsync<OrderFilled>();
+            Assert.Equal((maker.ClientOrderId, new TradeId("55556")), (f3.ClientOrderId, f3.TradeId));
+        }
+
+        // Futures: same trade id on two orders / contracts must both fill while exact duplicates are suppressed.
+        await using (Rig futRig = await new Rig(GateProductType.Futures).ConnectAsync())
+        {
+            WsSession session = await futRig.Server.NextSessionAsync();
+            GateFuturesExecutionClient futClient = (GateFuturesExecutionClient)futRig.Client;
+            Instrument eth = futClient.Instruments.Find(MarketKey.Parse("bx-market:v2/GATE/ETH_USDT"))!;
+            LimitOrder btcOrder = futRig.Track(futRig.Orders.Limit(futRig.Traded.Id, OrderSide.Buy, futRig.Qty(0.05m), futRig.Px(83_000m), clientOrderId: new ClientOrderId("O-1")));
+            LimitOrder ethOrder = futRig.Track(futRig.Orders.Limit(eth.Id, OrderSide.Sell, eth.MakeQuantity(0.5m), eth.MakePrice(3_000m), clientOrderId: new ClientOrderId("O-2")));
+
+            await session.SendTextAsync("""
+                {"time":1700000000,"channel":"futures.usertrades","event":"update","result":[
+                  {"id":"77777","order_id":"900000001","text":"t-O-1","contract":"BTC_USDT","size":500,"price":"83000","role":"maker","create_time":1700000000},
+                  {"id":"77777","order_id":"900000002","text":"t-O-2","contract":"ETH_USDT","size":-50,"price":"3000","role":"taker","create_time":1700000000},
+                  {"id":"77777","order_id":"900000001","text":"t-O-1","contract":"BTC_USDT","size":500,"price":"83000","role":"maker","create_time":1700000000},
+                  {"id":"77778","order_id":"900000001","text":"t-O-1","contract":"BTC_USDT","size":100,"price":"83000","role":"maker","create_time":1700000001}
+                ]}
+                """);
+
+            OrderFilled f1 = await futRig.Sink.NextOrderEventAsync<OrderFilled>();
+            Assert.Equal((btcOrder.ClientOrderId, new TradeId("77777")), (f1.ClientOrderId, f1.TradeId));
+            OrderFilled f2 = await futRig.Sink.NextOrderEventAsync<OrderFilled>();
+            Assert.Equal((ethOrder.ClientOrderId, new TradeId("77777")), (f2.ClientOrderId, f2.TradeId));
+            OrderFilled f3 = await futRig.Sink.NextOrderEventAsync<OrderFilled>();
+            Assert.Equal((btcOrder.ClientOrderId, new TradeId("77778")), (f3.ClientOrderId, f3.TradeId));
+        }
+    }
 }
