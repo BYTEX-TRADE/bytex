@@ -903,6 +903,45 @@ public sealed class OkxExecutionClientTests
         Assert.True(rig.Client.IsConnected);
     }
 
+    [Fact]
+    public async Task CancelOrderAsync_emits_pending_cancel_and_reports_refusals_and_transport_errors_as_cancel_rejected()
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+
+        // 1) HTTP 200 envelope where row-level sCode != "0"
+        rig.Routes.On("POST", CancelPath, _ => StubResponse.Json(OkxPayloads.Envelope("""[{"clOrdId":"O1","ordId":"123","sCode":"51400","sMsg":"Order does not exist"}]""")));
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, _pair, new ClientOrderId("O1"), new VenueOrderId("123"), null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        // 2) Top-level OKX API error
+        rig.Routes.On("POST", CancelPath, _ => StubResponse.Json(OkxPayloads.Error("51400", "Cancellation failed")));
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, _pair, new ClientOrderId("O2"), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        // 3) Transport/HTTP failure
+        rig.Routes.On("POST", CancelPath, _ => StubResponse.Error(500, "internal error"));
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, _pair, new ClientOrderId("O3"), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(6, rig.Sink.AllOrderEvents.Count);
+        Assert.IsType<OrderPendingCancel>(rig.Sink.AllOrderEvents[0]);
+        OrderCancelRejected rowRejected = Assert.IsType<OrderCancelRejected>(rig.Sink.AllOrderEvents[1]);
+        Assert.Equal("Order does not exist", rowRejected.Reason);
+        Assert.Equal(new ClientOrderId("O1"), rowRejected.ClientOrderId);
+
+        Assert.IsType<OrderPendingCancel>(rig.Sink.AllOrderEvents[2]);
+        OrderCancelRejected apiRejected = Assert.IsType<OrderCancelRejected>(rig.Sink.AllOrderEvents[3]);
+        Assert.Equal("Cancellation failed", apiRejected.Reason);
+
+        Assert.IsType<OrderPendingCancel>(rig.Sink.AllOrderEvents[4]);
+        OrderCancelRejected httpRejected = Assert.IsType<OrderCancelRejected>(rig.Sink.AllOrderEvents[5]);
+        Assert.NotEmpty(httpRejected.Reason);
+    }
+
     // ----- the account a client claims to be -----
 
     [Theory]
