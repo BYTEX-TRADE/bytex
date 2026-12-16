@@ -17,6 +17,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | HMA | `HullMovingAverage(period)` | `Value` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
+| Stochastic RSI (STOCHRSI) | `StochasticRsi(period, lookback)` | `Value` 0–100 (unsmoothed; flat RSI range reads 50) |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
@@ -40,6 +41,13 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+Stochastic RSI applies the stochastic calculation to Wilder RSI readings:
+`(RSI - lowest RSI) / (highest RSI - lowest RSI) * 100` over the last
+`lookback` initialized readings, with no smoothing. Only initialized RSI
+readings enter the window, so the first value arrives on bar
+`period + lookback`. When the RSI range is flat the value reads 50, the
+midpoint, rather than dividing by zero.
 
 ### Ichimoku: which cloud
 
