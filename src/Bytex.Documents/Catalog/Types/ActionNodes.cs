@@ -867,7 +867,7 @@ internal static class ActionNodes
     /// runtime keeps state per level. The grid stands for as long as it is enabled: switched off, or the strategy
     /// stopped, what is resting is taken back rather than left on the venue.
     /// </summary>
-    private sealed class GridNode : NodeBase, IOrderEventObserver, IStatefulNode, IStoppableNode
+    private sealed class GridNode : NodeBase, IOrderEventObserver, IStatefulNode, IStoppableNode, IPhaseAware
     {
         private readonly NodeLevels _levels = new();
         private bool _armed;
@@ -884,6 +884,20 @@ internal static class ActionNodes
         }
 
         public void OnOrderEvent(OrderEvent e) => _levels.OnOrderEvent(e);
+
+        public void OnPhaseEntered()
+        {
+        }
+
+        public void OnPhaseExited()
+        {
+            if (_armed)
+            {
+                Disarm("the phase exited");
+            }
+
+            _refused = null;
+        }
 
         public void OnStrategyStopping()
         {
