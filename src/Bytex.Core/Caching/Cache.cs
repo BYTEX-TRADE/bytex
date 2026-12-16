@@ -220,6 +220,11 @@ public sealed class Cache : ICache
         foreach (Order order in _database.LoadOrders())
         {
             AddOrderInternal(order, persist: false);
+            if (!order.IsClosed && order.PositionId is null && _database.Get(OrderPositionKey(order.ClientOrderId)) is { } positionId)
+            {
+                IndexOrderPosition(order.ClientOrderId, new PositionId(System.Text.Encoding.UTF8.GetString(positionId)));
+            }
+
             UpdateOrderIndexes(order);
         }
 
@@ -671,6 +676,13 @@ public sealed class Cache : ICache
         if (positionId is { } pid)
         {
             IndexOrderPosition(order.ClientOrderId, pid);
+
+            // Kept by the store as well: until the first fill assigns it, this is the only record of which position the
+            // order was sent against, and a restart in between would otherwise send its fill to a new one.
+            if (_config.Persist)
+            {
+                _database?.Add(OrderPositionKey(order.ClientOrderId), System.Text.Encoding.UTF8.GetBytes(pid.Value));
+            }
         }
 
         UpdateOrderIndexes(order);
@@ -822,6 +834,8 @@ public sealed class Cache : ICache
 
         TrackQueue(order);
     }
+
+    private static string OrderPositionKey(ClientOrderId orderId) => "order-position:" + orderId.Value;
 
     private void IndexOrderPosition(ClientOrderId orderId, PositionId positionId)
     {

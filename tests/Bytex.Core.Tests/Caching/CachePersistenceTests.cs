@@ -256,6 +256,30 @@ public class CachePersistenceTests
         Assert.Empty(db.Calls); // loading must not write anything back
     }
 
+    // Why: an order sent against a position - the close of one leg on a hedging venue - is tied to that position by the
+    // cache until its first fill assigns it. A restart in between must not cut the tie, or the fill that comes back
+    // opens a new position instead of closing the one the order was sent for.
+    [Fact]
+    public void The_position_a_resting_order_was_submitted_against_comes_back_with_it()
+    {
+        FakeDatabase db = new();
+        Cache cache = new(new CacheConfig { Persist = true }, db);
+        LimitOrder close = TestOrders.Limit("O-CLOSE", TestIds.BtcUsdt, OrderSide.Sell, "1.000", "51000.00");
+        cache.AddOrder(close, new PositionId("P-LONG-2"));
+        close.Apply(TestEvents.Submitted(close));
+        close.Apply(TestEvents.Accepted(close, "V-1"));
+        cache.UpdateOrder(close);
+        Assert.Equal(new PositionId("P-LONG-2"), cache.PositionIdFor(close.ClientOrderId));
+
+        // What the store hands back on the next start: the order rebuilt from its events, accepted and not yet filled.
+        db.Orders.Add(OrderUnpacker.FromEvents(close.Events));
+        Cache restarted = new(new CacheConfig { Persist = true }, db);
+
+        restarted.LoadFromDatabase();
+
+        Assert.Equal(new PositionId("P-LONG-2"), restarted.PositionIdFor(close.ClientOrderId));
+    }
+
     [Fact]
     public void Flush_empties_the_cache_and_the_database()
     {
