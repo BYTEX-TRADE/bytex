@@ -93,7 +93,14 @@ public sealed class FetchInstrumentsCommandTests
 
         CliResult result = await CliRunner.RunAsync(["catalog", "fetch-instruments", "--path", catalog, "--venue", "BINANCE", "--base-url", venue.HttpBase]);
 
-        Assert.NotEqual(0, result.ExitCode);
+        // A venue refusing the request is an answer, not a crash: exit 1 and one line on stderr naming the venue
+        // and the status, rather than an unhandled exception and its stack trace.
+        Assert.Equal(1, result.ExitCode);
+        string[] lines = result.StdErr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string line = Assert.Single(lines);
+        Assert.Contains("BINANCE", line, StringComparison.Ordinal);
+        Assert.Contains("418", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unhandled exception", result.AllOutput, StringComparison.Ordinal);
         Assert.Empty(new MarketArchive(catalog).Instruments());
     }
 
