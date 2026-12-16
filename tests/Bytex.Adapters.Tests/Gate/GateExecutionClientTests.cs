@@ -750,4 +750,28 @@ public sealed class GateExecutionClientTests
         OrderRejected rejected = await rig.Sink.NextOrderEventAsync<OrderRejected>();
         Assert.Equal("not enough balance", rejected.Reason);
     }
+
+    [Fact]
+    public async Task Futures_order_status_reports_paginate_with_limit_and_offset_and_deduplicate()
+    {
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+        static string OrderRow(long id) => GatePayloads.FuturesOrder($"t-O-{id}", 500, status: "finished", finishAs: "filled")
+            .Replace("\"id\":900000001", $"\"id\":{id}", StringComparison.Ordinal);
+
+        string page1 = "[" + string.Join(",", Enumerable.Range(1, 100).Select(i => OrderRow(900_000_000L + i))) + "]";
+        string page2 = "[" + OrderRow(900_000_100L) + "," + OrderRow(900_000_101L) + "]";
+
+        rig.Routes.On("GET", "/api/v4/futures/usdt/orders", r => StubResponse.Json(
+            r.Query("offset") == "100" ? page2 : page1));
+
+        IReadOnlyList<OrderStatusReport> reports = await rig.Client.GenerateOrderStatusReportsAsync(
+            rig.Traded.Id, null, null, openOnly: false, CancellationToken.None);
+
+        Assert.Equal(101, reports.Count);
+        Assert.Contains(reports, r => r.VenueOrderId == new VenueOrderId("900000101"));
+        IReadOnlyList<RecordedRequest> calls = rig.Server.RequestsTo("/api/v4/futures/usdt/orders");
+        Assert.Equal(2, calls.Count);
+        Assert.Equal("100", calls[0].Query("limit"));
+        Assert.Equal("100", calls[1].Query("offset"));
+    }
 }
