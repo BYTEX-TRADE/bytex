@@ -196,6 +196,28 @@ public sealed class BinanceExecutionCommandTests
         Assert.Equal("1.5", rig.Server.RequestsTo("/fapi/v1/order").Last().Query("callbackRate"));
     }
 
+    /// <summary>
+    /// A basis-point offset converts exactly, but only to a callback rate the venue takes: 0.1 to 10 percent. One
+    /// outside that range is refused like the offsets above rather than moved to the nearest bound, which would trail
+    /// by something nobody asked for - 20 percent behind arriving as 10, 5 basis points arriving as 10.
+    /// </summary>
+    [Theory]
+    [InlineData(5)]
+    [InlineData(2000)]
+    public async Task A_trailing_offset_outside_the_callback_rates_the_venue_takes_is_refused_rather_than_clamped(int basisPoints)
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        rig.Routes.On("POST", "/fapi/v1/order", AckJson);
+        Order order = rig.Orders.TrailingStopMarket(
+            rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.5m), basisPoints, TrailingOffsetType.BasisPoints, activationPrice: rig.Px(26_000m));
+
+        await rig.SubmitAsync(order);
+
+        Assert.Empty(rig.Server.RequestsTo("/fapi/v1/order").Select(r => r.Query("callbackRate")));
+        OrderRejected rejected = Assert.IsType<OrderRejected>(rig.Sink.AllOrderEvents.Last());
+        Assert.Contains("callback", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task An_order_for_an_instrument_the_client_does_not_know_is_rejected_locally()
     {
