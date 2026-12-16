@@ -560,6 +560,33 @@ public sealed class KucoinExecutionClientTests
     }
 
     [Fact]
+    public async Task Reconciled_stop_order_events_are_dispatched_via_cache_fallback_after_restart()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        StopMarketOrder local = await PlacedStopAsync(rig, "stop-local");
+
+        // Simulate a resting stop order reconciled into the cache after restart (not in _stopVenueIds).
+        StopMarketOrder reconciled = rig.Orders.StopMarket(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.25m), rig.Px(48_000m));
+        VenueOrderId reconciledVenueId = new("stop-reconciled-1");
+        reconciled.Apply(new OrderSubmitted(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, reconciled.MarketKey, reconciled.ClientOrderId, rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        reconciled.Apply(new OrderAccepted(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, reconciled.MarketKey, reconciled.ClientOrderId, reconciledVenueId, rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.Track(reconciled);
+
+        await rig.Session.SendTextAsync(KucoinPayloads.StopOrderChange(reconciledVenueId.Value, "triggered"));
+        await rig.Session.SendTextAsync(KucoinPayloads.StopOrderChange(reconciledVenueId.Value, "cancel"));
+        await rig.Session.SendTextAsync(KucoinPayloads.StopOrderChange("stop-local", "cancel"));
+
+        OrderTriggered triggered = Assert.IsType<OrderTriggered>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal((reconciled.ClientOrderId, reconciledVenueId), (triggered.ClientOrderId, triggered.VenueOrderId));
+
+        OrderCanceled reconciledCanceled = Assert.IsType<OrderCanceled>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal((reconciled.ClientOrderId, reconciledVenueId), (reconciledCanceled.ClientOrderId, reconciledCanceled.VenueOrderId));
+
+        OrderCanceled localCanceled = Assert.IsType<OrderCanceled>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(local.ClientOrderId, localCanceled.ClientOrderId);
+    }
+
+    [Fact]
     public async Task A_replaced_stop_is_later_cancelled_under_the_id_it_was_placed_again_with()
     {
         await using Rig rig = await new Rig().ConnectAsync();
