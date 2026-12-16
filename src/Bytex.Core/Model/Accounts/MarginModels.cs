@@ -123,7 +123,9 @@ public sealed class TieredMarginModel : IMarginModel
         if (_tiers[0].NotionalFrom != 0m)
         {
             throw new ArgumentException(
-                $"The first tier has to start at nothing; this one starts at {_tiers[0].NotionalFrom}, which leaves every position below that unmargined.",
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The first tier has to start at nothing; this one starts at {_tiers[0].NotionalFrom}, which leaves every position below that unmargined."),
                 nameof(tiers));
         }
 
@@ -162,10 +164,11 @@ public sealed class TieredMarginModel : IMarginModel
     /// <summary>The tier a notional of this size falls in: the highest one that starts at or below it.</summary>
     public MarginTier TierFor(decimal notional)
     {
+        decimal size = Math.Abs(notional);
         MarginTier found = _tiers[0];
         foreach (MarginTier tier in _tiers)
         {
-            if (tier.NotionalFrom <= notional)
+            if (tier.NotionalFrom <= size)
             {
                 found = tier;
             }
