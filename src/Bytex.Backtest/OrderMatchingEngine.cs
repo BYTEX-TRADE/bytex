@@ -107,6 +107,7 @@ internal sealed class OrderMatchingEngine
     /// the queue the print itself emptied.
     /// </summary>
     private readonly OwnOrderBook _queue = new();
+    private readonly List<ClientOrderId> _requeue = new();
 
     public OrderMatchingEngine(Instrument instrument, IMatchingEngineHost host, FillModel fillModel, BarExecutionMode barMode, bool rejectStopOrdersAtMarket = true, OmsType oms = OmsType.Netting, FillSizing fillSizing = FillSizing.AvailableSize, decimal? barVolumeShare = null, int maxBarWalkSteps = 10_000, TradingSession session = default)
     {
@@ -220,6 +221,9 @@ internal sealed class OrderMatchingEngine
         {
             _queue.Consume(_instrument.Id, OrderSide.Buy, trade.Price.Value, trade.Size.Value);
         }
+
+        // A slice shown during this print joins behind the queue as it stands once the print has been served.
+        ReconcileQueue();
     }
 
     public void ProcessBar(Bar bar)
@@ -718,6 +722,18 @@ internal sealed class OrderMatchingEngine
     /// </summary>
     private void ReconcileQueue()
     {
+        // An order to send to the back waits while a print is being matched: the print is taken off the queue after
+        // the matching, and it was the old place it filled at, not the new one.
+        if (_print is null && _requeue.Count > 0)
+        {
+            foreach (ClientOrderId id in _requeue)
+            {
+                _queue.Left(id);
+            }
+
+            _requeue.Clear();
+        }
+
         if (_orders.Count == 0 && _queue.Count == 0)
         {
             return;
@@ -1202,6 +1218,13 @@ internal sealed class OrderMatchingEngine
 
         Take(pool, fill.Value);
         _host.OnFilled(order, fill, _instrument.MakePrice(price), liquiditySide, _now);
+        if (liquiditySide == LiquiditySide.Maker && order.DisplayQuantity is { } slice && slice.Value > 0m && !done)
+        {
+            // An iceberg that rests on shows its next slice, and that slice is new size at the price: it queues behind
+            // whoever already rests there rather than keeping the place the filled slice had.
+            _requeue.Add(order.ClientOrderId);
+        }
+
         if (done && !whole && !order.IsClosed)
         {
             // Part of it went in and the rest never will: what a reduce-only order could not close, what an

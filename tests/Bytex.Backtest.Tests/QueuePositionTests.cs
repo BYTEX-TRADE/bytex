@@ -148,6 +148,27 @@ public sealed class QueuePositionTests
     }
 
     [Fact]
+    public void An_iceberg_slice_shown_after_a_fill_joins_the_back_of_the_queue()
+    {
+        // The hidden part of an iceberg is not in the queue: each slice it shows is new size at the price and queues
+        // behind whoever is resting there. Five rested ahead, five traded, so the first slice reached the front and
+        // five more arrived behind it. The first slice fills; the next one queues behind those five.
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(6m), sim.Px(99.99m), displayQuantity: sim.Qty(2m))))
+            .Trade(2000, 99.99m, size: 5m, aggressor: AggressorSide.Seller)
+            .BookDepth(3000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .Trade(4000, 99.99m, size: 2m, aggressor: AggressorSide.Seller)
+            .BookDepth(5000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .Trade(6000, 99.99m, size: 2m, aggressor: AggressorSide.Seller)
+            .Run();
+
+        Assert.Equal(sim.Qty(2m), Assert.Single(sim.Fills(order!)).LastQty);
+        Assert.Equal(3m, sim.Exchange.SizeAhead(order!));
+    }
+
+    [Fact]
     public void Two_of_our_own_orders_at_one_price_are_ranked_by_who_arrived_first()
     {
         using SimHarness sim = SimHarness.Spot();
