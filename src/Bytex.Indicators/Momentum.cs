@@ -130,8 +130,21 @@ public sealed class MoneyFlowIndex : Indicator
             return;
         }
 
-        decimal total = _positive.Sum + _negative.Sum;
-        Value = total == 0m ? Scales.Percent / 2m : Scales.Percent * _positive.Sum / total;
+        decimal positive = _positive.Sum;
+        decimal negative = _negative.Sum;
+        decimal scale = Math.Max(Math.Abs(positive), Math.Abs(negative));
+        if (scale <= decimal.MaxValue / (2m * Scales.Percent))
+        {
+            decimal total = positive + negative;
+            Value = total == 0m ? Scales.Percent / 2m : Scales.Percent * positive / total;
+        }
+        else
+        {
+            decimal scaledPositive = positive / scale;
+            decimal scaledTotal = scaledPositive + (negative / scale);
+            Value = scaledTotal == 0m ? Scales.Percent / 2m : scaledPositive / scaledTotal * Scales.Percent;
+        }
+
         IsInitialized = true;
     }
 
@@ -205,10 +218,23 @@ public sealed class ChandeMomentumOscillator : Indicator
             return;
         }
 
-        decimal total = _up.Sum + _down.Sum;
+        decimal up = _up.Sum;
+        decimal down = _down.Sum;
+        decimal scale = Math.Max(up, down);
 
         // A period that did not move is neither up nor down, so zero rather than a division by nothing.
-        Value = total == 0m ? 0m : Scales.Percent * (_up.Sum - _down.Sum) / total;
+        if (scale <= decimal.MaxValue / (2m * Scales.Percent))
+        {
+            decimal total = up + down;
+            Value = total == 0m ? 0m : Scales.Percent * (up - down) / total;
+        }
+        else
+        {
+            decimal scaledUp = up / scale;
+            decimal scaledDown = down / scale;
+            Value = (scaledUp - scaledDown) / (scaledUp + scaledDown) * Scales.Percent;
+        }
+
         IsInitialized = true;
     }
 

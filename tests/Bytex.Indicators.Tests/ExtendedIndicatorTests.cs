@@ -1,3 +1,5 @@
+using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Primitives;
 using Bytex.Indicators.Tests.Support;
 
 namespace Bytex.Indicators.Tests;
@@ -71,6 +73,27 @@ public class ExtendedIndicatorTests
         Assert.Equal(0m, cmo.Value);
     }
 
+    [Fact]
+    public void A_chande_oscillator_does_not_overflow_on_large_directional_sums()
+    {
+        // Case 1: up = 1e27 + 2e27 = 3e27, down = 0 -> CMO = 100; then up = 2e27, down = 1e27 -> CMO = 100/3.
+        ChandeMomentumOscillator cmo = new(2);
+        cmo.UpdateRaw(0m);
+        cmo.UpdateRaw(1_000_000_000_000_000_000_000_000_000m);
+        cmo.UpdateRaw(3_000_000_000_000_000_000_000_000_000m);
+        Assert.Equal(100m, cmo.Value);
+
+        cmo.UpdateRaw(2_000_000_000_000_000_000_000_000_000m);
+        Check.Close(100m / 3m, cmo.Value, 0.0000000001m);
+
+        // Case 2: up = 6e28, down = 3e28 (up + down exceeds decimal.MaxValue) -> CMO = 100 * (6 - 3) / (6 + 3) = 100/3.
+        cmo.Reset();
+        cmo.UpdateRaw(0m);
+        cmo.UpdateRaw(60_000_000_000_000_000_000_000_000_000m);
+        cmo.UpdateRaw(30_000_000_000_000_000_000_000_000_000m);
+        Check.Close(100m / 3m, cmo.Value, 0.0000000001m);
+    }
+
     // ----- Money flow index -----
 
     // Raw money flow = TP * volume, counted positive when TP rose and negative when it fell; a TP that did not move
@@ -101,6 +124,31 @@ public class ExtendedIndicatorTests
 
         Assert.Throws<NotSupportedException>(() => mfi.Update(Make.Quote(10m, 11m)));
         Assert.Throws<NotSupportedException>(() => mfi.UpdateRaw(10m));
+    }
+
+    [Fact]
+    public void A_money_flow_index_does_not_overflow_on_large_money_flows()
+    {
+        static Bar LargeBar(decimal price, decimal volume) =>
+            new(Make.CandleSeries, new Price(price, 0), new Price(price, 0), new Price(price, 0), new Price(price, 0), new Quantity(volume, 0), Make.Epoch2024, Make.Epoch2024);
+
+        // Case 1: positive flows 2e27 + 3e27 = 5e27, negative = 0 -> MFI = 100;
+        // next bar falls with flow 3e27 -> positive = 3e27, negative = 3e27 -> MFI = 50.
+        MoneyFlowIndex mfi = new(2);
+        mfi.Update(LargeBar(100_000_000_000_000m, 10_000_000_000_000m));
+        mfi.Update(LargeBar(200_000_000_000_000m, 10_000_000_000_000m));
+        mfi.Update(LargeBar(300_000_000_000_000m, 10_000_000_000_000m));
+        Assert.Equal(100m, mfi.Value);
+
+        mfi.Update(LargeBar(100_000_000_000_000m, 30_000_000_000_000m));
+        Check.Close(50m, mfi.Value, 0.0000000001m);
+
+        // Case 2: positive = 6e28, negative = 3e28 (sum exceeds decimal.MaxValue) -> MFI = 100 * 6 / 9 = 200/3.
+        mfi.Reset();
+        mfi.Update(LargeBar(100_000_000_000_000m, 100_000_000_000_000m));
+        mfi.Update(LargeBar(600_000_000_000_000m, 100_000_000_000_000m));
+        mfi.Update(LargeBar(300_000_000_000_000m, 100_000_000_000_000m));
+        Check.Close(200m / 3m, mfi.Value, 0.0000000001m);
     }
 
     // ----- Linear regression -----
