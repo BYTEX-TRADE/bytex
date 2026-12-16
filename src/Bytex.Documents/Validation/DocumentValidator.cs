@@ -846,10 +846,26 @@ public sealed class DocumentValidator
 
         if (doc.Phases.Count > 0)
         {
-            HashSet<string> reachable = doc.Transitions.Select(t => t.To).ToHashSet(StringComparer.Ordinal);
-            foreach (PhaseDef phase in doc.Phases.Where(p => !p.Initial && !reachable.Contains(p.Id)))
+            HashSet<string> reachable = new(StringComparer.Ordinal);
+            string initialId = (doc.Phases.FirstOrDefault(p => p.Initial) ?? doc.Phases[0]).Id;
+            reachable.Add(initialId);
+            Queue<string> queue = new();
+            queue.Enqueue(initialId);
+            while (queue.Count > 0)
             {
-                f.Add(new Finding(FindingLevel.Warning, Codes.UnreachablePhase, $"Phase '{phase.Id}' has no transition leading into it.", Fix: "Add a transition, or remove the phase."));
+                string current = queue.Dequeue();
+                foreach (TransitionDef t in doc.Transitions)
+                {
+                    if (t.From == current && reachable.Add(t.To))
+                    {
+                        queue.Enqueue(t.To);
+                    }
+                }
+            }
+
+            foreach (PhaseDef phase in doc.Phases.Where(p => !reachable.Contains(p.Id)))
+            {
+                f.Add(new Finding(FindingLevel.Warning, Codes.UnreachablePhase, $"Phase '{phase.Id}' is not reachable from initial phase '{initialId}'.", Fix: "Add a transition from a reachable phase, or remove the phase."));
             }
         }
     }

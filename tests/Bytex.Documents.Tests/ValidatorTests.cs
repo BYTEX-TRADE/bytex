@@ -434,4 +434,29 @@ public class ValidatorTests
         Assert.Equal("structural", Check(Sound() with { Instruments = [] }).StoppedAt);
         Assert.Equal("context", Check(Sound()).StoppedAt);
     }
+
+    [Fact]
+    public void Disconnected_phase_cycles_not_reachable_from_initial_phase_warn_as_unreachable()
+    {
+        StrategyDocument doc = Sound() with
+        {
+            Phases =
+            [
+                new PhaseDef { Id = "entry", Initial = true, Nodes = ["above"] },
+                new PhaseDef { Id = "islandA", Nodes = ["buy"] },
+                new PhaseDef { Id = "islandB", Nodes = [] },
+            ],
+            Transitions =
+            [
+                new TransitionDef { From = "islandA", To = "islandB", On = "above:out" },
+                new TransitionDef { From = "islandB", To = "islandA", On = "buy:filled" },
+            ],
+        };
+
+        ValidationReport report = Check(doc);
+
+        Assert.True(report.IsValid);
+        Assert.Contains(report.Warnings, w => w.Code == Codes.UnreachablePhase && w.Message.Contains("islandA", StringComparison.Ordinal));
+        Assert.Contains(report.Warnings, w => w.Code == Codes.UnreachablePhase && w.Message.Contains("islandB", StringComparison.Ordinal));
+    }
 }
