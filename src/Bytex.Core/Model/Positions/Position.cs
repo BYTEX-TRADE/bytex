@@ -31,7 +31,7 @@ public sealed class Position
         Id = fill.PositionId.Value;
         ModuleHostId = fill.ModuleHostId;
         StrategyId = fill.StrategyId;
-        MarketKey = fill.MarketKey;
+        MarketKey = instrument.Id;
         AccountId = fill.AccountId ?? throw new ArgumentException("Fill must carry an account id.", nameof(fill));
         OpeningOrderId = fill.ClientOrderId;
         EntrySide = fill.OrderSide.ToPositionSide();
