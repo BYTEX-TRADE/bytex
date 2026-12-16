@@ -6,6 +6,24 @@ namespace Bytex.Indicators.Tests;
 // so there is no undefined prefix; the engine raises IsInitialized once N inputs have been seen.
 public class DoubleExponentialMovingAverageTests
 {
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void Large_inputs_with_a_representable_DEMA_do_not_overflow_when_doubling_the_first_average(int sign)
+    {
+        DoubleExponentialMovingAverage dema = new(3);
+        const decimal unit = 1e27m;
+
+        // With alpha 0.5 the first EMA is 40, 50, 45 and the second is 40, 45, 45 in these units.
+        dema.UpdateRaw(sign * 40m * unit);
+        Assert.Equal(sign * 40m * unit, dema.Value);
+        dema.UpdateRaw(sign * 60m * unit);
+        Assert.Equal(sign * 55m * unit, dema.Value);
+        dema.UpdateRaw(sign * 40m * unit);
+        Assert.Equal(sign * 45m * unit, dema.Value);
+        Assert.True(dema.IsInitialized);
+    }
+
     [Fact]
     public void Values_match_a_hand_computed_table()
     {
