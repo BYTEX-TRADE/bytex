@@ -125,6 +125,24 @@ public sealed class BookMatchingTests
     }
 
     [Fact]
+    public void A_quote_quantity_fill_or_kill_is_decided_on_what_the_reachable_book_costs()
+    {
+        // 500 USDT at 100.00 is 5, and the book offers 10 at each of 100.00, 100.01 and 100.02: the order can be filled
+        // whole on its first level. Fill or kill is decided over the whole book the order can reach, and for an order
+        // stated in quote currency that book is measured in what its levels cost.
+        using SimHarness sim = SimHarness.Spot();
+        MarketOrder? order = null;
+        sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 10m, levels: 3)
+            .At(1500, s => order = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(500m), TimeInForce.Fok, quoteQuantity: true)))
+            .BookDepth(2000, bid: 99.99m, ask: 100.00m, size: 10m, levels: 3)
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Equal(sim.Qty(5m), order.FilledQuantity);
+        Assert.Equal([100.00m], sim.Fills(order).Select(f => f.LastPx.Value));
+    }
+
+    [Fact]
     public void Fill_or_kill_takes_the_whole_book_when_the_book_can_carry_it()
     {
         using SimHarness sim = SimHarness.Spot();

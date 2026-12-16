@@ -1032,9 +1032,10 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        // Fill or kill against a book is decided over the whole book it can reach, not one level at a time.
+        // Fill or kill against a book is decided over the whole book it can reach, not one level at a time. An order stated
+        // in quote currency has not been converted to a size yet, so what it can reach is measured in what it costs.
         if (order.TimeInForce == TimeInForce.Fok
-            && Reachable(order, limit).Sum(l => l.Size) < order.LeavesQuantity.Value)
+            && Reachable(order, limit).Sum(l => order.IsQuoteQuantity ? l.Price * l.Size : l.Size) < order.LeavesQuantity.Value)
         {
             Close(order);
             Cancel(order);
