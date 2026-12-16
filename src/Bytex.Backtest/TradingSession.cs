@@ -39,7 +39,7 @@ public readonly record struct TradingSession(TimeSpan End)
     }
 
     /// <summary>Whether this session ends anywhere other than at midnight.</summary>
-    public bool IsContinuous => End == TimeSpan.Zero;
+    public bool IsContinuous => End == TimeSpan.Zero || End == TimeSpan.FromDays(1);
 
     /// <summary>
     /// Which session an instant belongs to, as the date that session ends on.
