@@ -1,5 +1,6 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
@@ -261,5 +262,67 @@ public sealed class LimitOrderMatchingTests
         Assert.Equal(sim.Px(100.50m), fill.LastPx);
         Assert.Equal(LiquiditySide.Maker, fill.LiquiditySide);
         Assert.Equal(Scripted.Ms(2500), fill.EventTime);
+    }
+
+    [Fact]
+    public void Resting_buy_limit_fills_on_a_trade_print_even_when_the_ask_side_of_the_book_is_empty()
+    {
+        // Bid-only book (ask is null): a trade printing at 99.30 through our resting 99.50 buy limit must fill it.
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        UnixNanos t1 = Scripted.Ms(1000);
+        sim.Engine.AddData([
+            new OrderBookDepth(sim.Id, [new BookLevel(sim.Px(100.00m), sim.Qty(5m), 1)], [], 0, 1, t1, t1),
+        ]);
+        sim.At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99.50m))))
+            .Trade(2000, 99.30m, size: 2m, aggressor: AggressorSide.Seller)
+            .Run();
+
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(sim.Px(99.50m), fill.LastPx);
+        Assert.Equal(LiquiditySide.Maker, fill.LiquiditySide);
+        Assert.Equal(Scripted.Ms(2000), fill.EventTime);
+    }
+
+    [Fact]
+    public void Resting_sell_limit_fills_on_a_trade_print_even_when_the_bid_side_of_the_book_is_empty()
+    {
+        // Ask-only book (bid is null): a trade printing at 100.70 through our resting 100.50 sell limit must fill it.
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        UnixNanos t1 = Scripted.Ms(1000);
+        sim.Engine.AddData([
+            new OrderBookDepth(sim.Id, [], [new BookLevel(sim.Px(100.10m), sim.Qty(5m), 1)], 0, 1, t1, t1),
+        ]);
+        sim.At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(100.50m))))
+            .Trade(2000, 100.70m, size: 2m, aggressor: AggressorSide.Buyer)
+            .Run();
+
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(sim.Px(100.50m), fill.LastPx);
+        Assert.Equal(LiquiditySide.Maker, fill.LiquiditySide);
+        Assert.Equal(Scripted.Ms(2000), fill.EventTime);
+    }
+
+    [Fact]
+    public void Resting_limit_fills_on_a_trade_print_after_the_book_is_emptied()
+    {
+        // Book quoted, order rested, then book cleared (both bid and ask null): a subsequent print through the limit still fills it.
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        UnixNanos t1 = Scripted.Ms(1000);
+        UnixNanos t2 = Scripted.Ms(1800);
+        sim.Engine.AddData([
+            new OrderBookDepth(sim.Id, [new BookLevel(sim.Px(100.00m), sim.Qty(5m), 1)], [new BookLevel(sim.Px(100.10m), sim.Qty(5m), 1)], 0, 1, t1, t1),
+            new OrderBookDepth(sim.Id, [], [], 0, 2, t2, t2),
+        ]);
+        sim.At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99.50m))))
+            .Trade(2000, 99.30m, size: 2m, aggressor: AggressorSide.Seller)
+            .Run();
+
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(sim.Px(99.50m), fill.LastPx);
+        Assert.Equal(LiquiditySide.Maker, fill.LiquiditySide);
+        Assert.Equal(Scripted.Ms(2000), fill.EventTime);
     }
 }

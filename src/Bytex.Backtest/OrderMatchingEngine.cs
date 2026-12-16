@@ -818,7 +818,8 @@ internal sealed class OrderMatchingEngine
 
     private void MatchOrder(Order order, bool aggressive)
     {
-        if (_bid is null && _ask is null)
+        bool restingLimitPrint = !aggressive && _print is not null && order.Type == OrderType.Limit;
+        if (_bid is null && _ask is null && !restingLimitPrint)
         {
             return;
         }
@@ -898,25 +899,23 @@ internal sealed class OrderMatchingEngine
     private void MatchLimit(Order order, decimal limitPrice, bool aggressive)
     {
         decimal? opposite = order.IsBuy ? _ask : _bid;
-        if (opposite is null)
+        if (opposite is { } opp)
         {
-            return;
-        }
+            bool through = order.IsBuy ? opp < limitPrice : opp > limitPrice;
+            bool touch = opp == limitPrice;
 
-        bool through = order.IsBuy ? opposite.Value < limitPrice : opposite.Value > limitPrice;
-        bool touch = opposite.Value == limitPrice;
+            if (aggressive && (through || touch))
+            {
+                // Crossing on arrival takes as far into the book as its own price allows.
+                Take(order, opp, limitPrice);
+                return;
+            }
 
-        if (aggressive && (through || touch))
-        {
-            // Crossing on arrival takes as far into the book as its own price allows.
-            Take(order, opposite.Value, limitPrice);
-            return;
-        }
-
-        if (!aggressive && (through || (touch && _fillModel.IsLimitFilled())))
-        {
-            Fill(order, limitPrice, LiquiditySide.Maker);
-            return;
+            if (!aggressive && (through || (touch && _fillModel.IsLimitFilled())))
+            {
+                Fill(order, limitPrice, LiquiditySide.Maker);
+                return;
+            }
         }
 
         if (!aggressive && _print is { } printed)
@@ -933,7 +932,7 @@ internal sealed class OrderMatchingEngine
             }
         }
 
-        if (aggressive && order.TimeInForce is TimeInForce.Ioc or TimeInForce.Fok)
+        if (aggressive && opposite is not null && order.TimeInForce is TimeInForce.Ioc or TimeInForce.Fok)
         {
             _orders.Remove(order);
             Cleanup(order);
