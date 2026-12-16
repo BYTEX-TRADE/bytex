@@ -7,6 +7,7 @@ using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Timing;
+using Bytex.Core.Trading;
 using Bytex.Live.Tests.Support;
 
 namespace Bytex.Live.Tests;
@@ -137,5 +138,41 @@ public sealed class ShutdownHelperTests
         List<ClientOrderId> ids = rig.Exec.Submitted.Select(s => s.Order.ClientOrderId).ToList();
         Assert.Equal(3, ids.Count);
         Assert.Equal(3, ids.Distinct().Count());
+    }
+
+    // A venue such as OKX takes letters and digits only, so a strategy trading there turns hyphens off; Gate caps the
+    // length, which is what OrderIdTag is for. The orders that close its positions go to the same venue and have to be
+    // ids that venue accepts, or the close is refused before it is sent.
+    [Fact]
+    public void Close_orders_use_the_strategys_own_client_order_id_settings()
+    {
+        using Rig rig = new();
+        rig.Exec.MarketFillPrice = 30_000m;
+        AlphanumericStrategy strategy = new();
+        rig.TradingRuntime.ModuleHost.AddStrategy(strategy);
+        strategy.Start();
+        MarketOrder entry = strategy.Orders.Market(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.5m));
+        strategy.Submit(entry);
+        Assert.Single(rig.TradingRuntime.Cache.PositionsOpen(strategyId: strategy.StrategyId));
+        int submittedBefore = rig.Exec.Submitted.Count;
+
+        ShutdownHelper.Flatten(strategy, rig.TradingRuntime, cancelOrders: false, closePositions: true);
+
+        ClientOrderId close = Assert.Single(rig.Exec.Submitted.Skip(submittedBefore)).Order.ClientOrderId;
+        Assert.DoesNotContain('-', entry.ClientOrderId.Value);
+        Assert.DoesNotContain('-', close.Value);
+        Assert.StartsWith(entry.ClientOrderId.Value.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9'), close.Value);
+    }
+
+    private sealed class AlphanumericStrategy : Strategy
+    {
+        public AlphanumericStrategy()
+            : base(new StrategyConfig { StrategyId = new StrategyId("Alnum-003"), UseHyphensInClientOrderIds = false, OrderIdTag = "AB" })
+        {
+        }
+
+        public OrderFactory Orders => OrderFactory;
+
+        public void Submit(Order order) => SubmitOrder(order);
     }
 }

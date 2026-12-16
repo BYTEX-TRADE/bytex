@@ -1027,7 +1027,11 @@ public static class ShutdownHelper
 
         if (closePositions)
         {
-            OrderFactory factory = new(moduleHostId, strategy.StrategyId, tradingRuntime.Clock, tradingRuntime.Cache.Orders(strategyId: strategy.StrategyId).Count + 1000);
+            // The ids read as the strategy's own do: a venue that takes letters and digits only (OKX), or caps the length
+            // (Gate), refuses a close order carrying the default format before it is ever sent.
+            StrategyId idOwner = strategy.Config.OrderIdTag is { } tag ? new StrategyId($"{strategy.StrategyId.Value.Split('-')[0]}-{tag}") : strategy.StrategyId;
+            OrderFactory factory = new(moduleHostId, strategy.StrategyId, tradingRuntime.Clock, tradingRuntime.Cache.Orders(strategyId: strategy.StrategyId).Count + 1000,
+                useHyphens: strategy.Config.UseHyphensInClientOrderIds, idOwner: idOwner);
             foreach (Core.Model.Positions.Position position in tradingRuntime.Cache.PositionsOpen(strategyId: strategy.StrategyId))
             {
                 Core.Model.Orders.MarketOrder order = factory.Market(position.MarketKey, position.Side.ClosingSide(), position.Quantity, reduceOnly: true, tags: ["SHUTDOWN"]);
