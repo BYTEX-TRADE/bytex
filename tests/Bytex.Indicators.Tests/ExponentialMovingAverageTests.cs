@@ -147,4 +147,15 @@ public class ExponentialMovingAverageTests
         ema.UpdateRaw(8m);
         Assert.Equal(8m, ema.Value);
     }
+
+    [Fact]
+    public void Max_int_period_computes_positive_alpha_without_int32_overflow()
+    {
+        ExponentialMovingAverage ema = new(int.MaxValue);
+
+        Assert.True(ema.Alpha > 0m);
+        ema.UpdateRaw(100m);
+        ema.UpdateRaw(200m);
+        Assert.True(ema.Value > 100m);
+    }
 }
