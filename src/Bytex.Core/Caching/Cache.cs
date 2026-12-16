@@ -695,8 +695,43 @@ public sealed class Cache : ICache
             order.SetPosition(positionId);
         }
 
+        foreach (VenueOrderId oldVenueId in existing.VenueOrderIds)
+        {
+            if (!order.VenueOrderIds.Contains(oldVenueId) && _venueOrderIndex.TryGetValue(oldVenueId, out ClientOrderId mapped) && mapped == existing.ClientOrderId)
+            {
+                _venueOrderIndex.Remove(oldVenueId);
+            }
+        }
+
+        if (existing.OrderScheduleId is { } oldSchedule && oldSchedule != order.OrderScheduleId && _orderScheduleOrders.TryGetValue(oldSchedule, out HashSet<ClientOrderId>? scheduleSet))
+        {
+            scheduleSet.Remove(existing.ClientOrderId);
+            if (scheduleSet.Count == 0)
+            {
+                _orderScheduleOrders.Remove(oldSchedule);
+            }
+        }
+
+        if (existing.ExecSpawnId is { } oldSpawn && oldSpawn != order.ExecSpawnId && _execSpawnOrders.TryGetValue(oldSpawn, out HashSet<ClientOrderId>? spawnSet))
+        {
+            spawnSet.Remove(existing.ClientOrderId);
+            if (spawnSet.Count == 0)
+            {
+                _execSpawnOrders.Remove(oldSpawn);
+            }
+        }
+
         AddOrderInternal(order, persist: _config.Persist);
         UpdateOrderIndexes(order);
+
+        foreach ((OrderListId id, OrderList list) in _orderLists)
+        {
+            if (list.Orders.Any(item => item.ClientOrderId == order.ClientOrderId))
+            {
+                _orderLists[id] = new OrderList(id, [.. list.Orders.Select(item =>
+                    item.ClientOrderId == order.ClientOrderId ? order : item)]);
+            }
+        }
     }
 
     private void AddOrderInternal(Order order, bool persist)
