@@ -324,6 +324,11 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     /// </summary>
     private static async Task EnsureAsync(HttpResponseMessage response, string what, string key, CancellationToken ct)
     {
+        if (what == "GET" && response.StatusCode == HttpStatusCode.PartialContent)
+        {
+            throw new InvalidDataException($"Object storage returned partial content for a full GET of '{key}'.");
+        }
+
         if (response.IsSuccessStatusCode)
         {
             return;
