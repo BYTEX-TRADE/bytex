@@ -691,6 +691,12 @@ internal static class RiskNodes
 
         public override void Evaluate(EvalContext ctx)
         {
+            if (ctx.IsConnected("entry") && ctx.Dec("entry") is null)
+            {
+                ctx.Set("ok", false);
+                return;
+            }
+
             Instrument instrument = RequireInstrument();
             NodeParams sizing = P.Obj("sizing");
             decimal entry = ctx.Dec("entry") ?? ctx.Last;
