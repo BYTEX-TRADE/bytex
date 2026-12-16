@@ -1,5 +1,6 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
 
@@ -63,6 +64,28 @@ public sealed class StopAndTouchOrderTests
 
         Assert.Equal(OrderStatus.Rejected, order!.Status);
         Assert.Contains("already through the market", Assert.IsType<OrderRejected>(order.LastEvent).Reason, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(OrderSide.Sell)]
+    [InlineData(OrderSide.Buy)]
+    public void A_missing_side_of_the_book_does_not_count_as_a_zero_trigger_price(OrderSide side)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        // Only the order's own side is quoted. There is no last trade to fall back on.
+        OrderBookDelta level = new(sim.Id, BookAction.Update, new BookOrder(side, sim.Px(100m), sim.Qty(5m), 1UL),
+            RecordFlags.None, 1UL, Scripted.Ms(1000), Scripted.Ms(1000));
+        sim.Engine.AddData([new OrderBookDeltas(sim.Id, [level], RecordFlags.None, 1UL, level.EventTime, level.EventTime)]);
+        Order? order = null;
+        sim.At(1500, s => order = side == OrderSide.Sell
+                ? s.Submit(s.Orders.StopMarket(sim.Id, side, sim.Qty(1m), sim.Px(99m)))
+                : s.Submit(s.Orders.MarketIfTouched(sim.Id, side, sim.Qty(1m), sim.Px(99m))))
+            .BookSnapshot(2000, bid: 100m, ask: 100.10m, size: 5m, levels: 1)
+            .BookSnapshot(3000, bid: 98.90m, ask: 99m, size: 5m, levels: 1)
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Equal(Scripted.Ms(3000), sim.SingleFill(order).EventTime);
     }
 
     [Fact]
