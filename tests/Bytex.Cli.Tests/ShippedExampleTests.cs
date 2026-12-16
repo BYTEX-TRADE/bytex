@@ -117,6 +117,13 @@ public sealed class ShippedExampleTests
             return;
         }
 
+        if (root.TryGetProperty("runId", out _) && root.TryGetProperty("currencies", out _))
+        {
+            // A community strategy ships the Engine's result.json as evidence; it is a BacktestResult, not a document.
+            Assert.NotNull(JsonSerializer.Deserialize<BacktestResult>(json, BytexJson.Options));
+            return;
+        }
+
         if (root.TryGetProperty("expect", out _))
         {
             // A reference backtest has its own tests to run it; all that is asked here is that it names a document.

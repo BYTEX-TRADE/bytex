@@ -1,0 +1,525 @@
+{
+    "candleSeriesDefinitions": [
+        {
+            "aggregation": "minute",
+            "instrument": "primary",
+            "priceType": "last",
+            "ref": "main",
+            "source": "provider",
+            "step": 1
+        }
+    ],
+    "description": "Long-only mean reversion that refuses to catch a falling knife: it buys only after price is statistically stretched below its rolling mean, RSI is washed out but already turning up, ADX says the market is ranging rather than trending, and ATR volatility is below a panic cap. Exits on an ATR stop, a fixed R target, a breakeven trail, a time stop, or when the stretch has normalised.",
+    "edges": [
+        {
+            "from": "bars:bars",
+            "to": "rsi:bars"
+        },
+        {
+            "from": "bars:bars",
+            "to": "adx:bars"
+        },
+        {
+            "from": "bars:bars",
+            "to": "atr:bars"
+        },
+        {
+            "from": "bars:close",
+            "to": "zscore:value"
+        },
+        {
+            "from": "rsi:value",
+            "to": "rsiSlope:value"
+        },
+        {
+            "from": "atr:value",
+            "to": "atrRatio:a"
+        },
+        {
+            "from": "bars:close",
+            "to": "atrRatio:b"
+        },
+        {
+            "from": "atrRatio:value",
+            "to": "atrPct:a"
+        },
+        {
+            "from": "atr:value",
+            "to": "atrStopDistance:a"
+        },
+        {
+            "from": "bars:close",
+            "to": "stopLevel:a"
+        },
+        {
+            "from": "atrStopDistance:value",
+            "to": "stopLevel:b"
+        },
+        {
+            "from": "zscore:value",
+            "to": "stretched:a"
+        },
+        {
+            "from": "rsi:value",
+            "to": "washedOut:a"
+        },
+        {
+            "from": "rsiSlope:value",
+            "to": "turningUp:a"
+        },
+        {
+            "from": "adx:value",
+            "to": "ranging:a"
+        },
+        {
+            "from": "atrPct:value",
+            "to": "volatilityOk:a"
+        },
+        {
+            "from": "stretched:out",
+            "to": "setupA:a"
+        },
+        {
+            "from": "washedOut:out",
+            "to": "setupA:b"
+        },
+        {
+            "from": "turningUp:out",
+            "to": "setupA:c"
+        },
+        {
+            "from": "ranging:out",
+            "to": "setupA:d"
+        },
+        {
+            "from": "volatilityOk:out",
+            "to": "setupB:a"
+        },
+        {
+            "from": "cooldown:ok",
+            "to": "setupB:b"
+        },
+        {
+            "from": "onePosition:ok",
+            "to": "setupB:c"
+        },
+        {
+            "from": "setupA:out",
+            "to": "entry:a"
+        },
+        {
+            "from": "setupB:out",
+            "to": "entry:b"
+        },
+        {
+            "from": "entry:out",
+            "to": "buy:trigger"
+        },
+        {
+            "from": "stopLevel:value",
+            "to": "buy:stop"
+        },
+        {
+            "from": "atr:value",
+            "to": "buy:atr"
+        },
+        {
+            "from": "buy:position",
+            "to": "protect:position"
+        },
+        {
+            "from": "stopLevel:value",
+            "to": "protect:stopLevel"
+        },
+        {
+            "from": "atr:value",
+            "to": "protect:atr"
+        },
+        {
+            "from": "zscore:value",
+            "to": "normalised:a"
+        },
+        {
+            "from": "normalised:out",
+            "to": "exitNormalised:trigger"
+        }
+    ],
+    "id": "bearbaba-stretch-recovery",
+    "instruments": [
+        {
+            "marketKey": "bx-market:v2/SIM/BTCUSDT",
+            "ref": "primary"
+        }
+    ],
+    "metadata": {
+        "createdWith": "bytex/0.1.0",
+        "difficulty": "intermediate",
+        "marketRegime": "ranging",
+        "runMode": "constant",
+        "tags": [
+            "mean-reversion",
+            "rsi",
+            "zscore",
+            "adx",
+            "atr",
+            "community"
+        ],
+        "template": false
+    },
+    "modes": {
+        "live": {
+            "allowAiAnnotationConditions": false
+        }
+    },
+    "name": "Stretch recovery (oversold mean reversion with regime and volatility gates)",
+    "nodes": [
+        {
+            "id": "bars",
+            "params": {
+                "candleSeries": "main"
+            },
+            "type": "data.bars"
+        },
+        {
+            "id": "rsi",
+            "params": {
+                "period": 14
+            },
+            "type": "ind.rsi"
+        },
+        {
+            "id": "rsiSlope",
+            "params": {
+                "lookback": 3
+            },
+            "type": "ind.slope"
+        },
+        {
+            "id": "zscore",
+            "params": {
+                "period": 50
+            },
+            "type": "ind.zscore"
+        },
+        {
+            "id": "adx",
+            "params": {
+                "period": 14
+            },
+            "type": "ind.adx"
+        },
+        {
+            "id": "atr",
+            "params": {
+                "period": 14
+            },
+            "type": "ind.atr"
+        },
+        {
+            "id": "atrRatio",
+            "params": {
+                "op": "divide"
+            },
+            "type": "ind.math"
+        },
+        {
+            "id": "atrPct",
+            "params": {
+                "op": "multiply",
+                "value": "100"
+            },
+            "type": "ind.math"
+        },
+        {
+            "id": "atrStopDistance",
+            "params": {
+                "op": "multiply",
+                "value": {
+                    "$param": "atrMult"
+                }
+            },
+            "type": "ind.math"
+        },
+        {
+            "id": "stopLevel",
+            "params": {
+                "op": "subtract"
+            },
+            "type": "ind.math"
+        },
+        {
+            "id": "stretched",
+            "params": {
+                "op": "lt",
+                "value": {
+                    "$param": "zEntry"
+                }
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "washedOut",
+            "params": {
+                "op": "lt",
+                "value": {
+                    "$param": "rsiCap"
+                }
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "turningUp",
+            "params": {
+                "op": "gt",
+                "value": "0"
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "ranging",
+            "params": {
+                "op": "lt",
+                "value": {
+                    "$param": "adxCap"
+                }
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "volatilityOk",
+            "params": {
+                "op": "lt",
+                "value": {
+                    "$param": "atrCapPct"
+                }
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "cooldown",
+            "params": {
+                "afterAnyClose": false,
+                "bars": {
+                    "$param": "cooldownBars"
+                }
+            },
+            "type": "risk.cooldown"
+        },
+        {
+            "id": "onePosition",
+            "params": {
+                "max": 1,
+                "thisInstrumentOnly": true
+            },
+            "type": "risk.maxPositions"
+        },
+        {
+            "id": "setupA",
+            "type": "cond.all"
+        },
+        {
+            "id": "setupB",
+            "type": "cond.all"
+        },
+        {
+            "id": "entry",
+            "type": "cond.all"
+        },
+        {
+            "id": "buy",
+            "params": {
+                "onlyWhenFlat": true,
+                "orderType": "market",
+                "side": "buy",
+                "sizing": {
+                    "maxPercentOfBalance": "20",
+                    "mode": "riskPercent",
+                    "value": {
+                        "$param": "riskPct"
+                    }
+                }
+            },
+            "type": "act.order"
+        },
+        {
+            "id": "protect",
+            "params": {
+                "stop": {
+                    "anchor": "level",
+                    "offset": {
+                        "unit": "atr",
+                        "value": "0"
+                    }
+                },
+                "target": {
+                    "unit": "r",
+                    "value": {
+                        "$param": "targetR"
+                    }
+                },
+                "timeStopBars": {
+                    "$param": "timeStopBars"
+                },
+                "trail": {
+                    "afterR": "0.8",
+                    "enabled": true,
+                    "to": "breakeven",
+                    "value": "0"
+                }
+            },
+            "type": "risk.exit"
+        },
+        {
+            "id": "normalised",
+            "params": {
+                "op": "gt",
+                "value": {
+                    "$param": "zExit"
+                }
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "exitNormalised",
+            "type": "act.close"
+        }
+    ],
+    "parameters": [
+        {
+            "label": "Entry z-score ceiling (close vs 50-bar mean)",
+            "max": "-0.5",
+            "min": "-4",
+            "name": "zEntry",
+            "step": "0.1",
+            "type": "decimal",
+            "value": "-1.5"
+        },
+        {
+            "label": "Exit z-score floor (stretch normalised)",
+            "max": "2",
+            "min": "-1",
+            "name": "zExit",
+            "step": "0.1",
+            "type": "decimal",
+            "value": "-0.2"
+        },
+        {
+            "label": "RSI ceiling at entry (washed out)",
+            "max": "50",
+            "min": "10",
+            "name": "rsiCap",
+            "step": "1",
+            "type": "decimal",
+            "value": "35"
+        },
+        {
+            "label": "ADX ceiling at entry (ranging, not trending)",
+            "max": "60",
+            "min": "10",
+            "name": "adxCap",
+            "step": "1",
+            "type": "decimal",
+            "value": "25"
+        },
+        {
+            "label": "ATR ceiling at entry (% of price, panic-volatility gate)",
+            "max": "5",
+            "min": "0.05",
+            "name": "atrCapPct",
+            "step": "0.05",
+            "type": "decimal",
+            "value": "0.35"
+        },
+        {
+            "label": "Stop distance below entry (ATR multiples)",
+            "max": "5",
+            "min": "0.5",
+            "name": "atrMult",
+            "step": "0.25",
+            "type": "decimal",
+            "value": "1.5"
+        },
+        {
+            "label": "Profit target (multiples of entry-to-stop risk)",
+            "max": "5",
+            "min": "0.5",
+            "name": "targetR",
+            "step": "0.25",
+            "type": "decimal",
+            "value": "1.5"
+        },
+        {
+            "label": "Risk per trade (% of balance lost if the stop is hit)",
+            "max": "5",
+            "min": "0.1",
+            "name": "riskPct",
+            "step": "0.1",
+            "type": "decimal",
+            "value": "0.5"
+        },
+        {
+            "label": "Time stop (bars; the reversion thesis expires)",
+            "max": "5000",
+            "min": "5",
+            "name": "timeStopBars",
+            "step": "5",
+            "type": "int",
+            "value": "60"
+        },
+        {
+            "label": "Cooldown after a losing close (bars)",
+            "max": "5000",
+            "min": "1",
+            "name": "cooldownBars",
+            "step": "1",
+            "type": "int",
+            "value": "30"
+        }
+    ],
+    "phases": [
+        {
+            "id": "entry",
+            "initial": true,
+            "name": "Waiting for a stretched, turning, ranging setup",
+            "nodes": [
+                "stretched",
+                "washedOut",
+                "turningUp",
+                "ranging",
+                "volatilityOk",
+                "setupA",
+                "setupB",
+                "entry"
+            ]
+        },
+        {
+            "id": "manage",
+            "name": "In position",
+            "nodes": [
+                "normalised",
+                "exitNormalised"
+            ]
+        }
+    ],
+    "repeat": {
+        "enabled": true
+    },
+    "schemaVersion": "2.0",
+    "transitions": [
+        {
+            "from": "entry",
+            "on": "buy:filled",
+            "to": "manage"
+        },
+        {
+            "from": "manage",
+            "on": "protect:closed",
+            "to": "entry"
+        },
+        {
+            "from": "manage",
+            "on": "exitNormalised:filled",
+            "to": "entry"
+        }
+    ]
+}
