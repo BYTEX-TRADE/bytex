@@ -165,7 +165,9 @@ public abstract class BarAggregator
     /// </summary>
     public virtual void HandleTradeTick(TradeTick tick) => ApplyUpdate(tick.Price, tick.Size, tick.EventTime);
 
-    public virtual void HandleBar(Bar bar)
+    public virtual void HandleBar(Bar bar) => HandleBarCore(bar);
+
+    internal virtual void HandleBarCore(Bar bar)
     {
         Builder.UpdateBar(bar);
         AfterUpdate(bar.EventTime);
@@ -208,6 +210,15 @@ public sealed class TickBarAggregator : BarAggregator
             Emit(eventTime);
         }
     }
+
+    internal override void HandleBarCore(Bar bar)
+    {
+        Builder.UpdateBar(bar);
+        if (Builder.Count >= CandleSeries.Spec.Step)
+        {
+            Emit(bar.EventTime);
+        }
+    }
 }
 
 public sealed class VolumeBarAggregator : BarAggregator
@@ -233,6 +244,26 @@ public sealed class VolumeBarAggregator : BarAggregator
             if (_cumulative >= step)
             {
                 Emit(eventTime);
+                _cumulative = 0m;
+            }
+        }
+    }
+
+    internal override void HandleBarCore(Bar bar)
+    {
+        decimal remaining = bar.Volume.Value;
+        decimal step = CandleSeries.Spec.Step;
+        while (remaining > 0m)
+        {
+            decimal room = step - _cumulative;
+            decimal take = Math.Min(room, remaining);
+            Bar slice = new(bar.CandleSeries, bar.Open, bar.High, bar.Low, bar.Close, new Quantity(take, bar.Volume.Precision), bar.EventTime, bar.CreatedTime);
+            Builder.UpdateBar(slice);
+            _cumulative += take;
+            remaining -= take;
+            if (_cumulative >= step)
+            {
+                Emit(bar.EventTime);
                 _cumulative = 0m;
             }
         }
@@ -263,6 +294,27 @@ public sealed class ValueBarAggregator : BarAggregator
             if (_cumulative >= step)
             {
                 Emit(eventTime);
+                _cumulative = 0m;
+            }
+        }
+    }
+
+    internal override void HandleBarCore(Bar bar)
+    {
+        decimal remainingValue = bar.Volume.Value * bar.Close.Value;
+        decimal step = CandleSeries.Spec.Step;
+        while (remainingValue > 0m)
+        {
+            decimal room = step - _cumulative;
+            decimal takeValue = Math.Min(room, remainingValue);
+            decimal takeSize = bar.Close.Value == 0m ? 0m : takeValue / bar.Close.Value;
+            Bar slice = new(bar.CandleSeries, bar.Open, bar.High, bar.Low, bar.Close, new Quantity(takeSize, bar.Volume.Precision), bar.EventTime, bar.CreatedTime);
+            Builder.UpdateBar(slice);
+            _cumulative += takeValue;
+            remainingValue -= takeValue;
+            if (_cumulative >= step)
+            {
+                Emit(bar.EventTime);
                 _cumulative = 0m;
             }
         }

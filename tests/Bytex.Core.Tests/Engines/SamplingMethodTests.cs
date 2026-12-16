@@ -395,4 +395,39 @@ public class SamplingMethodTests
         Assert.Equal(1, builder.Count);
         Assert.Equal(At(0, 1), builder.TsLast);
     }
+
+    [Fact]
+    public void Tick_volume_and_value_aggregators_emit_bars_from_bar_inputs()
+    {
+        CandleSeries source = new(TestIds.BtcUsdt, SamplingRule.Parse("bx-sampling:v2/minute/1/last"), CandleOrigin.Provider);
+
+        // 1. TickBarAggregator (step = 2 bars)
+        List<Bar> tickBars = new();
+        TickBarAggregator tickAgg = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/tick/2/last"), tickBars.Add, new TestClock());
+        tickAgg.HandleBar(new Bar(source, Price.Parse("100.00"), Price.Parse("105.00"), Price.Parse("99.00"), Price.Parse("102.00"), Quantity.Parse("2.000"), At(1, 0), At(1, 0)));
+        Assert.Empty(tickBars);
+        tickAgg.HandleBar(new Bar(source, Price.Parse("102.00"), Price.Parse("108.00"), Price.Parse("101.00"), Price.Parse("106.00"), Quantity.Parse("3.000"), At(2, 0), At(2, 0)));
+        AssertBar(Assert.Single(tickBars), "100.00", "108.00", "99.00", "106.00", "5.000", At(2, 0));
+
+        // 2. VolumeBarAggregator (step = 10, carrying excess across bars)
+        List<Bar> volBars = new();
+        VolumeBarAggregator volAgg = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/volume/10/last"), volBars.Add, new TestClock());
+        volAgg.HandleBar(new Bar(source, Price.Parse("100.00"), Price.Parse("104.00"), Price.Parse("98.00"), Price.Parse("101.00"), Quantity.Parse("6.000"), At(1, 0), At(1, 0)));
+        volAgg.HandleBar(new Bar(source, Price.Parse("101.00"), Price.Parse("106.00"), Price.Parse("100.00"), Price.Parse("105.00"), Quantity.Parse("7.000"), At(2, 0), At(2, 0)));
+        volAgg.HandleBar(new Bar(source, Price.Parse("105.00"), Price.Parse("107.00"), Price.Parse("104.00"), Price.Parse("106.00"), Quantity.Parse("7.000"), At(3, 0), At(3, 0)));
+        Assert.Equal(2, volBars.Count);
+        AssertBar(volBars[0], "100.00", "106.00", "98.00", "105.00", "10.000", At(2, 0));
+        AssertBar(volBars[1], "101.00", "107.00", "100.00", "106.00", "10.000", At(3, 0));
+
+        // 3. ValueBarAggregator (step = 1000, using bar close * volume)
+        List<Bar> valBars = new();
+        ValueBarAggregator valAgg = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/value/1000/last"), valBars.Add, new TestClock());
+        // 0.030 * 50,000 = 1,500 -> closes bar 1 with 0.020, carries 500 (0.010) to bar 2.
+        valAgg.HandleBar(new Bar(source, Price.Parse("49000.00"), Price.Parse("51000.00"), Price.Parse("48000.00"), Price.Parse("50000.00"), Quantity.Parse("0.030"), At(1, 0), At(1, 0)));
+        // 0.020 * 25,000 = 500 -> completes bar 2 with 0.010 + 0.020 = 0.030.
+        valAgg.HandleBar(new Bar(source, Price.Parse("26000.00"), Price.Parse("27000.00"), Price.Parse("24000.00"), Price.Parse("25000.00"), Quantity.Parse("0.020"), At(2, 0), At(2, 0)));
+        Assert.Equal(2, valBars.Count);
+        AssertBar(valBars[0], "49000.00", "51000.00", "48000.00", "50000.00", "0.020", At(1, 0));
+        AssertBar(valBars[1], "49000.00", "51000.00", "24000.00", "25000.00", "0.030", At(2, 0));
+    }
 }
