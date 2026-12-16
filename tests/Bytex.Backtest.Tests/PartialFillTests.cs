@@ -223,6 +223,22 @@ public sealed class PartialFillTests
     }
 
     [Fact]
+    public void An_explicit_zero_share_allows_no_bar_fills_but_a_subsequent_quote_can_fill()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BarVolumeShare = 0m });
+        MarketOrder? order = null;
+        sim.Bar(1000, 100m, 100m, 100m, 100m, volume: 100m)
+            .At(1500, s => order = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(2m))))
+            .Bar(2000, 100m, 101m, 99m, 100m, volume: 100m)
+            .Quote(3000, 101m, 101.10m, size: 2m)
+            .Run();
+
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(Scripted.Ms(3000), fill.EventTime);
+        Assert.Equal(sim.Px(101.10m), fill.LastPx);
+    }
+
+    [Fact]
     public void A_venue_told_to_ignore_the_volume_fills_a_bar_whole()
     {
         // For a study that means to ignore liquidity, and for reproducing a run made before 0.5.
