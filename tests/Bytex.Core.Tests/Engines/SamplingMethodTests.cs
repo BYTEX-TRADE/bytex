@@ -69,7 +69,7 @@ public class SamplingMethodTests
     [Theory]
     [InlineData("BID", "100.00", "99.00", "2.000")] // bid prices 100.00 then 99.00, bid sizes 1 + 1
     [InlineData("ASK", "100.04", "99.04", "6.000")] // ask sizes 3 + 3
-    [InlineData("MID", "100.02", "99.02", "4.000")] // (100.00 + 100.04) / 2; sizes (1 + 3) / 2 per quote
+    [InlineData("MID", "100.020", "99.020", "4.000")] // (100.00 + 100.04) / 2, one extra decimal; sizes (1 + 3) / 2 per quote
     public void Quote_bars_use_the_price_and_size_of_the_configured_price_type(string priceType, string open, string close, string volume)
     {
         List<Bar> bars = new();
@@ -79,6 +79,21 @@ public class SamplingMethodTests
         aggregator.HandleQuoteTick(Quote("99.00", "99.04", "1.000", "3.000", At(0, 2)));
 
         AssertBar(Assert.Single(bars), open, open, close, close, volume, At(0, 2));
+    }
+
+    // Why: the mid of a one-tick spread sits on a half tick, which is why QuoteTick.Mid carries one more decimal than
+    // the bid. A mid bar is built from those mids, so 100.00 / 100.01 has to give 100.005 and not a rounded 100.00.
+    [Fact]
+    public void Mid_bar_keeps_the_half_tick_of_a_one_tick_spread()
+    {
+        List<Bar> bars = new();
+        TickBarAggregator aggregator = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/tick/2/mid"), bars.Add, new TestClock());
+
+        aggregator.HandleQuoteTick(Quote("100.00", "100.01", "1.000", "1.000", At(0, 1))); // (100.00 + 100.01) / 2 = 100.005
+        aggregator.HandleQuoteTick(Quote("100.02", "100.03", "1.000", "1.000", At(0, 2))); // (100.02 + 100.03) / 2 = 100.025
+
+        Bar bar = Assert.Single(bars);
+        Assert.Equal((100.005m, 100.025m, 100.005m, 100.025m), (bar.Open.Value, bar.High.Value, bar.Low.Value, bar.Close.Value));
     }
 
     [Fact]
