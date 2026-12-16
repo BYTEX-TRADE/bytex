@@ -338,18 +338,30 @@ internal static class ConditionNodes
         }
     }
 
-    private sealed class HoldForNode : NodeBase
+    private sealed class HoldForNode : NodeBase, IBarObserver
     {
         private int _count;
+        private long _sourceBars;
+        private long _lastSourceBar;
 
         public HoldForNode(NodeBuildContext ctx)
             : base(ctx)
         {
         }
 
+        public void OnBar(Bar bar) => _sourceBars++;
+
         public override void Evaluate(EvalContext ctx)
         {
-            _count = ctx.Bool("in") ? _count + 1 : 0;
+            bool shouldSample = Ctx.SourceCandleSeries is not null
+                ? _sourceBars != _lastSourceBar
+                : ctx.IsBarClose;
+            if (shouldSample)
+            {
+                _lastSourceBar = _sourceBars;
+                _count = ctx.Bool("in") ? _count + 1 : 0;
+            }
+
             ctx.Set("count", (decimal)_count);
             ctx.Set("out", _count >= P.Int("bars", 3));
         }
@@ -421,10 +433,13 @@ internal static class ConditionNodes
         }
     }
 
-    private sealed class DivergenceNode : NodeBase
+    private sealed class DivergenceNode : NodeBase, IBarObserver
     {
         private readonly History _price;
         private readonly History _osc;
+        private long _sourceBars;
+        private long _lastSourceBar;
+        private bool _lastResult;
 
         public DivergenceNode(NodeBuildContext ctx)
             : base(ctx)
@@ -434,31 +449,43 @@ internal static class ConditionNodes
             _osc = new History(lookback);
         }
 
+        public void OnBar(Bar bar) => _sourceBars++;
+
         public override void Evaluate(EvalContext ctx)
         {
-            if (ctx.Dec("price") is not { } p || ctx.Dec("oscillator") is not { } o)
+            bool shouldSample = Ctx.SourceCandleSeries is not null
+                ? _sourceBars != _lastSourceBar
+                : ctx.IsBarClose;
+            if (shouldSample)
             {
-                ctx.Set("out", false);
-                return;
-            }
-
-            bool ready = _price.IsFull;
-            bool result = false;
-            if (ready)
-            {
-                if (P.Str("type", "bullish") == "bullish")
+                _lastSourceBar = _sourceBars;
+                if (ctx.Dec("price") is not { } p || ctx.Dec("oscillator") is not { } o)
                 {
-                    result = p < _price.Min() && o > _osc.Min();
+                    _lastResult = false;
                 }
                 else
                 {
-                    result = p > _price.Max() && o < _osc.Max();
+                    bool ready = _price.IsFull;
+                    bool result = false;
+                    if (ready)
+                    {
+                        if (P.Str("type", "bullish") == "bullish")
+                        {
+                            result = p < _price.Min() && o > _osc.Min();
+                        }
+                        else
+                        {
+                            result = p > _price.Max() && o < _osc.Max();
+                        }
+                    }
+
+                    _price.Add(p);
+                    _osc.Add(o);
+                    _lastResult = result;
                 }
             }
 
-            _price.Add(p);
-            _osc.Add(o);
-            ctx.Set("out", result);
+            ctx.Set("out", _lastResult);
         }
     }
 

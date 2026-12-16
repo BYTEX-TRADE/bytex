@@ -323,11 +323,15 @@ internal static class IndicatorNodes
         }
     }
 
-    private sealed class SlopeNode : NodeBase
+    private sealed class SlopeNode : NodeBase, IBarObserver
     {
         private readonly History _history;
         private readonly int _lookback;
         private readonly bool _percent;
+        private long _sourceBars;
+        private long _lastSourceBar;
+        private bool _lastReady;
+        private decimal? _lastValue;
 
         public SlopeNode(NodeBuildContext ctx)
             : base(ctx)
@@ -337,25 +341,43 @@ internal static class IndicatorNodes
             _history = new History(_lookback + 1);
         }
 
+        public void OnBar(Bar bar) => _sourceBars++;
+
         public override void Evaluate(EvalContext ctx)
         {
-            if (ctx.Dec("value") is not { } v)
+            bool shouldSample = Ctx.SourceCandleSeries is not null
+                ? _sourceBars != _lastSourceBar
+                : ctx.IsBarClose;
+            if (shouldSample)
             {
-                ctx.Set("ready", false);
-                return;
+                _lastSourceBar = _sourceBars;
+                if (ctx.Dec("value") is not { } v)
+                {
+                    _lastReady = false;
+                    _lastValue = null;
+                }
+                else
+                {
+                    _history.Add(v);
+                    _lastReady = _history.Count > _lookback;
+                    if (_lastReady)
+                    {
+                        decimal older = _history.Back(_lookback);
+                        decimal slope = (v - older) / _lookback;
+                        _lastValue = _percent && older != 0m ? slope / older * 100m : slope;
+                    }
+                    else
+                    {
+                        _lastValue = null;
+                    }
+                }
             }
 
-            _history.Add(v);
-            bool ready = _history.Count > _lookback;
-            ctx.Set("ready", ready);
-            if (!ready)
+            ctx.Set("ready", _lastReady);
+            if (_lastReady && _lastValue is { } value)
             {
-                return;
+                ctx.Set("value", value);
             }
-
-            decimal older = _history.Back(_lookback);
-            decimal slope = (v - older) / _lookback;
-            ctx.Set("value", _percent && older != 0m ? slope / older * 100m : slope);
         }
     }
 
@@ -421,9 +443,13 @@ internal static class IndicatorNodes
         }
     }
 
-    private sealed class ZScoreNode : NodeBase
+    private sealed class ZScoreNode : NodeBase, IBarObserver
     {
         private readonly History _history;
+        private long _sourceBars;
+        private long _lastSourceBar;
+        private bool _lastReady;
+        private decimal? _lastValue;
 
         public ZScoreNode(NodeBuildContext ctx)
             : base(ctx)
@@ -431,23 +457,42 @@ internal static class IndicatorNodes
             _history = new History(P.Int("period", 50));
         }
 
+        public void OnBar(Bar bar) => _sourceBars++;
+
         public override void Evaluate(EvalContext ctx)
         {
-            if (ctx.Dec("value") is not { } v)
+            bool shouldSample = Ctx.SourceCandleSeries is not null
+                ? _sourceBars != _lastSourceBar
+                : ctx.IsBarClose;
+            if (shouldSample)
             {
-                ctx.Set("ready", false);
-                return;
+                _lastSourceBar = _sourceBars;
+                if (ctx.Dec("value") is not { } v)
+                {
+                    _lastReady = false;
+                    _lastValue = null;
+                }
+                else
+                {
+                    _history.Add(v);
+                    _lastReady = _history.IsFull;
+                    if (_lastReady)
+                    {
+                        decimal sd = _history.StandardDeviation();
+                        _lastValue = sd == 0m ? 0m : (v - _history.Average) / sd;
+                    }
+                    else
+                    {
+                        _lastValue = null;
+                    }
+                }
             }
 
-            _history.Add(v);
-            ctx.Set("ready", _history.IsFull);
-            if (!_history.IsFull)
+            ctx.Set("ready", _lastReady);
+            if (_lastReady && _lastValue is { } value)
             {
-                return;
+                ctx.Set("value", value);
             }
-
-            decimal sd = _history.StandardDeviation();
-            ctx.Set("value", sd == 0m ? 0m : (v - _history.Average) / sd);
         }
     }
 }
