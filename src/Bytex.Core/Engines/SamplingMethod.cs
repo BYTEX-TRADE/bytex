@@ -198,6 +198,15 @@ public sealed class TickBarAggregator : BarAggregator
     public TickBarAggregator(Instrument instrument, CandleSeries candleSeries, Action<Bar> handler, IClock clock)
         : base(instrument, candleSeries, handler, clock)
     {
+        if (candleSeries.Spec.Aggregation != SamplingMethod.Tick)
+        {
+            throw new ArgumentException("TickBarAggregator requires a tick-based specification.", nameof(candleSeries));
+        }
+
+        if (candleSeries.Spec.Step <= 0)
+        {
+            throw new ArgumentException("TickBarAggregator requires a positive step.", nameof(candleSeries));
+        }
     }
 
     protected override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime)
@@ -217,6 +226,10 @@ public sealed class VolumeBarAggregator : BarAggregator
     public VolumeBarAggregator(Instrument instrument, CandleSeries candleSeries, Action<Bar> handler, IClock clock)
         : base(instrument, candleSeries, handler, clock)
     {
+        if (candleSeries.Spec.Aggregation != SamplingMethod.Volume)
+        {
+            throw new ArgumentException("VolumeBarAggregator requires a volume-based specification.", nameof(candleSeries));
+        }
     }
 
     protected override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime)
@@ -246,6 +259,10 @@ public sealed class ValueBarAggregator : BarAggregator
     public ValueBarAggregator(Instrument instrument, CandleSeries candleSeries, Action<Bar> handler, IClock clock)
         : base(instrument, candleSeries, handler, clock)
     {
+        if (candleSeries.Spec.Aggregation != SamplingMethod.Value)
+        {
+            throw new ArgumentException("ValueBarAggregator requires a value-based specification.", nameof(candleSeries));
+        }
     }
 
     protected override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime)
