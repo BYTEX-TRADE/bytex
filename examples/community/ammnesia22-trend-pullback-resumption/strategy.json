@@ -1,40 +1,31 @@
 {
-  "schemaVersion": "2.0", "id": "ammnesia22-trend-pullback-resumption",
+  "schemaVersion": "2.0",
+  "id": "ammnesia22-trend-pullback-resumption",
   "name": "Trend Pullback Resumption",
   "description": "Long-only 4h trend resumption by ammnesia22. While price holds above the EMA100, a dip of RSI14 below 50 arms the setup; when RSI reclaims 50 the strategy buys at market, sized to risk 0.5% of the balance to the EMA100 level and capped at 25% of the balance. The position is protected by a stop 3.0 ATR below entry that trails 3.0 ATR behind the close, and is closed if price closes back below the EMA100.",
-  "metadata": {
-    "tags": ["trend", "pullback", "community"],
-    "createdWith": "bytex/0.1.0",
-    "difficulty": "intermediate",
-    "runMode": "constant",
-    "marketRegime": "trending"
-  },
-  "instruments": [
-    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
-  ],
-  "candleSeriesDefinitions": [
-    { "ref": "main", "instrument": "primary", "step": 240, "aggregation": "minute", "priceType": "last", "source": "provider" }
-  ],
+  "metadata": { "tags": ["trend", "pullback", "community"], "createdWith": "bytex/0.1.0", "difficulty": "intermediate", "runMode": "constant", "marketRegime": "trending" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 240, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
   "parameters": [
-    { "name": "emaPeriod", "label": "Trend EMA period", "type": "int", "value": "100", "min": "20", "max": "300", "step": "5" },
-    { "name": "rsiLevel", "label": "RSI reclaim level", "type": "decimal", "value": "50", "min": "40", "max": "60", "step": "1" },
-    { "name": "atrMult", "label": "Trailing stop (ATR)", "type": "decimal", "value": "3", "min": "1", "max": "5", "step": "0.25" },
-    { "name": "riskPct", "label": "Risk per trade (%)", "type": "decimal", "value": "0.5", "min": "0.1", "max": "2", "step": "0.1" }
+    { "name": "emaPeriod", "type": "int", "label": "Trend EMA period", "value": "100", "min": "20", "max": "300", "step": "5" },
+    { "name": "rsiLevel", "type": "decimal", "label": "RSI reclaim level", "value": "50", "min": "40", "max": "60", "step": "1" },
+    { "name": "atrMult", "type": "decimal", "label": "Trailing stop (ATR)", "value": "3", "min": "1", "max": "5", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "0.5", "min": "0.1", "max": "2", "step": "0.1" }
   ],
   "nodes": [
-    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" }, "layout": { "x": 0, "y": 240 } },
-    { "id": "ema", "type": "ind.ema", "params": { "period": { "$param": "emaPeriod" } }, "layout": { "x": 240, "y": 80 } },
-    { "id": "rsi", "type": "ind.rsi", "params": { "period": 14 }, "layout": { "x": 240, "y": 240 } },
-    { "id": "atr", "type": "ind.atr", "params": { "period": 14 }, "layout": { "x": 240, "y": 400 } },
-    { "id": "trendUp", "type": "cond.compare", "params": { "op": "gt", "confirm": "barClose" }, "layout": { "x": 480, "y": 80 } },
-    { "id": "rsiBelow", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "rsiLevel" }, "confirm": "barClose" }, "layout": { "x": 480, "y": 200 } },
-    { "id": "rsiAbove", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "rsiLevel" }, "confirm": "barClose" }, "layout": { "x": 480, "y": 320 } },
-    { "id": "trendBreak", "type": "cond.compare", "params": { "op": "lt", "confirm": "barClose" }, "layout": { "x": 480, "y": 440 } },
-    { "id": "pullback", "type": "logic.and", "layout": { "x": 720, "y": 140 } },
-    { "id": "resumption", "type": "logic.and", "layout": { "x": 720, "y": 320 } },
-    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "25" }, "onlyWhenFlat": true }, "layout": { "x": 960, "y": 320 } },
-    { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "atrMult" } } }, "target": { "unit": "none", "value": "0" }, "trail": { "enabled": true, "afterR": "0", "to": "atr", "value": { "$param": "atrMult" } } }, "layout": { "x": 1200, "y": 320 } },
-    { "id": "exit", "type": "act.close", "layout": { "x": 960, "y": 520 } }
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "ema", "type": "ind.ema", "params": { "period": { "$param": "emaPeriod" } } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": 14 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "trendUp", "type": "cond.compare", "params": { "op": "gt", "confirm": "barClose" } },
+    { "id": "rsiBelow", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "rsiLevel" }, "confirm": "barClose" } },
+    { "id": "rsiAbove", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "rsiLevel" }, "confirm": "barClose" } },
+    { "id": "trendBreak", "type": "cond.compare", "params": { "op": "lt", "confirm": "barClose" } },
+    { "id": "pullback", "type": "logic.and" },
+    { "id": "resumption", "type": "logic.and" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "25" }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "atrMult" } } }, "target": { "unit": "none", "value": "0" }, "trail": { "enabled": true, "afterR": "0", "to": "atr", "value": { "$param": "atrMult" } } } },
+    { "id": "exit", "type": "act.close" }
   ],
   "edges": [
     { "from": "bars:bars", "to": "ema:bars" },
