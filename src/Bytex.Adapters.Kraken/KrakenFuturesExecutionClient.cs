@@ -190,7 +190,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         // nothing stopped. Refusing is the same knowledge acted on.
         LeverageGuard.EnsureGranted(
             leverage,
-            Services.Cache.Instruments(Venue).Concat(_instruments.GetAll()).DistinctBy(i => i.Id),
+            Services.Cache.Instruments(Venue).Where(IsFuturesInstrument).Concat(_instruments.GetAll()).DistinctBy(i => i.Id),
             KrakenVenue.Venue.Value);
 
         foreach (Instrument instrument in _instruments.GetAll())
@@ -282,7 +282,11 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
 
     private static string Raw(MarketKey id) => KrakenFuturesVenue.ToRawSymbol(id);
 
-    private Instrument? Find(MarketKey id) => _instruments.Find(id) ?? Services.Cache.Instrument(id);
+    private static bool IsFuturesInstrument(Instrument instrument) =>
+        instrument.InstrumentClass is InstrumentClass.Swap or InstrumentClass.Future;
+
+    private Instrument? Find(MarketKey id) =>
+        _instruments.Find(id) ?? (Services.Cache.Instrument(id) is { } cached && IsFuturesInstrument(cached) ? cached : null);
 
     private Instrument? FindByRaw(string rawSymbol) => Find(KrakenFuturesVenue.ToMarketKey(rawSymbol));
 
