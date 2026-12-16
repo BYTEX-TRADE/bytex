@@ -742,12 +742,41 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             form["end"] = (to.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture);
         }
 
-        JsonElement data = await _http
-            .PostSignedAsync(openOnly ? KrakenSpot.OpenOrdersPath : KrakenSpot.ClosedOrdersPath, form, ct)
-            .ConfigureAwait(false);
-
-        // Both endpoints wrap their orders in a property - "open" or "closed" - keyed by the venue's order id.
         List<OrderStatusReport> reports = new();
+        HashSet<VenueOrderId> seen = new();
+        if (openOnly)
+        {
+            JsonElement data = await _http.PostSignedAsync(KrakenSpot.OpenOrdersPath, form, ct).ConfigureAwait(false);
+            CollectOrders(data, marketKey, seen, reports);
+            return reports;
+        }
+
+        const int maxPages = 100;
+        int offset = 0;
+        for (int page = 0; page < maxPages; page++)
+        {
+            if (offset > 0)
+            {
+                form["ofs"] = offset.ToString(CultureInfo.InvariantCulture);
+            }
+
+            JsonElement data = await _http.PostSignedAsync(KrakenSpot.ClosedOrdersPath, form, ct).ConfigureAwait(false);
+            int pageCount = CollectOrders(data, marketKey, seen, reports);
+            long total = data.ValueKind == JsonValueKind.Object ? data.Long("count") : 0;
+            offset += pageCount;
+            if (pageCount == 0 || offset >= total)
+            {
+                break;
+            }
+        }
+
+        return reports;
+    }
+
+    private int CollectOrders(JsonElement data, MarketKey? marketKey, HashSet<VenueOrderId> seen, List<OrderStatusReport> reports)
+    {
+        int rawCount = 0;
+        // Both endpoints wrap their orders in a property - "open" or "closed" - keyed by the venue's order id.
         foreach (JsonProperty group in data.EnumerateObject())
         {
             if (group.Value.ValueKind != JsonValueKind.Object)
@@ -757,15 +786,17 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
 
             foreach (JsonProperty order in group.Value.EnumerateObject())
             {
+                rawCount++;
                 if (ParseOrder(order.Name, order.Value) is { } report
-                    && (marketKey is null || report.MarketKey == marketKey))
+                    && (marketKey is null || report.MarketKey == marketKey)
+                    && seen.Add(report.VenueOrderId))
                 {
                     reports.Add(report);
                 }
             }
         }
 
-        return reports;
+        return rawCount;
     }
 
     public override async Task<IReadOnlyList<FillReport>> GenerateFillReportsAsync(MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, CancellationToken ct)
