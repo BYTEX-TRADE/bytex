@@ -480,4 +480,40 @@ public sealed class KucoinFuturesExecutionClientTests
 
         Assert.Equal(KucoinFuturesVenue.PrivateTopics.Order(StringComparer.Ordinal), topics.Order(StringComparer.Ordinal));
     }
+
+    [Fact]
+    public async Task Open_only_order_queries_and_mass_status_omit_startAt_and_endAt_time_bounds()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes
+            .On("GET", "/api/v1/orders", KucoinPayloads.Envelope("""{"items":[]}"""))
+            .On("GET", "/api/v1/fills", KucoinPayloads.Envelope("""{"items":[]}"""))
+            .On("GET", "/api/v1/positions", KucoinPayloads.Envelope("[]"));
+
+        UnixNanos start = UnixNanos.FromMilliseconds(1_729_177_000_000);
+        UnixNanos end = UnixNanos.FromMilliseconds(1_729_178_000_000);
+
+        await rig.Client.GenerateOrderStatusReportsAsync(null, start, end, openOnly: true, CancellationToken.None).WaitAsync(Wait.Timeout);
+        await rig.Client.GenerateOrderStatusReportsAsync(null, start, end, openOnly: false, CancellationToken.None).WaitAsync(Wait.Timeout);
+        await rig.Client.GenerateMassStatusAsync(start, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        List<RecordedRequest> orderRequests = rig.Server.RequestsTo("/api/v1/orders").ToList();
+        Assert.Equal(3, orderRequests.Count);
+
+        // openOnly=true must omit startAt/endAt so older resting GTC orders are not hidden.
+        Assert.Equal("active", orderRequests[0].Query("status"));
+        Assert.Null(orderRequests[0].Query("startAt"));
+        Assert.Null(orderRequests[0].Query("endAt"));
+
+        // openOnly=false preserves caller time bounds.
+        Assert.Null(orderRequests[1].Query("status"));
+        Assert.Equal("1729177000000", orderRequests[1].Query("startAt"));
+        Assert.Equal("1729178000000", orderRequests[1].Query("endAt"));
+
+        // Mass status queries open orders without time bounds while scoping fills by since.
+        Assert.Equal("active", orderRequests[2].Query("status"));
+        Assert.Null(orderRequests[2].Query("startAt"));
+        Assert.Null(orderRequests[2].Query("endAt"));
+        Assert.Equal("1729177000000", Assert.Single(rig.Server.RequestsTo("/api/v1/fills")).Query("startAt"));
+    }
 }
