@@ -4,7 +4,7 @@
     { "venue": "SIM", "accountType": "cash", "startingBalances": ["10000 USDT"] }
   ],
   "data": [
-    { "catalogPath": "./catalog-ammnesia22", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/240/last/provider" }
+    { "catalogPath": "./catalog-ammnesia22", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
   ],
   "strategies": [
     {
