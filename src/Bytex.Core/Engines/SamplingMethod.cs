@@ -165,6 +165,9 @@ public abstract class BarAggregator
     /// </summary>
     public virtual void HandleTradeTick(TradeTick tick) => ApplyUpdate(tick.Price, tick.Size, tick.EventTime);
 
+    internal void HandleMarkPrice(MarkPriceUpdate update) =>
+        ApplyUpdate(update.Value, Quantity.Zero(Instrument.SizePrecision), update.EventTime);
+
     public virtual void HandleBar(Bar bar)
     {
         Builder.UpdateBar(bar);

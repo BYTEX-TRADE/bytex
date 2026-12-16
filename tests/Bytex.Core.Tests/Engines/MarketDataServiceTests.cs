@@ -496,6 +496,42 @@ public class MarketDataServiceTests
     }
 
     [Fact]
+    public void Internal_mark_bars_subscribe_to_mark_prices_and_build_ohlc_from_mark_updates()
+    {
+        Harness h = new();
+        CandleSeries candleSeries = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/tick/3/mark/computed");
+        BusRecorder bars = h.Record(Topics.Bars(candleSeries));
+
+        h.Execute(new SubscribeBars(candleSeries, null, Guid.NewGuid(), TestOrders.T0));
+        h.Client.Push(new MarkPriceUpdate(TestIds.BtcUsdt, Price.Parse("100.00"), At(0, 1), At(0, 1)));
+        h.Client.Push(new MarkPriceUpdate(TestIds.BtcUsdt, Price.Parse("103.50"), At(0, 2), At(0, 2)));
+        h.Client.Push(new MarkPriceUpdate(TestIds.BtcUsdt, Price.Parse("98.25"), At(0, 3), At(0, 3)));
+
+        Assert.IsType<SubscribeMarkPrices>(Assert.Single(h.Client.Subscriptions));
+        Bar bar = Assert.IsType<Bar>(Assert.Single(bars.Messages));
+        Assert.Equal(
+            (Price.Parse("100.00"), Price.Parse("103.50"), Price.Parse("98.25"), Price.Parse("98.25"), Quantity.Parse("0.000"), At(0, 3)),
+            (bar.Open, bar.High, bar.Low, bar.Close, bar.Volume, bar.EventTime));
+        Assert.Equal(bar, h.Cache.Bar(candleSeries));
+
+        h.Execute(new UnsubscribeBars(candleSeries, null, Guid.NewGuid(), At(0, 4)));
+        Assert.IsType<UnsubscribeMarkPrices>(Assert.Single(h.Client.Unsubscriptions));
+    }
+
+    [Fact]
+    public void Quotes_do_not_crash_an_active_mark_price_bar_subscription()
+    {
+        Harness h = new();
+        CandleSeries candleSeries = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/mark/computed");
+        BusRecorder quotes = h.Record(Topics.Quotes(TestIds.BtcUsdt));
+
+        h.Execute(new SubscribeBars(candleSeries, null, Guid.NewGuid(), TestOrders.T0));
+        h.Client.Push(Quote("100.00", "100.10", At(0, 1)));
+
+        Assert.Single(quotes.Messages);
+    }
+
+    [Fact]
     public void Internal_time_bars_are_closed_by_the_clock()
     {
         Harness h = new();
