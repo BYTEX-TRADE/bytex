@@ -881,4 +881,41 @@ public sealed class NodeControlTests
         Assert.False(reconciliation.TryGetProperty("lastFailureTs", out JsonElement lastFailure) && lastFailure.ValueKind != JsonValueKind.Null,
             "a node whose checks have all succeeded reports no time for a failure");
     }
+
+    [Fact]
+    public async Task Zero_heartbeat_disables_timer_and_serves_status_while_negative_heartbeat_is_rejected()
+    {
+        await using Rig rig = await StartAsync(heartbeat: TimeSpan.Zero);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new NodeControlServer("ctl-neg", rig.Node, heartbeat: TimeSpan.FromMilliseconds(-1)));
+
+        await using NodeControlClient client = await NodeControlClient.ConnectAsync(rig.Channel, _timeout);
+        using CancellationTokenSource limit = new(_timeout);
+        await using IAsyncEnumerator<ControlMessage> messages = client.ReadAsync(limit.Token).GetAsyncEnumerator();
+        await NextAsync(messages, ControlProtocol.Hello);
+
+        await client.RequestStatusAsync();
+        JsonElement status = await NextAsync(messages, ControlProtocol.Status);
+        Assert.True(status.GetProperty("running").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Commands_after_node_stop_do_not_crash_control_server_loop()
+    {
+        await using Rig rig = await StartAsync();
+        await using (NodeControlClient first = await NodeControlClient.ConnectAsync(rig.Channel, _timeout))
+        {
+            using CancellationTokenSource limit1 = new(_timeout);
+            await using IAsyncEnumerator<ControlMessage> m1 = first.ReadAsync(limit1.Token).GetAsyncEnumerator();
+            await NextAsync(m1, ControlProtocol.Hello);
+
+            await rig.Node.StopAsync();
+            await first.HaltAsync();
+        }
+
+        await using NodeControlClient second = await NodeControlClient.ConnectAsync(rig.Channel, TimeSpan.FromSeconds(3));
+        using CancellationTokenSource limit2 = new(_timeout);
+        await using IAsyncEnumerator<ControlMessage> m2 = second.ReadAsync(limit2.Token).GetAsyncEnumerator();
+        JsonElement hello = await NextAsync(m2, ControlProtocol.Hello);
+        Assert.Equal("TESTER-001", hello.GetProperty("moduleHostId").GetString());
+    }
 }
