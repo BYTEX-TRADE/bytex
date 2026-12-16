@@ -42,6 +42,7 @@ public sealed class MarketDataService : Component, IDataClientSink
     private readonly Dictionary<string, int> _subscriptionCounts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SubscribeCommand> _subscriptions = new(StringComparer.Ordinal);
     private readonly Dictionary<CandleSeries, BarAggregator> _aggregators = new();
+    private readonly Dictionary<CandleSeries, ClientId?> _aggregatorClients = new();
     private readonly Dictionary<MarketKey, BookType> _bookTypes = new();
     private readonly Dictionary<MarketKey, string> _snapshotTimers = new();
     private readonly Dictionary<string, UnixNanos> _lastTimestamps = new(StringComparer.Ordinal);
@@ -187,6 +188,7 @@ public sealed class MarketDataService : Component, IDataClientSink
         _subscriptionCounts.Clear();
         _subscriptions.Clear();
         _aggregators.Clear();
+        _aggregatorClients.Clear();
         _bookTypes.Clear();
         _snapshotTimers.Clear();
         _lastTimestamps.Clear();
@@ -297,7 +299,7 @@ public sealed class MarketDataService : Component, IDataClientSink
         switch (command)
         {
             case UnsubscribeBars bars when bars.CandleSeries.IsComputed:
-                StopAggregator(bars.CandleSeries);
+                StopAggregator(bars.CandleSeries, bars.ClientId);
                 return;
             case UnsubscribeOrderBookSnapshots snapshots:
                 StopSnapshotTimer(snapshots.MarketKey);
@@ -385,6 +387,7 @@ public sealed class MarketDataService : Component, IDataClientSink
         };
 
         _aggregators[candleSeries] = aggregator;
+        _aggregatorClients[candleSeries] = command.ClientId;
         if (aggregator is TimeBarAggregator time)
         {
             time.Start();
@@ -397,14 +400,16 @@ public sealed class MarketDataService : Component, IDataClientSink
         HandleSubscribe(source);
     }
 
-    private void StopAggregator(CandleSeries candleSeries)
+    private void StopAggregator(CandleSeries candleSeries, ClientId? fallbackClientId = null)
     {
         if (_aggregators.Remove(candleSeries, out BarAggregator? aggregator))
         {
+            _aggregatorClients.Remove(candleSeries, out ClientId? clientId);
+            clientId ??= fallbackClientId;
             aggregator.Stop();
             UnsubscribeCommand source = candleSeries.Spec.PriceType == PriceType.Last
-                ? new UnsubscribeTradeTicks(candleSeries.MarketKey, null, Guid.NewGuid(), Clock.Timestamp)
-                : new UnsubscribeQuoteTicks(candleSeries.MarketKey, null, Guid.NewGuid(), Clock.Timestamp);
+                ? new UnsubscribeTradeTicks(candleSeries.MarketKey, clientId, Guid.NewGuid(), Clock.Timestamp)
+                : new UnsubscribeQuoteTicks(candleSeries.MarketKey, clientId, Guid.NewGuid(), Clock.Timestamp);
             HandleUnsubscribe(source);
         }
     }
