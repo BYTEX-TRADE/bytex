@@ -2,6 +2,7 @@ using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 
 namespace Bytex.Backtest.Tests;
 
@@ -88,6 +89,51 @@ public sealed class ContingentOrderTests
         Assert.Equal(sim.Px(101.00m), exit.LastPx);
         Assert.Equal(Scripted.Ms(4000), exit.EventTime);
         Assert.Equal(OrderStatus.Canceled, bracket.Orders[1].Status);
+    }
+
+    [Theory]
+    [InlineData(BarExecutionMode.OhlcPath)]
+    [InlineData(BarExecutionMode.HighFirst)]
+    [InlineData(BarExecutionMode.LowFirst)]
+    [InlineData(BarExecutionMode.TickSizePath)]
+    public void Bar_that_trades_through_the_entry_and_the_stop_of_a_bracket_fills_both_at_their_prices(BarExecutionMode mode)
+    {
+        // Buy limit 99.00, stop 95.00, target 110.00. The bar falls from at least 100.00 to 94.00, so it passes 99.00 and
+        // then 95.00 whichever extreme came first: one unit bought at 99.00 and stopped at 95.00 loses 4.00. The last
+        // bar trades through the target, which must be gone by then.
+        using SimHarness sim = SimHarness.Perp(new SimOptions { BarExecution = mode, FeeModel = new FixedFeeModel(new Money(0m, Currencies.USDT)) });
+        OrderList? bracket = null;
+        sim.Bar(60_000, 100.00m, 100.00m, 100.00m, 100.00m)
+            .At(90_000, s => bracket = s.SubmitList(s.Orders.BracketOrder(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95.00m), sim.Px(110.00m), entryPrice: sim.Px(99.00m), entryType: OrderType.Limit)))
+            .Bar(120_000, 100.00m, 100.50m, 94.00m, 96.00m)
+            .Bar(180_000, 96.00m, 111.00m, 96.00m, 111.00m)
+            .Run();
+
+        Assert.Equal(sim.Px(99.00m), sim.SingleFill(bracket!.Orders[0]).LastPx);
+        Assert.Equal(OrderStatus.Filled, bracket.Orders[1].Status);
+        Assert.Equal(sim.Px(95.00m), sim.SingleFill(bracket.Orders[1]).LastPx);
+        Assert.Equal(OrderStatus.Canceled, bracket.Orders[2].Status);
+        Assert.Empty(sim.Fills(bracket.Orders[2]));
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+        Assert.Equal(99_996m, sim.Balance(Currencies.USDT));
+    }
+
+    [Fact]
+    public void Quote_that_gaps_through_the_entry_and_the_stop_of_a_bracket_stops_it_out_at_the_market()
+    {
+        // The resting buy limit fills at its own 99.00 and the stop, by then through the market, sells the 94.00 bid.
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? bracket = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => bracket = s.SubmitList(s.Orders.BracketOrder(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95.00m), sim.Px(110.00m), entryPrice: sim.Px(99.00m), entryType: OrderType.Limit)))
+            .Quote(2000, 94.00m, 94.10m)
+            .Run();
+
+        Assert.Equal(sim.Px(99.00m), sim.SingleFill(bracket!.Orders[0]).LastPx);
+        Assert.Equal(OrderStatus.Filled, bracket.Orders[1].Status);
+        Assert.Equal(sim.Px(94.00m), sim.SingleFill(bracket.Orders[1]).LastPx);
+        Assert.Equal(OrderStatus.Canceled, bracket.Orders[2].Status);
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
     }
 
     [Fact]

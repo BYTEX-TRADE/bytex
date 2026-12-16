@@ -969,7 +969,12 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         {
             foreach (Order child in _pendingChildren.Where(c => c.ParentOrderId == filled.ClientOrderId).ToList())
             {
-                _pendingChildren.Remove(child);
+                if (!_pendingChildren.Remove(child))
+                {
+                    // A sibling released before it filled at once and cancelled this one.
+                    continue;
+                }
+
                 if (_engines.TryGetValue(child.MarketKey, out OrderMatchingEngine? engine))
                 {
                     // The child was accepted when the list arrived and has been waiting here since; it starts working

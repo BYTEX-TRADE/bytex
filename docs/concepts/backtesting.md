@@ -154,7 +154,7 @@ engine per instrument:
 | `FeeModel` | `MakerTakerFeeModel` (instrument rates, default), `FixedFeeModel`, `PercentFeeModel` |
 | `LatencyModel` | base/insert/update/cancel delays before the venue acts on a command |
 | `BarExecution` | `OhlcPath` replays open → nearer extreme → farther extreme → close; `CloseOnly` uses closes |
-| `RejectStopOrdersAtMarket` | reject stops whose trigger is already through the market |
+| `RejectStopOrdersAtMarket` | reject stops whose trigger is already through the market when they are sent; a bracket's stop held for its entry fires instead |
 | `SupportContingentOrders` | OCO/OTO/OUO handled natively by the venue |
 | `FillSizing` | `AvailableSize` (a fill is bounded by the size on offer where it happens, the default) or `WholeFills` |
 | `BarVolumeShare` | the share of a bar's volume one order may take when a run is driven by bars |
