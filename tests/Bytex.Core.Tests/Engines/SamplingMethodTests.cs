@@ -317,6 +317,27 @@ public class SamplingMethodTests
     }
 
     [Fact]
+    public void Empty_windows_after_a_withheld_first_window_still_repeat_the_last_close()
+    {
+        // BuildBarsWithNoUpdates: "Emit time bars even when no ticks arrived during the interval". Started mid-window,
+        // the first window is withheld as incomplete, but its trade is still the last price the market printed, so the
+        // two whole windows after it, with nothing traded in them, are flat bars at that price - as they are for an
+        // aggregator started on a boundary.
+        List<Bar> bars = new();
+        TestClock clock = new(At(0, 30));
+        TimeBarAggregator aggregator = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/1/last"), bars.Add, clock, buildWithNoUpdates: true);
+        aggregator.Start();
+        aggregator.HandleTradeTick(Trade("100.00", "1.000", At(0, 45)));
+
+        clock.AdvanceAndRun(At(3, 30));
+
+        Assert.Equal(1, aggregator.Incomplete);
+        Assert.Equal(2, bars.Count);
+        AssertBar(bars[0], "100.00", "100.00", "100.00", "100.00", "0.000", At(2, 0));
+        AssertBar(bars[1], "100.00", "100.00", "100.00", "100.00", "0.000", At(3, 0));
+    }
+
+    [Fact]
     public void An_aggregator_started_on_a_boundary_suppresses_nothing()
     {
         // The rule must cost nothing in the ordinary case, or it would be trading one silent wrongness for a silent
