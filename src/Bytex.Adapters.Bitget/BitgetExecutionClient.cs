@@ -1042,9 +1042,26 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             parameters.Add(("endTime", e.ToMilliseconds().ToString(CultureInfo.InvariantCulture)));
         }
 
-        JsonElement data = await _http.GetSignedAsync(IsFutures ? FuturesFillsPath : SpotFillsPath, _http.Query([.. parameters]), ct).ConfigureAwait(false);
+        // Both endpoints answer at most one page, newest first, and give the older rows only when asked for those
+        // below the last trade id seen - so a single read loses every fill past the first page.
+        Dictionary<string, string> query = _http.Query([.. parameters]);
+        List<JsonElement> rows = [];
+        while (true)
+        {
+            JsonElement data = await _http.GetSignedAsync(IsFutures ? FuturesFillsPath : SpotFillsPath, query, ct).ConfigureAwait(false);
+            List<JsonElement> page = [.. Items(data)];
+            rows.AddRange(page);
+            string last = page.Count > 0 ? page[^1].Str("tradeId") : string.Empty;
+            if (page.Count < ReportPage || last.Length == 0 || query.GetValueOrDefault("idLessThan") == last)
+            {
+                break;
+            }
+
+            query["idLessThan"] = last;
+        }
+
         List<FillReport> fills = [];
-        foreach (JsonElement x in Items(data))
+        foreach (JsonElement x in rows)
         {
             Instrument? instrument = Find(_http.ToMarketKey(x.Str("symbol")));
             if (instrument is null)
