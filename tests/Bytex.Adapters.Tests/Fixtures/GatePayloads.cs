@@ -324,4 +324,36 @@ internal static class GatePayloads
     public const string FuturesPositions = """
         [{"user":12345678,"contract":"BTC_USDT","size":-500,"leverage":"10","risk_limit":"500000","leverage_max":"200","maintenance_rate":"0.003","value":"4188","margin":"418.8","entry_price":"83500","liq_price":"91000","mark_price":"83760.7","unrealised_pnl":"-13","realised_pnl":"0","mode":"single","update_time":1790350000,"cross_leverage_limit":"0"},{"user":12345678,"contract":"ETH_USDT","size":0,"leverage":"10","risk_limit":"300000","leverage_max":"200","maintenance_rate":"0.003","value":"0","margin":"0","entry_price":"0","liq_price":"0","mark_price":"2699.1","unrealised_pnl":"0","realised_pnl":"0","mode":"single","update_time":1790350000,"cross_leverage_limit":"0"}]
         """;
+
+    /// <summary>
+    /// One ETH_USDT best bid and ask off the perpetual socket, RECORDED ON 2026-12-16 on two connections opened at
+    /// the same moment: this one with the <c>X-Gate-Size-Decimal: 1</c> handshake header, the next one without it.
+    /// ETH_USDT is one of the contracts the venue trades in tenths of a contract (<c>enable_decimal: true</c>), and a
+    /// connection without the header has every size truncated toward zero and sent as an integer - which is the
+    /// venue's documented behaviour, not a quirk of this recording.
+    /// </summary>
+    public const string FuturesFractionalBookTicker = """
+        {"time":1797406420,"time_ms":1797406420452,"channel":"futures.book_ticker","event":"update","result":{"t":1797406420450,"u":120664792051,"s":"ETH_USDT","b":"1391.22","B":"4633.4","a":"1391.23","A":"0.1"}}
+        """;
+
+    /// <summary>The same update as <see cref="FuturesFractionalBookTicker"/>, on the connection opened without the header.</summary>
+    public const string FuturesFractionalBookTickerTruncated = """
+        {"time":1797406420,"time_ms":1797406420451,"channel":"futures.book_ticker","event":"update","result":{"t":1797406420450,"u":120664792051,"s":"ETH_USDT","b":"1391.22","B":4633,"a":"1391.23","A":0}}
+        """;
+
+    /// <summary>
+    /// Two ETH_USDT rows of <c>GET /futures/usdt/trades</c>, RECORDED ON 2026-12-16 with the
+    /// <c>X-Gate-Size-Decimal: 1</c> request header: a tenth of a contract sold and a tenth bought, newest first.
+    /// </summary>
+    public const string FuturesFractionalTrades = """
+        [{"id":1029800610,"contract":"ETH_USDT","create_time":1797406288.636,"create_time_ms":1797406288.636,"size":"-0.1","price":"1390.51"},{"id":1029800608,"contract":"ETH_USDT","create_time":1797406288.624,"create_time_ms":1797406288.624,"size":"0.1","price":"1390.42"}]
+        """;
+
+    /// <summary>
+    /// The same two rows as <see cref="FuturesFractionalTrades"/>, asked for without the header: both sizes are
+    /// truncated to the integer 0, and the sign that carries the taker's side goes with them.
+    /// </summary>
+    public const string FuturesFractionalTradesTruncated = """
+        [{"id":1029800610,"contract":"ETH_USDT","create_time":1797406288.636,"create_time_ms":1797406288.636,"size":0,"price":"1390.51"},{"id":1029800608,"contract":"ETH_USDT","create_time":1797406288.624,"create_time_ms":1797406288.624,"size":0,"price":"1390.42"}]
+        """;
 }

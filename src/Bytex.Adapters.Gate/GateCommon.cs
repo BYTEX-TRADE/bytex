@@ -427,7 +427,9 @@ public sealed class GateHttp : IDisposable
 
         string endpoint = GateVenue.ApiPrefix + path;
         string queryString = query is { Count: > 0 } ? HttpClientWrapper.BuildQuery(query) : string.Empty;
-        Dictionary<string, string>? headers = signed ? Sign(method.Method, endpoint, queryString, json ?? string.Empty) : null;
+        IReadOnlyDictionary<string, string>? headers = signed
+            ? Sign(method.Method, endpoint, queryString, json ?? string.Empty)
+            : ProductType == GateProductType.Spot ? null : GateStream.DecimalSizes;
         StringContent? content = string.IsNullOrEmpty(json)
             ? null
             : new StringContent(json, Encoding.UTF8, new System.Net.Http.Headers.MediaTypeHeaderValue("application/json"));

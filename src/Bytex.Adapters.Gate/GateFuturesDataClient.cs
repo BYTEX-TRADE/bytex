@@ -81,6 +81,7 @@ public class GateFuturesDataClient : DataClientBase
                 Url = new Uri(GateVenue.WsBase(_config)),
                 PingMessage = GateStream.Ping(GateStream.FuturesPrefix),
                 PingInterval = GateVenue.DefaultPingInterval,
+                Headers = GateStream.DecimalSizes,
             },
             Log)
         {
