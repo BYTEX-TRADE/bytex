@@ -80,10 +80,11 @@ public static class TimerResumption
 
         // Integer arithmetic rather than a loop: a node down for a month against a one-second timer is two and a half
         // million boundaries, and counting them one at a time is a pause nobody asked for at the moment of starting.
-        long behind = now.Value - next;
-        long steps = (behind / schedule.IntervalNanos) + 1;
+        Int128 behind = (Int128)now.Value - next;
+        Int128 steps = (behind / schedule.IntervalNanos) + 1;
 
-        return (new UnixNanos(next + (steps * schedule.IntervalNanos)), steps);
+        long boundary = checked((long)(next + (steps * schedule.IntervalNanos)));
+        return (new UnixNanos(boundary), checked((long)steps));
     }
 }
 
