@@ -80,7 +80,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
     private readonly OkxExecutionClientConfig _config;
     private readonly OkxHttp _http;
     private readonly OkxInstrumentProvider _instruments;
-    private readonly HashSet<string> _seenTrades = new(StringComparer.Ordinal);
+    private readonly HashSet<(MarketKey Market, string TradeId)> _seenTrades = [];
     private readonly Dictionary<Currency, AccountBalance> _balances = [];
     private readonly object _gate = new();
     private WebSocketClient? _ws;
@@ -416,7 +416,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         string tradeId = o.Str("tradeId");
         lock (_gate)
         {
-            if (!_seenTrades.Add(tradeId))
+            if (!_seenTrades.Add((marketKey, tradeId)))
             {
                 return;
             }
