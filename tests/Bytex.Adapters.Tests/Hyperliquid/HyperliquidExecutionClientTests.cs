@@ -32,10 +32,12 @@ public sealed class HyperliquidExecutionClientTests
 
     private sealed class Rig : IAsyncDisposable
     {
+        private readonly Func<RecordedRequest, StubResponse>? _onExchange;
         private WsSession? _session;
 
-        public Rig(decimal? leverage = null, bool crossMargin = true)
+        public Rig(decimal? leverage = null, bool crossMargin = true, Func<RecordedRequest, StubResponse>? onExchange = null)
         {
+            _onExchange = onExchange;
             Server = new LoopbackServer(Handle);
             TradingRuntime = new TestTradingRuntime();
             Client = new HyperliquidExecutionClient(new ClientId("HYPERLIQUID"), new HyperliquidExecutionClientConfig
@@ -75,7 +77,7 @@ public sealed class HyperliquidExecutionClientTests
         {
             if (request.Path == HyperliquidVenue.ExchangePath)
             {
-                return StubResponse.Json(HyperliquidPayloads.ExchangeOrderAccepted);
+                return _onExchange?.Invoke(request) ?? StubResponse.Json(HyperliquidPayloads.ExchangeOrderAccepted);
             }
 
             if (request.Path != HyperliquidVenue.InfoPath)
@@ -666,6 +668,50 @@ public sealed class HyperliquidExecutionClientTests
         Assert.Equal("cancelByCloid", action.GetProperty("type").GetString());
         Assert.Equal(0, action.GetProperty("cancels")[0].GetProperty("asset").GetInt32());
         Assert.Equal(HyperliquidVenue.CloidFor(order.ClientOrderId), action.GetProperty("cancels")[0].GetProperty("cloid").GetString());
+    }
+
+    [Fact]
+    public async Task CancelOrderAsync_emits_lifecycle_events_uses_oid_for_adopted_orders_and_surfaces_status_or_api_errors()
+    {
+        StubResponse nextExchange = StubResponse.Json("""{"status":"ok","response":{"type":"cancel","data":{"statuses":["success"]}}}""");
+        await using Rig rig = await new Rig(onExchange: _ => nextExchange).ConnectAsync();
+
+        // 1) Unknown instrument emits OrderCancelRejected without hitting exchange
+        MarketKey unknown = MarketKey.Parse("bx-market:v2/HYPERLIQUID/UNKNOWN-PERP");
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, unknown, new ClientOrderId("O-UNKNOWN"), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+        OrderCancelRejected unknownRej = Assert.IsType<OrderCancelRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Contains("unknown", unknownRej.Reason, StringComparison.OrdinalIgnoreCase);
+
+        // 2) Adopted order (not in local _byCloid) cancels by numeric venue oid and emits OrderPendingCancel
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Btc.Id, new ClientOrderId("O-ADOPTED"), new VenueOrderId("987654321"), null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+        JsonElement oidAction = rig.LastAction();
+        Assert.Equal("cancel", oidAction.GetProperty("type").GetString());
+        Assert.Equal(0, oidAction.GetProperty("cancels")[0].GetProperty("a").GetInt32());
+        Assert.Equal(987654321UL, oidAction.GetProperty("cancels")[0].GetProperty("o").GetUInt64());
+        Assert.IsType<OrderPendingCancel>(rig.Sink.AllOrderEvents[1]);
+        Assert.Equal(2, rig.Sink.AllOrderEvents.Count);
+
+        // 3) Per-status error inside HTTP 200 ok response -> OrderPendingCancel + OrderCancelRejected
+        nextExchange = StubResponse.Json("""{"status":"ok","response":{"type":"cancel","data":{"statuses":[{"error":"Order was never placed, already canceled, or filled."}]}}}""");
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Btc.Id, new ClientOrderId("O-ERR"), new VenueOrderId("111"), null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+        Assert.IsType<OrderPendingCancel>(rig.Sink.AllOrderEvents[2]);
+        OrderCancelRejected statusRej = Assert.IsType<OrderCancelRejected>(rig.Sink.AllOrderEvents[3]);
+        Assert.Contains("already canceled", statusRej.Reason);
+
+        // 4) Top-level API refusal -> OrderPendingCancel + OrderCancelRejected
+        nextExchange = StubResponse.Json("""{"status":"err","response":"bad nonce"}""");
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Btc.Id, new ClientOrderId("O-API"), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+        Assert.IsType<OrderPendingCancel>(rig.Sink.AllOrderEvents[4]);
+        OrderCancelRejected apiRej = Assert.IsType<OrderCancelRejected>(rig.Sink.AllOrderEvents[5]);
+        Assert.Contains("bad nonce", apiRej.Reason);
     }
 
     [Fact]
