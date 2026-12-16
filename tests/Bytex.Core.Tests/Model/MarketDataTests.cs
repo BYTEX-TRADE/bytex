@@ -114,6 +114,17 @@ public class MarketDataTests
     }
 
     [Fact]
+    public void A_bar_with_equal_prices_at_different_scales_is_a_single_price()
+    {
+        CandleSeries series = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider");
+        Bar bar = new(series, Price.Parse("100"), Price.Parse("100.00"), Price.Parse("100.0"), Price.Parse("100.000"),
+            Quantity.Parse("2"), T0, T0);
+
+        Assert.True(bar.IsSinglePrice);
+        Assert.False((bar with { High = Price.Parse("100.01") }).IsSinglePrice);
+    }
+
+    [Fact]
     public void Book_order_exposure_is_price_times_size()
     {
         BookOrder order = new(OrderSide.Buy, Price.Parse("100.50"), Quantity.Parse("2.5"), 7);

@@ -194,7 +194,7 @@ public readonly record struct Bar(
 {
     public MarketKey? MarketKey => CandleSeries.MarketKey;
 
-    public bool IsSinglePrice => Open == High && High == Low && Low == Close;
+    public bool IsSinglePrice => Open.Value == High.Value && High.Value == Low.Value && Low.Value == Close.Value;
 
     public override string ToString() => $"{CandleSeries},{Open},{High},{Low},{Close},{Volume},{EventTime}";
 }
