@@ -245,6 +245,20 @@ public class AccountTests
         Assert.Equal(1m, account.DefaultLeverage);
     }
 
+    [Theory]
+    [InlineData("0")]
+    [InlineData("0.5")]
+    public void Default_leverage_property_preserves_the_last_valid_grant(string invalid)
+    {
+        MarginAccount account = UsdtMargin();
+        account.DefaultLeverage = 10m;
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => account.DefaultLeverage = D(invalid));
+
+        Assert.Equal(10m, account.DefaultLeverage);
+        Assert.Equal(Usdt("200"), account.CalculateInitialMargin(EthPerp(), Quantity.Parse("1.000"), Price.Parse("2000.00")));
+    }
+
     [Fact]
     public void Initial_margin_is_the_larger_of_the_leverage_share_and_the_instruments_floor()
     {

@@ -174,7 +174,13 @@ public sealed class MarginAccount : Account
     {
     }
 
-    public decimal DefaultLeverage { get; set; } = 1m;
+    private decimal _defaultLeverage = 1m;
+
+    public decimal DefaultLeverage
+    {
+        get => _defaultLeverage;
+        set => SetDefaultLeverage(value);
+    }
 
     /// <summary>
     /// How this account's margin is worked out (R4.12). The engine's own flat rate until it is given another - a tiered
@@ -189,7 +195,7 @@ public sealed class MarginAccount : Account
     public void SetDefaultLeverage(decimal leverage)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(leverage, 1m);
-        DefaultLeverage = leverage;
+        _defaultLeverage = leverage;
     }
 
     public void SetLeverage(MarketKey marketKey, decimal leverage)
