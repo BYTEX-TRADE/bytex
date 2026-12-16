@@ -214,9 +214,9 @@ public sealed class WebSocketClient : IAsyncDisposable
                 continue;
             }
 
+            WebSocketReceiveResult result;
             try
             {
-                WebSocketReceiveResult result;
                 accumulator.SetLength(0);
                 do
                 {
@@ -229,19 +229,6 @@ public sealed class WebSocketClient : IAsyncDisposable
                     accumulator.Write(buffer, 0, result.Count);
                 }
                 while (!result.EndOfMessage);
-
-                byte[] payload = accumulator.ToArray();
-                if (result.MessageType == WebSocketMessageType.Text)
-                {
-                    if (OnText is { } onText)
-                    {
-                        await onText(Encoding.UTF8.GetString(payload)).ConfigureAwait(false);
-                    }
-                }
-                else if (OnBinary is { } onBinary)
-                {
-                    await onBinary(payload).ConfigureAwait(false);
-                }
             }
             catch (OperationCanceledException)
             {
@@ -256,6 +243,24 @@ public sealed class WebSocketClient : IAsyncDisposable
                 }
 
                 await ReconnectAsync(ct).ConfigureAwait(false);
+                continue;
+            }
+
+            // A callback can also throw an I/O exception without the socket having failed.
+            try
+            {
+                byte[] payload = accumulator.ToArray();
+                if (result.MessageType == WebSocketMessageType.Text)
+                {
+                    if (OnText is { } onText)
+                    {
+                        await onText(Encoding.UTF8.GetString(payload)).ConfigureAwait(false);
+                    }
+                }
+                else if (OnBinary is { } onBinary)
+                {
+                    await onBinary(payload).ConfigureAwait(false);
+                }
             }
             catch (Exception e)
             {
