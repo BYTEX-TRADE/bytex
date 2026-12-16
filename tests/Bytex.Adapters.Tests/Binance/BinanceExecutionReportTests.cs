@@ -138,6 +138,19 @@ public sealed class BinanceExecutionReportTests
     }
 
     [Fact]
+    public async Task A_Binance_trailing_order_report_recovers_the_callback_in_basis_points()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        string row = OrderRow(type: "TRAILING_STOP_MARKET")
+            .Replace("\"stopPrice\":", "\"priceRate\":\"1.5\",\"stopPrice\":", StringComparison.Ordinal);
+
+        OrderStatusReport report = await SingleReportAsync(rig, row);
+
+        Assert.Equal(150m, report.TrailingOffset);
+        Assert.Equal(TrailingOffsetType.BasisPoints, report.TrailingOffsetType);
+    }
+
+    [Fact]
     public async Task A_futures_TAKE_PROFIT_order_is_reported_as_the_LimitIfTouched_it_was_submitted_as()
     {
         await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
