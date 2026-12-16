@@ -453,7 +453,13 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             instrument.QuoteCurrency,
             commission,
             liquidity,
-            ts);
+            FillTime(o, ts));
+    }
+
+    private static UnixNanos FillTime(JsonElement row, UnixNanos fallback)
+    {
+        long time = row.Long("fillTime");
+        return time > 0 ? UnixNanos.FromMilliseconds(time) : fallback;
     }
 
     /// <summary>
@@ -917,7 +923,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 // and a commission is the other way round.
                 new Money(-x.Dec("fee"), feeCurrency),
                 x.Str("execType") == MakerExecType ? LiquiditySide.Maker : LiquiditySide.Taker,
-                x.Ms("ts"),
+                FillTime(x, x.Ms("ts")),
                 Clock.Timestamp,
                 Guid.NewGuid(),
                 x.Filled("clOrdId") ? new ClientOrderId(x.Str("clOrdId")) : null));
