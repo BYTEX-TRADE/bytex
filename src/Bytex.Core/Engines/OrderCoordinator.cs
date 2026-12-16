@@ -157,13 +157,17 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     public void RegisterExternalOrderClaims(StrategyId strategyId, IEnumerable<MarketKey> marketKeys)
     {
-        foreach (MarketKey id in marketKeys)
+        MarketKey[] claims = [.. marketKeys];
+        foreach (MarketKey id in claims)
         {
             if (_externalClaims.TryGetValue(id, out StrategyId existing) && existing != strategyId)
             {
                 throw new InvalidOperationException($"Instrument {id} is already claimed by {existing}.");
             }
+        }
 
+        foreach (MarketKey id in claims)
+        {
             _externalClaims[id] = strategyId;
         }
     }
