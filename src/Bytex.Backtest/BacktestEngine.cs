@@ -448,6 +448,20 @@ public sealed class BacktestEngine : IDisposable
                 }
 
                 break;
+            case MarkPriceUpdate mark:
+                if (_exchanges.TryGetValue(mark.MarketKey.Venue, out SimulatedExchange? mx))
+                {
+                    mx.ProcessMarkPrice(mark);
+                }
+
+                break;
+            case IndexPriceUpdate index:
+                if (_exchanges.TryGetValue(index.MarketKey.Venue, out SimulatedExchange? ix))
+                {
+                    ix.ProcessIndexPrice(index);
+                }
+
+                break;
             case FundingRateUpdate funding:
                 if (_exchanges.TryGetValue(funding.MarketKey.Venue, out SimulatedExchange? fx))
                 {

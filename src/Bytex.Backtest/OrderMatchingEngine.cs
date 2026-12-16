@@ -65,6 +65,8 @@ internal sealed class OrderMatchingEngine
     private decimal? _bid;
     private decimal? _ask;
     private decimal? _last;
+    private decimal? _mark;
+    private decimal? _index;
     private bool _quoted;
     private decimal? _print;
     private UnixNanos _now;
@@ -325,6 +327,20 @@ internal sealed class OrderMatchingEngine
         }
 
         return [.. walked];
+    }
+
+    public void ProcessMarkPrice(MarkPriceUpdate update)
+    {
+        _now = update.EventTime;
+        _mark = update.Value.Value;
+        Iterate(triggerOnly: TriggerType.MarkPrice);
+    }
+
+    public void ProcessIndexPrice(IndexPriceUpdate update)
+    {
+        _now = update.EventTime;
+        _index = update.Value.Value;
+        Iterate(triggerOnly: TriggerType.IndexPrice);
     }
 
     public void ProcessBook(OrderBook book, UnixNanos ts)
@@ -698,11 +714,11 @@ internal sealed class OrderMatchingEngine
 
     // ----- Matching -----
 
-    private void Iterate(bool isBarOpen = false, bool isBarClose = false)
+    private void Iterate(bool isBarOpen = false, bool isBarClose = false, TriggerType? triggerOnly = null)
     {
         try
         {
-            IterateOrders(isBarOpen, isBarClose);
+            IterateOrders(isBarOpen, isBarClose, triggerOnly);
         }
         finally
         {
@@ -767,7 +783,7 @@ internal sealed class OrderMatchingEngine
     /// <inheritdoc cref="OwnOrderBook.QueuePosition"/>
     public int? QueuePosition(ClientOrderId clientOrderId) => _queue.QueuePosition(clientOrderId);
 
-    private void IterateOrders(bool isBarOpen, bool isBarClose)
+    private void IterateOrders(bool isBarOpen, bool isBarClose, TriggerType? triggerOnly)
     {
         if (_orders.Count == 0)
         {
@@ -797,6 +813,13 @@ internal sealed class OrderMatchingEngine
                 _orders.Remove(order);
                 Cleanup(order);
                 _host.OnExpired(order, _now);
+                continue;
+            }
+
+            // Reference prices can trigger a waiting order but add no new liquidity for a resting limit.
+            if (triggerOnly is { } requiredTrigger
+                && (order.TriggerType != requiredTrigger || _triggered.Contains(order.ClientOrderId)))
+            {
                 continue;
             }
 
@@ -1269,37 +1292,33 @@ internal sealed class OrderMatchingEngine
         return order.TriggerPrice?.Value ?? 0m;
     }
 
-    private decimal TriggerReference(OrderSide side, TriggerType triggerType)
+    private decimal? TriggerReference(OrderSide side, TriggerType triggerType) => triggerType switch
     {
-        decimal? reference = triggerType switch
-        {
-            TriggerType.LastPrice => _last ?? (side == OrderSide.Buy ? _ask : _bid),
-            _ => side == OrderSide.Buy ? _ask ?? _last : _bid ?? _last,
-        };
-        return reference ?? 0m;
-    }
+        TriggerType.MarkPrice => _mark,
+        TriggerType.IndexPrice => _index,
+        TriggerType.LastPrice => _last ?? (side == OrderSide.Buy ? _ask : _bid),
+        _ => side == OrderSide.Buy ? _ask ?? _last : _bid ?? _last,
+    };
 
     /// <summary>A buy stop triggers when the market rises to the trigger; a sell stop when it falls to it.</summary>
     private bool IsStopTriggered(OrderSide side, decimal trigger, TriggerType triggerType)
     {
-        if (_bid is null && _ask is null && _last is null)
+        if (TriggerReference(side, triggerType) is not { } reference)
         {
             return false;
         }
 
-        decimal reference = TriggerReference(side, triggerType);
         return side == OrderSide.Buy ? reference >= trigger : reference <= trigger;
     }
 
     /// <summary>A buy MIT/LIT triggers when the market falls to the trigger; a sell when it rises to it.</summary>
     private bool IsTouched(OrderSide side, decimal trigger, TriggerType triggerType)
     {
-        if (_bid is null && _ask is null && _last is null)
+        if (TriggerReference(side, triggerType) is not { } reference)
         {
             return false;
         }
 
-        decimal reference = TriggerReference(side, triggerType);
         return side == OrderSide.Buy ? reference <= trigger : reference >= trigger;
     }
 

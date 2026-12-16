@@ -396,6 +396,24 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         CheckMargin(bar.EventTime);
     }
 
+    internal void ProcessMarkPrice(MarkPriceUpdate update)
+    {
+        ProcessDueCommands(update.EventTime);
+        if (_engines.TryGetValue(update.MarketKey, out OrderMatchingEngine? engine))
+        {
+            engine.ProcessMarkPrice(update);
+        }
+    }
+
+    internal void ProcessIndexPrice(IndexPriceUpdate update)
+    {
+        ProcessDueCommands(update.EventTime);
+        if (_engines.TryGetValue(update.MarketKey, out OrderMatchingEngine? engine))
+        {
+            engine.ProcessIndexPrice(update);
+        }
+    }
+
     /// <summary>
     /// Applies a published funding rate to an open perpetual position: the side that is long pays a positive rate and
     /// takes a negative one, on the notional the position is worth at the venue's last price, in the currency the
