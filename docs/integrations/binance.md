@@ -195,8 +195,11 @@ instead.
 
 Order events arrive on the user data stream (`executionReport` /
 `ORDER_TRADE_UPDATE`); account balances from `outboundAccountPosition` /
-`ACCOUNT_UPDATE` and an initial REST snapshot. The listen key is refreshed
-every 30 minutes and recreated on expiry.
+`ACCOUNT_UPDATE` and an initial REST snapshot. On the futures families the
+listen key is refreshed every 30 minutes and recreated on expiry. Spot retired
+its listen keys on 2026-02-20, so a spot account subscribes with a signed
+`userDataStream.subscribe.signature` request on the WebSocket API
+(`wss://ws-api.binance.com:9443/ws-api/v3`) instead, again on every reconnect.
 
 ## Reconciliation
 

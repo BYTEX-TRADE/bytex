@@ -28,6 +28,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     private string? _listenKey;
     private Task? _keepAlive;
     private CancellationTokenSource? _cts;
+    private int _requestId;
 
     public BinanceExecutionClient(ClientId clientId, BinanceExecutionClientConfig config, TradingRuntimeServices services)
         : base(clientId, BinanceVenue.Venue, new AccountId($"{BinanceVenue.Venue}-{config.AccountType.ToString().ToUpperInvariant()}"),
@@ -196,6 +197,12 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
     private async Task StartUserStreamAsync(CancellationToken ct)
     {
+        if (!_futures)
+        {
+            await StartSpotUserStreamAsync(ct).ConfigureAwait(false);
+            return;
+        }
+
         string path = BinanceVenue.ListenKeyPath(_config.AccountType);
         using JsonDocument doc = await _http.SendKeyedAsync(HttpMethod.Post, path, null, ct).ConfigureAwait(false);
         _listenKey = doc.RootElement.Str("listenKey");
@@ -221,6 +228,45 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             },
         };
         await _userStream.ConnectAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A spot account's user data, through the venue's WebSocket API. Spot retired its listen keys on 2026-02-20 -
+    /// POST, PUT and DELETE /api/v3/userDataStream are no longer served - and what replaced them is a signed
+    /// userDataStream.subscribe.signature request on a WebSocket API connection. The subscription belongs to the
+    /// connection rather than to a key, so it is asked for again on every connection, the first and each one after a
+    /// drop, and there is nothing to renew or to close.
+    /// </summary>
+    private async Task StartSpotUserStreamAsync(CancellationToken ct)
+    {
+        WebSocketClient stream = new(new WebSocketClientConfig { Url = BinanceVenue.SpotUserDataUrl(_config) }, Log)
+        {
+            OnText = HandleUserMessageAsync,
+            OnDisconnected = reason =>
+            {
+                NotifyDisconnected(reason);
+                return Task.CompletedTask;
+            },
+        };
+        stream.OnConnected = async isReconnect =>
+        {
+            try
+            {
+                string subscribe = await _http.UserDataSubscriptionAsync(Interlocked.Increment(ref _requestId), CancellationToken.None).ConfigureAwait(false);
+                stream.SendText(subscribe);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                Log.LogError(e, "Binance spot user data subscription could not be sent; no order or balance updates will arrive");
+            }
+
+            if (isReconnect)
+            {
+                NotifyConnected();
+            }
+        };
+        _userStream = stream;
+        await stream.ConnectAsync(ct).ConfigureAwait(false);
     }
 
     private async Task KeepAliveLoopAsync(CancellationToken ct)
@@ -252,6 +298,23 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         {
             using JsonDocument doc = JsonDocument.Parse(text);
             JsonElement root = doc.RootElement;
+
+            // The spot WebSocket API delivers each event inside an envelope naming the subscription, and answers the
+            // subscription request itself with a status rather than an event.
+            if (root.TryGetProperty("event", out JsonElement wrapped) && wrapped.ValueKind == JsonValueKind.Object)
+            {
+                root = wrapped;
+            }
+            else if (!root.Has("e"))
+            {
+                if (!root.TryGetProperty("status", out JsonElement status) || status.ValueKind != JsonValueKind.Number || status.GetInt32() != 200)
+                {
+                    Log.LogError("Binance refused the user data subscription: {Text}", LogText.Truncate(text, LogText.MaxMessageLength));
+                }
+
+                return Task.CompletedTask;
+            }
+
             string eventType = root.Str("e");
             switch (eventType)
             {
