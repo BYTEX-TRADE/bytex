@@ -101,6 +101,21 @@ public sealed class CatalogStreamingTests : IDisposable
     }
 
     [Fact]
+    public async Task Cancelling_a_stream_stops_quotes_already_buffered_in_the_same_segment()
+    {
+        MarketArchive catalog = Catalog();
+        await catalog.WriteQuoteTicksAsync([Quote(1), Quote(2)]);
+        using CancellationTokenSource cancellation = new();
+        await using var quotes = catalog.StreamQuoteTicksAsync(_instrument).GetAsyncEnumerator(cancellation.Token);
+
+        Assert.True(await quotes.MoveNextAsync());
+        Assert.Equal(Quote(1), quotes.Current);
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => quotes.MoveNextAsync().AsTask());
+    }
+
+    [Fact]
     public async Task A_stream_can_be_stopped_early_without_reading_the_rest()
     {
         // The reason for streaming at all: a caller that wants a thousand records out of a month must not pay for
