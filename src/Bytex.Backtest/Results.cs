@@ -559,8 +559,8 @@ public sealed class BacktestResult
         sb.AppendLine(CultureInfo.InvariantCulture, $"  Win rate:    {Trades.WinRate:P1}   Winners: {Trades.Winners}   Losers: {Trades.Losers}   Avg duration: {Trades.AverageDuration}");
         foreach (CurrencyStatistics c in Currencies)
         {
-            sb.AppendLine(CultureInfo.InvariantCulture, $"  [{c.Currency}] start {c.StartingBalance:N2}  end {c.EndingBalance:N2}  pnl {c.TotalPnl:N2} ({c.ReturnPercent:F2}%)  realized {c.RealizedPnl:N2}  unrealized {c.UnrealizedPnl:N2}  fees {c.TotalCommissions:N2}");
-            sb.AppendLine(CultureInfo.InvariantCulture, $"           max drawdown {c.MaxDrawdown:N2} ({c.MaxDrawdownPercent:F2}%)  sharpe {c.SharpeRatio:F2}  sortino {c.SortinoRatio:F2}  profit factor {(c.ProfitFactor is null ? "inf" : c.ProfitFactor.Value.ToString("F2", CultureInfo.InvariantCulture))}  expectancy {c.Expectancy:N2}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"  [{c.Currency}] start {AmountText.Of(c.StartingBalance, c.Currency)}  end {AmountText.Of(c.EndingBalance, c.Currency)}  pnl {AmountText.Of(c.TotalPnl, c.Currency)} ({c.ReturnPercent:F2}%)  realized {AmountText.Of(c.RealizedPnl, c.Currency)}  unrealized {AmountText.Of(c.UnrealizedPnl, c.Currency)}  fees {AmountText.Of(c.TotalCommissions, c.Currency)}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"           max drawdown {AmountText.Of(c.MaxDrawdown, c.Currency)} ({c.MaxDrawdownPercent:F2}%)  sharpe {c.SharpeRatio:F2}  sortino {c.SortinoRatio:F2}  profit factor {(c.ProfitFactor is null ? "inf" : c.ProfitFactor.Value.ToString("F2", CultureInfo.InvariantCulture))}  expectancy {c.Expectancy:N2}");
             if (c.Custom.Count > 0)
             {
                 // A figure a run was asked for and does not print is a figure nobody reads. One that could not be worked
@@ -570,6 +570,32 @@ public sealed class BacktestResult
         }
 
         return sb.ToString();
+    }
+}
+
+/// <summary>
+/// An amount of money as the reports a person reads print it: grouped, with at least two decimal places, and with as
+/// many more as the amount carries up to the currency's own precision.
+///
+/// <para>
+/// Two places is a cent in USD and nothing at all in BTC, which an inverse contract settles in: a gain of 0.00046875
+/// BTC printed as "+0.00". Printing every currency to its full precision instead would put six trailing zeros on every
+/// USDT figure. An amount that is whole to the cent therefore reads exactly as it always did, and one that is not
+/// keeps the digits the engine kept for it.
+/// </para>
+///
+/// <para>
+/// For amounts the account held or moved, which <see cref="Money"/> keeps to that precision. An average such as the
+/// expectancy is not one of them: it has as many places as the division gives it.
+/// </para>
+/// </summary>
+internal static class AmountText
+{
+    public static string Of(decimal amount, Currency currency)
+    {
+        ArgumentNullException.ThrowIfNull(currency);
+        int optional = Math.Max(0, currency.Precision - 2);
+        return amount.ToString("#,##0.00" + new string('#', optional), CultureInfo.InvariantCulture);
     }
 }
 

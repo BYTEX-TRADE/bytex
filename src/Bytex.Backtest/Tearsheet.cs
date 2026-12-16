@@ -137,14 +137,14 @@ public static class TearsheetWriter
         {
             sb.Append("<div class=\"cards\">\n");
             sb.Append("<h3>").Append(E(c.Currency.Code)).Append("</h3>\n");
-            Card(sb, "Total P&amp;L", Signed(c.TotalPnl), c.TotalPnl);
+            Card(sb, "Total P&amp;L", Signed(c.TotalPnl, c.Currency), c.TotalPnl);
             Card(sb, "Return", Signed(c.ReturnPercent) + "%", c.ReturnPercent);
-            Card(sb, "Start", N(c.StartingBalance), null);
-            Card(sb, "End", N(c.EndingBalance), null);
-            Card(sb, "Realised", Signed(c.RealizedPnl), c.RealizedPnl);
-            Card(sb, "Unrealised", Signed(c.UnrealizedPnl), c.UnrealizedPnl);
-            Card(sb, "Fees", N(c.TotalCommissions), null);
-            Card(sb, "Max drawdown", N(c.MaxDrawdown) + " (" + N(c.MaxDrawdownPercent) + "%)", null);
+            Card(sb, "Start", N(c.StartingBalance, c.Currency), null);
+            Card(sb, "End", N(c.EndingBalance, c.Currency), null);
+            Card(sb, "Realised", Signed(c.RealizedPnl, c.Currency), c.RealizedPnl);
+            Card(sb, "Unrealised", Signed(c.UnrealizedPnl, c.Currency), c.UnrealizedPnl);
+            Card(sb, "Fees", N(c.TotalCommissions, c.Currency), null);
+            Card(sb, "Max drawdown", N(c.MaxDrawdown, c.Currency) + " (" + N(c.MaxDrawdownPercent) + "%)", null);
             Card(sb, "Sharpe", F(c.SharpeRatio), null);
             Card(sb, "Sortino", F(c.SortinoRatio), null);
 
@@ -184,7 +184,7 @@ public static class TearsheetWriter
             }
 
             IReadOnlyList<EquityPoint> drawn = Reduce(curve);
-            Equity(sb, drawn);
+            Equity(sb, drawn, currency);
             Underwater(sb, drawn);
             sb.Append("<p class=\"caption\">")
               .Append(curve.Count.ToString("N0", CultureInfo.InvariantCulture))
@@ -263,7 +263,7 @@ public static class TearsheetWriter
               .Append(" of ").Append(closed.Count.ToString("N0", CultureInfo.InvariantCulture));
         }
 
-        sb.Append(". The scale is the largest of them, ").Append(N(peak)).Append(".</p>\n");
+        sb.Append(". The scale is the largest of them, ").Append(N(peak, currency)).Append(".</p>\n");
     }
 
     private static void Accounted(StringBuilder sb, BacktestResult r)
@@ -394,7 +394,7 @@ public static class TearsheetWriter
             sb.Append(E(string.Join(", ", r.Funding
                 .GroupBy(f => f.Currency.Code, StringComparer.Ordinal)
                 .OrderBy(g => g.Key, StringComparer.Ordinal)
-                .Select(g => Signed(g.Sum(f => f.Amount)) + " " + g.Key))));
+                .Select(g => Signed(g.Sum(f => f.Amount), g.First().Currency) + " " + g.Key))));
             sb.Append(" (negative is what the account paid).");
         }
 
@@ -413,7 +413,7 @@ public static class TearsheetWriter
                 .Select(g => g.Key + ": " + string.Join(", ", g
                     .GroupBy(m => m.Currency.Code, StringComparer.Ordinal)
                     .OrderBy(c => c.Key, StringComparer.Ordinal)
-                    .Select(c => Signed(c.Sum(m => m.Amount)) + " " + c.Key))
+                    .Select(c => Signed(c.Sum(m => m.Amount), c.First().Currency) + " " + c.Key))
                     + " over " + g.Count().ToString("N0", CultureInfo.InvariantCulture) + " charges");
 
             sb.Append(E(string.Join("; ", byModule)));
@@ -490,8 +490,8 @@ public static class TearsheetWriter
             foreach (AccountReportRow row in ending)
             {
                 sb.Append("<tr><td>").Append(E(row.AccountId.Value)).Append("</td><td>").Append(E(row.Currency.Code))
-                  .Append("</td><td>").Append(N(row.Total)).Append("</td><td>").Append(N(row.Locked))
-                  .Append("</td><td>").Append(N(row.Free)).Append("</td></tr>\n");
+                  .Append("</td><td>").Append(N(row.Total, row.Currency)).Append("</td><td>").Append(N(row.Locked, row.Currency))
+                  .Append("</td><td>").Append(N(row.Free, row.Currency)).Append("</td></tr>\n");
             }
 
             sb.Append("</tbody>\n</table>\n<p class=\"caption\">The last of ")
@@ -522,7 +522,7 @@ public static class TearsheetWriter
                 sb.Append("<td>").Append(N(p.PeakQuantity.Value, 6)).Append("</td>");
                 sb.Append("<td>").Append(N(p.AvgPxOpen)).Append("</td>");
                 sb.Append("<td>").Append(p.AvgPxClose is { } exit ? N(exit) : "open").Append("</td>");
-                sb.Append("<td>").Append(Signed(pnl)).Append(' ').Append(E(p.RealizedPnl.Currency.Code)).Append("</td>");
+                sb.Append("<td>").Append(Signed(pnl, p.RealizedPnl.Currency)).Append(' ').Append(E(p.RealizedPnl.Currency.Code)).Append("</td>");
                 sb.Append("<td>").Append(Signed(p.RealizedReturn * Scales.Percent)).Append("%</td>");
                 sb.Append("<td>").Append(p.Duration is { } held ? E(held.ToString(null, CultureInfo.InvariantCulture)) : "open").Append("</td></tr>\n");
             }
@@ -541,7 +541,7 @@ public static class TearsheetWriter
 
     // ----- charts -----
 
-    private static void Equity(StringBuilder sb, IReadOnlyList<EquityPoint> points)
+    private static void Equity(StringBuilder sb, IReadOnlyList<EquityPoint> points, Currency currency)
     {
         decimal low = points.Min(p => p.Equity);
         decimal high = points.Max(p => p.Equity);
@@ -551,7 +551,7 @@ public static class TearsheetWriter
         sb.Append("<polyline class=\"line\" points=\"");
         Points(sb, points, low, high, ChartHeight, p => p.Equity);
         sb.Append("\" />\n</svg>\n");
-        sb.Append("<p class=\"caption\">Lowest ").Append(N(low)).Append(", highest ").Append(N(high)).Append(".</p>\n");
+        sb.Append("<p class=\"caption\">Lowest ").Append(N(low, currency)).Append(", highest ").Append(N(high, currency)).Append(".</p>\n");
     }
 
     private static void Underwater(StringBuilder sb, IReadOnlyList<EquityPoint> points)
@@ -692,6 +692,11 @@ public static class TearsheetWriter
         value.ToString("N" + places.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
 
     private static string Signed(decimal value) => (value > 0m ? "+" : string.Empty) + N(value);
+
+    /// <summary>An amount of money in <paramref name="currency"/>, to the places it carries; see <see cref="AmountText"/>.</summary>
+    private static string N(decimal amount, Currency currency) => AmountText.Of(amount, currency);
+
+    private static string Signed(decimal amount, Currency currency) => (amount > 0m ? "+" : string.Empty) + N(amount, currency);
 
     private static string F(double value) =>
         double.IsFinite(value) ? value.ToString("F2", CultureInfo.InvariantCulture) : "not available";
