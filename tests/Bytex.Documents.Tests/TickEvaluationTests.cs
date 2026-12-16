@@ -431,4 +431,92 @@ public sealed class TickEvaluationTests
         Assert.Equal(2, onQuotes.BarFrames);
         Assert.Equal(2, onTrades.BarFrames);
     }
+
+    [Fact]
+    public void Data_price_preserves_half_tick_quote_midpoint_and_matches_data_quotes_mid()
+    {
+        Instrument instrument = Instrument();
+        CandleSeries candleSeries = Bars(instrument);
+        List<Seen> seen = [];
+
+        StrategyDocument document = DocumentJson.Deserialize($$"""
+            {
+              "schemaVersion": "2.0",
+              "id": "half-tick-quote-price",
+              "name": "Half-tick quote price",
+              "evaluation": "quote",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "now", "type": "data.price" },
+                { "id": "quotes", "type": "data.quotes" },
+                { "id": "rec", "type": "{{Recorder}}" },
+                { "id": "above", "type": "cond.compare", "params": { "op": "gte", "value": "100.02" } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.01" }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "now:value", "to": "rec:value" },
+                { "from": "now:value", "to": "above:a" },
+                { "from": "above:out", "to": "buy:trigger" }
+              ]
+            }
+            """);
+
+        QuoteTick SpreadQuote(int minute, long offsetNanos, decimal bid, decimal ask)
+        {
+            UnixNanos ts = _start.AddNanos((minute * Minute) + offsetNanos);
+            return new QuoteTick(instrument.Id, instrument.MakePrice(bid), instrument.MakePrice(ask),
+                instrument.MakeQuantity(5m), instrument.MakeQuantity(5m), ts, ts);
+        }
+
+        List<IData> data =
+        [
+            Bar(instrument, candleSeries, 0, 100m, 100m, 100m, 100m),
+            SpreadQuote(0, Minute / 4, 100.00m, 100.01m),
+            SpreadQuote(0, Minute / 2, 100.01m, 100.02m),
+        ];
+
+        (BacktestResult result, DocumentStrategy strategy) = Run(document, data, CatalogWith(seen));
+
+        decimal?[] quoteValues = [.. seen.Where(s => s.Trigger == FrameTrigger.Quote).Select(s => s.Value)];
+        Assert.Equal([100.005m, 100.015m], quoteValues);
+        Assert.Equal(strategy.LastValues["quotes:mid"], strategy.LastValues["now:value"]);
+        Assert.Equal(0, result.TotalOrders);
+    }
+
+    [Fact]
+    public void Data_price_matches_sub_tick_bar_close_on_mid_bars()
+    {
+        Instrument instrument = Instrument();
+        CandleSeries midSeries = new(instrument.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Mid));
+
+        StrategyDocument document = DocumentJson.Deserialize("""
+            {
+              "schemaVersion": "2.0",
+              "id": "mid-bar-price",
+              "name": "Mid bar close price",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "mid", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "now", "type": "data.price" },
+                { "id": "above", "type": "cond.compare", "params": { "op": "gt", "value": "100.00" } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.01" }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "now:value", "to": "above:a" },
+                { "from": "above:out", "to": "buy:trigger" }
+              ]
+            }
+            """);
+
+        Price halfTick = new(100.005m, 3);
+        Bar midBar = new(midSeries, halfTick, halfTick, halfTick, halfTick, instrument.MakeQuantity(10m), _start, _start);
+
+        (BacktestResult result, DocumentStrategy strategy) = Run(document, [midBar]);
+
+        Assert.Equal(100.005m, strategy.LastValues["bars:close"]);
+        Assert.Equal(100.005m, strategy.LastValues["now:value"]);
+        Assert.Equal(1, result.TotalOrders);
+    }
 }

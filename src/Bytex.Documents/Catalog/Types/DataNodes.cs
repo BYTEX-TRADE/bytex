@@ -283,7 +283,7 @@ internal static class DataNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            ctx.Set("value", Ctx.Instrument?.MakePrice(ctx.Last).Value ?? ctx.Last);
+            ctx.Set("value", ctx.Last);
             ctx.Set("isTick", !ctx.IsBarClose);
         }
     }
