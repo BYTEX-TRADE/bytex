@@ -1,5 +1,11 @@
 using Bytex.Backtest;
+using Bytex.Core.Caching;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
+using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 using Bytex.Documents.Runtime;
 using Bytex.Documents.Schema;
 using Bytex.Documents.Validation;
@@ -220,5 +226,160 @@ public sealed class PhaseAndExitLevelTests
         Assert.Contains(strategy.Decisions, d => d.Kind == "order" && d.NodeId == "enter");
         Assert.NotEmpty(result.Positions);
         Assert.DoesNotContain(strategy.Decisions, d => d.Kind is "skip" or "rejected" && d.Message.Contains("entry", StringComparison.Ordinal));
+    }
+
+    private static CurrencyPair HalfDollarTickPair() => new(new InstrumentSpec
+    {
+        Id = new MarketKey(new Symbol("ASSETUSDT"), Fixtures.Sim),
+        AssetClass = AssetClass.Crypto,
+        InstrumentClass = InstrumentClass.Spot,
+        QuoteCurrency = Currencies.USDT,
+        BaseCurrency = Currencies.BTC,
+        PricePrecision = 1,
+        SizePrecision = 3,
+        PriceIncrement = new Price(0.5m, 1),
+        SizeIncrement = new Quantity(0.001m, 3),
+        MinQuantity = new Quantity(0.001m, 3),
+    });
+
+    private static (BacktestResult Result, DocumentStrategy Strategy, ICache Cache) RunBracketMath(StrategyDocument document)
+    {
+        CurrencyPair instrument = HalfDollarTickPair();
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+        UnixNanos start = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        Price p100 = instrument.MakePrice(100.0m);
+        Bar bar = new(series, p100, p100, p100, p100, instrument.MakeQuantity(1000m), start, start);
+
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "bracket-rounded-sizing" });
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Cash,
+            StartingBalances = [new Money(10_000m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        });
+        engine.AddData([bar]);
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = new StrategyId("Doc-001") });
+        engine.AddStrategy(strategy);
+        engine.Run();
+        return (engine.GetResult(), strategy, engine.TradingRuntime.Cache);
+    }
+
+    [Fact]
+    public void A_bracket_risk_percent_sizing_uses_the_tick_rounded_stop_price()
+    {
+        // Close = 100.0 on a 0.5-tick instrument; unrounded stop = 98.7 rounds to 98.5 (distance = 1.5, not 1.3).
+        // Risking 1% of 10,000 USDT = 100 USDT -> floor(100 / 1.5, 0.001) = 66.666 units.
+        StrategyDocument doc = DocumentJson.Deserialize("""
+            {
+              "schemaVersion": "2.0",
+              "id": "bracket-risk-rounded-stop",
+              "name": "Bracket risk sizing on rounded stop",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/ASSETUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "gate", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+                { "id": "stopExpr", "type": "ind.math", "params": { "op": "multiply", "value": "0.987" } },
+                { "id": "targetExpr", "type": "ind.math", "params": { "op": "multiply", "value": "1.05" } },
+                { "id": "enter", "type": "act.bracket", "params": { "side": "buy", "sizing": { "mode": "riskPercent", "value": "1" }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "bars:close", "to": "gate:a" },
+                { "from": "bars:close", "to": "stopExpr:a" },
+                { "from": "bars:close", "to": "targetExpr:a" },
+                { "from": "gate:out", "to": "enter:trigger" },
+                { "from": "stopExpr:value", "to": "enter:stop" },
+                { "from": "targetExpr:value", "to": "enter:target" }
+              ]
+            }
+            """);
+        Assert.True(new DocumentValidator().Validate(doc).IsValid);
+
+        (_, _, ICache cache) = RunBracketMath(doc);
+
+        Order stopOrder = Assert.Single(cache.Orders(), o => o.Type == OrderType.StopMarket);
+        Order entryOrder = Assert.Single(cache.Orders(), o => !o.IsReduceOnly);
+        Assert.Equal(98.5m, stopOrder.TriggerPrice!.Value.Value);
+        Assert.Equal(66.666m, entryOrder.Quantity.Value);
+    }
+
+    [Fact]
+    public void A_bracket_max_notional_ceiling_uses_the_tick_rounded_entry_price()
+    {
+        // Unrounded entry = 99.8 rounds up to 100.0 on a 0.5-tick instrument.
+        // With maxNotional = 1000 USDT, quantity at 100.0 is 10.000 (not 10.020 from 1000 / 99.8).
+        StrategyDocument doc = DocumentJson.Deserialize("""
+            {
+              "schemaVersion": "2.0",
+              "id": "bracket-rounded-entry-ceiling",
+              "name": "Bracket ceiling on rounded entry",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/ASSETUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "gate", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+                { "id": "entryExpr", "type": "ind.math", "params": { "op": "multiply", "value": "0.998" } },
+                { "id": "stopExpr", "type": "ind.math", "params": { "op": "multiply", "value": "0.95" } },
+                { "id": "targetExpr", "type": "ind.math", "params": { "op": "multiply", "value": "1.10" } },
+                { "id": "enter", "type": "act.bracket", "params": { "side": "buy", "sizing": { "mode": "fixed", "value": "50", "maxNotional": "1000" }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "bars:close", "to": "gate:a" },
+                { "from": "bars:close", "to": "entryExpr:a" },
+                { "from": "bars:close", "to": "stopExpr:a" },
+                { "from": "bars:close", "to": "targetExpr:a" },
+                { "from": "gate:out", "to": "enter:trigger" },
+                { "from": "entryExpr:value", "to": "enter:entry" },
+                { "from": "stopExpr:value", "to": "enter:stop" },
+                { "from": "targetExpr:value", "to": "enter:target" }
+              ]
+            }
+            """);
+        Assert.True(new DocumentValidator().Validate(doc).IsValid);
+
+        (_, _, ICache cache) = RunBracketMath(doc);
+
+        Order entryOrder = Assert.Single(cache.Orders(), o => !o.IsReduceOnly);
+        Assert.Equal(10.000m, entryOrder.Quantity.Value);
+    }
+
+    [Fact]
+    public void A_bracket_skipped_for_wrong_side_levels_does_not_emit_a_sizing_event()
+    {
+        // Unrounded stop = 99.8 rounds up to 100.0 (equal to entry 100.0), so the bracket is skipped.
+        // Sizing must not run or emit a sizing-capped event before level validation rejects the setup.
+        StrategyDocument doc = DocumentJson.Deserialize("""
+            {
+              "schemaVersion": "2.0",
+              "id": "bracket-skip-before-sizing",
+              "name": "Bracket rejects invalid levels before sizing",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/ASSETUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "gate", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+                { "id": "stopExpr", "type": "ind.math", "params": { "op": "multiply", "value": "0.998" } },
+                { "id": "targetExpr", "type": "ind.math", "params": { "op": "multiply", "value": "1.10" } },
+                { "id": "enter", "type": "act.bracket", "params": { "side": "buy", "sizing": { "mode": "fixed", "value": "50", "maxNotional": "1000" }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "bars:close", "to": "gate:a" },
+                { "from": "bars:close", "to": "stopExpr:a" },
+                { "from": "bars:close", "to": "targetExpr:a" },
+                { "from": "gate:out", "to": "enter:trigger" },
+                { "from": "stopExpr:value", "to": "enter:stop" },
+                { "from": "targetExpr:value", "to": "enter:target" }
+              ]
+            }
+            """);
+        Assert.True(new DocumentValidator().Validate(doc).IsValid);
+
+        (BacktestResult result, DocumentStrategy strategy, _) = RunBracketMath(doc);
+
+        Assert.Empty(result.Orders);
+        Assert.Contains(strategy.Decisions, d => d.Kind == "skip" && d.NodeId == "enter");
+        Assert.DoesNotContain(strategy.Decisions, d => d.Kind == "sizing" && d.NodeId == "enter");
     }
 }
