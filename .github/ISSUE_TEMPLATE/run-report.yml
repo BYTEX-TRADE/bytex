@@ -34,13 +34,13 @@ body:
 
         **Bash or zsh**
         ```bash
-        BYTEX_LIVE_VENUE_TESTS=1 dotnet test tests/Bytex.Adapters.Tests --filter "FullyQualifiedName~Live"
+        BYTEX_LIVE_VENUE_TESTS=1 dotnet test tests/Bytex.Adapters.Tests --filter "FullyQualifiedName~Bytex.Adapters.Tests.Live."
         ```
 
         **PowerShell**
         ```powershell
         $env:BYTEX_LIVE_VENUE_TESTS = '1'
-        dotnet test tests/Bytex.Adapters.Tests --filter "FullyQualifiedName~Live"
+        dotnet test tests/Bytex.Adapters.Tests --filter "FullyQualifiedName~Bytex.Adapters.Tests.Live."
         ```
   - type: textarea
     id: venues
