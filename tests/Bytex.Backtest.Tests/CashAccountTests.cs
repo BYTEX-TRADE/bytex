@@ -12,6 +12,26 @@ namespace Bytex.Backtest.Tests;
 public sealed class CashAccountTests
 {
     [Fact]
+    public void A_restored_partially_filled_order_reserves_only_its_outstanding_quantity()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.Quote(1000, 99.90m, 100m, size: 2m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(5m), sim.Px(100m))))
+            .Quote(2000, 101m, 101.10m);
+        sim.Engine.Run(streaming: true);
+        Assert.Equal(sim.Qty(3m), order!.LeavesQuantity);
+
+        sim.Exchange.Reset();
+        sim.Exchange.RestoreOrder(order, order.VenueOrderId!.Value);
+        sim.Exchange.InitializeAccount();
+
+        // Three units at 100 plus 0.2% taker fees.
+        Assert.Equal(new Money(300.60m, Currencies.USDT), sim.Account.BalanceLocked(Currencies.USDT));
+        sim.Engine.End();
+    }
+
+    [Fact]
     public void Starting_balances_are_published_as_the_first_account_state_in_every_configured_currency()
     {
         using SimHarness sim = SimHarness.Spot(new SimOptions

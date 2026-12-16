@@ -354,7 +354,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
 
         engine.RestoreOrder(order, venueOrderId);
         _orders[order.ClientOrderId] = order;
-        Reserve(order);
+        Reserve(order, order.LeavesQuantity);
         if (linkedOrderIds is { Count: > 0 })
         {
             _restoredLinks[order.ClientOrderId] = linkedOrderIds;
