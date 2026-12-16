@@ -1,0 +1,228 @@
+{
+  "schemaVersion": "2.0",
+  "id": "night-shift-pullback",
+  "name": "Night Shift Pullback",
+  "description": "Trend-filtered pullback reclaim: only buy when EMA50 is above EMA200 and price crosses back above EMA20; protect with a swing-low stop (0.5 ATR buffer) and a 2R target.",
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/OKX/BTC-USDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 15,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "pullbackEma",
+      "type": "int",
+      "label": "Pullback EMA",
+      "value": "20",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "trendFast",
+      "type": "int",
+      "label": "Trend fast EMA",
+      "value": "50",
+      "min": "10",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "trendSlow",
+      "type": "int",
+      "label": "Trend slow EMA",
+      "value": "200",
+      "min": "50",
+      "max": "400",
+      "step": "1"
+    },
+    {
+      "name": "sizePercent",
+      "type": "decimal",
+      "label": "Balance percent per entry",
+      "value": "10",
+      "min": "1",
+      "max": "100",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "emaPullback",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "pullbackEma"
+        }
+      }
+    },
+    {
+      "id": "emaTrendFast",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendFast"
+        }
+      }
+    },
+    {
+      "id": "emaTrendSlow",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendSlow"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "swing",
+      "type": "level.swing",
+      "params": {
+        "strength": 3
+      }
+    },
+    {
+      "id": "trendUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "reclaim",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above"
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": true,
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "sizePercent"
+          }
+        }
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "0.5"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "emaPullback:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaTrendFast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaTrendSlow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "swing:bars"
+    },
+    {
+      "from": "emaTrendFast:value",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "emaTrendSlow:value",
+      "to": "trendUp:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "emaPullback:value",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "swing:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ]
+}
