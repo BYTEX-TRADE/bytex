@@ -225,21 +225,29 @@ public sealed class BacktestEngine : IDisposable
     {
         ArgumentNullException.ThrowIfNull(data);
         int before = _data.Count;
-        foreach (IData element in data)
+        try
         {
-            // A chunk that starts before the run has already got to would be dispatched out of order - or, worse,
-            // skipped by the cursor and never dispatched at all. A caller feeding a run in pieces has to feed them in
-            // the order the run will read them, and finding out here beats finding out through a strategy that
-            // behaved oddly.
-            if (_lastDispatchedTs is { } last && element.CreatedTime < last)
+            foreach (IData element in data)
             {
-                throw new InvalidOperationException(
-                    $"This element is stamped {element.CreatedTime.Value} and the run has already dispatched up to "
-                    + $"{last.Value}. Data has to arrive in the order it will be read; a chunk that goes backwards "
-                    + "cannot be placed in a run that has already passed that moment.");
-            }
+                // A chunk that starts before the run has already got to would be dispatched out of order - or, worse,
+                // skipped by the cursor and never dispatched at all. A caller feeding a run in pieces has to feed them in
+                // the order the run will read them, and finding out here beats finding out through a strategy that
+                // behaved oddly.
+                if (_lastDispatchedTs is { } last && element.CreatedTime < last)
+                {
+                    throw new InvalidOperationException(
+                        $"This element is stamped {element.CreatedTime.Value} and the run has already dispatched up to "
+                        + $"{last.Value}. Data has to arrive in the order it will be read; a chunk that goes backwards "
+                        + "cannot be placed in a run that has already passed that moment.");
+                }
 
-            _data.Add(element);
+                _data.Add(element);
+            }
+        }
+        catch
+        {
+            _data.RemoveRange(before, _data.Count - before);
+            throw;
         }
 
         _dataSorted = false;
