@@ -674,6 +674,24 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)
     {
         Dictionary<string, string> symbol = new() { ["symbol"] = KucoinVenue.ToRawSymbol(marketKey) };
+        if (clientOrderId is { } stopId && IsUntriggeredStop(stopId))
+        {
+            // Until it triggers a stop order is in the venue's stop order list, not among the plain orders, so it is
+            // asked after there - as it is cancelled there. One that has triggered since is a plain order again.
+            try
+            {
+                JsonElement stops = await _http.GetSignedAsync("/api/v1/stop-order/queryOrderByClientOid", new Dictionary<string, string> { ["symbol"] = symbol["symbol"], ["clientOid"] = VenueOid(stopId) }, ct).ConfigureAwait(false);
+                if (stops.ValueKind == JsonValueKind.Array && stops.EnumerateArray().FirstOrDefault(s => s.Str("status") == "NEW") is { ValueKind: JsonValueKind.Object } waiting)
+                {
+                    return ParseOrder(waiting, stopOrder: true);
+                }
+            }
+            catch (KucoinApiException)
+            {
+                // Not in the stop order list: asked among the plain orders below.
+            }
+        }
+
         string? path = clientOrderId is { } c ? "/api/v1/hf/orders/client-order/" + Uri.EscapeDataString(VenueOid(c))
             : venueOrderId is { } v ? "/api/v1/hf/orders/" + Uri.EscapeDataString(v.Value)
             : null;

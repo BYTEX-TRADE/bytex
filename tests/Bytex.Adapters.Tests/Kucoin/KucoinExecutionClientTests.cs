@@ -643,6 +643,26 @@ public sealed class KucoinExecutionClientTests
     }
 
     [Fact]
+    public async Task Asking_after_a_stop_order_that_has_not_triggered_reads_it_from_the_stop_order_list()
+    {
+        // Until it triggers, a stop order lives in the venue's stop order list and not among the plain orders, which
+        // is why it is cancelled there. Asking after it is the same question, so it is asked in the same place.
+        await using Rig rig = await new Rig().ConnectAsync();
+        StopMarketOrder stop = await PlacedStopAsync(rig);
+        rig.Routes.On("GET", "/api/v1/stop-order/queryOrderByClientOid", KucoinPayloads.Envelope("""
+            [{"id":"stop-1","symbol":"BTC-USDT","userId":"633559791e1cbc0001f319bc","status":"NEW","type":"market","side":"sell","price":"0","size":"0.5","funds":null,"stp":null,"timeInForce":"GTC","cancelAfter":-1,"postOnly":false,"hidden":false,"iceberg":false,"visibleSize":null,"channel":"API","clientOid":"OID","remark":null,"tags":null,"orderTime":1740626554883000024,"domainId":"kucoin","tradeSource":"USER","tradeType":"TRADE","feeCurrency":"USDT","takerFeeRate":"0.001","makerFeeRate":"0.001","createdAt":1740626554884,"stop":"loss","stopTriggerTime":null,"stopPrice":"49000"}]
+            """.Replace("OID", stop.ClientOrderId.Value, StringComparison.Ordinal)));
+
+        OrderStatusReport? report = await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, stop.ClientOrderId, null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.NotNull(report);
+        Assert.Equal((stop.ClientOrderId, new VenueOrderId("stop-1"), OrderType.StopMarket, OrderStatus.Accepted), (report.ClientOrderId, report.VenueOrderId, report.OrderType, report.OrderStatus));
+        Assert.Equal((new Quantity(0.5m, 8), new Price(49_000m, 1)), (report.Quantity, report.TriggerPrice));
+        RecordedRequest request = Assert.Single(rig.Server.RequestsTo("/api/v1/stop-order/queryOrderByClientOid"));
+        Assert.Equal((stop.ClientOrderId.Value, "BTC-USDT"), (request.Query("clientOid"), request.Query("symbol")));
+    }
+
+    [Fact]
     public async Task Asking_after_one_order_reaches_the_venue()
     {
         // The command a strategy sends when it wants to know what became of an order. It used to be answered here by
