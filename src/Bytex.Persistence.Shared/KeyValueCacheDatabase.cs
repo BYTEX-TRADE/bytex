@@ -368,23 +368,36 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     public void SaveRuntimeModuleState(RuntimeModuleId runtimeModuleId, IDictionary<string, byte[]> state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        string key = Key("runtimeModules", runtimeModuleId.Value);
-        _db.KeyDelete(key);
-        if (state.Count > 0)
+        Dictionary<string, byte[]> snapshot = new(state.Count, StringComparer.Ordinal);
+        foreach (KeyValuePair<string, byte[]> entry in state)
         {
-            _db.HashSet(key, new Dictionary<string, byte[]>(state, StringComparer.Ordinal));
+            ArgumentNullException.ThrowIfNull(entry.Key, nameof(state));
+            ArgumentNullException.ThrowIfNull(entry.Value, nameof(state));
+            snapshot[entry.Key] = entry.Value;
         }
 
-        _db.SetAdd(IndexKey("runtimeModules"), runtimeModuleId.Value);
+        string key = Key("runtimeModules", runtimeModuleId.Value);
+        _db.KeyDelete(key);
+        if (snapshot.Count > 0)
+        {
+            _db.HashSet(key, snapshot);
+            _db.SetAdd(IndexKey("runtimeModules"), runtimeModuleId.Value);
+        }
     }
 
     public void Add(string key, byte[] value)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentNullException.ThrowIfNull(value);
         _db.StringSet(Key("general", key), value);
         _db.SetAdd(IndexKey("general"), key);
     }
 
-    public byte[]? Get(string key) => _db.StringGet(Key("general", key));
+    public byte[]? Get(string key)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        return _db.StringGet(Key("general", key));
+    }
 
     private void Write(string key, string json) => _db.StringSet(key, Encoding.UTF8.GetBytes(json));
 
