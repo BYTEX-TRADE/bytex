@@ -471,5 +471,7 @@ public static class BacktestSearchPlanner
 
     /// <summary>What makes two points the same point, for a search that must not pay twice for one answer.</summary>
     internal static string Key(BacktestParameterSet point) =>
-        $"{point.Strategy}|" + string.Join("|", point.Values.OrderBy(v => v.Key, StringComparer.Ordinal).Select(v => $"{v.Key}={v.Value}"));
+        // Lengths keep separators embedded in a path or value from impersonating another parameter.
+        $"{point.Strategy}|" + string.Join("|", point.Values.OrderBy(v => v.Key, StringComparer.Ordinal)
+            .Select(v => $"{v.Key.Length}:{v.Key}{v.Value.Length}:{v.Value}"));
 }
