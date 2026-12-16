@@ -216,7 +216,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         _log = services.Logging.CreateLogger<SimulatedExchange>();
         foreach (Money balance in config.StartingBalances)
         {
-            _balances[balance.Currency] = balance.Amount;
+            Adjust(balance.Currency, balance.Amount);
         }
     }
 
@@ -293,7 +293,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         _announcedChildren.Clear();
         foreach (Money balance in _config.StartingBalances)
         {
-            _balances[balance.Currency] = balance.Amount;
+            Adjust(balance.Currency, balance.Amount);
         }
 
         _positions.Clear();

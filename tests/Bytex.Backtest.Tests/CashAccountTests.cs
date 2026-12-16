@@ -12,6 +12,25 @@ namespace Bytex.Backtest.Tests;
 public sealed class CashAccountTests
 {
     [Fact]
+    public void Starting_amounts_in_the_same_currency_add_up_in_the_venue_and_result_after_reset()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            StartingBalances = [new Money(400m, Currencies.USDT), new Money(600m, Currencies.USDT)],
+        });
+
+        sim.Quote(1000, 100m, 100.10m).Run();
+
+        CurrencyStatistics stats = Assert.Single(sim.Engine.GetResult().Currencies);
+        Assert.Equal(1000m, stats.StartingBalance);
+        Assert.Equal(stats.StartingBalance, stats.EndingBalance);
+        Assert.Equal(new Money(1000m, Currencies.USDT), sim.Account.BalanceFree(Currencies.USDT));
+
+        sim.Engine.Reset();
+        Assert.Equal(1000m, sim.Balance(Currencies.USDT));
+    }
+
+    [Fact]
     public void Starting_balances_are_published_as_the_first_account_state_in_every_configured_currency()
     {
         using SimHarness sim = SimHarness.Spot(new SimOptions
