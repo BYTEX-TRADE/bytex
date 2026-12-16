@@ -232,8 +232,8 @@ public sealed class VolumeBarAggregator : BarAggregator
             remaining -= take;
             if (_cumulative >= step)
             {
-                Emit(eventTime);
                 _cumulative = 0m;
+                Emit(eventTime);
             }
         }
     }
@@ -262,8 +262,8 @@ public sealed class ValueBarAggregator : BarAggregator
             remainingValue -= takeValue;
             if (_cumulative >= step)
             {
-                Emit(eventTime);
                 _cumulative = 0m;
+                Emit(eventTime);
             }
         }
     }
