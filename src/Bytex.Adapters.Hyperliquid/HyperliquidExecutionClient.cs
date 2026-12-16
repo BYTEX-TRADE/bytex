@@ -915,18 +915,8 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     /// </summary>
     public override async Task<IReadOnlyList<FillReport>> GenerateFillReportsAsync(MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, CancellationToken ct)
     {
-        JsonElement data = await _http.InfoAsync(
-            HyperliquidReads.UserFills,
-            new Dictionary<string, object>(StringComparer.Ordinal) { [HyperliquidReads.User] = _credentials.Account },
-            ct).ConfigureAwait(false);
-
         List<FillReport> fills = new();
-        if (data.ValueKind != JsonValueKind.Array)
-        {
-            return fills;
-        }
-
-        foreach (JsonElement f in data.EnumerateArray())
+        foreach (JsonElement f in await FillRowsAsync(start, end, ct).ConfigureAwait(false))
         {
             Instrument? instrument = FindByCoin(f.Str(HyperliquidChannels.Coin));
             if (instrument is null || (marketKey is { } wanted && instrument.Id != wanted))
@@ -967,6 +957,70 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         }
 
         return [.. fills.OrderBy(f => f.EventTime.Value)];
+    }
+
+    /// <summary>
+    /// The account's fill rows. <c>userFills</c> answers with the newest 2000 and nothing older - on a live market
+    /// maker those reached back only eighteen hours - so a window with a start is read with
+    /// <c>userFillsByTime</c> instead, which answers up to 2000 at a time going forward from its start time.
+    /// </summary>
+    private async Task<IReadOnlyList<JsonElement>> FillRowsAsync(UnixNanos? start, UnixNanos? end, CancellationToken ct)
+    {
+        if (start is not { } from)
+        {
+            JsonElement data = await _http.InfoAsync(
+                HyperliquidReads.UserFills,
+                new Dictionary<string, object>(StringComparer.Ordinal) { [HyperliquidReads.User] = _credentials.Account },
+                ct).ConfigureAwait(false);
+
+            return data.ValueKind == JsonValueKind.Array ? [.. data.EnumerateArray()] : [];
+        }
+
+        List<JsonElement> rows = new();
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        long cursor = from.ToMilliseconds();
+        while (true)
+        {
+            Dictionary<string, object> fields = new(StringComparer.Ordinal)
+            {
+                [HyperliquidReads.User] = _credentials.Account,
+                [HyperliquidReads.StartTime] = cursor,
+            };
+
+            if (end is { } to)
+            {
+                fields[HyperliquidReads.EndTime] = to.ToMilliseconds();
+            }
+
+            JsonElement page = await _http.InfoAsync(UserFillsByTime, fields, ct).ConfigureAwait(false);
+            if (page.ValueKind != JsonValueKind.Array)
+            {
+                break;
+            }
+
+            int count = 0;
+            long newest = cursor;
+            foreach (JsonElement row in page.EnumerateArray())
+            {
+                count++;
+                newest = Math.Max(newest, row.Long(HyperliquidChannels.Time));
+                if (seen.Add(row.Str(HyperliquidChannels.TradeId) + "/" + row.Str(HyperliquidChannels.Oid)))
+                {
+                    rows.Add(row);
+                }
+            }
+
+            if (count < FillPage)
+            {
+                break;
+            }
+
+            // The next page starts at the newest fill's millisecond, which may hold fills this page had no room for;
+            // the ones already read are dropped above.
+            cursor = newest > cursor ? newest : cursor + 1;
+        }
+
+        return rows;
     }
 
     /// <summary>
@@ -1080,6 +1134,12 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     // The field names of the account and order reads, named once. The venue spells the same thing differently in
     // different reads - a size is "sz" on an order and "szi" on a position, and the position's is SIGNED - so these
     // are not interchangeable with the stream's.
+
+    /// <summary>An account's fills from a start time, oldest first, at most <see cref="FillPage"/> per answer.</summary>
+    private const string UserFillsByTime = "userFillsByTime";
+
+    /// <summary>The most fills either fill read answers with at once.</summary>
+    private const int FillPage = 2000;
 
     private const string MarginSummary = "marginSummary";
     private const string AccountValue = "accountValue";

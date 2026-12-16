@@ -748,6 +748,76 @@ public sealed class HyperliquidExecutionClientTests
     }
 
     [Fact]
+    public async Task Fill_reports_from_a_start_include_fills_older_than_the_newest_two_thousand()
+    {
+        // userFills answers with an account's 2000 most recent fills and nothing older - measured on 2026-12-16 on a
+        // live market maker, whose newest 2000 fills reached back only eighteen hours. userFillsByTime answers from a
+        // start time instead, 2000 at a time going forward. This account has 2001 fills since the start, one second
+        // apart, so the first of them is not among the newest 2000.
+        await using Rig rig = await new Rig().ConnectAsync();
+        const long start = 1790000000000L;
+        List<(long Time, object Row)> all = [.. Enumerable.Range(0, 2001).Select(i => (start + (i * 1000L), FillRow(start + (i * 1000L), i)))];
+        Func<RecordedRequest, StubResponse> venue = rig.Server.Handler;
+        rig.Server.Handler = request => AnswerFills(request, all) ?? venue(request);
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(
+            null, null, UnixNanos.FromMilliseconds(start), null, CancellationToken.None);
+
+        Assert.Equal(2001, fills.Count);
+        Assert.Equal(UnixNanos.FromMilliseconds(start), fills[0].EventTime);
+        Assert.Equal(2001, fills.Select(f => f.TradeId).Distinct().Count());
+    }
+
+    /// <summary>One fill on the account at the given millisecond, in the shape both fill reads answer with.</summary>
+    private static object FillRow(long time, int n) => new
+    {
+        coin = "BTC",
+        px = "83843.0",
+        sz = "0.001",
+        side = "A",
+        time,
+        startPosition = "1.0",
+        dir = "Close Long",
+        closedPnl = "0.0",
+        hash = "0xaa843fb6a70b0a5dabfd044530cd4d020487009c420e292f4e4ceb09660ee448",
+        oid = 556657630865L + n,
+        crossed = true,
+        fee = "0.037",
+        tid = 246814713305894L + n,
+        feeToken = "USDC",
+    };
+
+    /// <summary>
+    /// The two fill reads as the venue answers them: userFills with the newest 2000, newest first, and
+    /// userFillsByTime with up to 2000 from its start time, oldest first. Anything else is left to the rig.
+    /// </summary>
+    private static StubResponse? AnswerFills(RecordedRequest request, IReadOnlyList<(long Time, object Row)> all)
+    {
+        if (request.Path != HyperliquidVenue.InfoPath)
+        {
+            return null;
+        }
+
+        using JsonDocument doc = JsonDocument.Parse(request.Body);
+        JsonElement body = doc.RootElement;
+        string? type = body.GetProperty("type").GetString();
+        if (type == HyperliquidReads.UserFills)
+        {
+            return StubResponse.Json(JsonSerializer.Serialize(all.OrderByDescending(f => f.Time).Take(2000).Select(f => f.Row)));
+        }
+
+        if (type == "userFillsByTime")
+        {
+            long from = body.GetProperty("startTime").GetInt64();
+            long to = body.TryGetProperty("endTime", out JsonElement end) ? end.GetInt64() : long.MaxValue;
+            return StubResponse.Json(JsonSerializer.Serialize(
+                all.Where(f => f.Time >= from && f.Time <= to).OrderBy(f => f.Time).Take(2000).Select(f => f.Row)));
+        }
+
+        return null;
+    }
+
+    [Fact]
     public async Task An_order_status_query_needs_the_venues_own_id_and_says_nothing_without_one()
     {
         // The venue answers by its numeric id only - there is no read that takes a client order id - so an order
