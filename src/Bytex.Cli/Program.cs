@@ -96,7 +96,10 @@ internal static class Program
                     return 1;
                 }
 
-                Console.WriteLine($"Best: {best.PointText} ({search.Objective!.Figure} {best.Fitness}) in {best.Run.RunId}");
+                // A search that wants less ranks by the figure turned upside down. This line names the figure, so it
+                // prints the figure the run reported rather than the score it was ranked by.
+                decimal figure = search.Objective!.Minimize ? -best.Fitness!.Value : best.Fitness!.Value;
+                Console.WriteLine($"Best: {best.PointText} ({search.Objective.Figure} {figure.ToString(CultureInfo.InvariantCulture)}) in {best.Run.RunId}");
                 return 0;
             }
 
