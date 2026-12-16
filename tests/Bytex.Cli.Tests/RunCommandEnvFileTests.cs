@@ -293,4 +293,28 @@ public sealed class RunCommandEnvFileTests
         Assert.True(result.ExitCode == 0, result.AllOutput);
         Assert.Contains("Trading node TESTER-004 stopped", result.StdOut);
     }
+
+    [Fact]
+    public async Task Export_with_tab_separator_loads_credentials_and_ignores_nameless_assignment()
+    {
+        using TempDirectory temp = new();
+        const string envContent =
+            "export\tBINANCE_API_KEY=tab-binance-key-001\n" +
+            "export\tBINANCE_API_SECRET=\"tab-binance-secret-002\"\n" +
+            "export\tBYBIT_API_KEY=tab-bybit-key-003\n" +
+            "export\tBYBIT_API_SECRET='tab-bybit-secret-004'\n" +
+            "export\t=nameless-after-tab\n";
+
+        await using NodeRun run = await RunNodeAsync(temp, v => v.NodeConfig(), envContent);
+        (StubVenues venues, CliResult result) = run;
+
+        Assert.True(result.ExitCode == 0, result.AllOutput);
+        Assert.Contains("Loaded 4 variables", result.StdOut);
+        RecordedRequest account = venues.Single("/api/v3/account");
+        Assert.Equal("tab-binance-key-001", account.Header("X-MBX-APIKEY"));
+        Assert.Equal(BinanceSignatureWith("tab-binance-secret-002", account), account.Query("signature"));
+        RecordedRequest wallet = venues.Single("/v5/account/wallet-balance");
+        Assert.Equal("tab-bybit-key-003", wallet.Header("X-BAPI-API-KEY"));
+        Assert.Equal(BybitSignatureWith("tab-bybit-secret-004", "tab-bybit-key-003", wallet), wallet.Header("X-BAPI-SIGN"));
+    }
 }
