@@ -833,6 +833,21 @@ public sealed class DocumentValidator
                 }
             }
 
+            if (n.Type == "ind.psar")
+            {
+                // Each number has its own bounds, and the indicator also needs the two in order: the acceleration
+                // starts at the step and grows to the maximum, so a maximum below the step is refused when the node
+                // is built and the strategy faults before its first bar.
+                NodeParams p = new(n.Params, ResolveParameters(doc, null), ResolveTextParameters(doc));
+                decimal step = p.Dec("step", 0.02m), maximum = p.Dec("maximum", 0.2m);
+                if (maximum < step)
+                {
+                    f.Add(new Finding(FindingLevel.Block, Codes.ParamOutOfRange,
+                        $"Node '{n.Id}' parameter 'maximum' = {DocumentJson.FormatDecimal(maximum)} is below its step {DocumentJson.FormatDecimal(step)}.", n.Id,
+                        Fix: "Set the maximum to at least the step."));
+                }
+            }
+
             if (n.Type is "cond.all")
             {
                 CheckContradiction(doc, n, incoming, nodes, f);
