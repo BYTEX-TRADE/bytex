@@ -441,4 +441,57 @@ public sealed class BinanceDataClientRequestTests
         Assert.Equal(Enumerable.Range(499, 1000), response.Data.Cast<Bar>().Select(IndexOf));
         Assert.Single(rig.Server.RequestsTo("/api/v3/klines"));
     }
+
+    /// <summary>
+    /// This venue's month candles are calendar months: each opens at 00:00 UTC on the first and lasts 28 to 31 days.
+    /// A window that starts late in a 31-day month is covered from its first moment by the candle that opened on the
+    /// first of that month, more than 30 days before the start, and that candle belongs to the window by the same
+    /// rule as bar 99 above: it closes after the start.
+    /// </summary>
+    [Fact]
+    public async Task A_month_window_that_starts_late_in_a_31_day_month_keeps_the_candle_covering_its_start()
+    {
+        DateTimeOffset[] opens = [.. Enumerable.Range(0, 7).Select(m => new DateTimeOffset(2025, 12, 1, 0, 0, 0, TimeSpan.Zero).AddMonths(m))];
+        Routes routes = new Routes().On("GET", "/api/v3/klines", r => MonthKlines(r, opens));
+        await using LoopbackServer server = new(routes.Handle);
+        using BinanceHttp http = new(new BinanceDataClientConfig { BaseUrlHttp = server.HttpBase });
+        CandleSeries monthly = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/month/1/last/provider");
+        DateTimeOffset start = new(2026, 3, 31, 12, 0, 0, TimeSpan.Zero);
+        DateTimeOffset end = new(2026, 5, 20, 0, 0, 0, TimeSpan.Zero);
+        DateTimeOffset now = new(2026, 7, 1, 0, 0, 0, TimeSpan.Zero);
+
+        IReadOnlyList<Bar> bars = await BinanceHistory.FetchBarsAsync(
+            http, BinanceExecRig.Spot(), monthly, UnixNanos.FromDateTimeOffset(start), UnixNanos.FromDateTimeOffset(end), null, UnixNanos.FromDateTimeOffset(now));
+
+        // March closes on 1 April, after the start; April and May open inside the window; June opens after its end.
+        DateTimeOffset[] closes =
+        [
+            new(2026, 4, 1, 0, 0, 0, TimeSpan.Zero),
+            new(2026, 5, 1, 0, 0, 0, TimeSpan.Zero),
+            new(2026, 6, 1, 0, 0, 0, TimeSpan.Zero),
+        ];
+        Assert.Equal(closes.Select(c => UnixNanos.FromDateTimeOffset(c)), bars.Select(b => b.EventTime));
+    }
+
+    /// <summary>Month candles as this venue serves them: those opening inside [startTime, endTime], oldest first.</summary>
+    private static StubResponse MonthKlines(RecordedRequest request, IReadOnlyList<DateTimeOffset> opens)
+    {
+        long start = long.Parse(request.Query("startTime")!, CultureInfo.InvariantCulture);
+        long end = long.Parse(request.Query("endTime")!, CultureInfo.InvariantCulture);
+        int limit = int.Parse(request.Query("limit")!, CultureInfo.InvariantCulture);
+        StringBuilder json = new("[");
+        foreach (DateTimeOffset open in opens.Where(o => o.ToUnixTimeMilliseconds() >= start && o.ToUnixTimeMilliseconds() <= end).Take(limit))
+        {
+            if (json.Length > 1)
+            {
+                json.Append(',');
+            }
+
+            long openMs = open.ToUnixTimeMilliseconds();
+            long closeMs = open.AddMonths(1).ToUnixTimeMilliseconds() - 1;
+            json.Append(CultureInfo.InvariantCulture, $"[{openMs},\"100.00\",\"110.00\",\"90.00\",\"105.00\",\"1.00000\",{closeMs},\"0\",10,\"0\",\"0\",\"0\"]");
+        }
+
+        return StubResponse.Json(json.Append(']').ToString());
+    }
 }
