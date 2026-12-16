@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Bytex.Cli.Tests.Support;
 
@@ -154,6 +155,30 @@ public sealed class DocumentCommandTests
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains("needs an objective", result.AllOutput, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Validate_does_not_call_a_catalog_short_of_history_when_it_holds_the_warm_up_and_a_bar_to_act_on()
+    {
+        // ema-cross warms up over its slow EMA, 30 bars, and the data-range check asks for the warm-up plus one bar to
+        // act on: 31 bars. A catalog holding exactly 31 consecutive one-minute bars has that much, so the check must
+        // not warn that it has less data than a 30-bar warm-up.
+        using TempDirectory temp = new();
+        string catalog = temp.Combine("catalog");
+        await CliRunner.RunAsync(["catalog", "add-instrument", "--path", catalog, "--file", temp.File("btcusdt.json", InstrumentJson)]);
+        string bars = "timestamp,open,high,low,close,volume\n" + string.Concat(Enumerable.Range(0, 31).Select(i =>
+            (1_700_000_040_000L + (i * 60_000L)).ToString(CultureInfo.InvariantCulture) + ",30000.00,30010.00,29990.00,30000.00,1\n"));
+        CliResult imported = await CliRunner.RunAsync(["catalog", "import-csv", "-p", catalog, "-f", temp.File("bars.csv", bars), "-k", "bars", "-i", "bx-market:v2/SIM/BTCUSDT", "--candle-series", CandleSeries, "--timestamp-format", "unix_ms"]);
+        Assert.Contains("Imported 31 bars", imported.StdOut, StringComparison.Ordinal);
+        string documents = temp.Combine("documents");
+        Assert.Equal(0, (await CliRunner.RunAsync(["documents", "examples", "-o", documents])).ExitCode);
+
+        CliResult result = await CliRunner.RunAsync(["documents", "validate", "--document", Path.Combine(documents, "ema-cross.json"), "--catalog", catalog, "--json"]);
+
+        using JsonDocument report = JsonDocument.Parse(result.StdOut);
+        Assert.DoesNotContain(
+            report.RootElement.GetProperty("findings").EnumerateArray(),
+            f => f.GetProperty("code").GetString() == "DATA_RANGE_INSUFFICIENT");
     }
 
     // Six one-minute bars climbing then falling, enough for a 2/3 EMA cross in each direction.

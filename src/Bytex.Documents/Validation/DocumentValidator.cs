@@ -981,7 +981,9 @@ public sealed class DocumentValidator
             CandleSeries candleSeries = ToCandleSeries(b, MarketKey.Parse(iref.MarketKey));
             if (context.DataRange(candleSeries) is { } range && candleSeries.Spec.IsTimeAggregated)
             {
-                long available = range.End.Value - range.Start.Value;
+                // The range runs from the first bar's timestamp to the last one's, so N bars span N - 1 intervals; one
+                // interval is added back to count the bars rather than the gaps between them.
+                long available = range.End.Value - range.Start.Value + candleSeries.Spec.IntervalNanos;
                 long needed = (warmup + 1) * candleSeries.Spec.IntervalNanos;
                 if (available < needed)
                 {
