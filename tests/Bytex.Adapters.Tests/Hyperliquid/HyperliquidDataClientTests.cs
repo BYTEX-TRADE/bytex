@@ -238,6 +238,34 @@ public sealed class HyperliquidDataClientTests
     }
 
     [Fact]
+    public async Task The_book_also_publishes_full_multi_level_OrderBookDeltas_snapshots_with_monotonic_sequence()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Book(rig.Btc), CancellationToken.None);
+        await rig.NextSubscriptionAsync();
+
+        string payload = """{"channel":"l2Book","data":""" + HyperliquidPayloads.BtcBook + "}";
+        await rig.Session.SendTextAsync(payload);
+        await rig.Session.SendTextAsync(payload);
+
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        OrderBookDeltas first = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.Equal(rig.Btc, first.MarketKey);
+        Assert.Equal(RecordFlags.Snapshot | RecordFlags.Last, first.Flags);
+        Assert.Equal(UnixNanos.FromMilliseconds(1790358575700L), first.EventTime);
+        Assert.Equal(11, first.Deltas.Count);
+        Assert.Equal(BookAction.Clear, first.Deltas[0].Action);
+        Assert.Equal(5, first.Deltas.Count(d => d.Action == BookAction.Add && d.Order.Side == OrderSide.Buy));
+        Assert.Equal(5, first.Deltas.Count(d => d.Action == BookAction.Add && d.Order.Side == OrderSide.Sell));
+        Assert.Equal(83763m, first.Deltas[5].Order.Price.Value);
+        Assert.Equal(83772m, first.Deltas[10].Order.Price.Value);
+
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        OrderBookDeltas second = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.True(second.Sequence > first.Sequence);
+    }
+
+    [Fact]
     public async Task A_candle_is_published_when_the_next_one_arrives_rather_than_on_a_timer()
     {
         // The venue republishes a forming candle and never says one is closed, so the arrival of its successor is
