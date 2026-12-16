@@ -2,10 +2,12 @@ using Bytex.Backtest;
 using Bytex.Core.Caching;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.TradingRuntime;
 using Bytex.Documents.Runtime;
 using Bytex.Documents.Schema;
 using Bytex.Documents.Validation;
@@ -308,5 +310,98 @@ public sealed class PositionNodeTests
 
         Assert.DoesNotContain(restarted.Decisions, d => d.Kind == "close");
         Assert.Equal(price, restarted.LastValues["pos:lastExitPrice"]);
+    }
+
+    [Fact]
+    public void AvgEntry_and_lastExitPrice_preserve_actual_prices_when_instrument_is_not_in_cache()
+    {
+        const string PhasedWatch = """
+            {
+              "schemaVersion": "2.0",
+              "id": "watch-position-no-instrument",
+              "name": "Watch position without instrument in cache",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "gate", "type": "cond.compare", "params": { "op": "gt", "value": "999999" } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.05" }, "onlyWhenFlat": true } },
+                { "id": "pos", "type": "data.position" }
+              ],
+              "edges": [
+                { "from": "bars:close", "to": "gate:a" },
+                { "from": "gate:out", "to": "buy:trigger" }
+              ],
+              "phases": [
+                { "id": "watch", "name": "Watch", "nodes": [ "pos" ], "initial": true },
+                { "id": "trade", "name": "Trade", "nodes": [ "buy" ] }
+              ],
+              "transitions": [
+                { "from": "watch", "to": "trade", "on": "gate:out" }
+              ]
+            }
+            """;
+
+        StrategyDocument document = DocumentJson.Deserialize(PhasedWatch);
+        Instrument instrument = Fixtures.BtcUsdt();
+        CandleSeries candleSeries = Fixtures.MinuteBars(instrument);
+        UnixNanos ts = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, 1, 0, 1, 0, TimeSpan.Zero));
+        StrategyId strategyId = new("Doc-001");
+
+        OrderFilled openFill = new(
+            new ModuleHostId("TESTER-001"),
+            strategyId,
+            instrument.Id,
+            new ClientOrderId("O-1"),
+            new VenueOrderId("V-1"),
+            new AccountId("SIM-001"),
+            new TradeId("T-1"),
+            new PositionId("P-1"),
+            OrderSide.Buy,
+            OrderType.Market,
+            instrument.MakeQuantity(0.05m),
+            instrument.MakePrice(49_111.25m),
+            Currencies.USDT,
+            Money.Zero(Currencies.USDT),
+            LiquiditySide.Taker,
+            Guid.NewGuid(),
+            ts,
+            ts);
+        Position openPosition = new(instrument, openFill);
+
+        byte[] savedBytes = System.Text.Encoding.UTF8.GetBytes("""
+            {"phase":"watch","index":5,"hadPosition":true,"nodes":{"pos":{"lastExitPrice":48123.45,"lastExitIndex":3,"lastExitTs":1735689600000000000,"openedAt":4,"adds":1}}}
+            """);
+
+        using BacktestEngine engine = new(new BacktestEngineConfig
+        {
+            RunId = "pos-null-instrument",
+            TradingRuntime = new TradingRuntimeConfig
+            {
+                Environment = TradingEnvironment.Backtest,
+                LoadState = true,
+                SaveState = false,
+            },
+        });
+        // Deliberately omit engine.AddInstrument(instrument) so Ctx.Instrument is null during compilation and evaluation.
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Cash,
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT)],
+        });
+        Bar bar = new(candleSeries, instrument.MakePrice(55_000m), instrument.MakePrice(55_000m), instrument.MakePrice(55_000m), instrument.MakePrice(55_000m), instrument.MakeQuantity(1m), ts, ts);
+        engine.AddData(new IData[] { bar });
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = strategyId });
+        engine.AddStrategy(strategy);
+        engine.TradingRuntime.Cache.AddPosition(openPosition);
+        engine.TradingRuntime.Cache.SaveRuntimeModuleState(strategy.RuntimeModuleId, new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["document"] = savedBytes });
+        engine.Run();
+
+        Assert.False(strategy.IsFaulted);
+        Assert.Equal(1, strategy.BarFrames);
+        Assert.Equal(true, strategy.LastValues["pos:open"]);
+        Assert.Equal(Price.FromDecimal(49_111.25m), strategy.LastValues["pos:avgEntry"]);
+        Assert.Equal(Price.FromDecimal(48_123.45m), strategy.LastValues["pos:lastExitPrice"]);
     }
 }
