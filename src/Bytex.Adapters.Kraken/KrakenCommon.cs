@@ -317,8 +317,9 @@ public static class KrakenVenue
         Uri publicBase = new(WsBase(s) + WsVersion);
 
         // A loopback recording is one server serving both halves, so the substitution is only applied to the venue's
-        // own host. Rewriting 127.0.0.1 would point the private socket at a machine that is not there.
-        if (publicBase.IsLoopback)
+        // own host. Rewriting 127.0.0.1 would point the private socket at a machine that is not there, and rewriting
+        // a proxy's or a recorder's host would send the private half past it, to the venue, on the proxy's port.
+        if (!string.Equals(publicBase.Host, new Uri(DefaultWsBase).Host, StringComparison.OrdinalIgnoreCase))
         {
             return publicBase;
         }
