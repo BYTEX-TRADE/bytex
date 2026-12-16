@@ -420,7 +420,9 @@ public sealed class BacktestNode
                     BacktestResult result = await RunAsync(run, token).ConfigureAwait(false);
                     finished[item.At] = description with { Result = result };
                 }
-                catch (Exception e) when (e is not OperationCanceledException)
+                // A cancellation is the batch being stopped, and goes through. An OperationCanceledException nobody asked
+                // for - HttpClient reports a request that timed out as one - is a run that failed like any other.
+                catch (Exception e) when (e is not OperationCanceledException || !token.IsCancellationRequested)
                 {
                     _log.LogError(e, "Run {RunId} of the batch failed", description.RunId);
                     finished[item.At] = description with { Failure = e.Message };

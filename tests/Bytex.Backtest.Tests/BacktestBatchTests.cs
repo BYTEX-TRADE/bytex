@@ -550,6 +550,51 @@ public sealed class BacktestBatchTests : IDisposable
             rows.Single(r => r.Parameters == "tradeSize=4").TotalPnl);
     }
 
+    [Fact]
+    public async Task A_run_that_times_out_is_a_line_with_its_reason_rather_than_the_end_of_the_batch()
+    {
+        // HttpClient reports a request that took too long as a TaskCanceledException - an OperationCanceledException -
+        // although nobody cancelled anything: the batch was handed no token at all. That is a run that failed, as a
+        // run with no data is, and the runs beside it still have to be in the table.
+        await WriteCatalogAsync(withEth: false);
+        PluginRegistry registry = new();
+        registry.AddStrategyProvider(new TimesOutForOneSize(2m));
+        BacktestBatchConfig batch = new()
+        {
+            Run = Run("timeout"),
+            Sweeps = [new BacktestSweep { Path = "tradeSize", Values = ["1", "2", "4"] }],
+        };
+
+        BacktestBatch done = await new BacktestNode(registry).RunBatchAsync(batch);
+
+        Assert.Equal(3, done.Runs.Count);
+        Assert.Equal(2, done.Completed);
+        Assert.Equal(1, done.Failed);
+        BacktestBatchRow failed = Assert.Single(done.Rows(Currencies.USDT), r => r.Failure.Length > 0);
+        Assert.Equal("tradeSize=2", failed.Parameters);
+        Assert.Contains("Timeout", failed.Failure, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The test strategy, except that one trade size cannot be built because what it fetches times out, reported the
+    /// way HttpClient reports it.
+    /// </summary>
+    private sealed class TimesOutForOneSize(decimal size) : IStrategyProvider
+    {
+        private readonly EmaCrossProvider _inner = new();
+
+        public string Id => _inner.Id;
+
+        public IReadOnlyList<StrategyDescriptor> Describe() => _inner.Describe();
+
+        public ValidationResult Validate(StrategyDefinition definition) => _inner.Validate(definition);
+
+        public Bytex.Core.Trading.Strategy Create(StrategyDefinition definition) =>
+            definition.Payload.GetProperty("tradeSize").GetDecimal() == size
+                ? throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing.")
+                : _inner.Create(definition);
+    }
+
     private static string Fingerprint(BacktestBatch batch) => string.Join(
         " | ",
         batch.Runs.Select(r => $"{r.Index} {r.Instrument} {r.ParameterText} {r.Result?.TotalOrders} {r.Result?.Currencies.FirstOrDefault(c => c.Currency.Equals(Currencies.USDT))?.TotalPnl}"));
