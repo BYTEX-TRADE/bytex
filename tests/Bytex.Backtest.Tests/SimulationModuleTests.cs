@@ -265,6 +265,21 @@ public sealed class SimulationModuleTests
     }
 
     [Fact]
+    public void Modules_see_the_first_instants_before_and_at_the_epoch_once_each()
+    {
+        Spy spy = new();
+        using SimHarness sim = SimHarness.Perp(new SimOptions { Modules = [spy] });
+
+        foreach (long time in new long[] { -2, -1, -1, 0, -1, 1 })
+        {
+            sim.Engine.Clock.SetTime(new UnixNanos(time));
+            sim.Exchange.ProcessDueCommands(new UnixNanos(time));
+        }
+
+        Assert.Equal([-2L, -1L, 0L, 1L], spy.Seen);
+    }
+
+    [Fact]
     public void A_behaviour_sees_the_clock_move_forwards_only()
     {
         // A run interleaving instruments, or replaying a book and a quote at the same instant, can offer a timestamp
