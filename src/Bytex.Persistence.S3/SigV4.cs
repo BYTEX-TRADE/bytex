@@ -47,6 +47,10 @@ internal static class SigV4
         string amzDate = now.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
         string dateStamp = now.UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
 
+        request.Headers.Remove("Authorization");
+        request.Headers.Remove("x-amz-date");
+        request.Headers.Remove("x-amz-content-sha256");
+        request.Headers.Remove("x-amz-security-token");
         request.Headers.TryAddWithoutValidation("x-amz-date", amzDate);
         request.Headers.TryAddWithoutValidation("x-amz-content-sha256", payloadHash);
         if (!string.IsNullOrEmpty(credentials.SessionToken))
@@ -60,7 +64,10 @@ internal static class SigV4
         SortedDictionary<string, string> headers = new(StringComparer.Ordinal) { ["host"] = host };
         foreach ((string name, IEnumerable<string> values) in Enumerate(request))
         {
-            headers[name.ToLowerInvariant()] = string.Join(",", values.Select(v => v.Trim()));
+            if (!name.Equals("Authorization", StringComparison.OrdinalIgnoreCase))
+            {
+                headers[name.ToLowerInvariant()] = string.Join(",", values.Select(TrimAll));
+            }
         }
 
         string canonicalHeaders = string.Concat(headers.Select(h => $"{h.Key}:{h.Value}\n"));
@@ -85,7 +92,15 @@ internal static class SigV4
             $"Credential={credentials.AccessKey}/{scope}, SignedHeaders={signedHeaders}, Signature={signature}");
     }
 
-    /// <summary>Every header on the request or its content, because both are signed if both are sent.</summary>
+    private static string TrimAll(string value)
+    {
+        string trimmed = value.Trim();
+        return trimmed.Contains("  ", StringComparison.Ordinal)
+            ? string.Join(' ', trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            : trimmed;
+    }
+
+    /// <summary>Enumerates both request and content headers for canonicalization.</summary>
     private static IEnumerable<(string Name, IEnumerable<string> Values)> Enumerate(HttpRequestMessage request)
     {
         foreach (KeyValuePair<string, IEnumerable<string>> header in request.Headers)

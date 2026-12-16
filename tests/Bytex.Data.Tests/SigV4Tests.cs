@@ -69,6 +69,48 @@ public sealed class SigV4Tests
     }
 
     [Fact]
+    public void Signing_collapses_internal_spaces_in_each_header_value()
+    {
+        static string Sign(string value)
+        {
+            using HttpRequestMessage request = new(HttpMethod.Get, "https://s3.example.com/key");
+            request.Headers.TryAddWithoutValidation("x-amz-meta-label", value);
+            SigV4.Sign(request, "/key", SigV4.EmptyPayloadHash, _credentials, "us-east-1", _when);
+            return Authorization(request);
+        }
+
+        Assert.Equal(Sign("a b"), Sign("a   b"));
+        Assert.NotEqual(Sign("a b"), Sign("ab"));
+    }
+
+    [Theory]
+    [InlineData("new-token")]
+    [InlineData(null)]
+    public void Signing_twice_replaces_the_previous_signature_and_session(string? token)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Get, "https://s3.example.com/key");
+        using HttpRequestMessage fresh = new(HttpMethod.Get, "https://s3.example.com/key");
+        S3Credentials credentials = _credentials with { SessionToken = token };
+        SigV4.Sign(request, "/key", SigV4.HexHash([1]), _credentials with { SessionToken = "old-token" }, "us-east-1", _when.AddDays(-1));
+        SigV4.Sign(request, "/key", SigV4.EmptyPayloadHash, credentials, "us-east-1", _when);
+        SigV4.Sign(fresh, "/key", SigV4.EmptyPayloadHash, credentials, "us-east-1", _when);
+
+        Assert.Equal("20260927T120000Z", Assert.Single(request.Headers.GetValues("x-amz-date")));
+        Assert.Equal(SigV4.EmptyPayloadHash, Assert.Single(request.Headers.GetValues("x-amz-content-sha256")));
+        if (token is null)
+        {
+            Assert.False(request.Headers.Contains("x-amz-security-token"));
+        }
+        else
+        {
+            Assert.Equal(token, Assert.Single(request.Headers.GetValues("x-amz-security-token")));
+        }
+
+        Assert.DoesNotContain("authorization", Authorization(request), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(Authorization(fresh), Authorization(request));
+    }
+
+    [Fact]
     public void The_credential_scope_is_the_day_the_region_and_the_service()
     {
         HttpRequestMessage request = Signed(HttpMethod.Get, "https://s3.example.com/bucket/key", "/bucket/key", SigV4.EmptyPayloadHash);
