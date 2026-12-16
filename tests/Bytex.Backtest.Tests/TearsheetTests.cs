@@ -320,4 +320,31 @@ public sealed class TearsheetTests
             Leverages = r.Leverages,
             Participation = r.Participation,
         };
+
+    [Fact]
+    public void Slippage_is_weighed_by_what_each_order_filled()
+    {
+        // Two buy stops on one instrument fill together at the 101.50 ask after a gap: one unit triggered at 101.00
+        // slips 0.50, three units triggered at 101.40 slip 0.10 each. By hand the fills slipped
+        // (1 x 0.50 + 3 x 0.10) / 4 = 0.20 per unit. Adding the two orders' per-unit figures gives 0.60, three times
+        // that, and would give the same 0.60 if the small order had been the large one.
+        using SimHarness sim = SimHarness.Spot();
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s =>
+            {
+                s.Submit(s.Orders.StopMarket(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(1m), sim.Px(101.00m)));
+                s.Submit(s.Orders.StopMarket(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(3m), sim.Px(101.40m)));
+            })
+            .Quote(2000, 101.40m, 101.50m)
+            .Run();
+
+        BacktestResult result = sim.Engine.GetResult();
+        Assert.Equal(new[] { 0.50m, 0.10m }, result.Orders.Select(o => o.Slippage));
+        Assert.All(result.Orders, o => Assert.Equal(101.50m, o.AvgPx!.Value));
+
+        string html = TearsheetWriter.ToHtml(result);
+
+        Assert.Contains("+0.20 per unit over 4.000000 filled on " + sim.Id, html, StringComparison.Ordinal);
+        Assert.DoesNotContain("came to +0.60", html, StringComparison.Ordinal);
+    }
 }
