@@ -282,4 +282,51 @@ public sealed class BookMatchingTests
         Assert.Equal(10m, fill.LastQty.Value);
         Assert.Equal(100.00m, fill.LastPx.Value);
     }
+
+    [Fact]
+    public void Market_to_limit_takes_the_best_remaining_book_level_when_the_top_level_was_already_eaten()
+    {
+        // Asks: 100.00 x 2, 100.01 x 2, 100.02 x 2. First market buy eats all 2 at 100.00.
+        // Second order is MarketToLimit buy for 5: it must take the 2 available at 100.01 and rest the remaining 3 at 100.01.
+        using SimHarness sim = SimHarness.Spot();
+        MarketOrder? first = null;
+        MarketToLimitOrder? second = null;
+        sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 2m, levels: 3)
+            .At(1500, s =>
+            {
+                first = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(2m)));
+                second = s.Submit(s.Orders.MarketToLimit(sim.Id, OrderSide.Buy, sim.Qty(5m)));
+            })
+            .BookSnapshot(2000, bid: 100.50m, ask: 100.60m, size: 2m, levels: 3)
+            .Run();
+
+        Assert.Equal(sim.Qty(2m), first!.FilledQuantity);
+        OrderFilled fill = sim.SingleFill(second!);
+        Assert.Equal(sim.Px(100.01m), fill.LastPx);
+        Assert.Equal(sim.Qty(2m), fill.LastQty);
+        Assert.Equal(OrderStatus.PartiallyFilled, second!.Status);
+        Assert.Equal(sim.Px(100.01m), second.Price);
+        Assert.Equal(sim.Qty(3m), second.LeavesQuantity);
+    }
+
+    [Fact]
+    public void Market_to_limit_on_an_order_book_never_walks_a_second_level_under_slippage()
+    {
+        // Asks: 100.00 x 2, 100.01 x 2, 100.02 x 2 with ProbSlippage = 1.
+        // MarketToLimit must fill only at the best level (2 @ 100.00) and rest its remainder (4) at 100.00,
+        // rather than expanding its limit to 100.01 and walking both 100.00 and 100.01.
+        using SimHarness sim = SimHarness.Spot(new SimOptions { FillModel = new FillModel(probSlippage: 1m) });
+        MarketToLimitOrder? order = null;
+        sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 2m, levels: 3)
+            .At(1500, s => order = s.Submit(s.Orders.MarketToLimit(sim.Id, OrderSide.Buy, sim.Qty(6m))))
+            .BookSnapshot(2000, bid: 100.50m, ask: 100.60m, size: 2m, levels: 3)
+            .Run();
+
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(sim.Px(100.00m), fill.LastPx);
+        Assert.Equal(sim.Qty(2m), fill.LastQty);
+        Assert.Equal(OrderStatus.PartiallyFilled, order!.Status);
+        Assert.Equal(sim.Px(100.00m), order.Price);
+        Assert.Equal(sim.Qty(4m), order.LeavesQuantity);
+    }
 }

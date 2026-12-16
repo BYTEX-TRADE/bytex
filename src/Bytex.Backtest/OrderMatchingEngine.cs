@@ -981,7 +981,18 @@ internal sealed class OrderMatchingEngine
         // The price traded through the trigger to get here, so that is where the order became a market order. Filling
         // at the extreme the path reached would be a price no real fill could have had.
         decimal price = _continuousMove && triggeredAt is { } touched ? touched : opposite.Value;
-        if (_fillModel.IsSlipped())
+        bool walkingBook = side == LiquiditySide.Taker && _fillSizing != FillSizing.WholeFills && _book is not null && !_fromBar;
+        if (order.Type == OrderType.MarketToLimit && walkingBook)
+        {
+            // Against a real book, a market-to-limit order takes only the best remaining opposite level and rests any
+            // remainder at that single price rather than pricing onto an exhausted top level or walking two levels.
+            foreach ((decimal levelPrice, _) in Reachable(order, null))
+            {
+                price = levelPrice;
+                break;
+            }
+        }
+        else if (_fillModel.IsSlipped())
         {
             price += order.IsBuy ? Tick : -Tick;
         }
