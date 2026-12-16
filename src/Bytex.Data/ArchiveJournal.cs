@@ -14,6 +14,7 @@ internal sealed class ArchiveJournal(IObjectStore store)
     internal static readonly JsonSerializerOptions Json = new()
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        AllowDuplicateProperties = false,
     };
 
     internal IReadOnlyList<(string Id, ArchiveCommit Commit)> Commits(string prefix)
