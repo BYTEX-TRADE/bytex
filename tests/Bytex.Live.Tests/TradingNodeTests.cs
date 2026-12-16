@@ -655,6 +655,43 @@ public sealed class TradingNodeTests
     }
 
     [Fact]
+    public async Task An_order_whose_answer_was_lost_does_not_stop_the_node_checking_itself_for_good()
+    {
+        // The venue took the order and filled it, and neither answer reached the node, so the order sits in flight. A
+        // check is skipped while an order is in flight because its answer is on the way; this one is never coming,
+        // and a check is the only thing left that would find out what became of the order.
+        Rig rig = new(exec => exec.AcceptNothing = true);
+        await using TradingNode node = rig.Node(Rig.Config() with
+        {
+            ReconciliationInterval = TimeSpan.FromMilliseconds(100),
+            ConnectionTimeout = TimeSpan.FromSeconds(1),
+        });
+        ProbeStrategy strategy = new(journal: rig.Journal);
+        node.AddStrategy(strategy);
+        await node.StartAsync().WaitAsync(_timeout);
+        MarketKey id = rig.Instrument.Id;
+        MarketOrder order = strategy.Orders.Market(id, OrderSide.Buy, rig.Instrument.MakeQuantity(0.1m));
+        await node.Loop.InvokeAsync(() => strategy.Submit(order)).WaitAsync(_timeout);
+        await WaitUntilAsync(() => node.Loop.InvokeAsync(() => order.Status).GetAwaiter().GetResult() == OrderStatus.Submitted);
+
+        // What the venue says when it is asked: the order was filled.
+        FakeExecutionClient exec = rig.Exec;
+        UnixNanos ts = UnixNanos.FromSeconds(1_700_000_001);
+        VenueOrderId venueOrderId = new("V-LOST");
+        OrderStatusReport report = new(exec.AccountId, id, order.ClientOrderId, venueOrderId, OrderSide.Buy, OrderType.Market, TimeInForce.Gtc, OrderStatus.Filled,
+            rig.Instrument.MakeQuantity(0.1m), rig.Instrument.MakeQuantity(0.1m), ts, ts, ts, Guid.NewGuid(), AvgPx: 25_000m);
+        FillReport fill = new(exec.AccountId, id, venueOrderId, new TradeId("T-LOST"), OrderSide.Buy, rig.Instrument.MakeQuantity(0.1m), rig.Instrument.MakePrice(25_000m),
+            Money.Zero(Currencies.USDT), LiquiditySide.Taker, ts, ts, Guid.NewGuid(), order.ClientOrderId);
+        exec.MassStatus = new ExecutionMassStatus(exec.ClientId, exec.AccountId, exec.Venue, [report], [fill], [], ts, Guid.NewGuid());
+
+        await WaitUntilAsync(() => node.Loop.InvokeAsync(() => order.Status).GetAwaiter().GetResult() == OrderStatus.Filled);
+
+        decimal held = await node.Loop.InvokeAsync(() => node.TradingRuntime.Cache.PositionsOpen(marketKey: id).Sum(p => p.SignedQuantity)).WaitAsync(_timeout);
+        Assert.Equal(0.1m, held);
+        await node.StopAsync().WaitAsync(_timeout);
+    }
+
+    [Fact]
     public async Task What_the_venue_knew_and_the_node_did_not_is_counted_where_a_host_can_see_it()
     {
         // A fill the node never received: the venue reports the order filled, and the node has it as accepted.
