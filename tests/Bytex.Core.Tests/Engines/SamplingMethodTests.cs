@@ -141,6 +141,19 @@ public class SamplingMethodTests
     }
 
     [Fact]
+    public void Value_bars_count_negative_prices_by_magnitude_and_keep_zero_price_volume()
+    {
+        List<Bar> bars = new();
+        ValueBarAggregator aggregator = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/value/100/last"), bars.Add, new TestClock());
+
+        aggregator.HandleTradeTick(Trade("-20.00", "3.000", At(0, 1)));
+        aggregator.HandleTradeTick(Trade("0.00", "2.000", At(0, 2)));
+        aggregator.HandleTradeTick(Trade("40.00", "1.000", At(0, 3)));
+
+        AssertBar(Assert.Single(bars), "-20.00", "40.00", "-20.00", "40.00", "6.000", At(0, 3));
+    }
+
+    [Fact]
     public void Value_bar_stays_open_below_the_step()
     {
         List<Bar> bars = new();
