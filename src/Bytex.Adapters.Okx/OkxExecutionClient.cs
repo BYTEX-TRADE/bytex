@@ -733,9 +733,11 @@ public sealed class OkxExecutionClient : ExecutionClientBase
     public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
+        StrategyId strategyId = command.StrategyId;
+        GenerateOrderPendingCancel(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
-            await _http.PostSignedAsync(
+            JsonElement data = await _http.PostSignedAsync(
                 CancelPath,
                 new
                 {
@@ -743,10 +745,43 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                     clOrdId = command.ClientOrderId.Value,
                 },
                 ct).ConfigureAwait(false);
+            foreach (JsonElement row in Rows(data))
+            {
+                string code = row.Str("sCode");
+                if (code.Length > 0 && code != OkxVenue.Ok)
+                {
+                    GenerateOrderCancelRejected(
+                        strategyId,
+                        command.MarketKey,
+                        command.ClientOrderId,
+                        command.VenueOrderId,
+                        row.Str("sMsg").Length > 0 ? row.Str("sMsg") : "OKX refused the cancellation with code " + code,
+                        Clock.Timestamp);
+                }
+
+                return;
+            }
         }
         catch (OkxApiException e)
         {
             Log.LogWarning("OKX refused a cancel of {ClientOrderId}: {Reason}", command.ClientOrderId, e.Msg);
+            GenerateOrderCancelRejected(
+                strategyId,
+                command.MarketKey,
+                command.ClientOrderId,
+                command.VenueOrderId,
+                e.Msg.Length > 0 ? e.Msg : e.Message,
+                Clock.Timestamp);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            GenerateOrderCancelRejected(
+                strategyId,
+                command.MarketKey,
+                command.ClientOrderId,
+                command.VenueOrderId,
+                e.Message,
+                Clock.Timestamp);
         }
     }
 
