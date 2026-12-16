@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "ammnesia22-trend-pullback-resumption", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["10000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog-ammnesia22", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/240/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Trend Pullback Resumption",
+      "payload": { "documentPath": "examples/community/ammnesia22-trend-pullback-resumption/strategy.json", "strategyId": "TrendPullback-001", "parameterOverrides": { "emaPeriod": 100, "rsiLevel": 50, "atrMult": 3, "riskPct": 0.5 } }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
