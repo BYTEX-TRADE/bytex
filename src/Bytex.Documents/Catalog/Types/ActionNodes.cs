@@ -1330,6 +1330,11 @@ internal static class ActionNodes
     internal static IEnumerable<Order> ProtectiveStops(IStrategyServices services, MarketKey marketKey) =>
         services.Cache.OrdersOpen(marketKey: marketKey, strategyId: services.StrategyId).Where(o => o.Type is OrderType.StopMarket or OrderType.StopLimit && o.IsReduceOnly);
 
+    private static Price? AdjustedStopLimit(Instrument instrument, Order stop, Price newTrigger) =>
+        stop.Type == OrderType.StopLimit && stop.Price is { } oldLimit && stop.TriggerPrice is { } oldTrigger
+            ? instrument.MakePrice(newTrigger.Value + (oldLimit.Value - oldTrigger.Value))
+            : null;
+
     private sealed class TrailNode : NodeBase
     {
         public TrailNode(NodeBuildContext ctx)
@@ -1351,7 +1356,7 @@ internal static class ActionNodes
                     Price newTrigger = instrument.MakePrice(target);
                     if (stop.TriggerPrice is { } current && (stop.IsSell ? newTrigger.Value > current.Value : newTrigger.Value < current.Value))
                     {
-                        Services.ModifyOrder(stop, triggerPrice: newTrigger);
+                        Services.ModifyOrder(stop, price: AdjustedStopLimit(instrument, stop, newTrigger), triggerPrice: newTrigger);
                         moved = true;
                         ctx.Set("stopPrice", newTrigger.Value);
                         ctx.Emit("trail", $"stop moved to {F(newTrigger.Value)}");
@@ -1393,7 +1398,7 @@ internal static class ActionNodes
                         continue;
                     }
 
-                    Services.ModifyOrder(stop, triggerPrice: price);
+                    Services.ModifyOrder(stop, price: AdjustedStopLimit(instrument, stop, price), triggerPrice: price);
                     ctx.Emit("moveStop", $"stop moved to {F(price.Value)}");
                 }
             }

@@ -221,4 +221,59 @@ public sealed class PhaseAndExitLevelTests
         Assert.NotEmpty(result.Positions);
         Assert.DoesNotContain(strategy.Decisions, d => d.Kind is "skip" or "rejected" && d.Message.Contains("entry", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void MoveStop_updates_limit_price_alongside_trigger_price_on_reduce_only_stop_limit()
+    {
+        StrategyDocument doc = DocumentJson.Deserialize("""
+            {
+              "schemaVersion": "2.0",
+              "id": "move-stop-limit",
+              "name": "Move stop limit",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "pos", "type": "data.position" },
+                { "id": "entryCond", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+                { "id": "stopPrice", "type": "level.pinned", "params": { "price": "95" } },
+                { "id": "newStopPrice", "type": "level.pinned", "params": { "price": "98" } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.1" }, "onlyWhenFlat": true } },
+                { "id": "placeStop", "type": "act.order", "params": { "side": "sell", "orderType": "stopLimit", "reduceOnly": true, "onlyWhenFlat": false, "sizing": { "mode": "fixed", "value": "0.1" }, "offset": { "unit": "price", "value": "-1" } } },
+                { "id": "move", "type": "act.moveStop", "params": { "onlyImprove": true } }
+              ],
+              "edges": [
+                { "from": "bars:close", "to": "entryCond:a" },
+                { "from": "entryCond:out", "to": "buy:trigger" },
+                { "from": "buy:filled", "to": "placeStop:trigger" },
+                { "from": "stopPrice:price", "to": "placeStop:price" },
+                { "from": "pos:open", "to": "move:trigger" },
+                { "from": "newStopPrice:price", "to": "move:price" }
+              ]
+            }
+            """);
+
+        Bytex.Core.Model.Instruments.Instrument instrument = Fixtures.BtcUsdt();
+        Bytex.Core.Model.Data.CandleSeries series = Fixtures.MinuteBars(instrument);
+        Bytex.Core.Model.Primitives.UnixNanos t0 = new(series.Spec.IntervalNanos);
+        Bytex.Core.Model.Data.Bar b1 = new(series, instrument.MakePrice(100m), instrument.MakePrice(101m), instrument.MakePrice(99m), instrument.MakePrice(100m), instrument.MakeQuantity(10m), t0, t0);
+        Bytex.Core.Model.Data.Bar b2 = new(series, instrument.MakePrice(100m), instrument.MakePrice(101m), instrument.MakePrice(99m), instrument.MakePrice(100m), instrument.MakeQuantity(10m), t0.AddNanos(series.Spec.IntervalNanos), t0.AddNanos(series.Spec.IntervalNanos));
+
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "move-stop-limit" });
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = Bytex.Core.Model.AccountType.Cash,
+            StartingBalances = [new Bytex.Core.Model.Primitives.Money(1_000_000m, Bytex.Core.Model.Primitives.Currencies.USDT)],
+        });
+        engine.AddData([b1, b2]);
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = doc, StrategyId = new Bytex.Core.Model.Identifiers.StrategyId("Doc-MSL") });
+        engine.AddStrategy(strategy);
+        engine.Run();
+
+        Bytex.Core.Model.Orders.Order amendedStop = Assert.Single(engine.TradingRuntime.Cache.OrdersOpen(marketKey: instrument.Id, strategyId: new Bytex.Core.Model.Identifiers.StrategyId("Doc-MSL")), o => o.Type == Bytex.Core.Model.OrderType.StopLimit);
+        Assert.Equal(98m, amendedStop.TriggerPrice!.Value.Value);
+        Assert.Equal(98m, amendedStop.Price!.Value.Value);
+    }
 }
