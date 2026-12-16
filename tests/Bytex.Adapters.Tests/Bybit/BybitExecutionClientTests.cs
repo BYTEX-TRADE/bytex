@@ -583,4 +583,43 @@ public sealed class BybitExecutionClientTests
         Assert.Empty(rig.Server.Requests);
         Assert.Equal(AccountType.Cash, rig.Client.AccountType);
     }
+
+    [Fact]
+    public async Task Linear_client_ignores_cached_instruments_from_other_Bybit_categories()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear, leverage: 5m);
+        rig.Routes.On("POST", BybitVenue.LeveragePath, BybitPayloads.Envelope("{}"));
+
+        Core.Model.Instruments.CurrencyPair spotDoge = new(new Core.Model.Instruments.InstrumentSpec
+        {
+            Id = MarketKey.Parse("bx-market:v2/BYBIT/DOGEUSDT"),
+            RawSymbol = new Symbol("DOGEUSDT"),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currency.FromCode("DOGE", 8),
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 4,
+            SizePrecision = 1,
+            PriceIncrement = new Price(0.0001m, 4),
+            SizeIncrement = new Quantity(0.1m, 1),
+        });
+        Core.Model.Instruments.CryptoPerpetual inverseBtc = BybitExecRig.InversePerpetual();
+        rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(spotDoge);
+        rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(inverseBtc);
+
+        await rig.ConnectAsync(Wallet);
+
+        IReadOnlyList<RecordedRequest> leverageCalls = rig.Server.RequestsTo(BybitVenue.LeveragePath);
+        Assert.NotEmpty(leverageCalls);
+        Assert.DoesNotContain(leverageCalls, r => r.Body.Contains("\"DOGEUSDT\"", StringComparison.Ordinal));
+        Assert.DoesNotContain(leverageCalls, r => r.Body.Contains("\"BTCUSD\"", StringComparison.Ordinal));
+
+        MarketOrder spotOrder = rig.Orders.Market(spotDoge.Id, OrderSide.Buy, spotDoge.MakeQuantity(10m));
+        await rig.SubmitAsync(spotOrder);
+
+        OrderRejected rejected = Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Contains("unknown", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(rig.Server.RequestsTo("/v5/order/create"));
+    }
 }

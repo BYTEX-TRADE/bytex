@@ -127,7 +127,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         // What this client will actually trade: what the node holds for this venue, plus anything its own provider
         // loaded. Either can be empty on its own.
         IReadOnlyList<Instrument> tradable =
-            [.. Services.Cache.Instruments(Venue).Concat(_instruments.GetAll()).DistinctBy(i => i.Id)];
+            [.. Services.Cache.Instruments(Venue).Where(BelongsToCategory).Concat(_instruments.GetAll()).DistinctBy(i => i.Id)];
 
         // Before anything is sent. This venue publishes its ceiling per symbol in the same response the instruments
         // came from, so there is never a reason to find out by having a lower one silently granted instead.
@@ -385,10 +385,20 @@ public sealed class BybitExecutionClient : ExecutionClientBase
 
     // ----- Commands -----
 
+    private bool BelongsToCategory(Instrument instrument) => _config.ProductType switch
+    {
+        BybitProductType.Spot => instrument.InstrumentClass == InstrumentClass.Spot,
+        BybitProductType.Linear => instrument.InstrumentClass is InstrumentClass.Swap or InstrumentClass.Future && !instrument.IsInverse,
+        BybitProductType.Inverse => instrument.InstrumentClass is InstrumentClass.Swap or InstrumentClass.Future && instrument.IsInverse,
+        BybitProductType.Option => instrument.InstrumentClass == InstrumentClass.Option,
+        _ => false,
+    };
+
     public override async Task SubmitOrderAsync(SubmitOrder command, CancellationToken ct)
     {
         Order order = command.Order;
-        Instrument? instrument = _instruments.Find(order.MarketKey) ?? Services.Cache.Instrument(order.MarketKey);
+        Instrument? instrument = _instruments.Find(order.MarketKey)
+            ?? (Services.Cache.Instrument(order.MarketKey) is { } cached && BelongsToCategory(cached) ? cached : null);
         if (instrument is null)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, $"instrument {order.MarketKey} unknown to Bybit client", Clock.Timestamp);
