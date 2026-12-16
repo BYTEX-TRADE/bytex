@@ -187,7 +187,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
     private long _venueOrderCount;
     private long _tradeCount;
     private long _inflightSeq;
-    private long _moduleClock;
+    private long? _moduleClock;
     private ModuleState? _moduleState;
     private readonly List<ModuleCharge> _moduleCharges = new();
 
@@ -689,7 +689,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
     /// </summary>
     private void RunModules(UnixNanos now)
     {
-        if (_config.Modules.Count == 0 || now.Value <= _moduleClock)
+        if (_config.Modules.Count == 0 || (_moduleClock is { } previous && now.Value <= previous))
         {
             return;
         }
