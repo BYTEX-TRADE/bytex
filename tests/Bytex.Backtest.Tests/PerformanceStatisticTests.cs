@@ -160,4 +160,30 @@ public sealed class PerformanceStatisticTests
         Assert.Contains("turnover 50,000.0000", text, StringComparison.Ordinal);
         Assert.Contains("nothing -", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void StatisticFigures_snapshots_the_input_dictionary_so_later_mutations_cannot_change_it()
+    {
+        Dictionary<string, decimal?> backing = new(StringComparer.Ordinal) { ["sharpe"] = 1.5m };
+        StatisticFigures figures = new(backing);
+        int hashBefore = figures.GetHashCode();
+
+        backing["sharpe"] = 99m;
+        backing["extra"] = 2m;
+
+        Assert.Single(figures);
+        Assert.Equal(1.5m, figures["sharpe"]);
+        Assert.False(figures.ContainsKey("extra"));
+        Assert.Equal(hashBefore, figures.GetHashCode());
+    }
+
+    [Fact]
+    public void StatisticFigures_equality_is_symmetric_and_ordinal_regardless_of_source_comparer()
+    {
+        StatisticFigures ordinal = new(new Dictionary<string, decimal?>(StringComparer.Ordinal) { ["Sharpe"] = 1.5m });
+        StatisticFigures ignoreCase = new(new Dictionary<string, decimal?>(StringComparer.OrdinalIgnoreCase) { ["sharpe"] = 1.5m });
+
+        Assert.False(ordinal.Equals(ignoreCase));
+        Assert.False(ignoreCase.Equals(ordinal));
+    }
 }
