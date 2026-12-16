@@ -1134,7 +1134,8 @@ internal sealed class OrderMatchingEngine
             offered = Math.Max(0m, (offered ?? 0m) - ahead);
         }
 
-        if (liquiditySide == LiquiditySide.Maker && order.DisplayQuantity is { } shown && shown.Value > 0m)
+        // Whole fills ignore every bound on size, and the slice an iceberg shows is one of them.
+        if (liquiditySide == LiquiditySide.Maker && _fillSizing != FillSizing.WholeFills && order.DisplayQuantity is { } shown && shown.Value > 0m)
         {
             offered = offered is { } available ? Math.Min(available, shown.Value) : shown.Value;
         }

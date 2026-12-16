@@ -304,6 +304,23 @@ public sealed class PartialFillTests
     }
 
     [Fact]
+    public void Whole_fills_fills_an_iceberg_whole_as_well()
+    {
+        // WholeFills is the simulator as it was before 0.5, which put the whole of an iceberg in on the first touch:
+        // "fills every order whole at one price instead, ignoring both the book and the bound" (orders.md).
+        using SimHarness sim = SimHarness.Spot(new SimOptions { FillSizing = FillSizing.WholeFills });
+        LimitOrder? order = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(5m), sim.Px(99.50m), displayQuantity: sim.Qty(1m))))
+            .Quote(2000, 99.30m, 99.40m)
+            .Run();
+
+        Assert.Equal(sim.Qty(5m), order!.FilledQuantity);
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Single(sim.Fills(order));
+    }
+
+    [Fact]
     public void A_book_offers_what_its_best_level_holds()
     {
         using SimHarness sim = SimHarness.Spot();
