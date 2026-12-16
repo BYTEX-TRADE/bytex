@@ -204,4 +204,69 @@ public class RelativeStrengthIndexTests
 
         Check.Close(50m, rsi.Value);
     }
+
+    [Theory]
+    [InlineData(2, 100)]
+    [InlineData(14, 900)]
+    public void Prolonged_flat_prices_preserve_wilder_rsi_ratio(int period, int flatUpdates)
+    {
+        // Prices 10 -> 11 (+1) -> 9 (-2) followed by unchanged 9s:
+        // Initial average gain = 1/N, average loss = 2/N -> RS = 0.5 -> RSI = 100 - 100/1.5 = 100/3.
+        // Each subsequent unchanged price scales both averages by (N - 1)/N, leaving RSI = 100/3 invariant.
+        RelativeStrengthIndex rsi = new(period);
+        rsi.UpdateRaw(10m);
+        rsi.UpdateRaw(11m);
+        rsi.UpdateRaw(9m);
+
+        for (int i = 0; i < flatUpdates; i++)
+        {
+            rsi.UpdateRaw(9m);
+        }
+
+        Assert.True(rsi.IsInitialized);
+        Check.Close(100m / 3m, rsi.Value, 0.0000000001m);
+
+        // Reset must clear internal scale state so replay matches a fresh instance.
+        rsi.Reset();
+        rsi.UpdateRaw(10m);
+        rsi.UpdateRaw(11m);
+        rsi.UpdateRaw(9m);
+        Check.Close(100m / 3m, rsi.Value, 0.0000000001m);
+    }
+
+    [Fact]
+    public void Warmup_sums_small_changes_before_dividing_by_period()
+    {
+        // 14 consecutive +1e-28 gains give avgGain = 14e-28 / 14 = 1e-28 and avgLoss = 0.
+        // One -1e-28 loss then gives avgGain = 13/14 * 1e-28 and avgLoss = 1/14 * 1e-28 -> RS = 13 -> RSI = 1300/14.
+        RelativeStrengthIndex rsi = new(14);
+        const decimal Step = 0.0000000000000000000000000001m;
+
+        rsi.UpdateRaw(0m);
+        for (int i = 1; i <= 14; i++)
+        {
+            rsi.UpdateRaw(i * Step);
+        }
+
+        Assert.True(rsi.IsInitialized);
+        Assert.Equal(100m, rsi.Value);
+
+        rsi.UpdateRaw(13m * Step);
+        Check.Close(1300m / 14m, rsi.Value, 0.0000000001m);
+    }
+
+    [Fact]
+    public void Large_alternating_changes_keep_the_seed_averages_in_range()
+    {
+        // Gains and losses each sum to 1e29. The averages are 2.5e28 each, so RSI is 50.
+        RelativeStrengthIndex rsi = new(4);
+        const decimal High = 50_000_000_000_000_000_000_000_000_000m;
+        rsi.UpdateRaw(0m);
+        rsi.UpdateRaw(High);
+        rsi.UpdateRaw(0m);
+        rsi.UpdateRaw(High);
+        rsi.UpdateRaw(0m);
+        Assert.True(rsi.IsInitialized);
+        Assert.Equal(50m, rsi.Value);
+    }
 }
