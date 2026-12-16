@@ -451,6 +451,7 @@ public sealed class OkxInstrumentProvider : InstrumentProviderBase
                 [OkxVenue.ContractValueInfo] = (contractValue * multiplier).ToString(CultureInfo.InvariantCulture),
                 [OkxVenue.MaxLeverageInfo] = (margin?.MaxLeverage ?? item.Dec("lever")).ToString(CultureInfo.InvariantCulture),
                 [OkxVenue.UnderlyingInfo] = underlying,
+                [OkxVenue.RuleTypeInfo] = item.Str("ruleType"),
             },
             EventTime = now,
             CreatedTime = now,

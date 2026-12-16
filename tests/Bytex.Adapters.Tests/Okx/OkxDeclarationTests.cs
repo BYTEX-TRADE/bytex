@@ -9,9 +9,9 @@ namespace Bytex.Adapters.Tests.Okx;
 // change has to face them rather than quietly smoothing this venue into the shape of the others.
 //
 // Three markets at once is the first of them, and it breaks an assumption every venue before it satisfied: that a
-// family can be told apart by where it talks. It cannot here. The second is that two of the three markets are
-// derivatives and only ONE of them is funded - a dated contract converges on spot by delivering rather than by
-// being charged - which is the case that makes PaysFunding a per-family fact rather than "does this venue have
+// family can be told apart by where it talks. It cannot here. The second is that a dated contract converges on spot
+// by delivering rather than by being charged, while the dated market also lists perpetual-style X-Perps that ARE
+// charged - which is the case that makes funding a fact about the instrument rather than "does this venue have
 // derivatives".
 public sealed class OkxDeclarationTests
 {
@@ -85,13 +85,13 @@ public sealed class OkxDeclarationTests
     [Fact]
     public void Only_the_perpetuals_are_charged_funding()
     {
-        // The case that makes this a per-family fact. Two of the three markets are derivatives and only one is
-        // funded: a dated contract converges on spot by DELIVERING, so holding one overnight is charged nothing.
-        // A venue-wide "has derivatives, therefore pays funding" would price a cost into every dated position that
-        // is never paid, and a venue-wide "no" would make a perpetual free to hold.
+        // The case that makes this a per-family fact. A dated contract that delivers converges on spot by
+        // DELIVERING, so holding one overnight is charged nothing - but the dated market also lists the venue's
+        // X-Perps, perpetual-style contracts with a five-year expiry that are funded every eight hours. So both
+        // derivative markets are charged funding and spot is not.
         Assert.False(Family("spot").PaysFunding);
         Assert.True(Family("swap").PaysFunding);
-        Assert.False(Family("futures").PaysFunding);
+        Assert.True(Family("futures").PaysFunding);
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public sealed class OkxDeclarationTests
     {
         Assert.False(Family("spot").Capabilities.FundingHistory);
         Assert.True(Family("swap").Capabilities.FundingHistory);
-        Assert.False(Family("futures").Capabilities.FundingHistory);
+        Assert.True(Family("futures").Capabilities.FundingHistory);
     }
 
     [Fact]

@@ -575,6 +575,48 @@ public sealed class OkxDataClientTests
         Assert.Equal(3, answered.Data.Count);
     }
 
+    private static readonly MarketKey _xperp = MarketKey.Parse("bx-market:v2/OKX/BTC-USD_UM_XPERP-310404");
+
+    /// <summary>
+    /// GET /api/v5/public/instruments?instType=FUTURES for one of the venue's X-Perps, as the live venue answered on
+    /// 2026-12-16. It is listed under FUTURES with a five-year expTime, and its ruleType is "xperp" - which the
+    /// venue's documentation defines as "perpetual-style futures": 269 of the FUTURES market's contracts are these.
+    /// </summary>
+    private const string XPerpInstruments = """
+        {"code":"0","data":[{"alias":"this_five_years","auctionEndTime":"","baseCcy":"","category":"1","contTdSwTime":"","ctMult":"1","ctType":"linear","ctVal":"0.0001","ctValCcy":"BTC","expTime":"1933056000000","floatPxLmtPct":"0.005","freq":"","futureSettlement":false,"groupId":"7","initPxLmtPct":"0.02","instCategory":"1","instFamily":"BTC-USD_UM_XPERP","instId":"BTC-USD_UM_XPERP-310404","instIdCode":255469,"instType":"FUTURES","lever":"50","listTime":"1774845000428","longPosRemainingQuota":"","lotSz":"1","maxIcebergSz":"100000000.0000000000000000","maxLmtAmt":"20000000","maxLmtSz":"100000000","maxMktAmt":"","maxMktSz":"540000","maxPlatOICoinLmt":"","maxPlatOILmt":"","maxPxLmtPct":"0.01","maxStopSz":"540000","maxTriggerSz":"100000000.0000000000000000","maxTwapSz":"100000000.0000000000000000","method":"","minSz":"1","openType":"","optType":"","posLmtAmt":"350000","posLmtPct":"25","preMktSwTime":"","quoteCcy":"","rpiMinLevel":"2","rpiMinPxBand":"20","ruleType":"xperp","seriesId":"","settleCcy":"USD","shortPosRemainingQuota":"","state":"live","stk":"","tickSz":"0.1","tradeQuoteCcyList":[],"uly":"BTC-USD","upcChg":[]}],"msg":""}
+        """;
+
+    /// <summary>Its tier one, recorded live on the same day.</summary>
+    private const string XPerpTiers = """
+        {"code":"0","data":[{"baseMaxLoan":"","imr":"0.02","instFamily":"BTC-USD_UM_XPERP","instId":"","maxLever":"50","maxSz":"45000","minSz":"0","mmr":"0.0065","optMgnFactor":"0","quoteMaxLoan":"","tier":"1","uly":"BTC-USD"}],"msg":""}
+        """;
+
+    /// <summary>
+    /// GET /api/v5/public/funding-rate-history for it, recorded live on 2026-12-16: settled eight-hourly. The same
+    /// request for a delivering contract of the same market, BTC-USD_UM-261225, is refused with 51000.
+    /// </summary>
+    private const string XPerpFunding = """
+        {"code":"0","data":[{"formulaType":"withRate","fundingRate":"0.0001","fundingTime":"1797379200000","instId":"BTC-USD_UM_XPERP-310404","instType":"FUTURES","method":"current_period","realizedRate":"0.0001"},{"formulaType":"withRate","fundingRate":"0.0000783643157841","fundingTime":"1797350400000","instId":"BTC-USD_UM_XPERP-310404","instType":"FUTURES","method":"current_period","realizedRate":"0.0000783643157841"},{"formulaType":"withRate","fundingRate":"0.0001","fundingTime":"1797321600000","instId":"BTC-USD_UM_XPERP-310404","instType":"FUTURES","method":"current_period","realizedRate":"0.0001"}],"msg":""}
+        """;
+
+    [Fact]
+    public async Task A_funding_request_is_answered_for_a_futures_contract_the_venue_charges_funding_on()
+    {
+        await using Rig rig = new(OkxInstrumentType.Futures);
+        rig.Routes
+            .On("GET", InstrumentsPath, XPerpInstruments)
+            .On("GET", TiersPath, XPerpTiers)
+            .On("GET", FundingPath, XPerpFunding);
+        await rig.ConnectAsync();
+
+        await rig.Client.RequestAsync(Commands.RequestFundingRates(_xperp, null, null, null), CancellationToken.None);
+        DataResponse response = await rig.Sink.NextResponseAsync();
+
+        Assert.Null(response.Error);
+        Assert.Equal(3, response.Data.Count);
+        Assert.Equal(0.0001m, Assert.IsType<FundingRateUpdate>(response.Data[^1]).Rate);
+    }
+
     [Fact]
     public async Task A_trade_request_asks_for_no_more_than_the_page_the_venue_serves()
     {

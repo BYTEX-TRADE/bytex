@@ -15,7 +15,7 @@ account, it says so.
 |---|---|---|---|---|
 | `spot` | 1,415 | Spot | no | `BTC-USDT` |
 | `swap` | 477 linear | Swap | yes | `BTC-USDT-SWAP` |
-| `futures` | 232 linear | Future | no | `BTC-USD_UM-261030` |
+| `futures` | 232 linear | Future | X-Perps only | `BTC-USD_UM-261030` |
 
 ### Markets the venue has and this adapter does not offer
 
@@ -31,6 +31,10 @@ something plausible and be wrong. Left out rather than guessed at.
 was first written expecting `BTC-USDT-250926`. All 244 dated contracts were checked: the
 linear ones settle in USD and are spelled `BTC-USD_UM-261030`; 216 of them are five-year
 `*_UM_XPERP` products, including tokenised equities such as `AAPL-USD_UM_XPERP`.
+Those are what the venue calls X-Perps (`ruleType: xperp`, "perpetual-style futures"):
+unlike the contracts that deliver, they are charged funding every eight hours, served on
+the same endpoint and channel as a swap's. Funding is answered for them and refused for
+the rest of the market, which the venue refuses with `51000`.
 
 ## Configuration
 
