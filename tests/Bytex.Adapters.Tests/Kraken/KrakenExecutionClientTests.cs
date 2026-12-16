@@ -1062,6 +1062,43 @@ public sealed class KrakenExecutionClientTests
         Assert.Equal(LiquiditySide.Taker, fill.LiquiditySide);
     }
 
+    [Fact]
+    public async Task Futures_CancelOrderAsync_emits_pending_cancel_and_reports_refusals_and_errors_as_cancel_rejected()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+
+        // 1) Non-cancelled status inside HTTP 200 cancelStatus payload
+        rig.Routes.On("POST", "/derivatives/api/v3/cancelorder", """{"result":"success","cancelStatus":{"status":"notFound"},"serverTime":"2026-09-25T18:00:00.000Z"}""");
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, _perp, new ClientOrderId("O-NF"), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        // 2) Top-level Kraken API error
+        rig.Routes.On("POST", "/derivatives/api/v3/cancelorder", """{"result":"error","error":"invalidOrder","serverTime":"2026-09-25T18:00:00.000Z"}""");
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, _perp, new ClientOrderId("O-API"), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        // 3) Transport/HTTP failure
+        rig.Routes.On("POST", "/derivatives/api/v3/cancelorder", _ => StubResponse.Error(500, "internal error"));
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, _perp, new ClientOrderId("O-HTTP"), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(6, rig.Sink.AllOrderEvents.Count);
+        Assert.IsType<OrderPendingCancel>(rig.Sink.AllOrderEvents[0]);
+        OrderCancelRejected statusRej = Assert.IsType<OrderCancelRejected>(rig.Sink.AllOrderEvents[1]);
+        Assert.Equal("notFound", statusRej.Reason);
+
+        Assert.IsType<OrderPendingCancel>(rig.Sink.AllOrderEvents[2]);
+        OrderCancelRejected apiRej = Assert.IsType<OrderCancelRejected>(rig.Sink.AllOrderEvents[3]);
+        Assert.Equal("invalidOrder", apiRej.Reason);
+
+        Assert.IsType<OrderPendingCancel>(rig.Sink.AllOrderEvents[4]);
+        OrderCancelRejected httpRej = Assert.IsType<OrderCancelRejected>(rig.Sink.AllOrderEvents[5]);
+        Assert.NotEmpty(httpRej.Reason);
+    }
+
     // ----- the two clients of one venue, compared -----
 
     [Fact]
