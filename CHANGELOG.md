@@ -28,6 +28,9 @@ been published.
 
 ### Added
 
+- `TRIX` (`Trix(period)`) in `Bytex.Indicators`: the one-bar percent change of a
+  triple-smoothed EMA, with its factory key, the documentation row and
+  independent numerical tests.
 - Explicit legacy document and archive conversion into separate destinations,
   with source verification, resumable archive checkpoints and deterministic
   document IDs when a legacy document omits its ID.
