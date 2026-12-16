@@ -881,4 +881,32 @@ public sealed class NodeControlTests
         Assert.False(reconciliation.TryGetProperty("lastFailureTs", out JsonElement lastFailure) && lastFailure.ValueKind != JsonValueKind.Null,
             "a node whose checks have all succeeded reports no time for a failure");
     }
+
+    [Fact]
+    public async Task A_control_channel_that_is_shut_down_says_bye_before_it_closes()
+    {
+        // Bye is how a host tells a node that stopped from one that died: the channel closing says only that it closed.
+        Rig rig = await StartAsync();
+        try
+        {
+            await using NodeControlClient client = await NodeControlClient.ConnectAsync(rig.Channel, _timeout);
+            using CancellationTokenSource limit = new(_timeout);
+            await using IAsyncEnumerator<ControlMessage> messages = client.ReadAsync(limit.Token).GetAsyncEnumerator();
+            await NextAsync(messages, ControlProtocol.Hello);
+
+            await rig.Server.DisposeAsync();
+
+            List<string> after = new();
+            while (await messages.MoveNextAsync())
+            {
+                after.Add(messages.Current.Type);
+            }
+
+            Assert.Contains(ControlProtocol.Bye, after);
+        }
+        finally
+        {
+            await rig.Node.DisposeAsync();
+        }
+    }
 }
