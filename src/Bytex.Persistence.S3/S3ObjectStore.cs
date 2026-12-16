@@ -127,13 +127,41 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
 
         long? length = response.Content.Headers.ContentLength;
         Stream destination = length is { } size && size > _config.SpoolThresholdBytes ? TemporaryFile() : new MemoryStream();
-        await using (Stream body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
+        try
         {
-            await body.CopyToAsync(destination, ct).ConfigureAwait(false);
-        }
+            await using Stream body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            if (length is null)
+            {
+                byte[] buffer = new byte[81920];
+                int count;
+                while ((count = await body.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                {
+                    if (destination is MemoryStream memory && memory.Length + count > _config.SpoolThresholdBytes)
+                    {
+                        destination = TemporaryFile();
+                        using (memory)
+                        {
+                            memory.Position = 0;
+                            await memory.CopyToAsync(destination, ct).ConfigureAwait(false);
+                        }
+                    }
 
-        destination.Position = 0;
-        return destination;
+                    await destination.WriteAsync(buffer.AsMemory(0, count), ct).ConfigureAwait(false);
+                }
+            }
+            else
+            {
+                await body.CopyToAsync(destination, ct).ConfigureAwait(false);
+            }
+
+            destination.Position = 0;
+            return destination;
+        }
+        catch
+        {
+            await destination.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
     }
 
     /// <summary>

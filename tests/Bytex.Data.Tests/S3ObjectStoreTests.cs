@@ -243,3 +243,67 @@ public sealed class S3ObjectStoreTests : IAsyncLifetime
         new UnixNanos(ts),
         new UnixNanos(ts));
 }
+
+[Collection("environment")]
+public sealed class S3OpenReadTests
+{
+    private sealed class Handler(HttpContent content) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage { Content = content });
+    }
+
+    private sealed class ChunkedStream(byte[] bytes) : MemoryStream(bytes)
+    {
+        public override bool CanSeek => false;
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            base.ReadAsync(buffer[..Math.Min(buffer.Length, 8)], cancellationToken);
+    }
+
+    private sealed class BrokenStream : MemoryStream
+    {
+        public override Task CopyToAsync(Stream destination, int bufferSize, CancellationToken cancellationToken) =>
+            throw new IOException("Interrupted download");
+    }
+
+    private static S3ObjectStore Store(HttpClient client) => new(
+        new S3ObjectStoreConfig { Bucket = "bucket", SpoolThresholdBytes = 16 },
+        new S3Credentials("key", "secret"), client);
+
+    [Theory]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(64)]
+    public async Task Unknown_length_spools_only_above_the_threshold(int size)
+    {
+        byte[] payload = Enumerable.Range(0, size).Select(i => (byte)i).ToArray();
+        using StreamContent content = new(new ChunkedStream(payload));
+        Assert.Null(content.Headers.ContentLength);
+        using HttpClient client = new(new Handler(content));
+        using S3ObjectStore store = Store(client);
+
+        await using Stream read = await store.OpenReadAsync("key");
+
+        Assert.True(read.CanSeek);
+        Assert.Equal(size > 16, read is FileStream);
+        Assert.Equal(0, read.Position);
+        using MemoryStream copy = new();
+        await read.CopyToAsync(copy);
+        Assert.Equal(payload, copy.ToArray());
+    }
+
+    [Fact]
+    public async Task A_failed_download_deletes_the_temporary_file_immediately()
+    {
+        using StreamContent content = new(new BrokenStream());
+        content.Headers.ContentLength = 1024;
+        using HttpClient client = new(new Handler(content));
+        using S3ObjectStore store = Store(client);
+        string[] before = Directory.GetFiles(Path.GetTempPath(), "bytex-s3-*");
+
+        await Assert.ThrowsAsync<IOException>(() => store.OpenReadAsync("key"));
+
+        Assert.Empty(Directory.GetFiles(Path.GetTempPath(), "bytex-s3-*").Except(before));
+    }
+}
