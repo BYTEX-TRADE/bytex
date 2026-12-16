@@ -235,7 +235,7 @@ internal static class DataNodes
                 Price last = ctx.Bar.Close;
                 decimal entry = position!.AvgPxOpen;
                 ctx.Set("quantity", position.Quantity);
-                ctx.Set("avgEntry", Ctx.Instrument?.MakePrice(entry) ?? last);
+                ctx.Set("avgEntry", Instrument?.MakePrice(entry) ?? Price.FromDecimal(entry));
                 ctx.Set("adds", (decimal)_adds);
                 ctx.Set("barsHeld", (decimal)(ctx.Index - _openedAtIndex));
                 if (entry != 0m)
@@ -254,7 +254,7 @@ internal static class DataNodes
 
             if (_lastExitPrice is { } exitPrice)
             {
-                ctx.Set("lastExitPrice", Ctx.Instrument?.MakePrice(exitPrice) ?? ctx.Bar.Close);
+                ctx.Set("lastExitPrice", Instrument?.MakePrice(exitPrice) ?? Price.FromDecimal(exitPrice));
                 ctx.Set("lastExitBarsAgo", (decimal)(ctx.Index - _lastExitIndex));
 
                 // Read from the clock and not from the bar, so a frame started by a tick counts the time that has
