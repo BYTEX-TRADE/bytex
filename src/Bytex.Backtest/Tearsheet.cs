@@ -634,6 +634,9 @@ public static class TearsheetWriter
         }
 
         List<EquityPoint> reduced = new(ChartColumns * 4);
+        decimal runningPeak = points[0].Equity;
+        int runningPeakIndex = 0;
+
         for (int column = 0; column < ChartColumns; column++)
         {
             int from = (int)((long)column * points.Count / ChartColumns);
@@ -645,20 +648,52 @@ public static class TearsheetWriter
 
             int lowest = from;
             int highest = from;
-            for (int i = from + 1; i < to; i++)
+            decimal worstDrawdown = 0m;
+            int worstDrawdownIndex = -1;
+            int worstDrawdownPeakIndex = -1;
+
+            for (int i = from; i < to; i++)
             {
-                if (points[i].Equity < points[lowest].Equity)
+                decimal equity = points[i].Equity;
+                if (equity < points[lowest].Equity)
                 {
                     lowest = i;
                 }
 
-                if (points[i].Equity > points[highest].Equity)
+                if (equity > points[highest].Equity)
                 {
                     highest = i;
                 }
+
+                if (equity > runningPeak)
+                {
+                    runningPeak = equity;
+                    runningPeakIndex = i;
+                }
+                else if (runningPeak != 0m)
+                {
+                    decimal drawdown = (runningPeak - equity) / Math.Abs(runningPeak);
+                    if (drawdown > worstDrawdown)
+                    {
+                        worstDrawdown = drawdown;
+                        worstDrawdownIndex = i;
+                        worstDrawdownPeakIndex = runningPeakIndex;
+                    }
+                }
             }
 
-            foreach (int index in new[] { from, lowest, highest, to - 1 }.Distinct().Order())
+            List<int> kept = [from, lowest, highest, to - 1];
+            if (worstDrawdownIndex >= 0)
+            {
+                if (worstDrawdownPeakIndex >= from)
+                {
+                    kept.Add(worstDrawdownPeakIndex);
+                }
+
+                kept.Add(worstDrawdownIndex);
+            }
+
+            foreach (int index in kept.Distinct().Order())
             {
                 reduced.Add(points[index]);
             }
