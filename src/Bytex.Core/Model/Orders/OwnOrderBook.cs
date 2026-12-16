@@ -42,7 +42,17 @@ public sealed class OwnOrderBook
 
         public required decimal AheadAtJoin { get; init; }
 
-        public decimal Ahead { get; set; }
+        /// <summary>What is left of the size ahead after the prints at this price.</summary>
+        public decimal AfterPrints { get; set; }
+
+        /// <summary>The smallest the level has been seen since the order joined.</summary>
+        public decimal SeenInBook { get; set; }
+
+        /// <summary>
+        /// The two bounds kept apart and the tighter one taken: a level that shrank because of a print, and that print,
+        /// are the same size gone, so subtracting one from the other's result would count it twice.
+        /// </summary>
+        public decimal Ahead => Math.Min(AfterPrints, SeenInBook);
 
         public required UnixNanos Joined { get; init; }
     }
@@ -64,7 +74,8 @@ public sealed class OwnOrderBook
             Side = order.Side,
             Price = price,
             AheadAtJoin = ahead,
-            Ahead = ahead,
+            AfterPrints = ahead,
+            SeenInBook = ahead,
             Joined = now,
         };
     }
@@ -86,7 +97,7 @@ public sealed class OwnOrderBook
         {
             if (entry.MarketKey == marketKey && entry.Side == side && entry.Price == price)
             {
-                entry.Ahead = Math.Max(0m, entry.Ahead - quantity);
+                entry.AfterPrints = Math.Max(0m, entry.AfterPrints - quantity);
             }
         }
     }
@@ -108,7 +119,8 @@ public sealed class OwnOrderBook
 
             if (entry.Side == OrderSide.Buy ? entry.Price > price : entry.Price < price)
             {
-                entry.Ahead = 0m;
+                entry.AfterPrints = 0m;
+                entry.SeenInBook = 0m;
             }
         }
     }
@@ -133,7 +145,7 @@ public sealed class OwnOrderBook
                 continue;
             }
 
-            entry.Ahead = Math.Min(entry.Ahead, book.SizeAt(entry.Side, entry.Price));
+            entry.SeenInBook = Math.Min(entry.SeenInBook, book.SizeAt(entry.Side, entry.Price));
         }
     }
 
