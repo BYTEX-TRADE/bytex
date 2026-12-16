@@ -717,6 +717,19 @@ public sealed class NodeControlServer : IAsyncDisposable
                     {
                         ShutdownHelper.Flatten(strategy, _node.TradingRuntime, cancelOrders: true, closePositions: true);
                     }
+
+                    // Every position, not only the strategies' own: one adopted from the venue for no strategy on the
+                    // node (EXTERNAL) is counted in every status and carries the account's risk like any other.
+                    Bytex.Core.Caching.Cache cache = _node.TradingRuntime.Cache;
+                    HashSet<StrategyId> strategies = _node.TradingRuntime.ModuleHost.Strategies.Select(s => s.StrategyId).ToHashSet();
+                    foreach (StrategyId owner in cache.OrdersOpen().Select(o => o.StrategyId)
+                        .Concat(cache.PositionsOpen().Select(p => p.StrategyId))
+                        .Where(id => !strategies.Contains(id))
+                        .Distinct()
+                        .ToList())
+                    {
+                        ShutdownHelper.Flatten(owner, _node.TradingRuntime, cancelOrders: true, closePositions: true);
+                    }
                 });
                 _log.LogWarning("Control channel: flatten requested");
                 break;
