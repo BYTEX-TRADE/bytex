@@ -481,7 +481,7 @@ public sealed class BacktestResult
             decimal close = day.Last().Equity;
             if (previous != 0m)
             {
-                returns.Add((double)((close - previous) / previous));
+                returns.Add((double)((close - previous) / Math.Abs(previous)));
             }
 
             previous = close;
