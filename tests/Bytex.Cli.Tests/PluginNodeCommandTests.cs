@@ -22,6 +22,21 @@ public sealed class PluginNodeCommandTests
         return dir;
     }
 
+    /// <summary>
+    /// The plugin as building its project leaves it: beside copies of the engine assemblies it references. This is the
+    /// directory docs/concepts/documents.md tells a reader to point the tool at.
+    /// </summary>
+    private static string BuildOutputDirectory(TempDirectory temp)
+    {
+        string dir = PluginDirectory(temp);
+        foreach (string assembly in new[] { "Bytex.Core.dll", "Bytex.Documents.dll", "Bytex.Indicators.dll" })
+        {
+            File.Copy(Path.Combine(AppContext.BaseDirectory, assembly), Path.Combine(dir, assembly));
+        }
+
+        return dir;
+    }
+
     [Fact]
     public async Task A_document_using_a_plugins_nodes_validates_with_the_plugin_and_is_refused_without_it()
     {
@@ -69,26 +84,7 @@ public sealed class PluginNodeCommandTests
         // is a report, running it is the product. The strategy provider is registered with the composed catalog, so a
         // plugin's node has to reach the runtime through a configuration that names nothing but a file path.
         using TempDirectory temp = new();
-        string catalog = temp.Combine("catalog");
-        await CliRunner.RunAsync(["catalog", "add-instrument", "--path", catalog, "--file", temp.File("btcusdt.json", InstrumentJson)]);
-        await CliRunner.RunAsync(["catalog", "import-csv", "-p", catalog, "-f", temp.File("bars.csv", Bars()), "-k", "bars", "-i", "bx-market:v2/SIM/BTCUSDT", "--candle-series", CandleSeries, "--timestamp-format", "unix_ms"]);
-        string document = temp.File("first-wide-bar.json", ExampleNodesPlugin.ExampleDocumentJson());
-
-        string config = temp.File("backtest.json", JsonSerializer.Serialize(new
-        {
-            engine = new { runId = "plugin-nodes", tradingRuntime = new { moduleHostId = "BACKTESTER-001" } },
-            venues = new[] { new { venue = "SIM", accountType = "cash", startingBalances = new[] { "1000000 USDT", "10 BTC" } } },
-            data = new[] { new { catalogPath = catalog, dataKind = "bars", candleSeries = CandleSeries } },
-            strategies = new[]
-            {
-                new
-                {
-                    providerId = "bytex.document",
-                    name = "First wide bar (document)",
-                    payload = new { documentPath = document, strategyId = "WideBarDoc-001" },
-                },
-            },
-        }));
+        string config = await BacktestConfigAsync(temp);
 
         CliResult without = await CliRunner.RunAsync(["--log-level", "Warning", "backtest", "--config", config], temp.Path);
 
@@ -106,6 +102,46 @@ public sealed class PluginNodeCommandTests
 
         // The wide bar is the third of the six, so the plugin's condition fired and the order node acted on it.
         Assert.DoesNotContain("Orders:      0", result.StdOut, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_backtest_runs_with_the_plugin_directory_its_build_produced()
+    {
+        // The output of building a plugin holds Bytex.Documents.dll too, and the host has that plugin already. The
+        // copy must neither stop the run nor take the host's place: only the host's carries the example.* nodes.
+        using TempDirectory temp = new();
+        string config = await BacktestConfigAsync(temp);
+
+        CliResult result = await CliRunner.RunAsync(["--log-level", "Warning", "--plugins", BuildOutputDirectory(temp), "backtest", "--config", config], temp.Path);
+
+        Assert.True(result.ExitCode == 0, result.AllOutput);
+        Assert.Contains("Iterations:  6", result.StdOut, StringComparison.Ordinal);
+        Assert.DoesNotContain("Orders:      0", result.StdOut, StringComparison.Ordinal);
+    }
+
+    /// <summary>A catalog, the example document and a run over both; the path of the run's configuration.</summary>
+    private static async Task<string> BacktestConfigAsync(TempDirectory temp)
+    {
+        string catalog = temp.Combine("catalog");
+        await CliRunner.RunAsync(["catalog", "add-instrument", "--path", catalog, "--file", temp.File("btcusdt.json", InstrumentJson)]);
+        await CliRunner.RunAsync(["catalog", "import-csv", "-p", catalog, "-f", temp.File("bars.csv", Bars()), "-k", "bars", "-i", "bx-market:v2/SIM/BTCUSDT", "--candle-series", CandleSeries, "--timestamp-format", "unix_ms"]);
+        string document = temp.File("first-wide-bar.json", ExampleNodesPlugin.ExampleDocumentJson());
+
+        return temp.File("backtest.json", JsonSerializer.Serialize(new
+        {
+            engine = new { runId = "plugin-nodes", tradingRuntime = new { moduleHostId = "BACKTESTER-001" } },
+            venues = new[] { new { venue = "SIM", accountType = "cash", startingBalances = new[] { "1000000 USDT", "10 BTC" } } },
+            data = new[] { new { catalogPath = catalog, dataKind = "bars", candleSeries = CandleSeries } },
+            strategies = new[]
+            {
+                new
+                {
+                    providerId = "bytex.document",
+                    name = "First wide bar (document)",
+                    payload = new { documentPath = document, strategyId = "WideBarDoc-001" },
+                },
+            },
+        }));
     }
 
     // The instrument and the bars the backtest needs, the same six one-minute bars the other document tests import.

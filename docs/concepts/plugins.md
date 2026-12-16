@@ -59,7 +59,8 @@ of them. The CLI does this for `--plugins` automatically, and
   `AssemblyLoadContext` that shares only `Bytex.*`, `Microsoft.Extensions.*`,
   and `System.*` with the host, so plugins can carry conflicting dependency
   versions. The CLI's `--plugins` option and `TradingNodeConfig.PluginDirectory`
-  use this.
+  use this. A copy of a plugin the host already registered is left out, so a
+  plugin's build output directory can be used as it is.
 - **Manual:** `registry.AddPlugin(new MyPlugin())`.
 
 Strategies referenced by type name only need their assembly loaded; a plugin
