@@ -38,10 +38,34 @@ public sealed record BacktestSearchParameter
             return Choices;
         }
 
+        if (!IsRange)
+        {
+            throw new InvalidOperationException($"'{Path}' has nothing to draw from: give it choices, or a min and a max.");
+        }
+
+        if (Step <= 0m)
+        {
+            throw new InvalidOperationException($"The step of '{Path}' has to be more than nothing, or the range never ends.");
+        }
+
+        decimal min = Min!.Value;
+        decimal max = Max!.Value;
+        if (max < min)
+        {
+            throw new InvalidOperationException($"The range of '{Path}' ends before it begins.");
+        }
+
         List<string> values = new();
-        for (decimal value = Min!.Value; value <= Max!.Value; value += Step)
+        decimal value = min;
+        while (true)
         {
             values.Add(value.ToString(CultureInfo.InvariantCulture));
+            if (max - value < Step)
+            {
+                break;
+            }
+
+            value += Step;
         }
 
         return values;
@@ -303,7 +327,8 @@ public static class BacktestSearchPlanner
             throw new InvalidOperationException("A tournament of one picks nobody; two candidates compete at the least.");
         }
 
-        if (search.MutationRate is < 0 or > 1 || search.CrossoverRate is < 0 or > 1)
+        if (double.IsNaN(search.MutationRate) || search.MutationRate is < 0 or > 1
+            || double.IsNaN(search.CrossoverRate) || search.CrossoverRate is < 0 or > 1)
         {
             throw new InvalidOperationException("A rate is a chance between 0 and 1.");
         }

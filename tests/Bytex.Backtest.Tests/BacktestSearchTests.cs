@@ -486,4 +486,21 @@ public sealed class BacktestSearchTests : IDisposable
 
         Assert.Contains("nothing to judge a candidate by", error.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Search_parameter_values_guard_invalid_steps_and_decimal_max_and_validate_rejects_nan_rates()
+    {
+        BacktestSearchConfig nanMutation = Search() with { MutationRate = double.NaN };
+        BacktestSearchConfig nanCrossover = Search() with { CrossoverRate = double.NaN };
+        Assert.Throws<InvalidOperationException>(() => BacktestSearchPlanner.Validate(nanMutation));
+        Assert.Throws<InvalidOperationException>(() => BacktestSearchPlanner.Validate(nanCrossover));
+
+        IReadOnlyList<string> nearMax = new BacktestSearchParameter { Path = "x", Min = decimal.MaxValue - 1m, Max = decimal.MaxValue, Step = 2m }.Values();
+        Assert.Equal([(decimal.MaxValue - 1m).ToString(System.Globalization.CultureInfo.InvariantCulture)], nearMax);
+
+        Assert.Throws<InvalidOperationException>(() => new BacktestSearchParameter { Path = "x" }.Values());
+        Assert.Throws<InvalidOperationException>(() => new BacktestSearchParameter { Path = "x", Min = 5m, Max = 1m, Step = 1m }.Values());
+        Assert.Throws<InvalidOperationException>(() => new BacktestSearchParameter { Path = "x", Min = 1m, Max = 5m, Step = 0m }.Values());
+        Assert.Throws<InvalidOperationException>(() => new BacktestSearchParameter { Path = "x", Min = 1m, Max = 5m, Step = -1m }.Values());
+    }
 }
