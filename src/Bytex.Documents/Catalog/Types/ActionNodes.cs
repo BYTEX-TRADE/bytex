@@ -599,15 +599,12 @@ internal static class ActionNodes
                 decimal? entryValue = ctx.Dec("entry");
                 decimal reference = entryValue ?? ctx.Last;
                 bool isBuy = side == OrderSide.Buy;
-                decimal entryPrice = instrument.MakePrice(reference).Value;
-                decimal stopPrice = instrument.MakePrice(stopValue).Value;
-                decimal targetPrice = instrument.MakePrice(targetValue).Value;
-                Quantity? quantity = ctx.Dec("quantity") is { } q ? instrument.MakeQuantity(q) : null;
-                if (quantity is null)
-                {
-                    NodeParams sizing = P.Obj("sizing");
-                    quantity = Sizing.Compute(Services, instrument, sizing, reference, stopValue, m => ctx.Emit("sizing", m));
-                }
+                Price roundedEntry = instrument.MakePrice(reference);
+                Price roundedStop = instrument.MakePrice(stopValue);
+                Price roundedTarget = instrument.MakePrice(targetValue);
+                decimal entryPrice = roundedEntry.Value;
+                decimal stopPrice = roundedStop.Value;
+                decimal targetPrice = roundedTarget.Value;
 
                 // A bracket is an entry with a stop behind it and a target beyond it. A level on the wrong side would fill or be
                 // refused the moment the entry fills, leaving a trade nobody designed; the setup is not taken and the log says why.
@@ -619,18 +616,29 @@ internal static class ActionNodes
                 {
                     ctx.Emit("skip", $"trigger ignored: stop {F(stopPrice)} is not {(isBuy ? "below" : "above")} the entry {F(entryPrice)}");
                 }
-                else if (quantity is null)
-                {
-                    ctx.Emit("skip", "trigger ignored: sizing produced no quantity");
-                }
                 else
                 {
-                    OrderList list = Services.OrderFactory.BracketOrder(instrument.Id, side, quantity.Value, instrument.MakePrice(stopValue), instrument.MakePrice(targetValue),
-                        entryValue is { } ep ? instrument.MakePrice(ep) : null, timeInForce: Tif(P.Str("tif", "gtc")));
-                    _entry.Track(list.First, ctx.Index);
-                    ctx.Emit("order", $"{side} bracket {quantity.Value}: stop {F(stopValue)}, target {F(targetValue)}",
-                        new Dictionary<string, string>(StringComparer.Ordinal) { ["listId"] = list.Id.Value, ["quantity"] = F(quantity.Value.Value) });
-                    Services.SubmitOrderList(list);
+                    Quantity? quantity = ctx.Dec("quantity") is { } q ? instrument.MakeQuantity(q) : null;
+                    if (quantity is null)
+                    {
+                        NodeParams sizing = P.Obj("sizing");
+                        decimal sizingEntry = entryValue is not null ? entryPrice : reference;
+                        quantity = Sizing.Compute(Services, instrument, sizing, sizingEntry, stopPrice, m => ctx.Emit("sizing", m));
+                    }
+
+                    if (quantity is null)
+                    {
+                        ctx.Emit("skip", "trigger ignored: sizing produced no quantity");
+                    }
+                    else
+                    {
+                        OrderList list = Services.OrderFactory.BracketOrder(instrument.Id, side, quantity.Value, roundedStop, roundedTarget,
+                            entryValue is not null ? roundedEntry : null, timeInForce: Tif(P.Str("tif", "gtc")));
+                        _entry.Track(list.First, ctx.Index);
+                        ctx.Emit("order", $"{side} bracket {quantity.Value}: stop {F(stopPrice)}, target {F(targetPrice)}",
+                            new Dictionary<string, string>(StringComparer.Ordinal) { ["listId"] = list.Id.Value, ["quantity"] = F(quantity.Value.Value) });
+                        Services.SubmitOrderList(list);
+                    }
                 }
             }
 
