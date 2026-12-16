@@ -1,0 +1,42 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/15/last/provider",
+      "catalogPath": "./catalog",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "jlele12-two-sided-trend-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "Two sided trend breakout",
+      "payload": {
+        "documentPath": "examples/community/Jlele12-two-sided-trend-breakout/strategy.json",
+        "parameterOverrides": {
+          "lookback": 20,
+          "trendPeriod": 50,
+          "atrMult": 0.5,
+          "riskPct": 1,
+          "adxMin": 15
+        },
+        "strategyId": "Jlele12TwoSidedTrendBreakout-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "margin",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "venue": "SIM"
+    }
+  ]
+}
