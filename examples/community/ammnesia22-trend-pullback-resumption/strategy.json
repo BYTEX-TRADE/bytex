@@ -23,7 +23,7 @@
     { "id": "trendBreak", "type": "cond.compare", "params": { "op": "lt" } },
     { "id": "pullback", "type": "cond.all" },
     { "id": "resumption", "type": "cond.all" },
-    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "25", "onlyWhenFlat": true } } },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "25" } } },
     { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "atrMult" } } }, "target": { "unit": "none", "value": "0" }, "trail": { "enabled": true, "afterR": "0", "to": "atr", "value": { "$param": "atrMult" } } } },
     { "id": "exit", "type": "act.close" }
   ],
