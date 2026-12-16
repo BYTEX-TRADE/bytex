@@ -135,7 +135,8 @@ public sealed class CashAccount : Account
 
         if (baseCurrency is not null)
         {
-            Money baseChange = new(fill.IsBuy ? fill.LastQty.Value : -fill.LastQty.Value, baseCurrency);
+            decimal baseQty = fill.LastQty.Value * instrument.Multiplier.Value;
+            Money baseChange = new(fill.IsBuy ? baseQty : -baseQty, baseCurrency);
             pnls.Add(baseChange);
         }
 
