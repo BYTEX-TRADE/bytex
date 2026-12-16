@@ -621,6 +621,29 @@ public sealed class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task Kraken_spot_fill_reports_honor_fractional_second_bounds()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        rig.Routes.On("POST", "/0/private/TradesHistory", KrakenPayloads.Envelope("""
+            {"trades":{
+              "late":{"ordertxid":"O1","pair":"BTC/USD","time":1790359841.9,"type":"buy","price":"50000","vol":"0.1"},
+              "end":{"ordertxid":"O1","pair":"BTC/USD","time":1790359841.8,"type":"buy","price":"50000","vol":"0.1"},
+              "start":{"ordertxid":"O1","pair":"BTC/USD","time":1790359841.2,"type":"buy","price":"50000","vol":"0.1"},
+              "early":{"ordertxid":"O1","pair":"BTC/USD","time":1790359841.1,"type":"buy","price":"50000","vol":"0.1"}
+            }}
+            """));
+        UnixNanos start = UnixNanos.FromMilliseconds(1_790_359_841_200);
+        UnixNanos end = UnixNanos.FromMilliseconds(1_790_359_841_800);
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(_btc, null, start, end, CancellationToken.None);
+
+        Assert.Equal(["end", "start"], fills.Select(f => f.TradeId.Value).Order(StringComparer.Ordinal));
+        IReadOnlyDictionary<string, string> form = Form(Assert.Single(rig.Server.RequestsTo("/0/private/TradesHistory")));
+        Assert.Equal("1790359841", form["start"]);
+        Assert.Equal("1790359842", form["end"]);
+    }
+
+    [Fact]
     public async Task An_order_report_reads_the_pair_out_of_the_description_the_venue_nests_it_in()
     {
         // The pair is inside `descr` and not beside the order, which is the field a reader is most likely to look

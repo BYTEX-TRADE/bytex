@@ -771,14 +771,17 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
     public override async Task<IReadOnlyList<FillReport>> GenerateFillReportsAsync(MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, CancellationToken ct)
     {
         Dictionary<string, string> form = new(StringComparer.Ordinal);
+        // TradesHistory excludes the start timestamp and includes the end. Request a covering interval
+        // and check the original bounds against each trade's fractional timestamp below.
         if (start is { } from)
         {
-            form["start"] = (from.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture);
+            long seconds = from.Value > 0 ? (from.Value - 1) / UnixNanos.NanosPerSecond : 0;
+            form["start"] = seconds.ToString(CultureInfo.InvariantCulture);
         }
 
         if (end is { } to)
         {
-            form["end"] = (to.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture);
+            form["end"] = decimal.Ceiling((decimal)to.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture);
         }
 
         JsonElement data = await _http.PostSignedAsync(KrakenSpot.TradesHistoryPath, form, ct).ConfigureAwait(false);
@@ -809,6 +812,11 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
 
             // The trade's time is in fractional seconds, as it is on the public endpoint.
             UnixNanos ts = new((long)(t.Dec("time") * UnixNanos.NanosPerSecond));
+            if ((start is { } lower && ts < lower) || (end is { } upper && ts > upper))
+            {
+                continue;
+            }
+
             fills.Add(new FillReport(
                 AccountId,
                 instrument.Id,
