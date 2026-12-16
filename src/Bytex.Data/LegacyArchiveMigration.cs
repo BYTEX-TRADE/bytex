@@ -94,6 +94,11 @@ public static class LegacyArchiveMigration
                     Rename(obj, "TsEvent", "EventTime");
                     Rename(obj, "TsInit", "CreatedTime");
                     if (obj["EventTime"] is null || obj["CreatedTime"] is null) { throw new InvalidDataException("Both timestamp columns are required."); }
+                    if (parts[0] is "quotes" or "trades" or "bars" or "book_deltas" or "book_depth"
+                        && (obj["PricePrecision"] is null || obj["SizePrecision"] is null))
+                    {
+                        throw new InvalidDataException($"PricePrecision and SizePrecision are required in {input.Key}.");
+                    }
                     rows.Add(obj);
                 }
                 switch (parts[0])
