@@ -927,8 +927,8 @@ public sealed class OkxExecutionClient : ExecutionClientBase
     }
 
     /// <summary>
-    /// What the account holds. The venue signs a position - negative is short - and counts it in contracts on the
-    /// derivative markets, so the sign becomes the side and the size becomes base currency here.
+    /// Net positions use signed contract counts. In long/short mode the venue names the side explicitly and
+    /// reports a positive count for each leg. Both modes report the size here in base currency.
     /// </summary>
     public override async Task<IReadOnlyList<PositionStatusReport>> GeneratePositionStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, CancellationToken ct)
     {
@@ -972,7 +972,12 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             reports.Add(new PositionStatusReport(
                 AccountId,
                 instrument.Id,
-                contracts > 0m ? PositionSide.Long : PositionSide.Short,
+                p.Str("posSide") switch
+                {
+                    "short" => PositionSide.Short,
+                    "long" => PositionSide.Long,
+                    _ => contracts > 0m ? PositionSide.Long : PositionSide.Short,
+                },
                 OkxVenue.FromVenueSize(instrument, Math.Abs(contracts)),
                 ts,
                 Clock.Timestamp,
