@@ -291,6 +291,9 @@ public sealed class TrackedOrder
                 break;
             case OrderCanceled or OrderExpired:
                 IsWorking = false;
+
+                // A worked order taken back part-way is over, and what its pieces filled is what it got.
+                PendingFilled |= IsWorked && FilledQuantity > 0m;
                 break;
             default:
                 break;

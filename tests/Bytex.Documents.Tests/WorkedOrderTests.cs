@@ -359,6 +359,39 @@ public sealed class WorkedOrderTests
         Assert.True(position.PeakQuantity.Value < instruction.Quantity.Value, "every piece went in after all");
     }
 
+    /// <summary>The same entry, with everything the strategy has working cancelled some bars after it went out.</summary>
+    private static string CancelledAfter(int bars) => Document(Twap())
+        .Replace("""{ "id": "fills",""", $$"""{ "id": "wait", "type": "cond.time.afterBars", "params": { "bars": {{bars}} } }, { "id": "cancel", "type": "act.cancel" }, { "id": "fills",""", StringComparison.Ordinal)
+        .Replace("""{ "from": "buy:filled",""", """{ "from": "buy:submitted", "to": "wait:since" }, { "from": "wait:out", "to": "cancel:trigger" }, { "from": "buy:filled",""", StringComparison.Ordinal);
+
+    [Fact]
+    public void Cancelling_the_strategys_orders_stops_the_pieces_that_have_not_gone_out()
+    {
+        // Five pieces, a minute apart, the first at once. Two bars later three are in and everything is cancelled:
+        // the last two must not be bought.
+        using Run run = Backtest(CancelledAfter(2));
+
+        Order instruction = Assert.Single(run.Instructions);
+        Assert.Equal(3, run.Pieces(instruction).Count);
+        Assert.Equal(OrderStatus.Canceled, instruction.Status);
+        Assert.Contains(run.Strategy.Decisions, d => d.NodeId == "cancel" && d.Message == "cancelled 1 all orders");
+
+        // The order is over with part of it in, and the node says so once, as it does when the pace runs out.
+        Assert.False(Assert.IsType<bool>(run.Value("working")));
+        Assert.Equal(1m, run.Fills);
+    }
+
+    [Fact]
+    public void Cancelling_after_the_last_piece_finds_nothing_to_cancel()
+    {
+        using Run run = Backtest(CancelledAfter(10));
+
+        Order instruction = Assert.Single(run.Instructions);
+        Assert.Equal(5, run.Pieces(instruction).Count);
+        Assert.Contains(run.Strategy.Decisions, d => d.NodeId == "cancel" && d.Message == "cancelled 0 all orders");
+        Assert.Equal(1m, run.Fills);
+    }
+
     [Fact]
     public void What_the_node_is_following_survives_a_restart()
     {

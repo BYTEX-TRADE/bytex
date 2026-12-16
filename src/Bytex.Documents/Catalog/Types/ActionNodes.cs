@@ -1192,7 +1192,10 @@ internal static class ActionNodes
             if (fire)
             {
                 string scope = P.Str("scope", "all");
-                IReadOnlyList<Order> open = Services.Cache.OrdersOpen(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId);
+                // An order being worked in pieces never reaches the venue, so it is never open there: it has to be taken back
+                // by itself, or the pieces still to come go out after the cancel.
+                List<Order> open = Services.Cache.Orders(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId)
+                    .Where(o => o.IsOpen || IsBeingWorked(o)).ToList();
                 int count = 0;
                 foreach (Order order in open)
                 {
@@ -1216,6 +1219,11 @@ internal static class ActionNodes
 
             ctx.Set("done", fire);
         }
+
+        /// <summary>An instruction to an execution algorithm with part of its size still to be sent.</summary>
+        private bool IsBeingWorked(Order order) =>
+            order is { OrderScheduleId: not null, ExecSpawnId: null, IsClosed: false }
+            && Services.Cache.OrdersForExecSpawn(order.ClientOrderId).Sum(piece => piece.Quantity.Value) < order.Quantity.Value;
     }
 
     private sealed class CloseNode : NodeBase, IOrderEventObserver, IStatefulNode
