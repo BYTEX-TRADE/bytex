@@ -917,8 +917,10 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             return [];
         }
 
+        // The USD-margined read filters by symbol. The coin-margined one takes only pair and marginAsset and answers
+        // with every contract, so a symbol is not sent there and the rows are filtered below on both families.
         Dictionary<string, string> q = new();
-        if (marketKey is { } id)
+        if (marketKey is { } id && _config.AccountType == BinanceAccountType.UsdMFutures)
         {
             q["symbol"] = BinanceVenue.ToRawSymbol(id);
         }
@@ -934,6 +936,11 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             }
 
             MarketKey posId = BinanceVenue.ToMarketKey(p.Str("symbol"), _config.AccountType);
+            if (marketKey is { } wanted && posId != wanted)
+            {
+                continue;
+            }
+
             Instrument? instrument = _instruments.Find(posId) ?? Services.Cache.Instrument(posId);
             if (instrument is null)
             {

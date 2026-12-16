@@ -260,6 +260,46 @@ public sealed class BinanceExecutionReportTests
     }
 
     [Fact]
+    public async Task A_coin_margined_position_report_for_one_contract_reports_only_that_contract()
+    {
+        // The coin-margined positionRisk read takes pair and marginAsset, not symbol, so the venue answers with every
+        // contract the account holds whatever symbol is sent. A report asked for one contract must still be only
+        // that contract's.
+        await using BinanceExecRig rig = new(BinanceAccountType.CoinMFutures);
+        rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(new Bytex.Core.Model.Instruments.CryptoPerpetual(new Bytex.Core.Model.Instruments.InstrumentSpec
+        {
+            Id = MarketKey.Parse("bx-market:v2/BINANCE/ETHUSD_PERP"),
+            RawSymbol = new Symbol("ETHUSD_PERP"),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USD,
+            BaseCurrency = Currencies.ETH,
+            SettlementCurrency = Currencies.ETH,
+            IsInverse = true,
+            PricePrecision = 2,
+            SizePrecision = 0,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(1m, 0),
+            Multiplier = new Quantity(10m, 0),
+        }));
+        rig.Routes.On("GET", "/dapi/v1/positionRisk", """
+            [
+              {"symbol":"BTCUSD_PERP","positionAmt":"-10","entryPrice":"25000.5","breakEvenPrice":"0.0","markPrice":"25100.0","unRealizedProfit":"-0.00015","liquidationPrice":"0","leverage":"20","maxQty":"250","marginType":"cross","isolatedMargin":"0","isAutoAddMargin":"false","positionSide":"BOTH","notionalValue":"-0.0398","isolatedWallet":"0","updateTime":1625474304765},
+              {"symbol":"ETHUSD_PERP","positionAmt":"7","entryPrice":"1800.25","breakEvenPrice":"0.0","markPrice":"1801.0","unRealizedProfit":"0.00001","liquidationPrice":"0","leverage":"20","maxQty":"1000","marginType":"cross","isolatedMargin":"0","isAutoAddMargin":"false","positionSide":"BOTH","notionalValue":"0.0388","isolatedWallet":"0","updateTime":1625474304765}
+            ]
+            """);
+
+        IReadOnlyList<PositionStatusReport> positions = await rig.Client.GeneratePositionStatusReportsAsync(rig.Instrument.Id, null, null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        PositionStatusReport position = Assert.Single(positions);
+        Assert.Equal(MarketKey.Parse("bx-market:v2/BINANCE/BTCUSD_PERP"), position.MarketKey);
+        Assert.Equal(-10m, position.SignedQuantity);
+
+        // And the read is not sent a parameter this family's positionRisk does not take.
+        BinanceExecRig.AssertParameters(Assert.Single(rig.Server.RequestsTo("/dapi/v1/positionRisk")), string.Empty, "symbol");
+    }
+
+    [Fact]
     public async Task Spot_accounts_report_no_positions_without_calling_the_venue()
     {
         await using BinanceExecRig rig = new(BinanceAccountType.Spot);
