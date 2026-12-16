@@ -33,6 +33,10 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
     private readonly Dictionary<ClientOrderId, string> _venueOids = new();
     private readonly Dictionary<string, ClientOrderId> _stopVenueIds = new(StringComparer.Ordinal);
     private readonly Dictionary<ClientOrderId, int> _replacements = new();
+
+    // Stop orders the venue has said it triggered. A triggered stop is a plain order from then on, whatever state a
+    // pending change or cancel has put the engine's order in for the moment.
+    private readonly HashSet<ClientOrderId> _triggeredStops = new();
     private readonly object _gate = new();
     private WebSocketClient? _ws;
 
@@ -263,6 +267,11 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                 GenerateOrderCanceled(order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, ts);
                 break;
             case "triggered":
+                lock (_gate)
+                {
+                    _triggeredStops.Add(order.ClientOrderId);
+                }
+
                 GenerateOrderTriggered(order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, ts);
                 break;
         }
@@ -477,8 +486,18 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
     }
 
     /// <summary>True while the order is a stop order the venue has not triggered yet: it is then in the stop order list, not among the plain orders.</summary>
-    private bool IsUntriggeredStop(ClientOrderId id) =>
-        Services.Cache.Order(id) is { Type: OrderType.StopMarket or OrderType.StopLimit or OrderType.MarketIfTouched or OrderType.LimitIfTouched, Status: not (OrderStatus.Triggered or OrderStatus.PartiallyFilled) };
+    private bool IsUntriggeredStop(ClientOrderId id)
+    {
+        lock (_gate)
+        {
+            if (_triggeredStops.Contains(id))
+            {
+                return false;
+            }
+        }
+
+        return Services.Cache.Order(id) is { Type: OrderType.StopMarket or OrderType.StopLimit or OrderType.MarketIfTouched or OrderType.LimitIfTouched, Status: not (OrderStatus.Triggered or OrderStatus.PartiallyFilled) };
+    }
 
     public override async Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct)
     {

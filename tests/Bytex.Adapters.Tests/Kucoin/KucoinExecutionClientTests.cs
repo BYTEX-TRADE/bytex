@@ -448,6 +448,37 @@ public sealed class KucoinExecutionClientTests
     }
 
     [Fact]
+    public async Task A_triggered_stop_whose_change_is_still_pending_is_cancelled_among_the_plain_orders()
+    {
+        // Once a stop order triggers it is a plain order at the venue, and a change of its limit price goes through
+        // hf/orders/alter. While that change is pending the order is neither Triggered nor PartiallyFilled, but it has
+        // not gone back into the stop order list either, so a cancel still belongs among the plain orders.
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("POST", "/api/v1/stop-order", KucoinPayloads.Envelope("{\"orderId\":\"stop-1\"}"));
+        rig.Routes.On("POST", "/api/v1/hf/orders/alter", KucoinPayloads.Envelope("{\"newOrderId\":\"6720da3fa30a360007f5f833\",\"clientOid\":\"x\"}"));
+        StopLimitOrder stop = rig.Track(rig.Orders.StopLimit(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(48_900m), rig.Px(49_000m)));
+        rig.Routes.On("DELETE", "/api/v1/hf/orders/client-order/" + stop.ClientOrderId.Value, KucoinPayloads.Envelope("{\"clientOid\":\"x\"}"));
+        rig.Routes.On("DELETE", "/api/v1/stop-order/cancelOrderByClientOid", _ => StubResponse.Error(400, KucoinPayloads.Error("400100", "order not exist")));
+
+        // Placed, accepted into the stop order list, triggered - each applied to the cached order as the engine does.
+        await rig.SubmitAsync(stop);
+        stop.Apply(await rig.Sink.NextOrderEventAsync<OrderSubmitted>());
+        stop.Apply(await rig.Sink.NextOrderEventAsync<OrderAccepted>());
+        await rig.Session.SendTextAsync(KucoinPayloads.StopOrderChange("stop-1", "triggered"));
+        stop.Apply(await rig.Sink.NextOrderEventAsync<OrderTriggered>());
+
+        // A new limit price for the triggered order, not yet confirmed by the venue.
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, stop.MarketKey, stop.ClientOrderId, null, null, rig.Px(48_800m), null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None).WaitAsync(Wait.Timeout);
+        stop.Apply(await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>());
+        Assert.Equal(OrderStatus.PendingUpdate, stop.Status);
+
+        await rig.Client.CancelOrderAsync(new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, stop.MarketKey, stop.ClientOrderId, null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Empty(rig.Server.RequestsTo("/api/v1/stop-order/cancelOrderByClientOid"));
+        Assert.Equal("BTC-USDT", Assert.Single(rig.Server.RequestsTo("/api/v1/hf/orders/client-order/" + stop.ClientOrderId.Value)).Query("symbol"));
+    }
+
+    [Fact]
     public async Task A_refused_cancel_is_reported_with_the_venues_words()
     {
         await using Rig rig = await new Rig().ConnectAsync();
