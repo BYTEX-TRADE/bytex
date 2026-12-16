@@ -60,7 +60,7 @@ public sealed class ExponentialMovingAverage : MovingAverage
     public ExponentialMovingAverage(int period, PriceType priceType = PriceType.Last)
         : base("EMA", period, priceType)
     {
-        Alpha = 2m / (period + 1);
+        Alpha = 2m / ((decimal)period + 1m);
     }
 
     public decimal Alpha { get; }
