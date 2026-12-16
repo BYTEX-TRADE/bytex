@@ -258,6 +258,30 @@ public sealed class BitgetDataClientTests
     }
 
     [Fact]
+    public async Task Ticker_with_empty_optional_fields_uses_clock_timestamp_and_skips_zero_updates_and_epoch_nextFundingTime()
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Mark(_perp), CancellationToken.None);
+        await rig.NextControlMessageAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"action":"snapshot","arg":{"instType":"USDT-FUTURES","channel":"ticker","instId":"BTCUSDT"},"data":[{"instId":"BTCUSDT","bidPr":"83700.0","askPr":"83701.0","bidSz":"1.5","askSz":"2.0","markPrice":"","indexPrice":"","fundingRate":"","nextFundingTime":"","ts":""}]}
+            """);
+        await rig.Session.SendTextAsync("""
+            {"action":"snapshot","arg":{"instType":"USDT-FUTURES","channel":"ticker","instId":"BTCUSDT"},"data":[{"instId":"BTCUSDT","bidPr":"","askPr":"","bidSz":"","askSz":"","markPrice":"","indexPrice":"","fundingRate":"0.0002","nextFundingTime":"","ts":"1790358774065"}]}
+            """);
+
+        QuoteTick quote = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(TestTradingRuntime.Now, quote.EventTime);
+        Assert.Equal(83700.0m, quote.Bid.Value);
+
+        // Next emitted item must be the second message's funding update (no zero mark/index/funding emitted for message 1).
+        FundingRateUpdate funding = Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(0.0002m, funding.Rate);
+        Assert.Null(funding.NextFundingTime);
+    }
+
+    [Fact]
     public async Task A_trade_becomes_a_trade_tick_with_the_takers_side()
     {
         // The rows carry no symbol of their own - it is in the subscription argument - so a reader that looked for
