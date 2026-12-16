@@ -699,10 +699,28 @@ public sealed class OkxHttp : IDisposable
         string code = root.Str("code");
         if (code.Length > 0 && code != OkxVenue.Ok)
         {
-            throw new OkxApiException(code, root.Str("msg"), (int)HttpStatusCode.OK);
+            (string Code, string Message) refusal = RowRefusal(root) ?? (code, root.Str("msg"));
+            throw new OkxApiException(refusal.Code, refusal.Message, (int)HttpStatusCode.OK);
         }
 
         return root.TryGetProperty("data", out JsonElement data) ? data.Clone() : root.Clone();
+    }
+
+    /// <summary>
+    /// The refusal a row carries. An order or an amendment the venue refuses comes back with the envelope code 1 and
+    /// "All operations failed", which says nothing about why; the reason is the row's sCode and sMsg, and the venue
+    /// documents those as the result wherever a row has them.
+    /// </summary>
+    private static (string Code, string Message)? RowRefusal(JsonElement root)
+    {
+        if (!root.TryGetProperty("data", out JsonElement rows) || rows.ValueKind != JsonValueKind.Array || rows.GetArrayLength() == 0)
+        {
+            return null;
+        }
+
+        JsonElement row = rows[0];
+        string code = row.ValueKind == JsonValueKind.Object ? row.Str("sCode") : string.Empty;
+        return code.Length > 0 && code != OkxVenue.Ok ? (code, row.Str("sMsg")) : null;
     }
 
     private static (string Code, string Message)? TryError(string body)
@@ -711,7 +729,7 @@ public sealed class OkxHttp : IDisposable
         {
             using JsonDocument doc = JsonDocument.Parse(body);
             string code = doc.RootElement.ValueKind == JsonValueKind.Object ? doc.RootElement.Str("code") : string.Empty;
-            return code.Length > 0 ? (code, doc.RootElement.Str("msg")) : null;
+            return code.Length > 0 ? RowRefusal(doc.RootElement) ?? (code, doc.RootElement.Str("msg")) : null;
         }
         catch (JsonException)
         {
