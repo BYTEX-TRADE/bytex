@@ -23,7 +23,7 @@ internal sealed record RecordedRequest(string Method, string Path, string RawQue
     public string? Header(string name) => Headers.TryGetValue(name, out string? value) ? value : null;
 }
 
-internal sealed record StubResponse(int Status, string Body, string ContentType = "application/json", byte[]? Bytes = null)
+internal sealed record StubResponse(int Status, string Body, string ContentType = "application/json", byte[]? Bytes = null, IReadOnlyDictionary<string, string>? Headers = null)
 {
     public static StubResponse Json(string body) => new(200, body);
 
@@ -302,7 +302,8 @@ internal sealed class LoopbackServer : IAsyncDisposable
     private static async Task WriteResponseAsync(NetworkStream stream, StubResponse response)
     {
         byte[] payload = response.Bytes ?? Encoding.UTF8.GetBytes(response.Body);
-        string head = $"HTTP/1.1 {response.Status} Stub\r\nContent-Type: {response.ContentType}\r\nContent-Length: {payload.Length}\r\nConnection: close\r\n\r\n";
+        string extra = response.Headers is null ? string.Empty : string.Concat(response.Headers.Select(h => $"{h.Key}: {h.Value}\r\n"));
+        string head = $"HTTP/1.1 {response.Status} Stub\r\nContent-Type: {response.ContentType}\r\n{extra}Content-Length: {payload.Length}\r\nConnection: close\r\n\r\n";
         await stream.WriteAsync(Encoding.ASCII.GetBytes(head));
         await stream.WriteAsync(payload);
         await stream.FlushAsync();

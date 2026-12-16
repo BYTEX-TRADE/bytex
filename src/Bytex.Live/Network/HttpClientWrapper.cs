@@ -188,6 +188,7 @@ public sealed class HttpClientWrapper : IDisposable
         string url = query is { Count: > 0 } ? path + (path.Contains('?') ? "&" : "?") + BuildQuery(query) : path;
         for (int attempt = 1; ; attempt++)
         {
+            TimeSpan? venueDelay = null;
             if (_limiter is not null)
             {
                 await _limiter.WaitAsync(weight, ct).ConfigureAwait(false);
@@ -214,10 +215,13 @@ public sealed class HttpClientWrapper : IDisposable
                 string text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
                 VenueHttpException error = new(response.StatusCode, text, $"GET {url} returned {(int)response.StatusCode}: {Truncate(text)}");
                 bool retryable = error.IsRateLimited || (int)response.StatusCode >= (int)HttpStatusCode.InternalServerError;
-                if (!retryable || attempt >= _retry.MaxAttempts)
+                TimeSpan? retryAfter = error.IsRateLimited ? RetryAfterOf(response) : null;
+                if (!retryable || attempt >= _retry.MaxAttempts || retryAfter > _retry.Max)
                 {
                     throw error;
                 }
+
+                venueDelay = retryAfter;
 
                 _log.LogWarning("GET {Url} failed with {Status}; retrying (attempt {Attempt})", url, (int)response.StatusCode, attempt);
             }
@@ -231,7 +235,8 @@ public sealed class HttpClientWrapper : IDisposable
                 _log.LogWarning("GET {Url} failed: {Message}; retrying (attempt {Attempt})", url, e.Message, attempt);
             }
 
-            await Task.Delay(_retry.DelayFor(attempt), ct).ConfigureAwait(false);
+            TimeSpan delay = _retry.DelayFor(attempt);
+            await Task.Delay(venueDelay > delay ? venueDelay.Value : delay, ct).ConfigureAwait(false);
         }
     }
 
@@ -248,6 +253,7 @@ public sealed class HttpClientWrapper : IDisposable
         List<KeyValuePair<string, IEnumerable<string>>>? contentHeaders = body?.Headers.ToList();
         for (int attempt = 1; ; attempt++)
         {
+            TimeSpan? venueDelay = null;
             if (_limiter is not null)
             {
                 await _limiter.WaitAsync(weight, ct).ConfigureAwait(false);
@@ -284,10 +290,13 @@ public sealed class HttpClientWrapper : IDisposable
 
                 VenueHttpException error = new(response.StatusCode, text, $"{method} {url} returned {(int)response.StatusCode}: {Truncate(text)}");
                 bool retryable = error.IsRateLimited || (int)response.StatusCode >= (int)HttpStatusCode.InternalServerError;
-                if (!retryable || attempt >= _retry.MaxAttempts)
+                TimeSpan? retryAfter = error.IsRateLimited ? RetryAfterOf(response) : null;
+                if (!retryable || attempt >= _retry.MaxAttempts || retryAfter > _retry.Max)
                 {
                     throw error;
                 }
+
+                venueDelay = retryAfter;
 
                 _log.LogWarning("{Method} {Url} failed with {Status}; retrying (attempt {Attempt})", method, url, (int)response.StatusCode, attempt);
             }
@@ -301,7 +310,8 @@ public sealed class HttpClientWrapper : IDisposable
                 _log.LogWarning("{Method} {Url} failed: {Message}; retrying (attempt {Attempt})", method, url, e.Message, attempt);
             }
 
-            await Task.Delay(_retry.DelayFor(attempt), ct).ConfigureAwait(false);
+            TimeSpan delay = _retry.DelayFor(attempt);
+            await Task.Delay(venueDelay > delay ? venueDelay.Value : delay, ct).ConfigureAwait(false);
         }
     }
 
@@ -315,6 +325,28 @@ public sealed class HttpClientWrapper : IDisposable
         string.Join('&', query.Select(kv => Uri.EscapeDataString(kv.Key) + "=" + Uri.EscapeDataString(kv.Value)));
 
     private static string Truncate(string text) => LogText.Truncate(text, LogText.MaxBodyLength);
+
+    /// <summary>
+    /// How long a rate-limited answer asked the client to stay away, from its Retry-After header, or null when it did
+    /// not say. Binance sends it with every 429 and 418 and bans by IP a client that keeps retrying inside the window,
+    /// so a wait longer than the policy allows ends the request instead of spending the remaining attempts in it.
+    /// </summary>
+    private static TimeSpan? RetryAfterOf(HttpResponseMessage response)
+    {
+        RetryConditionHeaderValue? header = response.Headers.RetryAfter;
+        if (header?.Delta is TimeSpan delta)
+        {
+            return delta;
+        }
+
+        if (header?.Date is DateTimeOffset date)
+        {
+            TimeSpan left = date - DateTimeOffset.UtcNow;
+            return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+        }
+
+        return null;
+    }
 
     public void Dispose() => _http.Dispose();
 }
