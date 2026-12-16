@@ -758,6 +758,8 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         }
 
         string clientOid = o.Str("clientOid");
+        string side = o.Str("side");
+        bool ifTouched = (side, o.Str("stop")) is ("sell", "entry") or ("buy", "loss");
         bool limit = o.Str("type") == "limit";
         decimal price = o.Dec("price");
         decimal trigger = o.Dec("stopPrice");
@@ -766,8 +768,8 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         decimal dealFunds = o.Dec("dealFunds");
         OrderType type = (stopOrder || trigger > 0m, limit) switch
         {
-            (true, true) => OrderType.StopLimit,
-            (true, false) => OrderType.StopMarket,
+            (true, true) => ifTouched ? OrderType.LimitIfTouched : OrderType.StopLimit,
+            (true, false) => ifTouched ? OrderType.MarketIfTouched : OrderType.StopMarket,
             (false, true) => OrderType.Limit,
             _ => OrderType.Market,
         };
@@ -779,7 +781,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         UnixNanos created = o.Has("createdAt") ? o.Ms("createdAt") : o.Has("orderTime") ? o.Ns("orderTime") : Clock.Timestamp;
         UnixNanos updated = o.Has("lastUpdatedAt") ? o.Ms("lastUpdatedAt") : created;
         return new OrderStatusReport(AccountId, marketKey, clientOid.Length == 0 ? null : EngineId(clientOid), new VenueOrderId(o.Str("id")),
-            o.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell, type, MapTif(o.Str("timeInForce")), status,
+            side == "buy" ? OrderSide.Buy : OrderSide.Sell, type, MapTif(o.Str("timeInForce")), status,
             instrument.MakeQuantity(size), instrument.MakeQuantity(filled), created, updated, Clock.Timestamp, Guid.NewGuid(),
             limit && price > 0m ? instrument.MakePrice(price) : null, trigger > 0m ? instrument.MakePrice(trigger) : null, TriggerType.Default, null, TrailingOffsetType.Price, null,
             filled > 0m && dealFunds > 0m ? dealFunds / filled : null, o.Bool("postOnly"), false, null, null, ContingencyType.None, null);

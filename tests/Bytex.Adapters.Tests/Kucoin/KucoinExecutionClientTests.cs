@@ -664,6 +664,27 @@ public sealed class KucoinExecutionClientTests
         Assert.Equal("67120bbef094e200070976f6", Assert.Single(rig.Server.RequestsTo("/api/v1/hf/fills")).Query("orderId"));
     }
 
+    [Theory]
+    [InlineData("sell", "entry", "limit", OrderType.LimitIfTouched)]
+    [InlineData("buy", "loss", "market", OrderType.MarketIfTouched)]
+    [InlineData("sell", "loss", "limit", OrderType.StopLimit)]
+    [InlineData("buy", "entry", "market", OrderType.StopMarket)]
+    public async Task Spot_stop_reports_recover_if_touched_orders_from_side_and_direction(
+        string side, string direction, string type, OrderType expected)
+    {
+        await using Rig rig = new();
+        rig.Routes.On("GET", "/api/v1/hf/orders/active", KucoinPayloads.Envelope("[]"));
+        rig.Routes.On("GET", "/api/v1/stop-order", KucoinPayloads.Envelope($$"""
+            {"items":[{"id":"stop-1","symbol":"BTC-USDT","side":"{{side}}","type":"{{type}}",
+                       "stop":"{{direction}}","stopPrice":"49000","price":"48900","size":"0.5"}]}
+            """));
+
+        OrderStatusReport report = Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(
+            rig.Instrument.Id, null, null, openOnly: true, CancellationToken.None));
+
+        Assert.Equal(expected, report.OrderType);
+    }
+
     [Fact]
     public async Task Open_orders_are_read_symbol_by_symbol_and_include_the_stop_orders()
     {
