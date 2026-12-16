@@ -245,6 +245,24 @@ public class RuntimeModuleTests
     }
 
     [Fact]
+    public void Forming_revision_bars_do_not_update_registered_bar_indicators_while_still_reaching_OnBar()
+    {
+        Fixture f = new();
+        ProbeRuntimeModule runtimeModule = f.Running();
+        CountingIndicator indicator = new("EMA", runtimeModule.Calls);
+        runtimeModule.DoRegisterForBars(MinuteBars, indicator);
+
+        Bar forming = MinuteBar() with { IsRevision = true };
+        Bar closed = MinuteBar() with { IsRevision = false };
+
+        runtimeModule.HandleBar(forming);
+        runtimeModule.HandleBar(closed);
+
+        Assert.Equal(1, indicator.Count);
+        Assert.Equal(["OnBar", "indicator:EMA:bar", "OnBar"], runtimeModule.Calls);
+    }
+
+    [Fact]
     public void Indicators_receive_only_the_stream_they_were_registered_for()
     {
         Fixture f = new();
