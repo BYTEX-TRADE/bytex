@@ -1204,10 +1204,14 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         }
 
         string clientOid = o.Str("clientOid");
-        decimal price = o.Dec("price");
+
+        // Spot's unfilled-orders answer has no price field: it lists the limit price under priceAvg and the average
+        // fill under basePrice. Every other order answer has price for the limit and priceAvg for the fills.
+        bool spotOpenOrder = !o.Has("price") && o.Has("basePrice");
+        decimal price = spotOpenOrder ? o.Dec("priceAvg") : o.Dec("price");
         decimal size = o.Dec("size");
         decimal filled = o.Has("baseVolume") ? o.Dec("baseVolume") : o.Dec("accBaseVolume");
-        decimal average = o.Dec("priceAvg");
+        decimal average = spotOpenOrder ? o.Dec("basePrice") : o.Dec("priceAvg");
         UnixNanos created = o.Has("cTime") ? o.Ms("cTime") : Clock.Timestamp;
         UnixNanos updated = o.Has("uTime") ? o.Ms("uTime") : created;
         string force = o.Str("force");

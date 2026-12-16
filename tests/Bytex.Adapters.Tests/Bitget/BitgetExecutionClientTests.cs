@@ -839,6 +839,28 @@ public sealed class BitgetExecutionClientTests
     }
 
     [Fact]
+    public async Task An_open_spot_order_is_reported_at_the_limit_price_the_venue_lists_under_priceAvg()
+    {
+        // The spot unfilled-orders answer has no price field. Bitget's reference lists priceAvg there as "Order price"
+        // and basePrice as "Filled price", and its example row carries exactly those. The row below is that example,
+        // part filled: 0.4 of 1 BTC bought at an average of 34829.00 on a buy limited at 34829.12.
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("GET", SpotOpenOrders, BitgetPayloads.Envelope("""
+            [{"userId":"1","symbol":"BTCUSDT","orderId":"2222222","clientOid":"c-1","priceAvg":"34829.12","size":"1",
+              "orderType":"limit","side":"buy","status":"partially_filled","basePrice":"34829.00","baseVolume":"0.4",
+              "quoteVolume":"13931.6","enterPointSource":"WEB","orderSource":"normal","triggerPrice":null,
+              "tpslType":"normal","force":"gtc","cTime":"1790358274804","uTime":"1790358274900"}]
+            """));
+
+        OrderStatusReport report = Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, CancellationToken.None));
+
+        Assert.Equal(OrderStatus.PartiallyFilled, report.OrderStatus);
+        Assert.Equal(0.4m, report.FilledQuantity.Value);
+        Assert.Equal(34829.12m, report.Price?.Value);
+        Assert.Equal(34829.00m, report.AvgPx);
+    }
+
+    [Fact]
     public async Task Fills_are_read_from_both_shapes_the_venue_puts_a_fee_in()
     {
         // Spot puts the fee in a feeDetail OBJECT and the derivatives in a feeDetail ARRAY, and both report it as a
