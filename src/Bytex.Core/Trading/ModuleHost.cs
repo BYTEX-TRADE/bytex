@@ -93,6 +93,13 @@ public sealed class ModuleHost : Component
         EnsureUnique(strategy.RuntimeModuleId);
         strategy.RunningIn = _environment;
         strategy.Register(ModuleHostId, _clock, _cache, _bus, _portfolio, _loggerFactory, _post);
+        if (_strategies.FirstOrDefault(s => s.OrderIdOwner?.Tag == strategy.OrderIdOwner?.Tag) is { } sameTag)
+        {
+            // Generated order ids carry the strategy tag and a count, not the whole strategy id: two strategies tagged
+            // alike share the count, or the first order of each would carry the same id.
+            strategy.ShareIdSequenceWith(sameTag);
+        }
+
         _orderCoordinator.RegisterOmsType(strategy.StrategyId, strategy.OmsType);
         if (strategy.ExternalOrderClaims.Count > 0)
         {

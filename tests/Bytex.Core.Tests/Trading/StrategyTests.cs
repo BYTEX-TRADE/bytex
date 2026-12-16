@@ -405,6 +405,26 @@ public class StrategyTests
     }
 
     [Fact]
+    public void Two_strategies_whose_ids_end_in_the_same_tag_do_not_generate_the_same_client_order_id()
+    {
+        // Generated ids carry only the part of the strategy id after its last hyphen, so both strategies tag their
+        // orders 001; on one host and in the same second their ids are told apart by the count alone.
+        using TradingRuntimeHarness h = new();
+        ProbeStrategy ema = h.AddStrategy(new StrategyConfig { StrategyId = new StrategyId("EMACross-001") });
+        ProbeStrategy rsi = h.AddStrategy(new StrategyConfig { StrategyId = new StrategyId("RSIRevert-001") });
+        h.TradingRuntime.Start();
+        LimitOrder mine = ema.Factory.Limit(TestIds.BtcUsdt, OrderSide.Buy, _one, Price.Parse("50000.00"));
+        LimitOrder theirs = rsi.Factory.Limit(TestIds.BtcUsdt, OrderSide.Sell, _one, Price.Parse("51000.00"));
+
+        ema.DoSubmit(mine);
+        rsi.DoSubmit(theirs);
+
+        Assert.NotEqual(mine.ClientOrderId, theirs.ClientOrderId);
+        Assert.Same(mine, h.Cache.Order(mine.ClientOrderId));
+        Assert.Same(theirs, h.Cache.Order(theirs.ClientOrderId));
+    }
+
+    [Fact]
     public void Query_order_is_passed_to_the_venue_client()
     {
         using TradingRuntimeHarness h = new();
