@@ -180,6 +180,32 @@ public sealed class NodeControlStrategyTests
     }
 
     [Fact]
+    public async Task A_command_refused_for_what_it_is_missing_still_lists_every_strategy()
+    {
+        // Every answer carries every strategy, refusals included, so a host that mirrors the list from the answers
+        // does not show an empty node because one command was malformed.
+        await using Rig rig = await StartAsync(initial: new ProbeStrategy("Probe-001"));
+        await using NodeControlClient client = await NodeControlClient.ConnectAsync(rig.Channel, _timeout);
+        using CancellationTokenSource limit = new(_timeout);
+        await using IAsyncEnumerator<ControlMessage> messages = client.ReadAsync(limit.Token).GetAsyncEnumerator();
+        await NextAsync(messages, ControlProtocol.Hello);
+
+        await client.AddStrategyAsync(string.Empty);
+        JsonElement noPath = await NextAsync(messages, ControlProtocol.Strategies);
+
+        Assert.False(noPath.GetProperty("done").GetBoolean());
+        Assert.Contains("needs a path", noPath.GetProperty("refused").GetString(), StringComparison.Ordinal);
+        Assert.Equal("Probe-001", Assert.Single(Listed(noPath)).GetProperty("id").GetString());
+
+        // An id that is not an id is refused by the controller's own work throwing; the answer is the same shape.
+        await client.StartStrategyAsync(" ");
+        JsonElement badId = await NextAsync(messages, ControlProtocol.Strategies);
+
+        Assert.False(badId.GetProperty("done").GetBoolean());
+        Assert.Equal("Probe-001", Assert.Single(Listed(badId)).GetProperty("id").GetString());
+    }
+
+    [Fact]
     public async Task A_node_that_cannot_read_a_strategy_from_a_path_says_so_over_the_channel()
     {
         await using Rig rig = await StartAsync();
