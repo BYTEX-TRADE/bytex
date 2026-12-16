@@ -76,6 +76,13 @@ public sealed class OkxDataClient : DataClientBase
     private readonly object _gate = new();
 
     /// <summary>
+    /// The seqId of the last deep-book message applied, per instrument, or null while a fresh snapshot is awaited.
+    /// The venue writes the seqId of the message before in each message's prevSeqId, so one whose prevSeqId is not
+    /// the last seqId applied comes after a message that was lost.
+    /// </summary>
+    private readonly Dictionary<string, long?> _deepBookSequences = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// Stands in for the venue's own book sequence where a message carries none, so that a consumer relying on a
     /// rising sequence still sees one. Signed because that is what an interlocked increment takes.
     /// </summary>
@@ -324,6 +331,10 @@ public sealed class OkxDataClient : DataClientBase
         {
             removed = _publicTopics.Remove((channel, instId)) | _businessTopics.Remove((channel, instId));
             _candleTopics.Remove((channel, instId));
+            if (string.Equals(channel, ChannelBooks, StringComparison.Ordinal))
+            {
+                _deepBookSequences.Remove(instId);
+            }
         }
 
         if (removed)
@@ -399,7 +410,7 @@ public sealed class OkxDataClient : DataClientBase
                     break;
                 case ChannelBooks5:
                 case ChannelBooks:
-                    HandleBook(instId, root.Str("action"), data);
+                    HandleBook(channel, instId, root.Str("action"), data);
                     break;
                 case ChannelFundingRate:
                     HandleFundingRate(data);
@@ -475,7 +486,7 @@ public sealed class OkxDataClient : DataClientBase
     /// says nothing about what it is; the deep one says <c>snapshot</c> once and then sends changes, where a level at
     /// size zero has gone. A level is [price, size, deprecated, order count].
     /// </summary>
-    private void HandleBook(string instId, string action, JsonElement data)
+    private void HandleBook(string channel, string instId, string action, JsonElement data)
     {
         Instrument? instrument = FindByRaw(instId);
         if (instrument is null)
@@ -486,6 +497,11 @@ public sealed class OkxDataClient : DataClientBase
         foreach (JsonElement d in Rows(data))
         {
             bool snapshot = action.Length == 0 || string.Equals(action, BookSnapshot, StringComparison.Ordinal);
+            if (string.Equals(channel, ChannelBooks, StringComparison.Ordinal) && !FollowsLastChange(instId, snapshot, d))
+            {
+                continue;
+            }
+
             ulong sequence = (ulong)d.Long("seqId");
             List<OrderBookDelta> deltas = [];
             ulong orderId = 0;
@@ -533,6 +549,48 @@ public sealed class OkxDataClient : DataClientBase
                 ts,
                 Clock.Timestamp));
         }
+    }
+
+    /// <summary>
+    /// Whether a deep-book message carries on from the last one applied. A snapshot always does and starts the count
+    /// again. A change whose prevSeqId is not the last seqId means one was lost: it is dropped, and so is every change
+    /// after it until the venue sends the new snapshot that subscribing again brings.
+    /// </summary>
+    private bool FollowsLastChange(string instId, bool snapshot, JsonElement d)
+    {
+        long seqId = d.Long("seqId");
+        bool lost;
+        lock (_gate)
+        {
+            if (snapshot)
+            {
+                _deepBookSequences[instId] = seqId;
+                return true;
+            }
+
+            if (!_deepBookSequences.TryGetValue(instId, out long? last))
+            {
+                return true;
+            }
+
+            if (last is { } previous && (!d.Has("prevSeqId") || d.Long("prevSeqId") == previous))
+            {
+                _deepBookSequences[instId] = seqId;
+                return true;
+            }
+
+            lost = last is not null;
+            _deepBookSequences[instId] = null;
+        }
+
+        if (lost)
+        {
+            Log.LogWarning("OKX {InstId} book change follows {Previous}, not the last one applied; subscribing again for a new snapshot", instId, d.Long("prevSeqId"));
+            Send(ChannelBooks, instId, subscribe: false);
+            Send(ChannelBooks, instId, subscribe: true);
+        }
+
+        return false;
     }
 
     /// <summary>
