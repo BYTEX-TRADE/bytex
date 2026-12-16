@@ -342,4 +342,28 @@ public class OrderPolicyLossWatchTests
         Assert.Empty(h.Denied);
         Assert.Single(h.Forwarded.OfType<SubmitOrder>());
     }
+
+    [Fact]
+    public void Closing_orders_the_engine_sent_itself_are_not_denied_by_the_submit_rate()
+    {
+        // One submission per interval and two open positions: Flatten sends both closing orders at the same moment. It
+        // runs once per period, so a closing order the rate denied would never be sent again.
+        RiskHarness h = new(new OrderPolicyConfig
+        {
+            MaxOrderSubmitRate = 1,
+            Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.Of(Thousand), OnLossLimit = LossLimitBreach.Flatten },
+        });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 100_000m, 0m), (Currencies.BTC, 10m, 0m))));
+        h.Cache.AddInstrument(TestInstruments.EthUsdt());
+        OpenLong(h);
+        h.AddPosition(TestInstruments.EthUsdt(), OrderSide.Sell, "10.000", "3000.00", positionId: "P-ETH");
+
+        h.Clock.SetTime(h.Clock.Timestamp + TimeSpan.FromMinutes(1));
+        PriceIs(h, "48500.00");
+
+        Assert.Equal(2, h.Engine.LossLimitFlattenedCount);
+        Assert.Empty(h.Denied);
+        Assert.Equal([TestIds.BtcUsdt, TestIds.EthUsdt], h.Forwarded.OfType<SubmitOrder>().Select(c => c.Order.MarketKey));
+    }
 }

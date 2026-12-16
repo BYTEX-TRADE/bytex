@@ -24,7 +24,7 @@ public sealed record OrderPolicyConfig
     /// <summary>Skip all checks (for trusted environments and some tests).</summary>
     public bool Bypass { get; init; }
 
-    /// <summary>Maximum number of orders per <see cref="OrderRateInterval"/>.</summary>
+    /// <summary>Maximum number of orders per <see cref="OrderRateInterval"/>. A reduce-only order counts towards it but is never denied by it.</summary>
     public int MaxOrderSubmitRate { get; init; } = 100;
 
     public TimeSpan OrderRateInterval { get; init; } = TimeSpan.FromSeconds(1);
@@ -412,7 +412,9 @@ public sealed class OrderPolicy : Component
             return;
         }
 
-        if (!CheckRate(_submitTimes, _config.MaxOrderSubmitRate))
+        // The rate is the engine's own limit, like the caps, and like them it never stops an order that can only take a
+        // position off: Flatten sends one per open position at once, and a denied one would not be sent again.
+        if (!CheckRate(_submitTimes, _config.MaxOrderSubmitRate) && !order.IsReduceOnly)
         {
             Deny(order, $"Exceeded max order submit rate of {_config.MaxOrderSubmitRate} per {_config.OrderRateInterval}");
             return;
