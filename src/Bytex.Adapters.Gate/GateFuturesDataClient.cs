@@ -562,10 +562,6 @@ public class GateFuturesDataClient : DataClientBase
             ? d
             : 0m;
 
-    /// <summary>
-    /// A depth snapshot as a quote. The levels are objects with <c>p</c> and <c>s</c> here where spot sends
-    /// [price, size] arrays, and <c>s</c> is a number of contracts.
-    /// </summary>
     private void HandleBook(JsonElement d)
     {
         if (Find(GateFuturesVenue.ToMarketKey(d.Str("contract"))) is not { } instrument
@@ -574,21 +570,7 @@ public class GateFuturesDataClient : DataClientBase
             return;
         }
 
-        JsonElement bids = d.GetProperty("bids");
-        JsonElement asks = d.GetProperty("asks");
-        if (bids.GetArrayLength() == 0 || asks.GetArrayLength() == 0)
-        {
-            return;
-        }
-
-        HandleData(new QuoteTick(
-            instrument.Id,
-            instrument.MakePrice(bids[0].Dec("p")),
-            instrument.MakePrice(asks[0].Dec("p")),
-            GateFuturesVenue.ToQuantity(instrument, bids[0].Dec("s")),
-            GateFuturesVenue.ToQuantity(instrument, asks[0].Dec("s")),
-            d.Ms("t"),
-            Clock.Timestamp));
+        GateStream.PublishBook(d, instrument, Clock.Timestamp, futures: true, HandleData);
     }
 }
 
