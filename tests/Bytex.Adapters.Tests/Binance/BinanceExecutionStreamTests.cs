@@ -262,6 +262,24 @@ public sealed class BinanceExecutionStreamTests
     }
 
     [Fact]
+    public async Task Futures_account_states_carry_the_configured_default_leverage()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures, leverage: 5m);
+        rig.Routes.On("POST", "/fapi/v1/leverage", """{"leverage":5,"maxNotionalValue":"1000000","symbol":"BTCUSDT"}""");
+        WsSession session = await rig.ConnectAsync(FuturesBalance);
+
+        AccountState snapshot = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(5m, snapshot.DefaultLeverage);
+
+        await session.SendTextAsync("""
+            {"e":"ACCOUNT_UPDATE","E":1564745798939,"T":1564745798938,"a":{"m":"ORDER","B":[{"a":"USDT","wb":"122624.12345678","cw":"100.12345678","bc":"50.12345678"}],"P":[]}}
+            """);
+
+        AccountState update = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(5m, update.DefaultLeverage);
+    }
+
+    [Fact]
     public async Task An_expired_listen_key_is_replaced_and_the_stream_is_reopened_on_the_new_key()
     {
         await using BinanceExecRig rig = new(BinanceAccountType.Spot);
