@@ -186,9 +186,18 @@ public static class GateFuturesVenue
     /// </summary>
     private const decimal ContractTolerance = 0.0000000001m;
 
-    /// <summary>A number of contracts as a quantity in base currency, which is how everything above the adapter reads it.</summary>
-    public static Quantity ToQuantity(Instrument instrument, decimal contracts) =>
-        instrument.MakeQuantity(contracts * Multiplier(instrument));
+    /// <summary>
+    /// A number of contracts as a quantity in base currency, which is how everything above the adapter reads it. Kept
+    /// exact rather than rounded down to the instrument's size increment: that increment is one whole contract, and
+    /// the venue trades tenths of a contract on the contracts it marks <c>enable_decimal</c>, so a tenth of a contract
+    /// traded or resting on the book is a real size and must not read as nothing.
+    /// </summary>
+    public static Quantity ToQuantity(Instrument instrument, decimal contracts)
+    {
+        ArgumentNullException.ThrowIfNull(instrument);
+        decimal value = Math.Max(0m, contracts * Multiplier(instrument));
+        return new Quantity(value, Math.Min(Quantity.MaxPrecision, Math.Max(instrument.SizePrecision, Json.Precision(value))));
+    }
 
     /// <summary>
     /// The initial margin rate the venue charges on the smallest position in a contract, taken from the contract's

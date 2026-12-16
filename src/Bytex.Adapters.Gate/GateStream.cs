@@ -25,6 +25,17 @@ internal static class GateStream
     public const string FuturesPrefix = "futures.";
 
     /// <summary>
+    /// What a derivative market-data connection asks for fractional contract sizes with, on a socket handshake and on
+    /// a public REST request alike. The venue trades tenths of a contract on the contracts it marks
+    /// <c>enable_decimal</c> - ETH_USDT, SOL_USDT, XRP_USDT among them - and without this header it truncates every
+    /// size toward zero and sends it as an integer: a tenth of a contract arrives as 0 and 108.1 as 108, and a trade of
+    /// -0.1 loses the sign that is its side. With it a size arrives as a decimal string. Documented in the venue's
+    /// futures changelog of 2025-12-09.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> DecimalSizes =
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["X-Gate-Size-Decimal"] = "1" };
+
+    /// <summary>
     /// The keep-alive. It is an application message on a <c>.ping</c> channel rather than a WebSocket control frame,
     /// and the venue answers on <c>.pong</c>. The <c>time</c> it carries is not checked - a ping sent with zero is
     /// answered - which is why one fixed string can be sent for the life of the connection.
