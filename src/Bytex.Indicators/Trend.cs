@@ -445,38 +445,73 @@ public sealed class LinearRegression : Indicator
         }
 
         int n = _window.Count;
-        decimal sumX = 0m;
+        decimal first = _window[0];
+        bool allEqual = true;
         decimal sumY = 0m;
-        decimal sumXy = 0m;
-        decimal sumXx = 0m;
         for (int i = 0; i < n; i++)
         {
-            decimal x = i;
             decimal y = _window[i];
-            sumX += x;
+            if (y != first)
+            {
+                allEqual = false;
+            }
+
             sumY += y;
-            sumXy += x * y;
-            sumXx += x * x;
         }
 
-        decimal denominator = (n * sumXx) - (sumX * sumX);
-        Slope = denominator == 0m ? 0m : ((n * sumXy) - (sumX * sumY)) / denominator;
-        Intercept = (sumY - (Slope * sumX)) / n;
-        Value = Intercept + (Slope * (n - 1));
+        if (allEqual)
+        {
+            Slope = 0m;
+            Intercept = first;
+            Value = first;
+            RSquared = 1m;
+            IsInitialized = true;
+            return;
+        }
 
-        decimal mean = sumY / n;
-        decimal totalVariation = 0m;
-        decimal residual = 0m;
+        decimal meanX = (n - 1) / 2m;
+        decimal meanY = sumY / n;
+        decimal sxx = (decimal)n * (n - 1m) * (n + 1m) / 12m;
+        decimal sxy = 0m;
         for (int i = 0; i < n; i++)
         {
-            decimal fitted = Intercept + (Slope * i);
-            decimal deviation = _window[i] - mean;
-            decimal error = _window[i] - fitted;
-            totalVariation += deviation * deviation;
-            residual += error * error;
+            sxy += (i - meanX) * (_window[i] - meanY);
         }
 
-        RSquared = totalVariation == 0m ? 1m : 1m - (residual / totalVariation);
+        Slope = sxx == 0m ? 0m : sxy / sxx;
+        Intercept = meanY - (Slope * meanX);
+        Value = meanY + (Slope * (n - 1 - meanX));
+
+        decimal scale = 0m;
+        for (int i = 0; i < n; i++)
+        {
+            decimal fitted = meanY + (Slope * (i - meanX));
+            decimal absDev = Math.Abs(_window[i] - meanY);
+            decimal absErr = Math.Abs(_window[i] - fitted);
+            if (absDev > scale) { scale = absDev; }
+            if (absErr > scale) { scale = absErr; }
+        }
+
+        if (scale == 0m)
+        {
+            RSquared = 1m;
+        }
+        else
+        {
+            decimal totalVariation = 0m;
+            decimal residual = 0m;
+            for (int i = 0; i < n; i++)
+            {
+                decimal fitted = meanY + (Slope * (i - meanX));
+                decimal deviation = (_window[i] - meanY) / scale;
+                decimal error = (_window[i] - fitted) / scale;
+                totalVariation += deviation * deviation;
+                residual += error * error;
+            }
+
+            RSquared = totalVariation == 0m ? 1m : Math.Clamp(1m - (residual / totalVariation), 0m, 1m);
+        }
+
         IsInitialized = true;
     }
 

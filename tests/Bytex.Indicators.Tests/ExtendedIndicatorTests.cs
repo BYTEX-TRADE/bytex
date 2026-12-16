@@ -387,4 +387,34 @@ public class ExtendedIndicatorTests
         imbalance.Update(Make.Book([], [(101m, 7m)]));
         Assert.Equal(-1m, imbalance.Value);
     }
+
+    [Fact]
+    public void Linear_regression_handles_flat_repeating_decimals_tiny_zigzag_and_large_spreads_cleanly()
+    {
+        LinearRegression flat = new(20);
+        decimal val = 100_000_000_000_000m + (1m / 3m);
+        for (int i = 0; i < 20; i++)
+        {
+            flat.UpdateRaw(val);
+        }
+
+        Assert.Equal(0m, flat.Slope);
+        Assert.Equal(val, flat.Value);
+        Assert.Equal(1m, flat.RSquared);
+
+        LinearRegression tiny = new(4);
+        tiny.UpdateRaw(0.000000000000001m);
+        tiny.UpdateRaw(0.000000000000004m);
+        tiny.UpdateRaw(0.000000000000001m);
+        tiny.UpdateRaw(0.000000000000004m);
+        Check.Close(0.2m, tiny.RSquared, 0.0000000001m);
+
+        LinearRegression large = new(2);
+        large.UpdateRaw(0m);
+        large.UpdateRaw(1_000_000_000_000_000m);
+        Assert.Equal(1_000_000_000_000_000m, large.Slope);
+        Assert.Equal(0m, large.Intercept);
+        Assert.Equal(1_000_000_000_000_000m, large.Value);
+        Assert.Equal(1m, large.RSquared);
+    }
 }
