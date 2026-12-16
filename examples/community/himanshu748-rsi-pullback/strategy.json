@@ -10,7 +10,7 @@
       "momentum",
       "community"
     ],
-    "createdWith": "bytex/0.1.0",
+    "createdWith": "bytex/0.11.0",
     "difficulty": "intermediate",
     "runMode": "constant",
     "marketRegime": "trending"
