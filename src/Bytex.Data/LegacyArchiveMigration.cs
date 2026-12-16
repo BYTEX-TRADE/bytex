@@ -43,6 +43,7 @@ public static class LegacyArchiveMigration
             await AtomicTextAsync(destination, inventoryKey, inventory, ct).ConfigureAwait(false);
         }
         int converted = 0;
+        HashSet<string> instrumentIds = new(StringComparer.Ordinal);
         foreach (Input input in inputs)
         {
             string[] parts = input.Key.Split('/');
@@ -51,6 +52,10 @@ public static class LegacyArchiveMigration
                 JsonObject obj = JsonNode.Parse(source.ReadText(input.Key))?.AsObject() ?? throw new JsonException("Empty instrument.");
                 string oldId = obj["id"]?.GetValue<string>() ?? throw new JsonException("Instrument id missing.");
                 string id = Market(oldId).Value;
+                if (!instrumentIds.Add(id))
+                {
+                    throw new InvalidDataException($"Multiple source definitions for instrument {id}, including {input.Key}.");
+                }
                 obj["id"] = id;
                 Rename(obj, "tsEvent", "eventTime");
                 Rename(obj, "tsInit", "createdTime");
