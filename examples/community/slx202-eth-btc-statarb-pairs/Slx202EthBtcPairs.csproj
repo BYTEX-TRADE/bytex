@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <DefaultItemExcludes>$(DefaultItemExcludes);reproduce/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Bytex.Core/Bytex.Core.csproj" />
+  </ItemGroup>
+</Project>
