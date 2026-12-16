@@ -48,7 +48,7 @@ s3://bucket/prefix?endpoint=http://localhost:9000&path-style=true
 |---|---|---|
 | Region | `?region=` | `AWS_REGION`, then `AWS_DEFAULT_REGION`, else `us-east-1` |
 | Endpoint | `?endpoint=` | `AWS_ENDPOINT_URL_S3`, then `AWS_ENDPOINT_URL` |
-| Bucket in the path | `?path-style=` | path style for a named endpoint, host style for AWS |
+| Bucket in the path | `?path-style=` | path style for a named endpoint, host style for AWS (path style for an AWS bucket with a dot in its name, which HTTPS cannot reach by host) |
 | Credentials | — | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` |
 
 The environment variables are the ones every AWS tool already reads, so a machine
