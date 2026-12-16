@@ -126,6 +126,14 @@ public sealed class ShippedExampleTests
             return;
         }
 
+        if (root.TryGetProperty("runId", out _) && root.TryGetProperty("currencies", out _))
+        {
+            // A community strategy folder carries the engine's result.json beside its document (see
+            // examples/community/README.md). That file is the output of a run, not a configuration, and reading it as a
+            // strategy document is what fails the suite for every community pull request that follows the guide.
+            return;
+        }
+
         Documents.Schema.StrategyDocument document = Documents.Schema.DocumentJson.Deserialize(json);
         Assert.False(string.IsNullOrWhiteSpace(document.Name), $"{relative} is a document with no name");
     }
