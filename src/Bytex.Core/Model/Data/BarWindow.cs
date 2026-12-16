@@ -71,6 +71,10 @@ public static class BarWindow
         // Nothing past the end, and nothing past now whatever the end says: a venue asked for a window reaching into
         // the future answers with the candle it is building.
         long lastOpen = Math.Min((end ?? now).Value, now.Value);
+        if (start is { } s && s.Value > lastOpen)
+        {
+            return [];
+        }
 
         return
         [

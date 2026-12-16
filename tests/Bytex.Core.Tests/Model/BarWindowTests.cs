@@ -72,6 +72,21 @@ public sealed class BarWindowTests
     }
 
     [Fact]
+    public void An_inverted_window_where_start_exceeds_end_returns_no_bars()
+    {
+        // A bar [open, close] intersects [start, end] only when start <= end.
+        // At(11) covers [10m, 11m], which satisfies open <= 10m and close >= 11m even though [11m, 10m] is empty.
+        IReadOnlyList<Bar> minuteWindow = BarWindow.Closed([At(11)], _candleSeries, new UnixNanos(Minutes(11)), new UnixNanos(Minutes(10)), new UnixNanos(Minutes(100)));
+        Assert.Empty(minuteWindow);
+
+        CandleSeries hourly = new(_instrument.Id, new SamplingRule(1, SamplingMethod.Hour, PriceType.Last));
+        UnixNanos close = new(Minutes(60));
+        Bar hourBar = new(hourly, _instrument.MakePrice(1m), _instrument.MakePrice(1m), _instrument.MakePrice(1m), _instrument.MakePrice(1m), _instrument.MakeQuantity(1m), close, close);
+        IReadOnlyList<Bar> hourWindow = BarWindow.Closed([hourBar], hourly, new UnixNanos(Minutes(45)), new UnixNanos(Minutes(15)), new UnixNanos(Minutes(100)));
+        Assert.Empty(hourWindow);
+    }
+
+    [Fact]
     public void The_same_bar_twice_comes_back_once_and_in_order()
     {
         // Paging overlaps: a venue asked for two windows that touch answers the boundary bar in both pages.
