@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Primitives;
 
@@ -77,11 +78,82 @@ public sealed record PositionSnapshot(
             position.IsOpen ? markPrice : null,
             position.RealizedPnl,
             unrealized,
-            new Dictionary<Currency, Money>(position.Commissions),
+            new ReadOnlyDictionary<Currency, Money>(new Dictionary<Currency, Money>(position.Commissions)),
             position.TsOpened,
             position.TsClosed);
     }
 
     /// <summary>Realised and unrealised together, which is what the position was worth at that moment.</summary>
     public Money TotalPnl => UnrealizedPnl is { } unrealized ? RealizedPnl + unrealized : RealizedPnl;
+
+    public bool Equals(PositionSnapshot? other) =>
+        other is not null
+        && TsSnapshot == other.TsSnapshot
+        && PositionId == other.PositionId
+        && MarketKey == other.MarketKey
+        && StrategyId == other.StrategyId
+        && Side == other.Side
+        && Quantity == other.Quantity
+        && SignedQuantity == other.SignedQuantity
+        && AvgPxOpen == other.AvgPxOpen
+        && AvgPxClose == other.AvgPxClose
+        && MarkPrice == other.MarkPrice
+        && RealizedPnl == other.RealizedPnl
+        && UnrealizedPnl == other.UnrealizedPnl
+        && TsOpened == other.TsOpened
+        && TsClosed == other.TsClosed
+        && CommissionsEqual(Commissions, other.Commissions);
+
+    public override int GetHashCode()
+    {
+        HashCode hash = new();
+        hash.Add(TsSnapshot);
+        hash.Add(PositionId);
+        hash.Add(MarketKey);
+        hash.Add(StrategyId);
+        hash.Add(Side);
+        hash.Add(Quantity);
+        hash.Add(SignedQuantity);
+        hash.Add(AvgPxOpen);
+        hash.Add(AvgPxClose);
+        hash.Add(MarkPrice);
+        hash.Add(RealizedPnl);
+        hash.Add(UnrealizedPnl);
+        hash.Add(TsOpened);
+        hash.Add(TsClosed);
+        int commissionsHash = 0;
+        if (Commissions is not null)
+        {
+            foreach (KeyValuePair<Currency, Money> entry in Commissions)
+            {
+                commissionsHash ^= HashCode.Combine(entry.Key, entry.Value);
+            }
+        }
+
+        hash.Add(commissionsHash);
+        return hash.ToHashCode();
+    }
+
+    private static bool CommissionsEqual(IReadOnlyDictionary<Currency, Money>? left, IReadOnlyDictionary<Currency, Money>? right)
+    {
+        if (ReferenceEquals(left, right))
+        {
+            return true;
+        }
+
+        if (left is null || right is null || left.Count != right.Count)
+        {
+            return false;
+        }
+
+        foreach (KeyValuePair<Currency, Money> entry in left)
+        {
+            if (!right.TryGetValue(entry.Key, out Money other) || other != entry.Value)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }
