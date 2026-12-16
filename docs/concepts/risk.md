@@ -20,7 +20,7 @@ modifications receive `OrderModifyRejected`.
 | The order would carry the account past `MaxExposure` | `EXPOSURE_LIMIT` |
 | The instrument or the account is at its cap of open positions | `POSITION_CAP` |
 | The instrument or the account is at its cap of working orders | `ORDER_CAP` |
-| More than `MaxOrderSubmitRate` submissions per `OrderRateInterval` | rate exceeded |
+| More than `MaxOrderSubmitRate` submissions per `OrderRateInterval` (a reduce-only order counts towards the rate but is never denied by it) | rate exceeded |
 
 Modifications are checked for precision and limits on the new values and for
 `MaxOrderModifyRate`.

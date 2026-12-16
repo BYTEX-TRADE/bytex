@@ -212,4 +212,18 @@ public class OrderPolicyRateLimitTests
         Assert.Equal(100, h.Forwarded.Count);
         Assert.Equal("O-101", Assert.Single(h.Denied).ClientOrderId.Value);
     }
+
+    [Fact]
+    public void A_reduce_only_order_counts_towards_the_rate_but_is_never_stopped_by_it()
+    {
+        RiskHarness h = Harness(submitRate: 1);
+        h.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Buy, "2.000", "50000.00");
+
+        h.Submit(TestOrders.Market("O-OUT-1", TestIds.BtcUsdt, OrderSide.Sell, "1.000", reduceOnly: true)); // uses the allowance
+        h.Submit(NewOrder(1));
+        h.Submit(TestOrders.Market("O-OUT-2", TestIds.BtcUsdt, OrderSide.Sell, "1.000", reduceOnly: true));
+
+        Assert.Equal(["O-OUT-1", "O-OUT-2"], h.Forwarded.OfType<SubmitOrder>().Select(c => c.Order.ClientOrderId.Value));
+        Assert.Equal("O-1", Assert.Single(h.Denied).ClientOrderId.Value);
+    }
 }
