@@ -1006,14 +1006,33 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             (false, false) => SpotOrderHistoryPath,
         };
 
-        JsonElement data = await _http.GetSignedAsync(path, _http.Query([.. parameters]), ct).ConfigureAwait(false);
+        // Every one of these endpoints answers at most one page, newest first, and gives the older rows only when asked
+        // for those below the last order id seen - so a single read loses every order past the first page.
+        Dictionary<string, string> query = _http.Query([.. parameters]);
         List<OrderStatusReport> reports = [];
-        foreach (JsonElement o in Items(data))
+        while (true)
         {
-            if (ParseOrder(o) is { } report)
+            JsonElement data = await _http.GetSignedAsync(path, query, ct).ConfigureAwait(false);
+            List<JsonElement> page = [.. Items(data)];
+            foreach (JsonElement o in page)
             {
-                reports.Add(report);
+                if (ParseOrder(o) is { } report)
+                {
+                    reports.Add(report);
+                }
             }
+
+            // The derivatives name the cursor endId beside the list; spot answers a bare array, and its cursor is the
+            // last row's order id.
+            string last = data.ValueKind == JsonValueKind.Object && data.Str("endId") is { Length: > 0 } endId
+                ? endId
+                : page.Count > 0 ? page[^1].Str("orderId") : string.Empty;
+            if (page.Count < ReportPage || last.Length == 0 || query.GetValueOrDefault("idLessThan") == last)
+            {
+                break;
+            }
+
+            query["idLessThan"] = last;
         }
 
         return reports;
