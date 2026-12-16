@@ -21,11 +21,13 @@ public sealed class S3RequestTests
 
         public string Response { get; set; } = string.Empty;
 
+        public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Requests.Add(request);
             Bodies.Add(request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken));
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Response) };
+            return new HttpResponseMessage(Status) { Content = new StringContent(Response) };
         }
     }
 
@@ -102,6 +104,20 @@ public sealed class S3RequestTests
         }
 
         Assert.Equal("https://storage.example.com/bucket/eu/catalog/bars/A/1.parquet", Assert.Single(wire.Requests).RequestUri!.ToString());
+    }
+
+    [Fact]
+    public async Task A_partial_GET_cannot_be_returned_as_a_complete_catalog_object()
+    {
+        (S3ObjectStore store, Recorder wire) = Store();
+        wire.Status = HttpStatusCode.PartialContent;
+        wire.Response = "truncated";
+
+        using (store)
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => store.OpenReadAsync("bars/one.parquet"));
+            Assert.Throws<InvalidDataException>(() => store.ReadText("instruments/one.json"));
+        }
     }
 
     [Fact]
