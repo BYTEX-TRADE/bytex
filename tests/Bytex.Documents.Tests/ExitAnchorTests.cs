@@ -165,4 +165,67 @@ public sealed class ExitAnchorTests
         Assert.DoesNotContain(restarted.Decisions, d => d.Kind == "exit" && d.Message.StartsWith("average entry moved", StringComparison.Ordinal));
         Assert.True(before.Quantity.Value > 0m);
     }
+
+    [Fact]
+    public void Time_stop_submits_a_single_close_order_while_close_fill_is_in_flight()
+    {
+        const string TimeStopDoc = """
+            {
+              "schemaVersion": "2.0",
+              "id": "time-stop-once",
+              "name": "Time stop fires once per position",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "gate", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.05" }, "onlyWhenFlat": true } },
+                { "id": "protect", "type": "risk.exit", "params": {
+                    "stop": { "anchor": "percent", "offset": { "unit": "percent", "value": "20" } },
+                    "target": { "unit": "percent", "value": "20" },
+                    "trail": { "enabled": false },
+                    "timeStopBars": 2
+                  } }
+              ],
+              "edges": [
+                { "from": "bars:close", "to": "gate:a" },
+                { "from": "gate:out", "to": "buy:trigger" },
+                { "from": "buy:position", "to": "protect:position" }
+              ],
+              "repeat": { "enabled": false }
+            }
+            """;
+
+        StrategyDocument document = DocumentJson.Deserialize(TimeStopDoc);
+        Instrument instrument = Fixtures.BtcUsdt();
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+        UnixNanos start = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        List<Bar> bars = Enumerable.Range(1, 12)
+            .Select(i =>
+            {
+                UnixNanos ts = start.AddNanos(i * series.Spec.IntervalNanos);
+                return new Bar(series, instrument.MakePrice(50_000m), instrument.MakePrice(50_050m), instrument.MakePrice(49_950m), instrument.MakePrice(50_000m), instrument.MakeQuantity(10m), ts, ts);
+            })
+            .ToList();
+
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "time-stop-once" });
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Cash,
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
+            LatencyModel = LatencyModel.Uniform(TimeSpan.FromSeconds(150)),
+        });
+        engine.AddData(bars.Cast<IData>());
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = new StrategyId("Doc-001") });
+        engine.AddStrategy(strategy);
+        engine.Run();
+
+        int timeStopEvents = strategy.Decisions.Count(d => d.Kind == "exit" && d.Message.StartsWith("time stop after", StringComparison.Ordinal));
+        int marketSells = engine.GetResult().Orders.Count(o => o.Side == OrderSide.Sell && o.Type == OrderType.Market);
+
+        Assert.Equal(1, timeStopEvents);
+        Assert.Equal(1, marketSells);
+    }
 }
