@@ -27,6 +27,25 @@ public sealed class CatalogMaintenanceTests : IDisposable
     private static QuoteTick Quote(long nanos, decimal bid = 100m) =>
         new(_instrument, new Price(bid, 2), new Price(bid + 1m, 2), new Quantity(1m, 3), new Quantity(1m, 3), new UnixNanos(nanos), new UnixNanos(nanos));
 
+    [Theory]
+    [InlineData("bx-candle:v2/BINANCE/BTCUSDT/tick_imbalance/10/last/computed")]
+    [InlineData("bx-candle:v2/BINANCE/BTCUSDT/MINUTE/1/last/provider")]
+    public async Task Bar_maintenance_uses_the_same_series_as_reads(string key)
+    {
+        MarketArchive archive = new(new MemoryObjectStore());
+        CandleSeries series = CandleSeries.Parse(key);
+        Bar first = Sample.Bar(1, candleSeries: series);
+        Bar middle = Sample.Bar(2, candleSeries: series);
+        Bar last = Sample.Bar(3, candleSeries: series);
+        await archive.WriteBarsAsync([first, middle]);
+        await archive.WriteBarsAsync([middle, last]);
+
+        Assert.Equal(2, archive.Segments("bars", key).Count);
+        Assert.Equal(3, await archive.ConsolidateAsync("bars", key));
+        Assert.Single(archive.Segments("bars", key));
+        Assert.Equal([first, middle, last], await archive.BarsAsync(series));
+    }
+
     [Fact]
     public async Task A_catalog_whose_files_do_not_overlap_has_nothing_to_report()
     {
