@@ -747,6 +747,33 @@ public sealed class HyperliquidExecutionClientTests
         Assert.Empty(status.FillReports);
     }
 
+    [Theory]
+    [InlineData("Alo", "open", TimeInForce.Gtc, true)]
+    [InlineData("Ioc", "canceled", TimeInForce.Ioc, false)]
+    [InlineData("Gtc", "open", TimeInForce.Gtc, false)]
+    public async Task A_Hyperliquid_order_query_honors_the_explicit_limit_policy(
+        string tif, string status, TimeInForce expected, bool postOnly)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Server.Handler = _ => StubResponse.Json($$"""
+            {
+              "status":"order",
+              "order":{
+                "status":"{{status}}","statusTimestamp":1700000000100,
+                "order":{"coin":"BTC","side":"B","limitPx":"83000","sz":"0.01","origSz":"0.01",
+                         "oid":12345,"timestamp":1700000000000,"orderType":"Limit","isTrigger":false,
+                         "tif":"{{tif}}","triggerPx":"0","reduceOnly":false,"cloid":null}
+              }
+            }
+            """);
+
+        OrderStatusReport report = Assert.IsType<OrderStatusReport>(await rig.Client.GenerateOrderStatusReportAsync(
+            rig.Btc.Id, null, new VenueOrderId("12345"), CancellationToken.None));
+
+        Assert.Equal(expected, report.TimeInForce);
+        Assert.Equal(postOnly, report.PostOnly);
+    }
+
     [Fact]
     public async Task An_order_status_query_needs_the_venues_own_id_and_says_nothing_without_one()
     {

@@ -1033,6 +1033,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         bool isMarket = o.Bool(IsPositionTpsl) || o.Str(OrderTypeField).Contains("Market", StringComparison.OrdinalIgnoreCase);
         decimal size = o.Dec(HyperliquidChannels.Size);
         decimal original = o.Has(OriginalSize) ? o.Dec(OriginalSize) : size;
+        string tif = o.Str(TimeInForceField);
 
         OrderType type = (isTrigger, isMarket) switch
         {
@@ -1049,10 +1050,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             new VenueOrderId(o.Str(HyperliquidChannels.Oid)),
             o.Str(HyperliquidChannels.Side) == HyperliquidChannels.BuyAggressor ? OrderSide.Buy : OrderSide.Sell,
             type,
-
-            // A resting order is good till cancelled by definition: an immediate-or-cancel order never rests, and a
-            // post-only order that rested is indistinguishable from a plain one once it has.
-            TimeInForce.Gtc,
+            tif == HyperliquidActions.Ioc ? TimeInForce.Ioc : TimeInForce.Gtc,
             status == HyperliquidChannels.StatusOpen
                 ? (original > size ? OrderStatus.PartiallyFilled : OrderStatus.Accepted)
                 : OrderStatus.Canceled,
@@ -1069,7 +1067,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             TrailingOffsetType.Price,
             null,
             null,
-            false,
+            tif == HyperliquidActions.Alo,
             o.Bool(ReduceOnly),
             null,
             null,
@@ -1100,6 +1098,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     private const string IsTrigger = "isTrigger";
     private const string IsPositionTpsl = "isPositionTpsl";
     private const string OrderTypeField = "orderType";
+    private const string TimeInForceField = "tif";
     private const string OriginalSize = "origSz";
     private const string ReduceOnly = "reduceOnly";
 }
