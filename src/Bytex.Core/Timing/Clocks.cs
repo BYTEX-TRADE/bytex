@@ -184,7 +184,7 @@ public sealed class TestClock : IClock
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(interval, TimeSpan.Zero);
-        long intervalNanos = interval.Ticks * UnixNanos.NanosPerTick;
+        long intervalNanos = checked(interval.Ticks * UnixNanos.NanosPerTick);
         UnixNanos startTime = start ?? Timestamp;
         UnixNanos first = fireImmediately ? startTime : startTime.AddNanos(intervalNanos);
         _timers[name] = new TimerEntry(name, intervalNanos, first, stop, callback ?? _defaultHandler, repeating: true) { Sequence = _sequence++ };
@@ -314,7 +314,7 @@ public sealed class LiveClock : IClock, IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(interval, TimeSpan.Zero);
-        long intervalNanos = interval.Ticks * UnixNanos.NanosPerTick;
+        long intervalNanos = checked(interval.Ticks * UnixNanos.NanosPerTick);
 
         if (start is null && Resumption(name, intervalNanos) is { } resumed)
         {
