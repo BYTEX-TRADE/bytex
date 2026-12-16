@@ -380,4 +380,43 @@ public sealed class BitgetInstrumentProviderTests
         await none.LoadAllAsync(CancellationToken.None, new Dictionary<string, string>(StringComparer.Ordinal) { ["quote"] = "EUR" });
         Assert.Empty(none.GetAll());
     }
+
+    [Fact]
+    public async Task Negative_declared_places_preserve_powers_of_ten_increments_on_spot_and_contracts()
+    {
+        string spotPayload = BitgetPayloads.Envelope("""
+            [{"symbol":"BIGUSDT","baseCoin":"BIG","quoteCoin":"USDT","minTradeAmount":"10","maxTradeAmount":"1000000",
+              "takerFeeRate":"0.001","makerFeeRate":"0.001","pricePrecision":"-2","quantityPrecision":"-1",
+              "quotePrecision":"2","minTradeUSDT":"5","status":"online"}]
+            """);
+        string contractPayload = BitgetPayloads.Envelope("""
+            [{"symbol":"BIGUSDT","baseCoin":"BIG","quoteCoin":"USDT","supportMarginCoins":["USDT"],
+              "minTradeNum":"1","sizeMultiplier":"1","volumePlace":"0","pricePlace":"-1","priceEndStep":"5",
+              "minTradeUSDT":"5","maxLever":"20","makerFeeRate":"0.0002","takerFeeRate":"0.0006",
+              "symbolType":"perpetual","symbolStatus":"normal"}]
+            """);
+
+        Routes routes = new Routes()
+            .On("GET", SpotSymbolsPath, spotPayload)
+            .On("GET", ContractsPath, contractPayload)
+            .On("GET", TiersPath, BitgetPayloads.Error("40034", "Parameter does not exist"));
+
+        await using LoopbackServer server = new(routes.Handle);
+
+        using BitgetHttp spotHttp = Http(server, BitgetProductType.Spot);
+        BitgetInstrumentProvider spotProvider = new(spotHttp);
+        await spotProvider.LoadAllAsync(CancellationToken.None);
+        Instrument spot = spotProvider.Find(MarketKey.Parse("bx-market:v2/BITGET/BIGUSDT"))!;
+        Assert.Equal(0, spot.PricePrecision);
+        Assert.Equal(100m, spot.PriceIncrement.Value);
+        Assert.Equal(0, spot.SizePrecision);
+        Assert.Equal(10m, spot.SizeIncrement.Value);
+
+        using BitgetHttp futuresHttp = Http(server, BitgetProductType.UsdtFutures);
+        BitgetInstrumentProvider futuresProvider = new(futuresHttp);
+        await futuresProvider.LoadAllAsync(CancellationToken.None);
+        Instrument contract = futuresProvider.Find(MarketKey.Parse("bx-market:v2/BITGET/BIGUSDT-PERP"))!;
+        Assert.Equal(0, contract.PricePrecision);
+        Assert.Equal(50m, contract.PriceIncrement.Value);
+    }
 }
