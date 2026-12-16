@@ -775,19 +775,51 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             query["contract"] = Raw(id);
         }
 
+        // my_trades takes no time at all and answers the account's newest trades, 100 of them unless asked for more and
+        // 1000 at most. A window is read from my_trades_timerange instead, which the perpetual market serves and which
+        // filters by time itself; the dated market has no such read, so there the window is paged through my_trades.
+        // Either way a bounded read - a window, or one order - is paged with an offset until a page comes back short.
+        string path = Prefix + "/my_trades";
         if (venueOrderId is { } v)
         {
             query["order"] = v.Value;
         }
-
-        List<FillReport> fills = new();
-        JsonElement data = await _http.GetSignedAsync(Prefix + "/my_trades", query, ct).ConfigureAwait(false);
-        if (data.ValueKind != JsonValueKind.Array)
+        else if (Product == GateProductType.Futures && (start is not null || end is not null))
         {
-            return fills;
+            path = Prefix + "/my_trades_timerange";
+            if (start is { } s)
+            {
+                query["from"] = (s.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture);
+            }
+
+            if (end is { } e)
+            {
+                // Rounded up, because the read takes whole seconds and its end is a bound on the window.
+                query["to"] = ((e.Value + UnixNanos.NanosPerSecond - 1) / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture);
+            }
         }
 
-        foreach (JsonElement t in data.EnumerateArray())
+        query["limit"] = GateVenue.TradePage.ToString(CultureInfo.InvariantCulture);
+        List<JsonElement> rows = new();
+        for (int offset = 0; ; offset += GateVenue.TradePage)
+        {
+            query["offset"] = offset.ToString(CultureInfo.InvariantCulture);
+            JsonElement data = await _http.GetSignedAsync(path, query, ct).ConfigureAwait(false);
+            if (data.ValueKind != JsonValueKind.Array)
+            {
+                break;
+            }
+
+            int read = data.GetArrayLength();
+            rows.AddRange(data.EnumerateArray());
+            if (read < GateVenue.TradePage || (start is null && venueOrderId is null))
+            {
+                break;
+            }
+        }
+
+        List<FillReport> fills = new();
+        foreach (JsonElement t in rows)
         {
             if (Find(GateFuturesVenue.ToMarketKey(t.Str("contract"))) is not { } instrument)
             {
@@ -805,7 +837,9 @@ public class GateFuturesExecutionClient : ExecutionClientBase
                 AccountId,
                 instrument.Id,
                 new VenueOrderId(t.Str("order_id")),
-                new TradeId(t.Str("id")),
+
+                // my_trades names a trade "id" and my_trades_timerange names the same thing "trade_id".
+                new TradeId(t.Has("trade_id") ? t.Str("trade_id") : t.Str("id")),
                 contracts >= 0m ? OrderSide.Buy : OrderSide.Sell,
                 GateFuturesVenue.ToQuantity(instrument, Math.Abs(contracts)),
                 instrument.MakePrice(t.Dec("price")),

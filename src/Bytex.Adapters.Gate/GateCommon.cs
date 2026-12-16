@@ -138,6 +138,12 @@ public static class GateVenue
     public const int FundingPage = 1000;
 
     /// <summary>
+    /// The most trades one read of an account's own trades answers with, on spot and on both derivative markets. Left
+    /// unsent, the venue answers 100.
+    /// </summary>
+    public const int TradePage = 1000;
+
+    /// <summary>
     /// The width of one page of funding history, which is what really bounds the endpoint. Measured on three
     /// contracts with three different funding intervals: BTC_USDT (8 h) answered 90 rows, ACT_USDT (4 h) answered
     /// 180, and CXMT_USDT (1 h) answered 720 - thirty days in every case, and 720 is well under the 1000 the limit

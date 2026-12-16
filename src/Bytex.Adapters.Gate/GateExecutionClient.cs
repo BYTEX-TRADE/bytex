@@ -584,13 +584,28 @@ public sealed class GateExecutionClient : ExecutionClientBase
                 query["to"] = (to.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture);
             }
 
-            JsonElement data = await _http.GetSignedAsync("/spot/my_trades", query, ct).ConfigureAwait(false);
-            if (data.ValueKind != JsonValueKind.Array)
+            // The venue answers 100 trades unless asked for more and 1000 at most, so a bounded read - a window, or
+            // one order - is paged until a page comes back short.
+            query["limit"] = GateVenue.TradePage.ToString(CultureInfo.InvariantCulture);
+            List<JsonElement> rows = new();
+            for (int page = 1; ; page++)
             {
-                continue;
+                query["page"] = page.ToString(CultureInfo.InvariantCulture);
+                JsonElement data = await _http.GetSignedAsync("/spot/my_trades", query, ct).ConfigureAwait(false);
+                if (data.ValueKind != JsonValueKind.Array)
+                {
+                    break;
+                }
+
+                int read = data.GetArrayLength();
+                rows.AddRange(data.EnumerateArray());
+                if (read < GateVenue.TradePage || (start is null && venueOrderId is null))
+                {
+                    break;
+                }
             }
 
-            foreach (JsonElement t in data.EnumerateArray())
+            foreach (JsonElement t in rows)
             {
                 if (Find(GateVenue.ToMarketKey(t.Str("currency_pair"))) is not { } instrument)
                 {
