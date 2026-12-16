@@ -845,6 +845,14 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         }
 
         string clientId = o.StrOpt("clientOrderId") ?? string.Empty;
+        OrderType type = MapOrderType(o.Str("type"), _futures);
+        decimal? trailingOffset = null;
+        if (_futures && type == OrderType.TrailingStopMarket
+            && decimal.TryParse(o.StrOpt("priceRate"), NumberStyles.Float, CultureInfo.InvariantCulture, out decimal rate) && rate > 0m)
+        {
+            trailingOffset = rate * Scales.BasisPointsPerPercent;
+        }
+
         decimal price = o.Has("price") ? o.Dec("price") : 0m;
         decimal stopPrice = o.Has("stopPrice") ? o.Dec("stopPrice") : 0m;
         decimal avgPx = o.Has("avgPrice") ? o.Dec("avgPrice") : 0m;
@@ -859,9 +867,10 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         long update = o.Has("updateTime") ? o.Long("updateTime") : time;
         return new OrderStatusReport(
             AccountId, marketKey, string.IsNullOrEmpty(clientId) ? null : EngineId(clientId), new VenueOrderId(o.Long("orderId").ToString(CultureInfo.InvariantCulture)),
-            o.Str("side") == "BUY" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(o.Str("type"), _futures), MapTif(o.StrOpt("timeInForce")), MapStatus(o.Str("status")),
+            o.Str("side") == "BUY" ? OrderSide.Buy : OrderSide.Sell, type, MapTif(o.StrOpt("timeInForce")), MapStatus(o.Str("status")),
             instrument.MakeQuantity(o.Dec("origQty")), instrument.MakeQuantity(executed), UnixNanos.FromMilliseconds(time), UnixNanos.FromMilliseconds(update), Clock.Timestamp, Guid.NewGuid(),
-            price > 0m ? instrument.MakePrice(price) : null, stopPrice > 0m ? instrument.MakePrice(stopPrice) : null, TriggerType.Default, null, TrailingOffsetType.Price, null,
+            price > 0m ? instrument.MakePrice(price) : null, stopPrice > 0m ? instrument.MakePrice(stopPrice) : null, TriggerType.Default,
+            trailingOffset, trailingOffset.HasValue ? TrailingOffsetType.BasisPoints : TrailingOffsetType.Price, null,
             avgPx > 0m ? avgPx : null, o.StrOpt("timeInForce") == "GTX", o.Bool("reduceOnly"));
     }
 
