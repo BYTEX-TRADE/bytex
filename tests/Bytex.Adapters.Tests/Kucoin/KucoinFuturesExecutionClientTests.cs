@@ -442,6 +442,33 @@ public sealed class KucoinFuturesExecutionClientTests
     }
 
     [Fact]
+    public async Task Reading_every_order_includes_the_ones_still_open()
+    {
+        // The venue's order list answers for one status at a time and, asked without one, answers with the orders that
+        // are done. Every order, open or not, is therefore both lists.
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("GET", "/api/v1/orders", r => StubResponse.Json(r.Query("status") == "active"
+            ? KucoinPayloads.Envelope("""
+                {"items":[{"id":"492813530635034624","symbol":"XBTUSDTM","type":"limit","side":"buy","price":"84000.0",
+                  "size":84,"dealSize":0,"dealValue":"0","isActive":true,"postOnly":false,"reduceOnly":false,
+                  "timeInForce":"GTC","clientOid":"probe-open","createdAt":1729177117878,"updatedAt":1729177117900}]}
+                """)
+            : KucoinPayloads.Envelope("""
+                {"items":[{"id":"492813530635034625","symbol":"XBTUSDTM","type":"limit","side":"sell","price":"85000.0",
+                  "size":10,"dealSize":10,"dealValue":"850","isActive":false,"postOnly":false,"reduceOnly":false,
+                  "timeInForce":"GTC","clientOid":"probe-done","createdAt":1729177117878,"updatedAt":1729177118900}]}
+                """)));
+
+        IReadOnlyList<OrderStatusReport> reports =
+            await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: false, CancellationToken.None);
+
+        Assert.Equal(
+            ["probe-done", "probe-open"],
+            reports.Select(r => r.ClientOrderId!.Value.Value).Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal(OrderStatus.Accepted, Assert.Single(reports, r => r.ClientOrderId == new ClientOrderId("probe-open")).OrderStatus);
+    }
+
+    [Fact]
     public async Task A_fill_read_back_over_rest_carries_the_venues_own_fee()
     {
         await using Rig rig = await new Rig().ConnectAsync();
