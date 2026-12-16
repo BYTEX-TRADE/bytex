@@ -303,6 +303,23 @@ public class PluginRegistryTests
     }
 
     [Fact]
+    public void A_plugin_directorys_copy_of_a_plugin_the_host_has_is_left_out()
+    {
+        // A build output directory carries the assemblies the plugin references, the engine's adapters among them, and
+        // each is loaded in a context of its own: the same plugin as another type.
+        PluginRegistry registry = new();
+        SamplePlugin hosts = new();
+        registry.AddPlugin(hosts);
+        IPlugin copy = PluginLoader.LoadFromAssembly(typeof(SamplePlugin).Assembly.Location).Single(p => p.GetType().FullName == typeof(SamplePlugin).FullName);
+        Assert.IsNotType<SamplePlugin>(copy);
+
+        registry.AddPlugin(copy);
+
+        Assert.Same(hosts, Assert.Single(registry.Plugins));
+        Assert.Throws<InvalidOperationException>(() => registry.AddPlugin(new SamplePlugin()));
+    }
+
+    [Fact]
     public void Loading_from_a_directory_that_does_not_exist_yields_no_plugins()
     {
         string missing = Path.Combine(Path.GetTempPath(), "bytex-plugins-" + Guid.NewGuid().ToString("N"));

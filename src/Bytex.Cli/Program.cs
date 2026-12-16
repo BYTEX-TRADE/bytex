@@ -901,13 +901,14 @@ internal static class Program
         registry.AddExecutionClientFactory(new SandboxExecutionClientFactory());
         registry.AddIndicatorFactory(new BuiltinIndicatorFactory());
 
-        List<IPlugin> loaded = [];
-        if (pluginDirectory is not null)
+        IReadOnlyList<IPlugin> loaded = pluginDirectory is null ? [] : PluginLoader.LoadFromDirectory(pluginDirectory);
+
+        foreach (IPlugin plugin in loaded)
         {
-            foreach (IPlugin plugin in PluginLoader.LoadFromDirectory(pluginDirectory))
+            // A plugin's build output holds a copy of this one, which the host registers itself below.
+            if (plugin.GetType().FullName != typeof(DocumentsPlugin).FullName)
             {
                 registry.AddPlugin(plugin);
-                loaded.Add(plugin);
             }
         }
 

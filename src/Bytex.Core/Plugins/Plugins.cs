@@ -124,6 +124,11 @@ public sealed class PluginRegistry : IPluginRegistry
     public void AddPlugin(IPlugin plugin)
     {
         ArgumentNullException.ThrowIfNull(plugin);
+        if (_plugins.Any(p => IsCopyOf(p, plugin)))
+        {
+            return;
+        }
+
         if (_plugins.Any(p => p.Id == plugin.Id))
         {
             throw new InvalidOperationException($"Plugin {plugin.Id} is already registered.");
@@ -132,6 +137,17 @@ public sealed class PluginRegistry : IPluginRegistry
         plugin.Register(this);
         _plugins.Add(plugin);
     }
+
+    /// <summary>
+    /// Whether a plugin is a second copy of one the host shipped: a plugin's build output holds the engine assemblies it
+    /// references, and <see cref="PluginLoader"/> loads each in a context of its own. The host's stays; any other claim
+    /// on an id already taken is refused.
+    /// </summary>
+    private static bool IsCopyOf(IPlugin registered, IPlugin plugin) =>
+        registered.Id == plugin.Id
+        && registered.GetType() != plugin.GetType()
+        && registered.GetType().FullName == plugin.GetType().FullName
+        && AssemblyLoadContext.GetLoadContext(registered.GetType().Assembly) == AssemblyLoadContext.GetLoadContext(typeof(PluginRegistry).Assembly);
 
     public void AddStrategyProvider(IStrategyProvider provider) => _strategyProviders[provider.Id] = provider ?? throw new ArgumentNullException(nameof(provider));
 
