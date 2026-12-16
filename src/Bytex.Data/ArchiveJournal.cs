@@ -99,8 +99,11 @@ internal sealed class ArchiveJournal(IObjectStore store)
 
     internal void RefuseLegacy(string prefix)
     {
-        if (store.List(prefix).Any(o => o.Key.EndsWith(".parquet", StringComparison.Ordinal)
-            && !o.Key.StartsWith(prefix + "/segments/", StringComparison.Ordinal)))
+        string scope = prefix.EndsWith('/') ? prefix : prefix + "/";
+        string segmentsPrefix = scope + "segments/";
+        if (store.List(scope).Any(o => o.Key.StartsWith(scope, StringComparison.Ordinal)
+            && o.Key.EndsWith(".parquet", StringComparison.Ordinal)
+            && !o.Key.StartsWith(segmentsPrefix, StringComparison.Ordinal)))
         {
             throw new InvalidDataException("Legacy archive files require explicit migration to a separate destination.");
         }
