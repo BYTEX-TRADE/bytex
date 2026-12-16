@@ -370,6 +370,25 @@ public sealed class KucoinExecutionClientTests
         Assert.Equal(order.ClientOrderId, canceled.ClientOrderId);
     }
 
+    [Fact]
+    public async Task A_match_charged_as_maker_is_a_maker_fill_whatever_the_liquidity_field_says()
+    {
+        // The venue documents that "liquidity" reads taker on a maker order when the order on the other side is
+        // hidden or an iceberg, and that "feeType" is the fee actually charged. ETH-USDT has a maker coefficient of 2
+        // and a taker coefficient of 3, so the two rates differ: 0.2% maker, 0.3% taker.
+        await using Rig rig = await new Rig().ConnectAsync();
+        MarketKey eth = MarketKey.Parse("bx-market:v2/KUCOIN/ETH-USDT");
+        LimitOrder order = rig.Track(rig.Orders.Limit(eth, OrderSide.Buy, new Quantity(0.4m, 7), new Price(2_500m, 2)));
+
+        await rig.Session.SendTextAsync(KucoinPayloads.OrderChange(order.ClientOrderId.Value, "match", "match", ",\"matchPrice\":\"2500\",\"matchSize\":\"0.4\",\"tradeId\":\"T-7\",\"liquidity\":\"taker\",\"feeType\":\"makerFee\",\"filledSize\":\"0.4\",\"remainSize\":\"0\""));
+
+        OrderFilled fill = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal(LiquiditySide.Maker, fill.LiquiditySide);
+
+        // 2,500 x 0.4 = 1,000 USDT at the 0.2% maker rate.
+        Assert.Equal(new Money(2m, Currencies.USDT), fill.Commission);
+    }
+
     /// <summary>
     /// An execution for an order this node never placed is ignored.
     ///
