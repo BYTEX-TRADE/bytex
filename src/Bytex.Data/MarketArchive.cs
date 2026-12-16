@@ -105,7 +105,7 @@ public sealed class MarketArchive
                 continue;
             }
 
-            Instrument instrument = InstrumentJson.Deserialize(_store.ReadText(stored.Key));
+            Instrument instrument = ReadInstrument(stored.Key);
             if (venue is null || instrument.Venue == venue.Value)
             {
                 result.Add(instrument);
@@ -118,7 +118,18 @@ public sealed class MarketArchive
     public Instrument? Instrument(MarketKey id)
     {
         string key = InstrumentKey(id.Value);
-        return _store.Exists(key) ? InstrumentJson.Deserialize(_store.ReadText(key)) : null;
+        return _store.Exists(key) ? ReadInstrument(key) : null;
+    }
+
+    private Instrument ReadInstrument(string key)
+    {
+        Instrument instrument = InstrumentJson.Deserialize(_store.ReadText(key));
+        if (!string.Equals(key, InstrumentKey(instrument.Id.Value), StringComparison.Ordinal))
+        {
+            throw new InvalidDataException($"Instrument {instrument.Id} does not match catalog key '{key}'.");
+        }
+
+        return instrument;
     }
 
     private static string InstrumentKey(string id) => $"{InstrumentsDir}/{SafeName(id)}.json";

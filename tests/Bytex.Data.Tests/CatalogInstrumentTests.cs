@@ -69,6 +69,19 @@ public sealed class CatalogInstrumentTests : IDisposable
     }
 
     [Fact]
+    public async Task A_definition_for_another_market_is_rejected_at_its_storage_key()
+    {
+        MemoryObjectStore store = new();
+        MarketArchive catalog = new(store);
+        await catalog.WriteInstrumentsAsync([TestInstruments.BtcUsdt()]);
+        string key = Assert.Single(store.List("instruments")).Key;
+        await store.WriteTextAsync(key, InstrumentJson.Serialize(TestInstruments.EurUsd()));
+
+        Assert.Throws<InvalidDataException>(() => catalog.Instrument(Sample.Btc));
+        Assert.Throws<InvalidDataException>(() => catalog.Instruments());
+    }
+
+    [Fact]
     public async Task An_unknown_id_gives_null_rather_than_an_exception()
     {
         MarketArchive catalog = new(_temp.Root);
