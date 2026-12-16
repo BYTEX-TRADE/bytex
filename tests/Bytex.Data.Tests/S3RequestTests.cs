@@ -139,6 +139,21 @@ public sealed class S3RequestTests
     }
 
     [Fact]
+    public async Task Text_uploads_enforce_the_single_request_limit_in_UTF8_bytes()
+    {
+        Recorder wire = new();
+        using HttpClient http = new(wire);
+        using S3ObjectStore store = new(
+            new S3ObjectStoreConfig { Bucket = "bucket", MaxObjectBytes = 4 },
+            new S3Credentials("key", "secret"), http);
+
+        await store.WriteTextAsync("ok.json", "\"é\"");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.WriteTextAsync("large.json", "\"€\""));
+
+        Assert.Equal(Encoding.UTF8.GetBytes("\"é\""), Assert.Single(wire.Bodies));
+    }
+
+    [Fact]
     public async Task An_object_larger_than_one_request_can_carry_is_refused_by_name()
     {
         // Rather than sent in part. A multipart upload is not written here, and a file cut short is a Parquet file whose

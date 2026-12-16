@@ -109,6 +109,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     public async Task WriteTextAsync(string key, string text, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(text);
+        CheckObjectSize(key, Encoding.UTF8.GetByteCount(text));
         byte[] bytes = Encoding.UTF8.GetBytes(text);
         using ByteArrayContent content = new(bytes);
         content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
@@ -151,13 +152,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         await write(buffer).ConfigureAwait(false);
         await buffer.FlushAsync(ct).ConfigureAwait(false);
 
-        if (buffer.Length > _config.MaxObjectBytes)
-        {
-            throw new InvalidOperationException(
-                $"'{key}' is {buffer.Length} bytes, and this store sends an object in a single request, which cannot "
-                + $"carry more than {_config.MaxObjectBytes}. Write the data in more than one file - the catalog reads "
-                + "any number of them per key - or use storage that holds it in one piece.");
-        }
+        CheckObjectSize(key, buffer.Length);
 
         buffer.Position = 0;
         string hash = await SigV4.HexHashAsync(buffer, ct).ConfigureAwait(false);
@@ -167,6 +162,17 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         content.Headers.ContentLength = buffer.Length;
         content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         await PutAsync(key, content, hash, ct).ConfigureAwait(false);
+    }
+
+    private void CheckObjectSize(string key, long bytes)
+    {
+        if (bytes > _config.MaxObjectBytes)
+        {
+            throw new InvalidOperationException(
+                $"'{key}' is {bytes} bytes, and this store sends an object in a single request, which cannot "
+                + $"carry more than {_config.MaxObjectBytes}. Write the data in more than one file - the catalog reads "
+                + "any number of them per key - or use storage that holds it in one piece.");
+        }
     }
 
     /// <summary>
