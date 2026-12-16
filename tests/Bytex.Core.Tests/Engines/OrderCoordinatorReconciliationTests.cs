@@ -227,6 +227,24 @@ public class OrderCoordinatorReconciliationTests
     }
 
     [Fact]
+    public void A_reported_rejection_closes_an_accepted_order_exactly_once()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        OrderStatusReport report = Report("V-O-1", OrderStatus.Rejected, "1.000", "0.000", clientOrderId: "O-1", cancelReason: "RISK_LIMIT");
+
+        h.Engine.ReconcileOrderReport(report, []);
+        h.Engine.ReconcileOrderReport(report, []);
+
+        Assert.Equal(OrderStatus.Rejected, order.Status);
+        Assert.True(h.Cache.IsOrderClosed(order.ClientOrderId));
+        Assert.Equal(At(9), order.TsClosed);
+        OrderRejected rejected = Assert.Single(h.OrderEvents.Of<OrderRejected>());
+        Assert.True(rejected.Reconciliation);
+        Assert.Equal("RISK_LIMIT", rejected.Reason);
+    }
+
+    [Fact]
     public void Reported_rejection_rejects_the_in_flight_order_with_the_venue_reason()
     {
         ExecHarness h = new();
