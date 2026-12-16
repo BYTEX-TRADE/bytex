@@ -219,6 +219,47 @@ public sealed class TardisDataClientTests : IDisposable
         client.Dispose();
     }
 
+    [Theory]
+    [InlineData("BTC/USD", "BTC", "USD", "XBT-USD")]
+    [InlineData("DOGE/USD", "DOGE", "USD", "XDG-USD")]
+    [InlineData("ETH/BTC", "ETH", "BTC", "ETH-XBT")]
+    public async Task A_kraken_pair_from_before_the_vendors_rename_is_asked_for_under_the_name_it_was_stored_as(string raw, string baseCode, string quoteCode, string dataset)
+    {
+        // The vendor recorded Kraken spot under the venue's old names - XBT for bitcoin, XDG for dogecoin - until
+        // 2026-07-10, and under BTC and DOGE after it: its exchange list carries XBT-USD up to that day and BTC-USD
+        // from it. This engine names the pairs the new way, so any earlier day asked for as BTC-USD is answered 404,
+        // which this client reads as a day with no data.
+        string tardisSymbol = dataset;
+        await using LoopbackServer server = new(r => r.Path.EndsWith("/" + tardisSymbol + ".csv.gz", StringComparison.Ordinal)
+            ? StubResponse.Binary(Gzip(
+                "exchange,symbol,timestamp,local_timestamp,id,side,price,amount\n" +
+                $"kraken,{tardisSymbol},1782864000245000,1782864000355684,1,buy,0.5,2\n"))
+            : StubResponse.Error(404, string.Empty));
+        (TestTradingRuntime tradingRuntime, TardisDataClient client, _) = Client(server);
+        using TestTradingRuntime tradingRuntimeLifetime = tradingRuntime;
+        MarketKey pair = new(new Symbol(raw), new Venue("KRAKEN"));
+        tradingRuntime.TradingRuntime.Cache.AddInstrument(new CurrencyPair(new InstrumentSpec
+        {
+            Id = pair,
+            RawSymbol = new Symbol(raw),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot,
+            BaseCurrency = Currency.FromCode(baseCode, 8),
+            QuoteCurrency = Currency.FromCode(quoteCode, 8),
+            PricePrecision = 2,
+            SizePrecision = 0,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(1m, 0),
+        }));
+        UnixNanos firstOfJuly = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2026, 7, 1, 0, 0, 0, TimeSpan.Zero));
+
+        IReadOnlyList<IData> trades = await client.LoadTradesAsync(pair, firstOfJuly, firstOfJuly.Add(TimeSpan.FromHours(1)), null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal($"/v1/kraken/trades/2026/07/01/{dataset}.csv.gz", Assert.Single(server.Requests).Path);
+        Assert.Single(trades);
+        client.Dispose();
+    }
+
     [Fact]
     public async Task A_spot_instrument_uses_the_plain_venue_mapping()
     {
