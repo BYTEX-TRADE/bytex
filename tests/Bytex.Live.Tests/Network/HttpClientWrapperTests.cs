@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Text;
 using Bytex.Live.Network;
@@ -203,5 +204,45 @@ public sealed class HttpClientWrapperTests
         using System.Text.Json.JsonDocument doc = await http.GetJsonAsync("/api/v3/time");
 
         Assert.Equal(1499827319559L, doc.RootElement.GetProperty("serverTime").GetInt64());
+    }
+
+    // Why: venues compress their REST answers only when the client asks. Binance spot's /api/v3/exchangeInfo is
+    // about 18 MB as plain JSON and about 340 KB gzipped (measured 2026-12-16). Sent uncompressed, it took longer
+    // than DefaultTimeout (30 s) on an ordinary home connection, so instrument loading - and everything that loads
+    // instruments first - timed out against a venue that was answering.
+    [Fact]
+    public async Task Requests_ask_the_venue_for_a_compressed_answer()
+    {
+        await using LoopbackServer server = new(_ => StubResponse.Json("{}"));
+        using HttpClientWrapper http = new(new Uri(server.HttpBase), retry: RetryPolicy.None);
+
+        await http.GetAsync("/api/v3/exchangeInfo");
+
+        string? acceptEncoding = Assert.Single(server.Requests).Header("Accept-Encoding");
+        Assert.NotNull(acceptEncoding);
+        Assert.Contains("gzip", acceptEncoding, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task A_gzip_encoded_answer_is_returned_decompressed()
+    {
+        const string json = "{\"symbols\":[{\"symbol\":\"BTCUSDT\"}]}";
+        byte[] gzipped;
+        using (MemoryStream buffer = new())
+        {
+            using (GZipStream gzip = new(buffer, CompressionLevel.Optimal, leaveOpen: true))
+            {
+                gzip.Write(Encoding.UTF8.GetBytes(json));
+            }
+
+            gzipped = buffer.ToArray();
+        }
+
+        await using LoopbackServer server = new(_ => new StubResponse(200, string.Empty, Bytes: gzipped, ContentEncoding: "gzip"));
+        using HttpClientWrapper http = new(new Uri(server.HttpBase), retry: RetryPolicy.None);
+
+        string body = await http.GetAsync("/api/v3/exchangeInfo");
+
+        Assert.Equal(json, body);
     }
 }
