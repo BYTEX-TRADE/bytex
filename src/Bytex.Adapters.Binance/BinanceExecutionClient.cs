@@ -392,7 +392,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             balances.Add(AccountBalance.Of(new Money(wallet, currency), new Money(Math.Max(0m, wallet - cross), currency)));
         }
 
-        GenerateAccountState(balances, [], reported: true, root.Ms("E"));
+        GenerateAccountState(balances, [], reported: true, root.Ms("E"), defaultLeverage: _config.Leverage);
     }
 
     private async Task PublishAccountStateAsync(CancellationToken ct)
@@ -428,7 +428,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 }
             }
 
-            GenerateAccountState(balances, [], reported: true, Clock.Timestamp);
+            GenerateAccountState(balances, [], reported: true, Clock.Timestamp, defaultLeverage: _futures ? _config.Leverage : null);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
