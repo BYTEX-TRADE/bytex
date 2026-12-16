@@ -74,6 +74,8 @@ public class CsvTimestampTests
     [Theory]
     [InlineData("iso", "yesterday")]
     [InlineData("iso", "2024-13-45T00:00:00Z")]
+    [InlineData("iso", "1704067200123")] // a unix-millisecond column left at the default format
+    [InlineData("iso", "1704067200")]
     [InlineData("unix_s", "1704067200.5")]
     [InlineData("unix_ms", "2024-01-01T00:00:00Z")]
     [InlineData("unix_ns", "")]

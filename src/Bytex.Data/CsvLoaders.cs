@@ -228,6 +228,13 @@ public static class CsvLoader
         switch (format)
         {
             case "iso":
+                // A bare number is an epoch count in some unit, never ISO-8601 text. Read as nanoseconds it would put a
+                // unix-millisecond column in the first hour of 1970 without a word, so its unit has to be named.
+                if (long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+                {
+                    throw new FormatException($"'{text}' is a number, not an ISO-8601 timestamp: give its unit as the timestamp format (unix_s, unix_ms, unix_us or unix_ns).");
+                }
+
                 return UnixNanos.Parse(text);
             case "unix_s":
                 return UnixNanos.FromSeconds(long.Parse(text, CultureInfo.InvariantCulture));
