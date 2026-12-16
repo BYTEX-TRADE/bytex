@@ -234,7 +234,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
 
             string xml = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
             XDocument document = XDocument.Parse(xml);
-            XNamespace ns = document.Root?.GetDefaultNamespace() ?? XNamespace.None;
+            XNamespace ns = document.Root?.Name.Namespace ?? XNamespace.None;
 
             foreach (XElement item in document.Descendants(ns + "Contents"))
             {

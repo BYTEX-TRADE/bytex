@@ -121,6 +121,26 @@ public sealed class S3RequestTests
     }
 
     [Fact]
+    public void A_listing_reads_contents_in_an_explicitly_prefixed_S3_namespace()
+    {
+        (S3ObjectStore store, Recorder wire) = Store();
+        wire.Response = """
+            <s3:ListBucketResult xmlns:s3="http://s3.amazonaws.com/doc/2006-03-01/">
+              <s3:IsTruncated>false</s3:IsTruncated>
+              <s3:Contents>
+                <s3:Key>catalog/bars/one.parquet</s3:Key>
+                <s3:Size>123</s3:Size>
+              </s3:Contents>
+            </s3:ListBucketResult>
+            """;
+
+        using (store)
+        {
+            Assert.Equal(new StoredObject("bars/one.parquet", 123), Assert.Single(store.List("bars")));
+        }
+    }
+
+    [Fact]
     public void A_move_copies_inside_the_service_rather_than_fetching_the_bytes()
     {
         // The point of the copy header: a consolidated file put in place must not be downloaded and uploaded again.
