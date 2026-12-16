@@ -72,6 +72,59 @@ public sealed class RelativeStrengthIndex : Indicator
 }
 
 /// <summary>
+/// Stochastic RSI: the stochastic calculation applied to Wilder RSI readings.
+/// </summary>
+public sealed class StochasticRsi : Indicator
+{
+    private readonly RelativeStrengthIndex _rsi;
+    private readonly RollingWindow _rsiWindow;
+
+    /// <summary>The value when the RSI range is flat: the reading sits neither at its high nor at its low, so it reads as the middle.</summary>
+    private const decimal NeutralValue = 50m;
+
+    /// <summary>The periods this indicator is conventionally used with.</summary>
+    public const int DefaultRsiPeriod = RelativeStrengthIndex.DefaultPeriod;
+
+    /// <summary>The periods this indicator is conventionally used with.</summary>
+    public const int DefaultLookback = 14;
+
+    public StochasticRsi(int rsiPeriod = DefaultRsiPeriod, int lookback = DefaultLookback, PriceType priceType = PriceType.Last)
+        : base($"STOCHRSI({rsiPeriod},{lookback})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(lookback, 1);
+        _rsi = new RelativeStrengthIndex(rsiPeriod, priceType);
+        _rsiWindow = new RollingWindow(lookback);
+    }
+
+    /// <summary>Value in the range 0–100.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _rsi.UpdateRaw(value);
+        HasInputs = true;
+        if (!_rsi.IsInitialized)
+        {
+            // Only initialized RSI readings enter the range window; a settling RSI is not an input.
+            return;
+        }
+
+        _rsiWindow.Add(_rsi.Value);
+        decimal range = _rsiWindow.Max() - _rsiWindow.Min();
+        Value = range == 0m ? NeutralValue : (_rsi.Value - _rsiWindow.Min()) / range * Scales.Percent;
+        IsInitialized = _rsiWindow.IsFull;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _rsi.Reset();
+        _rsiWindow.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// Moving average convergence/divergence.
 /// </summary>
 public sealed class MovingAverageConvergenceDivergence : Indicator
