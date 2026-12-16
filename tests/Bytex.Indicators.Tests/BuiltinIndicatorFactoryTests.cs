@@ -15,7 +15,7 @@ public class BuiltinIndicatorFactoryTests
     {
         string[] documented =
         [
-            "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
+            "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "CMF", "ATR", "BB", "KC", "DC", "ADX", "AROON",
             "ICHIMOKU", "SUPERTREND", "PSAR", "CCI", "MFI", "CMO", "LINREG", "BOOKIMB",
         ];
 
@@ -46,6 +46,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("ROC", typeof(RateOfChange), "ROC(10)")]
     [InlineData("STOCH", typeof(Stochastics), "STOCH(14,3)")]
     [InlineData("OBV", typeof(OnBalanceVolume), "OBV")]
+    [InlineData("CMF", typeof(ChaikinMoneyFlow), "CMF(20)")]
     [InlineData("ATR", typeof(AverageTrueRange), "ATR(14)")]
     [InlineData("BB", typeof(BollingerBands), "BB(20,2)")]
     [InlineData("KC", typeof(KeltnerChannel), "KC(20,2,10)")]

@@ -295,3 +295,54 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Chaikin Money Flow (CMF) volume-weighted accumulation/distribution oscillator (-1 to 1).
+/// </summary>
+public sealed class ChaikinMoneyFlow : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 20;
+
+    private readonly RollingWindow _mfv;
+    private readonly RollingWindow _volumes;
+
+    public ChaikinMoneyFlow(int period = DefaultPeriod)
+        : base($"CMF({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _mfv = new RollingWindow(period);
+        _volumes = new RollingWindow(period);
+    }
+
+    public int Period { get; }
+
+    /// <summary>Value in the range -1 to 1.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value, bar.Volume.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value, 0m);
+
+    public void Update(decimal high, decimal low, decimal close, decimal volume)
+    {
+        decimal range = high - low;
+        decimal mfm = range == 0m ? 0m : ((close - low) - (high - close)) / range;
+        _mfv.Add(mfm * volume);
+        _volumes.Add(volume);
+        HasInputs = true;
+
+        decimal totalVolume = _volumes.Sum;
+        Value = totalVolume == 0m ? 0m : _mfv.Sum / totalVolume;
+        IsInitialized = _volumes.IsFull;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _mfv.Clear();
+        _volumes.Clear();
+        Value = 0m;
+    }
+}
