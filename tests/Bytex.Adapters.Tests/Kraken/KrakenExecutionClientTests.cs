@@ -641,6 +641,32 @@ public sealed class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task Spot_order_report_maps_pending_status_trigger_prices_and_close_timestamp()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        rig.Routes.On("POST", "/0/private/ClosedOrders", KrakenPayloads.Envelope("""
+            {"closed":{
+              "ORD-PEND":{"cl_ord_id":"C-PEND","status":"pending","opentm":1790359841.0,"descr":{"pair":"BTC/USD","type":"sell","ordertype":"stop-loss-limit","price":"49000.0","price2":"48900.0"},"vol":"0.5","vol_exec":"0.0","price":"0.0"},
+              "ORD-DONE":{"cl_ord_id":"C-DONE","status":"closed","opentm":1790359841.0,"closetm":1790359900.5,"descr":{"pair":"BTC/USD","type":"sell","ordertype":"take-profit","price":"55000.0","price2":"0"},"vol":"0.5","vol_exec":"0.5","price":"55005.0"}
+            },"count":2}
+            """));
+
+        IReadOnlyList<OrderStatusReport> reports = await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: false, CancellationToken.None);
+
+        OrderStatusReport pending = reports.Single(r => r.VenueOrderId.Value == "ORD-PEND");
+        Assert.Equal(OrderStatus.Submitted, pending.OrderStatus);
+        Assert.Equal(OrderType.StopLimit, pending.OrderType);
+        Assert.Equal(49_000.0m, pending.TriggerPrice!.Value.Value);
+        Assert.Equal(48_900.0m, pending.Price!.Value.Value);
+
+        OrderStatusReport done = reports.Single(r => r.VenueOrderId.Value == "ORD-DONE");
+        Assert.Equal(OrderType.MarketIfTouched, done.OrderType);
+        Assert.Equal(55_000.0m, done.TriggerPrice!.Value.Value);
+        Assert.Null(done.Price);
+        Assert.Equal(1_790_359_900_500_000_000L, done.TsLast.Value);
+    }
+
+    [Fact]
     public async Task A_cash_account_reports_no_positions_rather_than_an_empty_answer_nobody_asked_for()
     {
         await using SpotRig rig = await new SpotRig().ConnectAsync();
