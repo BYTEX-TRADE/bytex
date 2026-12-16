@@ -234,4 +234,55 @@ public sealed class WebSocketClientTests
 
         Assert.False(client.IsConnected);
     }
+
+    [Fact]
+    public async Task Failed_OnConnected_disposes_socket_so_subsequent_ConnectAsync_starts_io_loops()
+    {
+        await using LoopbackServer server = new();
+        Channel<string> received = Channel.CreateUnbounded<string>();
+        int connectCalls = 0;
+        await using WebSocketClient client = new(Config(server))
+        {
+            OnText = text => received.Writer.WriteAsync(text).AsTask(),
+            OnConnected = _ =>
+            {
+                if (Interlocked.Increment(ref connectCalls) == 1)
+                {
+                    throw new InvalidOperationException("handshake failed");
+                }
+
+                return Task.CompletedTask;
+            },
+        };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => client.ConnectAsync().WaitAsync(_timeout));
+        Assert.False(client.IsConnected);
+        await server.NextSessionAsync();
+
+        await client.ConnectAsync().WaitAsync(_timeout);
+        WsSession second = await server.NextSessionAsync();
+        await second.SendTextAsync("hello-after-retry");
+
+        using CancellationTokenSource cts = new(_timeout);
+        Assert.Equal("hello-after-retry", await received.Reader.ReadAsync(cts.Token));
+    }
+
+    [Fact]
+    public async Task Zero_reconnect_delay_does_not_divide_by_zero_and_reconnects_cleanly()
+    {
+        await using LoopbackServer server = new();
+        var cfg = Config(server) with
+        {
+            ReconnectDelay = TimeSpan.Zero,
+            MaxReconnectDelay = TimeSpan.Zero,
+        };
+        await using WebSocketClient client = new(cfg);
+        await client.ConnectAsync().WaitAsync(_timeout);
+        WsSession first = await server.NextSessionAsync();
+
+        first.Drop();
+        WsSession second = await server.NextSessionAsync().WaitAsync(_timeout);
+
+        Assert.Equal(first.Path, second.Path);
+    }
 }

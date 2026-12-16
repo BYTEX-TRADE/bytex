@@ -104,21 +104,34 @@ public sealed class WebSocketClient : IAsyncDisposable
     private async Task OpenSocketAsync(CancellationToken ct, bool isReconnect)
     {
         ClientWebSocket socket = new();
-        foreach ((string key, string value) in _config.Headers)
+        try
         {
-            socket.Options.SetRequestHeader(key, value);
-        }
+            foreach ((string key, string value) in _config.Headers)
+            {
+                socket.Options.SetRequestHeader(key, value);
+            }
 
-        socket.Options.KeepAliveInterval = _config.PingInterval;
-        Uri url = _config.UrlProvider is { } provider ? await provider(ct).ConfigureAwait(false) : _config.Url;
-        await socket.ConnectAsync(url, ct).ConfigureAwait(false);
-        _socket = socket;
-        _reconnectAttempts = 0;
-        // Without the query: it may carry a connection token.
-        _log.LogInformation("WebSocket connected to {Url}", url.GetLeftPart(UriPartial.Path));
-        if (OnConnected is { } handler)
+            socket.Options.KeepAliveInterval = _config.PingInterval;
+            Uri url = _config.UrlProvider is { } provider ? await provider(ct).ConfigureAwait(false) : _config.Url;
+            await socket.ConnectAsync(url, ct).ConfigureAwait(false);
+            _socket = socket;
+            _reconnectAttempts = 0;
+            // Without the query: it may carry a connection token.
+            _log.LogInformation("WebSocket connected to {Url}", url.GetLeftPart(UriPartial.Path));
+            if (OnConnected is { } handler)
+            {
+                await handler(isReconnect).ConfigureAwait(false);
+            }
+        }
+        catch
         {
-            await handler(isReconnect).ConfigureAwait(false);
+            if (ReferenceEquals(_socket, socket))
+            {
+                _socket = null;
+            }
+
+            socket.Dispose();
+            throw;
         }
     }
 
@@ -271,8 +284,12 @@ public sealed class WebSocketClient : IAsyncDisposable
         while (!ct.IsCancellationRequested && _reconnectAttempts < _config.MaxReconnectAttempts)
         {
             _reconnectAttempts++;
-            double factor = Math.Min(Math.Pow(2, _reconnectAttempts - 1), _config.MaxReconnectDelay / _config.ReconnectDelay);
-            TimeSpan delay = TimeSpan.FromMilliseconds(_config.ReconnectDelay.TotalMilliseconds * factor) + TimeSpan.FromMilliseconds(Random.Shared.Next(0, 250));
+            double baseMs = Math.Max(0d, _config.ReconnectDelay.TotalMilliseconds);
+            double maxMs = Math.Max(baseMs, _config.MaxReconnectDelay.TotalMilliseconds);
+            double backoffMs = baseMs == 0d
+                ? 0d
+                : Math.Min(baseMs * Math.Pow(2, Math.Min(_reconnectAttempts - 1, 60)), maxMs);
+            TimeSpan delay = TimeSpan.FromMilliseconds(backoffMs + Random.Shared.Next(0, 250));
             _log.LogInformation("Reconnecting to {Url} in {Delay} (attempt {Attempt})", _config.Url, delay, _reconnectAttempts);
             try
             {
