@@ -214,7 +214,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             }
         }
 
-        foreach (Order order in Services.Cache.OrdersOpen(Venue))
+        foreach (Order order in Services.Cache.Orders(Venue))
         {
             if (HyperliquidVenue.CloidFor(order.ClientOrderId).Equals(cloid, StringComparison.OrdinalIgnoreCase))
             {
@@ -849,8 +849,13 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         {
             lock (_gate)
             {
-                id = _venueIds.GetValueOrDefault(c);
+                if (_venueIds.TryGetValue(c, out VenueOrderId known))
+                {
+                    id = known;
+                }
             }
+
+            id ??= Services.Cache.Order(c)?.VenueOrderId;
         }
 
         if (id is not { } vid || !long.TryParse(vid.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long oid))

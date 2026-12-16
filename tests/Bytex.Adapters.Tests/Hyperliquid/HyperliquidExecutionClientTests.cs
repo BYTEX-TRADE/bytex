@@ -32,10 +32,12 @@ public sealed class HyperliquidExecutionClientTests
 
     private sealed class Rig : IAsyncDisposable
     {
+        private readonly Func<string, StubResponse?>? _onInfo;
         private WsSession? _session;
 
-        public Rig(decimal? leverage = null, bool crossMargin = true)
+        public Rig(decimal? leverage = null, bool crossMargin = true, Func<string, StubResponse?>? onInfo = null)
         {
+            _onInfo = onInfo;
             Server = new LoopbackServer(Handle);
             TradingRuntime = new TestTradingRuntime();
             Client = new HyperliquidExecutionClient(new ClientId("HYPERLIQUID"), new HyperliquidExecutionClientConfig
@@ -84,7 +86,13 @@ public sealed class HyperliquidExecutionClientTests
             }
 
             using JsonDocument doc = JsonDocument.Parse(request.Body);
-            return doc.RootElement.GetProperty("type").GetString() switch
+            string type = doc.RootElement.GetProperty("type").GetString() ?? string.Empty;
+            if (_onInfo?.Invoke(type) is { } custom)
+            {
+                return custom;
+            }
+
+            return type switch
             {
                 HyperliquidReads.Meta => StubResponse.Json(HyperliquidPayloads.Meta),
                 HyperliquidReads.ClearinghouseState => StubResponse.Json(HyperliquidPayloads.ClearinghouseState),
@@ -761,6 +769,37 @@ public sealed class HyperliquidExecutionClientTests
         Assert.DoesNotContain(
             rig.Server.RequestsTo(HyperliquidVenue.InfoPath),
             r => r.Body.Contains(HyperliquidReads.OrderStatus, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Restored_closed_order_resolves_venue_id_and_cloid_from_cache_when_in_memory_maps_are_empty()
+    {
+        string? orderStatusJson = null;
+        await using Rig rig = await new Rig(onInfo: type =>
+            type == HyperliquidReads.OrderStatus && orderStatusJson is not null
+                ? StubResponse.Json(orderStatusJson)
+                : null).ConnectAsync();
+
+        LimitOrder closed = rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83000m));
+        AccountId account = rig.Client.AccountId;
+        VenueOrderId vid = new("556696349186");
+        closed.Apply(new OrderSubmitted(closed.ModuleHostId, closed.StrategyId, closed.MarketKey, closed.ClientOrderId, account, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        closed.Apply(new OrderAccepted(closed.ModuleHostId, closed.StrategyId, closed.MarketKey, closed.ClientOrderId, vid, account, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        closed.Apply(new OrderCanceled(closed.ModuleHostId, closed.StrategyId, closed.MarketKey, closed.ClientOrderId, vid, account, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.Track(closed);
+
+        string cloid = HyperliquidVenue.CloidFor(closed.ClientOrderId);
+        orderStatusJson = $$$"""
+            {"status":"order","order":{"order":{"coin":"BTC","side":"B","limitPx":"83000.0","sz":"0.01","origSz":"0.01","oid":556696349186,"timestamp":1790358575700,"cloid":"{{{cloid}}}"},"status":"canceled"}}
+            """;
+
+        OrderStatusReport? report = await rig.Client.GenerateOrderStatusReportAsync(
+            rig.Btc.Id, closed.ClientOrderId, null, CancellationToken.None);
+
+        Assert.NotNull(report);
+        Assert.Equal(vid, report!.VenueOrderId);
+        Assert.Equal(closed.ClientOrderId, report.ClientOrderId);
+        Assert.Equal(OrderStatus.Canceled, report.OrderStatus);
     }
 
     [Fact]
