@@ -217,6 +217,8 @@ public sealed class VolumeWeightedAveragePrice : Indicator
 
     public void UpdateRaw(decimal price, decimal volume, DateOnly day)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(volume);
+
         if (day != _day)
         {
             _day = day;
