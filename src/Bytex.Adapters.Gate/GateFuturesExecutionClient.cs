@@ -909,7 +909,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             : o.Str("finish_as") switch
             {
                 "filled" => OrderStatus.Filled,
-                "cancelled" or "ioc" or "reduce_only" or "position_closed" => OrderStatus.Canceled,
+                "cancelled" or "ioc" or "auto_deleveraged" or "reduce_only" or "position_closed" or "liquidated" or "reduce_out" => OrderStatus.Canceled,
                 _ => OrderStatus.Expired,
             };
 

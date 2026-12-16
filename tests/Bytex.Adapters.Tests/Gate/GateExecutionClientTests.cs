@@ -750,4 +750,24 @@ public sealed class GateExecutionClientTests
         OrderRejected rejected = await rig.Sink.NextOrderEventAsync<OrderRejected>();
         Assert.Equal("not enough balance", rejected.Reason);
     }
+
+    [Theory]
+    [InlineData("liquidated")]
+    [InlineData("auto_deleveraged")]
+    [InlineData("reduce_out")]
+    public async Task Futures_order_report_maps_liquidated_auto_deleveraged_and_reduce_out_to_canceled(string finishAs)
+    {
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+        rig.Routes.On("GET", "/api/v4/futures/usdt/orders/900000001", _ => StubResponse.Json(
+            GatePayloads.FuturesOrder("t-O-1", 500, status: "finished", finishAs: finishAs)));
+
+        OrderStatusReport? report = await rig.Client.GenerateOrderStatusReportAsync(
+            rig.Traded.Id,
+            new ClientOrderId("O-1"),
+            new VenueOrderId("900000001"),
+            CancellationToken.None);
+
+        Assert.NotNull(report);
+        Assert.Equal(OrderStatus.Canceled, report!.OrderStatus);
+    }
 }
