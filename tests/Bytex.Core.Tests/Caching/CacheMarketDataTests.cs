@@ -159,6 +159,36 @@ public class CacheMarketDataTests
     }
 
     [Fact]
+    public void An_option_premium_is_not_a_rate_for_its_underlying()
+    {
+        Cache cache = new();
+        MarketKey call = new(new Symbol("BTC-50000-C"), TestIds.Binance);
+        cache.AddInstrument(new OptionContract(Model.ModelFixtures.BtcUsdtSpec() with { Id = call },
+            "BTC", OptionKind.Call, Price.Parse("50000"), Sec(0), Sec(86400)));
+        cache.AddQuoteTick(Quote(call, "995.00", "1005.00"));
+
+        Assert.Null(cache.ExchangeRate(Currencies.BTC, Currencies.USDT));
+        cache.AddInstrument(TestInstruments.BtcUsdt());
+        cache.AddQuoteTick(Quote(TestIds.BtcUsdt, "49999.00", "50001.00"));
+        Assert.Equal(50_000m, cache.ExchangeRate(Currencies.BTC, Currencies.USDT));
+    }
+
+    [Fact]
+    public void Neither_leg_of_a_cross_rate_uses_an_option_premium()
+    {
+        Cache cache = new();
+        MarketKey call = new(new Symbol("BTC-50000-C"), TestIds.Binance);
+        cache.AddInstrument(new OptionContract(Model.ModelFixtures.BtcUsdtSpec() with { Id = call },
+            "BTC", OptionKind.Call, Price.Parse("50000"), Sec(0), Sec(86400)));
+        cache.AddQuoteTick(Quote(call, "995.00", "1005.00"));
+        cache.AddInstrument(TestInstruments.EthUsdt());
+        cache.AddQuoteTick(Quote(TestIds.EthUsdt, "2499.00", "2501.00"));
+
+        Assert.Null(cache.ExchangeRate(Currencies.ETH, Currencies.BTC));
+        Assert.Null(cache.ExchangeRate(Currencies.BTC, Currencies.ETH));
+    }
+
+    [Fact]
     public void Exchange_rate_of_a_currency_to_itself_is_one_without_any_data()
     {
         Assert.Equal(1m, new Cache().ExchangeRate(Currencies.USDT, Currencies.USDT));
