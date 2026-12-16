@@ -26,45 +26,47 @@ so entries only happen when both direction and timing agree, and it
 uses the phase machine (watching -> armed -> manage) so a reclaim is
 only traded after a real pullback, not on every RSI cross.
 
-## Backtest
+## Engine backtest
 
 `backtest.json` in this folder is the engine backtest configuration
-and `result.json` is the unedited engine output for it. The catalog is
-the bundled deterministic sample catalog (synthetic random-walk bars,
-seed 42), written with 90,000 one-minute bars so the 4h aggregation
-has about 375 bars - enough for the EMA100 warm-up. This proves the
-document runs end to end in the engine; it is not market performance.
+and `result.json` is the unedited engine output for it, run on public
+Binance BTCUSDT 4h bars from 2023-11-01 to 2026-12-15 UTC imported
+into a local catalog (6,841 bars; the SIM instrument definition comes
+from the bundled sample catalog). Starting balance 10,000 USDT.
 
-An independent Python sanity backtest on public Binance BTCUSDT 4h
-data (warm-up from 2023-11-01, trading 2024-01-01 to 2026-12-15 UTC,
+| Metric (Bytex engine) | Value |
+| --- | ---: |
+| Ending balance | 12558.27 USDT |
+| Total return | 25.58% |
+| Trades | 75 |
+| Win rate | 34.67% |
+| Profit factor | 2.143 |
+| Max drawdown | 5.36% |
+| Sharpe (annualized) | 1.109 |
+| Commissions | 371.13 USDT |
+
+An independent Python sanity backtest on the same public data
+(warm-up from 2023-11-01, trading 2024-01-01 to 2026-12-15 UTC,
 0.10% fees and 0.05% slippage per side, signals on bar close filled at
 next bar open), with a disclosed parameter sweep, lives at
 https://github.com/ammnesia22/bytex-hackathon-prep/tree/main/backtest
-
-| Metric (Python sanity check) | Value |
-| --- | ---: |
-| Starting balance | 10000.00 USDT |
-| Final equity | 10766.42 USDT |
-| Total return | 7.66% |
-| Buy and hold return | 4.67% |
-| Trades | 86 |
-| Win rate | 30.23% |
-| Profit factor | 1.442 |
-| Max drawdown | 6.41% |
-| Sharpe (annualized) | 0.782 |
-| Exposure | 28.29% of bars |
-
-The Python numbers will differ from the engine result: sizing and
-trailing-stop details are not identical, and the engine run above
-uses synthetic sample data.
+It returned +7.66% over 86 trades; sizing, fill and trailing-stop
+details differ from the engine, so the numbers are not expected to
+match. Parameters were chosen from that disclosed in-sample sweep, so
+both results carry overfitting risk.
 
 ## Reproduce it yourself
 
-From the repository root:
+From the repository root, after downloading public Binance BTCUSDT 4h
+klines for 2023-11-01 to 2026-12-15 UTC into `btcusdt-4h.csv` with
+columns `timestamp,open,high,low,close,volume` (timestamp in Unix
+milliseconds; the exact download script used is in the staging
+repository workflow linked above):
 
 ```bash
 dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/ammnesia22-trend-pullback-resumption/strategy.json
-dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog-ammnesia22 90000
+dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog-ammnesia22 5000
+dotnet run --project src/Bytex.Cli -- catalog import-csv --path ./catalog-ammnesia22 --file btcusdt-4h.csv --kind bars --instrument bx-market:v2/SIM/BTCUSDT --candle-series bx-candle:v2/SIM/BTCUSDT/minute/240/last/provider --timestamp-format unix_ms
 dotnet run --project src/Bytex.Cli -- backtest --config examples/community/ammnesia22-trend-pullback-resumption/backtest.json --output ./reports
 ```
 
