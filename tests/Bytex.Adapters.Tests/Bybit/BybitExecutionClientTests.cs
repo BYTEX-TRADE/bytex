@@ -529,6 +529,49 @@ public sealed class BybitExecutionClientTests
         Assert.Equal(new TradeId("e-1"), Assert.Single(fills).TradeId);
     }
 
+    /// <summary>One trade an hour before the test clock's now, as /v5/execution/list lists it.</summary>
+    private const string RecentExecution = """
+        {"symbol":"BTCUSDT","orderId":"1321052653536515584","orderLinkId":"O-20231114-001","side":"Sell","execId":"e-recent","execPrice":"25001.0","execQty":"0.400","execFee":"0.0060","feeCurrency":"","isMaker":true,"execType":"Trade","execTime":"1699996400000"}
+        """;
+
+    private const long RecentExecutionMs = 1_699_996_400_000;
+
+    private const long SevenDaysMs = 7L * 24L * 60L * 60L * 1000L;
+
+    /// <summary>
+    /// /v5/execution/list answering by the window its documentation states: startTime alone is the seven days after
+    /// it, endTime alone the seven days before it, neither the last seven days, and both may be seven days apart at most.
+    /// </summary>
+    private static StubResponse ExecutionsInDocumentedWindow(RecordedRequest request)
+    {
+        long nowMs = TestTradingRuntime.Now.ToMilliseconds();
+        long? startMs = request.Query("startTime") is { } s ? long.Parse(s, CultureInfo.InvariantCulture) : null;
+        long? endMs = request.Query("endTime") is { } e ? long.Parse(e, CultureInfo.InvariantCulture) : null;
+        long from = startMs ?? ((endMs ?? nowMs) - SevenDaysMs);
+        long to = endMs ?? (startMs is { } begins ? begins + SevenDaysMs : nowMs);
+        if (to - from > SevenDaysMs)
+        {
+            return StubResponse.Json(BybitPayloads.Error(10001, "params error"));
+        }
+
+        string rows = RecentExecutionMs >= from && RecentExecutionMs <= to ? RecentExecution : string.Empty;
+        return StubResponse.Json(BybitPayloads.Envelope("{\"list\":[" + rows + "],\"nextPageCursor\":\"\"}"));
+    }
+
+    [Fact]
+    public async Task A_fill_history_query_reaching_back_more_than_seven_days_still_returns_the_newest_fills()
+    {
+        // The venue answers a startTime on its own with the seven days that follow it. Asked for every fill since
+        // ten days ago, one request covers days ten to three before now and never sees the fill from the last hour.
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        rig.Routes.On("GET", "/v5/execution/list", ExecutionsInDocumentedWindow);
+        UnixNanos tenDaysAgo = UnixNanos.FromMilliseconds(TestTradingRuntime.Now.ToMilliseconds() - (10L * 24L * 60L * 60L * 1000L));
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(rig.Instrument.Id, null, tenDaysAgo, null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(new TradeId("e-recent"), Assert.Single(fills).TradeId);
+    }
+
     [Fact]
     public async Task Linear_mass_status_pages_through_open_orders_and_adds_executions_and_positions()
     {
@@ -564,7 +607,7 @@ public sealed class BybitExecutionClientTests
         Assert.Equal(new Money(0.006m, Currencies.USDT), fill.Commission);
         Assert.Equal(LiquiditySide.Maker, fill.LiquiditySide);
         Assert.Equal(1_672_282_722_429_000_000L, fill.EventTime.Value);
-        Assert.Equal("1672000000000", Assert.Single(rig.Server.RequestsTo("/v5/execution/list")).Query("startTime"));
+        Assert.Equal("1672000000000", rig.Server.RequestsTo("/v5/execution/list")[0].Query("startTime"));
 
         PositionStatusReport position = Assert.Single(status.PositionReports);
         Assert.Equal(PositionSide.Short, position.PositionSide);
