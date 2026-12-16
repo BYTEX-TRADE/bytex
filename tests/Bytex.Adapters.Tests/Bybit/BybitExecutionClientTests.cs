@@ -418,6 +418,19 @@ public sealed class BybitExecutionClientTests
     }
 
     [Fact]
+    public async Task A_single_Bybit_order_query_without_ids_does_not_select_the_first_order()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        rig.Routes.On("GET", "/v5/order/realtime", BybitPayloads.Envelope("{\"list\":[" + OrderRow() + "]}"));
+
+        OrderStatusReport? report = await rig.Client.GenerateOrderStatusReportAsync(
+            rig.Instrument.Id, null, null, CancellationToken.None);
+
+        Assert.Null(report);
+        Assert.Empty(rig.Server.RequestsTo("/v5/order/realtime"));
+    }
+
+    [Fact]
     public async Task Asking_after_one_order_reaches_the_venue()
     {
         // The command a strategy sends when it wants to know what became of an order. It used to be answered here by
