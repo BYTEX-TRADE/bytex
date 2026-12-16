@@ -385,13 +385,40 @@ public sealed class BacktestNode
     public async Task<IReadOnlyList<BacktestResult>> RunAsync(IEnumerable<BacktestRunConfig> runs, CancellationToken ct = default)
     {
         List<BacktestResult> results = new();
+        HashSet<string> written = new(StringComparer.OrdinalIgnoreCase);
         foreach (BacktestRunConfig run in runs)
         {
             ct.ThrowIfCancellationRequested();
-            results.Add(await RunAsync(run, ct).ConfigureAwait(false));
+            results.Add(await RunAsync(WithReportDirectoryOfItsOwn(run, written), ct).ConfigureAwait(false));
         }
 
         return results;
+    }
+
+    /// <summary>
+    /// The run as it was given, or under a numbered id when an earlier run of the same list already writes its reports
+    /// where this one would: the reports go under the run id, so the later run would replace the earlier one's.
+    /// </summary>
+    private BacktestRunConfig WithReportDirectoryOfItsOwn(BacktestRunConfig run, HashSet<string> written)
+    {
+        if (run.OutputDirectory is not { } output)
+        {
+            return run;
+        }
+
+        string runId = run.Engine.RunId;
+        for (int repeat = 1; !written.Add(Path.GetFullPath(Path.Combine(output, runId))); repeat++)
+        {
+            runId = $"{run.Engine.RunId}-{repeat.ToString("000", CultureInfo.InvariantCulture)}";
+        }
+
+        if (runId == run.Engine.RunId)
+        {
+            return run;
+        }
+
+        _log.LogWarning("Run id {RunId} is used more than once in this list; this run is reported as {NewRunId}", run.Engine.RunId, runId);
+        return run with { Engine = run.Engine with { RunId = runId } };
     }
 
     /// <summary>
