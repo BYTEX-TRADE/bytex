@@ -243,3 +243,61 @@ public sealed class S3ObjectStoreTests : IAsyncLifetime
         new UnixNanos(ts),
         new UnixNanos(ts));
 }
+
+public sealed class S3ListPageTests
+{
+    private sealed class Pages(params string[] pages) : HttpMessageHandler
+    {
+        public List<string> Queries { get; } = new();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Queries.Add(request.RequestUri!.Query);
+            // Bound the request count even if the client follows a broken token forever.
+            Assert.InRange(Queries.Count, 1, pages.Length);
+            string xml = $"<ListBucketResult>{pages[Queries.Count - 1]}</ListBucketResult>";
+            return Task.FromResult(new HttpResponseMessage { Content = new StringContent(xml) });
+        }
+    }
+
+    private static S3ObjectStore Store(HttpClient client) => new(
+        new S3ObjectStoreConfig { Bucket = "bucket" }, new S3Credentials("key", "secret"), client);
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("<NextContinuationToken/>")]
+    [InlineData("<NextContinuationToken> </NextContinuationToken>")]
+    public void A_truncated_page_requires_a_token(string element)
+    {
+        using HttpClient client = new(new Pages("<IsTruncated>true</IsTruncated>" + element));
+        using S3ObjectStore store = Store(client);
+
+        Assert.Throws<InvalidOperationException>(() => store.List(""));
+    }
+
+    [Fact]
+    public void A_token_cannot_recur_even_after_an_intervening_page()
+    {
+        const string first = "<IsTruncated>true</IsTruncated><NextContinuationToken>A</NextContinuationToken>";
+        const string second = "<IsTruncated>true</IsTruncated><NextContinuationToken>B</NextContinuationToken>";
+        Pages pages = new(first, second, first);
+        using HttpClient client = new(pages);
+        using S3ObjectStore store = Store(client);
+
+        Assert.Throws<InvalidOperationException>(() => store.List(""));
+        Assert.Equal(3, pages.Queries.Count);
+    }
+
+    [Fact]
+    public void Mixed_case_truncation_follows_the_next_page()
+    {
+        Pages pages = new(
+            "<IsTruncated>True</IsTruncated><NextContinuationToken>next</NextContinuationToken><Contents><Key>a</Key></Contents>",
+            "<IsTruncated>false</IsTruncated><Contents><Key>b</Key></Contents>");
+        using HttpClient client = new(pages);
+        using S3ObjectStore store = Store(client);
+
+        Assert.Equal(["a", "b"], store.List("").Select(item => item.Key));
+        Assert.Contains("continuation-token=next", pages.Queries[1], StringComparison.Ordinal);
+    }
+}

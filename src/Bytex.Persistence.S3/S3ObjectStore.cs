@@ -213,6 +213,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         ArgumentNullException.ThrowIfNull(prefix);
         string full = Qualify(prefix);
         List<StoredObject> found = new();
+        HashSet<string> seenTokens = new(StringComparer.Ordinal);
         string? token = null;
 
         do
@@ -248,11 +249,18 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
                 found.Add(new StoredObject(Relative(key), size));
             }
 
-            token = document.Root?.Element(ns + "IsTruncated")?.Value is "true"
-                ? document.Root?.Element(ns + "NextContinuationToken")?.Value
-                : null;
+            if (!string.Equals(document.Root?.Element(ns + "IsTruncated")?.Value, "true", StringComparison.OrdinalIgnoreCase))
+            {
+                break;
+            }
+
+            token = document.Root?.Element(ns + "NextContinuationToken")?.Value;
+            if (string.IsNullOrWhiteSpace(token) || !seenTokens.Add(token))
+            {
+                throw new InvalidOperationException("Truncated object listing returned a missing, blank or repeated NextContinuationToken.");
+            }
         }
-        while (token is not null);
+        while (true);
 
         // Ordered by key so every store answers alike; a service is free to return pages in whatever order it keeps.
         found.Sort(static (a, b) => string.CompareOrdinal(a.Key, b.Key));
