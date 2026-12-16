@@ -333,20 +333,23 @@ public sealed class MarketDataService : Component, IDataClientSink
     {
         if (task.IsCompleted)
         {
-            if (task.IsFaulted)
+            if (!task.IsCompletedSuccessfully)
             {
-                Fail(task.Exception);
+                Fail(task);
             }
 
             return;
         }
 
-        task.ContinueWith(t => Fail(t.Exception), TaskContinuationOptions.OnlyOnFaulted);
+        // Canceled as well as faulted: HttpClient reports a timeout as a TaskCanceledException, and an async client
+        // that lets it through ends canceled rather than faulted.
+        task.ContinueWith(Fail, TaskContinuationOptions.NotOnRanToCompletion);
 
         // A request that fails has an runtimeModule waiting for it. Logging the failure and answering nothing left that runtimeModule
         // waiting for good, so the failure is delivered as the answer, on the tradingRuntime thread like every other message.
-        void Fail(AggregateException? exception)
+        void Fail(Task failed)
         {
+            AggregateException? exception = failed.Exception;
             Log.LogError(exception, "Data client operation failed: {Description}", description);
             if (onFailure is null)
             {
@@ -354,7 +357,7 @@ public sealed class MarketDataService : Component, IDataClientSink
             }
 
             Exception? inner = exception?.InnerExceptions.FirstOrDefault() ?? exception;
-            string error = inner is null ? description + " failed" : inner.GetType().Name + ": " + inner.Message;
+            string error = inner is null ? description + (failed.IsCanceled ? " was canceled" : " failed") : inner.GetType().Name + ": " + inner.Message;
             _post(() => onFailure(error));
         }
     }

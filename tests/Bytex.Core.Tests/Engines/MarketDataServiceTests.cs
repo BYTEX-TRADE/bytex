@@ -386,6 +386,26 @@ public class MarketDataServiceTests
         Assert.Equal(1, h.Engine.ResponseCount);
     }
 
+    // Why: HttpClient reports a timeout as a TaskCanceledException, and the venue clients let an
+    // OperationCanceledException through rather than answering it, so a history request that timed out ends in a
+    // CANCELED task, not a faulted one. The runtime module that asked is waiting all the same.
+    [Fact]
+    public void Request_that_times_out_in_the_client_is_answered_with_an_error()
+    {
+        Harness h = new(registerClient: false);
+        h.Engine.RegisterClient(new TimingOutDataClient(h.Services));
+        RuntimeModuleId requester = new("Monitor-001");
+        BusRecorder responses = h.Record(Topics.DataResponses(requester));
+        RequestTradeTicks request = new(TestIds.BtcUsdt, null, null, 10, null, Guid.NewGuid(), TestOrders.T0) { Requester = requester };
+
+        h.Bus.Send(Endpoints.MarketDataServiceRequest, request);
+
+        DataResponse response = Assert.IsType<DataResponse>(Assert.Single(responses.Messages));
+        Assert.Equal(request.CommandId, response.CorrelationId);
+        Assert.True(response.IsError);
+        Assert.Empty(response.Data);
+    }
+
     [Fact]
     public void Client_without_history_support_answers_with_an_error_instead_of_silence()
     {
@@ -663,6 +683,34 @@ public class MarketDataServiceTests
 
         Assert.Empty(h.Client.Subscriptions);
         Assert.Equal(1, h.Engine.CommandCount);
+    }
+
+    /// <summary>
+    /// A venue data client whose history call times out. Like the venue clients it answers every failure except an
+    /// OperationCanceledException, which it lets through, so its task ends canceled - here at once, so the test needs
+    /// no waiting.
+    /// </summary>
+    private sealed class TimingOutDataClient : DataClientBase
+    {
+        public TimingOutDataClient(TradingRuntimeServices services)
+            : base(new ClientId("BINANCE"), TestIds.Binance, services)
+        {
+        }
+
+        public override async Task RequestAsync(RequestCommand command, CancellationToken ct)
+        {
+            try
+            {
+                await FetchAsync();
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                SendErrorResponse(command, e.Message);
+            }
+        }
+
+        private static Task FetchAsync() =>
+            Task.FromException(new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing."));
     }
 
     private sealed record NewsItem(string Headline, UnixNanos EventTime, UnixNanos CreatedTime) : CustomData(EventTime, CreatedTime);
