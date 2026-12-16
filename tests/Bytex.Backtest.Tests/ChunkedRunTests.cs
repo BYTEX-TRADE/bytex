@@ -78,6 +78,23 @@ public sealed class ChunkedRunTests : IDisposable
     }
 
     [Fact]
+    public void Releasing_dispatched_data_keeps_ticks_appended_since_the_last_run()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        BacktestEngine engine = sim.Engine;
+        engine.AddData([Quote(1_000_000_000L, 100m), Quote(3_000_000_000L, 102m)]);
+        engine.Run(end: new UnixNanos(1_000_000_000L), streaming: true);
+
+        engine.AddData([Quote(2_000_000_000L, 101m)]);
+        Assert.Equal(1, engine.ReleaseDispatched());
+
+        engine.Run();
+        Assert.Equal(3, engine.Iteration);
+        Assert.Equal(2, engine.ReleaseDispatched());
+        Assert.Empty(engine.Data);
+    }
+
+    [Fact]
     public void Data_that_goes_backwards_is_refused_rather_than_silently_skipped()
     {
         // A chunk out of order is not a smaller problem than out-of-order data inside one: the run's cursor has

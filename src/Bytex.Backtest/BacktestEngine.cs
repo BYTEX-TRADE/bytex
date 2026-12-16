@@ -117,6 +117,7 @@ public sealed class BacktestEngine : IDisposable
             return 0;
         }
 
+        EnsureSorted();
         int released = _dispatched;
         List<IData> pending = _sorted.Skip(_dispatched).ToList();
 
