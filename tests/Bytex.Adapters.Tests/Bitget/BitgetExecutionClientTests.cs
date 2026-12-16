@@ -821,6 +821,42 @@ public sealed class BitgetExecutionClientTests
         Assert.True(report.PostOnly);
     }
 
+    [Fact(Skip = "BUG: #1843 Bitget order status reports stop at the venue's first page of 100 orders")]
+    public async Task Open_order_reports_page_past_the_venues_first_hundred_orders()
+    {
+        // Both open-order endpoints answer at most 100 rows, newest first, and give older ones only when asked with
+        // idLessThan. An account resting more than 100 orders must still have every one of them reconciled.
+        static string Row(int id) =>
+            $$$"""{"symbol":"BTCUSDT","orderId":"{{{id}}}","clientOid":"c-{{{id}}}","price":"50000","size":"0.01","orderType":"limit","side":"buy","status":"live","priceAvg":"0","baseVolume":"0","force":"gtc","cTime":"1790358274804","uTime":"1790358274900"}""";
+
+        // Order ids 1000 down to 901 on the first page, 900 down to 851 on the second.
+        static int[] Page(string? idLessThan) => idLessThan is null
+            ? [.. Enumerable.Range(901, 100).Reverse()]
+            : int.Parse(idLessThan, System.Globalization.CultureInfo.InvariantCulture) == 901
+                ? [.. Enumerable.Range(851, 50).Reverse()]
+                : [];
+
+        await using Rig spot = await new Rig().ConnectAsync();
+        spot.Routes.On("GET", SpotOpenOrders, r => StubResponse.Json(BitgetPayloads.Envelope(
+            "[" + string.Join(",", Page(r.Query("idLessThan")).Select(Row)) + "]")));
+
+        IReadOnlyList<OrderStatusReport> fromSpot = await spot.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, CancellationToken.None);
+        Assert.Equal(150, fromSpot.Count);
+        Assert.Equal(150, fromSpot.Select(o => o.VenueOrderId).Distinct().Count());
+
+        await using Rig futures = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        futures.Routes.On("GET", "/api/v2/mix/order/orders-pending", r =>
+        {
+            int[] rows = Page(r.Query("idLessThan"));
+            string endId = rows.Length > 0 ? rows[^1].ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+            return StubResponse.Json(BitgetPayloads.Envelope(
+                "{\"entrustedList\":[" + string.Join(",", rows.Select(Row)) + "],\"endId\":\"" + endId + "\"}"));
+        });
+
+        IReadOnlyList<OrderStatusReport> fromFutures = await futures.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, CancellationToken.None);
+        Assert.Equal(150, fromFutures.Count);
+    }
+
     [Fact]
     public async Task A_replaced_spot_order_is_reported_under_the_engines_own_id()
     {
