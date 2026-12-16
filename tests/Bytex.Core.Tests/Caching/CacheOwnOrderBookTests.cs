@@ -213,6 +213,38 @@ public class CacheOwnOrderBookTests
         Assert.Equal(2, cache.OwnOrders.QueuePosition(second.ClientOrderId));
     }
 
+    [Fact]
+    public void Observing_an_L1_book_does_not_zero_queue_ahead_for_orders_resting_behind_the_top_of_book()
+    {
+        Cache cache = new();
+        cache.AddInstrument(Btc);
+        OrderBook book = cache.GetOrCreateOrderBook(Btc.Id, BookType.L1);
+        book.Apply(new QuoteTick(Btc.Id, Btc.MakePrice(49_000m), Btc.MakePrice(49_001m), Btc.MakeQuantity(5m), Btc.MakeQuantity(5m), TestOrders.T0, TestOrders.T0));
+
+        LimitOrder buy = Resting(cache, "O-B", OrderSide.Buy, 49_000m);
+        LimitOrder sell = Resting(cache, "O-S", OrderSide.Sell, 49_001m);
+        Assert.Equal(5m, cache.OwnOrders.SizeAhead(buy.ClientOrderId));
+        Assert.Equal(5m, cache.OwnOrders.SizeAhead(sell.ClientOrderId));
+
+        // Top of book tightens away from both resting orders: L1 carries no depth behind BBO, so queue ahead is preserved.
+        book.Apply(new QuoteTick(Btc.Id, Btc.MakePrice(49_000.50m), Btc.MakePrice(49_000.75m), Btc.MakeQuantity(1m), Btc.MakeQuantity(1m), TestOrders.T0, TestOrders.T0));
+        cache.OwnOrders.Observe(book);
+        Assert.Equal(5m, cache.OwnOrders.SizeAhead(buy.ClientOrderId));
+        Assert.Equal(5m, cache.OwnOrders.SizeAhead(sell.ClientOrderId));
+
+        // Top of book returns to our price with smaller size -> queue ahead shrinks to match.
+        book.Apply(new QuoteTick(Btc.Id, Btc.MakePrice(49_000m), Btc.MakePrice(49_001m), Btc.MakeQuantity(2m), Btc.MakeQuantity(3m), TestOrders.T0, TestOrders.T0));
+        cache.OwnOrders.Observe(book);
+        Assert.Equal(2m, cache.OwnOrders.SizeAhead(buy.ClientOrderId));
+        Assert.Equal(3m, cache.OwnOrders.SizeAhead(sell.ClientOrderId));
+
+        // Top of book moves through both resting prices -> queue ahead drops to zero.
+        book.Apply(new QuoteTick(Btc.Id, Btc.MakePrice(48_999m), Btc.MakePrice(49_002m), Btc.MakeQuantity(4m), Btc.MakeQuantity(4m), TestOrders.T0, TestOrders.T0));
+        cache.OwnOrders.Observe(book);
+        Assert.Equal(0m, cache.OwnOrders.SizeAhead(buy.ClientOrderId));
+        Assert.Equal(0m, cache.OwnOrders.SizeAhead(sell.ClientOrderId));
+    }
+
     private static OrderBook Applied(Cache cache, params (OrderSide Side, decimal Price, decimal Size, ulong Id)[] rows)
     {
         OrderBook book = cache.GetOrCreateOrderBook(Btc.Id, BookType.L2);

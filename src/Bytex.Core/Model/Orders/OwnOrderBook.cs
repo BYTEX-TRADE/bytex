@@ -133,6 +133,19 @@ public sealed class OwnOrderBook
                 continue;
             }
 
+            if (book.BookType == BookType.L1)
+            {
+                if (entry.Side == OrderSide.Buy && book.BestBidPrice is { } bestBid && entry.Price < bestBid.Value)
+                {
+                    continue;
+                }
+
+                if (entry.Side == OrderSide.Sell && book.BestAskPrice is { } bestAsk && entry.Price > bestAsk.Value)
+                {
+                    continue;
+                }
+            }
+
             entry.Ahead = Math.Min(entry.Ahead, book.SizeAt(entry.Side, entry.Price));
         }
     }
