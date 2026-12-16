@@ -602,12 +602,68 @@ internal static class RiskNodes
             }
         }
 
+        /// <summary>
+        /// An exit order that has filled while the position is still open was smaller than the position: it was added to
+        /// after the last resize. What is left gets the same exit at the same level, or it would have none for the rest
+        /// of its life. A price already past the stop leaves nothing to wait for, so that remainder goes at market: a
+        /// venue may refuse a stop that would trigger at once. Returns true when there was something left to cover.
+        /// </summary>
+        private bool CoverRemainder(EvalContext ctx, Instrument instrument, Position position)
+        {
+            OrderSide exitSide = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
+            bool covered = false;
+            if (_stop is { } stop && IsFilled(_stopOrder))
+            {
+                string[] tags = ["exit:stop", "node:" + NodeId];
+                Order again = (position.IsLong ? ctx.Last <= stop : ctx.Last >= stop)
+                    ? Services.OrderFactory.Market(instrument.Id, exitSide, position.Quantity, reduceOnly: true, tags: tags)
+                    : Services.OrderFactory.StopMarket(instrument.Id, exitSide, position.Quantity, instrument.MakePrice(stop), reduceOnly: true, tags: tags);
+                _stopOrder = again.ClientOrderId;
+                ctx.Emit("exit", $"the stop filled for less than the position; {F(position.Quantity.Value)} left, {(again.Type == OrderType.Market ? "closing it at market" : $"stop {F(stop)} placed again")}");
+                Services.SubmitOrder(again);
+                covered = true;
+            }
+
+            if (!position.IsClosed && _target is { } target && IsFilled(_targetOrder))
+            {
+                LimitOrder again = Services.OrderFactory.Limit(instrument.Id, exitSide, position.Quantity, instrument.MakePrice(target), reduceOnly: true, tags: ["exit:target", "node:" + NodeId]);
+                _targetOrder = again.ClientOrderId;
+                ctx.Emit("exit", $"the target filled for less than the position; {F(position.Quantity.Value)} left, target {F(target)} placed again");
+                Services.SubmitOrder(again);
+                covered = true;
+            }
+
+            if (position.IsClosed)
+            {
+                // With no latency the venue answers inside this frame. The close is reported on the next one, as any other
+                // is, so that an entry's last fill and the close are not in one frame; the other exit goes now.
+                foreach (ClientOrderId? id in new[] { _stopOrder, _targetOrder })
+                {
+                    if (id is { } orderId && Services.Cache.Order(orderId) is { IsOpen: true } order)
+                    {
+                        Services.CancelOrder(order);
+                    }
+                }
+
+                _pendingClosed = false;
+            }
+
+            return covered;
+        }
+
+        private bool IsFilled(ClientOrderId? id) => id is { } orderId && Services.Cache.Order(orderId) is { Status: OrderStatus.Filled };
+
         private void Manage(EvalContext ctx, Instrument instrument, Position position)
         {
             Resize(ctx, position);
             if (P.Str("anchor", "entry") == "averageEntry" && position.AvgPxOpen != _entry)
             {
                 Reprice(ctx, instrument, position);
+            }
+
+            if (CoverRemainder(ctx, instrument, position))
+            {
+                return;
             }
 
             // The price the frame is about (R13.7): on a bar close the bar's close, on a tick the tick itself, which
