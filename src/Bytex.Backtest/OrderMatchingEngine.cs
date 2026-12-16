@@ -1337,18 +1337,19 @@ internal sealed class OrderMatchingEngine
 
         decimal offset = TrailingOffsetValue(order);
         decimal? reference = order.IsBuy ? _ask ?? _last : _bid ?? _last;
-        decimal trigger = order.TriggerPrice?.Value ?? (reference is { } r ? (order.IsBuy ? r + offset : r - offset) : 0m);
-        _trailingTriggers[order.ClientOrderId] = trigger;
+        Price initial = order.TriggerPrice ?? _instrument.MakePrice(reference is { } r ? (order.IsBuy ? r + offset : r - offset) : 0m);
+        _trailingTriggers[order.ClientOrderId] = initial.Value;
         if (order.TriggerPrice is null)
         {
             Price? limitPrice = null;
             if (order is TrailingStopLimitOrder tsl)
             {
+                decimal trigger = initial.Value;
                 decimal limitOffset = tsl.TrailingOffsetType == TrailingOffsetType.BasisPoints ? trigger * tsl.LimitOffset / Scales.BasisPoints : tsl.LimitOffset;
                 limitPrice = _instrument.MakePrice(order.IsBuy ? trigger + limitOffset : trigger - limitOffset);
             }
 
-            _host.OnUpdated(order, order.Quantity, limitPrice ?? order.Price, _instrument.MakePrice(trigger), _now);
+            _host.OnUpdated(order, order.Quantity, limitPrice ?? order.Price, initial, _now);
         }
     }
 
@@ -1394,7 +1395,8 @@ internal sealed class OrderMatchingEngine
         }
 
         decimal offset = TrailingOffsetValue(order, reference.Value);
-        decimal candidate = order.IsBuy ? reference.Value + offset : reference.Value - offset;
+        Price newTrigger = _instrument.MakePrice(order.IsBuy ? reference.Value + offset : reference.Value - offset);
+        decimal candidate = newTrigger.Value;
         bool improved = order.IsBuy ? candidate < trigger : candidate > trigger;
         if (!improved)
         {
@@ -1402,7 +1404,6 @@ internal sealed class OrderMatchingEngine
         }
 
         _trailingTriggers[order.ClientOrderId] = candidate;
-        Price newTrigger = _instrument.MakePrice(candidate);
         Price? newPrice = null;
         if (order is TrailingStopLimitOrder tsl)
         {
