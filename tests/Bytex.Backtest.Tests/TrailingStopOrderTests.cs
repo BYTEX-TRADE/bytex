@@ -100,6 +100,25 @@ public sealed class TrailingStopOrderTests
         Assert.Equal(sim.Px(198.00m), order!.TriggerPrice);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_trailing_stop_fires_at_the_tick_reported_to_the_strategy(bool ratchet)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        TrailingStopMarketOrder? order = null;
+        // At 100.10 a one-percent trail is 99.099, which the venue publishes as 99.10.
+        sim.Quote(1000, ratchet ? 100m : 100.10m, 100.20m)
+            .At(1500, s => order = s.Submit(s.Orders.TrailingStopMarket(
+                sim.Id, OrderSide.Sell, sim.Qty(1m), 100m, TrailingOffsetType.BasisPoints)))
+            .Quote(2000, 100.10m, 100.20m)
+            .Quote(3000, 99.10m, 99.20m)
+            .Run();
+
+        Assert.Equal(sim.Px(99.10m), order!.TriggerPrice);
+        Assert.Equal(Scripted.Ms(3000), sim.SingleFill(order).EventTime);
+    }
+
     [Fact]
     public void Trailing_stop_with_an_explicit_trigger_price_starts_from_that_trigger()
     {
