@@ -54,7 +54,23 @@ public sealed class OkxExecutionClient : ExecutionClientBase
 
     private const string OrderHistoryPath = "/api/v5/trade/orders-history";
 
+    /// <summary>The same orders as <see cref="OrderHistoryPath"/>, kept for three months rather than seven days.</summary>
+    private const string OrderArchivePath = "/api/v5/trade/orders-history-archive";
+
     private const string FillsPath = "/api/v5/trade/fills";
+
+    /// <summary>The same fills as <see cref="FillsPath"/>, kept for three months rather than three days.</summary>
+    private const string FillsHistoryPath = "/api/v5/trade/fills-history";
+
+    /// <summary>
+    /// How far back the two recent endpoints answer, as the venue documents them: "Get order history (last 7 days)" and
+    /// "Get transaction details (last 3 days)". A window that starts further back is asked of the three-month endpoint
+    /// beside each, because the recent one answers it with only what it keeps and nothing to say the rest is missing.
+    /// </summary>
+    private static readonly TimeSpan RecentOrdersReach = TimeSpan.FromDays(7);
+
+    /// <inheritdoc cref="RecentOrdersReach"/>
+    private static readonly TimeSpan RecentFillsReach = TimeSpan.FromDays(3);
 
     private const string BalancePath = "/api/v5/account/balance";
 
@@ -858,7 +874,8 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         }
 
         List<OrderStatusReport> reports = [];
-        JsonElement data = await _http.GetSignedAsync(openOnly ? PendingOrdersPath : OrderHistoryPath, query, ct).ConfigureAwait(false);
+        string path = openOnly ? PendingOrdersPath : StartsBefore(start, RecentOrdersReach) ? OrderArchivePath : OrderHistoryPath;
+        JsonElement data = await _http.GetSignedAsync(path, query, ct).ConfigureAwait(false);
         foreach (JsonElement o in Rows(data))
         {
             if (ParseOrder(o) is { } report)
@@ -894,7 +911,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         }
 
         List<FillReport> fills = [];
-        JsonElement data = await _http.GetSignedAsync(FillsPath, query, ct).ConfigureAwait(false);
+        JsonElement data = await _http.GetSignedAsync(StartsBefore(start, RecentFillsReach) ? FillsHistoryPath : FillsPath, query, ct).ConfigureAwait(false);
         foreach (JsonElement x in Rows(data))
         {
             Instrument? instrument = FindByRaw(x.Str("instId"));
@@ -925,6 +942,9 @@ public sealed class OkxExecutionClient : ExecutionClientBase
 
         return fills;
     }
+
+    /// <summary>Whether a window starts further back than an endpoint that answers only its most recent days can see.</summary>
+    private bool StartsBefore(UnixNanos? start, TimeSpan reach) => start is { } s && s < Clock.Timestamp - reach;
 
     /// <summary>
     /// What the account holds. The venue signs a position - negative is short - and counts it in contracts on the
