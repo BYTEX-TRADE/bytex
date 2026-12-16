@@ -255,4 +255,27 @@ public class CacheMarketDataTests
 
         Assert.Empty(cache.Instruments());
     }
+
+    [Fact]
+    public void Exchange_rate_mid_keeps_the_finer_ask_when_the_bid_has_no_fraction()
+    {
+        Cache cache = new();
+        cache.AddInstrument(TestInstruments.BtcUsdt());
+        cache.AddQuoteTick(Quote(TestIds.BtcUsdt, "50000", "50000.01"));
+
+        Assert.Equal(50_000.005m, cache.ExchangeRate(Currencies.BTC, Currencies.USDT));
+    }
+
+    [Fact]
+    public void Cross_rate_keeps_the_half_cent_in_the_numerator()
+    {
+        Cache cache = new();
+        cache.AddInstrument(TestInstruments.BtcUsdt());
+        cache.AddInstrument(TestInstruments.EthUsdt());
+        cache.AddQuoteTick(Quote(TestIds.BtcUsdt, "49999.00", "50001.00"));
+        cache.AddQuoteTick(Quote(TestIds.EthUsdt, "2500", "2500.01"));
+
+        // 2500.005 USDT per ETH divided by 50000 USDT per BTC.
+        Assert.Equal(0.0500001m, cache.ExchangeRate(Currencies.ETH, Currencies.BTC));
+    }
 }
