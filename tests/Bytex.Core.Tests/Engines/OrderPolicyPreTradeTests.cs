@@ -417,4 +417,71 @@ public class OrderPolicyPreTradeTests
 
         Assert.Single(h.Denied);
     }
+
+    [Theory]
+    [InlineData("1", "NOTIONAL_LESS_THAN_MIN")]
+    [InlineData("6", "NOTIONAL_EXCEEDS_MAX")]
+    public void Inverse_contract_limits_in_quote_currency_use_face_value(string contracts, string reason)
+    {
+        CryptoPerpetual instrument = new(Model.ModelFixtures.XbtUsdInverseSpec() with
+        {
+            Multiplier = Quantity.Parse("100"),
+            MinNotional = new Money(200m, Currencies.USD),
+            MaxNotional = new Money(500m, Currencies.USD),
+        });
+        RiskHarness h = HarnessWith(instrument);
+        LimitOrder order = TestOrders.Limit("O-1", instrument.Id, OrderSide.Buy, contracts, "50000.0");
+
+        h.Submit(order);
+
+        AssertDenied(h, order, reason);
+    }
+
+    [Fact]
+    public void Inverse_quote_order_exactly_at_the_cost_currency_cap_is_accepted()
+    {
+        CryptoPerpetual instrument = Model.ModelFixtures.XbtUsdInverse();
+        RiskHarness h = HarnessWith(instrument, new OrderPolicyConfig
+        {
+            MaxNotionalPerOrder = new Dictionary<MarketKey, decimal> { [instrument.Id] = 0.02m },
+        });
+
+        // At 50000 USD per BTC the 1000 USD budget is exactly 0.02 BTC.
+        SubmitOrder command = h.Submit(TestOrders.Limit("O-1", instrument.Id, OrderSide.Buy, "1000", "50000.0", quoteQuantity: true));
+
+        AssertForwarded(h, command);
+    }
+
+    [Fact]
+    public void Inverse_quote_orders_contribute_to_the_exposure_limit_in_btc()
+    {
+        CryptoPerpetual instrument = Model.ModelFixtures.XbtUsdInverse();
+        RiskHarness h = HarnessWith(instrument, new OrderPolicyConfig
+        {
+            Limits = new RiskLimits { MaxExposure = RiskLimit.Of(new Money(0.03m, Currencies.BTC)) },
+        });
+
+        // Each order adds 0.02 BTC. Neither alone exceeds 0.03, but together they add 0.04.
+        h.SubmitList(
+            TestOrders.Limit("O-1", instrument.Id, OrderSide.Buy, "1000", "50000.0", quoteQuantity: true),
+            TestOrders.Limit("O-2", instrument.Id, OrderSide.Buy, "1000", "50000.0", quoteQuantity: true));
+
+        Assert.Empty(h.Forwarded);
+        Assert.Equal(2, h.Denied.Count);
+        Assert.All(h.Denied, denial => Assert.StartsWith("EXPOSURE_LIMIT", denial.Reason, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_zero_inverse_reference_cannot_convert_a_quote_budget_to_cost_currency()
+    {
+        CryptoPerpetual instrument = new(Model.ModelFixtures.XbtUsdInverseSpec());
+        RiskHarness h = HarnessWith(instrument);
+        h.Cache.AddQuoteTick(new QuoteTick(instrument.Id, Price.Parse("0.0"), Price.Parse("0.0"),
+            Quantity.Parse("1"), Quantity.Parse("1"), TestOrders.T0, TestOrders.T0));
+        MarketOrder order = TestOrders.Market("O-1", instrument.Id, OrderSide.Buy, "1000", quoteQuantity: true);
+
+        h.Submit(order);
+
+        AssertDenied(h, order, "INVALID_INVERSE_PRICE");
+    }
 }
