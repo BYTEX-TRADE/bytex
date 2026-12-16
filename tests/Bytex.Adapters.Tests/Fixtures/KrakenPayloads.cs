@@ -226,6 +226,15 @@ internal static class KrakenPayloads
         + ",\"fees\":" + fees + ",\"liquidity_ind\":\"" + liquidity + "\",\"order_status\":\"filled\","
         + "\"timestamp\":\"2026-09-25T17:49:05.000000Z\"}]}";
 
+    /// <summary>
+    /// The first message of the <c>balances</c> channel for an account holding bitcoin in two wallets, 1.2 in spot
+    /// and 0.8 in earn. PUBLISHED SHAPE: the row's <c>balance</c> is "the total amount of asset held across all
+    /// wallet types", and the amount in each wallet is listed under <c>wallets</c>.
+    /// </summary>
+    public const string BalancesSnapshotWithEarnWallet = """
+        {"channel":"balances","type":"snapshot","data":[{"asset":"BTC","asset_class":"currency","balance":2.0,"wallets":[{"type":"spot","id":"main","balance":1.2},{"type":"earn","id":"flex","balance":0.8}]}],"sequence":1}
+        """;
+
     /// <summary>An account's balances over REST. PUBLISHED SHAPE of <c>/0/private/BalanceEx</c>.</summary>
     public static readonly string BalanceEx = Envelope("""
         {"ZUSD":{"balance":"100000.0000","hold_trade":"250.0000"},"XXBT":{"balance":"1.5000000000","hold_trade":"0.0000000000"}}

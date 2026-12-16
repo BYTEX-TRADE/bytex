@@ -43,6 +43,12 @@ internal static class KrakenSpot
     public const string BalancesChannel = "balances";
 
     /// <summary>
+    /// The wallet type spot trading draws on. The <c>balances</c> channel also reports <c>earn</c> wallets, whose
+    /// money a spot order cannot use.
+    /// </summary>
+    public const string SpotWallet = "spot";
+
+    /// <summary>
     /// The flag that makes a limit order maker-only. The venue takes its order flags as one comma-separated field,
     /// so a client adding a second flag has to append rather than replace.
     /// </summary>
@@ -448,12 +454,36 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         }
 
         Currency currency = Currency.FromCode(CodeFor(code));
-        decimal total = b.Dec("balance");
+        decimal total = SpotWalletBalance(b);
         decimal held = b.Dec("hold_trade");
         lock (_gate)
         {
             _balances[currency] = AccountBalance.Of(new Money(total, currency), new Money(Math.Max(0m, held), currency));
         }
+    }
+
+    /// <summary>
+    /// What an asset's row holds in the spot wallet, which is the only wallet a spot order can draw on. A snapshot
+    /// row's <c>balance</c> is the asset across ALL its wallets - earn included - and lists each wallet under
+    /// <c>wallets</c>, so the spot ones are added up from there. A row without that list is read as it stands.
+    /// </summary>
+    private static decimal SpotWalletBalance(JsonElement b)
+    {
+        if (!b.TryGetProperty("wallets", out JsonElement wallets) || wallets.ValueKind != JsonValueKind.Array)
+        {
+            return b.Dec("balance");
+        }
+
+        decimal spot = 0m;
+        foreach (JsonElement wallet in wallets.EnumerateArray())
+        {
+            if (wallet.Str("type") == KrakenSpot.SpotWallet)
+            {
+                spot += wallet.Dec("balance");
+            }
+        }
+
+        return spot;
     }
 
     /// <summary>
