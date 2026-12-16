@@ -166,7 +166,11 @@ public sealed class MessageBus : IMessageBus
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(callback);
-        _pending[request.Id] = callback;
+        if (!_pending.TryAdd(request.Id, callback))
+        {
+            throw new InvalidOperationException($"A request with id {request.Id} is already pending.");
+        }
+
         Send(endpoint, request);
     }
 

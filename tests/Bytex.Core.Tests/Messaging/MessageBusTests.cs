@@ -313,6 +313,29 @@ public class MessageBusTests
     }
 
     [Fact]
+    public void A_duplicate_pending_request_id_cannot_steal_the_first_response()
+    {
+        MessageBus bus = NewBus();
+        List<Response> first = new();
+        List<Response> second = new();
+        bus.Register("service", _ => { });
+        Ping request = new(Guid.NewGuid(), "A", UnixNanos.Zero);
+        bus.Request("service", request, first.Add);
+
+        Exception? duplicate = Record.Exception(() => bus.Request("service", request with { CallbackEndpoint = "B" }, second.Add));
+        Pong response = new(request.Id, UnixNanos.Zero, "first");
+        bus.Respond(response);
+
+        Assert.Same(response, Assert.Single(first));
+        Assert.Empty(second);
+        Assert.IsType<InvalidOperationException>(duplicate);
+        Assert.Equal(1, bus.SentCount);
+        bus.Request("service", request, second.Add);
+        bus.Respond(response);
+        Assert.Same(response, Assert.Single(second));
+    }
+
+    [Fact]
     public void Callback_fires_once_even_if_the_response_is_repeated()
     {
         MessageBus bus = NewBus();
