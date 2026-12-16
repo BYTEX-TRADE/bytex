@@ -1,0 +1,259 @@
+{
+  "schemaVersion": "2.0",
+  "id": "hgauss-vwap-mfi-reversion",
+  "name": "VWAP band reversion with MFI exhaustion",
+  "description": "Buys when the close stretches below the lower daily VWAP band (k sigma) while the 14-period Money Flow Index confirms seller exhaustion (MFI below its cap), targeting reversion to the VWAP midline with an ATR protective stop. Mean-reversion, one position at a time.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "mean-reversion",
+      "vwap",
+      "mfi",
+      "community"
+    ],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "k",
+      "type": "decimal",
+      "label": "VWAP band width (sigma)",
+      "description": "Width of each VWAP band, in standard deviations of price around the daily VWAP.",
+      "value": "2",
+      "min": "0.5",
+      "max": "4",
+      "step": "0.1"
+    },
+    {
+      "name": "mfiCap",
+      "type": "decimal",
+      "label": "MFI oversold cap",
+      "description": "MFI level below which money flow counts as oversold (seller exhaustion).",
+      "value": "30",
+      "min": "10",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "description": "Protective stop distance, in multiples of ATR(14), below the entry fill.",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "4",
+      "step": "0.25"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "description": "BTC quantity bought per entry; the strategy holds one position at a time.",
+      "value": "0.25",
+      "min": "0.01",
+      "max": "5",
+      "step": "0.05"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "label": "1-minute BTC/USDT bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "vwap",
+      "type": "level.vwapBands",
+      "label": "Daily VWAP bands (k sigma, 50-deviation window)",
+      "params": {
+        "k": {
+          "$param": "k"
+        },
+        "period": 50
+      }
+    },
+    {
+      "id": "mfi",
+      "type": "ind.mfi",
+      "label": "Money Flow Index (14)",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "label": "Average True Range (14)",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "belowLower",
+      "type": "cond.compare",
+      "label": "Close below the lower band",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "mfiLow",
+      "type": "cond.compare",
+      "label": "MFI below the oversold cap",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "mfiCap"
+        }
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all",
+      "label": "Stretched down and oversold together"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "label": "Market buy, fixed size, only when flat",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "label": "ATR stop; target at the VWAP midline",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "level",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "vwap:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "mfi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "belowLower:a"
+    },
+    {
+      "from": "vwap:lower",
+      "to": "belowLower:b"
+    },
+    {
+      "from": "mfi:value",
+      "to": "mfiLow:a"
+    },
+    {
+      "from": "belowLower:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "mfiLow:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "vwap:vwap",
+      "to": "protect:targetLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "belowLower",
+        "mfiLow",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
