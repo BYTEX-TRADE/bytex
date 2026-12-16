@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "backtest",
+  "venue": "binance",
+  "range": {
+    "startUtc": "2024-01-01T00:00:00Z",
+    "endUtc": "2026-12-15T00:00:00Z"
+  },
+  "downloadRange": {
+    "startUtc": "2023-11-01T00:00:00Z",
+    "endUtc": "2026-12-15T00:00:00Z"
+  },
+  "startingBalances": {
+    "USDT": 10000
+  },
+  "fees": {
+    "makerBps": 10,
+    "takerBps": 10
+  },
+  "slippageBps": 5,
+  "warmupBars": 200,
+  "payload": {
+    "documentPath": "examples/community/ammnesia22-trend-pullback-resumption/strategy.json",
+    "dataCatalogDirectory": "./catalog",
+    "downloadCandleInterval": "4h",
+    "includeTradeTicks": false
+  }
+}
