@@ -254,6 +254,26 @@ public class InformationBarTests
             () => new ImbalanceBarAggregator(_instrument, Type(SamplingMethod.TickImbalance, 0), bars.Add, clock));
     }
 
+    [Theory]
+    [InlineData(SamplingMethod.TickRuns)]
+    [InlineData(SamplingMethod.VolumeRuns)]
+    [InlineData(SamplingMethod.ValueRuns)]
+    public void Imbalance_aggregator_refuses_runs_specifications(SamplingMethod method)
+    {
+        Assert.Throws<ArgumentException>(
+            () => new ImbalanceBarAggregator(_instrument, Type(method, 2), _ => { }, new TestClock(TestOrders.T0)));
+    }
+
+    [Theory]
+    [InlineData(SamplingMethod.TickImbalance)]
+    [InlineData(SamplingMethod.VolumeImbalance)]
+    [InlineData(SamplingMethod.ValueImbalance)]
+    public void Runs_aggregator_refuses_imbalance_specifications(SamplingMethod method)
+    {
+        Assert.Throws<ArgumentException>(
+            () => new RunsBarAggregator(_instrument, Type(method, 2), _ => { }, new TestClock(TestOrders.T0)));
+    }
+
     [Fact]
     public void The_threshold_is_the_one_the_candle_series_states()
     {

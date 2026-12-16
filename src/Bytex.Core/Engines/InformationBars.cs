@@ -150,6 +150,10 @@ public sealed class ImbalanceBarAggregator : InformationBarAggregator
     public ImbalanceBarAggregator(Instrument instrument, CandleSeries candleSeries, Action<Bar> handler, IClock clock)
         : base(instrument, candleSeries, handler, clock)
     {
+        if (candleSeries.Spec.Aggregation is not (SamplingMethod.TickImbalance or SamplingMethod.VolumeImbalance or SamplingMethod.ValueImbalance))
+        {
+            throw new ArgumentException("ImbalanceBarAggregator requires an imbalance aggregation.", nameof(candleSeries));
+        }
     }
 
     /// <summary>The running imbalance, positive where buys have outweighed sells.</summary>
@@ -185,6 +189,10 @@ public sealed class RunsBarAggregator : InformationBarAggregator
     public RunsBarAggregator(Instrument instrument, CandleSeries candleSeries, Action<Bar> handler, IClock clock)
         : base(instrument, candleSeries, handler, clock)
     {
+        if (candleSeries.Spec.Aggregation is not (SamplingMethod.TickRuns or SamplingMethod.VolumeRuns or SamplingMethod.ValueRuns))
+        {
+            throw new ArgumentException("RunsBarAggregator requires a runs aggregation.", nameof(candleSeries));
+        }
     }
 
     /// <summary>What has gone the buyers' way since the last bar.</summary>

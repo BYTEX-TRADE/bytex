@@ -384,6 +384,16 @@ public class SamplingMethodTests
     }
 
     [Fact]
+    public void Tick_volume_and_value_aggregators_refuse_mismatched_specifications()
+    {
+        Assert.Throws<ArgumentException>(() => new TickBarAggregator(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/volume/10/last"), _ => { }, new TestClock()));
+        Assert.Throws<ArgumentException>(() => new TickBarAggregator(TestInstruments.BtcUsdt(), new CandleSeries(TestIds.BtcUsdt, new SamplingRule(0, SamplingMethod.Tick, PriceType.Last), CandleOrigin.Computed), _ => { }, new TestClock()));
+        Assert.Throws<ArgumentException>(() => new TickBarAggregator(TestInstruments.BtcUsdt(), new CandleSeries(TestIds.BtcUsdt, new SamplingRule(-1, SamplingMethod.Tick, PriceType.Last), CandleOrigin.Computed), _ => { }, new TestClock()));
+        Assert.Throws<ArgumentException>(() => new VolumeBarAggregator(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/value/1000/last"), _ => { }, new TestClock()));
+        Assert.Throws<ArgumentException>(() => new ValueBarAggregator(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/volume/10/last"), _ => { }, new TestClock()));
+    }
+
+    [Fact]
     public void Bar_builder_reports_nothing_to_build_until_it_has_seen_a_price()
     {
         BarBuilder builder = new(Type("bx-sampling:v2/minute/1/last"), 2, 3);
