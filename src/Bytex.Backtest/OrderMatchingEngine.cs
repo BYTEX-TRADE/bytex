@@ -225,7 +225,7 @@ internal sealed class OrderMatchingEngine
     public void ProcessBar(Bar bar)
     {
         _now = bar.EventTime;
-        _barBudget = _fillSizing == FillSizing.AvailableSize && _barVolumeShare is { } share && share > 0m
+        _barBudget = _fillSizing == FillSizing.AvailableSize && _barVolumeShare is { } share && share >= 0m
             ? bar.Volume.Value * share
             : null;
 
