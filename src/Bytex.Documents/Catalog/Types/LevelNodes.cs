@@ -520,8 +520,17 @@ internal static class LevelNodes
                 return;
             }
 
-            decimal below = Math.Floor(price / step) * step;
-            decimal above = below == price ? price + step : below + step;
+            // Use the exact decimal remainder rather than Math.Floor(price / step) * step:
+            // decimal division rounds quotients just below an integer up to that integer,
+            // shifting both bounds up by a full step so below exceeds price.
+            decimal remainder = price % step;
+            decimal below = price - remainder;
+            if (remainder < 0m)
+            {
+                below -= step;
+            }
+
+            decimal above = below + step;
             ctx.Set("above", above);
             ctx.Set("below", below);
         }
