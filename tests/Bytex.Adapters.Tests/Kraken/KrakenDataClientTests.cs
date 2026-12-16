@@ -281,6 +281,46 @@ public sealed class KrakenDataClientTests
     }
 
     [Fact]
+    public async Task Subscribing_to_the_spot_book_emits_OrderBookDeltas_for_snapshots_updates_and_deletes()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Book(_btc), CancellationToken.None);
+        await rig.NextRequestAsync();
+
+        await rig.Session.SendTextAsync(KrakenPayloads.BookSnapshot);
+        await rig.Session.SendTextAsync(KrakenPayloads.BookUpdateBelowTop);
+        await rig.Session.SendTextAsync(KrakenPayloads.BookUpdateRemovesTop);
+
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        OrderBookDeltas snapshot = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.Equal(_btc, snapshot.MarketKey);
+        Assert.Equal(RecordFlags.Snapshot | RecordFlags.Last, snapshot.Flags);
+        Assert.Equal(7, snapshot.Deltas.Count);
+        Assert.Equal(BookAction.Clear, snapshot.Deltas[0].Action);
+        Assert.Equal(3, snapshot.Deltas.Count(d => d.Action == BookAction.Add && d.Order.Side == OrderSide.Buy));
+        Assert.Equal(3, snapshot.Deltas.Count(d => d.Action == BookAction.Add && d.Order.Side == OrderSide.Sell));
+
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        OrderBookDeltas update = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.Equal(RecordFlags.Last, update.Flags);
+        Assert.True(update.Sequence > snapshot.Sequence);
+        OrderBookDelta updDelta = Assert.Single(update.Deltas);
+        Assert.Equal(BookAction.Update, updDelta.Action);
+        Assert.Equal(OrderSide.Buy, updDelta.Order.Side);
+        Assert.Equal(83743.4m, updDelta.Order.Price.Value);
+        Assert.Equal(0.85713986m, updDelta.Order.Size.Value);
+
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        OrderBookDeltas removal = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.True(removal.Sequence > update.Sequence);
+        OrderBookDelta delDelta = Assert.Single(removal.Deltas);
+        Assert.Equal(BookAction.Delete, delDelta.Action);
+        Assert.Equal(OrderSide.Buy, delDelta.Order.Side);
+        Assert.Equal(83744.2m, delDelta.Order.Price.Value);
+        Assert.Equal(0m, delDelta.Order.Size.Value);
+    }
+
+    [Fact]
     public async Task A_spot_bar_is_stamped_with_the_close_the_venue_itself_published()
     {
         // Kraken spot is the only venue here whose candle messages carry the END of the interval. So the bar's
