@@ -72,6 +72,20 @@ public class OrderPolicyModifyOrderTests
     }
 
     [Fact]
+    public void An_amendment_cannot_reduce_the_total_below_the_executed_size()
+    {
+        RiskHarness h = Harness();
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        order.Apply(TestEvents.Filled(order, "T-1", "0.750", "50000.00"));
+        h.Cache.UpdateOrder(order);
+
+        h.Modify(order, quantity: "0.500");
+
+        AssertRejected(h, "QUANTITY_BELOW_FILLED");
+        Assert.Equal(Quantity.Parse("0.250"), order.LeavesQuantity);
+    }
+
+    [Fact]
     public void Modification_of_a_closed_order_is_rejected()
     {
         RiskHarness h = Harness();
