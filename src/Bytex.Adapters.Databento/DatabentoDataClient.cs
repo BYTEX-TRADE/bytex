@@ -180,6 +180,15 @@ public sealed class DatabentoDataClient : DataClientBase
     /// </summary>
     public static string SchemaFor(CandleSeries candleSeries)
     {
+        // Its ohlcv schemas are aggregated from trades, so a bid, ask or mid series is a bar type it does not publish
+        // either: its trade bars under that name would be last-price bars carrying another basis.
+        if (candleSeries.Spec.PriceType != PriceType.Last)
+        {
+            throw new InvalidOperationException(
+                $"This vendor aggregates its bars from trades only, and {candleSeries.Spec} asks for {candleSeries.Spec.PriceType.ToString().ToLowerInvariant()} prices. "
+                + "Its trade bars served under that name would be last-price bars labelled as something else.");
+        }
+
         return (candleSeries.Spec.Aggregation, candleSeries.Spec.Step) switch
         {
             (SamplingMethod.Second, 1) => "ohlcv-1s",
