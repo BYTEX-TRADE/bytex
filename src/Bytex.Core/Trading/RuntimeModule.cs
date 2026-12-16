@@ -272,7 +272,7 @@ public abstract class RuntimeModule : Component
 
     public void HandleBar(Bar bar) => Guarded(() =>
     {
-        if (_barIndicators.TryGetValue(bar.CandleSeries, out List<IIndicator>? indicators))
+        if (!bar.IsRevision && _barIndicators.TryGetValue(bar.CandleSeries, out List<IIndicator>? indicators))
         {
             foreach (IIndicator indicator in indicators)
             {
