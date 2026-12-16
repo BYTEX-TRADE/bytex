@@ -171,6 +171,24 @@ public class SamplingMethodTests
     }
 
     [Fact]
+    public void The_last_whole_second_in_range_still_produces_a_time_bar()
+    {
+        // The upper bound is 2262-04-11T23:47:16.854775807Z.
+        UnixNanos start = UnixNanos.FromSeconds(9_223_372_035L);
+        UnixNanos close = UnixNanos.FromSeconds(9_223_372_036L);
+        TestClock clock = new(start);
+        List<Bar> bars = new();
+        TimeBarAggregator aggregator = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/second/1/last"), bars.Add, clock);
+        aggregator.Start();
+        aggregator.HandleTradeTick(Trade("100.00", "1.000", start));
+
+        clock.AdvanceAndRun(close);
+
+        Assert.Equal(close, Assert.Single(bars).EventTime);
+        Assert.Empty(clock.TimerNames);
+    }
+
+    [Fact]
     public void Time_bar_can_be_stamped_with_the_interval_open_instead()
     {
         List<Bar> bars = new();

@@ -278,7 +278,6 @@ public sealed class TimeBarAggregator : BarAggregator
     private readonly long _intervalNanos;
     private readonly bool _buildWithNoUpdates;
     private readonly bool _timestampOnClose;
-    private UnixNanos _nextClose;
     private bool _started;
 
     /// <summary>
@@ -314,8 +313,8 @@ public sealed class TimeBarAggregator : BarAggregator
         _started = true;
         UnixNanos now = Clock.Timestamp;
         _watchingFrom = now;
-        _nextClose = now.FloorTo(_intervalNanos).AddNanos(_intervalNanos);
-        Clock.SetTimer(_timerName, TimeSpan.FromTicks(_intervalNanos / UnixNanos.NanosPerTick), _nextClose.AddNanos(-_intervalNanos), null, OnTimer);
+        UnixNanos open = now.FloorTo(_intervalNanos);
+        Clock.SetTimer(_timerName, TimeSpan.FromTicks(_intervalNanos / UnixNanos.NanosPerTick), open, null, OnTimer);
     }
 
     public override void Stop()
@@ -359,7 +358,6 @@ public sealed class TimeBarAggregator : BarAggregator
         {
             Incomplete++;
             Builder.Reset();
-            _nextClose = closeTime.AddNanos(_intervalNanos);
             return;
         }
 
@@ -376,7 +374,5 @@ public sealed class TimeBarAggregator : BarAggregator
                 Handler(bar);
             }
         }
-
-        _nextClose = closeTime.AddNanos(_intervalNanos);
     }
 }
