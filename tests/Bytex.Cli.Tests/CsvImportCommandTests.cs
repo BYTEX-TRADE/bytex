@@ -41,6 +41,27 @@ public sealed class CsvImportCommandTests
         return catalog;
     }
 
+    [Theory]
+    [InlineData("close=4,CLOSE=6")]
+    [InlineData("close=6, close=4")]
+    public async Task Conflicting_mappings_for_one_field_are_refused(string closes)
+    {
+        // Both candidate closes are inside the bar. The price alone cannot reveal a mapping error.
+        using TempDirectory temp = new();
+        string catalog = await CatalogWithInstrumentAsync(temp);
+        string file = temp.File("bars.csv", "1700000040000,100.00,110.00,90.00,105.00,12.5,91.00\n");
+
+        CliResult imported = await CliRunner.RunAsync([
+            "catalog", "import-csv", "-p", catalog, "-f", file, "-k", "bars", "-i", "bx-market:v2/SIM/BTCUSDT",
+            "--candle-series", CandleSeries, "--timestamp-format", "unix_ms",
+            "--no-header", "--columns", $"timestamp=0,open=1,high=2,low=3,{closes},volume=5",
+        ]);
+
+        Assert.NotEqual(0, imported.ExitCode);
+        Assert.Contains("close", imported.AllOutput, StringComparison.Ordinal);
+        Assert.Contains("more than once", imported.AllOutput, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_file_whose_first_line_is_data_is_imported_by_position()
     {

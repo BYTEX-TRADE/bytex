@@ -46,6 +46,7 @@ internal static class CsvImport
             return columns;
         }
 
+        HashSet<string> mapped = new(StringComparer.Ordinal);
         foreach (string pair in mapping.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             string[] parts = pair.Split('=', 2, StringSplitOptions.TrimEntries);
@@ -67,6 +68,11 @@ internal static class CsvImport
                 throw new ArgumentException(
                     $"'{parts[1]}' is a column name, and a file with no header has none: give {field} its position instead, counting from 0.",
                     nameof(mapping));
+            }
+
+            if (!mapped.Add(field))
+            {
+                throw new ArgumentException($"--columns maps '{field}' more than once. Give each field a single source.", nameof(mapping));
             }
 
             columns = With(columns, field, parts[1]);
