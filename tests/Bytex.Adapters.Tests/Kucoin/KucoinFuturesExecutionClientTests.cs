@@ -480,4 +480,38 @@ public sealed class KucoinFuturesExecutionClientTests
 
         Assert.Equal(KucoinFuturesVenue.PrivateTopics.Order(StringComparer.Ordinal), topics.Order(StringComparer.Ordinal));
     }
+
+    [Fact]
+    public async Task Futures_client_ignores_cached_spot_instruments_during_leverage_guard_and_order_lookup()
+    {
+        await using Rig rig = new(leverage: 5);
+        CurrencyPair spotBtc = new(new InstrumentSpec
+        {
+            Id = MarketKey.Parse("bx-market:v2/KUCOIN/BTC-USDT"),
+            RawSymbol = new Symbol("BTC-USDT"),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 1,
+            SizePrecision = 6,
+            PriceIncrement = new Price(0.1m, 1),
+            SizeIncrement = new Quantity(0.000001m, 6),
+            MaxLeverage = 1m,
+        });
+        rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(spotBtc);
+
+        await rig.ConnectAsync();
+
+        MarketOrder spotOrder = rig.Orders.Market(spotBtc.Id, OrderSide.Buy, spotBtc.MakeQuantity(0.01m));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(spotOrder);
+        await rig.Client.SubmitOrderAsync(
+            new SubmitOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, spotOrder, null, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        OrderRejected rejected = Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Contains("unknown", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(rig.Server.RequestsTo("/api/v1/orders"));
+    }
 }

@@ -95,7 +95,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         // once at connect by the venue, it is quietly lowered on every order that carries it.
         LeverageGuard.EnsureGranted(
             _config.Leverage,
-            Services.Cache.Instruments(Venue).Concat(_instruments.GetAll()).DistinctBy(i => i.Id),
+            Services.Cache.Instruments(Venue).Where(IsFuturesInstrument).Concat(_instruments.GetAll()).DistinctBy(i => i.Id),
             KucoinVenue.Venue.Value);
 
         await PublishAccountStateAsync(ct).ConfigureAwait(false);
@@ -163,7 +163,11 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
 
     private static string Raw(MarketKey id) => KucoinFuturesVenue.ToRawSymbol(id);
 
-    private Instrument? Find(MarketKey id) => _instruments.Find(id) ?? Services.Cache.Instrument(id);
+    private static bool IsFuturesInstrument(Instrument instrument) =>
+        instrument.InstrumentClass is InstrumentClass.Swap or InstrumentClass.Future;
+
+    private Instrument? Find(MarketKey id) =>
+        _instruments.Find(id) ?? (Services.Cache.Instrument(id) is { } cached && IsFuturesInstrument(cached) ? cached : null);
 
     private Instrument? FindByRaw(string rawSymbol) => Find(KucoinFuturesVenue.ToMarketKey(rawSymbol));
 
