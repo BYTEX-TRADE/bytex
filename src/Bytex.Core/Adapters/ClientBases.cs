@@ -179,7 +179,11 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
 
     protected IExecutionClientSink Sink => _sink ?? throw new InvalidOperationException($"Execution client {ClientId} has no sink attached.");
 
-    public void AttachSink(IExecutionClientSink sink) => _sink = sink ?? throw new ArgumentNullException(nameof(sink));
+    public void AttachSink(IExecutionClientSink sink)
+    {
+        _sink = sink ?? throw new ArgumentNullException(nameof(sink));
+        HoldReloadedChildren();
+    }
 
     public virtual Task ConnectAsync(CancellationToken ct)
     {
@@ -246,6 +250,39 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
             Services.MessageBus.Send(
                 Endpoints.OrderCoordinatorExecute,
                 new SubmitOrder(list.ModuleHostId, list.StrategyId, order, list.PositionId, list.OrderScheduleId, list.ClientId, Guid.NewGuid(), ts));
+        }
+    }
+
+    /// <summary>
+    /// Takes back the exits a previous run of this node was holding. A node restarted while a bracket's entry rested
+    /// at the venue reloads the exits from its store, never sent, and the list they were held in went with the process
+    /// that kept it - so the entry's fill would send nothing. They are found where they are kept: the cache, which is
+    /// loaded before a client is attached. Only an entry that reached the venue and is still open has exits to wait for.
+    /// </summary>
+    private void HoldReloadedChildren()
+    {
+        foreach (Model.Orders.Order entry in Services.Cache.Orders(venue: Venue))
+        {
+            if (entry.Contingency != ContingencyType.Oto || entry.IsClosed || entry.Status == OrderStatus.Initialized || _heldChildren.ContainsKey(entry.ClientOrderId))
+            {
+                continue;
+            }
+
+            foreach (ClientOrderId id in entry.LinkedOrderIds)
+            {
+                if (Services.Cache.Order(id) is not { Status: OrderStatus.Initialized } child || child.ParentOrderId != entry.ClientOrderId)
+                {
+                    continue;
+                }
+
+                OrderList list = child.OrderListId is { } listId && Services.Cache.OrderList(listId) is { } stored
+                    ? stored
+                    : new OrderList(child.OrderListId ?? new OrderListId(entry.ClientOrderId.Value), [child]);
+                (_heldChildren.TryGetValue(entry.ClientOrderId, out List<(Model.Orders.Order, SubmitOrderList)>? held)
+                    ? held
+                    : _heldChildren[entry.ClientOrderId] = new List<(Model.Orders.Order, SubmitOrderList)>()).Add(
+                        (child, new SubmitOrderList(child.ModuleHostId, child.StrategyId, list, Services.Cache.PositionIdFor(child.ClientOrderId), list.First.OrderScheduleId, null, Guid.NewGuid(), Clock.Timestamp)));
+            }
         }
     }
 

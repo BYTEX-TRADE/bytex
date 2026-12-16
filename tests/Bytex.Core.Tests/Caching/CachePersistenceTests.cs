@@ -1,6 +1,7 @@
 using Bytex.Core.Caching;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -8,6 +9,10 @@ using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Tests.Support;
+using Bytex.Core.Timing;
+using Bytex.Core.Trading;
+using Bytex.Core.TradingRuntime;
+using CoreTradingRuntime = Bytex.Core.TradingRuntime.TradingRuntime;
 
 namespace Bytex.Core.Tests.Caching;
 
@@ -267,6 +272,40 @@ public class CachePersistenceTests
 
         Assert.Empty(cache.Instruments());
         Assert.Equal("Flush", db.Calls[^1]);
+    }
+
+    // Why: a bracket's exits are held back until its entry fills, so that nothing works at the venue against a position
+    // that does not exist yet. A node restarted while the entry rests reloads the exits still Initialized, and the fill
+    // that comes after the restart is the only thing that will ever send them: a position opened without its stop.
+    [Fact]
+    public void A_brackets_exits_still_go_out_when_its_entry_fills_after_a_restart()
+    {
+        TestClock clock = new(TestOrders.T0);
+        OrderList bracket = new OrderFactory(TestIds.ModuleHost, TestIds.Strategy, clock)
+            .BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"), Price.Parse("45000.00"), Price.Parse("55000.00"));
+        Order entry = bracket.First;
+        entry.Apply(TestEvents.Submitted(entry));
+        entry.Apply(TestEvents.Accepted(entry, "V-ENTRY"));
+
+        // What the store hands back on the next start: the entry resting at the venue, the exits never sent.
+        FakeDatabase db = new();
+        db.Instruments.Add(TestInstruments.BtcUsdt());
+        List<Order> reloaded = [.. bracket.Orders.Select(o => OrderUnpacker.FromEvents(o.Events))];
+        db.Orders.AddRange(reloaded);
+        db.OrderLists.Add(new OrderList(bracket.Id, reloaded));
+        using CoreTradingRuntime runtime = new(
+            new TradingRuntimeConfig { ModuleHostId = TestIds.ModuleHost, InstanceId = "test", Cache = new CacheConfig { Persist = true } },
+            clock,
+            cacheDatabase: db);
+        RecordingExecutionClient client = new(runtime.Services, TestIds.Binance);
+        runtime.AddExecutionClient(client);
+        runtime.Start();
+
+        client.EmitFilled(reloaded[0], "T-1", "1.000", "50000.00");
+
+        Assert.Equal(
+            [bracket.Orders[1].ClientOrderId, bracket.Orders[2].ClientOrderId],
+            client.Received<SubmitOrder>().Select(c => c.Order.ClientOrderId));
     }
 
     [Fact]
