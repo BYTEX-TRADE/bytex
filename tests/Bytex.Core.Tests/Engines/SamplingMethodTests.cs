@@ -246,6 +246,23 @@ public class SamplingMethodTests
     }
 
     [Fact]
+    public void Empty_intervals_keep_a_real_zero_close_after_the_first_trade()
+    {
+        List<Bar> bars = new();
+        TestClock clock = new(At(0, 0));
+        TimeBarAggregator aggregator = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/1/last"), bars.Add, clock, buildWithNoUpdates: true);
+        aggregator.Start();
+        clock.AdvanceAndRun(At(1, 0));
+        Assert.Empty(bars);
+
+        aggregator.HandleTradeTick(Trade("0.00", "1.000", At(1, 10)));
+        clock.AdvanceAndRun(At(3, 0));
+
+        Assert.Equal(2, bars.Count);
+        AssertBar(bars[1], "0.00", "0.00", "0.00", "0.00", "0.000", At(3, 0));
+    }
+
+    [Fact]
     public void No_bar_is_invented_before_the_first_tick_even_when_empty_bars_are_enabled()
     {
         List<Bar> bars = new();

@@ -280,6 +280,7 @@ public sealed class TimeBarAggregator : BarAggregator
     private readonly bool _timestampOnClose;
     private UnixNanos _nextClose;
     private bool _started;
+    private bool _hasClose;
 
     /// <summary>
     /// The first moment this aggregator was watching. A window that opened before it is a window this aggregator did
@@ -366,15 +367,12 @@ public sealed class TimeBarAggregator : BarAggregator
         if (Builder.IsInitialized)
         {
             Bar bar = Builder.Build(eventTime, Clock.Timestamp);
+            _hasClose = true;
             Handler(bar);
         }
-        else if (_buildWithNoUpdates && Builder.Count == 0)
+        else if (_buildWithNoUpdates && _hasClose)
         {
-            Bar bar = Builder.BuildFromLastClose(eventTime, Clock.Timestamp);
-            if (!bar.Close.IsZero)
-            {
-                Handler(bar);
-            }
+            Handler(Builder.BuildFromLastClose(eventTime, Clock.Timestamp));
         }
 
         _nextClose = closeTime.AddNanos(_intervalNanos);
