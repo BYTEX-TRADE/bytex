@@ -77,4 +77,24 @@ public sealed class CultureTests
 
         Assert.NotEmpty(invariantDecisions);
     }
+
+    [Fact]
+    public void A_leverage_below_one_is_named_the_same_way_under_a_comma_culture()
+    {
+        // The finding quotes the leverage the document asked for, which is a bare decimal - and a leverage below one
+        // is almost always a fraction.
+        StrategyDocument example = Fixtures.Example("support-bounce");
+        StrategyDocument document = example with { Account = example.Account with { Leverage = 0.5m } };
+        string invariant = LeverageFinding(document);
+
+        using (new CommaDecimalCulture())
+        {
+            Assert.Equal(invariant, LeverageFinding(document));
+        }
+
+        Assert.StartsWith("Leverage 0.5 is below 1", invariant, StringComparison.Ordinal);
+    }
+
+    private static string LeverageFinding(StrategyDocument document) =>
+        Assert.Single(new DocumentValidator().Validate(document).Findings, f => f.Code == Codes.LeverageInvalid).Message;
 }

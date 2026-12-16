@@ -211,7 +211,7 @@ public sealed class DocumentValidator
             f.Add(new Finding(
                 FindingLevel.Block,
                 Codes.LeverageInvalid,
-                $"Leverage {doc.Account.Leverage} is below 1, which is not leverage but a fraction of the account.",
+                $"Leverage {DocumentJson.FormatDecimal(doc.Account.Leverage)} is below 1, which is not leverage but a fraction of the account.",
                 Fix: "Set account.leverage to 1 for no leverage, or to the multiple the strategy is written for."));
         }
 
