@@ -204,4 +204,49 @@ public sealed class HttpClientWrapperTests
 
         Assert.Equal(1499827319559L, doc.RootElement.GetProperty("serverTime").GetInt64());
     }
+
+    // Why: a venue that rate-limits says how long to stay away. Binance sends Retry-After with every 429 and 418, and
+    // its documentation warns that a client which does not back off after a 429 is banned by IP - the 418 - for two
+    // minutes up to three days. Retrying a 429 that asked for a minute after a few hundred milliseconds spends the
+    // remaining attempts inside the window, and each one counts toward that ban.
+    [Theory]
+    [InlineData(429, "60")]
+    [InlineData(418, "120")]
+    public async Task A_rate_limit_whose_Retry_After_outlasts_the_retry_policy_is_thrown_without_retrying(int status, string retryAfter)
+    {
+        await using LoopbackServer server = new(_ => new StubResponse(status, "{\"code\":-1003,\"msg\":\"Too many requests\"}", Headers: new Dictionary<string, string> { ["Retry-After"] = retryAfter }));
+        using HttpClientWrapper http = new(new Uri(server.HttpBase), retry: _fastRetry);
+
+        VenueHttpException error = await Assert.ThrowsAsync<VenueHttpException>(() => http.GetAsync("/api/v3/order"));
+
+        Assert.Single(server.Requests);
+        Assert.Equal((HttpStatusCode)status, error.StatusCode);
+        Assert.True(error.IsRateLimited);
+    }
+
+    [Fact]
+    public async Task A_rate_limited_byte_download_whose_Retry_After_outlasts_the_retry_policy_is_thrown_without_retrying()
+    {
+        await using LoopbackServer server = new(_ => new StubResponse(429, "{}", Headers: new Dictionary<string, string> { ["Retry-After"] = "60" }));
+        using HttpClientWrapper http = new(new Uri(server.HttpBase), retry: _fastRetry);
+
+        await Assert.ThrowsAsync<VenueHttpException>(() => http.GetBytesAsync("/file.csv.gz"));
+
+        Assert.Single(server.Requests);
+    }
+
+    [Fact]
+    public async Task A_rate_limit_whose_Retry_After_fits_the_retry_policy_is_still_retried()
+    {
+        int calls = 0;
+        await using LoopbackServer server = new(_ => Interlocked.Increment(ref calls) == 1
+            ? new StubResponse(429, "{}", Headers: new Dictionary<string, string> { ["Retry-After"] = "0" })
+            : StubResponse.Json("{\"ok\":1}"));
+        using HttpClientWrapper http = new(new Uri(server.HttpBase), retry: _fastRetry);
+
+        string body = await http.GetAsync("/x");
+
+        Assert.Equal("{\"ok\":1}", body);
+        Assert.Equal(2, server.Requests.Count);
+    }
 }
