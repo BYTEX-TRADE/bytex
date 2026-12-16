@@ -213,6 +213,47 @@ public class CacheOwnOrderBookTests
         Assert.Equal(2, cache.OwnOrders.QueuePosition(second.ClientOrderId));
     }
 
+    [Fact]
+    public void A_partial_fill_on_a_resting_order_clears_its_remaining_size_ahead_and_ranks_it_first()
+    {
+        Cache cache = WithBook(bidSize: 5m, askSize: 5m);
+        LimitOrder first = Resting(cache, "O-1", OrderSide.Buy, 49_000m, quantity: "2.000");
+        Assert.Equal(5m, cache.OwnOrders.SizeAhead(first.ClientOrderId));
+
+        // A second order joins after the book level has shrunk to 2.000 (without Observe being called yet, or with 2 ahead).
+        Applied(cache, (OrderSide.Buy, 49_000m, 2m, 1UL));
+        LimitOrder second = Resting(cache, "O-2", OrderSide.Buy, 49_000m, quantity: "2.000");
+        Assert.Equal(2m, cache.OwnOrders.SizeAhead(second.ClientOrderId));
+
+        // First receives a partial fill at its resting price: nothing can remain ahead of it in the FIFO queue.
+        first.Apply(TestEvents.Filled(first, "T-PARTIAL", "0.500", "49000.00") with { LiquiditySide = LiquiditySide.Maker });
+        cache.UpdateOrder(first);
+
+        Assert.Equal(0m, cache.OwnOrders.SizeAhead(first.ClientOrderId));
+        Assert.Equal(5m, cache.OwnOrders.SizeAheadAtJoin(first.ClientOrderId));
+        Assert.Equal(1, cache.OwnOrders.QueuePosition(first.ClientOrderId));
+        Assert.Equal(2, cache.OwnOrders.QueuePosition(second.ClientOrderId));
+
+        // Repricing the partially filled order moves its remainder to the back of the new price level.
+        first.Apply(TestEvents.Updated(first, "2.000", "48999.00"));
+        cache.UpdateOrder(first);
+        Assert.Equal(5m, cache.OwnOrders.SizeAhead(first.ClientOrderId));
+    }
+
+    [Fact]
+    public void A_partial_fill_on_a_resting_sell_order_clears_its_remaining_size_ahead()
+    {
+        Cache cache = WithBook(bidSize: 5m, askSize: 5m);
+        LimitOrder sell = Resting(cache, "O-S", OrderSide.Sell, 49_001m, quantity: "2.000");
+        Assert.Equal(5m, cache.OwnOrders.SizeAhead(sell.ClientOrderId));
+
+        sell.Apply(TestEvents.Filled(sell, "T-SELL-PARTIAL", "0.500", "49001.00") with { LiquiditySide = LiquiditySide.Maker });
+        cache.UpdateOrder(sell);
+
+        Assert.Equal(0m, cache.OwnOrders.SizeAhead(sell.ClientOrderId));
+        Assert.Equal(5m, cache.OwnOrders.SizeAheadAtJoin(sell.ClientOrderId));
+    }
+
     private static OrderBook Applied(Cache cache, params (OrderSide Side, decimal Price, decimal Size, ulong Id)[] rows)
     {
         OrderBook book = cache.GetOrCreateOrderBook(Btc.Id, BookType.L2);

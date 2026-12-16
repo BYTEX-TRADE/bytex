@@ -72,6 +72,18 @@ public sealed class OwnOrderBook
     /// <summary>An order is no longer resting: filled, cancelled, expired or rejected.</summary>
     public void Left(ClientOrderId clientOrderId) => _entries.Remove(clientOrderId);
 
+    /// <summary>
+    /// Marks a tracked resting order as having reached the front of its queue (for example after receiving a partial
+    /// fill while resting at its price), clearing any remaining size ahead.
+    /// </summary>
+    internal void ReachedFront(ClientOrderId clientOrderId)
+    {
+        if (_entries.TryGetValue(clientOrderId, out Entry? entry))
+        {
+            entry.Ahead = 0m;
+        }
+    }
+
     /// <summary>Forgets every order.</summary>
     public void Clear() => _entries.Clear();
 
