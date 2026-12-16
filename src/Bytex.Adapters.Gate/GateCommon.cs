@@ -718,10 +718,8 @@ public sealed class GateInstrumentProvider : InstrumentProviderBase
             return null;
         }
 
-        byte pricePrecision = (byte)Math.Max(0, item.Long("precision"));
-        byte sizePrecision = (byte)Math.Max(0, item.Long("amount_precision"));
-        decimal tick = Json.IncrementOf(pricePrecision);
-        decimal step = Json.IncrementOf(sizePrecision);
+        (byte pricePrecision, decimal tick) = VenuePrecision.FromDeclaredPlaces(item.Long("precision"));
+        (byte sizePrecision, decimal step) = VenuePrecision.FromDeclaredPlaces(item.Long("amount_precision"));
         Currency quote = Currency.FromCode(item.Str("quote"), 8);
         Currency baseCurrency = Currency.FromCode(item.Str("base"), 8);
         decimal minBase = item.Dec("min_base_amount");
