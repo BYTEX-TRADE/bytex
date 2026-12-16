@@ -500,11 +500,7 @@ public sealed class MarketDataService : Component, IDataClientSink
                 break;
 
             case OrderBookDeltas deltas:
-                foreach (OrderBookDelta delta in deltas.Deltas)
-                {
-                    ApplyDelta(delta);
-                }
-
+                ApplyDeltas(deltas);
                 _bus.Publish(Topics.BookDeltas(deltas.MarketKey), deltas);
                 break;
 
@@ -563,11 +559,53 @@ public sealed class MarketDataService : Component, IDataClientSink
         _bus.Publish(Topics.Instrument(instrument.Id), instrument);
     }
 
+    private void ApplyDeltas(OrderBookDeltas deltas)
+    {
+        if (deltas.Deltas.Count == 0)
+        {
+            return;
+        }
+
+        OrderBook? observed = null;
+        HashSet<OrderBook>? extra = null;
+        foreach (OrderBookDelta delta in deltas.Deltas)
+        {
+            OrderBook book = ApplyDeltaToBook(delta);
+            if (observed is null)
+            {
+                observed = book;
+            }
+            else if (!ReferenceEquals(observed, book))
+            {
+                extra ??= [observed];
+                extra.Add(book);
+            }
+        }
+
+        if (extra is not null)
+        {
+            foreach (OrderBook book in extra)
+            {
+                _cache.OwnOrders.Observe(book);
+            }
+        }
+        else if (observed is not null)
+        {
+            _cache.OwnOrders.Observe(observed);
+        }
+    }
+
     private void ApplyDelta(OrderBookDelta delta)
+    {
+        OrderBook book = ApplyDeltaToBook(delta);
+        _cache.OwnOrders.Observe(book);
+    }
+
+    private OrderBook ApplyDeltaToBook(OrderBookDelta delta)
     {
         OrderBook book = _cache.GetOrCreateOrderBook(delta.MarketKey, _bookTypes.GetValueOrDefault(delta.MarketKey, BookType.L2));
         book.Apply(delta);
-        _cache.OwnOrders.Observe(book);
+        return book;
     }
 
     private void UpdateL1Book(QuoteTick quote)
