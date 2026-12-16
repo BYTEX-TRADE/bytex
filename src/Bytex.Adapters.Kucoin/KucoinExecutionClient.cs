@@ -787,10 +787,11 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
     public override async Task<IReadOnlyList<FillReport>> GenerateFillReportsAsync(MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, CancellationToken ct)
     {
+        const int PageSize = 100;
         List<FillReport> fills = new();
         foreach (string symbol in await SymbolsAsync(marketKey, ct).ConfigureAwait(false))
         {
-            Dictionary<string, string> q = new() { ["symbol"] = symbol, ["limit"] = "100" };
+            Dictionary<string, string> q = new() { ["symbol"] = symbol, ["limit"] = PageSize.ToString(CultureInfo.InvariantCulture) };
             if (venueOrderId is { } v)
             {
                 q["orderId"] = v.Value;
@@ -806,25 +807,42 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                 q["endAt"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
             }
 
-            JsonElement data = await _http.GetSignedAsync("/api/v1/hf/fills", q, ct).ConfigureAwait(false);
-            if (data.ValueKind != JsonValueKind.Object || !data.TryGetProperty("items", out JsonElement items) || items.ValueKind != JsonValueKind.Array)
+            HashSet<string> cursors = new(StringComparer.Ordinal);
+            while (true)
             {
-                continue;
-            }
-
-            foreach (JsonElement x in items.EnumerateArray())
-            {
-                MarketKey fillInstrument = KucoinVenue.ToMarketKey(x.Str("symbol"));
-                Instrument? instrument = _instruments.Find(fillInstrument) ?? Services.Cache.Instrument(fillInstrument);
-                if (instrument is null)
+                JsonElement data = await _http.GetSignedAsync("/api/v1/hf/fills", q, ct).ConfigureAwait(false);
+                if (data.ValueKind != JsonValueKind.Object || !data.TryGetProperty("items", out JsonElement items) || items.ValueKind != JsonValueKind.Array)
                 {
-                    continue;
+                    break;
                 }
 
-                Currency feeCurrency = x.Str("feeCurrency").Length > 0 ? Currency.FromCode(x.Str("feeCurrency")) : instrument.QuoteCurrency;
-                fills.Add(new FillReport(AccountId, fillInstrument, new VenueOrderId(x.Str("orderId")), new TradeId(x.Str("tradeId")), x.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
-                    instrument.MakeQuantity(x.Dec("size")), instrument.MakePrice(x.Dec("price")), new Money(x.Dec("fee"), feeCurrency),
-                    x.Str("liquidity") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker, x.Ms("createdAt"), Clock.Timestamp, Guid.NewGuid(), null));
+                string lastId = data.Str("lastId");
+                if (!cursors.Add(lastId))
+                {
+                    break;
+                }
+
+                foreach (JsonElement x in items.EnumerateArray())
+                {
+                    MarketKey fillInstrument = KucoinVenue.ToMarketKey(x.Str("symbol"));
+                    Instrument? instrument = _instruments.Find(fillInstrument) ?? Services.Cache.Instrument(fillInstrument);
+                    if (instrument is null)
+                    {
+                        continue;
+                    }
+
+                    Currency feeCurrency = x.Str("feeCurrency").Length > 0 ? Currency.FromCode(x.Str("feeCurrency")) : instrument.QuoteCurrency;
+                    fills.Add(new FillReport(AccountId, fillInstrument, new VenueOrderId(x.Str("orderId")), new TradeId(x.Str("tradeId")), x.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
+                        instrument.MakeQuantity(x.Dec("size")), instrument.MakePrice(x.Dec("price")), new Money(x.Dec("fee"), feeCurrency),
+                        x.Str("liquidity") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker, x.Ms("createdAt"), Clock.Timestamp, Guid.NewGuid(), null));
+                }
+
+                if (items.GetArrayLength() < PageSize || lastId is "" or "0")
+                {
+                    break;
+                }
+
+                q["lastId"] = lastId;
             }
         }
 
