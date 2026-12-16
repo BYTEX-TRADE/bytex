@@ -281,6 +281,21 @@ public sealed class KucoinFuturesExecutionClientTests
         Assert.Equal("MP", body.GetProperty("stopPriceType").GetString());
     }
 
+    [Theory]
+    [InlineData(TriggerType.LastPrice, "TP")]
+    [InlineData(TriggerType.IndexPrice, "IP")]
+    [InlineData(TriggerType.MarkPrice, "MP")]
+    public async Task Futures_stop_submission_respects_an_explicit_price_source(TriggerType source, string expected)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        StopMarketOrder stop = rig.Track(rig.Orders.StopMarket(
+            rig.Contract.Id, OrderSide.Sell, rig.Qty(0.02m), rig.Px(83_000m), source));
+
+        await rig.SubmitAsync(stop);
+
+        Assert.Equal(expected, rig.Body("/api/v1/orders").GetProperty("stopPriceType").GetString());
+    }
+
     [Fact]
     public async Task A_quantity_that_is_not_a_whole_number_of_contracts_is_rejected_rather_than_sent()
     {

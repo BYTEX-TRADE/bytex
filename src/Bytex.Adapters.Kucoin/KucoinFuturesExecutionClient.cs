@@ -545,7 +545,12 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
 
             body["stop"] = waitsForARise ? "up" : "down";
             body["stopPrice"] = Json.Fmt(stopPrice.Value);
-            body["stopPriceType"] = KucoinFuturesVenue.StopPriceType;
+            body["stopPriceType"] = order.TriggerType switch
+            {
+                TriggerType.LastPrice => "TP",
+                TriggerType.IndexPrice => "IP",
+                _ => KucoinFuturesVenue.StopPriceType,
+            };
         }
 
         return body;
