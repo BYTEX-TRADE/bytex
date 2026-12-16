@@ -314,6 +314,11 @@ public abstract class Order
 
     private void ApplyUpdated(OrderUpdated updated)
     {
+        if (updated.Quantity.Value > 0m && updated.Quantity.Value < FilledQuantity.Value)
+        {
+            throw new ArgumentException("Updated quantity cannot be less than the quantity already filled.", nameof(updated));
+        }
+
         if (IsPending)
         {
             Status = _previousStatus;
@@ -326,6 +331,11 @@ public abstract class Order
         }
 
         OnUpdated(updated);
+
+        if (Status == OrderStatus.PartiallyFilled && updated.Quantity.IsPositive && Quantity.Value == FilledQuantity.Value)
+        {
+            Status = OrderStatus.Filled;
+        }
     }
 
     private void ApplyFilled(OrderFilled fill)
