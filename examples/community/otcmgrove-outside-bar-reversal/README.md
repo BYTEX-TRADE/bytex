@@ -6,7 +6,7 @@ A long-only strategy document (no C#) that buys a **bullish outside bar** when i
 
 An outside bar is a bar whose high is above the previous bar's high **and** whose low is below the previous bar's low: it covers the whole range of the bar before it. When such a bar is an up bar that closes in the upper part of its own range, the sellers pushed price to a new low inside the bar and the buyers took it back before the close. That is a rejection of lower prices. The strategy only acts on it where a rejection means something: at a fresh multi-bar low, with price under its short average.
 
-None of the other community entries uses an outside bar or the previous-bar level (`level.prevBar`), so this is a different idea from the pullback, breakout and band-reversion entries.
+No other open community strategy pull request uses an outside bar (checked against the 131 community strategy pull requests open on BYTEX-TRADE/bytex on 2026-12-16). Several other entries do read the previous bar with `level.prevBar`, for example the inside-bar breakout, but for a different pattern.
 
 ## Entry rules (all must hold on the bar close)
 
