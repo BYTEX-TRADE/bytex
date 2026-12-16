@@ -63,7 +63,7 @@ internal static class IndicatorNodes
         yield return Multi("ind.linreg", "Linear regression", "The least-squares line through the last bars: where it ends, its slope, and how well it fits", "Regression over {period} bars",
             p => new LinearRegression(p.Int("period", 20), PriceTypeOf(p)),
             new (string, Func<IIndicator, decimal>)[] { ("value", i => ((LinearRegression)i).Value), ("slope", i => ((LinearRegression)i).Slope), ("rSquared", i => ((LinearRegression)i).RSquared) },
-            P.Int("period", 20));
+            P.Int("period", 20, 2));
         yield return Multi("ind.supertrend", "Supertrend", "An ATR band that follows price and only tightens, until price closes through it", "Supertrend {period} × {multiplier}",
             p => new Supertrend(p.Int("period", 10), p.Dec("multiplier", 3m)),
             new (string, Func<IIndicator, decimal>)[] { ("value", i => ((Supertrend)i).Value), ("direction", i => ((Supertrend)i).Direction), ("upper", i => ((Supertrend)i).Upper), ("lower", i => ((Supertrend)i).Lower) },
