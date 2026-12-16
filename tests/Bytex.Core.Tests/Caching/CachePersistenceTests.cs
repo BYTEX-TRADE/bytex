@@ -1,6 +1,8 @@
 using Bytex.Core.Caching;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
+using Bytex.Core.Model.Commands;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -8,6 +10,9 @@ using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Tests.Support;
+using Bytex.Core.Timing;
+using Bytex.Core.TradingRuntime;
+using CoreTradingRuntime = Bytex.Core.TradingRuntime.TradingRuntime;
 
 namespace Bytex.Core.Tests.Caching;
 
@@ -277,6 +282,43 @@ public class CachePersistenceTests
         cache.LoadFromDatabase();
 
         Assert.Empty(cache.Orders());
+    }
+
+    // Why: R3.10 - a stop triggered here is held by the order coordinator and the venue is told nothing about it. A
+    // restarted node reloads that order still Emulated, and nothing but the coordinator ever releases it, so a held
+    // order the coordinator does not take back after the reload is a stop that never fires.
+    [Fact]
+    public void An_order_held_here_before_a_restart_is_held_again_after_it()
+    {
+        StopMarketOrder stop = StopMarketOrder.Create(
+            TestOrders.Params("O-STOP", TestIds.BtcUsdt, OrderSide.Sell, "1.000") with { EmulationTrigger = TriggerType.LastPrice },
+            Price.Parse("49000.00"));
+        stop.Apply(new OrderEmulated(stop.ModuleHostId, stop.StrategyId, stop.MarketKey, stop.ClientOrderId, Guid.NewGuid(), TestOrders.T0, TestOrders.T0));
+
+        // What the store hands back on the next start: the order rebuilt from the events it was saved as.
+        FakeDatabase db = new();
+        db.Instruments.Add(TestInstruments.BtcUsdt());
+        db.Orders.Add(OrderUnpacker.FromEvents(stop.Events));
+        TestClock clock = new(TestOrders.T0);
+        using CoreTradingRuntime runtime = new(
+            new TradingRuntimeConfig { ModuleHostId = TestIds.ModuleHost, InstanceId = "test", Cache = new CacheConfig { Persist = true } },
+            clock,
+            cacheDatabase: db);
+        RecordingExecutionClient client = new(runtime.Services, TestIds.Binance);
+        runtime.AddExecutionClient(client);
+        runtime.Start();
+
+        Assert.True(runtime.Cache.IsOrderEmulated(stop.ClientOrderId));
+        Assert.Equal(1, runtime.OrderCoordinator.OrdersHeldLocally);
+
+        // The market trades through the trigger: the stop leaves for the venue as a market order under its own id.
+        TradeTick trade = new(TestIds.BtcUsdt, Price.Parse("48900.00"), Quantity.Parse("1.000"), AggressorSide.Seller, new TradeId("T-1"), clock.Timestamp, clock.Timestamp);
+        runtime.Cache.AddTradeTick(trade);
+        runtime.MessageBus.Publish(Topics.Trades(TestIds.BtcUsdt), trade);
+
+        SubmitOrder released = Assert.Single(client.Received<SubmitOrder>());
+        Assert.Equal(OrderType.Market, released.Order.Type);
+        Assert.Equal(stop.ClientOrderId, released.Order.ClientOrderId);
     }
 
     private static void OrderFilledInto(MarketOrder order, out Position position, Instrument instrument)
