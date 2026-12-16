@@ -616,6 +616,41 @@ public sealed class BybitInverseAndOptionTests
     }
 
     [Fact]
+    public async Task Option_ticker_deltas_preserve_size_on_price_only_updates_and_apply_size_only_updates()
+    {
+        await using DataRig rig = await new DataRig(BybitProductType.Option).ConnectAsync();
+
+        await rig.Session.SendTextAsync(BybitPayloads.OptionSubscribeAck);
+        await rig.Session.SendTextAsync(BybitPayloads.OptionTickerSnapshot);
+
+        QuoteTick snapshot = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync());
+
+        // Price-only delta on bid must carry forward the existing bidSize instead of wiping it to 0.
+        await rig.Session.SendTextAsync("""
+            {"topic":"tickers.BTC-25JUN27-106000-P-USDT","type":"delta","ts":1790371800000,"data":{"symbol":"BTC-25JUN27-106000-P-USDT","bidPrice":"23000"}}
+            """);
+
+        QuoteTick afterPriceOnly = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(new Price(23_000m, 0), afterPriceOnly.Bid);
+        Assert.Equal(snapshot.BidSize, afterPriceOnly.BidSize);
+        Assert.Equal(snapshot.Ask, afterPriceOnly.Ask);
+        Assert.Equal(snapshot.AskSize, afterPriceOnly.AskSize);
+
+        // Size-only delta without bidPrice/askPrice must update both sizes while preserving prices.
+        await rig.Session.SendTextAsync("""
+            {"topic":"tickers.BTC-25JUN27-106000-P-USDT","type":"delta","ts":1790371801000,"data":{"symbol":"BTC-25JUN27-106000-P-USDT","bidSize":"25.5","askSize":"12.25"}}
+            """);
+
+        QuoteTick afterSizeOnly = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(new Price(23_000m, 0), afterSizeOnly.Bid);
+        Assert.Equal(new Quantity(25.50m, 2), afterSizeOnly.BidSize);
+        Assert.Equal(snapshot.Ask, afterSizeOnly.Ask);
+        Assert.Equal(new Quantity(12.25m, 2), afterSizeOnly.AskSize);
+    }
+
+    [Fact]
     public async Task An_options_trades_are_subscribed_by_underlying_and_arrive_named_by_contract()
     {
         await using DataRig rig = await new DataRig(BybitProductType.Option).ConnectAsync();

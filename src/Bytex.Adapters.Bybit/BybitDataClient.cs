@@ -477,12 +477,20 @@ public sealed class BybitDataClient : DataClientBase
         if (d.Has("bidPrice"))
         {
             bid = d.Dec("bidPrice");
+        }
+
+        if (d.Has("bidSize"))
+        {
             bidSize = d.Dec("bidSize");
         }
 
         if (d.Has("askPrice"))
         {
             ask = d.Dec("askPrice");
+        }
+
+        if (d.Has("askSize"))
+        {
             askSize = d.Dec("askSize");
         }
 
