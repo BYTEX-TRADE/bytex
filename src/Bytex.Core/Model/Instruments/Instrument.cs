@@ -226,19 +226,19 @@ public abstract class Instrument
 
     public Money CalculateInitialMargin(Quantity quantity, Price price, bool useQuoteForInverse = false)
     {
-        Money notional = NotionalValue(quantity, price, useQuoteForInverse);
+        Money notional = NotionalValue(quantity, price, useQuoteForInverse).Abs();
         return new Money(notional.Amount * MarginInit, notional.Currency);
     }
 
     public Money CalculateMaintenanceMargin(Quantity quantity, Price price, bool useQuoteForInverse = false)
     {
-        Money notional = NotionalValue(quantity, price, useQuoteForInverse);
+        Money notional = NotionalValue(quantity, price, useQuoteForInverse).Abs();
         return new Money(notional.Amount * MarginMaint, notional.Currency);
     }
 
     public Money CalculateCommission(Quantity quantity, Price price, LiquiditySide liquiditySide, bool useQuoteForInverse = false)
     {
-        Money notional = NotionalValue(quantity, price, useQuoteForInverse);
+        Money notional = NotionalValue(quantity, price, useQuoteForInverse).Abs();
         decimal rate = liquiditySide == LiquiditySide.Maker ? MakerFee : TakerFee;
         return new Money(notional.Amount * rate, notional.Currency);
     }

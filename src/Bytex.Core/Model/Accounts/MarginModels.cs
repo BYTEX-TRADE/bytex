@@ -72,13 +72,13 @@ public sealed class RateMarginModel : IMarginModel
 
     public Money Initial(in MarginRequest request)
     {
-        Money notional = request.Notional;
+        Money notional = request.Notional.Abs();
         return new Money(notional.Amount * request.Instrument.InitialMarginRate(request.Leverage), notional.Currency);
     }
 
     public Money Maintenance(in MarginRequest request)
     {
-        Money notional = request.Notional;
+        Money notional = request.Notional.Abs();
         return new Money(notional.Amount * request.Instrument.MaintenanceMarginRate, notional.Currency);
     }
 }
@@ -176,15 +176,15 @@ public sealed class TieredMarginModel : IMarginModel
 
     public Money Initial(in MarginRequest request)
     {
-        Money notional = request.Notional;
-        decimal rate = TierFor(Math.Abs(notional.Amount)).InitialRate;
+        Money notional = request.Notional.Abs();
+        decimal rate = TierFor(notional.Amount).InitialRate;
         decimal fromLeverage = request.Leverage <= 0m ? 1m : 1m / request.Leverage;
         return new Money(notional.Amount * Math.Max(rate, fromLeverage), notional.Currency);
     }
 
     public Money Maintenance(in MarginRequest request)
     {
-        Money notional = request.Notional;
-        return new Money(notional.Amount * TierFor(Math.Abs(notional.Amount)).MaintenanceRate, notional.Currency);
+        Money notional = request.Notional.Abs();
+        return new Money(notional.Amount * TierFor(notional.Amount).MaintenanceRate, notional.Currency);
     }
 }
