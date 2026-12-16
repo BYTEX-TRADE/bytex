@@ -81,6 +81,17 @@ public sealed class BarWindowTests
     }
 
     [Fact]
+    public void The_first_representable_minute_close_overlaps_the_start_of_the_range()
+    {
+        // The minimum instant is 00:12:43.145224192 UTC. The 00:13 close is 16.854775808 s later.
+        UnixNanos start = new(long.MinValue);
+        UnixNanos close = new(long.MinValue + 16_854_775_808L);
+        Bar bar = At(0) with { EventTime = close, CreatedTime = close };
+
+        Assert.Equal(bar, Assert.Single(BarWindow.Closed([bar], _candleSeries, start, start, close)));
+    }
+
+    [Fact]
     public void A_window_with_no_bounds_is_every_bar_that_has_closed()
     {
         IReadOnlyList<Bar> window = BarWindow.Closed([At(10), At(11)], _candleSeries, null, null, new UnixNanos(Minutes(100)));

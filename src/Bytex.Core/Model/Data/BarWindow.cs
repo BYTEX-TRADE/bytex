@@ -75,7 +75,7 @@ public static class BarWindow
         return
         [
             .. bars
-                .Where(b => b.EventTime.Value - interval <= lastOpen
+                .Where(b => (Int128)b.EventTime.Value - interval <= lastOpen
                     && b.EventTime.Value <= now.Value
                     && (start is null || b.EventTime.Value >= start.Value.Value))
                 .DistinctBy(b => b.EventTime)
