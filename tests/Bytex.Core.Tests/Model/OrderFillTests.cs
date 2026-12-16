@@ -1,3 +1,4 @@
+using Bytex.Core.Caching;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
@@ -308,5 +309,64 @@ public class OrderFillTests
         OrderInitialized init = MarketOrder.Create(BtcParams()).InitEvent with { OrderType = (OrderType)99 };
 
         Assert.Throws<ArgumentOutOfRangeException>(() => OrderUnpacker.FromInitialized(init));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Amending_quantity_down_to_filled_completes_the_order_in_cache_and_on_replay(bool viaPendingUpdate)
+    {
+        // Order for 10, filled 4, then amended to 4: leaves = 4 - 4 = 0, so every unit of the amended order is filled.
+        Cache cache = new();
+        LimitOrder order = LimitOrder.Create(BtcParams(OrderSide.Buy, "10.000000"), Price.Parse("100.00"));
+        cache.AddOrder(order);
+        order.Apply(Submitted(order, t: 1));
+        cache.UpdateOrder(order);
+        order.Apply(Accepted(order, t: 2));
+        cache.UpdateOrder(order);
+        order.Apply(Fill(order, "4.000000", "100.00", "T-1", t: 3));
+        cache.UpdateOrder(order);
+
+        if (viaPendingUpdate)
+        {
+            order.Apply(PendingUpdate(order, t: 4));
+            cache.UpdateOrder(order);
+        }
+
+        order.Apply(Updated(order, "4.000000", t: 5));
+        cache.UpdateOrder(order);
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.True(order.IsClosed);
+        Assert.False(order.IsOpen);
+        Assert.Equal(At(5), order.TsClosed);
+        Assert.Equal(Quantity.Parse("4.000000"), order.Quantity);
+        Assert.Equal(Quantity.Parse("4.000000"), order.FilledQuantity);
+        Assert.Equal(Quantity.Parse("0.000000"), order.LeavesQuantity);
+        Assert.False(cache.IsOrderOpen(order.ClientOrderId));
+        Assert.True(cache.IsOrderClosed(order.ClientOrderId));
+        Assert.Null(cache.OwnOrders.SizeAhead(order.ClientOrderId));
+
+        Order replayed = OrderUnpacker.FromEvents(order.Events);
+        Assert.Equal(OrderStatus.Filled, replayed.Status);
+        Assert.Equal(At(5), replayed.TsClosed);
+        Assert.True(replayed.LeavesQuantity.IsZero);
+    }
+
+    [Fact]
+    public void Amending_quantity_below_filled_is_rejected_without_mutating_state()
+    {
+        LimitOrder order = AcceptedLimit();
+        order.Apply(Fill(order, "4.000000", "100.00", "T-1", t: 3));
+        order.Apply(PendingUpdate(order, t: 4));
+        int eventsBefore = order.EventCount;
+
+        Assert.Throws<ArgumentException>(() => order.Apply(Updated(order, "3.000000", price: "99.00", t: 5)));
+
+        Assert.Equal(OrderStatus.PendingUpdate, order.Status);
+        Assert.Equal(Quantity.Parse("10.000000"), order.Quantity);
+        Assert.Equal(Quantity.Parse("6.000000"), order.LeavesQuantity);
+        Assert.Equal(Price.Parse("100.00"), order.Price);
+        Assert.Equal(eventsBefore, order.EventCount);
     }
 }
