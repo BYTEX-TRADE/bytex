@@ -609,8 +609,21 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     return null;
                 }
 
+                // And only to a rate the venue takes. One outside its bounds is refused here rather than moved to the
+                // nearest bound, which would be the same order trailing by something nobody asked for.
                 decimal callbackRate = trailing.TrailingOffset / Scales.BasisPointsPerPercent;
-                q["callbackRate"] = Json.Fmt(Math.Clamp(callbackRate, BinanceVenue.MinCallbackRate, BinanceVenue.MaxCallbackRate));
+                if (callbackRate < BinanceVenue.MinCallbackRate || callbackRate > BinanceVenue.MaxCallbackRate)
+                {
+                    error = string.Create(
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        $"Binance {_config.AccountType} takes a trailing callback rate between {BinanceVenue.MinCallbackRate} and ")
+                        + string.Create(
+                            System.Globalization.CultureInfo.InvariantCulture,
+                            $"{BinanceVenue.MaxCallbackRate} percent, and this order's offset of {trailing.TrailingOffset} basis points is {callbackRate} percent.");
+                    return null;
+                }
+
+                q["callbackRate"] = Json.Fmt(callbackRate);
                 if (trailing.ActivationPrice is { } activation)
                 {
                     q["activationPrice"] = Json.Fmt(activation.Value);
