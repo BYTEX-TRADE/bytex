@@ -357,6 +357,26 @@ public sealed class KucoinFuturesExecutionClientTests
     }
 
     [Fact]
+    public async Task A_match_charged_as_maker_is_a_maker_fill_whatever_the_liquidity_field_says()
+    {
+        // The venue documents that "liquidity" reads taker on a maker order when the order on the other side is
+        // hidden or an iceberg, and that "feeType" is the fee actually charged.
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Contract.Id, OrderSide.Buy, rig.Qty(0.084m), rig.Px(84_117m)));
+        await rig.SubmitAsync(order);
+        await rig.Sink.NextOrderEventAsync();
+
+        await rig.Session.SendTextAsync(Match(order.ClientOrderId, size: "84", tradeId: "1944971621110")
+            .Replace("\"liquidity\":\"taker\"", "\"liquidity\":\"taker\",\"feeType\":\"makerFee\"", StringComparison.Ordinal));
+
+        OrderFilled fill = Assert.IsType<OrderFilled>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(LiquiditySide.Maker, fill.LiquiditySide);
+
+        // 0.084 XBT at 84,117 is 7,065.828 USDT, times the 0.0002 maker rate.
+        Assert.Equal(1.4131656m, fill.Commission.Amount);
+    }
+
+    [Fact]
     public async Task The_same_trade_arriving_twice_is_reported_once()
     {
         await using Rig rig = await new Rig().ConnectAsync();

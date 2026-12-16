@@ -291,7 +291,10 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         Quantity filled = KucoinFuturesVenue.ToQuantity(instrument, o.Dec("matchSize"));
         Price price = instrument.MakePrice(o.Dec("matchPrice"));
         OrderSide side = o.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell;
-        LiquiditySide liquidity = o.Str("liquidity") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker;
+        // "liquidity" can read taker on a maker order (the venue says so when the other side is hidden or an iceberg);
+        // "feeType" is the fee the venue actually charged.
+        bool maker = o.Has("feeType") ? o.Str("feeType") == "makerFee" : o.Str("liquidity") == "maker";
+        LiquiditySide liquidity = maker ? LiquiditySide.Maker : LiquiditySide.Taker;
 
         // The order stream carries no fee on this market either, so the commission comes from the instrument's own
         // rate. A fill report read over REST carries the venue's figure and reconciliation replaces this with it.

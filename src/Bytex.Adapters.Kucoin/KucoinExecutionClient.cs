@@ -226,7 +226,9 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
         decimal price = o.Dec("matchPrice");
         decimal size = o.Dec("matchSize");
-        bool maker = o.Str("liquidity") == "maker";
+        // "liquidity" can read taker on a maker order (the venue says so when the other side is hidden or an iceberg);
+        // "feeType" is the fee the venue actually charged.
+        bool maker = o.Has("feeType") ? o.Str("feeType") == "makerFee" : o.Str("liquidity") == "maker";
         // The stream does not carry the fee. It is worked out from the instrument's rate here; the fill reports, which
         // come from REST, carry the venue's own figure.
         Money commission = new(price * size * (maker ? instrument.MakerFee : instrument.TakerFee), instrument.QuoteCurrency);
