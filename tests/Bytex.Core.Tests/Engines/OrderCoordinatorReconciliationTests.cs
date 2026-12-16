@@ -536,4 +536,34 @@ public class OrderCoordinatorReconciliationTests
         Assert.Equal(2, h.Engine.ReconciliationCount);
         Assert.Equal(2, h.Engine.ReconciledDifferences);
     }
+
+    // Why: the count is documented as every disagreement the engine took the venue's word on - "an order it had never
+    // heard of, an order whose state it had wrong, a position it was not carrying" - once each.
+    [Fact]
+    public void A_cancel_the_node_never_received_is_counted_as_a_difference()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+
+        h.Engine.ReconcileMassStatus(new ExecutionMassStatus(
+            h.Client.ClientId, TestIds.BinanceAccount, TestIds.Binance,
+            [Report("V-O-1", OrderStatus.Canceled, "1.000", "0.000", clientOrderId: "O-1")],
+            [],
+            [],
+            At(10), Guid.NewGuid()));
+
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+        Assert.Equal(1, h.Engine.ReconciledDifferences);
+    }
+
+    [Fact]
+    public void A_position_the_engine_was_not_carrying_is_counted_once()
+    {
+        ExecHarness h = new();
+
+        h.Engine.ReconcileMassStatus(PositionsOnly(h, PositionReport(PositionSide.Long, "0.250", 61_000m)));
+
+        Assert.Single(h.Cache.PositionsOpen());
+        Assert.Equal(1, h.Engine.ReconciledDifferences);
+    }
 }
