@@ -280,6 +280,23 @@ public class OrderCoordinatorReconciliationTests
     }
 
     [Fact]
+    public void A_whole_unit_cumulative_report_keeps_the_fractional_missing_fill()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        h.Engine.Process(TestEvents.Filled(order, "T-1", "0.750", "50000.00"));
+        h.OrderEvents.Messages.Clear();
+        OrderStatusReport report = Report("V-O-1", OrderStatus.Filled, "1.000", "1", clientOrderId: "O-1", avgPx: 50_000m);
+
+        h.Engine.ReconcileOrderReport(report, []);
+        h.Engine.ReconcileOrderReport(report, []);
+
+        Assert.Equal(Quantity.Parse("0.250"), Assert.Single(h.OrderEvents.Of<OrderFilled>()).LastQty);
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal(1m, Assert.Single(h.Cache.PositionsOpen()).SignedQuantity);
+    }
+
+    [Fact]
     public void Only_the_quantity_missing_after_the_fill_reports_is_synthesised()
     {
         ExecHarness h = new();

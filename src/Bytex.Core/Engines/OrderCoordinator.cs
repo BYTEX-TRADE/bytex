@@ -1088,7 +1088,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         {
             // Fills are missing from the report; synthesise one so quantities match.
             ReconciledDifferences++;
-            Quantity missing = new(report.FilledQuantity.Value - order.FilledQuantity.Value, report.FilledQuantity.Precision);
+            Quantity missing = report.FilledQuantity - order.FilledQuantity;
             Price fillPx = report.AvgPx is { } avg ? new Price(avg, order.Price?.Precision ?? _cache.Instrument(order.MarketKey)?.PricePrecision ?? 8) : order.Price ?? report.Price ?? Price.Zero(0);
             Instrument? instrument = _cache.Instrument(order.MarketKey);
             Currency currency = instrument?.QuoteCurrency ?? Currencies.USD;
