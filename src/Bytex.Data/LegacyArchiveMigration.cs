@@ -70,7 +70,9 @@ public static class LegacyArchiveMigration
             else if (parts.Length == 3 && input.Key.EndsWith(".parquet", StringComparison.Ordinal))
             {
                 string identity = DecodeLegacyName(parts[1]);
-                string key = parts[0] == "bars" ? Candle(identity).ToString() : Market(identity).Value;
+                CandleSeries? candle = parts[0] == "bars" ? Candle(identity) : null;
+                MarketKey? market = parts[0] == "bars" ? null : Market(identity);
+                string key = candle?.ToString() ?? market!.Value.Value;
                 string prefix = parts[0] + "/" + Bytex.Core.Serialization.ObjectKeyCodec.Encode(key);
                 string commitId = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input.Key)))[..32].ToLowerInvariant();
                 ArchiveJournal journal = new(destination);
@@ -98,12 +100,12 @@ public static class LegacyArchiveMigration
                 }
                 switch (parts[0])
                 {
-                    case "quotes": await ImportAsync<MarketArchive.QuoteRow>(journal, prefix, rows, r => r.CreatedTime, commitId, input.Hash, ct).ConfigureAwait(false); break;
-                    case "trades": await ImportAsync<MarketArchive.TradeRow>(journal, prefix, rows, r => r.CreatedTime, commitId, input.Hash, ct).ConfigureAwait(false); break;
-                    case "bars": await ImportAsync<MarketArchive.BarRow>(journal, prefix, rows, r => r.CreatedTime, commitId, input.Hash, ct).ConfigureAwait(false); break;
-                    case "book_deltas": await ImportAsync<MarketArchive.DeltaRow>(journal, prefix, rows, r => r.CreatedTime, commitId, input.Hash, ct).ConfigureAwait(false); break;
-                    case "book_depth": await ImportAsync<MarketArchive.DepthRow>(journal, prefix, rows, r => r.CreatedTime, commitId, input.Hash, ct).ConfigureAwait(false); break;
-                    case "funding": await ImportAsync<MarketArchive.FundingRow>(journal, prefix, rows, r => r.CreatedTime, commitId, input.Hash, ct).ConfigureAwait(false); break;
+                    case "quotes": await ImportAsync<MarketArchive.QuoteRow>(journal, prefix, rows, r => r.CreatedTime, r => _ = r.ToTick(market!.Value), commitId, input.Hash, ct).ConfigureAwait(false); break;
+                    case "trades": await ImportAsync<MarketArchive.TradeRow>(journal, prefix, rows, r => r.CreatedTime, r => _ = r.ToTick(market!.Value), commitId, input.Hash, ct).ConfigureAwait(false); break;
+                    case "bars": await ImportAsync<MarketArchive.BarRow>(journal, prefix, rows, r => r.CreatedTime, r => _ = r.ToBar(candle!.Value), commitId, input.Hash, ct).ConfigureAwait(false); break;
+                    case "book_deltas": await ImportAsync<MarketArchive.DeltaRow>(journal, prefix, rows, r => r.CreatedTime, r => _ = r.ToDelta(market!.Value), commitId, input.Hash, ct).ConfigureAwait(false); break;
+                    case "book_depth": await ImportAsync<MarketArchive.DepthRow>(journal, prefix, rows, r => r.CreatedTime, r => _ = r.ToDepth(market!.Value), commitId, input.Hash, ct).ConfigureAwait(false); break;
+                    case "funding": await ImportAsync<MarketArchive.FundingRow>(journal, prefix, rows, r => r.CreatedTime, r => _ = r.ToUpdate(market!.Value), commitId, input.Hash, ct).ConfigureAwait(false); break;
                     default: throw new InvalidDataException($"Unsupported legacy data kind: {parts[0]}");
                 }
                 converted++;
@@ -120,11 +122,22 @@ public static class LegacyArchiveMigration
     }
 
     private static async Task ImportAsync<TRow>(ArchiveJournal journal, string prefix, List<JsonObject> source,
-        Func<TRow, long> timestamp, string id, string hash, CancellationToken ct) where TRow : class, new()
+        Func<TRow, long> timestamp, Action<TRow> validate, string id, string hash, CancellationToken ct) where TRow : class, new()
     {
         List<TRow> rows = source.Select(row => row.Deserialize<TRow>(ArchiveJournal.Json)
             ?? throw new JsonException("Null source row.")).OrderBy(timestamp).ToList();
         if (rows.Count == 0) { throw new InvalidDataException("Empty legacy segment requires explicit review."); }
+        foreach (TRow row in rows)
+        {
+            try
+            {
+                validate(row);
+            }
+            catch (ArgumentException error)
+            {
+                throw new InvalidDataException($"Invalid legacy row in {prefix}: {error.Message}", error);
+            }
+        }
         List<ArchiveSegment> segments = [];
         foreach (TRow[] chunk in rows.Chunk(MarketArchive.MaxRowsPerFile))
         {

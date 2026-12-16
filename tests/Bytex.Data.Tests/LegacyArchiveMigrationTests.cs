@@ -62,6 +62,67 @@ public sealed class LegacyArchiveMigrationTests : IDisposable
         await Assert.ThrowsAsync<InvalidDataException>(() => LegacyArchiveMigration.ConvertAsync(source, new LocalObjectStore(_target.Root)));
     }
 
+    [Fact]
+    public async Task Legacy_quote_with_invalid_precision_or_negative_size_is_refused_before_committing()
+    {
+        LocalObjectStore source = new(_source.Root);
+        LegacyQuote[] rows = [new() { TsEvent = 9, TsInit = 10, Bid = 100m, Ask = 101m, BidSize = -5m, AskSize = 1m, PricePrecision = 25, SizePrecision = 2 }];
+        await source.WriteAsync("quotes/BTCUSDT.BINANCE/10-10.parquet", stream => ParquetSerializer.SerializeAsync(rows, stream));
+        LocalObjectStore target = new(_target.Root);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => LegacyArchiveMigration.ConvertAsync(source, target));
+        Assert.Empty(new MarketArchive(target).Segments("quotes", Sample.Btc.Value));
+    }
+
+    [Fact]
+    public async Task Legacy_trade_with_blank_trade_id_is_refused_before_committing()
+    {
+        LocalObjectStore source = new(_source.Root);
+        LegacyTrade[] rows = [new() { TsEvent = 9, TsInit = 10, Price = 100m, Size = 1m, Aggressor = 1, TradeId = "", PricePrecision = 2, SizePrecision = 2 }];
+        await source.WriteAsync("trades/BTCUSDT.BINANCE/10-10.parquet", stream => ParquetSerializer.SerializeAsync(rows, stream));
+        LocalObjectStore target = new(_target.Root);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => LegacyArchiveMigration.ConvertAsync(source, target));
+        Assert.Empty(new MarketArchive(target).Segments("trades", Sample.Btc.Value));
+    }
+
+    [Fact]
+    public async Task Legacy_bar_with_negative_volume_is_refused_before_committing()
+    {
+        LocalObjectStore source = new(_source.Root);
+        LegacyBar[] rows = [new() { TsEvent = 59, TsInit = 60, Open = 100m, High = 101m, Low = 99m, Close = 100m, Volume = -10m, PricePrecision = 2, SizePrecision = 2 }];
+        await source.WriteAsync("bars/BTCUSDT.BINANCE-1-MINUTE-LAST-EXTERNAL/60-60.parquet", stream => ParquetSerializer.SerializeAsync(rows, stream));
+        LocalObjectStore target = new(_target.Root);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => LegacyArchiveMigration.ConvertAsync(source, target));
+        Assert.Empty(new MarketArchive(target).Segments("bars", Sample.BtcMinute.ToString()));
+    }
+
+    public sealed class LegacyTrade
+    {
+        public long TsEvent { get; set; }
+        public long TsInit { get; set; }
+        public decimal Price { get; set; }
+        public decimal Size { get; set; }
+        public int Aggressor { get; set; }
+        public string TradeId { get; set; } = string.Empty;
+        public byte PricePrecision { get; set; }
+        public byte SizePrecision { get; set; }
+    }
+
+    public sealed class LegacyBar
+    {
+        public long TsEvent { get; set; }
+        public long TsInit { get; set; }
+        public decimal Open { get; set; }
+        public decimal High { get; set; }
+        public decimal Low { get; set; }
+        public decimal Close { get; set; }
+        public decimal Volume { get; set; }
+        public byte PricePrecision { get; set; }
+        public byte SizePrecision { get; set; }
+    }
+
     public sealed class LegacyQuote
     {
         public long TsEvent { get; set; }
