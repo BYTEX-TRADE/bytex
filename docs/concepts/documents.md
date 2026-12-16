@@ -50,7 +50,8 @@ flow, events).
   fire on a port such as `buy:filled`. Nodes outside every phase are always
   active, which is where actions and risk nodes usually belong.
 - **Fired-once** documents (`repeat.enabled = false`) finish when their first
-  position closes.
+  position closes. Entry orders still working are cancelled then, so nothing
+  opens a position after the strategy has stopped.
 - **An action node owns the orders it places.** It tags them with its own id,
   follows them to a terminal state, and publishes what happened: `act.order`
   and `act.bracket` their submission, fill and rejection, `act.close` the price

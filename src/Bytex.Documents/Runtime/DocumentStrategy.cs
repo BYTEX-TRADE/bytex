@@ -825,6 +825,27 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         {
             _stopReason = "finished";
             Emit("complete", "strategy", "fired-once strategy: position closed, run complete");
+            CancelEntries();
+        }
+    }
+
+    /// <summary>
+    /// Takes back what could still open a position once the run is complete: the strategy is about to stop, and an entry
+    /// that filled after it would be a position nobody protects. Exits stay, reduce-only or not: an open position may rest
+    /// on them.
+    /// </summary>
+    private void CancelEntries()
+    {
+        foreach (Order order in Cache.Orders(strategyId: StrategyId).Where(o => !o.IsClosed && !o.IsReduceOnly).ToList())
+        {
+            // An instruction to an execution algorithm never closes by itself; one whose pieces have all gone out is over.
+            bool sent = order is { OrderScheduleId: not null, ExecSpawnId: null }
+                && Cache.OrdersForExecSpawn(order.ClientOrderId).Sum(piece => piece.Quantity.Value) >= order.Quantity.Value;
+            bool exit = Cache.PositionsOpen(marketKey: order.MarketKey, strategyId: StrategyId).Any(p => p.IsLong == order.IsSell);
+            if (!sent && !exit)
+            {
+                CancelOrder(order);
+            }
         }
     }
 
@@ -1106,9 +1127,10 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
         public void RequestStop(string reason)
         {
-            if (!_s._warming)
+            if (!_s._warming && _s._stopReason is null)
             {
-                _s._stopReason ??= reason;
+                _s._stopReason = reason;
+                _s.CancelEntries();
             }
         }
     }
