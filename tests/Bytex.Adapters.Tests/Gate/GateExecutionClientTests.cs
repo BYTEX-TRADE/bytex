@@ -371,6 +371,48 @@ public sealed class GateExecutionClientTests
     }
 
     [Fact]
+    public async Task A_leverage_refused_for_too_many_contracts_is_named_the_same_way_under_any_culture()
+    {
+        // The refusal quotes the configured leverage back to the person who has to fix the configuration. It is a
+        // bare decimal, and 2.5 written "2,5" is a figure nobody configured.
+        string invariant = await TooManyContractsAsync();
+
+        using (new CommaDecimalCulture())
+        {
+            Assert.Equal(invariant, await TooManyContractsAsync());
+        }
+
+        Assert.StartsWith("A leverage of 2.5 is configured", invariant, StringComparison.Ordinal);
+    }
+
+    private static async Task<string> TooManyContractsAsync()
+    {
+        await using Rig rig = new(GateProductType.Futures, leverage: 2.5m);
+        for (int i = 0; i < GateVenue.RequestsPerWindow; i++)
+        {
+            rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(Contract(GateVenue.Venue, $"X{i}_USDT"));
+        }
+
+        InvalidOperationException refused = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => rig.Client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout));
+        return refused.Message;
+    }
+
+    private static CryptoPerpetual Contract(Venue venue, string symbol) => new(new InstrumentSpec
+    {
+        Id = new MarketKey(new Symbol(symbol), venue),
+        AssetClass = AssetClass.Crypto,
+        InstrumentClass = InstrumentClass.Swap,
+        QuoteCurrency = Currency.FromCode("USDT", 8),
+        BaseCurrency = Currency.FromCode("BTC", 8),
+        SettlementCurrency = Currency.FromCode("USDT", 8),
+        PricePrecision = 1,
+        SizePrecision = 3,
+        PriceIncrement = new Price(0.1m, 1),
+        SizeIncrement = new Quantity(0.001m, 3),
+    });
+
+    [Fact]
     public void A_leverage_of_zero_is_refused_because_it_means_cross_margin_here()
     {
         // The unusual shape. Zero is not "no leverage" on this venue - it is the value that switches the contract to
