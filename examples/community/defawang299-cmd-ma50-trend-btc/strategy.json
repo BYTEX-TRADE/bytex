@@ -1,0 +1,60 @@
+{
+  "schemaVersion": "2.0",
+  "id": "community-ma50-btc-trend",
+  "name": "MA50 trend follower (BTC, long/short)",
+  "description": "A daily trend-following document: whenever the close is above its 50-day SMA the strategy holds a long, whenever it is below it holds a short. One position at a time, market entries on the bar close, no stop (the signal is the stop), position notional is half the balance.",
+  "metadata": { "tags": ["trend-following", "moving-average", "document"], "createdWith": "bytex/0.1.0", "difficulty": "simple", "runMode": "constant", "marketRegime": "trending" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT-PERP" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "day", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "maPeriod", "type": "int", "label": "Trend SMA period (bars)", "value": "50", "min": "10", "max": "400", "step": "1" },
+    { "name": "sizePct", "type": "decimal", "label": "Position size (% of balance)", "value": "50", "min": "1", "max": "100", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "sma", "type": "ind.sma", "params": { "period": { "$param": "maPeriod" } } },
+    { "id": "pos", "type": "data.position" },
+    { "id": "flat", "type": "cond.not" },
+    { "id": "aboveMa", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "belowMa", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "longSig", "type": "cond.all" },
+    { "id": "shortSig", "type": "cond.all" },
+    { "id": "exitLong", "type": "cond.all" },
+    { "id": "exitShort", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "percentOfBalance", "value": { "$param": "sizePct" } } } },
+    { "id": "sell", "type": "act.order", "params": { "side": "sell", "orderType": "market", "sizing": { "mode": "percentOfBalance", "value": { "$param": "sizePct" } } } },
+    { "id": "closeLong", "type": "act.close" },
+    { "id": "closeShort", "type": "act.close" }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "sma:bars" },
+    { "from": "bars:close", "to": "aboveMa:a" },
+    { "from": "sma:value", "to": "aboveMa:b" },
+    { "from": "bars:close", "to": "belowMa:a" },
+    { "from": "sma:value", "to": "belowMa:b" },
+    { "from": "pos:open", "to": "flat:in" },
+    { "from": "aboveMa:out", "to": "longSig:a" },
+    { "from": "flat:out", "to": "longSig:b" },
+    { "from": "belowMa:out", "to": "shortSig:a" },
+    { "from": "flat:out", "to": "shortSig:b" },
+    { "from": "longSig:out", "to": "buy:trigger" },
+    { "from": "shortSig:out", "to": "sell:trigger" },
+    { "from": "pos:isLong", "to": "exitLong:a" },
+    { "from": "belowMa:out", "to": "exitLong:b" },
+    { "from": "exitLong:out", "to": "closeLong:trigger" },
+    { "from": "pos:isShort", "to": "exitShort:a" },
+    { "from": "aboveMa:out", "to": "exitShort:b" },
+    { "from": "exitShort:out", "to": "closeShort:trigger" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["longSig", "shortSig"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": ["exitLong", "exitShort"] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "entry", "to": "manage", "on": "sell:filled" },
+    { "from": "manage", "to": "entry", "on": "closeLong:filled" },
+    { "from": "manage", "to": "entry", "on": "closeShort:filled" }
+  ],
+  "repeat": { "enabled": true }
+}
