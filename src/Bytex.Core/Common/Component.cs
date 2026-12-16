@@ -145,7 +145,18 @@ public abstract class Component : IComponent
     {
         Require("resume", ComponentState.Stopped, ComponentState.Degraded);
         Transition(ComponentState.Resuming);
-        OnResume();
+        try
+        {
+            OnResume();
+        }
+        catch (Exception e)
+        {
+            Log.LogError(e, "Component {Id} failed to resume", Id);
+            Transition(ComponentState.Faulting);
+            Transition(ComponentState.Faulted);
+            throw;
+        }
+
         Transition(ComponentState.Running);
     }
 
@@ -153,7 +164,18 @@ public abstract class Component : IComponent
     {
         Require("reset", ComponentState.Ready, ComponentState.Stopped);
         Transition(ComponentState.Resetting);
-        OnReset();
+        try
+        {
+            OnReset();
+        }
+        catch (Exception e)
+        {
+            Log.LogError(e, "Component {Id} failed to reset", Id);
+            Transition(ComponentState.Faulting);
+            Transition(ComponentState.Faulted);
+            throw;
+        }
+
         Transition(ComponentState.Ready);
     }
 
@@ -180,7 +202,18 @@ public abstract class Component : IComponent
     {
         Require("degrade", ComponentState.Running);
         Transition(ComponentState.Degrading);
-        OnDegrade();
+        try
+        {
+            OnDegrade();
+        }
+        catch (Exception e)
+        {
+            Log.LogError(e, "Component {Id} failed to degrade", Id);
+            Transition(ComponentState.Faulting);
+            Transition(ComponentState.Faulted);
+            throw;
+        }
+
         Transition(ComponentState.Degraded);
     }
 
