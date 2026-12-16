@@ -217,4 +217,42 @@ public sealed class TrailingStopOrderTests
         Assert.Equal(OrderStatus.Accepted, order!.Status);
         Assert.Empty(sim.Fills(order));
     }
+
+    [Fact]
+    public void Sell_trailing_stop_limit_with_explicit_trigger_and_omitted_price_derives_limit_from_offset_and_triggers_cleanly()
+    {
+        // Explicit trigger 97.00, limit offset 0.20, omitted initial price -> limit must be initialized to 96.80.
+        // Bid drops to 96.90 (<= 97.00 trigger, >= 96.80 limit) without ever rallying to ratchet first.
+        using SimHarness sim = SimHarness.Spot();
+        TrailingStopLimitOrder? order = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.TrailingStopLimit(sim.Id, OrderSide.Sell, sim.Qty(1m), 1.00m, 0.20m, triggerPrice: sim.Px(97.00m))))
+            .Quote(2000, 96.90m, 97.00m)
+            .Run();
+
+        Assert.Equal(sim.Px(97.00m), order!.TriggerPrice);
+        Assert.Equal(sim.Px(96.80m), order.Price);
+        OrderFilled fill = sim.SingleFill(order);
+        Assert.Equal(sim.Px(96.90m), fill.LastPx);
+        Assert.Equal(LiquiditySide.Taker, fill.LiquiditySide);
+    }
+
+    [Fact]
+    public void Buy_trailing_stop_limit_with_explicit_trigger_and_omitted_price_derives_limit_from_offset_and_triggers_cleanly()
+    {
+        // Explicit trigger 103.00, limit offset 0.20, omitted initial price -> limit must be initialized to 103.20.
+        // Ask rises to 103.10 (>= 103.00 trigger, <= 103.20 limit).
+        using SimHarness sim = SimHarness.Spot();
+        TrailingStopLimitOrder? order = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.TrailingStopLimit(sim.Id, OrderSide.Buy, sim.Qty(1m), 1.00m, 0.20m, triggerPrice: sim.Px(103.00m))))
+            .Quote(2000, 103.00m, 103.10m)
+            .Run();
+
+        Assert.Equal(sim.Px(103.00m), order!.TriggerPrice);
+        Assert.Equal(sim.Px(103.20m), order.Price);
+        OrderFilled fill = sim.SingleFill(order);
+        Assert.Equal(sim.Px(103.10m), fill.LastPx);
+        Assert.Equal(LiquiditySide.Taker, fill.LiquiditySide);
+    }
 }

@@ -1339,16 +1339,16 @@ internal sealed class OrderMatchingEngine
         decimal? reference = order.IsBuy ? _ask ?? _last : _bid ?? _last;
         decimal trigger = order.TriggerPrice?.Value ?? (reference is { } r ? (order.IsBuy ? r + offset : r - offset) : 0m);
         _trailingTriggers[order.ClientOrderId] = trigger;
-        if (order.TriggerPrice is null)
+        if (order.TriggerPrice is null || (order is TrailingStopLimitOrder && order.Price is null))
         {
-            Price? limitPrice = null;
-            if (order is TrailingStopLimitOrder tsl)
+            Price? limitPrice = order.Price;
+            if (limitPrice is null && order is TrailingStopLimitOrder tsl)
             {
                 decimal limitOffset = tsl.TrailingOffsetType == TrailingOffsetType.BasisPoints ? trigger * tsl.LimitOffset / Scales.BasisPoints : tsl.LimitOffset;
                 limitPrice = _instrument.MakePrice(order.IsBuy ? trigger + limitOffset : trigger - limitOffset);
             }
 
-            _host.OnUpdated(order, order.Quantity, limitPrice ?? order.Price, _instrument.MakePrice(trigger), _now);
+            _host.OnUpdated(order, order.Quantity, limitPrice, order.TriggerPrice ?? _instrument.MakePrice(trigger), _now);
         }
     }
 
