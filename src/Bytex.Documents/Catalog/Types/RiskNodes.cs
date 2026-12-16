@@ -645,13 +645,22 @@ internal static class RiskNodes
                 _ => _entry * (1m + (isLong ? 1 : -1) * value / 100m),
             };
             candidate = instrument.MakePrice(candidate).Value;
-            bool improves = _stop is { } current && (isLong ? candidate > current : candidate < current);
+
+            // Judged against the tighter of where this node last put the stop and where the stop is now: another node -
+            // act.moveStop, act.trail - may have tightened it since, and moving it to a candidate behind that loosens it.
+            Order? stopOrder = Services.Cache.Order(stopId);
+            decimal? current = _stop;
+            if (stopOrder?.TriggerPrice is { } placed)
+            {
+                current = current is { } own ? (isLong ? Math.Max(own, placed.Value) : Math.Min(own, placed.Value)) : placed.Value;
+            }
+
+            bool improves = current is { } tightest && (isLong ? candidate > tightest : candidate < tightest);
             if (!improves)
             {
                 return;
             }
 
-            Order? stopOrder = Services.Cache.Order(stopId);
             if (stopOrder is { IsOpen: true })
             {
                 Services.ModifyOrder(stopOrder, triggerPrice: instrument.MakePrice(candidate));
