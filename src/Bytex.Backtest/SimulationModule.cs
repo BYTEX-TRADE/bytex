@@ -168,7 +168,7 @@ public sealed class RolloverInterestModule : ISimulationModule
     public void OnTime(UnixNanos now, ISimulatedVenueState venue)
     {
         ArgumentNullException.ThrowIfNull(venue);
-        DateTimeOffset clock = DateTimeOffset.FromUnixTimeMilliseconds(now.Value / UnixNanos.NanosPerMillisecond);
+        DateTimeOffset clock = now.ToDateTimeOffset();
 
         // The rollover most recently passed. A run that jumps a week - a gap in the data, or bars an hour apart -
         // must not be charged seven times for one crossing and must not skip six, so what is tracked is the last day

@@ -452,6 +452,23 @@ public sealed class SimulationModuleTests
 
     // ----- the first rollover a run sees -----
 
+    [Theory]
+    [InlineData(0L, 1L)]
+    [InlineData(-86_400_000_000_000L, 0L)]
+    public void Rollover_runs_at_the_configured_tick_even_between_milliseconds(long midnight, long ticks)
+    {
+        FakeVenue venue = new();
+        RolloverInterestModule module = new(TimeSpan.FromTicks(ticks), 0.0002m, 0m);
+        long boundary = midnight + (ticks * 100);
+
+        module.OnTime(new UnixNanos(boundary - 1), venue);
+        Assert.Empty(venue.Charges);
+        module.OnTime(new UnixNanos(boundary), venue);
+        Assert.Single(venue.Charges);
+        module.OnTime(new UnixNanos(boundary + 1_000_000), venue);
+        Assert.Single(venue.Charges);
+    }
+
     [Fact]
     public void The_rollover_a_run_starts_after_is_not_charged_even_with_a_position_already_open()
     {
