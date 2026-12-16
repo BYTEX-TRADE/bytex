@@ -43,6 +43,33 @@ public sealed class CatalogStreamingTests : IDisposable
     }
 
     [Fact]
+    public async Task A_backfill_stream_keeps_both_sides_of_a_shared_boundary_in_write_order()
+    {
+        MarketArchive archive = Catalog();
+        await archive.WriteTradeTicksAsync([Sample.Trade(20, "A"), Sample.Trade(30, "later")]);
+        await archive.WriteTradeTicksAsync([Sample.Trade(10, "earlier"), Sample.Trade(20, "B"), Sample.Trade(20, "C")]);
+
+        List<TradeTick> trades = await DrainAsync(archive.StreamTradeTicksAsync(Sample.Btc));
+
+        Assert.Equal(["earlier", "A", "B", "C", "later"], trades.Select(t => t.TradeId.Value));
+        Assert.Equal(await archive.TradeTicksAsync(Sample.Btc), trades);
+        Assert.Equal([Sample.At(10).Value, Sample.At(20).Value],
+            archive.Segments("trades", Sample.Btc.Value).Select(s => s.Start));
+    }
+
+    [Fact]
+    public async Task A_backfill_stream_with_a_clipped_start_uses_the_first_matching_row_of_each_file()
+    {
+        MarketArchive archive = Catalog();
+        await archive.WriteTradeTicksAsync([Sample.Trade(5, "outside"), Sample.Trade(30, "later")]);
+        await archive.WriteTradeTicksAsync([Sample.Trade(1, "earliest"), Sample.Trade(20, "first")]);
+
+        List<TradeTick> trades = await DrainAsync(archive.StreamTradeTicksAsync(Sample.Btc, Sample.At(15)));
+
+        Assert.Equal(["first", "later"], trades.Select(t => t.TradeId.Value));
+    }
+
+    [Fact]
     public async Task Streaming_gives_the_same_records_in_the_same_order_as_reading()
     {
         // The property that matters most: two ways of reading must not be two answers. If they ever differ, a

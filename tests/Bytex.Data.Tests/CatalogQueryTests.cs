@@ -40,6 +40,41 @@ public sealed class CatalogQueryTests : IDisposable
         Assert.Equal(expectedMinutes.Select(m => Sample.At(m * Minute)), bars.Select(b => b.CreatedTime));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_backfill_keeps_a_revision_after_its_original_at_the_same_time(bool consolidate)
+    {
+        Bar original = Sample.Bar(Minute, 42000.25m);
+        Bar revision = original with { Close = new Price(42001.50m, 2), IsRevision = true };
+        await _catalog.WriteBarsAsync([original]);
+        await _catalog.WriteBarsAsync([Sample.Bar(0, 41998m), revision]);
+        if (consolidate)
+        {
+            Assert.Equal(3, await _catalog.ConsolidateAsync("bars", Sample.BtcMinute.ToString()));
+        }
+
+        IReadOnlyList<Bar> bars = await new MarketArchive(_temp.Root).BarsAsync(Sample.BtcMinute);
+
+        Assert.Equal(new[] { 41998m, 42000.25m, 42001.50m }, bars.Select(b => b.Close.Value));
+        Assert.True(bars[^1].IsRevision);
+    }
+
+    [Fact]
+    public async Task Streaming_a_single_instant_keeps_trade_append_order_across_a_backfill()
+    {
+        await _catalog.WriteTradeTicksAsync([Sample.Trade(20, "A")]);
+        await _catalog.WriteTradeTicksAsync([Sample.Trade(10, "earlier"), Sample.Trade(20, "B")]);
+
+        List<string> ids = [];
+        await foreach (TradeTick trade in _catalog.StreamTradeTicksAsync(Sample.Btc, Sample.At(20), Sample.At(20)))
+        {
+            ids.Add(trade.TradeId.Value);
+        }
+
+        Assert.Equal(["A", "B"], ids);
+    }
+
     [Fact]
     public async Task One_nanosecond_inside_the_bounds_excludes_the_boundary_bars()
     {

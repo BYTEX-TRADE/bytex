@@ -296,14 +296,14 @@ public sealed class MarketArchive
     /// <para>
     /// <b>What it holds.</b> One file at a time. Records are sorted within a file, because records sharing a
     /// timestamp have a meaning in their order - the two hundred deltas of one book snapshot are that snapshot - and
-    /// that sort is bounded by a file rather than by the period asked for. Files are read in the order their names
-    /// put them, which is the order they cover.
+    /// that sort is bounded by a file rather than by the period asked for. Files are opened in range order. A shared
+    /// boundary can require reopening a file to replay tied rows in manifest order.
     /// </para>
     ///
     /// <para>
     /// <b>What it will not guess.</b> The list method sorts everything it has read, so a catalog whose files overlap
     /// in time still comes back in order. Streaming cannot do that without holding everything, which is the point.
-    /// So it checks instead: if a record ever arrives older than one already yielded, it stops and names the two
+    /// So it checks instead: if a file starts before the previous file's last matching record, it stops and names the two
     /// files that disagree. A caller then knows its catalog is not in the shape this promises, rather than receiving
     /// data out of order and finding out through a strategy that behaved oddly.
     /// </para>
@@ -314,14 +314,20 @@ public sealed class MarketArchive
         string highestFile = string.Empty;
         bool any = false;
 
-        foreach (ArchiveSegment segment in Segments(kind, key))
+        IReadOnlyList<ArchiveSegment> segments = ManifestSegments(kind, key);
+        PriorityQueue<ArchiveSegment, (long Time, int Index)> pending = new();
+        for (int i = 0; i < segments.Count; i++)
         {
-            string file = segment.ObjectKey;
-            if (!Overlaps(segment, start, end))
+            ArchiveSegment segment = segments[i];
+            if (Overlaps(segment, start, end))
             {
-                continue;
+                pending.Enqueue(segment, (segment.Start, i));
             }
+        }
 
+        while (pending.TryDequeue(out ArchiveSegment? segment, out var cursor))
+        {
+            bool resumed = cursor.Time > segment.Start;
             List<TData> inFile = new();
             await using (Stream stream = await _journal.OpenVerifiedAsync(segment, ct).ConfigureAwait(false))
             {
@@ -330,7 +336,7 @@ public sealed class MarketArchive
                 {
                     TData item = map(row);
                     UnixNanos t = ts(item);
-                    if ((start is { } s && t < s) || (end is { } e && t > e))
+                    if ((start is { } s && t < s) || (end is { } e && t > e) || (resumed && t.Value < cursor.Time))
                     {
                         continue;
                     }
@@ -339,23 +345,40 @@ public sealed class MarketArchive
                 }
             }
 
-            foreach (TData item in inFile.OrderBy(ts))
+            // First visits are still in range order. Check the full matching range
+            // once so a deferred boundary never hides a genuinely interleaved file.
+            TData[] ordered = inFile.OrderBy(ts).ToArray();
+            if (!resumed && ordered.Length > 0)
             {
-                UnixNanos t = ts(item);
-                if (any && t < highest)
+                UnixNanos first = ts(ordered[0]);
+                if (any && first < highest)
                 {
                     throw new InvalidOperationException(
-                        $"The catalog's files for {kind}/{key} overlap in time: {NameOf(file)} holds "
-                        + $"{t.Value}, which is older than {highest.Value} already read from "
+                        $"The catalog's files for {kind}/{key} overlap in time: {NameOf(segment.ObjectKey)} holds "
+                        + string.Create(CultureInfo.InvariantCulture, $"{first.Value}, which is older than {highest.Value} already read from ")
                         + $"{NameOf(highestFile)}. Streaming reads one file at a time and cannot put an "
                         + "overlapping catalog back in order without holding all of it, which is what it exists to "
                         + "avoid. Consolidate the data for this key, or read it with the list method, which sorts "
                         + "everything it has read.");
                 }
 
-                highest = t;
-                highestFile = file;
+                highest = ts(ordered[^1]);
+                highestFile = segment.ObjectKey;
                 any = true;
+            }
+
+            // Only keep a cursor for a postponed timestamp group. No rows from this
+            // file need to stay in memory while the earlier write is being read.
+            bool hasNext = pending.TryPeek(out _, out var next);
+            foreach (TData item in ordered)
+            {
+                var position = (ts(item).Value, cursor.Index);
+                if (hasNext && next.CompareTo(position) < 0)
+                {
+                    pending.Enqueue(segment, position);
+                    break;
+                }
+
                 yield return item;
             }
         }
@@ -364,7 +387,7 @@ public sealed class MarketArchive
     private async Task<IReadOnlyList<TData>> ReadAsync<TRow, TData>(string kind, string key, UnixNanos? start, UnixNanos? end, Func<TRow, TData> map, Func<TData, UnixNanos> ts, CancellationToken ct) where TRow : class, new()
     {
         List<TData> result = new();
-        foreach (ArchiveSegment segment in Segments(kind, key))
+        foreach (ArchiveSegment segment in ManifestSegments(kind, key))
         {
             if (!Overlaps(segment, start, end))
             {
@@ -397,7 +420,10 @@ public sealed class MarketArchive
     }
 
     /// <summary>Active segments in range order, preserving manifest order for equal timestamps.</summary>
-    public IReadOnlyList<ArchiveSegment> Segments(string kind, string key)
+    public IReadOnlyList<ArchiveSegment> Segments(string kind, string key) =>
+        [.. ManifestSegments(kind, key).OrderBy(s => s.Start)];
+
+    private IReadOnlyList<ArchiveSegment> ManifestSegments(string kind, string key)
     {
         if (!_kinds.Any(k => k.Dir == kind)) { throw new ArgumentException("Unknown archive kind.", nameof(kind)); }
         if (kind == BarsDir) { _ = CandleSeries.Parse(key); } else { _ = MarketKey.Parse(key); }
@@ -428,7 +454,7 @@ public sealed class MarketArchive
     }
 
     private IReadOnlyList<string> DataFiles(string kind, string key) =>
-        [.. Segments(kind, key).Select(s => s.ObjectKey)];
+        [.. ManifestSegments(kind, key).Select(s => s.ObjectKey)];
 
     /// <summary>The last part of a key, for a message about one file among several.</summary>
     private static string NameOf(string key) => key[(key.LastIndexOf('/') + 1)..];
