@@ -1,19 +1,19 @@
 {
-  "schemaVersion": "2.0",
+  "schemaVersion": "2.0", "id": "ammnesia22-trend-pullback-resumption",
   "name": "Trend Pullback Resumption",
   "description": "Long-only 4h trend resumption by ammnesia22. While price holds above the EMA100, a dip of RSI14 below 50 arms the setup; when RSI reclaims 50 the strategy buys at market, sized to risk 0.5% of the balance to the EMA100 level and capped at 25% of the balance. The position is protected by a stop 3.0 ATR below entry that trails 3.0 ATR behind the close, and is closed if price closes back below the EMA100.",
   "metadata": {
     "tags": ["trend", "pullback", "community"],
     "createdWith": "bytex/0.1.0",
     "difficulty": "intermediate",
-    "runMode": "both",
-    "marketRegime": "trend"
+    "runMode": "constant",
+    "marketRegime": "trending"
   },
   "instruments": [
-    { "role": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
   ],
   "candleSeriesDefinitions": [
-    { "id": "main", "instrumentRole": "primary", "step": 240, "aggregation": "minute" }
+    { "ref": "main", "instrument": "primary", "step": 240, "aggregation": "minute", "priceType": "last", "source": "provider" }
   ],
   "parameters": [
     { "name": "emaPeriod", "label": "Trend EMA period", "type": "int", "value": "100", "min": "20", "max": "300", "step": "5" },
@@ -37,9 +37,9 @@
     { "id": "exit", "type": "act.close", "layout": { "x": 960, "y": 520 } }
   ],
   "edges": [
-    { "from": "bars:candles", "to": "ema:candles" },
-    { "from": "bars:candles", "to": "rsi:candles" },
-    { "from": "bars:candles", "to": "atr:candles" },
+    { "from": "bars:bars", "to": "ema:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
     { "from": "bars:close", "to": "trendUp:a" },
     { "from": "ema:value", "to": "trendUp:b" },
     { "from": "rsi:value", "to": "rsiBelow:a" },
