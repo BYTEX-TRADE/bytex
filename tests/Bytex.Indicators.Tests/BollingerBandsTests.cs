@@ -156,4 +156,15 @@ public class BollingerBandsTests
         bb.UpdateRaw(14m);
         Assert.Equal(16.5m, bb.Upper);
     }
+
+    [Fact]
+    public void Width_stays_non_negative_when_middle_price_is_negative()
+    {
+        BollingerBands bb = new(2, 2m);
+        bb.UpdateRaw(-12m);
+        bb.UpdateRaw(-8m);
+
+        Assert.Equal(-10m, bb.Middle);
+        Assert.Equal(0.8m, bb.Width);
+    }
 }

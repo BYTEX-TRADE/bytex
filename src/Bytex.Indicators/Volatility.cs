@@ -87,7 +87,7 @@ public sealed class BollingerBands : Indicator
 
     public decimal Lower { get; private set; }
 
-    public decimal Width => Middle == 0m ? 0m : (Upper - Lower) / Middle;
+    public decimal Width => Middle == 0m ? 0m : (Upper - Lower) / Math.Abs(Middle);
 
     public override void Update(Bar bar) => UpdateRaw((bar.High.Value + bar.Low.Value + bar.Close.Value) / 3m);
 
