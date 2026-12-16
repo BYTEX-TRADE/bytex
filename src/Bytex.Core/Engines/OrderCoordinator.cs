@@ -1066,7 +1066,9 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             Process(new OrderTriggered(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, Guid.NewGuid(), tsTriggered, Clock.Timestamp, true));
         }
 
-        if (report.Quantity != order.Quantity || (report.Price is { } px && order.Price is { } opx && px != opx) || (report.TriggerPrice is { } tpx && order.TriggerPrice is { } otpx && tpx != otpx))
+        // A market-to-limit order first acquires a resting price after submission.
+        bool priceChanged = report.Price is { } px && (order.HasPrice || order.Type == OrderType.MarketToLimit) && px != order.Price;
+        if (report.Quantity != order.Quantity || priceChanged || (report.TriggerPrice is { } tpx && order.TriggerPrice is { } otpx && tpx != otpx))
         {
             Process(new OrderUpdated(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, report.Quantity, report.Price, report.TriggerPrice, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
         }

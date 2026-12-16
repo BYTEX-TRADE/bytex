@@ -459,6 +459,22 @@ public class OrderCoordinatorReconciliationTests
     }
 
     [Fact]
+    public void Reconciliation_sets_the_first_resting_price_of_a_market_to_limit_order()
+    {
+        ExecHarness h = new();
+        MarketToLimitOrder order = h.SubmitAndAccept(MarketToLimitOrder.Create(TestOrders.Params("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000")));
+        OrderStatusReport report = Report("V-O-1", OrderStatus.PartiallyFilled, "1.000", "0.400", clientOrderId: "O-1",
+            type: OrderType.MarketToLimit, price: "49950.00", avgPx: 49_950m);
+
+        h.Engine.ReconcileOrderReport(report, []);
+        h.Engine.ReconcileOrderReport(report, []);
+
+        Assert.Equal(Price.Parse("49950.00"), order.Price);
+        Assert.Equal(Quantity.Parse("0.600"), order.LeavesQuantity);
+        Assert.True(Assert.Single(h.OrderEvents.Of<OrderUpdated>()).Reconciliation);
+    }
+
+    [Fact]
     public void Report_that_matches_the_cached_order_generates_no_events()
     {
         ExecHarness h = new();
