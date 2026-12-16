@@ -232,10 +232,28 @@ public abstract class Order
             throw new InvalidOrderTransitionException(ClientOrderId, Status, nameof(OrderInitialized));
         }
 
-        if (e is OrderFilled fill && _tradeIds.Contains(fill.TradeId))
+        if (e is OrderFilled fill)
         {
-            // Duplicate fill, ignore.
-            return;
+            if (fill.MarketKey != MarketKey)
+            {
+                throw new ArgumentException("Fill market must match the order.", nameof(e));
+            }
+
+            if (fill.OrderSide != Side)
+            {
+                throw new ArgumentException($"Fill side {fill.OrderSide} does not match order side {Side}.", nameof(e));
+            }
+
+            if (!fill.LastQty.IsPositive)
+            {
+                throw new ArgumentException("Fill quantity must be positive.", nameof(e));
+            }
+
+            if (_tradeIds.Contains(fill.TradeId))
+            {
+                // Duplicate fill, ignore.
+                return;
+            }
         }
 
         switch (e)
