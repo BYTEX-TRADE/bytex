@@ -77,7 +77,9 @@ public readonly record struct UnixNanos(long Value) : IComparable<UnixNanos>, IC
         }
 
         DateTimeOffset parsed = DateTimeOffset.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
-        return FromDateTimeOffset(parsed).AddNanos(extraNanos);
+        // The first tick starts 92 ns below long.MinValue. Check the complete instant.
+        Int128 ticks = parsed.UtcTicks - DateTimeOffset.UnixEpoch.UtcTicks;
+        return new UnixNanos(checked((long)((ticks * NanosPerTick) + extraNanos)));
     }
 
     public static bool TryParse(string? text, out UnixNanos value)
@@ -107,7 +109,7 @@ public readonly record struct UnixNanos(long Value) : IComparable<UnixNanos>, IC
     /// The tick the instant falls in. Division truncates towards zero, which for an instant before the epoch names the
     /// tick after it, so the value is floored: one nanosecond before 1970 belongs to the last tick of 1969.
     /// </summary>
-    private long Ticks => Value >= 0 ? Value / NanosPerTick : (Value - (NanosPerTick - 1)) / NanosPerTick;
+    private long Ticks => (Value / NanosPerTick) - (Value % NanosPerTick < 0 ? 1 : 0);
 
     public DateTime ToDateTimeUtc() => ToDateTimeOffset().UtcDateTime;
 
@@ -160,7 +162,7 @@ public readonly record struct UnixNanos(long Value) : IComparable<UnixNanos>, IC
     public override string ToString()
     {
         DateTimeOffset dto = ToDateTimeOffset();
-        long subTick = Value - (Ticks * NanosPerTick);
+        long subTick = ((Value % NanosPerTick) + NanosPerTick) % NanosPerTick;
         string body = dto.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff", CultureInfo.InvariantCulture);
         return subTick == 0 ? body + "Z" : body + subTick.ToString("00", CultureInfo.InvariantCulture) + "Z";
     }

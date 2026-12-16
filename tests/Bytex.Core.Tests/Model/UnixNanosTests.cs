@@ -256,6 +256,24 @@ public class UnixNanosTests
         Assert.Equal(expected, new UnixNanos(nanos).ToString());
     }
 
+    [Theory]
+    [InlineData(0, "1677-09-21T00:12:43.145224192Z")]
+    [InlineData(8, "1677-09-21T00:12:43.1452242Z")]
+    public void The_first_ticks_in_range_keep_their_utc_date(int delta, string expected)
+    {
+        UnixNanos instant = new(long.MinValue + delta);
+
+        Assert.Equal(expected, instant.ToString());
+        Assert.Equal(new DateTime(1677, 9, 21, 0, 12, 43, DateTimeKind.Utc).AddTicks(delta == 0 ? 1_452_241 : 1_452_242), instant.ToDateTimeUtc());
+    }
+
+    [Fact]
+    public void Parsing_checks_the_range_after_appending_the_sub_tick_digits()
+    {
+        Assert.Equal(long.MinValue, UnixNanos.Parse("1677-09-21T00:12:43.145224192Z").Value);
+        Assert.False(UnixNanos.TryParse("1677-09-21T00:12:43.145224191Z", out _));
+    }
+
     [Fact]
     public void ToString_renders_instants_before_the_epoch()
     {
