@@ -360,6 +360,22 @@ public class RuntimeModuleTests
     }
 
     [Fact]
+    public void Disposing_a_module_cancels_its_alerts_and_repeating_timers_only()
+    {
+        Fixture f = new();
+        ProbeRuntimeModule removed = f.Running("alpha");
+        ProbeRuntimeModule remaining = f.Running("alpha:beta");
+        removed.DoSetTimer("pulse", TimeSpan.FromSeconds(1));
+        removed.DoSetTimeAlert("once", TestOrders.T0 + TimeSpan.FromSeconds(2));
+        remaining.DoSetTimer("pulse", TimeSpan.FromSeconds(1));
+
+        removed.Dispose();
+
+        Assert.Equal(["alpha:beta:pulse"], f.Clock.TimerNames);
+        Assert.Equal(2, f.Clock.AdvanceTime(TestOrders.T0 + TimeSpan.FromSeconds(2)).Count);
+    }
+
+    [Fact]
     public void Throwing_timer_callback_faults_the_runtimeModule_instead_of_escaping_into_the_clock_loop()
     {
         Fixture f = new();

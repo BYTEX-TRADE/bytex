@@ -36,6 +36,7 @@ public abstract class RuntimeModule : Component
     private readonly Dictionary<MarketKey, List<IOrderBookIndicator>> _bookIndicators = new();
     private readonly List<IIndicator> _indicators = new();
     private readonly HashSet<Guid> _pendingRequests = new();
+    private readonly HashSet<string> _timerNames = new(StringComparer.Ordinal);
     private ICache? _cache;
     private IMessageBus? _bus;
     private IPortfolio? _portfolio;
@@ -115,6 +116,12 @@ public abstract class RuntimeModule : Component
         }
 
         _subscriptions.Clear();
+        foreach (string name in _timerNames)
+        {
+            Clock.CancelTimer(name);
+        }
+
+        _timerNames.Clear();
     }
 
     /// <summary>Returns state to be persisted. Override to save strategy-specific state.</summary>
@@ -683,13 +690,43 @@ public abstract class RuntimeModule : Component
 
     // ----- Timers -----
 
-    protected void SetTimeAlert(string name, UnixNanos alertTime, Action<TimeEvent>? callback = null) =>
-        Clock.SetTimeAlert(Scoped(name), alertTime, callback is null ? e => HandleEvent(e) : e => Guarded(() => callback(e)));
+    protected void SetTimeAlert(string name, UnixNanos alertTime, Action<TimeEvent>? callback = null)
+    {
+        string scoped = Scoped(name);
+        Clock.SetTimeAlert(scoped, alertTime, e => DispatchTimer(e, callback));
+        _timerNames.Add(scoped);
+    }
 
-    protected void SetTimer(string name, TimeSpan interval, UnixNanos? start = null, UnixNanos? stop = null, Action<TimeEvent>? callback = null, bool fireImmediately = false) =>
-        Clock.SetTimer(Scoped(name), interval, start, stop, callback is null ? e => HandleEvent(e) : e => Guarded(() => callback(e)), fireImmediately);
+    protected void SetTimer(string name, TimeSpan interval, UnixNanos? start = null, UnixNanos? stop = null, Action<TimeEvent>? callback = null, bool fireImmediately = false)
+    {
+        string scoped = Scoped(name);
+        Clock.SetTimer(scoped, interval, start, stop, e => DispatchTimer(e, callback), fireImmediately);
+        _timerNames.Add(scoped);
+    }
 
-    protected void CancelTimer(string name) => Clock.CancelTimer(Scoped(name));
+    protected void CancelTimer(string name)
+    {
+        string scoped = Scoped(name);
+        Clock.CancelTimer(scoped);
+        _timerNames.Remove(scoped);
+    }
+
+    private void DispatchTimer(TimeEvent e, Action<TimeEvent>? callback)
+    {
+        if (Clock.NextTime(e.Name) is null)
+        {
+            _timerNames.Remove(e.Name);
+        }
+
+        if (callback is null)
+        {
+            HandleEvent(e);
+        }
+        else
+        {
+            Guarded(() => callback(e));
+        }
+    }
 
     private string Scoped(string name) => $"{RuntimeModuleId}:{name}";
 
