@@ -160,7 +160,15 @@ public static class BytexJson
         private static readonly ConstructorInfo Ctor = typeof(T).GetConstructor([typeof(string)])!;
         private static readonly PropertyInfo ValueProperty = typeof(T).GetProperty("Value")!;
 
-        public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => (T)Ctor.Invoke([reader.GetString()!]);
+        public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType != JsonTokenType.String)
+            {
+                throw new JsonException($"Expected a string for {typeof(T).Name}, got {reader.TokenType}.");
+            }
+
+            return Construct(reader.GetString());
+        }
 
         public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) => writer.WriteStringValue((string)ValueProperty.GetValue(value)!);
 
@@ -168,10 +176,22 @@ public static class BytexJson
         // usable value. A configuration keyed by a strategy or a venue would otherwise fail the same way an
         // instrument-keyed one did.
         public override T ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-            (T)Ctor.Invoke([reader.GetString()!]);
+            Construct(reader.GetString());
 
         public override void WriteAsPropertyName(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
             writer.WritePropertyName((string)ValueProperty.GetValue(value)!);
+
+        private static T Construct(string? raw)
+        {
+            try
+            {
+                return (T)Ctor.Invoke([raw!]);
+            }
+            catch (TargetInvocationException e) when (e.InnerException is ArgumentException or FormatException)
+            {
+                throw new JsonException($"Invalid {typeof(T).Name} value: {e.InnerException.Message}", e.InnerException);
+            }
+        }
     }
 
     public static string FormatDecimal(decimal value) => value.ToString(CultureInfo.InvariantCulture);
