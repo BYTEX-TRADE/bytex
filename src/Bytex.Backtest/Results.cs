@@ -37,10 +37,20 @@ public sealed record CurrencyStatistics(
     /// unanswerable" from "never asked".
     /// </summary>
     public StatisticFigures Custom { get; init; } = StatisticFigures.None;
+
+    /// <summary>
+    /// The trade statistics of the positions that settle in this currency. A winner of ten dollars and a winner of a
+    /// thousandth of a bitcoin are not two of anything that can be averaged, so the money figures of a run that traded
+    /// in more than one currency are only stated here, one currency at a time.
+    /// </summary>
+    public TradeStatistics Trades { get; init; } = TradeStatistics.Of([]);
 }
 
 /// <summary>
-/// Trade-level statistics over closed positions.
+/// Trade-level statistics over closed positions. The counts, the average return and the average duration are over
+/// every position of the run. The money figures - average and largest winner and loser - are amounts, and amounts in
+/// two currencies have no sum: where the run closed positions in more than one settlement currency they are zero
+/// here, and each currency's are in <see cref="CurrencyStatistics.Trades"/>.
 /// </summary>
 public sealed record TradeStatistics(
     int TotalPositions,
@@ -57,7 +67,38 @@ public sealed record TradeStatistics(
     decimal AverageReturn,
     TimeSpan AverageDuration,
     int LongPositions,
-    int ShortPositions);
+    int ShortPositions)
+{
+    /// <summary>
+    /// The statistics of these positions. The money figures are worked out only when every closed one settles in the
+    /// same currency, because averaging or ranking amounts in two currencies mixes units.
+    /// </summary>
+    internal static TradeStatistics Of(IReadOnlyList<Position> positions)
+    {
+        List<Position> closed = positions.Where(p => p.IsClosed).ToList();
+        List<decimal> pnls = closed.Select(p => p.RealizedPnl.Amount).ToList();
+        int winners = pnls.Count(x => x > 0m);
+        int losers = pnls.Count(x => x < 0m);
+        bool oneCurrency = closed.Select(p => p.RealizedPnl.Currency).Distinct().Count() <= 1;
+        List<decimal> amounts = oneCurrency ? pnls : [];
+        return new TradeStatistics(
+            positions.Count,
+            closed.Count,
+            positions.Count - closed.Count,
+            winners,
+            losers,
+            pnls.Count - winners - losers,
+            pnls.Count == 0 ? 0m : (decimal)winners / pnls.Count,
+            amounts.Any(x => x > 0m) ? amounts.Where(x => x > 0m).Average() : 0m,
+            amounts.Any(x => x < 0m) ? amounts.Where(x => x < 0m).Average() : 0m,
+            amounts.Count == 0 ? 0m : amounts.Max(),
+            amounts.Count == 0 ? 0m : amounts.Min(),
+            closed.Count == 0 ? 0m : closed.Average(p => p.RealizedReturn),
+            closed.Count == 0 ? TimeSpan.Zero : TimeSpan.FromTicks((long)closed.Average(p => (p.Duration ?? TimeSpan.Zero).Ticks)),
+            positions.Count(p => p.EntrySide == PositionSide.Long),
+            positions.Count(p => p.EntrySide == PositionSide.Short));
+    }
+}
 
 public sealed record EquityPoint(UnixNanos Timestamp, decimal Equity);
 
@@ -280,7 +321,10 @@ public sealed class BacktestResult
             decimal total = realized + unrealized;
             decimal endBalance = ending.TryGetValue(currency, out decimal e) ? e : start + realized;
             CurrencyStatistics built = new(currency, start, endBalance, realized, unrealized, total, commissions,
-                start == 0m ? 0m : total / start * Scales.Percent, maxDd, maxDdPct, sharpe, sortino, profitFactor, expectancy);
+                start == 0m ? 0m : total / start * Scales.Percent, maxDd, maxDdPct, sharpe, sortino, profitFactor, expectancy)
+            {
+                Trades = TradeStatistics.Of(byCurrency),
+            };
 
             // The run's own figures first, then whatever it was asked for, which may read them.
             currencyStats.Add(built with
@@ -292,26 +336,7 @@ public sealed class BacktestResult
             });
         }
 
-        List<Position> closed = positions.Where(p => p.IsClosed).ToList();
-        List<decimal> pnls = closed.Select(p => p.RealizedPnl.Amount).ToList();
-        int winners = pnls.Count(x => x > 0m);
-        int losers = pnls.Count(x => x < 0m);
-        TradeStatistics trades = new(
-            positions.Count,
-            closed.Count,
-            positions.Count - closed.Count,
-            winners,
-            losers,
-            pnls.Count - winners - losers,
-            pnls.Count == 0 ? 0m : (decimal)winners / pnls.Count,
-            winners == 0 ? 0m : pnls.Where(x => x > 0m).Average(),
-            losers == 0 ? 0m : pnls.Where(x => x < 0m).Average(),
-            pnls.Count == 0 ? 0m : pnls.Max(),
-            pnls.Count == 0 ? 0m : pnls.Min(),
-            closed.Count == 0 ? 0m : closed.Average(p => p.RealizedReturn),
-            closed.Count == 0 ? TimeSpan.Zero : TimeSpan.FromTicks((long)closed.Average(p => (p.Duration ?? TimeSpan.Zero).Ticks)),
-            positions.Count(p => p.EntrySide == PositionSide.Long),
-            positions.Count(p => p.EntrySide == PositionSide.Short));
+        TradeStatistics trades = TradeStatistics.Of(positions);
 
         return new BacktestResult
         {
@@ -811,25 +836,12 @@ public static class ReportWriter
                 // map with nulls kept: a statistic that had nothing to say for this currency is present with no
                 // value, because "asked and unanswerable" and "never asked" are different facts.
                 Custom = c.Custom.ToDictionary(f => f.Key, f => f.Value, StringComparer.Ordinal),
+
+                // The trade figures of this currency alone: the run's own cannot state an amount when its trades
+                // settled in more than one.
+                Trades = TradesJson(c.Trades),
             }),
-            Trades = new
-            {
-                result.Trades.TotalPositions,
-                result.Trades.ClosedPositions,
-                result.Trades.OpenPositions,
-                result.Trades.Winners,
-                result.Trades.Losers,
-                result.Trades.Breakeven,
-                result.Trades.WinRate,
-                result.Trades.AverageWinner,
-                result.Trades.AverageLoser,
-                result.Trades.LargestWinner,
-                result.Trades.LargestLoser,
-                result.Trades.AverageReturn,
-                AverageDurationSeconds = result.Trades.AverageDuration.TotalSeconds,
-                result.Trades.LongPositions,
-                result.Trades.ShortPositions,
-            },
+            Trades = TradesJson(result.Trades),
             EquityCurves = result.EquityCurves.ToDictionary(kv => kv.Key.Code, kv => kv.Value),
             result.Orders,
             result.Fills,
@@ -845,6 +857,25 @@ public static class ReportWriter
             result.Participation,
         }, options);
     }
+
+    private static object TradesJson(TradeStatistics trades) => new
+    {
+        trades.TotalPositions,
+        trades.ClosedPositions,
+        trades.OpenPositions,
+        trades.Winners,
+        trades.Losers,
+        trades.Breakeven,
+        trades.WinRate,
+        trades.AverageWinner,
+        trades.AverageLoser,
+        trades.LargestWinner,
+        trades.LargestLoser,
+        trades.AverageReturn,
+        AverageDurationSeconds = trades.AverageDuration.TotalSeconds,
+        trades.LongPositions,
+        trades.ShortPositions,
+    };
 
     /// <summary>
     /// Writes the batch as one table a person or a host can sort: a line per run, in a file per currency, beside the

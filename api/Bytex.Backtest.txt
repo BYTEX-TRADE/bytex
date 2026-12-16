@@ -404,6 +404,7 @@ class Bytex.Backtest.CurrencyStatistics : System.IEquatable<Bytex.Backtest.Curre
     ToString() -> System.String
     TotalCommissions : System.Decimal { get; init; }
     TotalPnl : System.Decimal { get; init; }
+    Trades : Bytex.Backtest.TradeStatistics { get; init; }
     UnrealizedPnl : System.Decimal { get; init; }
     op_Equality(Bytex.Backtest.CurrencyStatistics left, Bytex.Backtest.CurrencyStatistics right) -> System.Boolean
     op_Inequality(Bytex.Backtest.CurrencyStatistics left, Bytex.Backtest.CurrencyStatistics right) -> System.Boolean

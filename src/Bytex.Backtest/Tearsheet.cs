@@ -215,8 +215,22 @@ public static class TearsheetWriter
         Row(sb, "Long / short", t.LongPositions.ToString("N0", CultureInfo.InvariantCulture) + " / " + t.ShortPositions.ToString("N0", CultureInfo.InvariantCulture));
         Row(sb, "Win rate", N(t.WinRate * Scales.Percent) + "% (" + t.Winners.ToString("N0", CultureInfo.InvariantCulture) + " won, "
             + t.Losers.ToString("N0", CultureInfo.InvariantCulture) + " lost, " + t.Breakeven.ToString("N0", CultureInfo.InvariantCulture) + " flat)");
-        Row(sb, "Average winner / loser", Signed(t.AverageWinner) + " / " + Signed(t.AverageLoser));
-        Row(sb, "Largest winner / loser", Signed(t.LargestWinner) + " / " + Signed(t.LargestLoser));
+        List<CurrencyStatistics> traded = [.. r.Currencies.Where(c => c.Trades.ClosedPositions > 0).OrderBy(c => c.Currency.Code, StringComparer.Ordinal)];
+        if (traded.Count > 1)
+        {
+            // Amounts in two currencies have no average: each currency's trades are stated in that currency.
+            foreach (CurrencyStatistics c in traded)
+            {
+                Row(sb, "Average winner / loser (" + E(c.Currency.Code) + ")", Signed(c.Trades.AverageWinner) + " / " + Signed(c.Trades.AverageLoser));
+                Row(sb, "Largest winner / loser (" + E(c.Currency.Code) + ")", Signed(c.Trades.LargestWinner) + " / " + Signed(c.Trades.LargestLoser));
+            }
+        }
+        else
+        {
+            Row(sb, "Average winner / loser", Signed(t.AverageWinner) + " / " + Signed(t.AverageLoser));
+            Row(sb, "Largest winner / loser", Signed(t.LargestWinner) + " / " + Signed(t.LargestLoser));
+        }
+
         // A fraction in the model, like every other ...Return: only the fields named ...Percent are already percentages,
         // and printing one as the other is a hundredfold understatement that looks like a rounded zero.
         Row(sb, "Average return", Signed(t.AverageReturn * Scales.Percent) + "%");
