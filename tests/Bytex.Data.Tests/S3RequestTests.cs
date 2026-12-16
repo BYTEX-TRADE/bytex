@@ -104,6 +104,30 @@ public sealed class S3RequestTests
         Assert.Equal("https://storage.example.com/bucket/eu/catalog/bars/A/1.parquet", Assert.Single(wire.Requests).RequestUri!.ToString());
     }
 
+    [Theory]
+    [InlineData("<Size>42</Size>")]
+    [InlineData("<Key>catalog/quotes/two</Key>")]
+    [InlineData("<Key>catalog/quotes/two</Key><Size>invalid</Size>")]
+    [InlineData("<Key>catalog/quotes/two</Key><Size>-1</Size>")]
+    public void An_incomplete_listing_entry_cannot_be_silently_omitted_or_counted_as_empty(string entry)
+    {
+        (S3ObjectStore store, Recorder wire) = Store();
+        wire.Response = $"""
+            <ListBucketResult>
+              <IsTruncated>false</IsTruncated>
+              <Contents><Key>catalog/quotes/one</Key><Size>0</Size></Contents>
+              <Contents>{entry}</Contents>
+            </ListBucketResult>
+            """;
+
+        using (store)
+        {
+            Assert.Throws<InvalidDataException>(() => store.List("quotes"));
+            wire.Response = "<ListBucketResult><Contents><Key>catalog/quotes/one</Key><Size>0</Size></Contents></ListBucketResult>";
+            Assert.Equal(new StoredObject("quotes/one", 0), Assert.Single(store.List("quotes")));
+        }
+    }
+
     [Fact]
     public void A_listing_asks_for_the_prefix_and_nothing_else()
     {

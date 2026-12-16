@@ -239,12 +239,16 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
             foreach (XElement item in document.Descendants(ns + "Contents"))
             {
                 string? key = item.Element(ns + "Key")?.Value;
-                if (key is null)
+                if (string.IsNullOrEmpty(key))
                 {
-                    continue;
+                    throw new InvalidDataException($"S3 listing for '{full}' contains an object without a key.");
                 }
 
-                long size = long.TryParse(item.Element(ns + "Size")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long parsed) ? parsed : 0;
+                if (!long.TryParse(item.Element(ns + "Size")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long size) || size < 0)
+                {
+                    throw new InvalidDataException($"S3 listing contains an invalid size for '{key}'.");
+                }
+
                 found.Add(new StoredObject(Relative(key), size));
             }
 
