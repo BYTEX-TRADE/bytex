@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "community-ma50-btc-trend", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "margin", "startingBalances": ["1000000 USDT"], "omsType": "netting" }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT-PERP/day/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "MA50 trend follower (document)",
+      "payload": { "documentPath": "./examples/community/defawang299-cmd-ma50-trend-btc/strategy.json", "strategyId": "MA50Trend-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
