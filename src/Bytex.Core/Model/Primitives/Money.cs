@@ -62,16 +62,23 @@ public readonly record struct Money : IComparable<Money>, IComparable
         }
     }
 
+    private Currency ResultCurrency(Money other)
+    {
+        EnsureSameCurrency(other);
+        // Venues can report the same currency code at different precisions.
+        return Currency.Precision >= other.Currency.Precision ? Currency : other.Currency;
+    }
+
     public static Money operator +(Money left, Money right)
     {
-        left.EnsureSameCurrency(right);
-        return new Money(left.Amount + right.Amount, left.Currency);
+        Currency currency = left.ResultCurrency(right);
+        return new Money(left.Amount + right.Amount, currency);
     }
 
     public static Money operator -(Money left, Money right)
     {
-        left.EnsureSameCurrency(right);
-        return new Money(left.Amount - right.Amount, left.Currency);
+        Currency currency = left.ResultCurrency(right);
+        return new Money(left.Amount - right.Amount, currency);
     }
 
     public static Money operator -(Money value) => value.Negate();
