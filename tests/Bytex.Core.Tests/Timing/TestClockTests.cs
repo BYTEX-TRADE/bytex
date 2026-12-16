@@ -239,6 +239,19 @@ public class TestClockTests
         Assert.Equal(["second"], fired);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_interval_too_large_for_nanoseconds_cannot_replace_an_existing_alert(bool immediate)
+    {
+        TestClock clock = new();
+        clock.SetTimeAlert("alarm", Sec(1));
+
+        // (2^63 - 1) ticks scaled by 100 wraps to -100 ns.
+        Assert.Throws<OverflowException>(() => clock.SetTimer("alarm", TimeSpan.MaxValue, fireImmediately: immediate));
+        Assert.Equal(Sec(1), clock.NextTime("alarm"));
+    }
+
     [Fact]
     public void Invalid_timer_arguments_are_rejected()
     {
