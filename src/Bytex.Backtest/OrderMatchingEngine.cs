@@ -1269,37 +1269,31 @@ internal sealed class OrderMatchingEngine
         return order.TriggerPrice?.Value ?? 0m;
     }
 
-    private decimal TriggerReference(OrderSide side, TriggerType triggerType)
+    private decimal? TriggerReference(OrderSide side, TriggerType triggerType) => triggerType switch
     {
-        decimal? reference = triggerType switch
-        {
-            TriggerType.LastPrice => _last ?? (side == OrderSide.Buy ? _ask : _bid),
-            _ => side == OrderSide.Buy ? _ask ?? _last : _bid ?? _last,
-        };
-        return reference ?? 0m;
-    }
+        TriggerType.LastPrice => _last ?? (side == OrderSide.Buy ? _ask : _bid),
+        _ => side == OrderSide.Buy ? _ask ?? _last : _bid ?? _last,
+    };
 
     /// <summary>A buy stop triggers when the market rises to the trigger; a sell stop when it falls to it.</summary>
     private bool IsStopTriggered(OrderSide side, decimal trigger, TriggerType triggerType)
     {
-        if (_bid is null && _ask is null && _last is null)
+        if (TriggerReference(side, triggerType) is not { } reference)
         {
             return false;
         }
 
-        decimal reference = TriggerReference(side, triggerType);
         return side == OrderSide.Buy ? reference >= trigger : reference <= trigger;
     }
 
     /// <summary>A buy MIT/LIT triggers when the market falls to the trigger; a sell when it rises to it.</summary>
     private bool IsTouched(OrderSide side, decimal trigger, TriggerType triggerType)
     {
-        if (_bid is null && _ask is null && _last is null)
+        if (TriggerReference(side, triggerType) is not { } reference)
         {
             return false;
         }
 
-        decimal reference = TriggerReference(side, triggerType);
         return side == OrderSide.Buy ? reference <= trigger : reference >= trigger;
     }
 
