@@ -585,12 +585,21 @@ public sealed class SimulatedExchange : IMatchingEngineHost
     /// </summary>
     private void LiquidateIn(Currency currency, decimal equity, decimal owed, UnixNanos ts)
     {
+        // A market can have working orders backed by this balance without having a position yet.
+        // Cancel them before the first close so they cannot reopen exposure after liquidation.
+        foreach (OrderMatchingEngine engine in _engines.Values.ToList())
+        {
+            if (engine.OpenOrderCount > 0 && _instruments[engine.MarketKey].SettlementCurrency.Equals(currency))
+            {
+                engine.ProcessCancelAll(null, null, ts);
+            }
+        }
+
         foreach ((MarketKey marketKey, VenuePosition position) in _positions.ToList())
         {
             if (position.SignedQuantity == 0m
                 || !_instruments.TryGetValue(marketKey, out Instrument? instrument)
                 || !instrument.SettlementCurrency.Equals(currency)
-                || !_engines.TryGetValue(marketKey, out OrderMatchingEngine? engine)
                 || MarkPrice(marketKey) is not { } price)
             {
                 continue;
@@ -603,7 +612,6 @@ public sealed class SimulatedExchange : IMatchingEngineHost
             }
 
             decimal signed = position.SignedQuantity;
-            engine.ProcessCancelAll(null, null, ts);
             Quantity size = new(Math.Abs(signed), instrument.SizePrecision);
             _liquidations.Add(new Liquidation(
                 marketKey,
