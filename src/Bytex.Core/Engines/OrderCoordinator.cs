@@ -1066,7 +1066,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             Process(new OrderTriggered(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, Guid.NewGuid(), tsTriggered, Clock.Timestamp, true));
         }
 
-        if (report.Quantity != order.Quantity || (report.Price is { } px && order.Price is { } opx && px != opx) || (report.TriggerPrice is { } tpx && order.TriggerPrice is { } otpx && tpx != otpx))
+        // Compared by value: a Price or Quantity also carries how many decimals it was written with, and the venue's
+        // 50000.00 is the same price as the strategy's 50000 - an amendment is a different number, not a different scale.
+        if (report.Quantity.Value != order.Quantity.Value
+            || (report.Price is { } px && order.Price is { } opx && px.Value != opx.Value)
+            || (report.TriggerPrice is { } tpx && order.TriggerPrice is { } otpx && tpx.Value != otpx.Value))
         {
             Process(new OrderUpdated(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, report.Quantity, report.Price, report.TriggerPrice, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
         }
