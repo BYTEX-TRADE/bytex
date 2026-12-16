@@ -59,6 +59,8 @@ internal static class IndicatorNodes
             p => new MoneyFlowIndex(p.Int("period", 14)), i => ((MoneyFlowIndex)i).Value, P.Int("period", 14));
         yield return Single("ind.cmo", "CMO", "Chande momentum oscillator, -100 to 100: the share of movement that went one way", "CMO {period}",
             p => new ChandeMomentumOscillator(p.Int("period", 14), PriceTypeOf(p)), i => ((ChandeMomentumOscillator)i).Value, P.Int("period", 14));
+        yield return Single("ind.willr", "Williams %R", "Williams %R, -100 to 0: where the close sits relative to the period's high-low range", "Williams %R {period}",
+            p => new WilliamsPercentR(p.Int("period", 14)), i => ((WilliamsPercentR)i).Value, P.Int("period", 14));
 
         yield return Multi("ind.linreg", "Linear regression", "The least-squares line through the last bars: where it ends, its slope, and how well it fits", "Regression over {period} bars",
             p => new LinearRegression(p.Int("period", 20), PriceTypeOf(p)),
@@ -205,6 +207,7 @@ internal static class IndicatorNodes
         ["ind.cci:value"] = (PortUnit.Unbounded, null, null),
         ["ind.mfi:value"] = (PortUnit.Percent, 0m, 100m),
         ["ind.cmo:value"] = (PortUnit.Percent, -100m, 100m),
+        ["ind.willr:value"] = (PortUnit.Percent, -100m, 0m),
         ["ind.macd:value"] = (PortUnit.Unbounded, null, null),
         ["ind.macd:signal"] = (PortUnit.Unbounded, null, null),
         ["ind.macd:histogram"] = (PortUnit.Unbounded, null, null),
