@@ -112,12 +112,13 @@ public sealed class Portfolio : Component, IPortfolio
             }
 
             Price? price = order.Price ?? order.TriggerPrice ?? _cache.Price(order.MarketKey, order.IsBuy ? PriceType.Ask : PriceType.Bid);
-            if (price is null)
+            // A base-sized sell locks its remaining units even before the first quote arrives.
+            if (price is null && (!order.IsSell || order.IsQuoteQuantity))
             {
                 continue;
             }
 
-            Money amount = cash.CalculateBalanceLocked(instrument, order.Side, order.LeavesQuantity, price.Value);
+            Money amount = cash.CalculateBalanceLocked(instrument, order.Side, order.LeavesQuantity, price.GetValueOrDefault());
             Accumulate(locked, amount);
         }
 
