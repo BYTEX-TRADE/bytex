@@ -431,4 +431,39 @@ public sealed class TickEvaluationTests
         Assert.Equal(2, onQuotes.BarFrames);
         Assert.Equal(2, onTrades.BarFrames);
     }
+
+    [Fact]
+    public void Time_window_node_reads_tick_timestamp_rather_than_stale_bar_close_on_tick_frames()
+    {
+        StrategyDocument doc = DocumentJson.Deserialize("""
+            {
+              "schemaVersion": "2.0",
+              "id": "tick-time-window",
+              "name": "Tick time window",
+              "evaluation": "trade",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "win", "type": "cond.time.window", "params": { "from": "00:01", "to": "00:05" } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.01" } } }
+              ],
+              "edges": [
+                { "from": "win:out", "to": "buy:trigger" }
+              ]
+            }
+            """);
+
+        Instrument instrument = Instrument();
+        CandleSeries series = Bars(instrument);
+        // Bar 0 closes at 00:00:00 (outside [00:01, 00:05)); trade at 00:01:15 is inside the window, and no second bar arrives yet.
+        Bar b0 = Bar(instrument, series, 0, 100m, 100m, 100m, 100m);
+        TradeTick tIn = Trade(instrument, 1, Minute / 4, 101m);
+
+        (BacktestResult result, DocumentStrategy strategy) = Run(doc, [b0, tIn]);
+
+        Assert.Equal(1, strategy.TickFrames);
+        Assert.Equal(true, strategy.LastValues["win:out"]);
+        Assert.Equal(1, result.TotalOrders);
+    }
 }

@@ -471,7 +471,12 @@ internal static class ConditionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            DateTimeOffset t = BarMath.Time(ctx.Bar);
+            DateTimeOffset t = (ctx.Trigger switch
+            {
+                FrameTrigger.Quote when ctx.Quote is { } q => q.EventTime,
+                FrameTrigger.Trade when ctx.Trade is { } tr => tr.EventTime,
+                _ => ctx.Bar.EventTime,
+            }).ToDateTimeOffset();
             TimeOnly now = TimeOnly.FromDateTime(t.UtcDateTime);
             TimeOnly from = P.Time("from", new TimeOnly(8, 0));
             TimeOnly to = P.Time("to", new TimeOnly(16, 0));
