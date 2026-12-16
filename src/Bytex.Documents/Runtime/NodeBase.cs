@@ -122,6 +122,8 @@ internal static class Sizing
         ArgumentNullException.ThrowIfNull(sizing);
         string mode = sizing.Str("mode", "fixed");
         decimal value = sizing.Dec("value", 1m);
+        decimal multiplier = !instrument.IsInverse && instrument.Multiplier.Value > 0m ? instrument.Multiplier.Value : 1m;
+        decimal unitNotional = entryPrice * multiplier;
         decimal raw;
         switch (mode)
         {
@@ -129,12 +131,12 @@ internal static class Sizing
                 raw = value;
                 break;
             case "notional":
-                raw = entryPrice <= 0m ? 0m : value / entryPrice;
+                raw = unitNotional <= 0m ? 0m : value / unitNotional;
                 break;
             case "percentOfBalance":
                 {
                     decimal? balance = FreeBalance(services, instrument);
-                    raw = balance is null || entryPrice <= 0m ? 0m : balance.Value * value / 100m / entryPrice;
+                    raw = balance is null || unitNotional <= 0m ? 0m : balance.Value * value / 100m / unitNotional;
                     break;
                 }
 
@@ -146,7 +148,7 @@ internal static class Sizing
                         return null;
                     }
 
-                    decimal distance = Math.Abs(entryPrice - stopPrice.Value);
+                    decimal distance = Math.Abs(entryPrice - stopPrice.Value) * multiplier;
                     raw = distance <= 0m ? 0m : balance.Value * value / 100m / distance;
                     break;
                 }
@@ -168,9 +170,9 @@ internal static class Sizing
         }
 
         // Never size beyond what the account could actually carry at the entry price.
-        if (entryPrice > 0m && BuyingPower(services, instrument) is { } affordable && affordable > 0m)
+        if (unitNotional > 0m && BuyingPower(services, instrument) is { } affordable && affordable > 0m)
         {
-            raw = Math.Min(raw, affordable * FeeHeadroom / entryPrice);
+            raw = Math.Min(raw, affordable * FeeHeadroom / unitNotional);
         }
 
         if (instrument.MaxQuantity is { } max && raw > max.Value)
@@ -193,7 +195,9 @@ internal static class Sizing
     /// </summary>
     private static decimal? Ceiling(IStrategyServices services, Instrument instrument, NodeParams sizing, decimal entryPrice)
     {
-        if (entryPrice <= 0m)
+        decimal multiplier = !instrument.IsInverse && instrument.Multiplier.Value > 0m ? instrument.Multiplier.Value : 1m;
+        decimal unitNotional = entryPrice * multiplier;
+        if (unitNotional <= 0m)
         {
             return null;
         }
@@ -201,12 +205,12 @@ internal static class Sizing
         decimal? ceiling = null;
         if (sizing.DecOrNull("maxNotional") is { } notional && notional > 0m)
         {
-            ceiling = notional / entryPrice;
+            ceiling = notional / unitNotional;
         }
 
         if (sizing.DecOrNull("maxPercentOfBalance") is { } percent && percent > 0m && FreeBalance(services, instrument) is { } balance && balance > 0m)
         {
-            decimal byBalance = balance * percent / 100m / entryPrice;
+            decimal byBalance = balance * percent / 100m / unitNotional;
             ceiling = ceiling is { } already ? Math.Min(already, byBalance) : byBalance;
         }
 

@@ -119,4 +119,85 @@ public sealed class LeverageSizingTests
         Assert.Equal(one, ten);
         Assert.InRange(one / Balance, 0.95m, 1m);
     }
+
+    [Fact]
+    public void Linear_contract_multiplier_scales_notional_risk_ceiling_and_buying_power()
+    {
+        CryptoPerpetual contract = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("IDX-PERP"), Fixtures.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 2,
+            SizePrecision = 0,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(1m, 0),
+            Multiplier = new Quantity(10m, 0),
+            MarginInit = 0.10m,
+            MarginMaint = 0.05m,
+        });
+
+        CandleSeries series = Fixtures.MinuteBars(contract);
+        UnixNanos start = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        List<Bar> flatBars = Enumerable.Range(1, 10)
+            .Select(i =>
+            {
+                UnixNanos ts = start.AddNanos(i * series.Spec.IntervalNanos);
+                return new Bar(series, contract.MakePrice(100m), contract.MakePrice(100m), contract.MakePrice(100m), contract.MakePrice(100m), contract.MakeQuantity(1000m), ts, ts);
+            })
+            .ToList();
+
+        decimal RunSizing(string sizingJson, decimal leverage = 1m)
+        {
+            string docJson = $$"""
+                {
+                  "schemaVersion": "2.0",
+                  "id": "multiplier-sizing",
+                  "name": "Multiplier sizing",
+                  "instruments": [ { "ref": "primary", "marketKey": "{{contract.Id}}" } ],
+                  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+                  "nodes": [
+                    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                    { "id": "stopLevel", "type": "level.pinned", "params": { "price": "95" } },
+                    { "id": "gate", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+                    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": true, "sizing": {{sizingJson}} } }
+                  ],
+                  "edges": [
+                    { "from": "bars:close", "to": "gate:a" },
+                    { "from": "gate:out", "to": "buy:trigger" },
+                    { "from": "stopLevel:price", "to": "buy:stop" }
+                  ]
+                }
+                """;
+
+            StrategyDocument document = DocumentJson.Deserialize(docJson);
+            using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "multiplier-sizing" });
+            engine.AddInstrument(contract);
+            engine.AddVenue(new SimulatedVenueConfig
+            {
+                Venue = Fixtures.Sim,
+                AccountType = AccountType.Margin,
+                StartingBalances = [new Money(100_000m, Currencies.USDT)],
+                DefaultLeverage = leverage,
+                FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+            });
+            engine.AddData(flatBars.Cast<IData>());
+            DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = new StrategyId("Doc-001") });
+            engine.AddStrategy(strategy);
+            engine.Run();
+
+            Position position = Assert.Single(engine.TradingRuntime.Cache.Positions());
+            return position.PeakQuantity.Value;
+        }
+
+        // At price 100 and Multiplier 10, 1 contract has notional value 1,000 USDT and 50 USDT risk for a 5-point stop.
+        Assert.Equal(20m, RunSizing("""{ "mode": "notional", "value": "20000" }""", leverage: 10m));
+        Assert.Equal(5m, RunSizing("""{ "mode": "notional", "value": "50000", "maxNotional": "5000" }""", leverage: 10m));
+        Assert.Equal(10m, RunSizing("""{ "mode": "percentOfBalance", "value": "10" }""", leverage: 10m));
+        Assert.Equal(20m, RunSizing("""{ "mode": "riskPercent", "value": "1" }""", leverage: 10m));
+        Assert.Equal(99m, RunSizing("""{ "mode": "notional", "value": "1000000" }""", leverage: 1m));
+    }
 }
