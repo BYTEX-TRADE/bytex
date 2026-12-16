@@ -1,5 +1,3 @@
-using Bytex.Core.Model.Data;
-using Bytex.Core.Model.Primitives;
 using Bytex.Indicators.Tests.Support;
 
 namespace Bytex.Indicators.Tests;
@@ -129,8 +127,8 @@ public class ExtendedIndicatorTests
     [Fact]
     public void A_money_flow_index_does_not_overflow_on_large_money_flows()
     {
-        static Bar LargeBar(decimal price, decimal volume) =>
-            new(Make.CandleSeries, new Price(price, 0), new Price(price, 0), new Price(price, 0), new Price(price, 0), new Quantity(volume, 0), Make.Epoch2024, Make.Epoch2024);
+        static Core.Model.Data.Bar LargeBar(decimal price, decimal volume) =>
+            new(Make.CandleSeries, new(price, 0), new(price, 0), new(price, 0), new(price, 0), new(volume, 0), Make.Epoch2024, Make.Epoch2024);
 
         // Case 1: positive flows 2e27 + 3e27 = 5e27, negative = 0 -> MFI = 100;
         // next bar falls with flow 3e27 -> positive = 3e27, negative = 3e27 -> MFI = 50.
