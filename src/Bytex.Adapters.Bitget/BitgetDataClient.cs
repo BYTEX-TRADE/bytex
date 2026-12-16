@@ -427,7 +427,7 @@ public sealed class BitgetDataClient : DataClientBase
             return;
         }
 
-        UnixNanos ts = d.Has("ts") ? d.Ms("ts") : Clock.Timestamp;
+        UnixNanos ts = HasValue(d, "ts") ? d.Ms("ts") : Clock.Timestamp;
         UnixNanos now = Clock.Timestamp;
         decimal bid = d.Dec("bidPr");
         decimal ask = d.Dec("askPr");
@@ -443,26 +443,31 @@ public sealed class BitgetDataClient : DataClientBase
                 now));
         }
 
-        if (d.Has("markPrice"))
+        if (HasValue(d, "markPrice"))
         {
             HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("markPrice")), ts, now));
         }
 
-        if (d.Has("indexPrice"))
+        if (HasValue(d, "indexPrice"))
         {
             HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("indexPrice")), ts, now));
         }
 
-        if (d.Has("fundingRate"))
+        if (HasValue(d, "fundingRate"))
         {
             HandleData(new FundingRateUpdate(
                 instrument.Id,
                 d.Dec("fundingRate"),
-                d.Has("nextFundingTime") ? d.Ms("nextFundingTime") : null,
+                HasValue(d, "nextFundingTime") ? d.Ms("nextFundingTime") : null,
                 ts,
                 now));
         }
     }
+
+    private static bool HasValue(JsonElement d, string name) =>
+        d.TryGetProperty(name, out JsonElement p)
+        && p.ValueKind != JsonValueKind.Null
+        && (p.ValueKind != JsonValueKind.String || !string.IsNullOrWhiteSpace(p.GetString()));
 
     /// <summary>
     /// Matched trades. The rows carry no symbol of their own - it is in the subscription argument - and "side" is the
