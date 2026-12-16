@@ -209,6 +209,11 @@ public sealed class TardisDataClient : DataClientBase
     public async Task<IReadOnlyList<IData>> LoadTradesAsync(MarketKey marketKey, UnixNanos? start, UnixNanos? end, int? limit, CancellationToken ct)
     {
         Instrument instrument = RequireInstrument(marketKey);
+        if (limit is <= 0)
+        {
+            return [];
+        }
+
         List<IData> result = new();
         await foreach (string[] row in RowsAsync(instrument, "trades", start, end, ct).ConfigureAwait(false))
         {
@@ -239,6 +244,11 @@ public sealed class TardisDataClient : DataClientBase
     public async Task<IReadOnlyList<IData>> LoadQuotesAsync(MarketKey marketKey, UnixNanos? start, UnixNanos? end, int? limit, CancellationToken ct)
     {
         Instrument instrument = RequireInstrument(marketKey);
+        if (limit is <= 0)
+        {
+            return [];
+        }
+
         List<IData> result = new();
         await foreach (string[] row in RowsAsync(instrument, "quotes", start, end, ct).ConfigureAwait(false))
         {
@@ -292,6 +302,11 @@ public sealed class TardisDataClient : DataClientBase
     public async Task<IReadOnlyList<IData>> LoadBookSnapshotsAsync(MarketKey marketKey, UnixNanos? start, UnixNanos? end, int? limit, CancellationToken ct)
     {
         Instrument instrument = RequireInstrument(marketKey);
+        if (limit is <= 0)
+        {
+            return [];
+        }
+
         List<IData> result = new();
         await foreach (string[] row in RowsAsync(instrument, BookSnapshotDataType, start, end, ct).ConfigureAwait(false))
         {
