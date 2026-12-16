@@ -229,7 +229,8 @@ public static class DocumentSchemaExporter
 
     public static string ExportJson(NodeCatalog? catalog = null) => Export(catalog).ToJsonString(new JsonSerializerOptions { WriteIndented = true });
 
-    private static JsonObject PortRef() => new() { ["type"] = "string", ["pattern"] = "^[^:]+:[^:]+$" };
+    // The last colon separates node and port (EdgeDef.Split), so a node id may itself contain colons.
+    private static JsonObject PortRef() => new() { ["type"] = "string", ["pattern"] = "^.+:[^:]+$" };
 
     /// <summary>A decimal in a document: a number, or the same number as text, which is how a document writes one.</summary>
     private static JsonObject Amount() => new()
