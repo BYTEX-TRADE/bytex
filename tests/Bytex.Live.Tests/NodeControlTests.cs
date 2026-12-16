@@ -881,4 +881,23 @@ public sealed class NodeControlTests
         Assert.False(reconciliation.TryGetProperty("lastFailureTs", out JsonElement lastFailure) && lastFailure.ValueKind != JsonValueKind.Null,
             "a node whose checks have all succeeded reports no time for a failure");
     }
+
+    [Fact]
+    public async Task ControlTransport_releases_server_handle_on_cancel_and_handles_non_positive_connect_timeout()
+    {
+        string channel = "ctl-rebind-" + Guid.NewGuid().ToString("N")[..8];
+        using CancellationTokenSource cts1 = new();
+        Task<Stream> firstAccept = ControlTransport.AcceptAsync(channel, cts1.Token);
+        cts1.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstAccept);
+
+        using CancellationTokenSource cts2 = new(_timeout);
+        Task<Stream> secondAccept = ControlTransport.AcceptAsync(channel, cts2.Token);
+        await using Stream client = await ControlTransport.ConnectAsync(channel, _timeout, cts2.Token);
+        await using Stream server = await secondAccept.WaitAsync(_timeout);
+        Assert.True(client.CanRead && server.CanWrite);
+
+        await Assert.ThrowsAsync<TimeoutException>(() =>
+            ControlTransport.ConnectAsync("ctl-zero-" + Guid.NewGuid().ToString("N")[..8], TimeSpan.FromMilliseconds(-5), CancellationToken.None));
+    }
 }

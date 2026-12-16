@@ -141,8 +141,16 @@ public static class ControlTransport
             // With the default buffer size of zero a write waits for the other side to read: a host that sends a command
             // before it has read the node's hello and the node that is still writing that hello would wait for each other.
             NamedPipeServerStream pipe = new(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, PipeBufferSize, PipeBufferSize);
-            await pipe.WaitForConnectionAsync(ct).ConfigureAwait(false);
-            return pipe;
+            try
+            {
+                await pipe.WaitForConnectionAsync(ct).ConfigureAwait(false);
+                return pipe;
+            }
+            catch
+            {
+                await pipe.DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
         }
 
         string path = SocketPath(name);
@@ -152,10 +160,10 @@ public static class ControlTransport
         }
 
         Socket listener = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-        listener.Bind(new UnixDomainSocketEndPoint(path));
-        listener.Listen(1);
         try
         {
+            listener.Bind(new UnixDomainSocketEndPoint(path));
+            listener.Listen(1);
             Socket client = await listener.AcceptAsync(ct).ConfigureAwait(false);
             return new NetworkStream(client, ownsSocket: true);
         }
@@ -178,9 +186,18 @@ public static class ControlTransport
     {
         if (UseNamedPipes)
         {
+            int timeoutMs = timeout <= TimeSpan.Zero ? 0 : (int)Math.Min(timeout.TotalMilliseconds, int.MaxValue);
             NamedPipeClientStream pipe = new(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
-            await pipe.ConnectAsync((int)timeout.TotalMilliseconds, ct).ConfigureAwait(false);
-            return pipe;
+            try
+            {
+                await pipe.ConnectAsync(timeoutMs, ct).ConfigureAwait(false);
+                return pipe;
+            }
+            catch
+            {
+                await pipe.DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
         }
 
         string path = SocketPath(name);
@@ -188,11 +205,17 @@ public static class ControlTransport
         DateTimeOffset deadline = DateTimeOffset.UtcNow + timeout;
         while (true)
         {
+            TimeSpan remaining = deadline - DateTimeOffset.UtcNow;
+            if (remaining <= TimeSpan.Zero)
+            {
+                throw new TimeoutException($"No node was listening on the control channel '{name}' ({path}) within {timeout}.");
+            }
+
             Socket socket = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
             try
             {
                 using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                cts.CancelAfter(deadline - DateTimeOffset.UtcNow);
+                cts.CancelAfter(remaining);
                 await socket.ConnectAsync(endpoint, cts.Token).ConfigureAwait(false);
                 return new NetworkStream(socket, ownsSocket: true);
             }
