@@ -219,6 +219,32 @@ public sealed class TearsheetTests
     }
 
     [Fact]
+    public void A_behaviour_that_was_added_and_charged_nothing_is_not_reported_as_never_added()
+    {
+        // A rollover at 22:00 that a run over two seconds never reaches: the behaviour was added and had nothing to
+        // charge. The page has to say that, because a behaviour never added and one that found nothing to charge are
+        // the two facts this paragraph exists to keep apart.
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            Modules = [new RolloverInterestModule(TimeSpan.FromHours(22), 0.0002m, 0.0002m)],
+        });
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .Quote(2000, 50_000.0m, 50_000.0m)
+            .Run();
+
+        BacktestResult result = sim.Engine.GetResult();
+        Assert.Contains(SimulationCapabilities.RolloverInterest, result.Simulation, StringComparer.Ordinal);
+        Assert.Empty(result.ModuleCharges);
+
+        string html = TearsheetWriter.ToHtml(result);
+        int start = html.IndexOf("data-field=\"ModuleCharges\"", StringComparison.Ordinal);
+        string paragraph = html[start..html.IndexOf("</p>", start, StringComparison.Ordinal)];
+
+        Assert.DoesNotContain("The run added none", paragraph, StringComparison.Ordinal);
+        Assert.Contains(SimulationCapabilities.RolloverInterest, paragraph, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_curve_longer_than_the_chart_keeps_its_highest_and_lowest_points()
     {
         // The reduction is where a chart lies. Every nth sample is likely to skip exactly the point at the bottom of
