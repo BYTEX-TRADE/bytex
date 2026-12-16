@@ -1,0 +1,98 @@
+{
+  "schemaVersion": "2.0",
+  "id": "dljsanz-squeeze-gate-reversion",
+  "name": "Bollinger squeeze regime-gated mean reversion",
+  "description": "Declarative v2.0 spot mean-reversion strategy for compressed volatility regimes: waits for close to reclaim above the lower Bollinger Band while Bollinger width is compressed and ADX confirms a non-trending range, sized conservatively with ATR-anchored stops, 1.8R targets, 1R breakeven trailing, daily loss cap, and post-loss cooldown.",
+  "metadata": {
+    "tags": ["mean-reversion", "bollinger-squeeze", "adx-filter", "risk-managed"],
+    "createdWith": "bytex/0.11.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 15, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "bbPeriod", "type": "int", "label": "Bollinger period", "value": "20", "min": "10", "max": "100", "step": "1" },
+    { "name": "bbWidth", "type": "decimal", "label": "Bollinger std-dev multiplier", "value": "2.0", "min": "1.0", "max": "4.0", "step": "0.1" },
+    { "name": "maxBandWidth", "type": "decimal", "label": "Max Bollinger width ratio (squeeze cap)", "value": "0.020", "min": "0.002", "max": "0.100", "step": "0.001" },
+    { "name": "maxAdx", "type": "decimal", "label": "Max ADX (range regime cap)", "value": "22", "min": "10", "max": "50", "step": "1" },
+    { "name": "rsiMax", "type": "decimal", "label": "RSI cap on reclaim bar", "value": "45", "min": "20", "max": "65", "step": "1" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Stop distance below entry (ATR)", "value": "1.5", "min": "0.5", "max": "4.0", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Take-profit target (R)", "value": "1.8", "min": "1.0", "max": "4.0", "step": "0.1" },
+    { "name": "allocPct", "type": "decimal", "label": "Position size (% of balance)", "value": "20", "min": "5", "max": "50", "step": "5" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss limit (%)", "value": "2.0", "min": "0.5", "max": "10.0", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown bars after loss", "value": "6", "min": "0", "max": "48", "step": "1" },
+    { "name": "timeStopBars", "type": "int", "label": "Max holding bars", "value": "24", "min": "4", "max": "96", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "bb", "type": "ind.bbands", "params": { "period": { "$param": "bbPeriod" }, "k": { "$param": "bbWidth" } } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": 14 } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": 14 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "isCompressed", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "maxBandWidth" } } },
+    { "id": "isRanging", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "maxAdx" } } },
+    { "id": "reclaimLower", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "rsiOk", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "rsiMax" } } },
+    { "id": "dailyGuard", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "setupConds", "type": "cond.all" },
+    { "id": "entryGate", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "percentOfBalance", "value": { "$param": "allocPct" } },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopAtrMult" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "bb:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bb:width", "to": "isCompressed:a" },
+    { "from": "adx:value", "to": "isRanging:a" },
+    { "from": "bars:close", "to": "reclaimLower:value" },
+    { "from": "bb:lower", "to": "reclaimLower:reference" },
+    { "from": "rsi:value", "to": "rsiOk:a" },
+    { "from": "isCompressed:out", "to": "setupConds:a" },
+    { "from": "isRanging:out", "to": "setupConds:b" },
+    { "from": "reclaimLower:out", "to": "setupConds:c" },
+    { "from": "rsiOk:out", "to": "setupConds:d" },
+    { "from": "setupConds:out", "to": "entryGate:a" },
+    { "from": "dailyGuard:ok", "to": "entryGate:b" },
+    { "from": "cooldown:ok", "to": "entryGate:c" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["isCompressed", "isRanging", "reclaimLower", "rsiOk", "setupConds", "entryGate"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
