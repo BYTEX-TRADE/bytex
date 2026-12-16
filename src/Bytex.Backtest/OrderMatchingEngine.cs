@@ -530,7 +530,9 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        if (_rejectStopOrdersAtMarket && order.TriggerPrice is { } trigger && order.Type is OrderType.StopMarket or OrderType.StopLimit && IsStopTriggered(order.Side, trigger.Value, order.TriggerType))
+        // Only an order arriving now can be refused for this. An exit that was accepted and held for its entry is a
+        // stop the market has reached, so it fires: refusing it would leave the position its entry opened with no stop.
+        if (announcedAs is null && _rejectStopOrdersAtMarket && order.TriggerPrice is { } trigger && order.Type is OrderType.StopMarket or OrderType.StopLimit && IsStopTriggered(order.Side, trigger.Value, order.TriggerType))
         {
             // The trigger is a Price and formats itself; the two sides of the market are bare decimals.
             _host.OnRejected(
