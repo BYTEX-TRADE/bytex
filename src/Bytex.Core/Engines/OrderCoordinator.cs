@@ -1048,17 +1048,16 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
 
         // Bring the order to the reported status, generating the events that were missed.
-        if (order.Status == OrderStatus.Initialized || order.Status == OrderStatus.Submitted)
+        if (report.OrderStatus == OrderStatus.Rejected && order.Status is
+            OrderStatus.Initialized or OrderStatus.Submitted or OrderStatus.Accepted or OrderStatus.Triggered or OrderStatus.PendingUpdate or OrderStatus.PendingCancel)
         {
-            if (report.OrderStatus != OrderStatus.Rejected)
-            {
-                Process(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, Guid.NewGuid(), report.TsAccepted, Clock.Timestamp, true));
-            }
-            else
-            {
-                Process(new OrderRejected(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.AccountId, report.CancelReason ?? "reported rejected", Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
-                return;
-            }
+            Process(new OrderRejected(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.AccountId, report.CancelReason ?? "reported rejected", Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
+            return;
+        }
+
+        if (order.Status is OrderStatus.Initialized or OrderStatus.Submitted)
+        {
+            Process(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, Guid.NewGuid(), report.TsAccepted, Clock.Timestamp, true));
         }
 
         if (report.TsTriggered is { } tsTriggered && order.Status == OrderStatus.Accepted)
