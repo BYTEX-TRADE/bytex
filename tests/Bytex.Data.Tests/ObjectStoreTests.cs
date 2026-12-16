@@ -120,6 +120,24 @@ public sealed class ObjectStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task A_cancelled_local_write_keeps_the_committed_object()
+    {
+        LocalObjectStore store = Local();
+        const string Key = "bars/A/1.parquet";
+        await store.WriteTextAsync(Key, "committed");
+        using CancellationTokenSource cancellation = new();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.WriteAsync(Key, async stream =>
+        {
+            await stream.WriteAsync(Encoding.UTF8.GetBytes("replacement"));
+            cancellation.Cancel();
+        }, cancellation.Token));
+
+        Assert.Equal("committed", store.ReadText(Key));
+        Assert.False(store.Exists(Key + ".writing"));
+    }
+
+    [Fact]
     public async Task A_move_replaces_what_is_there_and_leaves_nothing_behind()
     {
         LocalObjectStore store = Local();

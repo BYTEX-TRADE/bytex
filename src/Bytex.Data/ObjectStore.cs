@@ -149,6 +149,7 @@ public sealed class LocalObjectStore : IObjectStore
     public async Task WriteAsync(string key, Func<Stream, Task> write, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(write);
+        ct.ThrowIfCancellationRequested();
         string path = Resolve(key);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
@@ -162,6 +163,7 @@ public sealed class LocalObjectStore : IObjectStore
                 await write(stream).ConfigureAwait(false);
             }
 
+            ct.ThrowIfCancellationRequested();
             File.Move(working, path, overwrite: true);
         }
         catch
