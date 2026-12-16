@@ -212,4 +212,23 @@ public class PluginNodeTypeTests
 
         Assert.Contains(report.Blocks, b => b.Code == Codes.NodeProviderUndeclared);
     }
+
+    [Theory]
+    [InlineData("ACT", "ACT.market")]
+    [InlineData("Bytex", "Bytex.custom")]
+    [InlineData(" acme", " acme.squeeze")]
+    [InlineData("acme ", "acme .squeeze")]
+    [InlineData("acme", "acme.")]
+    [InlineData("acme", "acme.   ")]
+    public void Reserved_case_variants_whitespace_prefixes_and_empty_type_suffixes_are_refused(string prefix, string type)
+    {
+        Assert.Throws<InvalidOperationException>(() => NodeCatalogComposer.Compose([new Provider(prefix, type)]));
+    }
+
+    [Fact]
+    public void Two_plugins_cannot_claim_prefixes_differing_only_by_case()
+    {
+        Assert.Throws<InvalidOperationException>(
+            () => NodeCatalogComposer.Compose([new Provider("acme", "acme.a"), new Provider("ACME", "ACME.b")]));
+    }
 }
