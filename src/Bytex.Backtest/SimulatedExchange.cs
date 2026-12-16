@@ -491,12 +491,12 @@ public sealed class SimulatedExchange : IMatchingEngineHost
                 applied.Add(SimulationCapabilities.BookDepth);
             }
 
-            if (_config.BarExecution == BarExecutionMode.TickSizePath)
+            if (_engines.Values.Any(e => e.WalkedABar))
             {
                 applied.Add(SimulationCapabilities.TickSizePath);
             }
 
-            if (_config.BarExecution is BarExecutionMode.HighFirst or BarExecutionMode.LowFirst)
+            if (_engines.Values.Any(e => e.StatedBarOrderApplied))
             {
                 applied.Add(SimulationCapabilities.StatedBarOrder);
             }

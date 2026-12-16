@@ -125,6 +125,10 @@ internal sealed class OrderMatchingEngine
     /// <summary>How many bars were jumped between their four prices because walking them would have cost too much (R8.25).</summary>
     public int BarsNotWalked { get; private set; }
 
+    internal bool WalkedABar { get; private set; }
+
+    internal bool StatedBarOrderApplied { get; private set; }
+
     /// <summary>
     /// Whether the account keeps its legs apart. The venue's own book is netted whatever the account does, so on a
     /// hedged book it cannot tell which leg a reduce-only order is closing: long 1 and short 1 net to nothing, and
@@ -236,6 +240,11 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
+        if (_barMode is BarExecutionMode.HighFirst or BarExecutionMode.LowFirst)
+        {
+            StatedBarOrderApplied = true;
+        }
+
         decimal[] path = Path(bar);
 
         for (int i = 0; i < path.Length; i++)
@@ -304,6 +313,8 @@ internal sealed class OrderMatchingEngine
             BarsNotWalked++;
             return anchors;
         }
+
+        WalkedABar = true;
 
         List<decimal> walked = new((int)(distance / step) + anchors.Length) { anchors[0] };
         for (int i = 1; i < anchors.Length; i++)
