@@ -1,0 +1,47 @@
+{
+  "schemaVersion": "2.0",
+  "id": "nested-range-reclaim",
+  "name": "Nested range reclaim",
+  "description": "Buy a failed break of a local floor only when that floor is in the upper half of a longer range.",
+  "instruments": [ { "ref": "spot", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "candleSeriesDefinitions": [
+    { "ref": "minute", "instrument": "spot", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "nodes": [
+    { "id": "bar", "type": "data.bars", "params": { "candleSeries": "minute" } },
+    { "id": "local", "type": "level.range", "params": { "lookback": 12, "excludeCurrent": true } },
+    { "id": "wide", "type": "level.range", "params": { "lookback": 96, "excludeCurrent": true } },
+    { "id": "elevated", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "sweep", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "reclaim", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "green", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "signal", "type": "cond.all" },
+    { "id": "enter", "type": "act.order", "params": {
+      "side": "buy", "orderType": "market", "onlyWhenFlat": true, "sizing": { "mode": "fixed", "value": "0.05" }
+    } },
+    { "id": "exit", "type": "risk.exit", "params": {
+      "stop": { "anchor": "entry", "offset": { "unit": "percent", "value": "0.55" } },
+      "target": { "unit": "r", "value": "2" },
+      "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" }
+    } }
+  ],
+  "edges": [
+    { "from": "bar:bars", "to": "local:bars" },
+    { "from": "bar:bars", "to": "wide:bars" },
+    { "from": "local:low", "to": "elevated:a" },
+    { "from": "wide:mid", "to": "elevated:b" },
+    { "from": "bar:low", "to": "sweep:a" },
+    { "from": "local:low", "to": "sweep:b" },
+    { "from": "bar:close", "to": "reclaim:a" },
+    { "from": "local:low", "to": "reclaim:b" },
+    { "from": "bar:close", "to": "green:a" },
+    { "from": "bar:open", "to": "green:b" },
+    { "from": "elevated:out", "to": "signal:a" },
+    { "from": "sweep:out", "to": "signal:b" },
+    { "from": "reclaim:out", "to": "signal:c" },
+    { "from": "green:out", "to": "signal:d" },
+    { "from": "signal:out", "to": "enter:trigger" },
+    { "from": "enter:position", "to": "exit:position" }
+  ],
+  "repeat": { "enabled": true }
+}
