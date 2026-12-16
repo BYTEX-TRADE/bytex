@@ -357,10 +357,8 @@ internal static class ActionNodes
 
     /// <summary>Tracks one strategy order from submission to a terminal state and turns its events into pulses.</summary>
 
-    private sealed class OrderNode : NodeBase, IOrderEventObserver, IStatefulNode
+    private sealed class OrderNode : EdgeNodeBase, IOrderEventObserver, IStatefulNode
     {
-        private readonly Edge _edge = new();
-
         public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
         private readonly TrackedOrder _order = new();
 
@@ -548,10 +546,8 @@ internal static class ActionNodes
         }
     }
 
-    private sealed class BracketNode : NodeBase, IOrderEventObserver, IPositionEventObserver, IStatefulNode
+    private sealed class BracketNode : EdgeNodeBase, IOrderEventObserver, IPositionEventObserver, IStatefulNode
     {
-        private readonly Edge _edge = new();
-
         public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
         private readonly TrackedOrder _entry = new();
         private bool _pendingClosed;
@@ -655,10 +651,8 @@ internal static class ActionNodes
     /// node's own orders: it cancels what is left of them when the position closes, so a new position starts with a
     /// new ladder rather than inheriting a stale one.
     /// </summary>
-    private sealed class DcaNode : NodeBase, IOrderEventObserver, IPositionEventObserver, IStatefulNode
+    private sealed class DcaNode : EdgeNodeBase, IOrderEventObserver, IPositionEventObserver, IStatefulNode
     {
-        private readonly Edge _edge = new();
-
         public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
 
         private readonly List<TrackedOrder> _rungs = new();
@@ -1089,10 +1083,8 @@ internal static class ActionNodes
         }
     }
 
-    private sealed class LadderNode : NodeBase, IOrderEventObserver
+    private sealed class LadderNode : EdgeNodeBase, IOrderEventObserver
     {
-        private readonly Edge _edge = new();
-
         public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
         private readonly List<TrackedOrder> _orders = new();
         private int _filled;
@@ -1175,10 +1167,8 @@ internal static class ActionNodes
         }
     }
 
-    private sealed class CancelNode : NodeBase
+    private sealed class CancelNode : EdgeNodeBase
     {
-        private readonly Edge _edge = new();
-
         public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
 
         public CancelNode(NodeBuildContext ctx)
@@ -1218,10 +1208,8 @@ internal static class ActionNodes
         }
     }
 
-    private sealed class CloseNode : NodeBase, IOrderEventObserver, IStatefulNode
+    private sealed class CloseNode : EdgeNodeBase, IOrderEventObserver, IStatefulNode
     {
-        private readonly Edge _edge = new();
-
         public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
 
         // The node places its own reduce-only order instead of asking the strategy to flatten, because an order it
@@ -1286,10 +1274,8 @@ internal static class ActionNodes
         }
     }
 
-    private sealed class ModifyNode : NodeBase
+    private sealed class ModifyNode : EdgeNodeBase
     {
-        private readonly Edge _edge = new();
-
         public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
 
         public ModifyNode(NodeBuildContext ctx)
@@ -1367,10 +1353,8 @@ internal static class ActionNodes
         }
     }
 
-    private sealed class MoveStopNode : NodeBase
+    private sealed class MoveStopNode : EdgeNodeBase
     {
-        private readonly Edge _edge = new();
-
         public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
 
         public MoveStopNode(NodeBuildContext ctx)
@@ -1402,10 +1386,8 @@ internal static class ActionNodes
         }
     }
 
-    private sealed class ScaleOutNode : NodeBase, IOrderEventObserver
+    private sealed class ScaleOutNode : EdgeNodeBase, IOrderEventObserver
     {
-        private readonly Edge _edge = new();
-
         public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
         private readonly TrackedOrder _order = new();
 
@@ -1442,10 +1424,8 @@ internal static class ActionNodes
         }
     }
 
-    private sealed class SignalNode : NodeBase
+    private sealed class SignalNode : EdgeNodeBase
     {
-        private readonly Edge _edge = new();
-
         public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
 
         public SignalNode(NodeBuildContext ctx)
@@ -1465,10 +1445,8 @@ internal static class ActionNodes
         }
     }
 
-    private sealed class NoteNode : NodeBase
+    private sealed class NoteNode : EdgeNodeBase
     {
-        private readonly Edge _edge = new();
-
         public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
 
         public NoteNode(NodeBuildContext ctx)
