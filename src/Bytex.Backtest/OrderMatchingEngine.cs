@@ -1236,7 +1236,7 @@ internal sealed class OrderMatchingEngine
         Quantity converted = _instrument.MakeQuantity(order.LeavesQuantity.Value / price);
         if (converted.IsZero)
         {
-            _host.OnRejected(order, $"quote quantity {order.LeavesQuantity} buys less than the size step {_instrument.SizeIncrement} at {price}", _now);
+            _host.OnRejected(order, string.Create(CultureInfo.InvariantCulture, $"quote quantity {order.LeavesQuantity} buys less than the size step {_instrument.SizeIncrement} at {price}"), _now);
             return false;
         }
 
