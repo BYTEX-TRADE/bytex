@@ -225,7 +225,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         if (configured.Count > GateVenue.RequestsPerWindow)
         {
             throw new InvalidOperationException(
-                $"A leverage of {leverage} is configured and this client loaded {configured.Count} instruments, "
+                $"A leverage of {Json.Fmt(leverage)} is configured and this client loaded {configured.Count} instruments, "
                 + $"which is more than Gate answers in one window ({GateVenue.RequestsPerWindow}): "
                 + "setting it on all of them would be refused part-way through and leave positions sized two "
                 + "different ways. Name the instruments to trade under instrumentProvider.loadIds.");
