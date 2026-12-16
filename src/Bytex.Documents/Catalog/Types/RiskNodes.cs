@@ -183,6 +183,7 @@ internal static class RiskNodes
         private long _openedAt;
         private bool _pendingClosed;
         private bool _trailing;
+        private bool _timeStopSent;
         private bool _resumed;
         private UnixNanos _resumedAt;
 
@@ -327,6 +328,7 @@ internal static class RiskNodes
             _targetOrder = s.TryGetProperty("targetOrder", out JsonElement to) && to.ValueKind == JsonValueKind.String ? new ClientOrderId(to.GetString()!) : null;
             _openedAt = s.TryGetProperty("openedAt", out JsonElement oa) && oa.ValueKind == JsonValueKind.Number ? oa.GetInt64() : 0;
             _trailing = s.TryGetProperty("trailing", out JsonElement tr) && tr.ValueKind == JsonValueKind.True;
+            _timeStopSent = false;
             _resumed = _managed is not null;
             _resumedAt = Services.Clock.Timestamp;
         }
@@ -468,6 +470,7 @@ internal static class RiskNodes
             _entry = position.AvgPxOpen;
             _openedAt = ctx.Index;
             _trailing = false;
+            _timeStopSent = false;
             Levels(ctx, instrument, position);
 
             OrderSide exitSide = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
@@ -621,8 +624,13 @@ internal static class RiskNodes
             int timeStop = P.Int("timeStopBars", 0);
             if (timeStop > 0 && ctx.Index - _openedAt >= timeStop)
             {
-                Services.CloseAllPositions(instrument.Id);
-                ctx.Emit("exit", $"time stop after {timeStop} bars");
+                if (!_timeStopSent)
+                {
+                    _timeStopSent = true;
+                    Services.CloseAllPositions(instrument.Id);
+                    ctx.Emit("exit", $"time stop after {timeStop} bars");
+                }
+
                 return;
             }
 
@@ -679,6 +687,7 @@ internal static class RiskNodes
             _stop = null;
             _target = null;
             _trailing = false;
+            _timeStopSent = false;
         }
     }
 
