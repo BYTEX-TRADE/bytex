@@ -126,14 +126,20 @@ internal static class WarmupPlan
         return new UnixNanos(Math.Max(0, lastClose - 1_000_000L));
     }
 
+    /// <summary>
+    /// Every digit a decimal can hold, without trailing zeros: these values are the engine's own numbers, and a host
+    /// reading them over the channel must not be told less than the run reads in process.
+    /// </summary>
+    private const string AllDigits = "0.############################";
+
     public static string Text(object? value) => value switch
     {
         null => string.Empty,
         bool b => b ? "true" : "false",
-        decimal d => d.ToString("0.########", CultureInfo.InvariantCulture),
-        Price p => p.Value.ToString("0.########", CultureInfo.InvariantCulture),
-        Quantity q => q.Value.ToString("0.########", CultureInfo.InvariantCulture),
-        Bar bar => bar.Close.Value.ToString("0.########", CultureInfo.InvariantCulture),
+        decimal d => d.ToString(AllDigits, CultureInfo.InvariantCulture),
+        Price p => p.Value.ToString(AllDigits, CultureInfo.InvariantCulture),
+        Quantity q => q.Value.ToString(AllDigits, CultureInfo.InvariantCulture),
+        Bar bar => bar.Close.Value.ToString(AllDigits, CultureInfo.InvariantCulture),
         IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
         _ => value.ToString() ?? string.Empty,
     };
@@ -154,14 +160,14 @@ internal static class WarmupPlan
                     result[property.Name] = property.Value.GetString()!;
                     break;
                 case JsonValueKind.Number:
-                    result[property.Name] = property.Value.GetDecimal().ToString("0.########", CultureInfo.InvariantCulture);
+                    result[property.Name] = property.Value.GetDecimal().ToString(AllDigits, CultureInfo.InvariantCulture);
                     break;
                 case JsonValueKind.True or JsonValueKind.False:
                     result[property.Name] = property.Value.GetBoolean() ? "true" : "false";
                     break;
                 case JsonValueKind.Object when property.Value.TryGetProperty("$param", out JsonElement name) && name.ValueKind == JsonValueKind.String
                     && parameters.TryGetValue(name.GetString()!, out decimal resolved):
-                    result[property.Name] = resolved.ToString("0.########", CultureInfo.InvariantCulture);
+                    result[property.Name] = resolved.ToString(AllDigits, CultureInfo.InvariantCulture);
                     break;
                 default:
                     break;

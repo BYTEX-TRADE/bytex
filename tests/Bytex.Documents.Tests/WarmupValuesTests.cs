@@ -131,6 +131,24 @@ public sealed class WarmupValuesTests
     }
 
     /// <summary>
+    /// The frame a host reads over the channel carries each value to the last digit, as the run in this process reads
+    /// it from LastValues: an average of two-decimal prices runs to many more places than eight.
+    /// </summary>
+    [Fact]
+    public void The_frame_hands_over_each_value_to_the_last_digit()
+    {
+        DocumentStrategy strategy = Run(warmupBars: 120, liveBars: 5);
+        DocumentMonitorView view = Assert.IsType<DocumentMonitorView>(strategy.MonitorView());
+        DocumentMonitorFrame frame = Assert.IsType<DocumentMonitorFrame>(view.Frame);
+
+        foreach (string key in new[] { "fast:value", "slow:value" })
+        {
+            decimal inProcess = Assert.IsType<decimal>(strategy.LastValues[key]);
+            Assert.Equal(inProcess, decimal.Parse(frame.Values[key], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture));
+        }
+    }
+
+    /// <summary>
     /// It is the warm-up, not a rolling history: the run that follows does not add to it, so a node left running
     /// for a week does not accumulate a week of values here.
     /// </summary>
