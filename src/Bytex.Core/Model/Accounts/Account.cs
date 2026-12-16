@@ -186,15 +186,17 @@ public sealed class MarginAccount : Account
 
     public IReadOnlyDictionary<MarketKey, MarginBalance> Margins => _margins;
 
+    private static void ValidateLeverage(decimal leverage) => ArgumentOutOfRangeException.ThrowIfLessThan(leverage, 1m);
+
     public void SetDefaultLeverage(decimal leverage)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(leverage, 1m);
+        ValidateLeverage(leverage);
         DefaultLeverage = leverage;
     }
 
     public void SetLeverage(MarketKey marketKey, decimal leverage)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(leverage, 1m);
+        ValidateLeverage(leverage);
         _leverages[marketKey] = leverage;
     }
 
@@ -202,6 +204,21 @@ public sealed class MarginAccount : Account
 
     public override void Apply(AccountState state)
     {
+        ArgumentNullException.ThrowIfNull(state);
+        // Validate the entire report before the base account records balances and the event.
+        if (state.DefaultLeverage is { } reportedDefault)
+        {
+            ValidateLeverage(reportedDefault);
+        }
+
+        if (state.Leverages is { } reportedLeverages)
+        {
+            foreach (decimal leverage in reportedLeverages.Values)
+            {
+                ValidateLeverage(leverage);
+            }
+        }
+
         base.Apply(state);
         foreach (MarginBalance margin in state.Margins)
         {
@@ -212,14 +229,14 @@ public sealed class MarginAccount : Account
         // told last time, so a venue that reports it once does not have to repeat it on every balance change.
         if (state.DefaultLeverage is { } fallback)
         {
-            SetDefaultLeverage(fallback);
+            DefaultLeverage = fallback;
         }
 
         if (state.Leverages is { } leverages)
         {
             foreach ((MarketKey marketKey, decimal leverage) in leverages)
             {
-                SetLeverage(marketKey, leverage);
+                _leverages[marketKey] = leverage;
             }
         }
     }

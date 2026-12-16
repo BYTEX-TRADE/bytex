@@ -245,6 +245,29 @@ public class AccountTests
         Assert.Equal(1m, account.DefaultLeverage);
     }
 
+    [Theory]
+    [InlineData(0, 5)]
+    [InlineData(5, 0)]
+    public void A_rejected_leverage_report_cannot_change_margin_account_state(int fallback, int leverage)
+    {
+        MarginAccount account = UsdtMargin();
+        MarketKey eth = EthPerp().Id;
+        AccountState update = State(AccountType.Margin, Currencies.USDT,
+            [AccountBalance.Unlocked(Usdt("90000"))], [new MarginBalance(Usdt("200"), Usdt("100"), eth)]) with
+        {
+            DefaultLeverage = fallback,
+            Leverages = new Dictionary<MarketKey, decimal> { [eth] = 10m, [BtcUsdt().Id] = leverage },
+        };
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => account.Apply(update));
+
+        Assert.Equal(Usdt("50000"), account.BalanceFree());
+        Assert.Single(account.Events);
+        Assert.Empty(account.Margins);
+        Assert.Equal(1m, account.DefaultLeverage);
+        Assert.Empty(account.Leverages);
+    }
+
     [Fact]
     public void Initial_margin_is_the_larger_of_the_leverage_share_and_the_instruments_floor()
     {
