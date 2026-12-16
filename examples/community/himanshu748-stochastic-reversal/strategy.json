@@ -1,0 +1,383 @@
+{
+  "schemaVersion": "2.0",
+  "id": "himanshu748-stochastic-reversal",
+  "name": "Stochastic reversal",
+  "description": "Buys when stochastic %K crosses back above %D from an oversold zone while ADX says the market is not trending strongly. Risk is sized from an ATR stop and managed with a fixed R target and time stop.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "stochastic",
+      "reversal",
+      "community"
+    ],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/KUCOIN/BTC-USDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "stochKPeriod",
+      "type": "int",
+      "label": "Stochastic %K period",
+      "value": "14",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "stochDPeriod",
+      "type": "int",
+      "label": "Stochastic %D period",
+      "value": "3",
+      "min": "1",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "oversold",
+      "type": "decimal",
+      "label": "Oversold below",
+      "value": "25",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "adxPeriod",
+      "type": "int",
+      "label": "ADX period",
+      "value": "14",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "maxAdx",
+      "type": "decimal",
+      "label": "Maximum ADX",
+      "value": "20",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "2",
+      "min": "0.25",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "2",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "maxPositionPct",
+      "type": "decimal",
+      "label": "Max position (% balance)",
+      "value": "2",
+      "min": "1",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "72",
+      "min": "0",
+      "max": "1000",
+      "step": "10"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "stoch",
+      "type": "ind.stoch",
+      "params": {
+        "k": {
+          "$param": "stochKPeriod"
+        },
+        "d": {
+          "$param": "stochDPeriod"
+        }
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": {
+          "$param": "adxPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "stopDistance",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "plannedStop",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "bullishCross",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "oversoldZone",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "oversold"
+        }
+      }
+    },
+    {
+      "id": "notTrending",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "maxAdx"
+        }
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": {
+            "$param": "maxPositionPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "stoch:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopDistance:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "plannedStop:a"
+    },
+    {
+      "from": "stopDistance:value",
+      "to": "plannedStop:b"
+    },
+    {
+      "from": "stoch:k",
+      "to": "bullishCross:value"
+    },
+    {
+      "from": "stoch:d",
+      "to": "bullishCross:reference"
+    },
+    {
+      "from": "stoch:k",
+      "to": "oversoldZone:a"
+    },
+    {
+      "from": "adx:value",
+      "to": "notTrending:a"
+    },
+    {
+      "from": "bullishCross:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "oversoldZone:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "notTrending:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "plannedStop:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "bullishCross",
+        "oversoldZone",
+        "notTrending",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "engine": {
+    "runId": "himanshu748-stochastic-reversal",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "KUCOIN",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-kucoin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/KUCOIN/BTC-USDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Stochastic reversal",
+      "payload": {
+        "documentPath": "./examples/community/himanshu748-stochastic-reversal/strategy.json",
+        "strategyId": "StochasticReversal-001"
+      }
+    }
+  ],
+  "outputDirectory": "./examples/community/himanshu748-stochastic-reversal/reports"
+}
