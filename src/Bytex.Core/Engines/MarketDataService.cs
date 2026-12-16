@@ -454,7 +454,10 @@ public sealed class MarketDataService : Component, IDataClientSink
                 UpdateL1Book(quote);
                 foreach (BarAggregator aggregator in AggregatorsFor(quote.MarketKey, quotes: true))
                 {
-                    aggregator.HandleQuoteTick(quote);
+                    if (aggregator is not TimeBarAggregator window || window.AcceptSource(null))
+                    {
+                        aggregator.HandleQuoteTick(quote);
+                    }
                 }
 
                 _bus.Publish(Topics.Quotes(quote.MarketKey), quote);
@@ -469,7 +472,10 @@ public sealed class MarketDataService : Component, IDataClientSink
                 _cache.AddTradeTick(trade);
                 foreach (BarAggregator aggregator in AggregatorsFor(trade.MarketKey, quotes: false))
                 {
-                    aggregator.HandleTradeTick(trade);
+                    if (aggregator is not TimeBarAggregator window || window.AcceptSource(null))
+                    {
+                        aggregator.HandleTradeTick(trade);
+                    }
                 }
 
                 _bus.Publish(Topics.Trades(trade.MarketKey), trade);
@@ -484,8 +490,12 @@ public sealed class MarketDataService : Component, IDataClientSink
                 _cache.AddBar(bar);
                 foreach (BarAggregator aggregator in _aggregators.Values)
                 {
-                    if (aggregator.CandleSeries.MarketKey == bar.CandleSeries.MarketKey && aggregator.CandleSeries.Spec.IsTimeAggregated && bar.CandleSeries.Spec.IsTimeAggregated
-                        && aggregator.CandleSeries.Spec.IntervalNanos > bar.CandleSeries.Spec.IntervalNanos && aggregator.CandleSeries.Spec.PriceType == bar.CandleSeries.Spec.PriceType)
+                    SamplingRule input = bar.CandleSeries.Spec;
+                    SamplingRule target = aggregator.CandleSeries.Spec;
+                    if (aggregator is TimeBarAggregator time && aggregator.CandleSeries.MarketKey == bar.CandleSeries.MarketKey
+                        && bar.CandleSeries.IsProvider && !bar.IsRevision && input.IsTimeAggregated && input.PriceType == target.PriceType
+                        && input.IntervalNanos > 0 && target.IntervalNanos > input.IntervalNanos
+                        && target.IntervalNanos % input.IntervalNanos == 0 && time.AcceptSource(bar.CandleSeries))
                     {
                         aggregator.HandleBar(bar);
                     }

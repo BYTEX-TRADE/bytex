@@ -571,6 +571,72 @@ public class MarketDataServiceTests
     }
 
     [Fact]
+    public void Computed_time_bar_does_not_double_count_when_both_trades_and_finer_provider_bars_arrive()
+    {
+        Harness h = new();
+        CandleSeries fiveMinutes = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/5/last/computed");
+        CandleSeries oneMinute = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider");
+        BusRecorder bars = h.Record(Topics.Bars(fiveMinutes));
+        h.Execute(new SubscribeBars(fiveMinutes, null, Guid.NewGuid(), TestOrders.T0));
+
+        // Same 3.000 volume represented by trades and by 1m provider candles; the 5m bar must count it once.
+        h.Engine.Process(Trade("10.00", "1.000", At(0, 10), "T-1"));
+        h.Engine.Process(new Bar(oneMinute, Price.Parse("10.00"), Price.Parse("10.00"), Price.Parse("10.00"), Price.Parse("10.00"), Quantity.Parse("1.000"), At(1, 0), At(1, 0)));
+        h.Engine.Process(Trade("14.00", "2.000", At(1, 10), "T-2"));
+        h.Engine.Process(new Bar(oneMinute, Price.Parse("14.00"), Price.Parse("14.00"), Price.Parse("14.00"), Price.Parse("14.00"), Quantity.Parse("2.000"), At(2, 0), At(2, 0)));
+        h.Clock.AdvanceAndRun(At(5, 0));
+
+        Bar bar = Assert.IsType<Bar>(Assert.Single(bars.Messages));
+        Assert.Equal(Quantity.Parse("3.000"), bar.Volume);
+
+        // The next window can use provider candles even though the first one used trades.
+        Price price = Price.Parse("12.00");
+        h.Engine.Process(new Bar(oneMinute, price, price, price, price, Quantity.Parse("4.000"), At(6, 0), At(6, 0)));
+        h.Engine.Process(Trade("12.00", "4.000", At(6, 10), "T-3"));
+        h.Clock.AdvanceAndRun(At(10, 0));
+        Assert.Equal(2, bars.Messages.Count);
+        Assert.Equal(Quantity.Parse("4.000"), Assert.IsType<Bar>(bars.Messages.Last()).Volume);
+    }
+
+    [Fact]
+    public void Computed_time_bar_does_not_double_count_across_multiple_finer_provider_series()
+    {
+        Harness h = new();
+        CandleSeries fifteenMinutes = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/15/last/computed");
+        CandleSeries oneMinute = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider");
+        CandleSeries fiveMinutes = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/5/last/provider");
+        BusRecorder bars = h.Record(Topics.Bars(fifteenMinutes));
+        h.Execute(new SubscribeBars(fifteenMinutes, null, Guid.NewGuid(), TestOrders.T0));
+
+        // 1m bars total 1 + 2 + 3 = 6.000; the overlapping 5m provider bar reports the same 6.000.
+        h.Engine.Process(new Bar(oneMinute, Price.Parse("10.00"), Price.Parse("11.00"), Price.Parse("9.00"), Price.Parse("10.50"), Quantity.Parse("1.000"), At(1, 0), At(1, 0)));
+        h.Engine.Process(new Bar(oneMinute, Price.Parse("10.50"), Price.Parse("12.00"), Price.Parse("10.00"), Price.Parse("11.50"), Quantity.Parse("2.000"), At(2, 0), At(2, 0)));
+        h.Engine.Process(new Bar(oneMinute, Price.Parse("11.50"), Price.Parse("13.00"), Price.Parse("11.00"), Price.Parse("12.50"), Quantity.Parse("3.000"), At(3, 0), At(3, 0)));
+        h.Engine.Process(new Bar(fiveMinutes, Price.Parse("10.00"), Price.Parse("13.00"), Price.Parse("9.00"), Price.Parse("12.50"), Quantity.Parse("6.000"), At(5, 0), At(5, 0)));
+        h.Clock.AdvanceAndRun(At(15, 0));
+
+        Bar bar = Assert.IsType<Bar>(Assert.Single(bars.Messages));
+        Assert.Equal(Quantity.Parse("6.000"), bar.Volume);
+    }
+
+    [Fact]
+    public void Non_divisible_provider_bars_do_not_feed_a_computed_time_bar()
+    {
+        Harness h = new();
+        CandleSeries fiveMinutes = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/5/last/computed");
+        CandleSeries twoMinutes = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/2/last/provider");
+        BusRecorder bars = h.Record(Topics.Bars(fiveMinutes));
+        h.Execute(new SubscribeBars(fiveMinutes, null, Guid.NewGuid(), TestOrders.T0));
+
+        // 2 minutes does not divide 5 minutes (5 % 2 != 0), so [04:00, 06:00] straddles the 05:00 boundary.
+        h.Engine.Process(new Bar(twoMinutes, Price.Parse("10.00"), Price.Parse("11.00"), Price.Parse("9.00"), Price.Parse("10.50"), Quantity.Parse("2.000"), At(2, 0), At(2, 0)));
+        h.Engine.Process(new Bar(twoMinutes, Price.Parse("10.50"), Price.Parse("12.00"), Price.Parse("10.00"), Price.Parse("11.50"), Quantity.Parse("2.000"), At(4, 0), At(4, 0)));
+        h.Clock.AdvanceAndRun(At(5, 0));
+
+        Assert.Empty(bars.Messages);
+    }
+
+    [Fact]
     public void Book_deltas_build_the_cached_book_and_are_published_as_a_batch()
     {
         Harness h = new();
