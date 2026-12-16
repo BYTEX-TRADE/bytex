@@ -2,8 +2,13 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
+using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Trading;
+using Bytex.Indicators;
 
 namespace Bytex.Backtest.Tests;
 
@@ -186,5 +191,55 @@ public sealed class DeterminismAndResetTests
         sim.Run();
 
         Assert.Equal(first, sim.Engine.GetResult().Orders.Select(o => o.ClientOrderId.Value).ToList());
+    }
+
+    /// <summary>
+    /// A strategy that only watches an EMA(3) it registered for the minute bars, the way the getting-started EMA cross
+    /// does, and leaves resetting to the engine: it has no OnReset of its own.
+    /// </summary>
+    private sealed class RegisteredEmaWatcher : Strategy
+    {
+        private readonly CandleSeries _candleSeries;
+        private readonly ExponentialMovingAverage _ema = new(3);
+
+        public RegisteredEmaWatcher(CandleSeries candleSeries)
+            : base(new StrategyConfig { StrategyId = new StrategyId("Watcher-001") })
+        {
+            _candleSeries = candleSeries;
+        }
+
+        public List<(bool Initialized, decimal Value)> Seen { get; } = new();
+
+        protected override void OnStart()
+        {
+            RegisterIndicatorForBars(_candleSeries, _ema);
+            SubscribeBars(_candleSeries);
+        }
+
+        protected override void OnBar(Bar bar) => Seen.Add((_ema.IsInitialized, _ema.Value));
+    }
+
+    [Fact]
+    public void Run_after_reset_starts_indicators_registered_for_bars_from_nothing()
+    {
+        // EMA(3) has alpha 0.5 and is seeded with the first close: closes 100, 98, 96 give 100, 99, 97.5, ready on the
+        // third bar. A second run over the same bars must see the same three values, not the first run's EMA carried on.
+        CurrencyPair spot = TestInstruments.Spot();
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "reset-indicators" });
+        engine.AddInstrument(spot);
+        engine.AddVenue(new SimulatedVenueConfig { Venue = TestInstruments.Sim, StartingBalances = [new Money(10_000m, Currencies.USDT)] });
+        engine.AddData(GoldenEmaCrossBacktestTests.Bars(spot).Cast<IData>());
+        RegisteredEmaWatcher watcher = new(Scripted.MinuteBars(spot));
+        engine.AddStrategy(watcher);
+
+        engine.Run();
+        List<(bool Initialized, decimal Value)> first = watcher.Seen.ToList();
+        engine.Reset();
+        watcher.Seen.Clear();
+        engine.Run();
+
+        Assert.Equal([(false, 100m), (false, 99m), (true, 97.5m)], first.Take(3));
+        Assert.Equal([(false, 100m), (false, 99m), (true, 97.5m)], watcher.Seen.Take(3));
+        Assert.Equal(first, watcher.Seen);
     }
 }
