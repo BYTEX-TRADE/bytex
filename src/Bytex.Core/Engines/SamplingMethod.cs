@@ -250,13 +250,25 @@ public sealed class ValueBarAggregator : BarAggregator
 
     protected override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime)
     {
-        decimal remainingValue = size.Value * price.Value;
+        decimal unitValue = Math.Abs(price.Value);
+        if (unitValue == 0m)
+        {
+            // A zero-price trade adds volume and a price observation without advancing the value threshold.
+            if (size.IsPositive)
+            {
+                Builder.Update(price, size, eventTime);
+            }
+
+            return;
+        }
+
+        decimal remainingValue = size.Value * unitValue;
         decimal step = CandleSeries.Spec.Step;
         while (remainingValue > 0m)
         {
             decimal room = step - _cumulative;
             decimal takeValue = Math.Min(room, remainingValue);
-            decimal takeSize = price.Value == 0m ? 0m : takeValue / price.Value;
+            decimal takeSize = takeValue / unitValue;
             Builder.Update(price, new Quantity(takeSize, size.Precision), eventTime);
             _cumulative += takeValue;
             remainingValue -= takeValue;
