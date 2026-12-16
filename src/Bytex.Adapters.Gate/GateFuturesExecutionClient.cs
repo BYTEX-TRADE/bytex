@@ -737,9 +737,12 @@ public class GateFuturesExecutionClient : ExecutionClientBase
 
     public override async Task<IReadOnlyList<OrderStatusReport>> GenerateOrderStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, bool openOnly, CancellationToken ct)
     {
+        const int pageSize = 100;
+        const int maxPages = 100;
         Dictionary<string, string> query = new(StringComparer.Ordinal)
         {
             ["status"] = openOnly ? "open" : "finished",
+            ["limit"] = pageSize.ToString(CultureInfo.InvariantCulture),
         };
 
         if (marketKey is { } id)
@@ -748,19 +751,36 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         }
 
         List<OrderStatusReport> reports = new();
-        JsonElement data = await _http.GetSignedAsync(Prefix + "/orders", query, ct).ConfigureAwait(false);
-        if (data.ValueKind != JsonValueKind.Array)
+        HashSet<VenueOrderId> seen = new();
+        for (int page = 0; page < maxPages; page++)
         {
-            return reports;
-        }
-
-        foreach (JsonElement o in data.EnumerateArray())
-        {
-            if (ParseOrder(o) is { } report
-                && (start is not { } from || report.TsLast >= from)
-                && (end is not { } to || report.TsLast <= to))
+            if (page > 0)
             {
-                reports.Add(report);
+                query["offset"] = (page * pageSize).ToString(CultureInfo.InvariantCulture);
+            }
+
+            JsonElement data = await _http.GetSignedAsync(Prefix + "/orders", query, ct).ConfigureAwait(false);
+            if (data.ValueKind != JsonValueKind.Array)
+            {
+                break;
+            }
+
+            int count = 0;
+            foreach (JsonElement o in data.EnumerateArray())
+            {
+                count++;
+                if (ParseOrder(o) is { } report
+                    && (start is not { } from || report.TsLast >= from)
+                    && (end is not { } to || report.TsLast <= to)
+                    && seen.Add(report.VenueOrderId))
+                {
+                    reports.Add(report);
+                }
+            }
+
+            if (count < pageSize)
+            {
+                break;
             }
         }
 
