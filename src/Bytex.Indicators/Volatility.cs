@@ -39,18 +39,15 @@ public sealed class AverageTrueRange : Indicator
             trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
         }
 
+        int nextCount = _count + 1;
+        decimal nextValue = nextCount <= _period
+            ? Value + (trueRange - Value) / nextCount
+            : Value + (trueRange - Value) / _period;
+
         _lastClose = close;
         HasInputs = true;
-        _count++;
-        if (_count <= _period)
-        {
-            Value += (trueRange - Value) / _count;
-        }
-        else
-        {
-            Value = (Value * (_period - 1) + trueRange) / _period;
-        }
-
+        _count = nextCount;
+        Value = nextValue;
         IsInitialized = _count >= _period;
     }
 

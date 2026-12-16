@@ -146,4 +146,26 @@ public class AverageTrueRangeTests
         atr.Update(Make.Bar(high: 11m, low: 9m, close: 10m));
         Assert.Equal(2m, atr.Value);
     }
+
+    [Fact]
+    public void Post_warmup_smoothing_does_not_overflow_on_large_bounded_true_ranges()
+    {
+        // period = 100: warm-up uses Value += (tr - Value) / count and settles at 1e27.
+        // Bar 101 has tr = 2e27: exact Wilder ATR = 1e27 + (2e27 - 1e27) / 100 = 1.01e27.
+        // Bar 102 has tr = 0:    exact Wilder ATR = 1.01e27 + (0 - 1.01e27) / 100 = 0.9999e27.
+        AverageTrueRange atr = new(100);
+        for (int i = 0; i < 100; i++)
+        {
+            atr.Update(1_000_000_000_000_000_000_000_000_000m, 0m, 0m);
+        }
+
+        Assert.True(atr.IsInitialized);
+        Assert.Equal(1_000_000_000_000_000_000_000_000_000m, atr.Value);
+
+        atr.Update(2_000_000_000_000_000_000_000_000_000m, 0m, 0m);
+        Assert.Equal(1_010_000_000_000_000_000_000_000_000m, atr.Value);
+
+        atr.Update(0m, 0m, 0m);
+        Assert.Equal(999_900_000_000_000_000_000_000_000m, atr.Value);
+    }
 }
