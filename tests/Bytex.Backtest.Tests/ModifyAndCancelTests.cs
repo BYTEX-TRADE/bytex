@@ -1,7 +1,12 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
+using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
+using Bytex.Core.Trading;
 
 namespace Bytex.Backtest.Tests;
 
@@ -235,5 +240,201 @@ public sealed class ModifyAndCancelTests
         Core.Model.Reports.PositionStatusReport positionReport = Assert.Single(status.PositionReports);
         Assert.Equal(PositionSide.Short, positionReport.PositionSide);
         Assert.Equal(sim.Qty(2m), positionReport.Quantity);
+    }
+
+    [Fact]
+    public void Cancelling_a_crossing_limit_inside_OnOrderAccepted_does_not_fill_the_cancelled_order()
+    {
+        Instrument spot = TestInstruments.Spot();
+        using BacktestEngine engine = CreateEngine(spot);
+        CallbackCancelStrategy strategy = new(
+            spot,
+            onQuote: (s, _) =>
+            {
+                if (s.Tracked is null)
+                {
+                    s.Tracked = s.Place(s.Factory.Limit(spot.Id, OrderSide.Buy, spot.MakeQuantity(1m), spot.MakePrice(100.20m)));
+                }
+            },
+            cancelOnAccepted: true);
+        engine.AddStrategy(strategy);
+        engine.AddData([Scripted.Quote(spot, 1000, 100.00m, 100.10m), Scripted.Quote(spot, 2000, 100.00m, 100.10m)]);
+
+        engine.Run();
+
+        Assert.NotNull(strategy.Tracked);
+        Assert.Equal(OrderStatus.Canceled, strategy.Tracked!.Status);
+        Assert.Empty(strategy.Tracked.Events.OfType<OrderFilled>());
+        Assert.Empty(engine.Cache.Positions());
+    }
+
+    [Fact]
+    public void Cancelling_a_trailing_stop_inside_OnOrderAccepted_does_not_initialize_or_update_it()
+    {
+        Instrument spot = TestInstruments.Spot();
+        using BacktestEngine engine = CreateEngine(spot);
+        int updateEvents = 0;
+        engine.TradingRuntime.MessageBus.Subscribe("events.*", msg =>
+        {
+            if (msg is OrderUpdated)
+            {
+                updateEvents++;
+            }
+        });
+        CallbackCancelStrategy strategy = new(
+            spot,
+            onQuote: (s, _) =>
+            {
+                if (s.Tracked is null)
+                {
+                    s.Place(s.Factory.TrailingStopMarket(spot.Id, OrderSide.Sell, spot.MakeQuantity(1m), 1.00m));
+                }
+            },
+            cancelOnAccepted: true);
+        engine.AddStrategy(strategy);
+        engine.AddData([Scripted.Quote(spot, 1000, 100.00m, 100.10m), Scripted.Quote(spot, 2000, 100.00m, 100.10m)]);
+
+        engine.Run();
+
+        Assert.NotNull(strategy.Tracked);
+        Assert.Equal(OrderStatus.Canceled, strategy.Tracked!.Status);
+        Assert.Equal(0, updateEvents);
+        Assert.Empty(strategy.Tracked.Events.OfType<OrderUpdated>());
+    }
+
+    [Fact]
+    public void Cancelling_a_crossing_modify_inside_OnOrderUpdated_does_not_fill_the_cancelled_order()
+    {
+        Instrument spot = TestInstruments.Spot();
+        using BacktestEngine engine = CreateEngine(spot);
+        int quotes = 0;
+        CallbackCancelStrategy strategy = new(
+            spot,
+            onQuote: (s, _) =>
+            {
+                quotes++;
+                if (quotes == 1)
+                {
+                    s.Tracked = s.Place(s.Factory.Limit(spot.Id, OrderSide.Buy, spot.MakeQuantity(1m), spot.MakePrice(99.00m)));
+                }
+                else if (quotes == 2)
+                {
+                    s.Amend(s.Tracked!, price: spot.MakePrice(100.20m));
+                }
+            },
+            cancelOnUpdated: true);
+        engine.AddStrategy(strategy);
+        engine.AddData([Scripted.Quote(spot, 1000, 100.00m, 100.10m), Scripted.Quote(spot, 2000, 100.00m, 100.10m)]);
+
+        engine.Run();
+
+        Assert.NotNull(strategy.Tracked);
+        Assert.Equal(OrderStatus.Canceled, strategy.Tracked!.Status);
+        Assert.Empty(strategy.Tracked.Events.OfType<OrderFilled>());
+        Assert.Empty(engine.Cache.Positions());
+    }
+
+    [Fact]
+    public void Cancelling_a_stop_market_inside_OnOrderTriggered_does_not_fill_the_cancelled_order()
+    {
+        Instrument spot = TestInstruments.Spot();
+        using BacktestEngine engine = CreateEngine(spot);
+        CallbackCancelStrategy strategy = new(
+            spot,
+            onQuote: (s, _) =>
+            {
+                if (s.Tracked is null)
+                {
+                    s.Tracked = s.Place(s.Factory.StopMarket(spot.Id, OrderSide.Buy, spot.MakeQuantity(1m), spot.MakePrice(101.00m)));
+                }
+            },
+            cancelOnTriggered: true);
+        engine.AddStrategy(strategy);
+        engine.AddData([Scripted.Quote(spot, 1000, 100.00m, 100.10m), Scripted.Quote(spot, 2000, 101.00m, 101.10m)]);
+
+        engine.Run();
+
+        Assert.NotNull(strategy.Tracked);
+        Assert.Equal(OrderStatus.Canceled, strategy.Tracked!.Status);
+        Assert.Empty(strategy.Tracked.Events.OfType<OrderFilled>());
+        Assert.Empty(engine.Cache.Positions());
+    }
+
+    private static BacktestEngine CreateEngine(Instrument spot)
+    {
+        BacktestEngine engine = new();
+        engine.AddInstrument(spot);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = spot.Venue,
+            AccountType = AccountType.Cash,
+            StartingBalances = [new Money(100_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
+        });
+        return engine;
+    }
+
+    private sealed class CallbackCancelStrategy : Strategy<StrategyConfig>
+    {
+        private readonly Instrument _instrument;
+        private readonly Action<CallbackCancelStrategy, QuoteTick> _onQuote;
+        private readonly bool _cancelOnAccepted;
+        private readonly bool _cancelOnUpdated;
+        private readonly bool _cancelOnTriggered;
+
+        public CallbackCancelStrategy(
+            Instrument instrument,
+            Action<CallbackCancelStrategy, QuoteTick> onQuote,
+            bool cancelOnAccepted = false,
+            bool cancelOnUpdated = false,
+            bool cancelOnTriggered = false)
+            : base(new StrategyConfig { StrategyId = new StrategyId("CallbackCancel-001") })
+        {
+            _instrument = instrument;
+            _onQuote = onQuote;
+            _cancelOnAccepted = cancelOnAccepted;
+            _cancelOnUpdated = cancelOnUpdated;
+            _cancelOnTriggered = cancelOnTriggered;
+        }
+
+        public Order? Tracked { get; set; }
+
+        public OrderFactory Factory => OrderFactory;
+
+        public T Place<T>(T order) where T : Order
+        {
+            Tracked = order;
+            SubmitOrder(order);
+            return order;
+        }
+
+        public void Amend(Order order, Quantity? quantity = null, Price? price = null) => ModifyOrder(order, quantity, price);
+
+        protected override void OnStart() => SubscribeQuoteTicks(_instrument.Id);
+
+        protected override void OnQuoteTick(QuoteTick tick) => _onQuote(this, tick);
+
+        protected override void OnOrderAccepted(OrderAccepted e)
+        {
+            if (_cancelOnAccepted && Tracked is { IsClosed: false })
+            {
+                CancelOrder(Tracked);
+            }
+        }
+
+        protected override void OnOrderUpdated(OrderUpdated e)
+        {
+            if (_cancelOnUpdated && Tracked is { IsClosed: false })
+            {
+                CancelOrder(Tracked);
+            }
+        }
+
+        protected override void OnOrderTriggered(OrderTriggered e)
+        {
+            if (_cancelOnTriggered && Tracked is { IsClosed: false })
+            {
+                CancelOrder(Tracked);
+            }
+        }
     }
 }

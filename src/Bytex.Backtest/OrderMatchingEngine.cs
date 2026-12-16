@@ -568,12 +568,18 @@ internal sealed class OrderMatchingEngine
         // cancel it owed the order, for one - reaches a venue that already holds it.
         _orders.Add(order);
         Accept();
+        // The strategy can cancel synchronously while it handles the acknowledgement.
+        if (order.IsClosed)
+        {
+            return;
+        }
+
         if (order.Type is OrderType.TrailingStopMarket or OrderType.TrailingStopLimit)
         {
             InitializeTrailing(order);
         }
 
-        if (AwaitingActivation(order))
+        if (AwaitingActivation(order) || order.IsClosed)
         {
             return;
         }
@@ -660,6 +666,11 @@ internal sealed class OrderMatchingEngine
         }
 
         _host.OnUpdated(order, newQuantity, price ?? order.Price, triggerPrice ?? order.TriggerPrice, ts);
+        if (order.IsClosed)
+        {
+            return;
+        }
+
         if (triggerPrice is not null && _trailingTriggers.ContainsKey(order.ClientOrderId))
         {
             _trailingTriggers[order.ClientOrderId] = triggerPrice.Value.Value;
@@ -800,7 +811,7 @@ internal sealed class OrderMatchingEngine
                 continue;
             }
 
-            if (AwaitingActivation(order))
+            if (AwaitingActivation(order) || order.IsClosed)
             {
                 continue;
             }
@@ -812,6 +823,11 @@ internal sealed class OrderMatchingEngine
             }
 
             UpdateTrailing(order);
+            if (order.IsClosed)
+            {
+                continue;
+            }
+
             MatchOrder(order, aggressive: false);
         }
     }
@@ -836,7 +852,10 @@ internal sealed class OrderMatchingEngine
                 if (!triggered && IsStopTriggered(order.Side, CurrentTrigger(order), order.TriggerType))
                 {
                     Trigger(order);
-                    FillStopMarket(order);
+                    if (!order.IsClosed)
+                    {
+                        FillStopMarket(order);
+                    }
                 }
 
                 break;
@@ -846,7 +865,10 @@ internal sealed class OrderMatchingEngine
                 if (!triggered && IsStopTriggered(order.Side, CurrentTrigger(order), order.TriggerType))
                 {
                     Trigger(order);
-                    MatchLimit(order, order.Price!.Value.Value, aggressive: true);
+                    if (!order.IsClosed)
+                    {
+                        MatchLimit(order, order.Price!.Value.Value, aggressive: true);
+                    }
                 }
                 else if (triggered)
                 {
@@ -874,8 +896,11 @@ internal sealed class OrderMatchingEngine
                 if (!triggered && IsTouched(order.Side, order.TriggerPrice!.Value.Value, order.TriggerType))
                 {
                     Trigger(order);
-                    _orders.Remove(order);
-                    FillMarket(order, LiquiditySide.Taker, order.TriggerPrice!.Value.Value);
+                    if (!order.IsClosed)
+                    {
+                        _orders.Remove(order);
+                        FillMarket(order, LiquiditySide.Taker, order.TriggerPrice!.Value.Value);
+                    }
                 }
 
                 break;
@@ -884,7 +909,10 @@ internal sealed class OrderMatchingEngine
                 if (!triggered && IsTouched(order.Side, order.TriggerPrice!.Value.Value, order.TriggerType))
                 {
                     Trigger(order);
-                    MatchLimit(order, order.Price!.Value.Value, aggressive: true);
+                    if (!order.IsClosed)
+                    {
+                        MatchLimit(order, order.Price!.Value.Value, aggressive: true);
+                    }
                 }
                 else if (triggered)
                 {
