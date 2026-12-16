@@ -443,7 +443,12 @@ public class GateFuturesDataClient : DataClientBase
         }
     }
 
-    /// <summary>Best bid and ask, with the sizes in contracts and the timestamp in whole milliseconds.</summary>
+    /// <summary>
+    /// Best bid and ask, with the sizes in contracts and the timestamp in whole milliseconds. An empty side arrives as
+    /// an EMPTY STRING for its price and 0 for its size - the venue's documented way of saying there are no bids, or
+    /// no asks - and that parses to a price of 0. A book with no bid or no ask is not a quote, as the depth snapshot
+    /// below already holds, so nothing is published for it.
+    /// </summary>
     private void HandleBookTicker(JsonElement d)
     {
         if (Find(GateFuturesVenue.ToMarketKey(d.Str("s"))) is not { } instrument)
@@ -451,10 +456,17 @@ public class GateFuturesDataClient : DataClientBase
             return;
         }
 
+        decimal bid = d.Dec("b");
+        decimal ask = d.Dec("a");
+        if (bid <= 0m || ask <= 0m)
+        {
+            return;
+        }
+
         HandleData(new QuoteTick(
             instrument.Id,
-            instrument.MakePrice(d.Dec("b")),
-            instrument.MakePrice(d.Dec("a")),
+            instrument.MakePrice(bid),
+            instrument.MakePrice(ask),
             GateFuturesVenue.ToQuantity(instrument, d.Dec("B")),
             GateFuturesVenue.ToQuantity(instrument, d.Dec("A")),
             d.Ms("t"),
