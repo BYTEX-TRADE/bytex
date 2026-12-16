@@ -1119,7 +1119,11 @@ internal static class ActionNodes
                 o.Refresh(Services);
                 if (o.PendingFilled)
                 {
-                    _filled++;
+                    if (o.Id is { } orderId && Services.Cache.Order(orderId)?.Status == OrderStatus.Filled)
+                    {
+                        _filled++;
+                    }
+
                     o.PendingFilled = false;
                 }
             }
