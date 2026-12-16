@@ -41,3 +41,10 @@ secrets.json
 ## OS
 .DS_Store
 Thumbs.db
+
+## Local Bytex strategy development data
+/bytex-generated-examples/
+/catalog/
+/community-reproduction-reports/
+/node-catalog.txt
+/reports/

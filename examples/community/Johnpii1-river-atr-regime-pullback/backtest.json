@@ -1,0 +1,41 @@
+﻿{
+    "outputDirectory":  "./reports",
+    "engine":  {
+                   "runId":  "river-atr-regime-pullback-synthetic-5000",
+                   "tradingRuntime":  {
+                                          "moduleHostId":  "BACKTESTER-001"
+                                      }
+               },
+    "data":  [
+                 {
+                     "candleSeries":  "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+                     "catalogPath":  "./catalog",
+                     "dataKind":  "bars"
+                 }
+             ],
+    "strategies":  [
+                       {
+                           "name":  "River ATR Regime Pullback",
+                           "providerId":  "bytex.document",
+                           "payload":  {
+                                           "strategyId":  "river-atr-regime-pullback",
+                                           "documentPath":  "./examples/community/Johnpii1-river-atr-regime-pullback/strategy.json"
+                                       }
+                       }
+                   ],
+    "venues":  [
+                   {
+                       "fillSizing":  "AvailableSize",
+                       "probSlippage":  0,
+                       "fillModelSeed":  42,
+                       "accountType":  "cash",
+                       "startingBalances":  [
+                                                "1000000 USDT",
+                                                "10 BTC"
+                                            ],
+                       "venue":  "SIM",
+                       "barExecution":  "OhlcPath",
+                       "probFillOnLimit":  1
+                   }
+               ]
+}
