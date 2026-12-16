@@ -256,7 +256,8 @@ public sealed class DocumentValidator
                 f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesInvalid, $"Bar type '{b.Ref}' refers to unknown instrument '{b.Instrument}'."));
             }
 
-            if (!Enum.TryParse<SamplingMethod>(b.Aggregation, true, out _) || !Enum.TryParse<PriceType>(b.PriceType, true, out _) || !Enum.TryParse<CandleOrigin>(b.Source, true, out _) || b.Step <= 0)
+            if (b.Step <= 0 || !IsSingleValue<SamplingMethod>(b.Aggregation)
+                || !IsSingleValue<PriceType>(b.PriceType) || !IsSingleValue<CandleOrigin>(b.Source))
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesInvalid, $"Bar type '{b.Ref}' has an invalid step, aggregation, price type, or source."));
             }
@@ -1078,6 +1079,10 @@ public sealed class DocumentValidator
         marketKey,
         new SamplingRule(reference.Step, Enum.Parse<SamplingMethod>(reference.Aggregation, true), Enum.Parse<PriceType>(reference.PriceType, true)),
         Enum.Parse<CandleOrigin>(reference.Source, true));
+
+    // TryParse also accepts undefined numbers and comma-separated combinations, even for non-flag enums.
+    private static bool IsSingleValue<T>(string text) where T : struct, Enum =>
+        Enum.TryParse<T>(text, true, out T value) && Enum.IsDefined(value) && !text.Contains(',');
 
     private static bool TryParseInstrument(string id)
     {

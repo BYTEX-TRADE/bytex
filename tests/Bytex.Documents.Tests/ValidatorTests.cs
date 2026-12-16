@@ -130,6 +130,24 @@ public class ValidatorTests
         Assert.True(Check(Sound() with { SchemaVersion = "2.7" }).IsValid);
     }
 
+    [Theory]
+    [InlineData("999", "last", "provider")]
+    [InlineData("minute", "999", "provider")]
+    [InlineData("minute", "last", "999")]
+    [InlineData("minute", "bid, ask", "provider")]
+    public void Each_bar_setting_must_select_one_defined_enum_value(string aggregation, string priceType, string source)
+    {
+        StrategyDocument doc = Sound();
+        CandleSeriesRef series = doc.CandleSeriesDefinitions[0] with
+        {
+            Aggregation = aggregation,
+            PriceType = priceType,
+            Source = source,
+        };
+
+        Block(doc with { CandleSeriesDefinitions = [series] }, Codes.CandleSeriesInvalid);
+    }
+
     [Fact]
     public void A_document_says_what_it_trades_and_what_it_watches()
     {
