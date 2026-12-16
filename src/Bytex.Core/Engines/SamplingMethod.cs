@@ -274,6 +274,7 @@ public sealed class ValueBarAggregator : BarAggregator
 /// </summary>
 public sealed class TimeBarAggregator : BarAggregator
 {
+    private CandleSeries? _barSource;
     private readonly string _timerName;
     private readonly long _intervalNanos;
     private readonly bool _buildWithNoUpdates;
@@ -302,6 +303,17 @@ public sealed class TimeBarAggregator : BarAggregator
         _timerName = $"bar-{candleSeries}";
         _buildWithNoUpdates = buildWithNoUpdates;
         _timestampOnClose = timestampOnClose;
+    }
+
+    // A null source means raw ticks. Build and Reset both clear the builder for the next window.
+    internal bool AcceptSource(CandleSeries? source)
+    {
+        if (!Builder.IsInitialized)
+        {
+            _barSource = source;
+        }
+
+        return _barSource == source;
     }
 
     public void Start()
