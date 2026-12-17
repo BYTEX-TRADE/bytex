@@ -128,8 +128,14 @@ public sealed class ContingentOrderTests
             Assert.Equal(OrderStatus.Accepted, report.OrderStatus);
         });
 
-        sim.Exchange.Reset();
+        sim.Engine.Reset();
         Assert.Empty(sim.Exchange.GenerateMassStatus().OrderReports);
+
+        // Replaying the same bracket reuses its client IDs. Each dormant exit should appear only once.
+        sim.Run();
+        var replay = sim.Exchange.GenerateMassStatus().OrderReports;
+        Assert.Equal(3, replay.Count);
+        Assert.All(reports, previous => Assert.Single(replay, r => r.ClientOrderId == previous.ClientOrderId));
     }
 
     [Fact]

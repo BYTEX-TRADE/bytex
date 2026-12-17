@@ -290,7 +290,6 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         _owners.Clear();
         _reserved.Clear();
         _locked.Clear();
-        _pendingChildren.Clear();
         _announcedChildren.Clear();
         foreach (Money balance in _config.StartingBalances)
         {
@@ -1340,7 +1339,12 @@ public sealed class SimulatedExchange : IMatchingEngineHost
 
         foreach (Order child in _pendingChildren)
         {
-            orders.Add(Report(child, _announcedChildren[child.ClientOrderId], OrderStatus.Accepted));
+            // A reset can reuse client IDs. Only report the child registered for this run.
+            if (_announcedChildren.TryGetValue(child.ClientOrderId, out VenueOrderId announced)
+                && ReferenceEquals(_orders.GetValueOrDefault(child.ClientOrderId), child))
+            {
+                orders.Add(Report(child, announced, OrderStatus.Accepted));
+            }
         }
 
         List<PositionStatusReport> positions = new();
