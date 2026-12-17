@@ -331,7 +331,10 @@ public sealed class BacktestResult
             Trades = trades,
             EquityCurves = curves,
             Orders = orders.Select(OrderReportRow.From).ToList(),
-            Fills = orders.SelectMany(o => o.Events.OfType<OrderFilled>()).OrderBy(f => f.EventTime).Select(FillReportRow.From).ToList(),
+            Fills = orders.SelectMany(o => o.Events.OfType<OrderFilled>())
+                .OrderBy(f => f.EventTime)
+                .ThenBy(engine.FillSequence)
+                .Select(FillReportRow.From).ToList(),
             Positions = positions.Select(p => PositionReportRow.From(p, cache)).ToList(),
             Accounts = accounts.SelectMany(a => a.Events.SelectMany(e => e.Balances.Select(b => new AccountReportRow(a.Id, e.EventTime, b.Currency, b.Total.Amount, b.Locked.Amount, b.Free.Amount)))).OrderBy(r => r.Timestamp).ToList(),
             Funding = engine.Exchanges.Values
