@@ -141,4 +141,60 @@ public class RollingWindowTests
 
         Assert.Equal(closes.TakeLast(7).Sum(), window.Sum);
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void Replacing_a_large_value_preserves_the_small_new_value_in_the_sum(int sign)
+    {
+        RollingWindow window = new(1);
+        window.Add(sign * 1e28m);
+        window.Add(sign * 0.1m);
+
+        Assert.Equal(sign * 0.1m, window.Latest);
+        Assert.Equal(window.Latest, window.Sum);
+        Assert.Equal(window.Latest, window.Average);
+    }
+
+    [Fact]
+    public void A_failed_eviction_preserves_the_full_window_and_its_next_write_position()
+    {
+        RollingWindow window = new(2);
+        window.Add(2m);
+        window.Add(1m);
+
+        Assert.Throws<OverflowException>(() => window.Add(decimal.MaxValue));
+        Assert.Equal(2, window.Count);
+        Assert.Equal(2m, window.Oldest);
+        Assert.Equal(1m, window.Latest);
+        Assert.Equal(3m, window.Sum);
+
+        window.Add(4m);
+        Assert.Equal(1m, window.Oldest);
+        Assert.Equal(5m, window.Sum);
+    }
+
+    [Fact]
+    public void Add_remains_atomic_on_overflow_and_avoids_spurious_overflow_on_same_sign_eviction()
+    {
+        RollingWindow w = new(2);
+        decimal half = decimal.MaxValue / 2m;
+        w.Add(half);
+        Assert.Throws<OverflowException>(() => w.Add(decimal.MaxValue));
+
+        Assert.Equal(1, w.Count);
+        Assert.False(w.IsFull);
+        Assert.Equal(half, w.Oldest);
+        Assert.Equal(half, w.Latest);
+        Assert.Equal(half, w.Sum);
+
+        RollingWindow signed = new(3);
+        decimal big = 50_000_000_000_000_000_000_000_000_000m;
+        signed.Add(-big);
+        signed.Add(big);
+        signed.Add(big);
+        signed.Add(-big);
+
+        Assert.Equal(big, signed.Sum);
+    }
 }

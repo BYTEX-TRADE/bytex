@@ -65,18 +65,32 @@ public sealed class RollingWindow
 
     public void Add(decimal value)
     {
-        if (IsFull)
-        {
-            Sum -= _buffer[_head];
-        }
-        else
+        decimal nextSum = IsFull ? ReplaceInSum(Sum, _buffer[_head], value) : Sum + value;
+        if (!IsFull)
         {
             Count++;
         }
 
         _buffer[_head] = value;
-        Sum += value;
+        Sum = nextSum;
         _head = (_head + 1) % _buffer.Length;
+    }
+
+    private static decimal ReplaceInSum(decimal sum, decimal evicted, decimal value)
+    {
+        decimal remaining;
+        try
+        {
+            // Computing the difference between a tiny replacement and a large eviction can lose the replacement.
+            remaining = sum - evicted;
+        }
+        catch (OverflowException)
+        {
+            // The remaining values alone can exceed decimal's range even when the new total fits.
+            return sum + (value - evicted);
+        }
+
+        return remaining + value;
     }
 
     /// <summary>Index 0 is the oldest value.</summary>
