@@ -188,6 +188,60 @@ public sealed class HullMovingAverage : MovingAverage
 }
 
 /// <summary>
+/// Zero-lag exponential moving average (John Ehlers &amp; Ric Way, 1994).
+///
+/// <para>
+/// Compensates for EMA lag by applying an exponential moving average of <c>period</c> to the
+/// lag-adjusted price <c>price + (price - price[t - lag])</c>, where <c>lag = (period - 1) / 2</c>.
+/// Waits until the lag window is full before seeding the inner EMA so <see cref="Indicator.IsInitialized"/>
+/// flips on bar <c>lag + period</c>.
+/// </para>
+/// </summary>
+public sealed class ZeroLagExponentialMovingAverage : MovingAverage
+{
+    private readonly RollingWindow _window;
+    private readonly ExponentialMovingAverage _ema;
+
+    public ZeroLagExponentialMovingAverage(int period, PriceType priceType = PriceType.Last)
+        : base("ZLEMA", period, priceType)
+    {
+        Lag = (period - 1) / 2;
+        _window = new RollingWindow(Lag + 1);
+        _ema = new ExponentialMovingAverage(period);
+    }
+
+    /// <summary>Lookback offset <c>(Period - 1) / 2</c> used to cancel EMA phase lag.</summary>
+    public int Lag { get; }
+
+    /// <summary>Smoothing factor <c>2 / (Period + 1)</c> of the underlying EMA.</summary>
+    public decimal Alpha => _ema.Alpha;
+
+    public override void UpdateRaw(decimal value)
+    {
+        _window.Add(value);
+        HasInputs = true;
+        Count++;
+
+        if (_window.IsFull)
+        {
+            // Written as value + (value - oldest) rather than 2 * value - oldest to avoid overflow on large prices.
+            decimal adjusted = value + (value - _window.Oldest);
+            _ema.UpdateRaw(adjusted);
+            Value = _ema.Value;
+        }
+
+        IsInitialized = _ema.IsInitialized;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _window.Clear();
+        _ema.Reset();
+    }
+}
+
+/// <summary>
 /// Volume-weighted average price, reset at the start of each day (UTC).
 /// </summary>
 public sealed class VolumeWeightedAveragePrice : Indicator
