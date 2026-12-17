@@ -20,6 +20,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
+| Stochastic RSI | `StochasticRsi(rsiPeriod, lookbackPeriod)` | `Value` 0–100 |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
@@ -58,6 +59,18 @@ here, named for which they are:
 `IsInitialized` waits for the cloud over the current bar to exist, not only for
 the longest line to fill: an Ichimoku without its cloud is not one, and a
 strategy waiting on the flag would otherwise be answered from zeroes.
+
+### Stochastic RSI: RSI readings, then a range
+
+`StochasticRsi` applies the stochastic calculation to Wilder RSI readings. Only
+readings taken after the RSI is initialized enter the rolling lookback window -
+the RSI's own warm-up is the first `rsiPeriod + 1` bars - and the value is
+unsmoothed (there is no %K/%D averaging): it shows where the latest RSI sits
+between the lowest and highest RSI of the last `lookbackPeriod` readings, on a
+0-100 scale. A window whose RSI readings are all equal has no range to place
+the latest one in and reads **50**. `IsInitialized` flips once the window holds
+`lookbackPeriod` initialized RSI readings, which takes `rsiPeriod +
+lookbackPeriod` bars from the start.
 
 ### Indicators that refuse what they cannot measure
 
