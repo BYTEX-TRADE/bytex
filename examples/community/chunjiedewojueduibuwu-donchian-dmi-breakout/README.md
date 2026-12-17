@@ -39,4 +39,4 @@ Produced directly from the unedited engine output saved in [`result.json`](resul
 - Maximum drawdown: `718.92` USDT (`0.72%`, `maxDrawdown: 718.92013175`, `maxDrawdownPercent: 0.7184%`).
 - Profit factor / expectancy: `0.37` / `-16.59` USDT (`sharpeRatio: -10.35`, `sortinoRatio: -9.74`).
 
-Note: On a 5,000-bar synthetic random walk with 0.10% taker fees per side, commissions (`778.46` USDT) exceed the gross price edge (`+131.52` USDT before fees), which is expected for a breakout system on synthetic noise; the run verifies full end-to-end execution, risk sizing, daily loss gating, cooldown, and trailing/target exits.
+Note: On a 5,000-bar synthetic random walk with 0.10% taker fees per side, commissions (`778.46` USDT) exceed the gross price edge (`+131.52` USDT before fees). Treat this as a reproducibility and execution-mechanics run, not evidence of profitability. The summary reports aggregate outcomes; it does not establish that the daily loss gate was reached or isolate which exit rule closed each position. Inspect the run decisions or use targeted scenarios to verify those individual branches.
