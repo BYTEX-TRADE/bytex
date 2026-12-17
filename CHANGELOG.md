@@ -48,6 +48,8 @@ For Engine 1.0.1 we reviewed 864 distinct reports. We made corrections for 843, 
 
 ### Added
 
+- True Strength Index (TSI), with configurable double-EMA momentum smoothing,
+  built-in factory and strategy-document node support.
 - Explicit legacy document and archive conversion into separate destinations,
   with source verification, resumable archive checkpoints and deterministic
   document IDs when a legacy document omits its ID.
