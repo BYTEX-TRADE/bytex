@@ -13,6 +13,43 @@ public sealed class ReportsAndSerializationTests
     private static string[] Lines(string text) => text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r')).ToArray();
 
     [Fact]
+    public void Reusing_a_report_directory_removes_event_tables_absent_from_the_new_run()
+    {
+        using SimHarness funded = SimHarness.Perp();
+        funded.Quote(1000, 50_000m, 50_000m)
+            .At(1500, s => s.Submit(s.Orders.Market(funded.Id, OrderSide.Buy, funded.Qty(1m))))
+            .Quote(2000, 50_000m, 50_000m)
+            .Funding(2500, 0.0001m)
+            .Run();
+        using SimHarness next = StatisticsScenario.Run();
+        DirectoryInfo directory = Directory.CreateTempSubdirectory();
+        string FileIn(string name) => Path.Combine(directory.FullName, name);
+        try
+        {
+            ReportWriter.WriteAll(funded.Engine.GetResult(), directory.FullName);
+            Assert.True(File.Exists(FileIn("funding.csv")));
+            File.WriteAllText(FileIn("module_charges.csv"), "prior charges");
+            File.WriteAllText(FileIn("liquidations.csv"), "prior liquidations");
+            File.WriteAllText(FileIn("notes.csv"), "keep");
+
+            BacktestResult result = next.Engine.GetResult();
+            Assert.Empty(result.Funding);
+            Assert.Empty(result.ModuleCharges);
+            Assert.Empty(result.Liquidations);
+            ReportWriter.WriteAll(result, directory.FullName);
+
+            Assert.False(File.Exists(FileIn("funding.csv")));
+            Assert.False(File.Exists(FileIn("module_charges.csv")));
+            Assert.False(File.Exists(FileIn("liquidations.csv")));
+            Assert.Equal("keep", File.ReadAllText(FileIn("notes.csv")));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void Every_field_of_a_result_reaches_the_file_it_is_written_to()
     {
         // The written report is a hand-listed projection rather than the result serialised, so a field added to

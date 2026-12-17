@@ -928,6 +928,7 @@ public static class ReportWriter
     public static void WriteAll(BacktestResult result, string directory)
     {
         ArgumentNullException.ThrowIfNull(result);
+        bool replacingReport = File.Exists(Path.Combine(directory, "result.json"));
         Directory.CreateDirectory(directory);
         File.WriteAllText(Path.Combine(directory, "summary.txt"), result.Summary());
         File.WriteAllText(Path.Combine(directory, "result.json"), ToJson(result));
@@ -939,24 +940,27 @@ public static class ReportWriter
         File.WriteAllText(Path.Combine(directory, "fills.csv"), ToCsv(result.Fills));
         File.WriteAllText(Path.Combine(directory, "positions.csv"), ToCsv(result.Positions));
         File.WriteAllText(Path.Combine(directory, "accounts.csv"), ToCsv(result.Accounts));
-        if (result.Funding.Count > 0)
-        {
-            File.WriteAllText(Path.Combine(directory, "funding.csv"), ToCsv(result.Funding));
-        }
-
-        if (result.ModuleCharges.Count > 0)
-        {
-            File.WriteAllText(Path.Combine(directory, "module_charges.csv"), ToCsv(result.ModuleCharges));
-        }
-
-        if (result.Liquidations.Count > 0)
-        {
-            File.WriteAllText(Path.Combine(directory, "liquidations.csv"), ToCsv(result.Liquidations));
-        }
+        WriteEventTable("funding.csv", result.Funding);
+        WriteEventTable("module_charges.csv", result.ModuleCharges);
+        WriteEventTable("liquidations.csv", result.Liquidations);
 
         foreach ((Currency currency, IReadOnlyList<EquityPoint> curve) in result.EquityCurves)
         {
             File.WriteAllText(Path.Combine(directory, $"equity_{currency.Code}.csv"), ToCsv(curve));
+        }
+
+        void WriteEventTable<T>(string name, IReadOnlyList<T> rows)
+        {
+            string path = Path.Combine(directory, name);
+            if (rows.Count > 0)
+            {
+                File.WriteAllText(path, ToCsv(rows));
+            }
+            else if (replacingReport)
+            {
+                // An absent table means the run had no such events. Don't leave the previous run's rows behind.
+                File.Delete(path);
+            }
         }
     }
 }
