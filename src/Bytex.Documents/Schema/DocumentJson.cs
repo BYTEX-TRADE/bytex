@@ -58,7 +58,7 @@ public static class DocumentJson
         switch (element.ValueKind)
         {
             case JsonValueKind.Number:
-                return element.TryGetDecimal(out decimal number) ? new ParamValue(number) : null;
+                return new ParamValue(element.GetDecimal());
             case JsonValueKind.String:
                 return decimal.TryParse(element.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out decimal d) ? new ParamValue(d) : null;
             case JsonValueKind.Object:

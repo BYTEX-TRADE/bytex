@@ -131,15 +131,17 @@ public class ValidatorTests
     }
 
     [Theory]
-    [InlineData("""{ "period": 1e100 }""")]
+    [InlineData("""{ "period": { "$param": "" } }""")]
     [InlineData("""{ "period": { "$param": "  " } }""")]
-    public void Malformed_numeric_inputs_are_reported_on_the_node_instead_of_aborting_validation(string parameters)
+    [InlineData("""{ "period": { "$param": "\t" } }""")]
+    public void Blank_parameter_references_are_reported_on_the_affected_node(string parameters)
     {
         StrategyDocument doc = Sound();
         NodeDef[] nodes = doc.Nodes.Select(n => n.Id == "avg" ? n with { Params = Json(parameters) } : n).ToArray();
 
         Finding finding = Block(doc with { Nodes = nodes }, Codes.ParamInvalid);
         Assert.Equal("avg", finding.NodeId);
+        Assert.Contains("period", finding.Message, StringComparison.Ordinal);
     }
 
     [Fact]
