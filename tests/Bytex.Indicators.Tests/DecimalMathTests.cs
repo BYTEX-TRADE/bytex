@@ -55,4 +55,32 @@ public class DecimalMathTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => DecimalMath.Sqrt(-0.0001m));
     }
+
+    [Theory]
+    [InlineData("1", "0")]
+    [InlineData("10", "1")]
+    [InlineData("100", "2")]
+    [InlineData("1000", "3")]
+    [InlineData("0.01", "-2")]
+    [InlineData("0.001", "-3")]
+    public void Log10_of_a_power_of_ten_is_its_exponent(string value, string expected)
+    {
+        Check.Close(Series.Parse(expected)[0], DecimalMath.Log10(Series.Parse(value)[0]), 0.0000000000000000000000001m);
+    }
+
+    [Fact]
+    public void Log10_of_two_is_correct_well_beyond_double_precision()
+    {
+        // log10(2) = 0.3010299956639811952137388947244930267681...
+        Check.Close(0.3010299956639811952137388947m, DecimalMath.Log10(2m), 0.0000000000000000000000001m);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-0.0001")]
+    [InlineData("-7")]
+    public void Log10_refuses_a_value_that_is_not_positive(string value)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => DecimalMath.Log10(Series.Parse(value)[0]));
+    }
 }

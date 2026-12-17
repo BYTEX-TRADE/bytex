@@ -362,6 +362,43 @@ internal static class Reference
         return (upValues, downValues);
     }
 
+    /// <summary>
+    /// Choppiness index over the last <paramref name="period"/> bars:
+    /// 100 * log10(sum of true ranges / (highest high - lowest low)) / log10(period).
+    /// A window with no price range reads 100. The logarithm is the framework's double one, so this reference
+    /// does not share the decimal logarithm the indicator uses.
+    /// </summary>
+    public static decimal?[] Choppiness(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal?[] result = new decimal?[bars.Count];
+        for (int i = period - 1; i < bars.Count; i++)
+        {
+            decimal sumTr = 0m;
+            decimal highest = decimal.MinValue;
+            decimal lowest = decimal.MaxValue;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                decimal tr = bars[j].High - bars[j].Low;
+                if (j > 0)
+                {
+                    decimal previousClose = bars[j - 1].Close;
+                    tr = Math.Max(tr, Math.Max(Math.Abs(bars[j].High - previousClose), Math.Abs(bars[j].Low - previousClose)));
+                }
+
+                sumTr += tr;
+                highest = Math.Max(highest, bars[j].High);
+                lowest = Math.Min(lowest, bars[j].Low);
+            }
+
+            decimal range = highest - lowest;
+            result[i] = range == 0m
+                ? 100m
+                : (decimal)(100.0 * Math.Log10((double)(sumTr / range)) / Math.Log10(period));
+        }
+
+        return result;
+    }
+
     /// <summary>Square root by interval halving; slow, but obviously correct and independent of the engine's Newton iteration.</summary>
     public static decimal SqrtByBisection(decimal value)
     {

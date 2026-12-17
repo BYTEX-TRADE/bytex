@@ -27,6 +27,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
 | ADX | `AverageDirectionalIndex(period)` | `Value`, `PlusDi`, `MinusDi` |
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
+| CHOP | `ChoppinessIndex(period)` | `Value` 0–100 |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
@@ -40,6 +41,19 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Choppiness index: a window with no range
+
+`ChoppinessIndex(period)` measures how much ground the window covered bar by bar
+against how far it travelled in total:
+
+`100 * log10(sum(true range) / (highest high - lowest low)) / log10(period)`
+
+The first input's true range is its high–low range; later bars also count a gap
+against the previous close. The value is reported once `period` bars have
+arrived. A window whose highest high equals its lowest low has no range to
+divide by and reads 100, the most choppy a window can be; a series of raw values
+is measured as bars without a range and follows the same convention.
 
 ### Ichimoku: which cloud
 
