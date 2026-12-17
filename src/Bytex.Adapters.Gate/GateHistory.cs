@@ -81,16 +81,21 @@ public static class GateHistory
         int take = BarWindow.Wanted(limit, start, page);
 
         long intervalSeconds = interval / UnixNanos.NanosPerSecond;
-        long lastOpen = Math.Min((end ?? now).Value, now.Value);
-        long lastOpenSeconds = lastOpen / UnixNanos.NanosPerSecond;
-
-        // With a start the window is given. Without one the caller wants the newest `take`, so the walk begins that
-        // many intervals before the end; a limit large enough to overflow the multiplication means "as much as there
-        // is", and walking back to the epoch answers that without arithmetic nobody can check.
-        long back = take > int.MaxValue / 2 ? lastOpenSeconds : take * intervalSeconds;
-        long cursor = start is { } from
-            ? Math.Max(0, (from.Value / UnixNanos.NanosPerSecond) - intervalSeconds)
-            : Math.Max(0, lastOpenSeconds - back);
+        long lastOpenSeconds;
+        long cursor;
+        if (start is { } from)
+        {
+            lastOpenSeconds = Math.Min((end ?? now).ToSeconds(), now.ToSeconds());
+            cursor = Math.Max(0, from.ToSeconds() - intervalSeconds);
+        }
+        else
+        {
+            // Both page endpoints are inclusive. Count back from the newest eligible closed candle
+            // so that advancing by one interval always lands on the next open, even mid-candle.
+            long latestClosed = now.FloorTo(interval).ToSeconds() - intervalSeconds;
+            lastOpenSeconds = Math.Min((end ?? now).FloorTo(interval).ToSeconds(), latestClosed);
+            cursor = take > int.MaxValue / 2 ? 0 : Math.Max(0, lastOpenSeconds - (((long)take - 1) * intervalSeconds));
+        }
 
         List<Bar> bars = new();
         while (cursor <= lastOpenSeconds)

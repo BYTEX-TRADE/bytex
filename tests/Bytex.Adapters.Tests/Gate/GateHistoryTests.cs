@@ -596,4 +596,84 @@ public sealed class GateHistoryTests
             history.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static),
             m => m.Name == nameof(GateHistory.FetchFundingRatesAsync));
     }
+
+    [Theory]
+    [InlineData(1000)]
+    [InlineData(1001)]
+    [InlineData(2001)]
+    public async Task Unanchored_spot_pages_mid_candle_include_every_closed_minute_through_the_latest(int limit)
+    {
+        const string path = "/api/v4/spot/candlesticks";
+        long currentOpen = FirstOpen + (limit * Minute);
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", path, req =>
+            {
+                long from = long.Parse(req.Query("from")!, CultureInfo.InvariantCulture);
+                long to = long.Parse(req.Query("to")!, CultureInfo.InvariantCulture);
+                IEnumerable<string> rows = Enumerable.Range(0, limit + 1)
+                    .Select(i => FirstOpen + (i * Minute))
+                    .Where(t => t >= from && t <= to)
+                    .Select(t => $"""["{t}","1","100","101","99","100","1","true"]""");
+                return StubResponse.Json("[" + string.Join(",", rows) + "]");
+            })
+            .Handle);
+
+        using GateHttp http = new(new GateDataClientConfig { BaseUrlHttp = server.HttpBase });
+        Instrument instrument = Spot();
+        IReadOnlyList<Bar> bars = await GateHistory.FetchBarsAsync(
+            http, instrument, CandleSeriesFor(instrument), null, null, limit, UnixNanos.FromSeconds(currentOpen + 30));
+
+        Assert.Equal(limit, bars.Count);
+        Assert.Equal(UnixNanos.FromSeconds(currentOpen), bars[^1].EventTime);
+        Assert.Equal(Enumerable.Range(1, limit).Select(i => UnixNanos.FromSeconds(FirstOpen + (i * Minute))), bars.Select(b => b.EventTime));
+        IReadOnlyList<RecordedRequest> requests = server.RequestsTo(path);
+        Assert.Equal((limit + GateVenue.SpotCandlePage - 1) / GateVenue.SpotCandlePage, requests.Count);
+        long? previousEnd = null;
+        foreach (RecordedRequest page in requests)
+        {
+            long from = long.Parse(page.Query("from")!, CultureInfo.InvariantCulture);
+            long to = long.Parse(page.Query("to")!, CultureInfo.InvariantCulture);
+            Assert.Equal(0, from % Minute);
+            Assert.Equal(0, to % Minute);
+            Assert.InRange(to - from, 0, GateVenue.SpotCandleSpan * Minute);
+            if (previousEnd is { } last)
+            {
+                Assert.Equal(last + Minute, from);
+            }
+
+            previousEnd = to;
+        }
+    }
+
+    [Fact]
+    public async Task An_unanchored_limit_mid_candle_still_returns_all_requested_closed_bars()
+    {
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", "/api/v4/futures/usdt/candlesticks", req =>
+            {
+                long from = long.Parse(req.Query("from")!, CultureInfo.InvariantCulture);
+                long to = long.Parse(req.Query("to")!, CultureInfo.InvariantCulture);
+                IEnumerable<string> rows = Enumerable.Range(0, 6)
+                    .Select(i => FirstOpen + (i * Minute))
+                    .Where(t => t >= from && t <= to)
+                    .Select(t => $"{{\"t\":{t},\"o\":\"100\",\"h\":\"101\",\"l\":\"99\",\"c\":\"100\",\"v\":10}}");
+                return StubResponse.Json("[" + string.Join(",", rows) + "]");
+            })
+            .Handle);
+
+        using GateHttp http = new(new GateDataClientConfig { ProductType = GateProductType.Futures, BaseUrlHttp = server.HttpBase });
+        Instrument instrument = Derivative();
+        UnixNanos midCandleNow = UnixNanos.FromSeconds(FirstOpen + (5 * Minute) + 30);
+
+        IReadOnlyList<Bar> one = await GateHistory.FetchBarsAsync(
+            http, instrument, CandleSeriesFor(instrument), null, null, 1, midCandleNow, CancellationToken.None);
+        Assert.Single(one);
+        Assert.Equal(UnixNanos.FromSeconds(FirstOpen + (5 * Minute)), one[0].EventTime);
+
+        IReadOnlyList<Bar> two = await GateHistory.FetchBarsAsync(
+            http, instrument, CandleSeriesFor(instrument), null, null, 2, midCandleNow, CancellationToken.None);
+        Assert.Equal(2, two.Count);
+        Assert.Equal(UnixNanos.FromSeconds(FirstOpen + (4 * Minute)), two[0].EventTime);
+        Assert.Equal(UnixNanos.FromSeconds(FirstOpen + (5 * Minute)), two[1].EventTime);
+    }
 }
