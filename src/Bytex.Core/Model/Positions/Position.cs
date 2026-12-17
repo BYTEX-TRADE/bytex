@@ -13,6 +13,7 @@ public sealed class Position
 {
     private readonly List<OrderFilled> _events = new();
     private readonly List<TradeId> _tradeIds = new();
+    private readonly HashSet<(ClientOrderId Order, TradeId Trade)> _applied = new();
     private readonly List<ClientOrderId> _clientOrderIds = new();
     private readonly Dictionary<Currency, Money> _commissions = new();
     private decimal _signedQuantity;
@@ -135,7 +136,10 @@ public sealed class Position
             throw new ArgumentException($"Fill instrument {fill.MarketKey} does not match position {MarketKey}.", nameof(fill));
         }
 
-        if (_tradeIds.Contains(fill.TradeId))
+        // A venue gives both sides of a trade the same id, so when two of the node's own orders cross each other
+        // the buying and the selling leg arrive with one trade id. A fill is only a repeat when it is the same trade
+        // for the same order.
+        if (!_applied.Add((fill.ClientOrderId, fill.TradeId)))
         {
             return;
         }
