@@ -32,6 +32,20 @@ public sealed class TearsheetTests
     }
 
     [Fact]
+    public void A_single_equity_sample_has_a_visible_marker()
+    {
+        EquityPoint point = new(new UnixNanos(1_000_000_000L), 100m);
+        BacktestResult result = Rewrite(
+            Result(),
+            curves: new Dictionary<Currency, IReadOnlyList<EquityPoint>> { [Currencies.USDT] = [point] });
+
+        XDocument page = Parse(TearsheetWriter.ToHtml(result));
+        XElement chart = page.Descendants("svg").Single(e => e.Element("title")?.Value == "Equity");
+        XElement marker = Assert.Single(chart.Elements("circle"));
+        Assert.True((decimal?)marker.Attribute("r") > 0m);
+    }
+
+    [Fact]
     public void The_page_is_well_formed_markup()
     {
         // Not pedantry: everything on this page came from a run - instrument ids, strategy ids, a statistic's name, a
