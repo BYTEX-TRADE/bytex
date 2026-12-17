@@ -1,0 +1,31 @@
+{
+  "engine": { "runId": "kshsbbsn-uptrend-dip-rsi", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath",
+      "feeModel": { "kind": "makerTaker" }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Uptrend dip buyer (RSI washout)",
+      "payload": {
+        "documentPath": "examples/community/kshsbbsn-uptrend-dip-rsi/strategy.json",
+        "strategyId": "UptrendDipRsi-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
