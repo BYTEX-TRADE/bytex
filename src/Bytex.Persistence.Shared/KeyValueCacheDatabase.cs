@@ -47,7 +47,6 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     private readonly IKeyValueStore _db;
     private readonly ILogger _log;
     private readonly string _prefix;
-    private readonly HashSet<string> _divergedKeys = new(StringComparer.Ordinal);
 
     /// <param name="store">The ten operations, on whatever holds them.</param>
     /// <param name="prefix">Everything this node writes lives under it, and it carries the moduleHost id.</param>
@@ -76,7 +75,6 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
             _db.KeyDelete(IndexKey(kind));
         }
 
-        _divergedKeys.Clear();
         _log.LogInformation("Flushed stored state for {Prefix}", _prefix);
     }
 
@@ -190,8 +188,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         List<Order> result = new();
         foreach (string id in _db.SetMembers(IndexKey("orders")))
         {
-            string key = Key("orders", id);
-            IReadOnlyList<string> events = _db.ListRange(key);
+            IReadOnlyList<string> events = _db.ListRange(Key("orders", id));
             List<OrderEvent> list = new();
             foreach (string json in events)
             {
@@ -206,13 +203,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
             {
                 try
                 {
-                    Order order = OrderUnpacker.FromEvents(list);
-                    if (order.EventCount != events.Count)
-                    {
-                        _divergedKeys.Add(key);
-                    }
-
-                    result.Add(order);
+                    result.Add(OrderUnpacker.FromEvents(list));
                 }
                 catch (Exception e)
                 {
@@ -228,7 +219,6 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     {
         ArgumentNullException.ThrowIfNull(order);
         string key = Key("orders", order.ClientOrderId.Value);
-        _divergedKeys.Remove(key);
         _db.KeyDelete(key);
         foreach (OrderEvent e in order.Events)
         {
@@ -242,18 +232,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     {
         ArgumentNullException.ThrowIfNull(order);
         string key = Key("orders", order.ClientOrderId.Value);
-        long stored = _db.ListLength(key);
-        if (_divergedKeys.Remove(key) || stored > order.EventCount)
-        {
-            _db.KeyDelete(key);
-            stored = 0;
-        }
-
-        for (int i = (int)stored; i < order.EventCount; i++)
-        {
-            _db.ListRightPush(key, EventSerializer.Serialize(order.Events[i]));
-        }
-
+        AppendEvents(key, order.Events);
         _db.SetAdd(IndexKey("orders"), order.ClientOrderId.Value);
     }
 
@@ -265,8 +244,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         List<Position> result = new();
         foreach (string id in _db.SetMembers(IndexKey("positions")))
         {
-            string key = Key("positions", id);
-            IReadOnlyList<string> events = _db.ListRange(key);
+            IReadOnlyList<string> events = _db.ListRange(Key("positions", id));
             Position? position = null;
             foreach (string json in events)
             {
@@ -293,11 +271,6 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
 
             if (position is not null)
             {
-                if (position.EventCount != events.Count)
-                {
-                    _divergedKeys.Add(key);
-                }
-
                 result.Add(position);
             }
         }
@@ -309,7 +282,6 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     {
         ArgumentNullException.ThrowIfNull(position);
         string key = Key("positions", position.Id.Value);
-        _divergedKeys.Remove(key);
         _db.KeyDelete(key);
         foreach (OrderFilled fill in position.Events)
         {
@@ -323,19 +295,31 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     {
         ArgumentNullException.ThrowIfNull(position);
         string key = Key("positions", position.Id.Value);
-        long stored = _db.ListLength(key);
-        if (_divergedKeys.Remove(key) || stored > position.EventCount)
-        {
-            _db.KeyDelete(key);
-            stored = 0;
-        }
-
-        for (int i = (int)stored; i < position.EventCount; i++)
-        {
-            _db.ListRightPush(key, EventSerializer.Serialize(position.Events[i]));
-        }
-
+        AppendEvents(key, position.Events);
         _db.SetAdd(IndexKey("positions"), position.Id.Value);
+    }
+
+    // Replay can discard duplicate fills. Only an exact persisted prefix gives a safe append offset.
+    private void AppendEvents(string key, IReadOnlyList<OrderEvent> events)
+    {
+        IReadOnlyList<string> stored = _db.ListRange(key);
+        if (stored.Count > events.Count)
+        {
+            throw new InvalidOperationException($"Stored stream {key} has {stored.Count} events, ahead of the local {events.Count}.");
+        }
+
+        for (int i = 0; i < stored.Count; i++)
+        {
+            if (!string.Equals(stored[i], EventSerializer.Serialize(events[i]), StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException($"Stored stream {key} diverges at event {i}. Reconcile before appending.");
+            }
+        }
+
+        for (int i = stored.Count; i < events.Count; i++)
+        {
+            _db.ListRightPush(key, EventSerializer.Serialize(events[i]));
+        }
     }
 
     // ----- Order lists -----

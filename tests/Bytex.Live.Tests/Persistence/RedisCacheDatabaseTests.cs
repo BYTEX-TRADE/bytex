@@ -144,6 +144,7 @@ public sealed class RedisCacheDatabaseTests
         db.AddOrder(order);
         long afterAdd = store.ListLength(key);
 
+        order = Assert.IsType<MarketOrder>(Assert.Single(db.LoadOrders()));
         order.Apply(new OrderAccepted(_moduleHost, _strategy, instrument.Id, order.ClientOrderId, _venueOrderId, _account, Guid.NewGuid(), _ts, _ts));
         db.UpdateOrder(order);
         db.UpdateOrder(order);
@@ -311,7 +312,50 @@ public sealed class RedisCacheDatabaseTests
     }
 
     [Fact]
-    public void UpdatePosition_persists_new_fills_after_reloading_a_stream_with_a_duplicate_fill()
+    public void UpdatePosition_preserves_a_closing_fill_when_a_stale_writer_updates()
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        Instrument instrument = Instrument();
+        OrderFilled open = Fill(instrument, Submitted(instrument));
+        Position stale = new(instrument, open);
+        Position current = new(instrument, open);
+        current.Apply(open with { TradeId = new TradeId("T-2"), EventId = Guid.NewGuid(), OrderSide = OrderSide.Sell });
+        db.AddPosition(current);
+        store.Deleted.Clear();
+
+        Assert.Throws<InvalidOperationException>(() => db.UpdatePosition(stale));
+
+        Assert.Empty(store.Deleted);
+        Position afterRestart = Assert.Single(db.LoadPositions(new Dictionary<MarketKey, Instrument> { [instrument.Id] = instrument }));
+        Assert.True(afterRestart.IsClosed);
+        Assert.Equal(2, afterRestart.EventCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UpdateOrder_rejects_a_divergent_prefix_with_or_without_new_events(bool append)
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        Instrument instrument = Instrument();
+        MarketOrder order = Submitted(instrument, "O-1");
+        db.AddOrder(order);
+        string key = "bytex:TESTER-001:orders:O-1";
+        store.Lists[key][0] = EventSerializer.Serialize(order.InitEvent with { EventId = Guid.NewGuid() });
+        string[] before = [.. store.ListRange(key)];
+        store.Deleted.Clear();
+        if (append)
+        {
+            order.Apply(new OrderAccepted(_moduleHost, _strategy, instrument.Id, order.ClientOrderId, _venueOrderId, _account, Guid.NewGuid(), _ts, _ts));
+        }
+
+        Assert.Throws<InvalidOperationException>(() => db.UpdateOrder(order));
+        Assert.Empty(store.Deleted);
+        Assert.Equal(before, store.ListRange(key));
+    }
+
+    [Fact]
+    public void UpdatePosition_rejects_a_reloaded_stream_with_a_duplicate_fill()
     {
         (RedisCacheDatabase db, MemoryRedisStore store) = New();
         Instrument instrument = Instrument();
@@ -334,16 +378,13 @@ public sealed class RedisCacheDatabaseTests
             instrument.MakeQuantity(0.5m), instrument.MakePrice(51_000m), Currencies.USDT,
             new Money(25m, Currencies.USDT), LiquiditySide.Taker, Guid.NewGuid(), _ts.AddNanos(1), _ts.AddNanos(1));
         reloaded.Apply(closeFill);
-        db.UpdatePosition(reloaded);
-
-        Position afterRestart = Assert.Single(db.LoadPositions(instruments));
-        Assert.True(afterRestart.IsClosed);
-        Assert.Equal(2, afterRestart.EventCount);
-        Assert.Equal(2, store.ListLength(key));
+        string[] before = [.. store.ListRange(key)];
+        Assert.Throws<InvalidOperationException>(() => db.UpdatePosition(reloaded));
+        Assert.Equal(before, store.ListRange(key));
     }
 
     [Fact]
-    public void UpdateOrder_persists_new_events_after_reloading_a_stream_with_a_duplicate_fill()
+    public void UpdateOrder_rejects_a_reloaded_stream_with_a_duplicate_fill()
     {
         (RedisCacheDatabase db, MemoryRedisStore store) = New();
         Instrument instrument = Instrument();
@@ -364,11 +405,8 @@ public sealed class RedisCacheDatabaseTests
         Assert.Equal(4, reloaded.EventCount);
 
         reloaded.Apply(new OrderCanceled(_moduleHost, _strategy, instrument.Id, reloaded.ClientOrderId, _venueOrderId, _account, Guid.NewGuid(), _ts.AddNanos(1), _ts.AddNanos(1)));
-        db.UpdateOrder(reloaded);
-
-        Order afterRestart = Assert.Single(db.LoadOrders());
-        Assert.Equal(OrderStatus.Canceled, afterRestart.Status);
-        Assert.Equal(5, afterRestart.EventCount);
-        Assert.Equal(5, store.ListLength(key));
+        string[] before = [.. store.ListRange(key)];
+        Assert.Throws<InvalidOperationException>(() => db.UpdateOrder(reloaded));
+        Assert.Equal(before, store.ListRange(key));
     }
 }
