@@ -590,6 +590,29 @@ public sealed class OkxDataClientTests
     }
 
     [Fact]
+    public async Task Recent_trades_of_one_millisecond_come_back_oldest_first()
+    {
+        // The venue lists recent trades newest first, and two trades can share a millisecond. Its trade ids rise with
+        // each trade, so 1062992715 happened before 1062992716 whatever their timestamps say.
+        await using Rig rig = new();
+        rig.Routes.On("GET", TradesPath, """
+            {"code":"0","msg":"","data":[
+              {"instId":"BTC-USDT","side":"sell","sz":"0.2","px":"83772.5","source":"0","tradeId":"1062992716","ts":"1790358565298"},
+              {"instId":"BTC-USDT","side":"buy","sz":"0.1","px":"83772.6","source":"0","tradeId":"1062992715","ts":"1790358565298"},
+              {"instId":"BTC-USDT","side":"buy","sz":"0.3","px":"83772.4","source":"0","tradeId":"1062992714","ts":"1790358565100"}]}
+            """);
+        await rig.ConnectAsync();
+
+        await rig.Client.RequestAsync(Commands.RequestTrades(_pair), CancellationToken.None);
+        DataResponse response = await rig.Sink.NextResponseAsync();
+
+        Assert.Null(response.Error);
+        Assert.Equal(
+            ["1062992714", "1062992715", "1062992716"],
+            response.Data.Cast<TradeTick>().Select(t => t.TradeId.Value).ToArray());
+    }
+
+    [Fact]
     public async Task A_request_this_client_cannot_answer_says_so_rather_than_answering_nothing()
     {
         await using Rig rig = new();

@@ -757,6 +757,9 @@ public sealed class OkxDataClient : DataClientBase
                 Clock.Timestamp));
         }
 
+        // The venue lists them newest first. Turned round before the sort, because the sort is stable and two trades of
+        // one millisecond would otherwise keep the venue's order and leave newest first.
+        trades.Reverse();
         return [.. trades.OrderBy(t => t.EventTime.Value).Cast<IData>()];
     }
 }
