@@ -130,6 +130,20 @@ public class ValidatorTests
         Assert.True(Check(Sound() with { SchemaVersion = "2.7" }).IsValid);
     }
 
+    [Theory]
+    [InlineData("""{ "period": { "$param": "" } }""")]
+    [InlineData("""{ "period": { "$param": "  " } }""")]
+    [InlineData("""{ "period": { "$param": "\t" } }""")]
+    public void Blank_parameter_references_are_reported_on_the_affected_node(string parameters)
+    {
+        StrategyDocument doc = Sound();
+        NodeDef[] nodes = doc.Nodes.Select(n => n.Id == "avg" ? n with { Params = Json(parameters) } : n).ToArray();
+
+        Finding finding = Block(doc with { Nodes = nodes }, Codes.ParamInvalid);
+        Assert.Equal("avg", finding.NodeId);
+        Assert.Contains("period", finding.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_document_says_what_it_trades_and_what_it_watches()
     {

@@ -62,7 +62,8 @@ public static class DocumentJson
             case JsonValueKind.String:
                 return decimal.TryParse(element.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out decimal d) ? new ParamValue(d) : null;
             case JsonValueKind.Object:
-                return element.TryGetProperty("$param", out JsonElement p) && p.ValueKind == JsonValueKind.String ? new ParamValue(p.GetString()!) : null;
+                string? name = element.TryGetProperty("$param", out JsonElement p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+                return string.IsNullOrWhiteSpace(name) ? null : new ParamValue(name);
             default:
                 return null;
         }
