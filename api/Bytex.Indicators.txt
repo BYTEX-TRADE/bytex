@@ -207,6 +207,19 @@ class Bytex.Indicators.RelativeStrengthIndex : Bytex.Indicators.Indicator, Bytex
     Reset() -> System.Void
     UpdateRaw(System.Decimal value) -> System.Void
     Value : System.Decimal { get; }
+class Bytex.Indicators.RelativeVigorIndex : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
+    .ctor(System.Int32 period = 10)
+    DefaultPeriod = 10 : System.Int32
+    Histogram : System.Decimal { get; }
+    Period : System.Int32 { get; }
+    Reset() -> System.Void
+    Signal : System.Decimal { get; }
+    Update(Bytex.Core.Model.Data.Bar bar) -> System.Void
+    Update(Bytex.Core.Model.Data.QuoteTick tick) -> System.Void
+    Update(Bytex.Core.Model.Data.TradeTick tick) -> System.Void
+    Update(System.Decimal open, System.Decimal high, System.Decimal low, System.Decimal close) -> System.Void
+    UpdateRaw(System.Decimal value) -> System.Void
+    Value : System.Decimal { get; }
 class Bytex.Indicators.RollingWindow
     .ctor(System.Int32 capacity)
     Add(System.Decimal value) -> System.Void
