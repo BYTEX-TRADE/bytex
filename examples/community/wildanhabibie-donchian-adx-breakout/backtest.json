@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "wildanhabibie-donchian-adx-breakout", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "BINANCE", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Donchian breakout with ADX trend gate",
+      "payload": { "documentPath": "examples/community/wildanhabibie-donchian-adx-breakout/strategy.json", "strategyId": "DonchianAdx-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
