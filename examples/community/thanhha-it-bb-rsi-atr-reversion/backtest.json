@@ -1,0 +1,33 @@
+{
+  "engine": {
+    "runId": "thanhha-it-bb-rsi-atr-reversion-001",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT", "2 BTC"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Bollinger-RSI Oversold Mean-Reversion with ATR Risk Bracket",
+      "payload": {
+        "documentPath": "examples/community/thanhha-it-bb-rsi-atr-reversion/strategy.json",
+        "strategyId": "BbRsiAtrReversion-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
