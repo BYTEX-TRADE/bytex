@@ -420,7 +420,20 @@ public static class OkxVenue
     /// "Parameter bar error". A venue that refuses a length loudly is the good case; the bad one would be a venue
     /// answering something close to what was asked for.
     /// </summary>
-    public static string Interval(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
+    public static string Interval(SamplingRule spec) => Spelling(TradeCandles(spec));
+
+    /// <summary>
+    /// The spec itself, when its candles are ones the candle endpoint and channels build. They are candles of trades -
+    /// each row is one OHLC with the volume traded in contracts and in currency - so a bid, ask, mid or mark series
+    /// asked of them would be last-trade candles under a name that says otherwise. Refused, as a length the venue does
+    /// not keep is.
+    /// </summary>
+    private static SamplingRule TradeCandles(SamplingRule spec) => spec.PriceType == PriceType.Last
+        ? spec
+        : throw new NotSupportedException(
+            $"OKX's candles are built from trades, so they are not {spec.PriceType.ToString().ToLowerInvariant()} candles for {spec}.");
+
+    private static string Spelling(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
     {
         (SamplingMethod.Second, 1) => "1s",
         (SamplingMethod.Minute, 1) => "1m",
