@@ -221,4 +221,27 @@ public sealed class PhaseAndExitLevelTests
         Assert.NotEmpty(result.Positions);
         Assert.DoesNotContain(strategy.Decisions, d => d.Kind is "skip" or "rejected" && d.Message.Contains("entry", StringComparison.Ordinal));
     }
+
+    // Why: a node restarted while breakout-retest was in a position, and the stop had filled while it was down. The saved
+    // phase came back as "in position", risk.exit found no position to resume, said so, and never pulsed "closed" - the
+    // only thing that leads back to the entry phase. The strategy sat in "in position" for good and placed nothing again.
+    [Theory]
+    [InlineData("breakout-retest")]
+    [InlineData("support-bounce")]
+    public void A_restart_after_the_position_closed_while_the_node_was_down_leaves_the_in_position_phase(string example)
+    {
+        StrategyDocument document = Fixtures.Example(example);
+        (_, DocumentStrategy first) = Fixtures.RunBacktest(document, bars: 100);
+        Assert.Equal("manage", first.CurrentPhase);
+        Assert.Equal(true, first.LastValues["protect:managing"]);
+
+        // A fresh engine holds no position: what the node comes back to is a position that is no longer there.
+        DocumentStrategy restarted = Fixtures.RunWithSavedState(document, first.Save(), bars: 1);
+
+        Assert.Contains(restarted.Decisions, d => d.Kind == "lifecycle" && d.Message.StartsWith("state restored: phase manage", StringComparison.Ordinal));
+        Assert.Equal(false, restarted.LastValues["protect:managing"]);
+        Assert.Equal(true, restarted.LastValues["protect:closed"]);
+        Assert.Contains(restarted.Decisions, d => d.Kind == "transition" && d.NodeId == "protect:closed");
+        Assert.Equal("entry", restarted.CurrentPhase);
+    }
 }
