@@ -392,6 +392,9 @@ internal static class RiskNodes
             if (position is null)
             {
                 ctx.Emit("exit", $"the position {_managed} it was protecting is gone; nothing to resume");
+
+                // It closed while nothing was listening, so nobody was told: without the pulse a phase left on "closed" is never left.
+                _pendingClosed = true;
                 _managed = null;
                 _stopOrder = null;
                 _targetOrder = null;
