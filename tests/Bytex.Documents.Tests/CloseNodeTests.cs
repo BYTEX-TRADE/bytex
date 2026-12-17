@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bytex.Backtest;
 using Bytex.Core.Model;
 using Bytex.Core.Caching;
@@ -6,6 +7,7 @@ using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Positions;
 using Bytex.Documents.Runtime;
 using Bytex.Documents.Schema;
 using Bytex.Documents.Validation;
@@ -209,5 +211,128 @@ public sealed class CloseNodeTests
         Assert.DoesNotContain(restarted.Decisions, d => d.Kind == "close");
         Assert.Equal(before, restarted.LastValues["closer:fillPrice"]);
         Assert.Equal(false, restarted.LastValues["closer:filled"]);
+    }
+
+    [Fact]
+    public void Close_and_onlyWhenFlat_scope_to_the_strategys_own_position_not_account_wide_net()
+    {
+        // Strategy A (manual) holds a 0.05 BTC short on the same instrument while Strategy B (document) buys 0.05 BTC
+        // long. Account-wide Portfolio.NetPosition is 0 (IsFlat == true), yet Strategy B must still close its own long
+        // and must not be blocked from opening by Strategy A's short.
+        StrategyDocument document = DocumentJson.Deserialize(BuyThenClose);
+        Instrument instrument = Fixtures.BtcUsdt();
+        CandleSeries candleSeries = Fixtures.MinuteBars(instrument);
+
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "close-strategy-scope" });
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Margin,
+            OmsType = OmsType.Hedging,
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT)],
+        });
+        engine.AddData(Fixtures.RandomWalkBars(instrument, candleSeries, 400).Cast<IData>());
+        engine.AddStrategy(new ShortHolderStrategy(instrument.Id, candleSeries));
+        DocumentStrategy docStrategy = new(new DocumentStrategyConfig { Document = document, StrategyId = new StrategyId("Doc-Scoped") });
+        engine.AddStrategy(docStrategy);
+        engine.Run();
+
+        IReadOnlyList<Order> docCloses = engine.TradingRuntime.Cache
+            .Orders(marketKey: instrument.Id, strategyId: docStrategy.StrategyId)
+            .Where(o => o.Tags.Contains("exit:close"))
+            .ToList();
+        Assert.NotEmpty(docCloses);
+        ICache cache = engine.TradingRuntime.Cache;
+        Assert.All(docCloses, close =>
+        {
+            Assert.Equal(0.05m, close.Quantity.Value);
+            Assert.Equal(OrderStatus.Filled, close.Status);
+            Position original = Assert.Single(cache.Positions(strategyId: docStrategy.StrategyId), p => p.Id == close.PositionId);
+            Assert.True(original.IsClosed);
+            Assert.Equal(close.ClientOrderId, original.ClosingOrderId);
+            Assert.NotEqual(close.ClientOrderId, original.OpeningOrderId);
+        });
+        Assert.True(Assert.Single(cache.PositionsOpen(strategyId: new StrategyId("Holder-Short"))).IsShort);
+    }
+
+    [Fact]
+    public void A_close_tracks_both_hedged_exits_across_frames_and_closes_only_the_original_legs()
+    {
+        const string twoLegs = """
+            {
+              "schemaVersion": "2.0",
+              "id": "close-both-legs",
+              "name": "Open two legs and close both",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "enter", "type": "flow.timer", "params": { "everyBars": 4 } },
+                { "id": "exit", "type": "flow.timer", "params": { "everyBars": 6 } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.05" }, "onlyWhenFlat": false } },
+                { "id": "sell", "type": "act.order", "params": { "side": "sell", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.03" }, "onlyWhenFlat": false } },
+                { "id": "closer", "type": "act.close" }
+              ],
+              "edges": [
+                { "from": "enter:tick", "to": "buy:trigger" },
+                { "from": "enter:tick", "to": "sell:trigger" },
+                { "from": "exit:tick", "to": "closer:trigger" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+        Instrument instrument = Fixtures.BtcUsdt();
+        IReadOnlyList<Bar> bars = Fixtures.RandomWalkBars(instrument, Fixtures.MinuteBars(instrument), 8);
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "close-legs" });
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Margin,
+            OmsType = OmsType.Hedging,
+            LatencyModel = LatencyModel.Uniform(TimeSpan.FromSeconds(1)),
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT)],
+        });
+        engine.AddData(bars.Cast<IData>());
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = DocumentJson.Deserialize(twoLegs), StrategyId = new StrategyId("Doc-Legs") });
+        engine.AddStrategy(strategy);
+        engine.Run(end: bars[5].CreatedTime, streaming: true);
+        ICache cache = engine.TradingRuntime.Cache;
+        IReadOnlyList<Position> original = cache.PositionsOpen(strategyId: strategy.StrategyId);
+        Assert.Equal(2, original.Count);
+
+        engine.Run(end: bars[6].CreatedTime, streaming: true);
+        IReadOnlyList<Order> exits = Closes(cache);
+        Assert.Equal(2, exits.Count);
+        strategy.Save();
+        strategy.Load();
+        using JsonDocument saved = JsonDocument.Parse(strategy.Save()["document"]);
+        string closeState = saved.RootElement.GetProperty("nodes").GetProperty("closer").GetRawText();
+        Assert.All(exits, order => Assert.Contains(order.ClientOrderId.Value, closeState, StringComparison.Ordinal));
+        Assert.All(original, leg => Assert.Single(exits, exit => cache.PositionIdFor(exit.ClientOrderId) == leg.Id));
+
+        engine.Run();
+        Assert.Equal(true, strategy.LastValues["closer:filled"]);
+        Assert.Equal(2, cache.Positions(strategyId: strategy.StrategyId).Count);
+        Assert.All(original, leg =>
+        {
+            Assert.True(leg.IsClosed);
+            Assert.Contains(exits, exit => exit.ClientOrderId == leg.ClosingOrderId && exit.PositionId == leg.Id);
+        });
+    }
+
+    private sealed class ShortHolderStrategy(MarketKey marketKey, CandleSeries series)
+        : Bytex.Core.Trading.Strategy(new Bytex.Core.Trading.StrategyConfig { StrategyId = new StrategyId("Holder-Short") })
+    {
+        private bool _entered;
+        protected override void OnStart() => SubscribeBars(series);
+        protected override void OnBar(Bar bar)
+        {
+            if (_entered) { return; }
+            _entered = true;
+            Instrument inst = Cache.Instrument(marketKey)!;
+            SubmitOrder(OrderFactory.Market(marketKey, OrderSide.Sell, inst.MakeQuantity(0.05m)));
+        }
     }
 }

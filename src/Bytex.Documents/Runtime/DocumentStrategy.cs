@@ -21,6 +21,11 @@ using Microsoft.Extensions.Logging;
 
 namespace Bytex.Documents.Runtime;
 
+internal interface IPositionOrderSubmitter
+{
+    void SubmitOrder(Order order, PositionId positionId);
+}
+
 public sealed record DocumentStrategyConfig : StrategyConfig
 {
     public required StrategyDocument Document { get; init; }
@@ -1020,7 +1025,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
     // ----- Services -----
 
-    private sealed class ServicesImpl : IStrategyServices
+    private sealed class ServicesImpl : IStrategyServices, IPositionOrderSubmitter
     {
         private readonly DocumentStrategy _s;
 
@@ -1051,6 +1056,14 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             if (!_s._warming)
             {
                 _s.SubmitOrder(order);
+            }
+        }
+
+        void IPositionOrderSubmitter.SubmitOrder(Order order, PositionId positionId)
+        {
+            if (!_s._warming)
+            {
+                _s.SubmitOrder(order, positionId);
             }
         }
 

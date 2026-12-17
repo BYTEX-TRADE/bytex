@@ -383,7 +383,7 @@ internal static class ActionNodes
             _order.Refresh(Services);
             bool fire = _edge.Rising(ctx.Bool("trigger"));
             bool onlyWhenFlat = P.Bool("onlyWhenFlat", true);
-            if (fire && onlyWhenFlat && !Services.Portfolio.IsFlat(instrument.Id))
+            if (fire && onlyWhenFlat && Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId).Count > 0)
             {
                 fire = false;
                 ctx.Emit("skip", "trigger ignored: position already open");
@@ -580,7 +580,7 @@ internal static class ActionNodes
             Instrument instrument = RequireInstrument();
             _entry.Refresh(Services);
             bool fire = _edge.Rising(ctx.Bool("trigger"));
-            if (fire && P.Bool("onlyWhenFlat", true) && !Services.Portfolio.IsFlat(instrument.Id))
+            if (fire && P.Bool("onlyWhenFlat", true) && Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId).Count > 0)
             {
                 fire = false;
                 ctx.Emit("skip", "trigger ignored: position already open");
@@ -1224,65 +1224,130 @@ internal static class ActionNodes
 
         public override void Prime(EvalContext ctx) => _edge.Rising(ctx.Bool("trigger"));
 
-        // The node places its own reduce-only order instead of asking the strategy to flatten, because an order it
-        // owns is one it can follow: a document that closes a position usually wants to know at what price it got out.
-        private readonly TrackedOrder _order = new();
+        private readonly List<TrackedOrder> _exits = new();
+        private decimal? _fillPrice;
 
         public CloseNode(NodeBuildContext ctx)
             : base(ctx)
         {
         }
 
-        public void OnOrderEvent(OrderEvent e) => _order.OnOrderEvent(e);
+        public void OnOrderEvent(OrderEvent e)
+        {
+            if (_exits.FirstOrDefault(exit => exit.Id == e.ClientOrderId) is { } tracked)
+            {
+                tracked.OnOrderEvent(e);
+                if (e is OrderFilled fill)
+                {
+                    _fillPrice = fill.LastPx.Value;
+                }
+            }
+        }
 
-        public JsonElement SaveState() => _order.Save();
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
+        {
+            fillPrice = _fillPrice,
+            exits = _exits.Select(exit => exit.Save()),
+        });
 
-        public void LoadState(JsonElement state) => _order.Load(state);
+        public void LoadState(JsonElement state)
+        {
+            _exits.Clear();
+            _fillPrice = state.TryGetProperty("fillPrice", out JsonElement price) && price.ValueKind == JsonValueKind.Number
+                ? price.GetDecimal() : null;
+            if (state.TryGetProperty("exits", out JsonElement exits))
+            {
+                foreach (JsonElement exit in exits.EnumerateArray())
+                {
+                    RestoreExit(exit);
+                }
+            }
+            else
+            {
+                // Earlier documents saved the single tracker directly.
+                RestoreExit(state);
+            }
+        }
+
+        private void RestoreExit(JsonElement state)
+        {
+            TrackedOrder exit = new();
+            exit.Load(state);
+            if (exit.IsWorking)
+            {
+                _exits.Add(exit);
+            }
+        }
 
         public override void Evaluate(EvalContext ctx)
         {
-            _order.Refresh(Services);
+            foreach (TrackedOrder exit in _exits)
+            {
+                exit.Refresh(Services);
+            }
+
             bool fire = _edge.Rising(ctx.Bool("trigger"));
-            if (fire && !Services.Portfolio.IsFlat(Ctx.MarketKey))
+            if (fire)
             {
                 Close(ctx);
             }
 
             ctx.Set("done", fire);
-            ctx.Set("filled", _order.PendingFilled);
-            if (_order.FillPrice is { } px)
+            ctx.Set("filled", _exits.Any(exit => exit.PendingFilled));
+            if (_fillPrice is { } px)
             {
                 ctx.Set("fillPrice", px);
             }
 
-            if (_order.PendingRejected)
+            foreach (TrackedOrder exit in _exits)
             {
-                ctx.Emit("rejected", _order.LastReason ?? "the closing order was rejected");
+                if (exit.PendingRejected)
+                {
+                    ctx.Emit("rejected", exit.LastReason ?? "the closing order was rejected");
+                }
+
+                exit.PendingSubmitted = false;
+                exit.PendingFilled = false;
+                exit.PendingRejected = false;
             }
 
-            _order.PendingSubmitted = false;
-            _order.PendingFilled = false;
-            _order.PendingRejected = false;
+            _exits.RemoveAll(exit => !exit.IsWorking);
         }
 
         private void Close(EvalContext ctx)
         {
-            Instrument instrument = RequireInstrument();
-            decimal net = Services.Portfolio.NetPosition(instrument.Id);
-            OrderSide side = net > 0m ? OrderSide.Sell : OrderSide.Buy;
-            Quantity quantity = instrument.MakeQuantity(Math.Abs(net));
-            if (quantity.IsZero)
+            foreach (Position position in Services.Cache.PositionsOpen(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId))
             {
-                ctx.Emit("skip", "trigger ignored: the position is smaller than one size step");
-                return;
-            }
+                if (_exits.Any(exit => exit.IsWorking && exit.PositionId == position.Id))
+                {
+                    continue;
+                }
 
-            MarketOrder order = Services.OrderFactory.Market(instrument.Id, side, quantity, reduceOnly: true, tags: ["exit:close", "node:" + NodeId]);
-            // Track before submitting: with zero latency the simulated venue fills synchronously.
-            _order.Track(order, ctx.Index);
-            ctx.Emit("close", $"closing {quantity} at market",
-                new Dictionary<string, string>(StringComparer.Ordinal) { ["clientOrderId"] = order.ClientOrderId.Value, ["quantity"] = F(quantity.Value) });
-            Services.SubmitOrder(order);
+                if (Services is not IPositionOrderSubmitter submitter)
+                {
+                    ctx.Emit("rejected", "cannot submit a close without a target position");
+                    return;
+                }
+
+                Instrument instrument = RequireInstrument();
+                Quantity quantity = instrument.MakeQuantity(position.Quantity.Value);
+                if (quantity.IsZero)
+                {
+                    ctx.Emit("skip", "trigger ignored: the position is smaller than one size step");
+                    continue;
+                }
+
+                OrderSide side = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
+                MarketOrder order = Services.OrderFactory.Market(instrument.Id, side, quantity, reduceOnly: true, tags: ["exit:close", "node:" + NodeId]);
+                // Track before submitting: with zero latency the simulated venue fills synchronously.
+                TrackedOrder exit = new();
+                exit.Track(order, ctx.Index);
+                exit.PositionId = position.Id;
+                _exits.Add(exit);
+                ctx.Emit("close", $"closing {quantity} at market",
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["clientOrderId"] = order.ClientOrderId.Value, ["quantity"] = F(quantity.Value) });
+                submitter.SubmitOrder(order, position.Id);
+            }
         }
     }
 
