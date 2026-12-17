@@ -1,0 +1,263 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Buys the bar that closes above the prior Donchian channel high, but only while ATR is expanding, then lets risk.exit run it with a wide ATR stop, an R-multiple target and an ATR trail. A cooldown after a losing close keeps a failed breakout from being bought again straight away.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "channel:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrSlope:value"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "channel:upper",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "atrSlope:value",
+      "to": "volExpanding:a"
+    },
+    {
+      "from": "breakout:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "volExpanding:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "setup:c"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "sobarkemat-donchian-atr-breakout",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "moderate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "breakout",
+      "donchian",
+      "atr",
+      "community"
+    ]
+  },
+  "name": "Donchian ATR breakout",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "channel",
+      "params": {
+        "excludeCurrent": true,
+        "period": {
+          "$param": "donchianPeriod"
+        }
+      },
+      "type": "ind.donchian"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "atrSlope",
+      "params": {
+        "lookback": {
+          "$param": "atrSlopeLookback"
+        },
+        "percent": true
+      },
+      "type": "ind.slope"
+    },
+    {
+      "id": "breakout",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "volExpanding",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": 720,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "atr",
+          "value": "2"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Donchian period (bars)",
+      "max": "500",
+      "min": "10",
+      "name": "donchianPeriod",
+      "step": "10",
+      "type": "int",
+      "value": "100"
+    },
+    {
+      "label": "ATR period (bars)",
+      "max": "50",
+      "min": "5",
+      "name": "atrPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "ATR expansion lookback (bars)",
+      "max": "100",
+      "min": "5",
+      "name": "atrSlopeLookback",
+      "step": "5",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "8",
+      "min": "0.5",
+      "name": "stopAtr",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "3"
+    },
+    {
+      "label": "Target (R multiples)",
+      "max": "8",
+      "min": "0.5",
+      "name": "targetR",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "3"
+    },
+    {
+      "label": "Cooldown after a loss (bars)",
+      "max": "1000",
+      "min": "0",
+      "name": "cooldownBars",
+      "step": "10",
+      "type": "int",
+      "value": "480"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "10",
+      "min": "0.001",
+      "name": "size",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.25"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0"
+}
