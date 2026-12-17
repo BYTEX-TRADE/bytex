@@ -445,39 +445,87 @@ public sealed class LinearRegression : Indicator
         }
 
         int n = _window.Count;
-        decimal sumX = 0m;
-        decimal sumY = 0m;
-        decimal sumXy = 0m;
-        decimal sumXx = 0m;
-        for (int i = 0; i < n; i++)
+        if (n == 2)
         {
-            decimal x = i;
-            decimal y = _window[i];
-            sumX += x;
-            sumY += y;
-            sumXy += x * y;
-            sumXx += x * x;
+            // The line passes through both observations even when their midpoint cannot be represented.
+            Slope = _window[1] - _window[0];
+            Intercept = _window[0];
+            Value = _window[1];
+            RSquared = 1m;
+            IsInitialized = true;
+            return;
         }
 
-        decimal denominator = (n * sumXx) - (sumX * sumX);
-        Slope = denominator == 0m ? 0m : ((n * sumXy) - (sumX * sumY)) / denominator;
-        Intercept = (sumY - (Slope * sumX)) / n;
-        Value = Intercept + (Slope * (n - 1));
-
-        decimal mean = sumY / n;
-        decimal totalVariation = 0m;
-        decimal residual = 0m;
-        for (int i = 0; i < n; i++)
+        // Keep fractional offsets until the endpoints are complete. Adding the origin to the
+        // midpoint first would round away fractions needed by an even-length window.
+        decimal origin = _window[0];
+        decimal meanOffset;
+        try
         {
-            decimal fitted = Intercept + (Slope * i);
-            decimal deviation = _window[i] - mean;
-            decimal error = _window[i] - fitted;
-            totalVariation += deviation * deviation;
-            residual += error * error;
+            meanOffset = MeanOffset(origin);
+        }
+        catch (OverflowException)
+        {
+            // For mixed signs the offsets can overflow even when the observations can be summed.
+            origin = 0m;
+            meanOffset = MeanOffset(origin);
         }
 
-        RSquared = totalVariation == 0m ? 1m : 1m - (residual / totalVariation);
+        decimal Deviation(int i) => (_window[i] - origin) - meanOffset;
+
+        decimal meanX = (n - 1) / 2m;
+        decimal sxx = (decimal)n * (n - 1m) * (n + 1m) / 12m;
+        decimal sxy = 0m;
+        for (int i = 0; i < n; i++)
+        {
+            sxy += (i - meanX) * Deviation(i);
+        }
+
+        Slope = sxy / sxx;
+        decimal halfSpan = Slope * meanX;
+        Intercept = origin + (meanOffset - halfSpan);
+        Value = origin + (meanOffset + halfSpan);
+
+        decimal scale = 0m;
+        for (int i = 0; i < n; i++)
+        {
+            decimal deviation = Deviation(i);
+            decimal error = deviation - (Slope * (i - meanX));
+            scale = Math.Max(scale, Math.Max(Math.Abs(deviation), Math.Abs(error)));
+        }
+
+        if (scale == 0m)
+        {
+            RSquared = 1m;
+        }
+        else
+        {
+            decimal totalVariation = 0m;
+            decimal residual = 0m;
+            for (int i = 0; i < n; i++)
+            {
+                decimal offset = Deviation(i);
+                decimal deviation = offset / scale;
+                decimal error = (offset - (Slope * (i - meanX))) / scale;
+                totalVariation += deviation * deviation;
+                residual += error * error;
+            }
+
+            RSquared = totalVariation == 0m ? 1m : Math.Clamp(1m - (residual / totalVariation), 0m, 1m);
+        }
+
         IsInitialized = true;
+    }
+
+    private decimal MeanOffset(decimal origin)
+    {
+        decimal sum = 0m;
+        for (int i = 0; i < _window.Count; i++)
+        {
+            sum += _window[i] - origin;
+        }
+
+        return sum / _window.Count;
     }
 
     public override void Reset()
