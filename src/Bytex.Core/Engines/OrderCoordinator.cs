@@ -764,6 +764,16 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         if (e is OrderFilled fill)
         {
             HandleFill(order, fill);
+            if (fill.Reconciliation && order.FilledQuantity.Value > 0m)
+            {
+                // A fill learned from a venue's report rather than its stream never passes through the client that
+                // holds a one-triggers-other entry's exits, so they are released here or not at all.
+                foreach (ExecutionClientBase client in _clients.Values.OfType<ExecutionClientBase>())
+                {
+                    client.ReleaseHeldChildren(order.ClientOrderId, fill.EventTime);
+                }
+            }
+
             return;
         }
 

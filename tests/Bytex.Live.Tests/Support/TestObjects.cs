@@ -83,6 +83,8 @@ internal sealed class ProbeStrategy : Strategy
 
     public void Submit(Order order) => SubmitOrder(order);
 
+    public void SubmitList(OrderList list) => SubmitOrderList(list);
+
     public void Close(Position position) => ClosePosition(position);
 
     public void Modify(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null) => ModifyOrder(order, quantity, price, triggerPrice);
