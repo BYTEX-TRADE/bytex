@@ -493,6 +493,15 @@ public sealed class TradingNode : IAsyncDisposable
         // DisposeAsync would close it, because a node that never finished starting was never "running".
         List<IDataClient> connectedData = new();
         List<IExecutionClient> connectedExecution = new();
+
+        // Before any client connects: an execution client reports the account's balances as it connects, and those
+        // are the first thing the journal has to hold to explain the run. Once only, so a start tried again after a
+        // failure does not journal every event twice.
+        if (_store is not null && _journalTopics.Count == 0)
+        {
+            JournalEvents();
+        }
+
         try
         {
             foreach (IDataClient client in _dataClients)
@@ -507,11 +516,6 @@ public sealed class TradingNode : IAsyncDisposable
                 await _loop.InvokeAsync(() => StartComponent(client)).ConfigureAwait(false);
                 await client.ConnectAsync(timeout.Token).ConfigureAwait(false);
                 connectedExecution.Add(client);
-            }
-
-            if (_store is not null)
-            {
-                JournalEvents();
             }
 
             if (_config.ReconcileOnStart)
