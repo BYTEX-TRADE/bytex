@@ -85,15 +85,19 @@ public sealed class ModifyAndCancelTests
     {
         using SimHarness sim = SimHarness.Spot();
         Order? order = null;
-        sim.Quote(1000, 100.00m, 100.10m)
+        // The ask already crosses the explicit trigger, but has not touched the activation price.
+        sim.Quote(1000, 99.90m, 100.00m)
             .At(1500, s => order = type == OrderType.TrailingStopMarket
-                ? s.Submit(s.Orders.TrailingStopMarket(sim.Id, OrderSide.Buy, sim.Qty(1m), 1.00m, activationPrice: sim.Px(95.00m)))
-                : s.Submit(s.Orders.TrailingStopLimit(sim.Id, OrderSide.Buy, sim.Qty(1m), 1.00m, 0.20m, activationPrice: sim.Px(95.00m))))
+                ? s.Submit(s.Orders.TrailingStopMarket(sim.Id, OrderSide.Buy, sim.Qty(1m), 1.00m,
+                    triggerPrice: sim.Px(99.00m), activationPrice: sim.Px(95.00m)))
+                : s.Submit(s.Orders.TrailingStopLimit(sim.Id, OrderSide.Buy, sim.Qty(1m), 1.00m, 0.20m,
+                    price: sim.Px(99.20m), triggerPrice: sim.Px(99.00m), activationPrice: sim.Px(95.00m))))
             .At(1600, s => s.Modify(order!, quantity: sim.Qty(2m)))
-            .Quote(2000, 100.00m, 100.10m)
+            .Quote(2000, 99.90m, 100.00m)
             .Run();
 
         Assert.Equal(OrderStatus.Accepted, order!.Status);
+        Assert.Equal(sim.Px(99.00m), order.TriggerPrice);
         Assert.Equal(sim.Qty(2m), order.Quantity);
         Assert.Empty(sim.Fills(order));
     }
