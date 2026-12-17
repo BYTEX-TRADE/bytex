@@ -124,4 +124,38 @@ public class WeightedMovingAverageTests
         wma.UpdateRaw(4m);
         Assert.Equal(4m, wma.Value);
     }
+
+    [Fact]
+    public void A_large_evicted_input_leaves_no_rounding_error_in_the_current_window()
+    {
+        WeightedMovingAverage wma = new(2);
+        wma.UpdateRaw(1e28m);
+        wma.UpdateRaw(0.1m);
+        wma.UpdateRaw(0.1m);
+
+        Assert.Equal(0.1m, wma.Value);
+        wma.UpdateRaw(0.4m);
+        Assert.Equal(0.3m, wma.Value);
+    }
+
+    [Fact]
+    public void Large_period_above_int32_triangle_threshold_does_not_overflow_weight_sum()
+    {
+        const int Period = 46_342; // The last warm-up denominator also exceeds the int32 product threshold.
+        WeightedMovingAverage wma = new(Period);
+
+        for (int i = 0; i < Period - 1; i++)
+        {
+            wma.UpdateRaw(10m);
+        }
+
+        Assert.False(wma.IsInitialized);
+        Assert.Equal(10m, wma.Value);
+        wma.UpdateRaw(10m);
+        Assert.True(wma.IsInitialized);
+        Assert.Equal(10m, wma.Value);
+        wma.UpdateRaw(11m);
+        const decimal weights = Period * (Period + 1m) / 2m;
+        Assert.Equal(((10m * weights) + Period) / weights, wma.Value);
+    }
 }
