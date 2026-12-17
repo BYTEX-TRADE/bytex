@@ -454,6 +454,32 @@ public sealed class BitgetDataClientTests
         Assert.Equal(83730.0m, bar.Close.Value);
     }
 
+    [Fact]
+    public async Task A_resubscription_snapshot_with_a_newer_candle_closes_the_one_being_built()
+    {
+        // After a reconnect the client subscribes again and the venue answers with a fresh snapshot. When the socket
+        // was down across a minute boundary, the snapshot's last row is a newer minute than the candle in hand, and
+        // the row before it is that candle's final state at the venue. It closed, so it has to be published.
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Bars(_spotBars), CancellationToken.None);
+        await rig.NextControlMessageAsync();
+
+        await rig.Session.SendTextAsync(BitgetPayloads.CandleUpdate("1790358720000", "83720.0", "0.05"));
+
+        rig.Session.Drop();
+        WsSession second = await rig.Server.NextSessionAsync();
+        Assert.Equal("subscribe SPOT/candle1m/BTCUSDT", await rig.NextControlMessageAsync(second));
+
+        // The snapshot ends with the 1790358780000 minute; 1790358720000 is the one before it.
+        await second.SendTextAsync(BitgetPayloads.CandleSnapshot);
+        await second.SendTextAsync(BitgetPayloads.CandleUpdate("1790358840000", "83730.0", "1"));
+
+        Bar bar = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.Equal(UnixNanos.FromMilliseconds(1_790_358_720_000 + 60_000), bar.EventTime);
+        Assert.Equal(83715.7m, bar.Close.Value);
+        Assert.Equal(0.100386m, bar.Volume.Value);
+    }
+
     // ----- requests -----
 
     [Fact]
