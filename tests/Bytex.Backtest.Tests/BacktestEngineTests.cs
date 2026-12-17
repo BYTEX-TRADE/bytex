@@ -12,6 +12,33 @@ namespace Bytex.Backtest.Tests;
 // between data events at their own simulated time, and nothing outside the requested range is seen by anyone.
 public sealed class BacktestEngineTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_strategy_fault_only_allows_later_timers_when_the_run_continues(bool stop)
+    {
+        using BacktestEngine engine = new(new BacktestEngineConfig { StopOnRuntimeModuleFault = stop });
+        CurrencyPair spot = TestInstruments.Spot();
+        engine.AddVenue(new SimulatedVenueConfig { Venue = TestInstruments.Sim, StartingBalances = [new Money(1000m, Currencies.USDT)] });
+        engine.AddInstrument(spot);
+        ScriptedStrategy strategy = new(new ScriptedStrategyConfig { StrategyId = new("Fault-001"), QuoteSubscriptions = [spot.Id] })
+        {
+            QuoteHandler = (_, _) => throw new InvalidOperationException("first quote"),
+        };
+        engine.AddStrategy(strategy);
+        engine.AddData([Scripted.Quote(spot, 1000, 100m, 101m), Scripted.Quote(spot, 3000, 101m, 102m)]);
+        bool fired = false;
+        engine.Clock.SetTimeAlert("between-quotes", Scripted.Ms(2000), _ => fired = true);
+
+        engine.Run();
+
+        Assert.True(strategy.IsFaulted);
+        Assert.Equal(stop ? 1 : 2, engine.Iteration);
+        Assert.Equal(!stop, fired);
+        Assert.Equal(Scripted.Ms(stop ? 1000 : 3000), engine.Clock.Timestamp);
+        Assert.Equal(engine.Clock.Timestamp, engine.BacktestEnd);
+    }
+
     [Fact]
     public void Run_without_data_is_refused()
     {
