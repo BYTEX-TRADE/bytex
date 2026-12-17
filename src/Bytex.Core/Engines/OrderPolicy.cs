@@ -1026,9 +1026,38 @@ public sealed class OrderPolicy : Component
             period,
             openedFlat ? EmptyMoney : _portfolio.RealizedPnls(venue),
             openedFlat ? EmptyMoney : _portfolio.UnrealizedPnls(venue),
-            _cache.AccountForVenue(venue)?.Balances.ToDictionary(b => b.Key, b => b.Value.Total));
+            EquityOf(venue));
         _marks[venue] = mark;
         return mark;
+    }
+
+    /// <summary>
+    /// What the account is worth, per currency it holds: the balance plus what its open positions are worth in it. A
+    /// margin account's balance leaves out what they are up or down; a cash account's has paid for the whole of them.
+    /// </summary>
+    private Dictionary<Currency, Money>? EquityOf(Venue venue)
+    {
+        if (_cache.AccountForVenue(venue) is not { } account)
+        {
+            return null;
+        }
+
+        IEnumerable<Money> open = account is CashAccount
+            ? from id in _cache.PositionsOpen(venue).Select(p => p.MarketKey).Distinct()
+              let worth = _portfolio.NetExposure(id)
+              where worth is not null
+              select _portfolio.IsNetShort(id) ? -worth.Value : worth.Value
+            : _portfolio.UnrealizedPnls(venue).Values;
+        Dictionary<Currency, Money> equity = account.Balances.ToDictionary(b => b.Key, b => b.Value.Total);
+        foreach (Money worth in open)
+        {
+            if (equity.TryGetValue(worth.Currency, out Money balance))
+            {
+                equity[worth.Currency] = balance + worth;
+            }
+        }
+
+        return equity;
     }
 
     private static readonly IReadOnlyDictionary<Currency, Money> EmptyMoney = new Dictionary<Currency, Money>();

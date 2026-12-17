@@ -77,4 +77,49 @@ public sealed class LossLimitWatchTests
         Assert.Equal(6_000m, usdt.MaxDrawdown);
         Assert.Equal(TradingState.Reducing, sim.Engine.TradingRuntime.OrderPolicy.TradingState);
     }
+
+    private const long Day = 86_400_000;
+
+    [Theory]
+    [InlineData(49_500, TradingState.Active)]      // down 900 on an account worth 100 000: nine tenths of a percent
+    [InlineData(48_800, TradingState.Reducing)]    // down 2 160, which is past two percent
+    public void A_percentage_is_of_what_a_spot_account_is_worth_and_not_of_the_cash_it_has_left(int low, TradingState expected)
+    {
+        // 90 000 of the 100 000 are in coins when the second day opens. The account is still worth 100 000, so two
+        // percent of it is 2 000; two percent of the cash that is left is 200.
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+            StartingBalances = [new Money(100_000m, Currencies.USDT)],
+            Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.PercentOfEquity(2m) },
+        });
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1.8m))))
+            .Quote(2000, 50_000.0m, 50_000.0m)
+            .Quote(Day + 1000, 50_000.0m, 50_000.0m)
+            .Quote(Day + 2000, low, low)
+            .Run();
+
+        Assert.Equal(expected, sim.Engine.TradingRuntime.OrderPolicy.TradingState);
+    }
+
+    [Fact]
+    public void A_percentage_counts_what_the_open_positions_of_a_margin_account_were_up_when_the_period_opened()
+    {
+        // A balance of 100 000 and a position 50 000 up is an account worth 150 000. It gives back 12 000, which is
+        // eight percent of it and inside a limit of ten.
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+            Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.PercentOfEquity(10m) },
+        });
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(5m))))
+            .Quote(2000, 60_000.0m, 60_000.0m)
+            .Quote(Day + 1000, 60_000.0m, 60_000.0m)
+            .Quote(Day + 2000, 57_600.0m, 57_600.0m)
+            .Run();
+
+        Assert.Equal(TradingState.Active, sim.Engine.TradingRuntime.OrderPolicy.TradingState);
+    }
 }
