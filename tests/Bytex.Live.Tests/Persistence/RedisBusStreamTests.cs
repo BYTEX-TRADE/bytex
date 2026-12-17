@@ -176,23 +176,29 @@ public sealed class RedisBusStreamTests
     {
         MemoryRedisStore store = new();
         MessageBus bus = new(new ModuleHostId("TESTER-001"));
-        RedisBusStream stream = new(Config(["events", "events"]), bus, store);
+        RedisBusStream stream = new(Config(["events", "Events", "events"]), bus, store);
 
-        bus.Publish("events", new Noted("once"));
-        await EventuallyAsync(() => stream.Published, published => published >= 1);
+        bus.Publish("events", new Noted("first"));
+        bus.Publish("Events", new Noted("second"));
         await stream.DisposeAsync();
 
-        Assert.Equal(1, stream.Published);
+        Assert.Equal(2, stream.Published);
         Assert.Single(store.Streams["bytex:TESTER-001:stream:events"]);
+        Assert.Single(store.Streams["bytex:TESTER-001:stream:Events"]);
+        Assert.Empty(bus.Topics);
     }
 
-    [Fact]
-    public void Invalid_topic_during_construction_leaves_no_dangling_subscriptions_on_the_bus()
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(null)]
+    public void Invalid_topic_is_rejected_before_subscribing_to_valid_topics(string? invalid)
     {
         MemoryRedisStore store = new();
         MessageBus bus = new(new ModuleHostId("TESTER-001"));
 
-        Assert.ThrowsAny<ArgumentException>(() => new RedisBusStream(Config(["events", ""]), bus, store));
+        ArgumentException error = Assert.ThrowsAny<ArgumentException>(() => new RedisBusStream(Config(["events", invalid!]), bus, store));
+        Assert.Equal(nameof(RedisBusStreamConfig.Topics), error.ParamName);
         Assert.Empty(bus.Topics);
     }
 }

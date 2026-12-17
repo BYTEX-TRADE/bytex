@@ -98,7 +98,8 @@ public sealed class RedisBusStream : IAsyncDisposable
         _config = config ?? throw new ArgumentNullException(nameof(config));
         _bus = bus ?? throw new ArgumentNullException(nameof(bus));
         _store = store ?? throw new ArgumentNullException(nameof(store));
-        ArgumentNullException.ThrowIfNull(config.Topics);
+
+        ArgumentNullException.ThrowIfNull(config.Topics, nameof(config.Topics));
         List<string> uniqueTopics = new();
         HashSet<string> seenTopics = new(StringComparer.Ordinal);
         foreach (string topic in config.Topics)
@@ -114,27 +115,13 @@ public sealed class RedisBusStream : IAsyncDisposable
         _prefix = $"{config.KeyPrefix}:{config.ModuleHostId}:stream";
         _queue = new BlockingCollection<(string, BusRecord)>(new ConcurrentQueue<(string, BusRecord)>(), config.QueueCapacity);
 
-        try
+        foreach (string topic in uniqueTopics)
         {
-            foreach (string topic in uniqueTopics)
-            {
-                string stream = $"{_prefix}:{topic}";
-                void Handler(object message) => Enqueue(stream, topic, message);
+            string stream = $"{_prefix}:{topic}";
+            void Handler(object message) => Enqueue(stream, topic, message);
 
-                _bus.Subscribe(topic, Handler);
-                _subscriptions.Add((topic, Handler));
-            }
-        }
-        catch
-        {
-            foreach ((string topic, Action<object> handler) in _subscriptions)
-            {
-                _bus.Unsubscribe(topic, handler);
-            }
-
-            _subscriptions.Clear();
-            _queue.Dispose();
-            throw;
+            _bus.Subscribe(topic, Handler);
+            _subscriptions.Add((topic, Handler));
         }
 
         _writer = Task.Run(WriteLoop);
