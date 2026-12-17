@@ -591,6 +591,39 @@ public class MarketDataServiceTests
     }
 
     [Fact]
+    public void A_mixed_market_batch_is_rejected_before_either_book_is_cleared()
+    {
+        Harness h = new();
+        OrderBook btc = h.Cache.GetOrCreateOrderBook(TestIds.BtcUsdt, BookType.L1);
+        OrderBook eth = h.Cache.GetOrCreateOrderBook(TestIds.EthUsdt, BookType.L1);
+        btc.Apply(Quote("49000.00", "49001.00"));
+        eth.Apply(Quote("3000.00", "3001.00") with { MarketKey = TestIds.EthUsdt });
+        BusRecorder published = h.Record(Topics.BookDeltas(TestIds.BtcUsdt));
+        UnixNanos ts = At(0, 1);
+        OrderBookDeltas batch = new(TestIds.BtcUsdt,
+            [
+                OrderBookDelta.Clear(TestIds.BtcUsdt, 1, ts, ts),
+                OrderBookDelta.Clear(TestIds.EthUsdt, 2, ts, ts),
+            ],
+            RecordFlags.Snapshot, 2, ts, ts);
+
+        Assert.Throws<ArgumentException>(() => h.Engine.Process(batch));
+
+        Assert.Equal(Price.Parse("49000.00"), btc.BestBidPrice);
+        Assert.Equal(Price.Parse("49001.00"), btc.BestAskPrice);
+        Assert.Equal(Price.Parse("3000.00"), eth.BestBidPrice);
+        Assert.Equal(Price.Parse("3001.00"), eth.BestAskPrice);
+        Assert.All(new[] { btc, eth }, book =>
+        {
+            Assert.Equal(1, book.UpdateCount);
+            Assert.Equal(0UL, book.Sequence);
+            Assert.Equal(TestOrders.T0, book.TsLast);
+        });
+        Assert.Equal(0, h.Engine.DataCount);
+        Assert.Empty(published.Messages);
+    }
+
+    [Fact]
     public void Book_snapshots_are_published_on_a_timer_from_the_delta_fed_book()
     {
         Harness h = new();

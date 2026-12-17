@@ -95,15 +95,23 @@ public sealed class OrderBook
         ArgumentNullException.ThrowIfNull(deltas);
         EnsureMarket(deltas.MarketKey, nameof(deltas));
 
-        // Check the entire batch before a leading Clear can erase the current book.
-        foreach (OrderBookDelta delta in deltas.Deltas)
-        {
-            EnsureMarket(delta.MarketKey, nameof(deltas));
-        }
+        ValidateBatchMarkets(deltas, nameof(deltas));
 
         foreach (OrderBookDelta delta in deltas.Deltas)
         {
             ApplyDelta(delta);
+        }
+    }
+
+    // Validate every member before a leading Clear can erase a book, including on the per-delta service path.
+    internal static void ValidateBatchMarkets(OrderBookDeltas deltas, string paramName)
+    {
+        foreach (OrderBookDelta delta in deltas.Deltas)
+        {
+            if (delta.MarketKey != deltas.MarketKey)
+            {
+                throw new ArgumentException($"Delta for {delta.MarketKey} does not match batch market {deltas.MarketKey}.", paramName);
+            }
         }
     }
 
