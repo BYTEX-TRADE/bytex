@@ -22,6 +22,8 @@ public class IndicatorContractTests
         ["fast"] = "3",
         ["slow"] = "6",
         ["signal"] = "4",
+        ["long"] = "6",
+        ["short"] = "3",
         ["k"] = "5",
         ["d"] = "3",
         ["atr"] = "4",
@@ -152,6 +154,7 @@ public class IndicatorContractTests
     [InlineData("EMA", "period=5", 5)]
     [InlineData("DEMA", "period=5", 5)]
     [InlineData("MACD", "fast=3;slow=6;signal=4", 6)]
+    [InlineData("TSI", "long=5;short=3;signal=2", 9)]
     [InlineData("KC", "period=5;atr=3", 5)]
     [InlineData("KC", "period=3;atr=5", 5)]
     // %D with a period of 1 is %K itself, so nothing beyond the %K window is needed.
