@@ -1,0 +1,489 @@
+{
+  "schemaVersion": "2.0",
+  "id": "SD9905-nr7-next-bar-breakout",
+  "name": "NR7 next-bar breakout",
+  "description": "When the previous 4h bar is an NR7 bar (its high-low range is the narrowest of the last seven bars) and the current bar closes above that NR7 bar's high, buys at market. The protective stop sits one ATR below the NR7 low, the target is 2R, and a time stop closes the trade after 30 bars.",
+  "metadata": {
+    "tags": [
+      "breakout",
+      "volatility-contraction",
+      "nr7",
+      "community"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "any"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance below the NR7 low (ATR)",
+      "value": "1",
+      "min": "0",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Profit target (R)",
+      "value": "2",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.5"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "1",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "b1",
+      "type": "level.prevBar",
+      "params": {
+        "back": 1
+      }
+    },
+    {
+      "id": "r1",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "b2",
+      "type": "level.prevBar",
+      "params": {
+        "back": 2
+      }
+    },
+    {
+      "id": "r2",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "b3",
+      "type": "level.prevBar",
+      "params": {
+        "back": 3
+      }
+    },
+    {
+      "id": "r3",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "b4",
+      "type": "level.prevBar",
+      "params": {
+        "back": 4
+      }
+    },
+    {
+      "id": "r4",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "b5",
+      "type": "level.prevBar",
+      "params": {
+        "back": 5
+      }
+    },
+    {
+      "id": "r5",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "b6",
+      "type": "level.prevBar",
+      "params": {
+        "back": 6
+      }
+    },
+    {
+      "id": "r6",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "b7",
+      "type": "level.prevBar",
+      "params": {
+        "back": 7
+      }
+    },
+    {
+      "id": "r7",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "nr2",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte"
+      }
+    },
+    {
+      "id": "nr3",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte"
+      }
+    },
+    {
+      "id": "nr4",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte"
+      }
+    },
+    {
+      "id": "nr5",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte"
+      }
+    },
+    {
+      "id": "nr6",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte"
+      }
+    },
+    {
+      "id": "nr7",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte"
+      }
+    },
+    {
+      "id": "nrA",
+      "type": "cond.all"
+    },
+    {
+      "id": "nrB",
+      "type": "cond.all"
+    },
+    {
+      "id": "broke",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 30
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "b1:bars"
+    },
+    {
+      "from": "b1:high",
+      "to": "r1:a"
+    },
+    {
+      "from": "b1:low",
+      "to": "r1:b"
+    },
+    {
+      "from": "bars:bars",
+      "to": "b2:bars"
+    },
+    {
+      "from": "b2:high",
+      "to": "r2:a"
+    },
+    {
+      "from": "b2:low",
+      "to": "r2:b"
+    },
+    {
+      "from": "bars:bars",
+      "to": "b3:bars"
+    },
+    {
+      "from": "b3:high",
+      "to": "r3:a"
+    },
+    {
+      "from": "b3:low",
+      "to": "r3:b"
+    },
+    {
+      "from": "bars:bars",
+      "to": "b4:bars"
+    },
+    {
+      "from": "b4:high",
+      "to": "r4:a"
+    },
+    {
+      "from": "b4:low",
+      "to": "r4:b"
+    },
+    {
+      "from": "bars:bars",
+      "to": "b5:bars"
+    },
+    {
+      "from": "b5:high",
+      "to": "r5:a"
+    },
+    {
+      "from": "b5:low",
+      "to": "r5:b"
+    },
+    {
+      "from": "bars:bars",
+      "to": "b6:bars"
+    },
+    {
+      "from": "b6:high",
+      "to": "r6:a"
+    },
+    {
+      "from": "b6:low",
+      "to": "r6:b"
+    },
+    {
+      "from": "bars:bars",
+      "to": "b7:bars"
+    },
+    {
+      "from": "b7:high",
+      "to": "r7:a"
+    },
+    {
+      "from": "b7:low",
+      "to": "r7:b"
+    },
+    {
+      "from": "r1:value",
+      "to": "nr2:a"
+    },
+    {
+      "from": "r2:value",
+      "to": "nr2:b"
+    },
+    {
+      "from": "r1:value",
+      "to": "nr3:a"
+    },
+    {
+      "from": "r3:value",
+      "to": "nr3:b"
+    },
+    {
+      "from": "r1:value",
+      "to": "nr4:a"
+    },
+    {
+      "from": "r4:value",
+      "to": "nr4:b"
+    },
+    {
+      "from": "r1:value",
+      "to": "nr5:a"
+    },
+    {
+      "from": "r5:value",
+      "to": "nr5:b"
+    },
+    {
+      "from": "r1:value",
+      "to": "nr6:a"
+    },
+    {
+      "from": "r6:value",
+      "to": "nr6:b"
+    },
+    {
+      "from": "r1:value",
+      "to": "nr7:a"
+    },
+    {
+      "from": "r7:value",
+      "to": "nr7:b"
+    },
+    {
+      "from": "nr2:out",
+      "to": "nrA:a"
+    },
+    {
+      "from": "nr3:out",
+      "to": "nrA:b"
+    },
+    {
+      "from": "nr4:out",
+      "to": "nrA:c"
+    },
+    {
+      "from": "nr5:out",
+      "to": "nrA:d"
+    },
+    {
+      "from": "nrA:out",
+      "to": "nrB:a"
+    },
+    {
+      "from": "nr6:out",
+      "to": "nrB:b"
+    },
+    {
+      "from": "nr7:out",
+      "to": "nrB:c"
+    },
+    {
+      "from": "bars:close",
+      "to": "broke:a"
+    },
+    {
+      "from": "b1:high",
+      "to": "broke:b"
+    },
+    {
+      "from": "nrB:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "broke:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "b1:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "b1:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
