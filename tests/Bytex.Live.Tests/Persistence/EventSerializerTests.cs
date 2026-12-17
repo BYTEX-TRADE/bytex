@@ -146,4 +146,23 @@ public sealed class EventSerializerTests
         Assert.Equal(["ENTRY", "BATCH-7"], limit.Tags);
         Assert.Equal(live.EventCount, limit.EventCount);
     }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"type":null,"payload":{}}""")]
+    [InlineData("""{"type":"OrderCanceled"}""")]
+    [InlineData("""{"type":"OrderCanceled","payload":null}""")]
+    public void Incomplete_order_event_envelopes_return_null_instead_of_throwing(string json)
+    {
+        Assert.Null(EventSerializer.DeserializeOrderEvent(json));
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"type":"AccountState"}""")]
+    [InlineData("""{"type":"AccountState","payload":null}""")]
+    public void Incomplete_account_state_envelopes_return_null_instead_of_throwing(string json)
+    {
+        Assert.Null(EventSerializer.DeserializeAccountState(json));
+    }
 }

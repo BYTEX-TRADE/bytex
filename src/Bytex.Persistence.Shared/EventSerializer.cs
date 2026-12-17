@@ -48,7 +48,10 @@ internal static class EventSerializer
     public static OrderEvent? DeserializeOrderEvent(string json)
     {
         Envelope? envelope = JsonSerializer.Deserialize<Envelope>(json, Options);
-        if (envelope is null || !OrderEventTypes.TryGetValue(envelope.Type, out Type? type))
+        if (envelope is null
+            || string.IsNullOrEmpty(envelope.Type)
+            || envelope.Payload.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
+            || !OrderEventTypes.TryGetValue(envelope.Type, out Type? type))
         {
             return null;
         }
@@ -59,7 +62,9 @@ internal static class EventSerializer
     public static AccountState? DeserializeAccountState(string json)
     {
         Envelope? envelope = JsonSerializer.Deserialize<Envelope>(json, Options);
-        if (envelope is null || envelope.Type != nameof(AccountState))
+        if (envelope is null
+            || envelope.Type != nameof(AccountState)
+            || envelope.Payload.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
         {
             return null;
         }
