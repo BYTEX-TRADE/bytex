@@ -814,21 +814,42 @@ public sealed class KrakenExecutionClientTests
         Assert.Equal("ioc", Form(rig.LastOrder())["orderType"]);
     }
 
+    [Fact]
+    public async Task A_plain_futures_fill_or_kill_limit_sends_fok_with_its_limit_price()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(
+            _perp, OrderSide.Buy, rig.Instrument.MakeQuantity(0.001m), rig.Instrument.MakePrice(50_000m), TimeInForce.Fok);
+
+        await rig.SubmitAsync(order);
+
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+        Assert.IsType<OrderAccepted>(await rig.Sink.NextOrderEventAsync());
+        IReadOnlyDictionary<string, string> form = Form(rig.LastOrder());
+        Assert.Equal("fok", form["orderType"]);
+        Assert.Equal("50000", form["limitPrice"]);
+        Assert.Equal(order.ClientOrderId.Value, form["cliOrdId"]);
+    }
+
     [Theory]
-    [InlineData(OrderType.Limit, TimeInForce.Fok, false)]
+    [InlineData(OrderType.Limit, TimeInForce.Fok, true)]
+    [InlineData(OrderType.Market, TimeInForce.Fok, false)]
+    [InlineData(OrderType.StopLimit, TimeInForce.Fok, false)]
+    [InlineData(OrderType.LimitIfTouched, TimeInForce.Fok, false)]
     [InlineData(OrderType.Limit, TimeInForce.Gtd, false)]
     [InlineData(OrderType.Limit, TimeInForce.Ioc, true)]
     [InlineData(OrderType.StopLimit, TimeInForce.Gtc, true)]
     [InlineData(OrderType.StopLimit, TimeInForce.Ioc, false)]
     [InlineData(OrderType.LimitIfTouched, TimeInForce.Gtc, true)]
     [InlineData(OrderType.LimitIfTouched, TimeInForce.Ioc, false)]
-    public async Task Unsupported_futures_limit_instructions_are_rejected_locally(OrderType type, TimeInForce tif, bool postOnly)
+    public async Task Unsupported_futures_instructions_are_rejected_locally(OrderType type, TimeInForce tif, bool postOnly)
     {
         await using FuturesRig rig = await new FuturesRig().ConnectAsync();
         Quantity size = rig.Instrument.MakeQuantity(0.001m);
         Price price = rig.Instrument.MakePrice(50_000m);
         Order order = type switch
         {
+            OrderType.Market => rig.Orders.Market(_perp, OrderSide.Buy, size, timeInForce: tif),
             OrderType.StopLimit => rig.Orders.StopLimit(_perp, OrderSide.Buy, size, price, price, timeInForce: tif, postOnly: postOnly),
             OrderType.LimitIfTouched => rig.Orders.LimitIfTouched(_perp, OrderSide.Buy, size, price, price, timeInForce: tif, postOnly: postOnly),
             _ => rig.Orders.Limit(_perp, OrderSide.Buy, size, price, tif,
