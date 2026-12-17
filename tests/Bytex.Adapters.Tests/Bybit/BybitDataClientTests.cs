@@ -378,6 +378,21 @@ public sealed class BybitDataClientTests
         Assert.Equal("5", request.Query("interval"));
     }
 
+    [Theory]
+    [InlineData("bx-candle:v2/BYBIT/BTCUSDT-PERP/minute/5/bid/provider")]
+    [InlineData("bx-candle:v2/BYBIT/BTCUSDT-PERP/minute/5/ask/provider")]
+    [InlineData("bx-candle:v2/BYBIT/BTCUSDT-PERP/minute/5/mid/provider")]
+    [InlineData("bx-candle:v2/BYBIT/BTCUSDT-PERP/minute/5/mark/provider")]
+    public async Task A_bar_request_for_a_price_other_than_trades_is_refused_rather_than_served_from_trade_klines(string series)
+    {
+        await using Rig rig = new(barsAtVenue: 3);
+
+        DataResponse response = await rig.RequestAsync(Commands.RequestBars(CandleSeries.Parse(series), null, UnixNanos.FromMilliseconds(OpenOf(2)), 10));
+
+        Assert.True(response.Error is not null, $"{response.Data.Count} trade klines were served under {series}");
+        Assert.Empty(rig.Server.RequestsTo("/v5/market/kline"));
+    }
+
     [Fact]
     public async Task The_start_and_end_helper_gives_the_whole_window_and_not_one_page_of_it()
     {

@@ -414,7 +414,19 @@ public static class BybitVenue
         return s.EndsWith(PerpSuffix, StringComparison.Ordinal) ? s.Substring(0, s.Length - PerpSuffix.Length) : s;
     }
 
-    public static string Interval(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
+    public static string Interval(SamplingRule spec) => Spelling(TradeKlines(spec));
+
+    /// <summary>
+    /// The spec itself, when its candles are ones the kline endpoint and topic build. They are klines of trades - each
+    /// row is one OHLC with the volume and turnover traded - so a bid, ask, mid or mark series asked of them would be
+    /// last-trade klines under a name that says otherwise. Refused, as an interval the venue does not offer is.
+    /// </summary>
+    private static SamplingRule TradeKlines(SamplingRule spec) => spec.PriceType == PriceType.Last
+        ? spec
+        : throw new NotSupportedException(
+            $"Bybit's klines are built from trades, so they are not {spec.PriceType.ToString().ToLowerInvariant()} candles for {spec}.");
+
+    private static string Spelling(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
     {
         (SamplingMethod.Minute, 1) => "1",
         (SamplingMethod.Minute, 3) => "3",
