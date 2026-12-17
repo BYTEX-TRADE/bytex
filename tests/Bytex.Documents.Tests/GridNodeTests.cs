@@ -1,6 +1,7 @@
 using Bytex.Backtest;
 using Bytex.Core.Caching;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -27,7 +28,7 @@ public sealed class GridNodeTests
     private static readonly StrategyId Doc = new("Doc-001");
 
     private static string Document(decimal from, decimal to, string enable = """{ "id": "on", "type": "cond.compare", "params": { "op": "gt", "value": "0" } }""",
-        int levels = Levels, decimal size = SizePerLevel, string side = "buy") => $$"""
+        int levels = Levels, decimal size = SizePerLevel, string side = "buy", string tif = "gtc") => $$"""
         {
           "schemaVersion": "2.0",
           "id": "work-the-range",
@@ -45,6 +46,7 @@ public sealed class GridNodeTests
                 "profitPerGrid": "{{ProfitPerGrid}}",
                 "sizePerLevel": "{{size}}",
                 "side": "{{side}}",
+                "tif": "{{tif}}",
                 "postOnly": false
               } }
           ],
@@ -173,6 +175,84 @@ public sealed class GridNodeTests
         Assert.Equal(2, entries[0].TradeIds.Count);
         Assert.Equal(2, exit.TradeIds.Count);
         Assert.Equal(1m, run.Strategy.LastValues["grid:roundTrips"]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Terminal_partial_entries_and_exits_protect_only_the_remaining_size(bool expire)
+    {
+        // Only the upper level trades. Its entry fills 0.4 of 1, then its exit fills 0.1 of 0.4.
+        Instrument instrument = WithMinimumNotional(5m);
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+        decimal[] prices = [101m, 101m, 101m, 101m, 101m, 99m, 100.25m, 101m, 100.25m, 101m];
+        Bar[] bars = prices.Select((price, i) =>
+        {
+            Price px = instrument.MakePrice(price);
+            long day = expire ? (i >= 8 ? 2 : i >= 6 ? 1 : 0) : 0;
+            UnixNanos ts = new((day * 1440 + i + 1) * series.Spec.IntervalNanos);
+            return new Bar(series, px, px, px, px, instrument.MakeQuantity(i == 7 ? 1m : 4m), ts, ts);
+        }).ToArray();
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "terminal-partials" });
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Cash,
+            FillSizing = FillSizing.AvailableSize,
+            BarVolumeShare = 0.1m,
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
+        });
+        engine.AddData(bars.Cast<IData>());
+        string json = Document(1m, 100m, levels: 2, size: 1m, tif: expire ? "day" : "gtc");
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = DocumentJson.Deserialize(json), StrategyId = Doc });
+        engine.AddStrategy(strategy);
+        ICache cache = engine.TradingRuntime.Cache;
+
+        void FinishPartial(Order order, int nextBar)
+        {
+            Assert.Equal(OrderStatus.PartiallyFilled, order.Status);
+            if (!expire)
+            {
+                engine.TradingRuntime.OrderCoordinator.Execute(new CancelAllOrders(order.ModuleHostId, Doc, instrument.Id,
+                    order.Side, null, Guid.NewGuid(), engine.Clock.Timestamp));
+                // Pending pulses are transient. Recovery must still reconcile the cached terminal order.
+                strategy.Save();
+                strategy.Load();
+            }
+
+            engine.Run(end: bars[nextBar].CreatedTime, streaming: true);
+            Assert.Equal(expire ? OrderStatus.Expired : OrderStatus.Canceled, order.Status);
+        }
+
+        engine.Run(end: bars[5].CreatedTime, streaming: true);
+        Order entry = Assert.Single(cache.OrdersOpen(strategyId: Doc));
+        Assert.Equal(0.4m, entry.FilledQuantity.Value);
+        FinishPartial(entry, 6);
+        Order exit = Assert.Single(cache.OrdersOpen(strategyId: Doc));
+        Assert.Contains("grid:exit", exit.Tags);
+        Assert.Equal(0.4m, exit.Quantity.Value);
+        Assert.Equal(true, strategy.LastValues["grid:filled"]);
+
+        engine.Run(end: bars[7].CreatedTime, streaming: true);
+        Assert.Equal(0.1m, exit.FilledQuantity.Value);
+        FinishPartial(exit, 8);
+        Order remainder = Assert.Single(cache.OrdersOpen(strategyId: Doc));
+        Assert.Contains("grid:exit", remainder.Tags);
+        Assert.Equal(0.3m, remainder.Quantity.Value);
+        Assert.Equal(exit.Price, remainder.Price);
+        Assert.Equal(false, strategy.LastValues["grid:filled"]);
+        Assert.Equal(false, strategy.LastValues["grid:closed"]);
+        Assert.Equal(0m, strategy.LastValues["grid:roundTrips"]);
+
+        engine.Run(streaming: true);
+        Assert.Empty(cache.PositionsOpen(strategyId: Doc));
+        Assert.Equal(1m, strategy.LastValues["grid:roundTrips"]);
+        Assert.Equal(true, strategy.LastValues["grid:closed"]);
+        Order rearmed = Assert.Single(cache.OrdersOpen(strategyId: Doc));
+        Assert.Contains("grid:entry", rearmed.Tags);
+        Assert.Equal(1m, rearmed.Quantity.Value);
+        Assert.Equal(4, cache.Orders(strategyId: Doc).Count);
     }
 
     [Fact]

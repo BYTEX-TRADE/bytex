@@ -1010,33 +1010,31 @@ internal static class ActionNodes
 
         private void Work(EvalContext ctx, Instrument instrument)
         {
-            bool isLong = P.Str("side", "buy") == "buy";
-            decimal profit = P.Dec("profitPerGrid", 0.5m) / 100m;
             List<string> dead = new();
             foreach (NodeLevel level in _levels.All)
             {
-                if (level.Entry.PendingFilled && level.Entry.Id is { } entryId
-                    && Services.Cache.Order(entryId) is { Status: OrderStatus.Filled })
+                if (TakeTerminalFill(level.Entry) is { } entry)
                 {
-                    level.Entry.PendingFilled = false;
                     _pendingFilled = true;
-                    Price target = instrument.MakePrice(isLong ? level.Price * (1m + profit) : level.Price * (1m - profit));
-                    LimitOrder order = Services.OrderFactory.Limit(instrument.Id, isLong ? OrderSide.Sell : OrderSide.Buy, instrument.MakeQuantity(level.Size), target,
-                        Tif(P.Str("tif", "gtc")), postOnly: P.Bool("postOnly", true), tags: ["grid:" + level.Key, "grid:exit", "node:" + NodeId]);
-                    level.Exit.Track(order, ctx.Index);
-                    Services.SubmitOrder(order);
+                    Price target = PlaceExit(instrument, level, entry.FilledQuantity, ctx.Index);
                     ctx.Emit("order", $"level {level.Key} entered at {F(level.Price)}; taking the profit at {F(target.Value)}");
                 }
 
-                if (level.Exit.PendingFilled && level.Exit.Id is { } exitId
-                    && Services.Cache.Order(exitId) is { Status: OrderStatus.Filled })
+                if (TakeTerminalFill(level.Exit) is { } exit)
                 {
-                    level.Exit.PendingFilled = false;
-                    level.RoundTrips++;
-                    _roundTrips++;
-                    _pendingClosed = true;
-                    ctx.Emit("order", $"level {level.Key} turned over ({level.RoundTrips} so far); arming it again at {F(level.Price)}");
-                    Enter(instrument, level, ctx.Index);
+                    if (!exit.LeavesQuantity.IsZero)
+                    {
+                        PlaceExit(instrument, level, exit.LeavesQuantity, ctx.Index);
+                        ctx.Emit("order", $"level {level.Key} protecting the remaining {F(exit.LeavesQuantity.Value)}");
+                    }
+                    else
+                    {
+                        level.RoundTrips++;
+                        _roundTrips++;
+                        _pendingClosed = true;
+                        ctx.Emit("order", $"level {level.Key} turned over ({level.RoundTrips} so far); arming it again at {F(level.Price)}");
+                        Enter(instrument, level, ctx.Index);
+                    }
                 }
 
                 // A level the venue refused - a post-only order it would have filled at once, a limit it will not take -
@@ -1059,6 +1057,37 @@ internal static class ActionNodes
                 _armed = false;
                 ctx.Emit("skip", "the grid has no levels left");
             }
+        }
+
+        private Order? TakeTerminalFill(TrackedOrder tracked)
+        {
+            if (tracked.Id is not { } id
+                || Services.Cache.Order(id) is not { Status: OrderStatus.Filled or OrderStatus.Canceled or OrderStatus.Expired } order
+                || order.FilledQuantity.IsZero
+                || (order.Status == OrderStatus.Filled && !tracked.PendingFilled))
+            {
+                return null;
+            }
+
+            // A partial fill can precede cancellation by several frames. Consume the final quantities once.
+            tracked.Id = null;
+            tracked.PendingFilled = false;
+            tracked.PendingSubmitted = false;
+            tracked.PendingRejected = false;
+            tracked.IsWorking = false;
+            return order;
+        }
+
+        private Price PlaceExit(Instrument instrument, NodeLevel level, Quantity size, long index)
+        {
+            bool isLong = P.Str("side", "buy") == "buy";
+            decimal profit = P.Dec("profitPerGrid", 0.5m) / 100m;
+            Price target = instrument.MakePrice(isLong ? level.Price * (1m + profit) : level.Price * (1m - profit));
+            LimitOrder order = Services.OrderFactory.Limit(instrument.Id, isLong ? OrderSide.Sell : OrderSide.Buy, size, target,
+                Tif(P.Str("tif", "gtc")), postOnly: P.Bool("postOnly", true), tags: ["grid:" + level.Key, "grid:exit", "node:" + NodeId]);
+            level.Exit.Track(order, index);
+            Services.SubmitOrder(order);
+            return target;
         }
 
         private void Enter(Instrument instrument, NodeLevel level, long index)
