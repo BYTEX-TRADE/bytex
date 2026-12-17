@@ -891,7 +891,13 @@ public sealed class BitgetDataClient : DataClientBase
                 Clock.Timestamp));
         }
 
-        return [.. trades.OrderBy(t => t.EventTime.Value).Cast<IData>()];
+        // Trades of one millisecond are listed newest first as well - a sweep's fills all carry the same time - and the
+        // venue's trade ids rise in the order the trades happened, so they put those in order where the time cannot.
+        return [.. trades
+            .OrderBy(t => t.EventTime.Value)
+            .ThenBy(t => t.TradeId.Value.Length)
+            .ThenBy(t => t.TradeId.Value, StringComparer.Ordinal)
+            .Cast<IData>()];
     }
 
     /// <summary>Where the recent public trades of a spot pair answer.</summary>
