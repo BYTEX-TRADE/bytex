@@ -116,7 +116,7 @@ internal static class IndicatorNodes
             Params =
             [
                 P.Enum("unit", "percent", "Unit", "What the distance is reported in.",
-                    P.Choice("percent", "Percent of the reference", "The gap between the two series as a percentage of the reference."),
+                    P.Choice("percent", "Percent of the reference", "The signed gap as a percentage of the reference magnitude. Values above the reference give a positive distance."),
                     P.Choice("absolute", "Absolute", "The gap between the two series in price, as it is.")),
             ],
             Factory = ctx => new DistanceNode(ctx),
@@ -373,7 +373,9 @@ internal static class IndicatorNodes
                 return;
             }
 
-            ctx.Set("value", P.Str("unit", "percent") == "percent" ? (r == 0m ? 0m : (v - r) / r * 100m) : v - r);
+            // Scaled by the size of the reference, so the percentage keeps the sign of the gap when the reference is
+            // below zero: a value above its reference is a positive distance in either unit.
+            ctx.Set("value", P.Str("unit", "percent") == "percent" ? (r == 0m ? 0m : (v - r) / Math.Abs(r) * 100m) : v - r);
         }
     }
 
