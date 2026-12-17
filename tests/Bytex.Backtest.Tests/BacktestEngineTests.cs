@@ -103,6 +103,25 @@ public sealed class BacktestEngineTests
     }
 
     [Fact]
+    public void Venue_stamps_a_fill_with_the_time_the_run_delivered_the_quote_not_the_quotes_source_time()
+    {
+        // Recorded data carries the source's time and the time it was received (Tardis's exchange and local
+        // timestamps). The run is ordered by the second; the quote below happened at 1100 but reached the run at 1500,
+        // after the limit was accepted at 1200. Matching it can only happen at 1500, so that is when the order filled:
+        // a fill stamped 1100 would come before the order existed.
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1200, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99.00m))));
+        sim.Engine.AddData([Scripted.Quote(sim.Instrument, 1100, 98.80m, 98.90m) with { CreatedTime = Scripted.Ms(1500) }]);
+        sim.Run();
+
+        Assert.Equal(Scripted.Ms(1200), order!.Events.OfType<OrderAccepted>().Single().EventTime);
+        Assert.Equal(Scripted.Ms(1500), sim.SingleFill(order).EventTime);
+        Assert.Equal(Scripted.Ms(1500), Assert.Single(sim.Positions).TsOpened);
+    }
+
+    [Fact]
     public void Run_by_time_range_ignores_data_outside_the_range_for_strategy_and_venue_alike()
     {
         // A resting buy at 95.00 would be filled by the 90.00 quote at 5000, but the run stops at 4000.
