@@ -1,0 +1,79 @@
+{
+  "schemaVersion": "2.0",
+  "id": "community-funding-aware-trend",
+  "name": "Funding-aware trend",
+  "description": "BTCUSDT perpetual, 4-hour bars, long and short. Follows a breakout of the last 20 days' range, but does not join a trend the crowd is already paying a premium to hold: no long while the last funding rate is above the ceiling, no short while it is below the negative ceiling. Stop two ATR from the entry, trailed three ATR behind the close once the trade is half an R in profit; no fixed target.",
+  "metadata": { "tags": ["trend", "breakout", "funding", "two-sided", "perpetual", "community"], "difficulty": "intermediate", "marketRegime": "trending" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP" } ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 4, "aggregation": "hour", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "lookback", "type": "int", "label": "Breakout range (4-hour bars)", "value": "120", "min": "20", "max": "500", "step": "10" },
+    { "name": "fundingCeiling", "type": "decimal", "label": "Funding ceiling (% per settlement)", "value": "0.03", "min": "0", "max": "1", "step": "0.005" },
+    { "name": "fundingFloor", "type": "decimal", "label": "Funding floor (% per settlement)", "value": "-0.03", "min": "-1", "max": "0", "step": "0.005" },
+    { "name": "stopAtr", "type": "decimal", "label": "Initial stop (x ATR 14)", "value": "2", "min": "0.5", "max": "6", "step": "0.25" },
+    { "name": "trailAtr", "type": "decimal", "label": "Trailing stop (x ATR 14)", "value": "3", "min": "0.5", "max": "8", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (% of balance)", "value": "1", "min": "0.1", "max": "3", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "funding", "type": "data.funding" },
+    { "id": "range", "type": "level.range", "params": { "lookback": { "$param": "lookback" }, "excludeCurrent": true } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+
+    { "id": "breakUp", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "breakDown", "type": "cond.cross", "params": { "direction": "below", "confirm": "barClose" } },
+    { "id": "longsNotCrowded", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "fundingCeiling" } } },
+    { "id": "shortsNotCrowded", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "fundingFloor" } } },
+    { "id": "longEntry", "type": "cond.all" },
+    { "id": "shortEntry", "type": "cond.all" },
+
+    { "id": "longStopDistance", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtr" } } },
+    { "id": "longStop", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "shortStop", "type": "ind.math", "params": { "op": "add" } },
+
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" } }, "onlyWhenFlat": true, "tag": "trend-long" } },
+    { "id": "sell", "type": "act.order", "params": { "side": "sell", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" } }, "onlyWhenFlat": true, "tag": "trend-short" } },
+    { "id": "exitLong", "type": "risk.exit", "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopAtr" } } },
+        "target": { "unit": "none" },
+        "trail": { "enabled": true, "afterR": "0.5", "to": "atr", "value": { "$param": "trailAtr" } } } },
+    { "id": "exitShort", "type": "risk.exit", "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopAtr" } } },
+        "target": { "unit": "none" },
+        "trail": { "enabled": true, "afterR": "0.5", "to": "atr", "value": { "$param": "trailAtr" } } } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "range:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+
+    { "from": "bars:close", "to": "breakUp:value" },
+    { "from": "range:high", "to": "breakUp:reference" },
+    { "from": "bars:close", "to": "breakDown:value" },
+    { "from": "range:low", "to": "breakDown:reference" },
+    { "from": "funding:rate", "to": "longsNotCrowded:a" },
+    { "from": "funding:rate", "to": "shortsNotCrowded:a" },
+    { "from": "breakUp:out", "to": "longEntry:a" },
+    { "from": "longsNotCrowded:out", "to": "longEntry:b" },
+    { "from": "breakDown:out", "to": "shortEntry:a" },
+    { "from": "shortsNotCrowded:out", "to": "shortEntry:b" },
+
+    { "from": "atr:value", "to": "longStopDistance:a" },
+    { "from": "bars:close", "to": "longStop:a" },
+    { "from": "longStopDistance:value", "to": "longStop:b" },
+    { "from": "bars:close", "to": "shortStop:a" },
+    { "from": "longStopDistance:value", "to": "shortStop:b" },
+
+    { "from": "longEntry:out", "to": "buy:trigger" },
+    { "from": "longStop:value", "to": "buy:stop" },
+    { "from": "shortEntry:out", "to": "sell:trigger" },
+    { "from": "shortStop:value", "to": "sell:stop" },
+
+    { "from": "buy:position", "to": "exitLong:position" },
+    { "from": "atr:value", "to": "exitLong:atr" },
+    { "from": "sell:position", "to": "exitShort:position" },
+    { "from": "atr:value", "to": "exitShort:atr" }
+  ],
+  "repeat": { "enabled": true }
+}
