@@ -63,7 +63,10 @@ public static class DatabentoHistory
             .FetchRowsAsync(baseUrl, key, dataset, "raw_symbol", schema, symbol, start ?? new UnixNanos(0), end ?? now, ct)
             .ConfigureAwait(false))
         {
-            bars.Add(DatabentoDataClient.BarFrom(row, instrument, candleSeries));
+            if (DatabentoDataClient.TryBarFrom(row, instrument, candleSeries, out Bar bar))
+            {
+                bars.Add(bar);
+            }
         }
 
         IReadOnlyList<Bar> closed = BarWindow.Closed(bars, candleSeries, start, end, now);
