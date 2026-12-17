@@ -693,6 +693,17 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.Type == OrderType.Limit && order.TimeInForce is TimeInForce.Day or TimeInForce.AtTheOpen or TimeInForce.AtTheClose)
+        {
+            GenerateOrderRejected(
+                order.StrategyId,
+                order.MarketKey,
+                order.ClientOrderId,
+                $"Bitget {Market} limit orders do not support time in force {order.TimeInForce}",
+                Clock.Timestamp);
+            return;
+        }
+
         if (order.IsQuoteQuantity && (IsFutures || order.Type != OrderType.Market || order.IsSell))
         {
             GenerateOrderRejected(
