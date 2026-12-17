@@ -359,7 +359,8 @@ public sealed class TrueStrengthIndex : Indicator
         }
 
         decimal absoluteMomentum = _shortAbsoluteMomentum.Value;
-        Value = absoluteMomentum == 0m ? 0m : Scales.Percent * _shortMomentum.Value / absoluteMomentum;
+        decimal ratio = absoluteMomentum == 0m ? 0m : _shortMomentum.Value / absoluteMomentum;
+        Value = Math.Clamp(Scales.Percent * ratio, -Scales.Percent, Scales.Percent);
         IsInitialized = true;
     }
 
