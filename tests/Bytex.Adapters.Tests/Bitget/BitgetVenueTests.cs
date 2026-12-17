@@ -222,6 +222,23 @@ public sealed class BitgetVenueTests
         Assert.Throws<NotSupportedException>(() => BitgetVenue.RestGranularity(eightHours, BitgetProductType.UsdtFutures));
     }
 
+    [Theory]
+    [InlineData("bx-sampling:v2/minute/1/bid")]
+    [InlineData("bx-sampling:v2/minute/1/ask")]
+    [InlineData("bx-sampling:v2/minute/1/mid")]
+    [InlineData("bx-sampling:v2/minute/1/mark")]
+    public void A_price_basis_other_than_trades_is_refused_rather_than_served_from_trade_candles(string candleSeries)
+    {
+        // The candle endpoints and channel are built from trades: each row is one OHLC with the base and quote
+        // volume traded. A bid, ask, mid or mark series asked of them would come back as last-trade candles under a
+        // name that says otherwise, so it is refused, as a length the venue does not keep is.
+        SamplingRule spec = Spec(candleSeries);
+
+        Assert.Throws<NotSupportedException>(() => BitgetVenue.StreamGranularity(spec));
+        Assert.Throws<NotSupportedException>(() => BitgetVenue.RestGranularity(spec, BitgetProductType.Spot));
+        Assert.Throws<NotSupportedException>(() => BitgetVenue.RestGranularity(spec, BitgetProductType.UsdtFutures));
+    }
+
     [Fact]
     public void A_length_the_venue_does_not_keep_is_refused_rather_than_rounded()
     {

@@ -464,7 +464,18 @@ public static class BitgetVenue
     /// </para>
     /// </summary>
     public static string RestGranularity(SamplingRule spec, BitgetProductType productType) =>
-        productType == BitgetProductType.Spot ? SpotRestGranularity(spec) : FuturesRestGranularity(spec);
+        productType == BitgetProductType.Spot ? SpotRestGranularity(TradeCandles(spec)) : FuturesRestGranularity(TradeCandles(spec));
+
+    /// <summary>
+    /// The spec itself, when its candles are ones this venue builds. Both candle endpoints and the candle channel
+    /// answer one OHLC per interval with the base and quote volume traded in it - candles of trades - so a bid, ask,
+    /// mid or mark series asked of them would be last-trade candles under a name that says otherwise. Refused here
+    /// as a length the venue does not keep is.
+    /// </summary>
+    private static SamplingRule TradeCandles(SamplingRule spec) => spec.PriceType == PriceType.Last
+        ? spec
+        : throw new NotSupportedException(
+            $"Bitget's candles are built from trades, so it has no {spec.PriceType.ToString().ToLowerInvariant()} candles to serve for {spec}.");
 
     private static string SpotRestGranularity(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
     {
@@ -524,7 +535,9 @@ public static class BitgetVenue
     /// by <see cref="RestGranularity"/> rather than being refused a live subscription that works.
     /// </para>
     /// </summary>
-    public static string StreamGranularity(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
+    public static string StreamGranularity(SamplingRule spec) => StreamSpelling(TradeCandles(spec));
+
+    private static string StreamSpelling(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
     {
         (SamplingMethod.Minute, 1) => "1m",
         (SamplingMethod.Minute, 3) => "3m",
