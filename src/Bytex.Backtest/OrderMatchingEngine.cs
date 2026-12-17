@@ -1041,6 +1041,9 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
+        // Market and stop orders already made their fill-model draw at the touch. Carry the same adjustment
+        // through every fill, but debit liquidity at the original book price. Limits keep their price bound.
+        decimal adjustment = limit is null && (order.IsBuy ? _ask : _bid) is { } touch ? touchPrice - touch : 0m;
         foreach ((decimal price, decimal size) in Reachable(order, limit).ToList())
         {
             if (order.LeavesQuantity.Value <= 0m || order.IsClosed)
@@ -1049,7 +1052,7 @@ internal sealed class OrderMatchingEngine
             }
 
             decimal before = order.FilledQuantity.Value;
-            Fill(order, price, LiquiditySide.Taker, size, walking: true);
+            Fill(order, price + adjustment, LiquiditySide.Taker, size, walking: true);
             decimal took = order.FilledQuantity.Value - before;
             if (took <= 0m)
             {
