@@ -1,0 +1,43 @@
+{
+  "engine": {
+    "runId": "lavinialencar-high-anchor",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./community-data/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "52-week-high anchor",
+      "payload": {
+        "documentPath": "examples/community/lavinialencar-high-anchor/strategy.json",
+        "strategyId": "HighAnchor-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

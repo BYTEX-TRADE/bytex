@@ -1,0 +1,154 @@
+{
+  "schemaVersion": "2.0",
+  "id": "lavinialencar-high-anchor",
+  "name": "52-week-high anchor (BTCUSDT 4h)",
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "N",
+      "type": "int",
+      "value": "2190",
+      "min": "20",
+      "max": "5000"
+    },
+    {
+      "name": "enterAt",
+      "type": "decimal",
+      "value": "0.7",
+      "min": "0.3",
+      "max": "1"
+    },
+    {
+      "name": "exitAt",
+      "type": "decimal",
+      "value": "0.6",
+      "min": "0.2",
+      "max": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "range",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "N"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "enterLevel",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "enterAt"
+        }
+      }
+    },
+    {
+      "id": "exitLevel",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "exitAt"
+        }
+      }
+    },
+    {
+      "id": "near",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte"
+      }
+    },
+    {
+      "id": "far",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": true,
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": "95"
+        }
+      }
+    },
+    {
+      "id": "exit",
+      "type": "act.close",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "range:high",
+      "to": "enterLevel:a"
+    },
+    {
+      "from": "range:high",
+      "to": "exitLevel:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "near:a"
+    },
+    {
+      "from": "enterLevel:value",
+      "to": "near:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "far:a"
+    },
+    {
+      "from": "exitLevel:value",
+      "to": "far:b"
+    },
+    {
+      "from": "near:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "far:out",
+      "to": "exit:trigger"
+    }
+  ],
+  "description": "Long-only spot. Buy when the close is within 30% of the highest high of the last 2190 four-hour bars (365 days); sell when it falls more than 40% below that high."
+}
