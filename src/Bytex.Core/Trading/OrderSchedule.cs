@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Caching;
 using Bytex.Core.Messaging;
 using Bytex.Core.Model;
@@ -87,7 +88,11 @@ public abstract class OrderSchedule : RuntimeModule
     {
         int count = _spawnCounts.GetValueOrDefault(primary.ClientOrderId) + 1;
         _spawnCounts[primary.ClientOrderId] = count;
-        return new ClientOrderId($"{primary.ClientOrderId}-E{count}");
+
+        // A parent without hyphens belongs to a strategy whose venue refuses them, and the children are what that
+        // venue receives: they keep the parent's form rather than adding the one character it cannot take.
+        string separator = primary.ClientOrderId.Value.Contains('-', StringComparison.Ordinal) ? "-" : string.Empty;
+        return new ClientOrderId(string.Create(CultureInfo.InvariantCulture, $"{primary.ClientOrderId}{separator}E{count}"));
     }
 
     private OrderParams SpawnParams(Order primary, Quantity quantity, TimeInForce tif, bool reduceOnly, IReadOnlyList<string>? tags) => new()

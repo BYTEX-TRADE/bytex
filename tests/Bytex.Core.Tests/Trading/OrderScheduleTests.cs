@@ -140,6 +140,24 @@ public class OrderScheduleTests
     }
 
     [Fact]
+    public void Children_of_a_strategy_that_keeps_hyphens_out_of_its_ids_carry_none_either()
+    {
+        using TradingRuntimeHarness h = new();
+        SplitAlgorithm algorithm = new();
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(algorithm);
+        ProbeStrategy strategy = h.StartWithStrategy(new StrategyConfig { UseHyphensInClientOrderIds = false });
+
+        MarketOrder parent = SubmitParent(strategy);
+
+        // The strategy asked for ids without hyphens because its venue refuses them; the slices are the orders that
+        // venue receives, so they are named after the parent and numbered without one.
+        Assert.DoesNotContain('-', parent.ClientOrderId.Value);
+        Assert.Equal(
+            [$"{parent.ClientOrderId}E1", $"{parent.ClientOrderId}E2"],
+            h.Client.Received<SubmitOrder>().Select(c => c.Order.ClientOrderId.Value));
+    }
+
+    [Fact]
     public void Events_of_child_orders_come_back_to_the_algorithm_and_other_orders_do_not()
     {
         using Fixture f = new();
