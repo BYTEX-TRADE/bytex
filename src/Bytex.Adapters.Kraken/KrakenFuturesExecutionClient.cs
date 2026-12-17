@@ -595,18 +595,34 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         bool limit = order.Type is Core.Model.OrderType.Limit or Core.Model.OrderType.StopLimit or Core.Model.OrderType.LimitIfTouched;
         string type = KrakenFuturesOrders.OrderType(order.Type);
 
-        // Post-only and immediate-or-cancel are TYPES on this venue rather than qualifiers of a limit order, so a
-        // limit order that is either of those is sent as a different type and not as a limit with a flag.
-        if (limit && order.TriggerPrice is null)
+        bool plainLimit = order.Type == Core.Model.OrderType.Limit;
+        if (order.TimeInForce is not (Core.Model.TimeInForce.Gtc or Core.Model.TimeInForce.Ioc)
+            && !(plainLimit && order.TimeInForce == Core.Model.TimeInForce.Fok))
         {
-            if (order.IsPostOnly)
+            throw new NotSupportedException($"Kraken futures does not support {order.TimeInForce} for {order.Type} orders.");
+        }
+
+        if (order.Type is Core.Model.OrderType.StopLimit or Core.Model.OrderType.LimitIfTouched
+            && (order.IsPostOnly || order.TimeInForce != Core.Model.TimeInForce.Gtc))
+        {
+            throw new NotSupportedException($"Kraken futures requires GTC without post-only for {order.Type} orders.");
+        }
+
+        if (order.IsPostOnly && order.TimeInForce != Core.Model.TimeInForce.Gtc)
+        {
+            throw new NotSupportedException($"Kraken futures cannot combine post-only with {order.TimeInForce}.");
+        }
+
+        // Kraken encodes each of these limit instructions in the orderType field.
+        if (plainLimit)
+        {
+            type = order.TimeInForce switch
             {
-                type = KrakenFuturesOrders.PostOnly;
-            }
-            else if (order.TimeInForce is Core.Model.TimeInForce.Ioc)
-            {
-                type = KrakenFuturesOrders.ImmediateOrCancel;
-            }
+                Core.Model.TimeInForce.Fok => "fok",
+                Core.Model.TimeInForce.Ioc => KrakenFuturesOrders.ImmediateOrCancel,
+                _ when order.IsPostOnly => KrakenFuturesOrders.PostOnly,
+                _ => type,
+            };
         }
 
         Dictionary<string, string> form = new(StringComparer.Ordinal)

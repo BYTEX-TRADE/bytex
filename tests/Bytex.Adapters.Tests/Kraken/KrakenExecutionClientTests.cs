@@ -815,6 +815,56 @@ public sealed class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task A_plain_futures_fill_or_kill_limit_sends_fok_with_its_limit_price()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(
+            _perp, OrderSide.Buy, rig.Instrument.MakeQuantity(0.001m), rig.Instrument.MakePrice(50_000m), TimeInForce.Fok);
+
+        await rig.SubmitAsync(order);
+
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+        Assert.IsType<OrderAccepted>(await rig.Sink.NextOrderEventAsync());
+        IReadOnlyDictionary<string, string> form = Form(rig.LastOrder());
+        Assert.Equal("fok", form["orderType"]);
+        Assert.Equal("50000", form["limitPrice"]);
+        Assert.Equal(order.ClientOrderId.Value, form["cliOrdId"]);
+    }
+
+    [Theory]
+    [InlineData(OrderType.Limit, TimeInForce.Fok, true)]
+    [InlineData(OrderType.Market, TimeInForce.Fok, false)]
+    [InlineData(OrderType.StopLimit, TimeInForce.Fok, false)]
+    [InlineData(OrderType.LimitIfTouched, TimeInForce.Fok, false)]
+    [InlineData(OrderType.Limit, TimeInForce.Gtd, false)]
+    [InlineData(OrderType.Limit, TimeInForce.Ioc, true)]
+    [InlineData(OrderType.StopLimit, TimeInForce.Gtc, true)]
+    [InlineData(OrderType.StopLimit, TimeInForce.Ioc, false)]
+    [InlineData(OrderType.LimitIfTouched, TimeInForce.Gtc, true)]
+    [InlineData(OrderType.LimitIfTouched, TimeInForce.Ioc, false)]
+    public async Task Unsupported_futures_instructions_are_rejected_locally(OrderType type, TimeInForce tif, bool postOnly)
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        Quantity size = rig.Instrument.MakeQuantity(0.001m);
+        Price price = rig.Instrument.MakePrice(50_000m);
+        Order order = type switch
+        {
+            OrderType.Market => rig.Orders.Market(_perp, OrderSide.Buy, size, timeInForce: tif),
+            OrderType.StopLimit => rig.Orders.StopLimit(_perp, OrderSide.Buy, size, price, price, timeInForce: tif, postOnly: postOnly),
+            OrderType.LimitIfTouched => rig.Orders.LimitIfTouched(_perp, OrderSide.Buy, size, price, price, timeInForce: tif, postOnly: postOnly),
+            _ => rig.Orders.Limit(_perp, OrderSide.Buy, size, price, tif,
+                expireTime: tif == TimeInForce.Gtd ? UnixNanos.Parse("2030-01-01T00:00:00Z") : null, postOnly: postOnly),
+        };
+        int before = rig.Server.Requests.Count;
+
+        await rig.SubmitAsync(order);
+
+        OrderRejected rejected = Assert.IsType<OrderRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(order.ClientOrderId, rejected.ClientOrderId);
+        Assert.Equal(before, rig.Server.Requests.Count);
+    }
+
+    [Fact]
     public async Task A_futures_stop_says_which_price_it_watches()
     {
         // The venue offers the last traded price, the index and the mark price. The mark price is what it liquidates
