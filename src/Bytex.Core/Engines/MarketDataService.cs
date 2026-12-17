@@ -60,6 +60,15 @@ public sealed class MarketDataService : Component, IDataClientSink
         _config = config ?? new MarketDataServiceConfig();
         _post = post ?? (action => action());
 
+        // Resume from Stopped bypasses OnStart. A degraded service still has its timers.
+        StateChanged += change =>
+        {
+            if (change is { PreviousState: ComponentState.Stopped, State: ComponentState.Resuming })
+            {
+                StartClientsAndSnapshots();
+            }
+        };
+
         _bus.Register(Endpoints.MarketDataServiceExecute, Execute);
         _bus.Register(Endpoints.MarketDataServiceProcess, m => Process((IData)m));
         _bus.Register(Endpoints.MarketDataServiceRequest, m => Execute(m));
@@ -155,7 +164,9 @@ public sealed class MarketDataService : Component, IDataClientSink
         return _defaultClient;
     }
 
-    protected override void OnStart()
+    protected override void OnStart() => StartClientsAndSnapshots();
+
+    private void StartClientsAndSnapshots()
     {
         foreach (IDataClient client in _clients.Values)
         {
@@ -163,6 +174,12 @@ public sealed class MarketDataService : Component, IDataClientSink
             {
                 client.Start();
             }
+        }
+
+        // Restore only the local timers. The subscriptions and their delta feeds retain their counts.
+        foreach (SubscribeOrderBookSnapshots snapshots in _subscriptions.Values.OfType<SubscribeOrderBookSnapshots>())
+        {
+            StartSnapshotTimer(snapshots);
         }
     }
 
@@ -188,7 +205,6 @@ public sealed class MarketDataService : Component, IDataClientSink
         _subscriptions.Clear();
         _aggregators.Clear();
         _bookTypes.Clear();
-        _snapshotTimers.Clear();
         _lastTimestamps.Clear();
         CommandCount = 0;
         DataCount = 0;
@@ -201,7 +217,6 @@ public sealed class MarketDataService : Component, IDataClientSink
         StopAggregators();
         CancelSnapshotTimers();
         _aggregators.Clear();
-        _snapshotTimers.Clear();
 
         foreach (IDataClient client in _clients.Values)
         {
@@ -231,6 +246,8 @@ public sealed class MarketDataService : Component, IDataClientSink
         {
             Clock.CancelTimer(timerName);
         }
+
+        _snapshotTimers.Clear();
     }
 
     // ----- Commands -----
@@ -437,9 +454,13 @@ public sealed class MarketDataService : Component, IDataClientSink
 
     private void StartSnapshotTimer(SubscribeOrderBookSnapshots command)
     {
-        string name = $"book-snapshot-{command.MarketKey}";
-        _snapshotTimers[command.MarketKey] = name;
         MarketKey marketKey = command.MarketKey;
+        if (IsStopped || _snapshotTimers.ContainsKey(marketKey))
+        {
+            return;
+        }
+
+        string name = $"book-snapshot-{marketKey}";
         Clock.SetTimer(name, command.Interval, null, null, _ =>
         {
             OrderBook? book = _cache.OrderBook(marketKey);
@@ -448,6 +469,7 @@ public sealed class MarketDataService : Component, IDataClientSink
                 _bus.Publish(Topics.BookSnapshots(marketKey), book);
             }
         });
+        _snapshotTimers[marketKey] = name;
     }
 
     private void StopSnapshotTimer(MarketKey marketKey)

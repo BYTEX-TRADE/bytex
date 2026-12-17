@@ -654,6 +654,53 @@ public class MarketDataServiceTests
         Assert.Equal(0, h.Engine.CommandCount);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Retained_snapshot_subscriptions_restart_once_without_resubscribing_to_deltas(bool resume)
+    {
+        Harness h = new();
+        BusRecorder snapshots = h.Record(Topics.BookSnapshots(TestIds.BtcUsdt));
+        SubscribeOrderBookSnapshots subscribe = new(TestIds.BtcUsdt, BookType.L2, 10, TimeSpan.FromSeconds(2), null, Guid.NewGuid(), TestOrders.T0);
+        UnsubscribeOrderBookSnapshots unsubscribe = new(TestIds.BtcUsdt, null, Guid.NewGuid(), TestOrders.T0);
+        h.Execute(subscribe);
+        h.Engine.Start();
+        h.Execute(subscribe);
+        h.Clock.AdvanceAndRun(At(0, 2));
+        Assert.Single(snapshots.Messages);
+
+        h.Engine.Stop();
+        h.Clock.AdvanceAndRun(At(0, 9));
+        Assert.Single(snapshots.Messages);
+        if (resume)
+        {
+            h.Engine.Resume();
+        }
+        else
+        {
+            h.Engine.Start();
+        }
+
+        Assert.Equal(1, h.Clock.TimerCount);
+        Assert.Single(h.Client.Subscriptions);
+        h.Client.Push(new OrderBookDelta(TestIds.BtcUsdt, BookAction.Add,
+            new BookOrder(OrderSide.Buy, Price.Parse("49990.00"), Quantity.Parse("2.000"), 1), RecordFlags.None, 1, At(0, 9), At(0, 9)));
+        h.Execute(unsubscribe);
+        h.Clock.AdvanceAndRun(At(0, 10));
+        Assert.Single(snapshots.Messages);
+        h.Clock.AdvanceAndRun(At(0, 13));
+        Assert.Equal(3, snapshots.Messages.Count);
+        Assert.Equal(Price.Parse("49990.00"), Assert.IsType<OrderBook>(snapshots.Messages[^1]).BestBidPrice);
+
+        h.Engine.Stop();
+        h.Execute(unsubscribe);
+        h.Engine.Start();
+        Assert.Equal(0, h.Clock.TimerCount);
+        Assert.Single(h.Client.Unsubscriptions);
+        h.Clock.AdvanceAndRun(At(0, 15));
+        Assert.Equal(3, snapshots.Messages.Count);
+    }
+
     [Fact]
     public void Stopping_and_resetting_the_engine_cancel_snapshot_and_aggregator_timers()
     {
