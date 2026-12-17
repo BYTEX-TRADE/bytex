@@ -97,6 +97,10 @@ internal sealed class TimerEntry
         Stop = stop;
         Callback = callback;
         Repeating = repeating;
+
+        // A stop before the first firing means there is no firing: Pop only checks the stop after
+        // advancing, so without this the first event escapes past its own stop time.
+        IsExpired = stop is { } limit && start > limit;
     }
 
     public string Name { get; }
@@ -394,6 +398,11 @@ public sealed class LiveClock : IClock, IDisposable
             if (_timers.Remove(entry.Name, out LiveTimer? existing))
             {
                 existing.Dispose();
+            }
+
+            if (entry.IsExpired)
+            {
+                return;
             }
 
             LiveTimer timer = new(entry, this);

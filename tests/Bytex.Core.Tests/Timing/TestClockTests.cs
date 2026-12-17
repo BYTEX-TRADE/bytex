@@ -145,6 +145,19 @@ public class TestClockTests
     }
 
     [Fact]
+    public void Timer_whose_stop_precedes_its_first_firing_never_fires()
+    {
+        TestClock clock = new(Sec(0));
+        List<TimeEvent> fired = new();
+        clock.SetTimer("bounded", TimeSpan.FromSeconds(10), stop: Sec(5), callback: fired.Add);
+
+        clock.AdvanceAndRun(Sec(100));
+
+        Assert.Empty(fired);
+        Assert.Equal(0, clock.TimerCount);
+    }
+
+    [Fact]
     public void Due_events_of_different_timers_are_interleaved_by_time()
     {
         TestClock clock = new(Sec(0));
