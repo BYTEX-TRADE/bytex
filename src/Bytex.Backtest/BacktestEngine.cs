@@ -56,6 +56,10 @@ public sealed class BacktestEngine : IDisposable
     private int _dispatched;
     private UnixNanos? _lastDispatchedTs;
     private int _lastDispatchedOrder = -1;
+
+    // The index of the element being dispatched right now, so history asked for while it is handled includes it and
+    // nothing stamped with the same time that comes after it.
+    private int? _dispatching;
     private bool _accountsInitialized;
     private bool _disposed;
 
@@ -317,7 +321,16 @@ public sealed class BacktestEngine : IDisposable
             }
 
             Advance(ts);
-            Dispatch(element);
+            _dispatching = i;
+            try
+            {
+                Dispatch(element);
+            }
+            finally
+            {
+                _dispatching = null;
+            }
+
             _dispatched = i + 1;
             _lastDispatchedTs = ts;
             _lastDispatchedOrder = _sortedOrder[i];
@@ -499,7 +512,13 @@ public sealed class BacktestEngine : IDisposable
     {
         EnsureSorted();
         UnixNanos now = _clock.Timestamp;
-        IEnumerable<IData> query = _sorted.Where(d => d.CreatedTime <= now);
+
+        // Everything stamped before now has been dispatched (or skipped as before the run's start). What is stamped
+        // exactly now has only happened once it has been dispatched: a timer due now fires before the data of the same
+        // time, and data of one time goes out one element after another, so the rest is still to come and would
+        // otherwise be handed over here and then again live.
+        int seen = _dispatching is { } current ? current + 1 : _dispatched;
+        IEnumerable<IData> query = _sorted.Where((d, i) => d.CreatedTime < now || (d.CreatedTime == now && i < seen));
         query = request switch
         {
             RequestBars bars => query.OfType<Bar>().Where(b => b.CandleSeries == bars.CandleSeries).Cast<IData>(),

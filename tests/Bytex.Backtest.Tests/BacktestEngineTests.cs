@@ -288,6 +288,26 @@ public sealed class BacktestEngineTests
     }
 
     [Fact]
+    public void Historical_bar_request_leaves_out_a_bar_at_the_current_time_that_has_not_been_dispatched_yet()
+    {
+        // The alert at 120 000 fires before the bar stamped 120 000 is dispatched, and that bar is then delivered
+        // live. Returning it in the history as well hands the requester a bar it has not been shown yet, and then the
+        // same bar a second time.
+        using SimHarness sim = SimHarness.Spot();
+        List<Bar> history = new();
+        List<Bar> live = new();
+        sim.Bar(60_000, 100.00m, 101.00m, 99.00m, 100.50m)
+            .Bar(120_000, 100.50m, 102.00m, 100.00m, 101.50m)
+            .Bar(180_000, 101.50m, 103.00m, 101.00m, 102.50m);
+        HistoryProbe probe = new(Scripted.MinuteBars(sim.Instrument), Scripted.Ms(120_000), history, live);
+        sim.Engine.AddRuntimeModule(probe);
+        sim.Run();
+
+        Assert.Contains(Scripted.Ms(120_000), live.Select(b => b.EventTime));
+        Assert.Equal([Scripted.Ms(60_000)], history.Select(b => b.EventTime));
+    }
+
+    [Fact]
     public void Disposed_engine_refuses_to_run()
     {
         SimHarness sim = SimHarness.Spot();
@@ -302,16 +322,28 @@ public sealed class BacktestEngineTests
         private readonly CandleSeries _candleSeries;
         private readonly UnixNanos _when;
         private readonly List<Bar> _sink;
+        private readonly List<Bar>? _live;
 
-        public HistoryProbe(CandleSeries candleSeries, UnixNanos when, List<Bar> sink)
+        public HistoryProbe(CandleSeries candleSeries, UnixNanos when, List<Bar> sink, List<Bar>? live = null)
             : base(new Core.Trading.RuntimeModuleConfig { RuntimeModuleId = new Core.Model.Identifiers.RuntimeModuleId("HistoryProbe-001") })
         {
             _candleSeries = candleSeries;
             _when = when;
             _sink = sink;
+            _live = live;
         }
 
-        protected override void OnStart() => SetTimeAlert("ask", _when, _ => RequestBars(_candleSeries));
+        protected override void OnStart()
+        {
+            if (_live is not null)
+            {
+                SubscribeBars(_candleSeries);
+            }
+
+            SetTimeAlert("ask", _when, _ => RequestBars(_candleSeries));
+        }
+
+        protected override void OnBar(Bar bar) => _live?.Add(bar);
 
         protected override void OnHistoricalData(IData data)
         {
