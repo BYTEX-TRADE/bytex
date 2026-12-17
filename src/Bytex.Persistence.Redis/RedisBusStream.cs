@@ -126,8 +126,7 @@ public sealed class RedisBusStream : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(config);
         ValidateKeySegment(config.KeyPrefix, nameof(config.KeyPrefix));
         ValidateKeySegment(config.ModuleHostId, nameof(config.ModuleHostId));
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(config.MaxLength, 0, nameof(config.MaxLength));
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(config.QueueCapacity, 0, nameof(config.QueueCapacity));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(config.MaxLength, nameof(config.MaxLength));
     }
 
     private static void ValidateKeySegment(string value, string paramName)
@@ -135,9 +134,9 @@ public sealed class RedisBusStream : IAsyncDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(value, paramName);
         foreach (char c in value)
         {
-            if (c == ':' || char.IsWhiteSpace(c) || char.IsControl(c))
+            if (c == ':' || char.IsControl(c))
             {
-                throw new ArgumentException($"{paramName} must not contain ':', whitespace, or control characters.", paramName);
+                throw new ArgumentException($"{paramName} must not contain ':' or control characters.", paramName);
             }
         }
     }
