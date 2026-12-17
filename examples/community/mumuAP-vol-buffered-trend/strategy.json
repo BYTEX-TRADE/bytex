@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "mumuap-vol-buffered-trend",
   "name": "Volatility-buffered 100-day trend",
-  "description": "Long-only spot BTCUSDT on 4-hour bars. Buy when the close is above its 100-day EMA (600 four-hour bars); sell when the close falls below the EMA minus a buffer of three times the one-day ATR (6 four-hour bars), so the exit distance widens in violent markets and tightens in quiet ones. Flat otherwise, no leverage, no shorting.",
+  "description": "Long-only spot BTCUSDT on 4-hour bars. Buy when the close is above its 100-day EMA (600 four-hour bars); sell when the close falls below the EMA minus a buffer of three times the ATR(6) computed on 4-hour bars, so the exit distance widens in violent markets and tightens in quiet ones. Flat otherwise, no leverage, no shorting.",
   "metadata": {
     "tags": [
       "trend",
@@ -45,7 +45,7 @@
     {
       "name": "atrPeriod",
       "type": "int",
-      "label": "ATR length (4h bars; 6 = one day)",
+      "label": "ATR length (4h bars)",
       "value": "6",
       "min": "2",
       "max": "60",
