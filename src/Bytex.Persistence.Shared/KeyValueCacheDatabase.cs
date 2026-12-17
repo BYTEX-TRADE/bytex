@@ -232,12 +232,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     {
         ArgumentNullException.ThrowIfNull(order);
         string key = Key("orders", order.ClientOrderId.Value);
-        long stored = _db.ListLength(key);
-        for (int i = (int)stored; i < order.EventCount; i++)
-        {
-            _db.ListRightPush(key, EventSerializer.Serialize(order.Events[i]));
-        }
-
+        AppendEvents(key, order.Events);
         _db.SetAdd(IndexKey("orders"), order.ClientOrderId.Value);
     }
 
@@ -300,13 +295,31 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     {
         ArgumentNullException.ThrowIfNull(position);
         string key = Key("positions", position.Id.Value);
-        long stored = _db.ListLength(key);
-        for (int i = (int)stored; i < position.EventCount; i++)
+        AppendEvents(key, position.Events);
+        _db.SetAdd(IndexKey("positions"), position.Id.Value);
+    }
+
+    // Replay can discard duplicate fills. Only an exact persisted prefix gives a safe append offset.
+    private void AppendEvents(string key, IReadOnlyList<OrderEvent> events)
+    {
+        IReadOnlyList<string> stored = _db.ListRange(key);
+        if (stored.Count > events.Count)
         {
-            _db.ListRightPush(key, EventSerializer.Serialize(position.Events[i]));
+            throw new InvalidOperationException($"Stored stream {key} has {stored.Count} events, ahead of the local {events.Count}.");
         }
 
-        _db.SetAdd(IndexKey("positions"), position.Id.Value);
+        for (int i = 0; i < stored.Count; i++)
+        {
+            if (!string.Equals(stored[i], EventSerializer.Serialize(events[i]), StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException($"Stored stream {key} diverges at event {i}. Reconcile before appending.");
+            }
+        }
+
+        for (int i = stored.Count; i < events.Count; i++)
+        {
+            _db.ListRightPush(key, EventSerializer.Serialize(events[i]));
+        }
     }
 
     // ----- Order lists -----
