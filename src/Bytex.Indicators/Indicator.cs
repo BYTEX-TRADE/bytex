@@ -151,6 +151,49 @@ public sealed class RollingWindow
 
 public static class DecimalMath
 {
+    private const decimal Ln2 = 0.693147180559945309417232121458176568m;
+    private const decimal Ln10 = 2.302585092994045684017991454684364208m;
+
+    /// <summary>
+    /// Base-10 logarithm of a positive value. Scaled by exact powers of two into [1, 2) and evaluated with
+    /// the atanh series there, so the result is refined in decimal rather than in double precision.
+    /// </summary>
+    public static decimal Log10(decimal value)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, 0m);
+
+        int twos = 0;
+        while (value >= 2m)
+        {
+            value /= 2m;
+            twos++;
+        }
+
+        while (value < 1m)
+        {
+            value *= 2m;
+            twos--;
+        }
+
+        decimal y = (value - 1m) / (value + 1m);
+        decimal y2 = y * y;
+        decimal term = y;
+        decimal ln = 0m;
+        for (int n = 1; n < 200; n += 2)
+        {
+            decimal add = term / n;
+            ln += add;
+            if (Math.Abs(add) < 0.00000000000000000000000000001m)
+            {
+                break;
+            }
+
+            term *= y2;
+        }
+
+        return (2m * ln + twos * Ln2) / Ln10;
+    }
+
     public static decimal Sqrt(decimal value)
     {
         if (value < 0m)
