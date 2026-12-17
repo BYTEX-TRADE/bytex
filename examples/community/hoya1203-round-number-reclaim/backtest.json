@@ -1,0 +1,20 @@
+{
+  "engine": { "runId": "community-round-number-reclaim", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "OKX", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/OKX/BTC-USDT/hour/4/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Round-number sweep and reclaim (document)",
+      "payload": {
+        "documentPath": "./examples/community/hoya1203-round-number-reclaim/strategy.json",
+        "strategyId": "RoundNumberReclaim-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
