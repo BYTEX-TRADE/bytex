@@ -1,5 +1,6 @@
 using Bytex.Backtest;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -60,7 +61,7 @@ public sealed class LeverageSizingTests
         """;
 
     /// <summary>The notional the position opened with, which is what the cap decides.</summary>
-    private static decimal Notional(decimal leverage, AccountType accountType = AccountType.Margin, Instrument? instrument = null)
+    private static decimal Notional(decimal leverage, AccountType accountType = AccountType.Margin, Instrument? instrument = null, IMarginModel? model = null)
     {
         Instrument traded = instrument ?? Perp();
         StrategyDocument document = DocumentJson.Deserialize(Document(traded.Id.ToString()));
@@ -76,6 +77,7 @@ public sealed class LeverageSizingTests
             AccountType = accountType,
             StartingBalances = [new Money(Balance, Currencies.USDT)],
             DefaultLeverage = leverage,
+            MarginModel = model ?? RateMarginModel.Default,
             FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
         });
         engine.AddData(Fixtures.RandomWalkBars(traded, candleSeries, 40).Cast<IData>());
@@ -106,6 +108,26 @@ public sealed class LeverageSizingTests
         decimal multiple = Notional(leverage) / Balance;
 
         Assert.InRange(multiple, leverage * 0.95m, leverage);
+    }
+
+    [Fact]
+    public void A_tiered_venue_gets_the_largest_size_its_own_tiers_carry()
+    {
+        // 10 000 at 20x. Below 100 000 of notional a twentieth is posted, at most 5 000, which the balance covers; from
+        // 100 000 up it is a quarter, at least 25 000, which it does not. So the most this account can open is just
+        // under 100 000. Sized by the flat rate the order asked for 200 000 and was denied, on every bar of the run.
+        TieredMarginModel tiers = new([new MarginTier(0m, 0.05m, 0.025m), new MarginTier(100_000m, 0.25m, 0.125m)]);
+
+        Assert.InRange(Notional(20m, model: tiers), 99_000m, 100_000m);
+    }
+
+    [Fact]
+    public void A_tier_below_the_instruments_own_rate_is_the_one_that_counts()
+    {
+        // The venue posts by its table, a fiftieth here, so 50x is carried although the instrument's own figure is 5%.
+        TieredMarginModel tiers = new([new MarginTier(0m, 0.02m, 0.01m)]);
+
+        Assert.InRange(Notional(50m, model: tiers) / Balance, 50m * 0.95m, 50m);
     }
 
     [Fact]
