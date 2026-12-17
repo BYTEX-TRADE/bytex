@@ -71,14 +71,14 @@ Engine commit: `a0e400c3438e29dd0839bca6b081491c097606b2` (BYTEX-TRADE/bytex `ma
 2. Validate the document (same validator CI uses; `--catalog` also checks the document
    against the instruments and coverage in the catalog):
    ```sh
-   dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/hgauss-vwap-mfi-reversion/strategy.json --catalog ./catalog
+   dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/hcfgauss-vwap-mfi-reversion/strategy.json --catalog ./catalog
    ```
    → `VWAP band reversion with MFI exhaustion: valid (0 warnings)`
 3. Run the backtest:
    ```sh
-   dotnet run --project src/Bytex.Cli -- backtest --config examples/community/hgauss-vwap-mfi-reversion/backtest.json --output ./reports
+   dotnet run --project src/Bytex.Cli -- backtest --config examples/community/hcfgauss-vwap-mfi-reversion/backtest.json --output ./reports
    ```
-   → writes `reports/hgauss-vwap-mfi-reversion/result.json`.
+   → writes `reports/hcfgauss-vwap-mfi-reversion/result.json`.
 
 ## Run assumptions
 - **Fees:** the sample instrument `bx-market:v2/SIM/BTCUSDT` carries maker 0.001 /

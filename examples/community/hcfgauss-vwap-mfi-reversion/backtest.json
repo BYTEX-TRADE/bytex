@@ -1,6 +1,6 @@
 {
   "engine": {
-    "runId": "hgauss-vwap-mfi-reversion",
+    "runId": "hcfgauss-vwap-mfi-reversion",
     "tradingRuntime": {
       "moduleHostId": "BACKTESTER-001"
     }
@@ -27,7 +27,7 @@
       "providerId": "bytex.document",
       "name": "VWAP band reversion with MFI exhaustion",
       "payload": {
-        "documentPath": "./examples/community/hgauss-vwap-mfi-reversion/strategy.json",
+        "documentPath": "./examples/community/hcfgauss-vwap-mfi-reversion/strategy.json",
         "strategyId": "VWAPMFI-001"
       }
     }

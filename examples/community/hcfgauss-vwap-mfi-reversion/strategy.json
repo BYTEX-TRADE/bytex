@@ -1,6 +1,6 @@
 {
   "schemaVersion": "2.0",
-  "id": "hgauss-vwap-mfi-reversion",
+  "id": "hcfgauss-vwap-mfi-reversion",
   "name": "VWAP band reversion with MFI exhaustion",
   "description": "Buys when the close stretches below the lower daily VWAP band (k sigma) while the 14-period Money Flow Index confirms seller exhaustion (MFI below its cap), targeting reversion to the VWAP midline with an ATR protective stop. Mean-reversion, one position at a time.",
   "metadata": {
