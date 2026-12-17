@@ -138,6 +138,20 @@ class Bytex.Indicators.KeltnerChannel : Bytex.Indicators.Indicator, Bytex.Core.I
     Update(Bytex.Core.Model.Data.Bar bar) -> System.Void
     UpdateRaw(System.Decimal value) -> System.Void
     Upper : System.Decimal { get; }
+class Bytex.Indicators.KlingerVolumeOscillator : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
+    .ctor(System.Int32 fastPeriod = 34, System.Int32 slowPeriod = 55, System.Int32 signalPeriod = 13)
+    DefaultFastPeriod = 34 : System.Int32
+    DefaultSignalPeriod = 13 : System.Int32
+    DefaultSlowPeriod = 55 : System.Int32
+    Histogram : System.Decimal { get; }
+    Reset() -> System.Void
+    Signal : System.Decimal { get; }
+    Update(Bytex.Core.Model.Data.Bar bar) -> System.Void
+    Update(Bytex.Core.Model.Data.QuoteTick tick) -> System.Void
+    Update(Bytex.Core.Model.Data.TradeTick tick) -> System.Void
+    UpdateRaw(System.Decimal value) -> System.Void
+    Value : System.Decimal { get; }
+    VolumeForce : System.Decimal { get; }
 class Bytex.Indicators.LinearRegression : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
     .ctor(System.Int32 period = 20, Bytex.Core.Model.PriceType priceType = 4)
     DefaultPeriod = 20 : System.Int32

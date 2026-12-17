@@ -60,6 +60,11 @@ internal static class IndicatorNodes
         yield return Single("ind.cmo", "CMO", "Chande momentum oscillator, -100 to 100: the share of movement that went one way", "CMO {period}",
             p => new ChandeMomentumOscillator(p.Int("period", 14), PriceTypeOf(p)), i => ((ChandeMomentumOscillator)i).Value, P.Int("period", 14));
 
+        yield return Multi("ind.kvo", "Klinger Volume Oscillator", "Fast minus slow exponential average of signed, range-scaled volume, with a signal line", "KVO {fast}/{slow}/{signal}",
+            p => new KlingerVolumeOscillator(p.Int("fast", 34), p.Int("slow", 55), p.Int("signal", 13)),
+            new (string, Func<IIndicator, decimal>)[] { ("value", i => ((KlingerVolumeOscillator)i).Value), ("signal", i => ((KlingerVolumeOscillator)i).Signal), ("histogram", i => ((KlingerVolumeOscillator)i).Histogram) },
+            P.Int("fast", 34), P.Int("slow", 55), P.Int("signal", 13));
+
         yield return Multi("ind.linreg", "Linear regression", "The least-squares line through the last bars: where it ends, its slope, and how well it fits", "Regression over {period} bars",
             p => new LinearRegression(p.Int("period", 20), PriceTypeOf(p)),
             new (string, Func<IIndicator, decimal>)[] { ("value", i => ((LinearRegression)i).Value), ("slope", i => ((LinearRegression)i).Slope), ("rSquared", i => ((LinearRegression)i).RSquared) },
