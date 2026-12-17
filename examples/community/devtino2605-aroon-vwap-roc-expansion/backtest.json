@@ -1,0 +1,31 @@
+{
+  "engine": {
+    "runId": "devtino2605-aroon-vwap-roc-expansion",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-aroon-vwap-roc",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/ADAUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Aroon-VWAP Bounded ROC Momentum Expansion",
+      "payload": {
+        "documentPath": "examples/community/devtino2605-aroon-vwap-roc-expansion/strategy.json",
+        "strategyId": "AroonVwapRocExpansion-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
