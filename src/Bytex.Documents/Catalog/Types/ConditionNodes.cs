@@ -338,12 +338,19 @@ internal static class ConditionNodes
         }
     }
 
-    private sealed class HoldForNode : NodeBase
+    private sealed class HoldForNode : NodeBase, IPhaseAware
     {
         private int _count;
 
         public HoldForNode(NodeBuildContext ctx)
             : base(ctx)
+        {
+        }
+
+        // The node saw nothing while its phase was inactive, so bars from before then are not consecutive with the next.
+        public void OnPhaseEntered() => _count = 0;
+
+        public void OnPhaseExited()
         {
         }
 
