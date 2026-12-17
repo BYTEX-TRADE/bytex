@@ -490,3 +490,122 @@ public sealed class LinearRegression : Indicator
         RSquared = 0m;
     }
 }
+
+/// <summary>
+/// Vortex indicator: positive and negative vortex movement normalized by true range (Etienne Botes &amp; Douglas Siepman, 2010).
+///
+/// <para>
+/// Measures directional trend momentum from consecutive bar ranges:
+/// <c>+VM_t = |High_t - Low_{t-1}|</c>, <c>-VM_t = |Low_t - High_{t-1}|</c>, and
+/// <c>TR_t = max(High_t - Low_t, |High_t - Close_{t-1}|, |Low_t - Close_{t-1}|)</c>.
+/// Over a rolling window of <c>period</c> differences, <c>PlusVi = sum(+VM) / sum(TR)</c>,
+/// <c>MinusVi = sum(-VM) / sum(TR)</c>, and <c>Value = PlusVi - MinusVi</c>.
+/// </para>
+/// </summary>
+public sealed class VortexIndicator : Indicator
+{
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _vmPlus;
+    private readonly RollingWindow _vmMinus;
+    private readonly RollingWindow _trueRange;
+    private decimal _previousHigh;
+    private decimal _previousLow;
+    private decimal _previousClose;
+    private bool _hasPrevious;
+
+    public VortexIndicator(int period = DefaultPeriod)
+        : base($"VORTEX({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _vmPlus = new RollingWindow(period);
+        _vmMinus = new RollingWindow(period);
+        _trueRange = new RollingWindow(period);
+    }
+
+    public int Period => _trueRange.Capacity;
+
+    /// <summary>Positive vortex line (+VI): rolling sum of +VM divided by rolling sum of true range.</summary>
+    public decimal PlusVi { get; private set; }
+
+    /// <summary>Negative vortex line (-VI): rolling sum of -VM divided by rolling sum of true range.</summary>
+    public decimal MinusVi { get; private set; }
+
+    /// <summary>Directional spread (<see cref="PlusVi"/> minus <see cref="MinusVi"/>): positive in uptrends, negative in downtrends.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        HasInputs = true;
+        if (!_hasPrevious)
+        {
+            _previousHigh = high;
+            _previousLow = low;
+            _previousClose = close;
+            _hasPrevious = true;
+            return;
+        }
+
+        decimal vmPlus = Math.Abs(high - _previousLow);
+        decimal vmMinus = Math.Abs(low - _previousHigh);
+        decimal tr = Math.Max(
+            high - low,
+            Math.Max(Math.Abs(high - _previousClose), Math.Abs(low - _previousClose)));
+
+        _previousHigh = high;
+        _previousLow = low;
+        _previousClose = close;
+
+        _vmPlus.Add(vmPlus);
+        _vmMinus.Add(vmMinus);
+        _trueRange.Add(tr);
+
+        if (!_trueRange.IsFull)
+        {
+            return;
+        }
+
+        decimal trSum = _trueRange.Sum;
+        if (trSum == 0m)
+        {
+            // A flat window with zero true range has no directional movement to normalize.
+            PlusVi = 0m;
+            MinusVi = 0m;
+            Value = 0m;
+        }
+        else
+        {
+            PlusVi = _vmPlus.Sum / trSum;
+            MinusVi = _vmMinus.Sum / trSum;
+            Value = PlusVi - MinusVi;
+        }
+
+        IsInitialized = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("Vortex is built from the high, low and close of a bar, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("Vortex needs a bar's high, low and close, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("Vortex needs a bar's high, low and close, which a single trade does not carry.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _vmPlus.Clear();
+        _vmMinus.Clear();
+        _trueRange.Clear();
+        _previousHigh = 0m;
+        _previousLow = 0m;
+        _previousClose = 0m;
+        _hasPrevious = false;
+        PlusVi = 0m;
+        MinusVi = 0m;
+        Value = 0m;
+    }
+}
