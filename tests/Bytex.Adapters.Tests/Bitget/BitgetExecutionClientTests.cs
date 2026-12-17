@@ -363,7 +363,7 @@ public sealed class BitgetExecutionClientTests
     // ----- amending, which the two markets do differently -----
 
     [Fact]
-    public async Task A_derivative_order_is_amended_in_place()
+    public async Task A_derivative_amend_reuses_the_client_order_id()
     {
         await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
         LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m));
@@ -379,7 +379,7 @@ public sealed class BitgetExecutionClientTests
         Assert.Equal("0.0200", body.RootElement.GetProperty("newSize").GetString());
         Assert.Equal("49000.0", body.RootElement.GetProperty("newPrice").GetString());
 
-        // The order keeps its identity: the id it was placed under is the id it is amended under.
+        // The venue can replace the order under a new venue ID. Both client IDs stay the same.
         Assert.Equal(order.ClientOrderId.Value, body.RootElement.GetProperty("clientOid").GetString());
         Assert.Equal(order.ClientOrderId.Value, body.RootElement.GetProperty("newClientOid").GetString());
     }
@@ -908,5 +908,64 @@ public sealed class BitgetExecutionClientTests
         await rig.Client.GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None);
 
         Assert.Equal("USDT-FUTURES", Assert.Single(rig.Server.RequestsTo(FuturesPositions)).Query("productType"));
+    }
+
+    [Theory]
+    [InlineData("2", "0.02", "49000", true)]
+    [InlineData("2", "0.02", "49000", true, true)]
+    [InlineData("1", "0.02", "49000", false)] // A fill on the old venue order cannot confirm its replacement.
+    [InlineData("2", "0.01", "49000", false)]
+    [InlineData("2", "0.02", "50000", false)]
+    public async Task Only_a_matching_futures_replacement_can_confirm_an_amend_on_its_first_fill(
+        string venueId, string size, string price, bool confirms, bool snapshotFirst = false)
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m));
+        await rig.SubmitAsync(order);
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderSubmitted>());
+        order.Apply(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId("1"), rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument, order.ClientOrderId, order.VenueOrderId, rig.Qty(0.02m), rig.At(49000m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>());
+
+        OrderUpdated? updated = null;
+        if (snapshotFirst)
+        {
+            // No fill increment on the first push. The next push must not confirm the same amend twice,
+            // even if the engine has not applied the first update yet.
+            await rig.Session.SendTextAsync($$"""
+                {"action":"snapshot","arg":{"instType":"USDT-FUTURES","channel":"orders","instId":"default"},
+                 "data":[{"instId":"BTCUSDT","orderId":"2","clientOid":"{{order.ClientOrderId.Value}}","price":"49000",
+                          "size":"0.02","status":"partially_filled","baseVolume":"0","fillPrice":"0"}]}
+                """);
+            updated = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        }
+
+        await rig.Session.SendTextAsync($$"""
+            {"action":"snapshot","arg":{"instType":"USDT-FUTURES","channel":"orders","instId":"default"},
+             "data":[{"instId":"BTCUSDT","orderId":"{{venueId}}","clientOid":"{{order.ClientOrderId.Value}}","price":"{{price}}",
+                      "size":"{{size}}","orderType":"limit","side":"buy","status":"partially_filled","tradeId":"t-1",
+                      "baseVolume":"0.005","fillPrice":"49000","uTime":"1790358275000"}]}
+            """);
+
+        if (confirms)
+        {
+            updated ??= await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        }
+
+        OrderFilled fill = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        if (updated is not null)
+        {
+            Assert.Equal(new VenueOrderId("2"), updated.VenueOrderId);
+            Assert.Equal(0.02m, updated.Quantity.Value);
+            Assert.Equal(49000m, updated.Price!.Value.Value);
+            order.Apply(updated);
+        }
+
+        Assert.Equal(new VenueOrderId(venueId), fill.VenueOrderId);
+        order.Apply(fill);
+        Assert.Equal(confirms ? 0.015m : 0.005m, order.LeavesQuantity.Value);
     }
 }
