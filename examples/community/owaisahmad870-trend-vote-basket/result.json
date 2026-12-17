@@ -1,0 +1,341 @@
+{
+  "runId": "trend-vote-basket",
+  "moduleHostId": "TRADER-001",
+  "runStarted": 1797476477687744200,
+  "runFinished": 1797476486568777200,
+  "backtestStart": 1664755200000000000,
+  "backtestEnd": 1797206400000000000,
+  "elapsedSeconds": 8.8810353,
+  "iterations": 181927,
+  "totalEvents": 107397,
+  "totalOrders": 1750,
+  "totalPositions": 875,
+  "faultedStrategies": [],
+  "currencies": [
+    {
+      "currency": "USDT",
+      "startingBalance": 100000,
+      "endingBalance": 160514.24897427,
+      "realizedPnl": 71640.70873691,
+      "unrealizedPnl": 0,
+      "totalPnl": 71640.70873691,
+      "totalCommissions": 1982.98000609,
+      "returnPercent": 71.64070873691,
+      "maxDrawdown": 47117.80707796,
+      "maxDrawdownPercent": 25.170738742586074,
+      "sharpeRatio": 0.5188719535154652,
+      "sortinoRatio": 0.7370676146171459,
+      "profitFactor": 1.5921527170582863,
+      "expectancy": 81.87509569932571,
+      "custom": {}
+    }
+  ],
+  "trades": {
+    "totalPositions": 875,
+    "closedPositions": 875,
+    "openPositions": 0,
+    "winners": 321,
+    "losers": 554,
+    "breakeven": 0,
+    "winRate": 0.3668571428571429,
+    "averageWinner": 600.0754192178816,
+    "averageLoser": -218.3817704549278,
+    "largestWinner": 12432.61417388,
+    "largestLoser": -2146.7322679,
+    "averageReturn": 0.0306424927690963,
+    "averageDurationSeconds": 3200550.5828571,
+    "longPositions": 401,
+    "shortPositions": 474
+  },
+  "liquidations": [],
+  "moduleCharges": [],
+  "simulation": [
+    "bookDepth",
+    "funding",
+    "liquidation",
+    "partialFills"
+  ],
+  "applied": [
+    "funding"
+  ],
+  "marginSources": [
+    "unrecorded"
+  ],
+  "leverages": [
+    {
+      "marketKey": "bx-market:v2/BINANCE/1000SHIBUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/ADAUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/APEUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/ATOMUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/AVAXUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/AXSUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/BNBUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/CHZUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/CRVUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/DOGEUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/DOTUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/DYDXUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/EOSUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/ETCUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/ETHUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/FILUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/FTMUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/GMTUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/LINKUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/LTCUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/MASKUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/MATICUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/NEARUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/OPUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/SANDUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/SOLUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/UNFIUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/WAVESUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    },
+    {
+      "marketKey": "bx-market:v2/BINANCE/XRPUSDT-PERP",
+      "requested": 5,
+      "applied": 5,
+      "marginInit": 0.05,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    }
+  ],
+  "participation": {
+    "barVolumeShare": 0.1,
+    "boundedFills": 0,
+    "boundedQuantity": 0
+  }
+}
