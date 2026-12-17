@@ -19,7 +19,7 @@ License information and applicable notice material are available from the
 respective package metadata and upstream projects. Packages using SPDX license
 expressions do not necessarily embed the full license text.
 
-Npgsql 10.0.3 declares the `PostgreSQL` license expression in its package metadata,
+Npgsql 10.0.4 declares the `PostgreSQL` license expression in its package metadata,
 copyright 2025 The Npgsql Development Team. Its upstream repository is
 https://github.com/npgsql/npgsql and its declared license is available at
 https://licenses.nuget.org/PostgreSQL.
