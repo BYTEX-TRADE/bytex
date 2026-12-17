@@ -333,6 +333,9 @@ public sealed class BacktestEngine : IDisposable
             if (_config.StopOnRuntimeModuleFault && _tradingRuntime.ModuleHost.Strategies.Any(s => s.IsFaulted))
             {
                 _log.LogError("Stopping backtest: a strategy faulted");
+                // Finalize at the fault so the clock and venue queues cannot run into the skipped data.
+                last = ts;
+                BacktestEnd = ts;
                 break;
             }
         }
