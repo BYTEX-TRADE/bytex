@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "daniular-asia-range-london-expansion", "tradingRuntime": { "moduleHostId": "BACKTESTER-001", "environment": "backtest", "loadState": false, "saveState": false } },
+  "venues": [
+    { "venue": "OKX", "omsType": "netting", "accountType": "cash", "startingBalances": ["100000 USDT"], "barExecution": "ohlcPath" }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/OKX/BTC-USDT/hour/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Asia range, London expansion",
+      "payload": { "documentPath": "examples/community/daniular-asia-range-london-expansion/strategy.json", "strategyId": "AsiaLondon-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
