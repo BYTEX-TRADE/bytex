@@ -1,0 +1,308 @@
+{
+  "schemaVersion": "2.0",
+  "id": "2330913310005-source-macd-adx-cross",
+  "name": "MACD ADX cross",
+  "description": "Momentum trend trade: buys when the MACD line crosses above its signal line while ADX(14) is above 20 and +DI is above -DI, so the cross is only taken with a trend behind it. Exits when the MACD line crosses back below the signal, with a protective stop 1.5 ATR under the entry.",
+  "metadata": {
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "trend",
+      "momentum"
+    ]
+  },
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "parameters": [
+    {
+      "label": "MACD fast",
+      "max": "100",
+      "min": "2",
+      "name": "macdFast",
+      "step": "1",
+      "type": "int",
+      "value": "12"
+    },
+    {
+      "label": "MACD slow",
+      "max": "200",
+      "min": "3",
+      "name": "macdSlow",
+      "step": "1",
+      "type": "int",
+      "value": "26"
+    },
+    {
+      "label": "MACD signal",
+      "max": "100",
+      "min": "2",
+      "name": "macdSignal",
+      "step": "1",
+      "type": "int",
+      "value": "9"
+    },
+    {
+      "label": "ADX period",
+      "max": "100",
+      "min": "2",
+      "name": "adxPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "Minimum ADX",
+      "max": "60",
+      "min": "10",
+      "name": "adxMin",
+      "step": "1",
+      "type": "decimal",
+      "value": "20"
+    },
+    {
+      "label": "ATR period",
+      "max": "100",
+      "min": "2",
+      "name": "atrPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "5",
+      "min": "0.5",
+      "name": "atrMult",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1.5"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "1",
+      "min": "0.001",
+      "name": "size",
+      "step": "0.01",
+      "type": "decimal",
+      "value": "0.05"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "macd",
+      "params": {
+        "fast": {
+          "$param": "macdFast"
+        },
+        "signal": {
+          "$param": "macdSignal"
+        },
+        "slow": {
+          "$param": "macdSlow"
+        }
+      },
+      "type": "ind.macd"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": {
+          "$param": "adxPeriod"
+        }
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "macdUp",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "macdDown",
+      "params": {
+        "confirm": "barClose",
+        "direction": "below"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "trendOk",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxMin"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "diOk",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "exit",
+      "type": "act.close"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "timeStopBars": 0,
+        "trail": {
+          "afterR": "1",
+          "enabled": false,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "macd:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "macd:value",
+      "to": "macdUp:value"
+    },
+    {
+      "from": "macd:signal",
+      "to": "macdUp:reference"
+    },
+    {
+      "from": "macd:value",
+      "to": "macdDown:value"
+    },
+    {
+      "from": "macd:signal",
+      "to": "macdDown:reference"
+    },
+    {
+      "from": "adx:value",
+      "to": "trendOk:a"
+    },
+    {
+      "from": "adx:plusDi",
+      "to": "diOk:a"
+    },
+    {
+      "from": "adx:minusDi",
+      "to": "diOk:b"
+    },
+    {
+      "from": "macdUp:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "trendOk:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "diOk:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "macdDown:out",
+      "to": "exit:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
