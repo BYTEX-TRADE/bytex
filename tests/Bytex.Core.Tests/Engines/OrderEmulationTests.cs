@@ -271,4 +271,22 @@ public class OrderEmulationTests
         Assert.False(stop.IsEmulated);
         Assert.Empty(h.OrderEvents.Messages.OfType<OrderEmulated>());
     }
+
+    [Fact]
+    public void A_released_order_the_execution_client_refuses_before_sending_it_is_rejected()
+    {
+        // Every adapter refuses some orders before it sends them (an unknown instrument, an id or an order the venue
+        // would not take) and reports OrderRejected with no OrderSubmitted before it. A released order has to take
+        // that answer the way an order submitted directly does, or it stays Released and its owner never hears.
+        ExecHarness h = new();
+        h.Submit(StopMarketOrder.Create(Emulated("O-1", OrderSide.Buy), Price.Parse("51000.00")));
+        Traded(h, "51000.00");
+        Order released = Routed(h);
+
+        h.Engine.Process(TestEvents.Rejected(released, "refused by the client before sending"));
+
+        Assert.Equal(OrderStatus.Rejected, released.Status);
+        Assert.True(released.IsClosed);
+        Assert.Equal("refused by the client before sending", Assert.Single(h.OrderEvents.Messages.OfType<OrderRejected>()).Reason);
+    }
 }
