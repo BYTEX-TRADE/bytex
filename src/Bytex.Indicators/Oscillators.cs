@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Primitives;
@@ -292,6 +293,85 @@ public sealed class OnBalanceVolume : Indicator
     {
         base.Reset();
         _lastClose = 0m;
+        Value = 0m;
+    }
+}
+
+/// <summary>
+/// True strength index: double-smoothed momentum divided by double-smoothed absolute momentum, expressed as a
+/// percentage between -100 and 100.
+/// </summary>
+public sealed class TrueStrengthIndex : Indicator
+{
+    /// <summary>The longer smoothing period conventionally used for TSI.</summary>
+    public const int DefaultLongPeriod = 25;
+
+    /// <summary>The shorter smoothing period conventionally used for TSI.</summary>
+    public const int DefaultShortPeriod = 13;
+
+    private readonly ExponentialMovingAverage _longMomentum;
+    private readonly ExponentialMovingAverage _longAbsoluteMomentum;
+    private readonly ExponentialMovingAverage _shortMomentum;
+    private readonly ExponentialMovingAverage _shortAbsoluteMomentum;
+    private decimal _previous;
+
+    public TrueStrengthIndex(int longPeriod = DefaultLongPeriod, int shortPeriod = DefaultShortPeriod, PriceType priceType = PriceType.Last)
+        : base(string.Create(CultureInfo.InvariantCulture, $"TSI({longPeriod},{shortPeriod})"), priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(longPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(shortPeriod, 1);
+        LongPeriod = longPeriod;
+        ShortPeriod = shortPeriod;
+        _longMomentum = new ExponentialMovingAverage(longPeriod);
+        _longAbsoluteMomentum = new ExponentialMovingAverage(longPeriod);
+        _shortMomentum = new ExponentialMovingAverage(shortPeriod);
+        _shortAbsoluteMomentum = new ExponentialMovingAverage(shortPeriod);
+    }
+
+    public int LongPeriod { get; }
+
+    public int ShortPeriod { get; }
+
+    /// <summary>Value between -100 and 100.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        if (!HasInputs)
+        {
+            _previous = value;
+            HasInputs = true;
+            return;
+        }
+
+        decimal momentum = value - _previous;
+        _previous = value;
+
+        _longMomentum.UpdateRaw(momentum);
+        _longAbsoluteMomentum.UpdateRaw(Math.Abs(momentum));
+        _shortMomentum.UpdateRaw(_longMomentum.Value);
+        _shortAbsoluteMomentum.UpdateRaw(_longAbsoluteMomentum.Value);
+
+        if (!_longMomentum.IsInitialized || !_longAbsoluteMomentum.IsInitialized ||
+            !_shortMomentum.IsInitialized || !_shortAbsoluteMomentum.IsInitialized)
+        {
+            return;
+        }
+
+        decimal absoluteMomentum = _shortAbsoluteMomentum.Value;
+        decimal ratio = absoluteMomentum == 0m ? 0m : _shortMomentum.Value / absoluteMomentum;
+        Value = Math.Clamp(Scales.Percent * ratio, -Scales.Percent, Scales.Percent);
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _longMomentum.Reset();
+        _longAbsoluteMomentum.Reset();
+        _shortMomentum.Reset();
+        _shortAbsoluteMomentum.Reset();
+        _previous = 0m;
         Value = 0m;
     }
 }

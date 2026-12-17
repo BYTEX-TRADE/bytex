@@ -1,0 +1,182 @@
+using Bytex.Indicators.Tests.Support;
+
+namespace Bytex.Indicators.Tests;
+
+public sealed class TrueStrengthIndexTests
+{
+    // TSI = 100 * EMA(short, EMA(long, price change)) /
+    //               EMA(short, EMA(long, absolute price change)).
+    // The reference below evaluates each EMA recurrence from the formula, independently of the indicator classes.
+    [Fact]
+    public void Matches_the_double_ema_definition()
+    {
+        const int longPeriod = 3;
+        const int shortPeriod = 2;
+        decimal[] prices = [100m, 101m, 99m, 102m, 100m, 101m, 97m];
+        TrueStrengthIndex tsi = new(longPeriod, shortPeriod);
+
+        foreach (decimal price in prices)
+        {
+            tsi.UpdateRaw(price);
+        }
+
+        Assert.True(tsi.IsInitialized);
+        Assert.InRange(tsi.Value, -100m, 100m);
+        Check.Close(Reference(prices, longPeriod, shortPeriod), tsi.Value);
+    }
+
+    [Fact]
+    public void Waits_for_the_longer_smoothing_period_and_resets()
+    {
+        TrueStrengthIndex tsi = new(longPeriod: 3, shortPeriod: 2);
+
+        tsi.UpdateRaw(10m);
+        tsi.UpdateRaw(11m);
+        tsi.UpdateRaw(12m);
+        Assert.False(tsi.IsInitialized);
+
+        tsi.UpdateRaw(13m);
+        Assert.True(tsi.IsInitialized);
+
+        tsi.Reset();
+
+        Assert.False(tsi.HasInputs);
+        Assert.False(tsi.IsInitialized);
+        Assert.Equal(0m, tsi.Value);
+
+        tsi.UpdateRaw(10m);
+        Assert.True(tsi.HasInputs);
+        Assert.False(tsi.IsInitialized);
+    }
+
+    [Fact]
+    public void Flat_prices_produce_zero_after_warmup()
+    {
+        TrueStrengthIndex tsi = new(longPeriod: 3, shortPeriod: 2);
+
+        for (int i = 0; i < 4; i++)
+        {
+            tsi.UpdateRaw(42m);
+        }
+
+        Assert.True(tsi.IsInitialized);
+        Assert.Equal(0m, tsi.Value);
+    }
+
+    [Fact]
+    public void Monotonic_price_changes_reach_the_signed_limits()
+    {
+        TrueStrengthIndex rising = new(longPeriod: 2, shortPeriod: 2);
+        TrueStrengthIndex falling = new(longPeriod: 2, shortPeriod: 2);
+        foreach (decimal price in new[] { 10m, 11m, 12m })
+        {
+            rising.UpdateRaw(price);
+        }
+
+        foreach (decimal price in new[] { 12m, 11m, 10m })
+        {
+            falling.UpdateRaw(price);
+        }
+
+        Assert.Equal(100m, rising.Value);
+        Assert.Equal(-100m, falling.Value);
+    }
+
+    [Theory]
+    [InlineData(0, 2)]
+    [InlineData(2, 0)]
+    public void Both_periods_must_be_positive(int longPeriod, int shortPeriod)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TrueStrengthIndex(longPeriod, shortPeriod));
+    }
+
+    [Fact]
+    public void One_period_smoothing_tracks_the_latest_momentum()
+    {
+        TrueStrengthIndex tsi = new(longPeriod: 1, shortPeriod: 1);
+
+        tsi.UpdateRaw(8m);
+        Assert.False(tsi.IsInitialized);
+
+        tsi.UpdateRaw(9m);
+        Assert.True(tsi.IsInitialized);
+        Assert.Equal(100m, tsi.Value);
+
+        tsi.UpdateRaw(8m);
+        Assert.Equal(-100m, tsi.Value);
+
+        tsi.UpdateRaw(8m);
+        Assert.Equal(0m, tsi.Value);
+    }
+
+    [Fact]
+    public void Short_period_longer_than_long_period_controls_warmup()
+    {
+        const int longPeriod = 2;
+        const int shortPeriod = 4;
+        decimal[] prices = [100m, 103m, 101m, 105m, 104m];
+        TrueStrengthIndex tsi = new(longPeriod, shortPeriod);
+
+        foreach (decimal price in prices[..^1])
+        {
+            tsi.UpdateRaw(price);
+        }
+
+        Assert.False(tsi.IsInitialized);
+
+        tsi.UpdateRaw(prices[^1]);
+
+        Assert.True(tsi.IsInitialized);
+        Check.Close(Reference(prices, longPeriod, shortPeriod), tsi.Value);
+    }
+
+    [Fact]
+    public void Large_alternating_momentum_stays_finite_and_bounded()
+    {
+        const decimal jump = 1_000_000_000_000_000_000_000_000_000m;
+        TrueStrengthIndex tsi = new(longPeriod: 1, shortPeriod: 1);
+
+        foreach (decimal price in new[] { 0m, jump, 0m, jump, 0m })
+        {
+            tsi.UpdateRaw(price);
+            if (tsi.IsInitialized)
+            {
+                Assert.InRange(tsi.Value, -100m, 100m);
+            }
+        }
+
+        Assert.Equal(-100m, tsi.Value);
+    }
+
+    private static decimal Reference(IReadOnlyList<decimal> prices, int longPeriod, int shortPeriod)
+    {
+        decimal longMomentum = 0m;
+        decimal longAbsoluteMomentum = 0m;
+        decimal shortMomentum = 0m;
+        decimal shortAbsoluteMomentum = 0m;
+        decimal longAlpha = 2m / (longPeriod + 1);
+        decimal shortAlpha = 2m / (shortPeriod + 1);
+
+        for (int i = 1; i < prices.Count; i++)
+        {
+            decimal momentum = prices[i] - prices[i - 1];
+            decimal absoluteMomentum = Math.Abs(momentum);
+
+            if (i == 1)
+            {
+                longMomentum = momentum;
+                longAbsoluteMomentum = absoluteMomentum;
+                shortMomentum = longMomentum;
+                shortAbsoluteMomentum = longAbsoluteMomentum;
+                continue;
+            }
+
+            longMomentum = (longAlpha * momentum) + ((1m - longAlpha) * longMomentum);
+            longAbsoluteMomentum = (longAlpha * absoluteMomentum) + ((1m - longAlpha) * longAbsoluteMomentum);
+            shortMomentum = (shortAlpha * longMomentum) + ((1m - shortAlpha) * shortMomentum);
+            shortAbsoluteMomentum = (shortAlpha * longAbsoluteMomentum) + ((1m - shortAlpha) * shortAbsoluteMomentum);
+        }
+
+        return shortAbsoluteMomentum == 0m ? 0m : 100m * shortMomentum / shortAbsoluteMomentum;
+    }
+}

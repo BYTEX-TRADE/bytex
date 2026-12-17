@@ -70,7 +70,7 @@ public sealed record DocumentMonitorFrame(long Index, long BarTs, string? Phase,
 internal static class WarmupPlan
 {
     /// <summary>Parameters that make a node look back over bars; the largest one on a bar type, plus one, is what that bar type needs.</summary>
-    private static readonly string[] _lookbackKeys = ["lookback", "period", "slow", "k", "bars"];
+    private static readonly string[] _lookbackKeys = ["lookback", "period", "slow", "long", "short", "k", "bars"];
 
     /// <summary>Exponential averages keep moving well past their period; three times the need lets them settle.</summary>
     private const int ConvergenceFactor = 3;
