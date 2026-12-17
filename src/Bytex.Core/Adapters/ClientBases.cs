@@ -1,3 +1,4 @@
+using Bytex.Core.Caching;
 using Bytex.Core.Common;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
@@ -171,17 +172,45 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
     {
         if (!string.IsNullOrWhiteSpace(clientOrderId)
             && Services.Cache.Order(new ClientOrderId(clientOrderId)) is { } byClientId
-            && byClientId.MarketKey.Venue == Venue)
+            && Owns(byClientId))
         {
             return byClientId;
         }
 
-        return !string.IsNullOrWhiteSpace(venueOrderId)
-            && Services.Cache.OrderForVenueId(new VenueOrderId(venueOrderId)) is { } byVenueId
-            && byVenueId.MarketKey.Venue == Venue
-            ? byVenueId
-            : null;
+        if (string.IsNullOrWhiteSpace(venueOrderId))
+        {
+            return null;
+        }
+
+        VenueOrderId id = new(venueOrderId);
+        if (Services.Cache is Cache cache && cache.VenueOrderCollisions(id) is { } candidates)
+        {
+            Order? match = null;
+            foreach (ClientOrderId candidate in candidates)
+            {
+                if (cache.Order(candidate) is { } order && Owns(order) && order.VenueOrderIds.Contains(id))
+                {
+                    // The message supplies no market to distinguish two matches on the same client.
+                    if (match is not null)
+                    {
+                        return null;
+                    }
+
+                    match = order;
+                }
+            }
+
+            return match;
+        }
+
+        return Services.Cache.OrderForVenueId(id) is { } byVenueId && Owns(byVenueId) ? byVenueId : null;
     }
+
+    // Explicit and default routes can send a market to a client registered under a different venue.
+    private bool Owns(Order order) =>
+        Services.Cache is Cache cache && cache.OrderClient(order.ClientOrderId) is { } client
+            ? client == ClientId
+            : order.MarketKey.Venue == Venue;
 
     protected IExecutionClientSink Sink => _sink ?? throw new InvalidOperationException($"Execution client {ClientId} has no sink attached.");
 
