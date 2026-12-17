@@ -105,6 +105,10 @@ public sealed class TwapSchedule : OrderSchedule
         {
             SetTimer(TimerFor(order.ClientOrderId), interval, callback: _ => Continue(order.ClientOrderId));
         }
+        else
+        {
+            Stop(order.ClientOrderId, "every slice has gone out");
+        }
     }
 
     protected override void OnOrderEvent(OrderEvent e)
