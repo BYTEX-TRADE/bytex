@@ -233,7 +233,7 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
     /// engine rather than straight at the venue, so they are judged by the same rules as any other order the strategy
     /// sends - a child released into an account that can no longer carry it is refused, not quietly worked.
     /// </summary>
-    private void ReleaseHeldChildren(ClientOrderId parent, UnixNanos ts)
+    internal void ReleaseHeldChildren(ClientOrderId parent, UnixNanos ts)
     {
         if (!_heldChildren.Remove(parent, out List<(Model.Orders.Order Order, SubmitOrderList List)>? children))
         {
