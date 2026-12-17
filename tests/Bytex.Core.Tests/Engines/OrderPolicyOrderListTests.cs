@@ -1,5 +1,6 @@
 using Bytex.Core.Engines;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
@@ -83,5 +84,85 @@ public class OrderPolicyOrderListTests
 
         Assert.Same(command, Assert.Single(h.Forwarded));
         Assert.Empty(h.Events);
+    }
+
+    [Theory]
+    [InlineData(AccountType.Cash, true)]
+    [InlineData(AccountType.Cash, false)]
+    [InlineData(AccountType.Margin, true)]
+    [InlineData(AccountType.Margin, false)]
+    public void Mixed_precision_requirements_exceed_free_funds_in_either_order(AccountType accountType, bool fineFirst)
+    {
+        Currency fine = new("USDT", 3, 0, "Tether", CurrencyType.Crypto);
+        Currency coarse = new("USDT", 2, 0, "Tether", CurrencyType.Crypto);
+        RiskHarness h = new();
+        h.Cache.AddInstrument(TestInstruments.Spot(TestIds.BtcUsdt, Currencies.BTC, fine, 2, 3));
+        h.Cache.AddInstrument(TestInstruments.Spot(TestIds.EthUsdt, Currencies.ETH, coarse, 2, 3));
+
+        // At 1x leverage the initial margin equals the cash requirement for the same legs.
+        bool cash = accountType == AccountType.Cash;
+        h.Cache.AddAccount(cash
+            ? new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (coarse, 1.00m, 0m)))
+            : new MarginAccount(TestEvents.MarginState(TestIds.BinanceAccount, (coarse, 1.00m, 0m))));
+        Order small = TestOrders.Limit("O-S", TestIds.BtcUsdt, OrderSide.Buy, "0.004", "1.00");
+        Order large = TestOrders.Limit("O-L", TestIds.EthUsdt, OrderSide.Buy, "1.000", "1.00");
+
+        h.SubmitList(fineFirst ? [small, large] : [large, small]);
+
+        Assert.Empty(h.Forwarded);
+        Assert.Equal(2, h.Denied.Count);
+        Assert.All(h.Denied, denial =>
+        {
+            Assert.StartsWith(cash ? "INSUFFICIENT_BALANCE" : "INSUFFICIENT_MARGIN", denial.Reason, StringComparison.Ordinal);
+            Assert.Contains("1.004 USDT", denial.Reason, StringComparison.Ordinal);
+            Assert.Contains("1.00 USDT free", denial.Reason, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void Order_list_checks_cash_balance_and_initial_margin_cumulatively_across_its_orders()
+    {
+        RiskHarness cashHarness = Harness();
+        cashHarness.Cache.AddAccount(new Bytex.Core.Model.Accounts.CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 10_000m, 0m))));
+
+        cashHarness.SubmitList(
+            TestOrders.Limit("O-C1", TestIds.BtcUsdt, OrderSide.Buy, "0.160", "50000.00"),
+            TestOrders.Limit("O-C2", TestIds.BtcUsdt, OrderSide.Buy, "0.160", "50000.00"));
+
+        Assert.Empty(cashHarness.Forwarded);
+        Assert.Equal(2, cashHarness.Denied.Count);
+        Assert.All(cashHarness.Denied, d => Assert.StartsWith("INSUFFICIENT_BALANCE", d.Reason, StringComparison.Ordinal));
+
+        Bytex.Core.Model.Instruments.CryptoPerpetual perp = new(new Bytex.Core.Model.Instruments.InstrumentSpec
+        {
+            Id = new Bytex.Core.Model.Identifiers.MarketKey(new Bytex.Core.Model.Identifiers.Symbol("BTCUSDT-PERP"), TestIds.Binance),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 2,
+            SizePrecision = 3,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(0.001m, 3),
+            MarginInit = 0.05m,
+            MarginMaint = 0.025m,
+            MakerFee = 0m,
+            TakerFee = 0m,
+        });
+        RiskHarness marginHarness = new();
+        marginHarness.Cache.AddInstrument(perp);
+        Bytex.Core.Model.Accounts.MarginAccount margin = new(TestEvents.MarginState(TestIds.BinanceAccount, (Currencies.USDT, 3_000m, 0m)));
+        margin.SetDefaultLeverage(20m);
+        marginHarness.Cache.AddAccount(margin);
+
+        marginHarness.SubmitList(
+            TestOrders.Limit("O-M1", perp.Id, OrderSide.Buy, "1.000", "50000.00"),
+            TestOrders.Limit("O-M2", perp.Id, OrderSide.Buy, "1.000", "50000.00"));
+
+        Assert.Empty(marginHarness.Forwarded);
+        Assert.Equal(2, marginHarness.Denied.Count);
+        Assert.All(marginHarness.Denied, d => Assert.StartsWith("INSUFFICIENT_MARGIN", d.Reason, StringComparison.Ordinal));
+        Assert.Equal(1, marginHarness.Engine.MarginDeniedCount);
     }
 }

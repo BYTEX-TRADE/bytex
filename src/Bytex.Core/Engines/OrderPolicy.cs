@@ -447,7 +447,7 @@ public sealed class OrderPolicy : Component
             Instrument? instrument = _cache.Instrument(order.MarketKey);
             string? reason = instrument is null ? $"Instrument {order.MarketKey} not found in cache"
                 : TradingState == TradingState.Reducing && !WouldReduce(order) ? "TRADING_REDUCING: order would not reduce a position"
-                : CheckOrder(instrument, order) ?? CheckLimits(instrument, order, pending) ?? CheckCaps(instrument, order, pending);
+                : CheckOrder(instrument, order, pending) ?? CheckLimits(instrument, order, pending) ?? CheckCaps(instrument, order, pending);
             if (reason is null && instrument is not null && !order.IsReduceOnly && !WouldReduce(order))
             {
                 pending.Add(instrument.Id, Notional(instrument, order));
@@ -547,7 +547,7 @@ public sealed class OrderPolicy : Component
         Forward(command);
     }
 
-    private string? CheckOrder(Instrument instrument, Order order)
+    private string? CheckOrder(Instrument instrument, Order order, Pending? pending = null)
     {
         // A quote-quantity order states its size in the quote currency: 1,000 means 1,000 USDT, not 1,000 BTC. Judging
         // it against the instrument's size rules, or costing it as a size times a price, said a 1,000 USDT buy needed
@@ -605,11 +605,15 @@ public sealed class OrderPolicy : Component
                         ? new Money(order.Quantity.Value, instrument.QuoteCurrency)
                         : cash.CalculateBalanceLocked(instrument, order.Side, instrument.MakeQuantity(order.Quantity.Value / refPx.Value), refPx)
                     : cash.CalculateBalanceLocked(instrument, order.Side, order.Quantity, refPx);
+                // The same currency code can have different precisions on different legs of a list.
+                decimal totalRequired = required.Amount + (pending?.Cash(order.MarketKey.Venue, required.Currency) ?? 0m);
                 Money free = cash.BalanceFree(required.Currency) ?? Money.Zero(required.Currency);
-                if (free.Amount < required.Amount)
+                if (free.Amount < totalRequired)
                 {
-                    return $"INSUFFICIENT_BALANCE: {required} required, {free} free";
+                    return $"INSUFFICIENT_BALANCE: {FormatRequirement(totalRequired, required)} required, {free} free";
                 }
+
+                pending?.AddCash(order.MarketKey.Venue, required);
             }
 
             // The same question on a margin account: not what the order costs, but what has to be posted to hold it.
@@ -621,19 +625,25 @@ public sealed class OrderPolicy : Component
             {
                 Quantity size = order.IsQuoteQuantity ? instrument.MakeQuantity(order.Quantity.Value / refPx.Value) : order.Quantity;
                 Money required = marginAccount.CalculateInitialMargin(instrument, size, refPx);
+                decimal totalRequired = required.Amount + (pending?.Margin(order.MarketKey.Venue, required.Currency) ?? 0m);
                 Money free = marginAccount.BalanceFree(required.Currency) ?? Money.Zero(required.Currency);
-                if (free.Amount < required.Amount)
+                if (free.Amount < totalRequired)
                 {
                     MarginDeniedCount++;
                     return string.Create(
                         CultureInfo.InvariantCulture,
-                        $"INSUFFICIENT_MARGIN: {required} needed at {marginAccount.Leverage(instrument.Id)}x leverage, {free} free");
+                        $"INSUFFICIENT_MARGIN: {FormatRequirement(totalRequired, required)} needed at {marginAccount.Leverage(instrument.Id)}x leverage, {free} free");
                 }
+
+                pending?.AddMargin(order.MarketKey.Venue, required);
             }
         }
 
         return null;
     }
+
+    private static string FormatRequirement(decimal total, Money leg) =>
+        total == leg.Amount ? leg.ToString() : string.Create(CultureInfo.InvariantCulture, $"{total} {leg.Currency.Code}");
 
     /// <summary>What can be checked about an amount of quote currency: that it is there, and that it is not absurd.</summary>
     private static string? CheckQuoteQuantity(Instrument instrument, Quantity quantity)
@@ -775,12 +785,24 @@ public sealed class OrderPolicy : Component
     {
         private readonly Dictionary<Currency, decimal> _exposure = new();
         private readonly Dictionary<MarketKey, int> _orders = new();
+        private readonly Dictionary<(Venue, Currency), decimal> _cash = new();
+        private readonly Dictionary<(Venue, Currency), decimal> _margin = new();
 
         public int Count { get; private set; }
 
         public decimal Exposure(Currency currency) => _exposure.GetValueOrDefault(currency);
 
         public int Orders(MarketKey marketKey) => _orders.GetValueOrDefault(marketKey);
+
+        public decimal Cash(Venue venue, Currency currency) => _cash.GetValueOrDefault((venue, currency));
+
+        public decimal Margin(Venue venue, Currency currency) => _margin.GetValueOrDefault((venue, currency));
+
+        public void AddCash(Venue venue, Money money) =>
+            _cash[(venue, money.Currency)] = _cash.GetValueOrDefault((venue, money.Currency)) + money.Amount;
+
+        public void AddMargin(Venue venue, Money money) =>
+            _margin[(venue, money.Currency)] = _margin.GetValueOrDefault((venue, money.Currency)) + money.Amount;
 
         public void Add(MarketKey marketKey, Money? notional)
         {
