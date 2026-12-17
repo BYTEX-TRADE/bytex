@@ -248,6 +248,11 @@ public static class TearsheetWriter
         for (int i = 0; i < drawn.Count; i++)
         {
             decimal pnl = drawn[i].RealizedPnl.Amount;
+            if (pnl == 0m)
+            {
+                continue;
+            }
+
             double height = peak == 0m ? 0d : Math.Abs((double)(pnl / peak)) * (UnderwaterHeight / 2d - 2d);
             double x = i * width;
             double y = pnl >= 0m ? UnderwaterHeight / 2d - height : UnderwaterHeight / 2d;
