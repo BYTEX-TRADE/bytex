@@ -1,0 +1,51 @@
+{
+  "engine": {
+    "runId": "dextermos-dev-obv-roc-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "OBV ROC DEMA Breakout",
+      "payload": {
+        "documentPath": "examples/community/dextermos-dev-obv-roc-breakout/strategy.json",
+        "strategyId": "ObvRoc-001",
+        "parameterOverrides": {
+          "rocPeriod": 10,
+          "rocMin": "0.1",
+          "demaPeriod": 21,
+          "stopAtr": "1.5",
+          "targetR": "2.0",
+          "size": "0.25"
+        }
+      }
+    }
+  ]
+}
