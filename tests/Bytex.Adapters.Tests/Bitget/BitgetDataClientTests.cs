@@ -479,6 +479,24 @@ public sealed class BitgetDataClientTests
         Assert.Equal("1min", Assert.Single(rig.Server.RequestsTo(BitgetHistory.SpotHistoryCandlesPath)).Query("granularity"));
     }
 
+    [Theory]
+    [InlineData("bx-candle:v2/BITGET/BTCUSDT/minute/1/bid/provider")]
+    [InlineData("bx-candle:v2/BITGET/BTCUSDT/minute/1/ask/provider")]
+    [InlineData("bx-candle:v2/BITGET/BTCUSDT/minute/1/mid/provider")]
+    public async Task A_quote_priced_candle_series_is_refused_rather_than_served_from_trade_candles(string series)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.TradingRuntime.Clock.SetTime(UnixNanos.FromMilliseconds(1_790_358_960_000));
+
+        await rig.Client.RequestAsync(
+            Commands.RequestBars(CandleSeries.Parse(series), null, null, 5),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        DataResponse response = await rig.Sink.NextResponseAsync();
+        Assert.True(response.Error is not null, $"{response.Data.Count} trade candles were served under {series}");
+        Assert.Empty(rig.Server.RequestsTo(BitgetHistory.SpotHistoryCandlesPath));
+    }
+
     [Fact]
     public async Task Funding_is_requested_on_the_perpetual_families_and_refused_on_spot()
     {
