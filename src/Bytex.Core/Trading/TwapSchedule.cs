@@ -169,20 +169,29 @@ public sealed class TwapSchedule : OrderSchedule
             : null;
 
     /// <summary>
-    /// How one order is cut up: as many slices as the interval fits into the horizon, each the same size, with
-    /// whatever rounding left over going out with the last one so the whole order is worked and no more.
+    /// How one order is cut up: as many slices as the interval fits into the horizon, each the same size to within one
+    /// step of size. The whole steps that rounding the even size down leaves over go out one per slice, from the first,
+    /// rather than all with the last; only what is smaller than a step goes out with the last one, so the whole order
+    /// is worked and no more.
     /// </summary>
     private sealed class Slicing
     {
-        private Slicing(int slices, Quantity slice, decimal remaining)
+        private Slicing(int slices, Quantity slice, decimal remaining, decimal step = 0m, int extraSteps = 0)
         {
             Slices = slices;
             Slice = slice;
             Remaining = remaining;
             _left = slices;
+            _step = step;
+            _extraSteps = extraSteps;
         }
 
         private int _left;
+
+        private readonly decimal _step;
+
+        /// <summary>How many of the slices still to go carry one step more than the even size.</summary>
+        private int _extraSteps;
 
         public int Slices { get; }
 
@@ -211,7 +220,12 @@ public sealed class TwapSchedule : OrderSchedule
                 return new Slicing(1, order.Quantity, total);
             }
 
-            return new Slicing(wanted, slice, total);
+            // The even size was rounded down to the step, so up to one step per slice is left over. Spread as whole
+            // steps it keeps every slice within one step of the others; piled onto the last slice it can be most of
+            // the order going out in the final interval.
+            decimal step = instrument.SizeIncrement.Value;
+            int extraSteps = step > 0m ? (int)Math.Min(wanted - 1, Math.Floor((total - (slice.Value * wanted)) / step)) : 0;
+            return new Slicing(wanted, slice, total, step, Math.Max(0, extraSteps));
         }
 
         /// <summary>The next slice to send: the even size, or everything left when this is the last one.</summary>
@@ -223,7 +237,14 @@ public sealed class TwapSchedule : OrderSchedule
             }
 
             _left--;
-            decimal size = _left <= 0 || Remaining - Slice.Value <= 0m ? Remaining : Slice.Value;
+            decimal even = Slice.Value;
+            if (_extraSteps > 0)
+            {
+                even += _step;
+                _extraSteps--;
+            }
+
+            decimal size = _left <= 0 || Remaining - even <= 0m ? Remaining : even;
             Remaining -= size;
             return new Quantity(size, Slice.Precision);
         }
