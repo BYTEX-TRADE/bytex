@@ -159,6 +159,8 @@ public sealed class Cache : ICache
 
     private readonly Dictionary<ClientOrderId, Order> _orders = new();
     private readonly Dictionary<VenueOrderId, ClientOrderId> _venueOrderIndex = new();
+    private readonly Dictionary<VenueOrderId, HashSet<ClientOrderId>> _venueOrderCollisions = new();
+    private readonly Dictionary<ClientOrderId, ClientId> _orderClients = new();
     private readonly Dictionary<OrderListId, OrderList> _orderLists = new();
     private readonly Dictionary<PositionId, Position> _positions = new();
     private readonly Dictionary<AccountId, Account> _accounts = new();
@@ -250,6 +252,8 @@ public sealed class Cache : ICache
         _fundingRates.Clear();
         _orders.Clear();
         _venueOrderIndex.Clear();
+        _venueOrderCollisions.Clear();
+        _orderClients.Clear();
         _orderLists.Clear();
         _positions.Clear();
         _accounts.Clear();
@@ -749,11 +753,6 @@ public sealed class Cache : ICache
     public void UpdateOrder(Order order)
     {
         ArgumentNullException.ThrowIfNull(order);
-        if (order.VenueOrderId is { } venueOrderId)
-        {
-            _venueOrderIndex[venueOrderId] = order.ClientOrderId;
-        }
-
         if (order.PositionId is { } pid)
         {
             IndexOrderPosition(order.ClientOrderId, pid);
@@ -777,6 +776,17 @@ public sealed class Cache : ICache
         ClientOrderId id = order.ClientOrderId;
         foreach (VenueOrderId venueOrderId in order.VenueOrderIds)
         {
+            // Keep the existing unscoped lookup, but retain every candidate when venues reuse an id.
+            if (_venueOrderIndex.TryGetValue(venueOrderId, out ClientOrderId previous) && previous != id)
+            {
+                if (!_venueOrderCollisions.TryGetValue(venueOrderId, out HashSet<ClientOrderId>? candidates))
+                {
+                    _venueOrderCollisions[venueOrderId] = candidates = [previous];
+                }
+
+                candidates.Add(id);
+            }
+
             _venueOrderIndex[venueOrderId] = id;
         }
 
@@ -834,6 +844,12 @@ public sealed class Cache : ICache
 
         set.Add(orderId);
     }
+
+    internal void SetOrderClient(ClientOrderId id, ClientId clientId) => _orderClients[id] = clientId;
+
+    internal ClientId? OrderClient(ClientOrderId id) => _orderClients.TryGetValue(id, out ClientId client) ? client : null;
+
+    internal IReadOnlySet<ClientOrderId>? VenueOrderCollisions(VenueOrderId id) => _venueOrderCollisions.GetValueOrDefault(id);
 
     public Order? Order(ClientOrderId id) => _orders.GetValueOrDefault(id);
 

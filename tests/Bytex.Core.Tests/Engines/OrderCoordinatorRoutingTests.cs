@@ -71,9 +71,11 @@ public class OrderCoordinatorRoutingTests
         h.Cache.AddInstrument(TestInstruments.BtcUsdtOnBybit());
         h.Engine.RegisterDefaultClient(h.Client);
 
-        h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdtBybit, OrderSide.Buy, "1.000", "50000.00"));
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdtBybit, OrderSide.Buy, "1.000", "50000.00"));
 
         Assert.Single(h.Client.Commands);
+        Assert.Same(order, h.Client.Placed("O-1", null));
+        Assert.Same(order, h.Client.Placed(null, "V-O-1"));
         Assert.Contains(h.Client.ClientId, h.Engine.RegisteredClients);
     }
 
@@ -84,9 +86,76 @@ public class OrderCoordinatorRoutingTests
         h.Cache.AddInstrument(TestInstruments.BtcUsdtOnBybit());
         h.Engine.RegisterVenueRouting(TestIds.Bybit, h.Client);
 
-        h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdtBybit, OrderSide.Buy, "1.000", "50000.00"));
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdtBybit, OrderSide.Buy, "1.000", "50000.00"));
 
         Assert.Single(h.Client.Commands);
+        Assert.Same(order, h.Client.Placed("O-1", null));
+        Assert.Same(order, h.Client.Placed(null, "V-O-1"));
+    }
+
+    [Fact]
+    public void Venue_order_ids_are_local_to_the_client_that_received_the_submit()
+    {
+        ExecHarness h = new();
+        RecordingExecutionClient other = new(h.Services, TestIds.Binance, clientId: "BINANCE-ALT");
+        h.Engine.RegisterClient(other);
+        MarketOrder first = TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000");
+        MarketOrder second = TestOrders.Market("O-2", TestIds.BtcUsdt, OrderSide.Sell, "1.000");
+        h.Submit(first);
+        h.Submit(second, clientId: other.ClientId);
+        h.Client.EmitSubmitted(first);
+        h.Client.EmitAccepted(first, "V-shared");
+        other.EmitSubmitted(second);
+        other.EmitAccepted(second, "V-shared");
+
+        Assert.Same(first, h.Client.Placed(null, "V-shared"));
+        Assert.Same(second, other.Placed("rewritten", "V-shared"));
+        Assert.Null(h.Client.Placed("O-2", null));
+        Assert.Null(other.Placed("O-1", null));
+
+        h.Cache.Reset();
+        MarketOrder fresh = TestOrders.Market("O-2", TestIds.BtcUsdt, OrderSide.Buy, "1.000");
+        h.Cache.AddOrder(fresh);
+        Assert.Same(fresh, h.Client.Placed("O-2", null));
+        Assert.Null(other.Placed(null, "V-shared"));
+    }
+
+    [Fact]
+    public void A_venue_id_reused_across_markets_on_one_client_requires_a_client_order_id()
+    {
+        ExecHarness h = new();
+        MarketOrder first = TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000");
+        MarketOrder second = TestOrders.Market("O-2", TestIds.EthUsdt, OrderSide.Buy, "1.000");
+        foreach (MarketOrder order in new[] { first, second })
+        {
+            h.Submit(order);
+            h.Client.EmitSubmitted(order);
+            h.Client.EmitAccepted(order, "V-shared");
+        }
+
+        Assert.Null(h.Client.Placed(null, "V-shared"));
+        Assert.Same(first, h.Client.Placed("O-1", "V-shared"));
+        Assert.Same(second, h.Client.Placed("O-2", "V-shared"));
+    }
+
+    [Fact]
+    public void All_legs_of_an_explicitly_routed_list_belong_to_the_receiving_client()
+    {
+        ExecHarness h = new();
+        RecordingExecutionClient other = new(h.Services, TestIds.Bybit);
+        h.Engine.RegisterClient(other);
+        OrderList list = new(new OrderListId("OL-1"),
+            [TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000"),
+             TestOrders.StopMarket("O-2", TestIds.BtcUsdt, OrderSide.Sell, "1.000", "45000.00")]);
+
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute, new SubmitOrderList(
+            TestIds.ModuleHost, TestIds.Strategy, list, null, null, other.ClientId, Guid.NewGuid(), h.Clock.Timestamp));
+
+        Assert.All(list.Orders, order =>
+        {
+            Assert.Same(order, other.Placed(order.ClientOrderId.Value, null));
+            Assert.Null(h.Client.Placed(order.ClientOrderId.Value, null));
+        });
     }
 
     [Fact]

@@ -656,11 +656,13 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         switch (command)
         {
             case SubmitOrder submitted:
+                _cache.SetOrderClient(submitted.Order.ClientOrderId, client.ClientId);
                 _routed.Add(submitted.Order.ClientOrderId);
                 break;
             case SubmitOrderList list:
                 foreach (Order order in list.OrderList.Orders)
                 {
+                    _cache.SetOrderClient(order.ClientOrderId, client.ClientId);
                     _routed.Add(order.ClientOrderId);
                 }
 
