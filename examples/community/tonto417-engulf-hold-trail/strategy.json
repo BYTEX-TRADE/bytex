@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "2.0",
+  "id": "tonto417-engulf-hold-trail",
+  "name": "Bullish Engulfing Hold + Trailing Stop",
+  "description": "Enters long after a bullish engulfing candle holds for N consecutive bars, and trails a percentage stop behind close while in position.",
+  "metadata": {
+    "template": false,
+    "tags": ["pattern", "engulfing", "hold-for", "trailing-stop", "community"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "holdBars", "type": "int", "label": "Consecutive bars to hold", "value": "1", "min": "1", "max": "50", "step": "1" },
+    { "name": "trailPercent", "type": "decimal", "label": "Trailing stop distance (%)", "value": "1.5", "min": "0.1", "max": "25.0", "step": "0.1" },
+    { "name": "size", "type": "decimal", "label": "Trade size (BTC)", "value": "0.25", "min": "0.001", "max": "10", "step": "0.05" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "engulf", "type": "cond.pattern.engulfing", "params": { "direction": "bullish" } },
+    { "id": "hold", "type": "cond.holdFor", "params": { "bars": { "$param": "holdBars" } } },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": { "$param": "size" } }, "onlyWhenFlat": true } },
+    { "id": "trailEnable", "type": "cond.compare", "params": { "op": "gt", "value": 0 } },
+    { "id": "trail", "type": "act.trail", "params": { "distance": { "unit": "percent", "value": { "$param": "trailPercent" } } } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "engulf:bars" },
+    { "from": "engulf:out", "to": "hold:in" },
+    { "from": "hold:out", "to": "buy:trigger" },
+    { "from": "bars:close", "to": "trailEnable:a" },
+    { "from": "trailEnable:out", "to": "trail:enable" },
+    { "from": "bars:close", "to": "trail:reference" }
+  ],
+  "phases": [
+    { "id": "flat", "name": "Waiting for sustained bullish engulfing", "nodes": ["engulf", "hold"], "initial": true },
+    { "id": "inPosition", "name": "Trailing stop active", "nodes": ["trailEnable", "trail"] }
+  ],
+  "transitions": [
+    { "from": "flat", "to": "inPosition", "on": "buy:filled" }
+  ],
+  "repeat": { "enabled": true }
+}
