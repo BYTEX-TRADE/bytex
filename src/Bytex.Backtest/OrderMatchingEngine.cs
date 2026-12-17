@@ -91,6 +91,7 @@ internal sealed class OrderMatchingEngine
     /// waiting for them.
     /// </summary>
     private OrderBook? _book;
+    private readonly Queue<(Order Order, decimal TouchPrice, decimal? Limit)> _bookTakes = new();
 
     /// <summary>What orders have already taken from each price of the current book state.</summary>
     private readonly Dictionary<decimal, decimal> _takenAtLevel = new();
@@ -1032,6 +1033,34 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
+        // Publishing a fill can synchronously submit another taker. Finish debiting this walk first, including
+        // any levels promised to a fill-or-kill order. Keep the active take at the head until its last callback.
+        _bookTakes.Enqueue((order, touchPrice, limit));
+        if (_bookTakes.Count > 1)
+        {
+            return;
+        }
+
+        try
+        {
+            while (_bookTakes.TryPeek(out var take))
+            {
+                if (!take.Order.IsClosed)
+                {
+                    WalkBook(take.Order, take.TouchPrice, take.Limit);
+                }
+
+                _bookTakes.Dequeue();
+            }
+        }
+        finally
+        {
+            _bookTakes.Clear();
+        }
+    }
+
+    private void WalkBook(Order order, decimal touchPrice, decimal? limit)
+    {
         // Fill or kill against a book is decided over the whole book it can reach, not one level at a time.
         if (order.TimeInForce == TimeInForce.Fok
             && Reachable(order, limit).Sum(l => l.Size) < order.LeavesQuantity.Value)
