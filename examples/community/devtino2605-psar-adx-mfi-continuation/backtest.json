@@ -1,0 +1,31 @@
+{
+  "engine": {
+    "runId": "devtino2605-psar-adx-mfi-continuation",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-psar-adx-mfi",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/LINKUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "PSAR-ADX Multi-Regime MFI Pullback Continuation",
+      "payload": {
+        "documentPath": "examples/community/devtino2605-psar-adx-mfi-continuation/strategy.json",
+        "strategyId": "PsarAdxMfiContinuation-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
