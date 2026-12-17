@@ -116,6 +116,106 @@ public sealed class StopAndTouchOrderTests
     }
 
     [Fact]
+    public void Restoring_a_triggered_stop_limit_keeps_it_working_at_its_limit()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        StopLimitOrder? order = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.StopLimit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(100.00m), sim.Px(102.00m))))
+            .Quote(2000, 101.90m, 102.00m)
+            .At(2500, _ =>
+            {
+                Assert.Equal(OrderStatus.Triggered, order!.Status);
+                sim.Exchange.Reset();
+                sim.Exchange.RestoreOrder(order, order.VenueOrderId!.Value);
+            })
+            .Quote(3000, 99.80m, 99.90m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Single(order.Events.OfType<OrderTriggered>());
+        OrderFilled fill = sim.SingleFill(order);
+        Assert.Equal(sim.Px(100.00m), fill.LastPx);
+        Assert.Equal(LiquiditySide.Maker, fill.LiquiditySide);
+    }
+
+    [Theory]
+    [InlineData(OrderType.StopMarket)]
+    [InlineData(OrderType.TrailingStopMarket)]
+    [InlineData(OrderType.MarketIfTouched)]
+    public void A_triggered_market_remainder_cannot_be_restored_as_a_resting_order(OrderType type)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        Order? order = null;
+        decimal ask = type == OrderType.MarketIfTouched ? 99m : 102m;
+        sim.Quote(1000, 100m, 100.10m)
+            .At(1500, s => order = type switch
+            {
+                OrderType.StopMarket => s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(101m))),
+                OrderType.TrailingStopMarket => s.Submit(s.Orders.TrailingStopMarket(sim.Id, OrderSide.Buy, sim.Qty(1m), 1m)),
+                _ => s.Submit(s.Orders.MarketIfTouched(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99m))),
+            })
+            .Quote(2000, ask - 0.10m, ask, size: 0.4m)
+            .Run();
+
+        Assert.Equal(OrderStatus.PartiallyFilled, order!.Status);
+        Assert.Single(order.Events.OfType<OrderTriggered>());
+        Assert.Equal(0.6m, order.LeavesQuantity.Value);
+        sim.Exchange.Reset();
+        Assert.Throws<ArgumentException>(() => sim.Exchange.RestoreOrder(order, order.VenueOrderId!.Value));
+        Assert.Empty(sim.Exchange.GenerateMassStatus().OrderReports);
+        Assert.Equal(0.4m, order.FilledQuantity.Value);
+    }
+
+    [Fact]
+    public void Restoring_an_untriggered_stop_market_still_waits_for_its_trigger()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        StopMarketOrder? order = null;
+        sim.Quote(1000, 100m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(101m))))
+            .At(1600, _ =>
+            {
+                sim.Exchange.Reset();
+                sim.Exchange.RestoreOrder(order!, order!.VenueOrderId!.Value);
+            })
+            .Quote(2000, 100m, 100.10m)
+            .Quote(3000, 101m, 101.10m)
+            .Run();
+
+        Assert.Single(order!.Events.OfType<OrderTriggered>());
+        Assert.Equal(Scripted.Ms(3000), sim.SingleFill(order).EventTime);
+    }
+
+    [Theory]
+    [InlineData(OrderType.LimitIfTouched)]
+    [InlineData(OrderType.TrailingStopLimit)]
+    public void Restored_triggered_limits_retain_their_original_price_without_triggering_again(OrderType type)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        Order? order = null;
+        bool trail = type == OrderType.TrailingStopLimit;
+        sim.Quote(1000, 100m, 100.10m)
+            .At(1500, s => order = trail
+                ? s.Submit(s.Orders.TrailingStopLimit(sim.Id, OrderSide.Sell, sim.Qty(1m), 1m, 0.20m))
+                : s.Submit(s.Orders.LimitIfTouched(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99.30m), sim.Px(99.50m))))
+            .Quote(2000, trail ? 98m : 99.40m, trail ? 98.10m : 99.50m)
+            .At(2500, _ =>
+            {
+                Assert.Equal(OrderStatus.Triggered, order!.Status);
+                sim.Exchange.Reset();
+                sim.Exchange.RestoreOrder(order, order.VenueOrderId!.Value);
+            })
+            .Quote(3000, trail ? 102m : 99m, trail ? 102.10m : 99.10m)
+            .Run();
+
+        Assert.Single(order!.Events.OfType<OrderTriggered>());
+        OrderFilled fill = sim.SingleFill(order);
+        Assert.Equal(sim.Px(trail ? 98.80m : 99.30m), fill.LastPx);
+        Assert.Equal(LiquiditySide.Maker, fill.LiquiditySide);
+    }
+
+    [Fact]
     public void Stop_limit_order_that_gaps_past_its_limit_rests_as_triggered_and_fills_as_maker_when_the_market_returns()
     {
         using SimHarness sim = SimHarness.Spot();

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
@@ -607,6 +608,13 @@ internal sealed class OrderMatchingEngine
             throw new ArgumentException($"A {order.Type} order with time in force {order.TimeInForce} does not rest at a venue, so there is nothing to restore.", nameof(order));
         }
 
+        bool triggered = order.Type.IsConditional()
+            && (order.Status == OrderStatus.Triggered || !order.FilledQuantity.IsZero || order.Events.OfType<OrderTriggered>().Any());
+        if (triggered && (!order.Type.HasLimitPrice() || order.Price is null))
+        {
+            throw new ArgumentException($"A triggered {order.Type} order without a resting limit price cannot be restored.", nameof(order));
+        }
+
         if (trailing && order.TriggerPrice is null)
         {
             throw new ArgumentException($"A {order.Type} order can only be restored with the trigger price it had reached; without it the trail would start again from today's price.", nameof(order));
@@ -619,6 +627,11 @@ internal sealed class OrderMatchingEngine
 
         _venueIds[order.ClientOrderId] = venueOrderId;
         _orders.Add(order);
+        if (triggered)
+        {
+            _triggered.Add(order.ClientOrderId);
+        }
+
         if (trailing)
         {
             _trailingTriggers[order.ClientOrderId] = order.TriggerPrice!.Value.Value;
