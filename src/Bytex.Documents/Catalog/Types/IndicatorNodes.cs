@@ -90,6 +90,8 @@ internal static class IndicatorNodes
             p => new AroonOscillator(p.Int("period", 25)),
             new (string, Func<IIndicator, decimal>)[] { ("up", i => ((AroonOscillator)i).AroonUp), ("down", i => ((AroonOscillator)i).AroonDown), ("value", i => ((AroonOscillator)i).Value) },
             P.Int("period", 25));
+        yield return Single("ind.chop", "CHOP", "Choppiness index, 0 to 100: how much of the window's movement went sideways", "CHOP {period}",
+            p => new ChoppinessIndex(p.Int("period", 14)), i => ((ChoppinessIndex)i).Value, P.Int("period", 14));
 
         yield return new NodeTypeDescriptor
         {
@@ -242,6 +244,7 @@ internal static class IndicatorNodes
         ["ind.aroon:up"] = (PortUnit.Percent, 0m, 100m),
         ["ind.aroon:down"] = (PortUnit.Percent, 0m, 100m),
         ["ind.aroon:value"] = (PortUnit.Percent, -100m, 100m),
+        ["ind.chop:value"] = (PortUnit.Percent, 0m, 100m),
         ["ind.slope:value"] = (PortUnit.Unbounded, null, null),
         ["ind.distance:value"] = (PortUnit.Unbounded, null, null),
         
