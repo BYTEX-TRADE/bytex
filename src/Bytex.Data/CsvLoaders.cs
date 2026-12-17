@@ -122,23 +122,20 @@ public static class CsvLoader
 
         if (hasHeader)
         {
-            if (ReadRecord(reader) is not { } header)
+            if (ReadRecord(reader, separator) is not { } header)
             {
                 yield break;
             }
 
-            names = [.. Split(header, separator).Select(h => h.ToLowerInvariant())];
+            names = [.. header.Select(h => h.ToLowerInvariant())];
         }
 
-        string? line;
-        while ((line = ReadRecord(reader)) is not null)
+        while (ReadRecord(reader, separator) is { } values)
         {
-            if (string.IsNullOrWhiteSpace(line))
+            if (values.Length == 0)
             {
                 continue;
             }
-
-            string[] values = Split(line, separator);
 
             // With no header the columns are their own positions, so a caller names them "0", "1" and so on. The
             // names are built per row rather than once, because a headerless file may have ragged rows and a column
@@ -155,83 +152,86 @@ public static class CsvLoader
         }
     }
 
-    private static string? ReadRecord(StreamReader reader)
-    {
-        System.Text.StringBuilder record = new();
-        bool quoted = false;
-        int next;
-        while ((next = reader.Read()) >= 0)
-        {
-            char c = (char)next;
-            if (c == '"')
-            {
-                // A doubled quote toggles twice, leaving the field open.
-                quoted = !quoted;
-            }
-            else if (!quoted && c is '\r' or '\n')
-            {
-                if (c == '\r' && reader.Peek() == '\n') { reader.Read(); }
-                return record.ToString();
-            }
-
-            record.Append(c);
-        }
-
-        if (quoted) { throw new FormatException("The CSV ended inside a quoted field."); }
-        return record.Length == 0 ? null : record.ToString();
-    }
-
-    /// <summary>
-    /// One CSV record as its fields, honouring quotes.
-    ///
-    /// <para>
-    /// Splitting on the separator was wrong for any file that quotes its fields, which is what quoting is for: a
-    /// value containing the separator shifted every column after it, and the row still parsed - into a price taken
-    /// from something that was never a price. A doubled quote inside a quoted field is one quote, as every writer of
-    /// these files means it.
-    /// </para>
-    /// </summary>
-    internal static string[] Split(string line, char separator)
+    // A separator or line break ends a field only outside quotes. Read the header with the same rules.
+    private static string[]? ReadRecord(TextReader reader, char separator)
     {
         List<string> fields = new();
         System.Text.StringBuilder current = new();
         bool quoted = false;
+        bool afterQuote = false;
 
-        for (int i = 0; i < line.Length; i++)
+        // Whitespace outside a quoted field is padding. Line breaks inside it belong to the value.
+        string FieldValue() => afterQuote ? current.ToString() : current.ToString().TrimEnd();
+
+        int next;
+        while ((next = reader.Read()) >= 0)
         {
-            char c = line[i];
+            char c = (char)next;
             if (quoted)
             {
                 if (c != '"')
                 {
                     current.Append(c);
                 }
-                else if (i + 1 < line.Length && line[i + 1] == '"')
+                else if (reader.Peek() == '"')
                 {
+                    reader.Read();
                     current.Append('"');
-                    i++;
                 }
                 else
                 {
                     quoted = false;
+                    afterQuote = true;
+                }
+            }
+            else if (c is '\r' or '\n')
+            {
+                if (c == '\r' && reader.Peek() == '\n')
+                {
+                    reader.Read();
+                }
+
+                break;
+            }
+            else if (c == separator)
+            {
+                fields.Add(FieldValue());
+                current.Clear();
+                afterQuote = false;
+            }
+            else if (afterQuote)
+            {
+                if (!char.IsWhiteSpace(c))
+                {
+                    throw new FormatException("Unexpected character after a closing CSV quote.");
                 }
             }
             else if (c == '"')
             {
+                if (current.Length != 0)
+                {
+                    throw new FormatException("Unexpected quote inside an unquoted CSV field.");
+                }
+
                 quoted = true;
             }
-            else if (c == separator)
-            {
-                fields.Add(current.ToString().Trim());
-                current.Clear();
-            }
-            else
+            else if (current.Length != 0 || !char.IsWhiteSpace(c))
             {
                 current.Append(c);
             }
         }
 
-        fields.Add(current.ToString().Trim());
+        if (quoted)
+        {
+            throw new FormatException("The CSV ended inside a quoted field.");
+        }
+
+        if (fields.Count == 0 && current.Length == 0 && !afterQuote)
+        {
+            return next < 0 ? null : [];
+        }
+
+        fields.Add(FieldValue());
         return [.. fields];
     }
 
