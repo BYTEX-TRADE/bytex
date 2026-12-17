@@ -72,8 +72,9 @@ public sealed class ExponentialMovingAverage : MovingAverage
             Value = value;
             HasInputs = true;
         }
-        else
+        else if (value != Value)
         {
+            // Separately rounded weights can move an unchanged input by one decimal unit.
             Value = Alpha * value + (1m - Alpha) * Value;
         }
 

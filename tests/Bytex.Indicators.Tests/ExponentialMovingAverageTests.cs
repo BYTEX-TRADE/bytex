@@ -84,6 +84,22 @@ public class ExponentialMovingAverageTests
     }
 
     [Fact]
+    public void A_constant_full_precision_input_does_not_move_the_average_by_a_rounding_unit()
+    {
+        ExponentialMovingAverage ema = new(3);
+        decimal typical = (2m + 1m + 1m) / 3m;
+
+        for (int i = 0; i < 3; i++)
+        {
+            ema.UpdateRaw(typical);
+            Assert.Equal(typical, ema.Value);
+        }
+
+        Assert.Equal(3, ema.Count);
+        Assert.True(ema.IsInitialized);
+    }
+
+    [Fact]
     public void A_constant_series_stays_on_the_constant()
     {
         ExponentialMovingAverage ema = new(12);
