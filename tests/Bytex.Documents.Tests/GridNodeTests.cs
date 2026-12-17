@@ -1,6 +1,7 @@
 using Bytex.Backtest;
 using Bytex.Core.Caching;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -27,7 +28,7 @@ public sealed class GridNodeTests
     private static readonly StrategyId Doc = new("Doc-001");
 
     private static string Document(decimal from, decimal to, string enable = """{ "id": "on", "type": "cond.compare", "params": { "op": "gt", "value": "0" } }""",
-        int levels = Levels, decimal size = SizePerLevel, string side = "buy") => $$"""
+        int levels = Levels, decimal size = SizePerLevel, string side = "buy", string tif = "gtc") => $$"""
         {
           "schemaVersion": "2.0",
           "id": "work-the-range",
@@ -45,6 +46,7 @@ public sealed class GridNodeTests
                 "profitPerGrid": "{{ProfitPerGrid}}",
                 "sizePerLevel": "{{size}}",
                 "side": "{{side}}",
+                "tif": "{{tif}}",
                 "postOnly": false
               } }
           ],
@@ -60,7 +62,7 @@ public sealed class GridNodeTests
 
     private sealed record Run(BacktestResult Result, DocumentStrategy Strategy, ICache Cache, Instrument Instrument);
 
-    private static Run Go(string json, int bars = 400, Instrument? instrument = null)
+    private static Run Go(string json, int bars = 400, Instrument? instrument = null, IEnumerable<Bar>? data = null)
     {
         StrategyDocument document = DocumentJson.Deserialize(json);
         ValidationReport report = new DocumentValidator().Validate(document);
@@ -74,9 +76,11 @@ public sealed class GridNodeTests
         {
             Venue = Fixtures.Sim,
             AccountType = AccountType.Cash,
+            FillSizing = FillSizing.AvailableSize,
+            BarVolumeShare = 0.1m,
             StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
         });
-        engine.AddData(Fixtures.RandomWalkBars(instrument, candleSeries, bars).Cast<IData>());
+        engine.AddData((data ?? Fixtures.RandomWalkBars(instrument, candleSeries, bars)).Cast<IData>());
         DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = Doc });
         engine.AddStrategy(strategy);
         engine.Run();
@@ -148,6 +152,110 @@ public sealed class GridNodeTests
     }
 
     [Fact]
+    public void Partial_fills_only_turn_the_level_over_once()
+    {
+        // Only the 100 level meets the minimum. Each bar can fill half a unit.
+        Instrument instrument = WithMinimumNotional(100m);
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+        decimal[] prices = [101m, 101m, 101m, 101m, 101m, 99m, 99m, 101m, 101m];
+        IEnumerable<Bar> bars = prices.Select((price, i) =>
+        {
+            Price px = instrument.MakePrice(price);
+            UnixNanos ts = new((i + 1) * series.Spec.IntervalNanos);
+            return new Bar(series, px, px, px, px, instrument.MakeQuantity(5m), ts, ts);
+        });
+
+        Run run = Go(Document(90m, 100m, levels: 2, size: 1m), instrument: instrument, data: bars);
+
+        Order exit = Assert.Single(Rungs(run, "exit"));
+        IReadOnlyList<Order> entries = Rungs(run, "entry");
+        Assert.Equal(2, entries.Count);
+        Assert.Equal(OrderStatus.Filled, entries[0].Status);
+        Assert.Equal(OrderStatus.Filled, exit.Status);
+        Assert.Equal(2, entries[0].TradeIds.Count);
+        Assert.Equal(2, exit.TradeIds.Count);
+        Assert.Equal(1m, run.Strategy.LastValues["grid:roundTrips"]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Terminal_partial_entries_and_exits_protect_only_the_remaining_size(bool expire)
+    {
+        // Only the upper level trades. Its entry fills 0.4 of 1, then its exit fills 0.1 of 0.4.
+        Instrument instrument = WithMinimumNotional(5m);
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+        decimal[] prices = [101m, 101m, 101m, 101m, 101m, 99m, 100.25m, 101m, 100.25m, 101m];
+        Bar[] bars = prices.Select((price, i) =>
+        {
+            Price px = instrument.MakePrice(price);
+            long day = expire ? (i >= 8 ? 2 : i >= 6 ? 1 : 0) : 0;
+            UnixNanos ts = new((day * 1440 + i + 1) * series.Spec.IntervalNanos);
+            return new Bar(series, px, px, px, px, instrument.MakeQuantity(i == 7 ? 1m : 4m), ts, ts);
+        }).ToArray();
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "terminal-partials" });
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Cash,
+            FillSizing = FillSizing.AvailableSize,
+            BarVolumeShare = 0.1m,
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
+        });
+        engine.AddData(bars.Cast<IData>());
+        string json = Document(1m, 100m, levels: 2, size: 1m, tif: expire ? "day" : "gtc");
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = DocumentJson.Deserialize(json), StrategyId = Doc });
+        engine.AddStrategy(strategy);
+        ICache cache = engine.TradingRuntime.Cache;
+
+        void FinishPartial(Order order, int nextBar)
+        {
+            Assert.Equal(OrderStatus.PartiallyFilled, order.Status);
+            if (!expire)
+            {
+                engine.TradingRuntime.OrderCoordinator.Execute(new CancelAllOrders(order.ModuleHostId, Doc, instrument.Id,
+                    order.Side, null, Guid.NewGuid(), engine.Clock.Timestamp));
+                // Pending pulses are transient. Recovery must still reconcile the cached terminal order.
+                strategy.Save();
+                strategy.Load();
+            }
+
+            engine.Run(end: bars[nextBar].CreatedTime, streaming: true);
+            Assert.Equal(expire ? OrderStatus.Expired : OrderStatus.Canceled, order.Status);
+        }
+
+        engine.Run(end: bars[5].CreatedTime, streaming: true);
+        Order entry = Assert.Single(cache.OrdersOpen(strategyId: Doc));
+        Assert.Equal(0.4m, entry.FilledQuantity.Value);
+        FinishPartial(entry, 6);
+        Order exit = Assert.Single(cache.OrdersOpen(strategyId: Doc));
+        Assert.Contains("grid:exit", exit.Tags);
+        Assert.Equal(0.4m, exit.Quantity.Value);
+        Assert.Equal(true, strategy.LastValues["grid:filled"]);
+
+        engine.Run(end: bars[7].CreatedTime, streaming: true);
+        Assert.Equal(0.1m, exit.FilledQuantity.Value);
+        FinishPartial(exit, 8);
+        Order remainder = Assert.Single(cache.OrdersOpen(strategyId: Doc));
+        Assert.Contains("grid:exit", remainder.Tags);
+        Assert.Equal(0.3m, remainder.Quantity.Value);
+        Assert.Equal(exit.Price, remainder.Price);
+        Assert.Equal(false, strategy.LastValues["grid:filled"]);
+        Assert.Equal(false, strategy.LastValues["grid:closed"]);
+        Assert.Equal(0m, strategy.LastValues["grid:roundTrips"]);
+
+        engine.Run(streaming: true);
+        Assert.Empty(cache.PositionsOpen(strategyId: Doc));
+        Assert.Equal(1m, strategy.LastValues["grid:roundTrips"]);
+        Assert.Equal(true, strategy.LastValues["grid:closed"]);
+        Order rearmed = Assert.Single(cache.OrdersOpen(strategyId: Doc));
+        Assert.Contains("grid:entry", rearmed.Tags);
+        Assert.Equal(1m, rearmed.Quantity.Value);
+        Assert.Equal(4, cache.Orders(strategyId: Doc).Count);
+    }
+
+    [Fact]
     public void A_level_that_turns_over_is_armed_again_at_the_same_price()
     {
         Instrument instrument = Fixtures.BtcUsdt();
@@ -172,16 +280,10 @@ public sealed class GridNodeTests
         Assert.Equal(Rungs(run, "entry").Count - Levels, turnedOver);
     }
 
-    [Fact]
-    public void A_level_the_venue_would_not_take_is_reported_rather_than_left_out_in_silence()
-    {
-        // The same range on an instrument that will not trade anything under a million quote: no level can be placed,
-        // every one of them is named, and the grid does not report itself armed.
-        Instrument tiny = Fixtures.BtcUsdt();
-        (decimal low, decimal high) = Range(tiny);
-        Instrument fussy = new CurrencyPair(new InstrumentSpec
+    private static CurrencyPair WithMinimumNotional(decimal minimum) =>
+        new(new InstrumentSpec
         {
-            Id = tiny.Id,
+            Id = Fixtures.BtcUsdt().Id,
             AssetClass = AssetClass.Crypto,
             InstrumentClass = InstrumentClass.Spot,
             QuoteCurrency = Currencies.USDT,
@@ -191,12 +293,20 @@ public sealed class GridNodeTests
             PriceIncrement = new Price(0.01m, 2),
             SizeIncrement = new Quantity(0.000001m, 6),
             MinQuantity = new Quantity(0.00001m, 6),
-            MinNotional = new Money(1_000_000m, Currencies.USDT),
+            MinNotional = new Money(minimum, Currencies.USDT),
             MakerFee = 0.001m,
             TakerFee = 0.001m,
         });
 
-        Run run = Go(Document(low, high), instrument: fussy);
+    [Fact]
+    public void A_level_the_venue_would_not_take_is_reported_rather_than_left_out_in_silence()
+    {
+        // The same range on an instrument that will not trade anything under a million quote: no level can be placed,
+        // every one of them is named, and the grid does not report itself armed.
+        Instrument instrument = WithMinimumNotional(1_000_000m);
+        (decimal low, decimal high) = Range(instrument);
+
+        Run run = Go(Document(low, high), instrument: instrument);
 
         for (int i = 1; i <= Levels; i++)
         {
