@@ -318,6 +318,48 @@ public sealed class SandboxExecutionClientTests
         Assert.Equal(1m, h.Total(Currencies.BTC));
     }
 
+    // Why: with a latency set, a command waited for the next market data event rather than for its latency. On a quiet
+    // instrument, or a node trading on bars, a market order sent 100 ms ahead of nothing stayed unfilled until the next
+    // tick - a minute later on minute bars - and then filled at that tick's price instead of the one standing when its
+    // latency ran out.
+    [Fact]
+    public async Task A_command_sent_with_latency_is_carried_out_when_its_latency_has_elapsed_without_waiting_for_data()
+    {
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE",
+            StartingBalances = ["100000 USDT", "1 BTC"],
+            Latency = TimeSpan.FromMilliseconds(100),
+        });
+        await h.ConnectAsync();
+        h.Quote(29_999.00m, 30_000.00m, 1);
+
+        MarketOrder order = h.Strategy.Orders.Market(h.Instrument.Id, OrderSide.Buy, h.Instrument.MakeQuantity(0.5m));
+        h.Strategy.Submit(order);
+        Assert.Empty(h.Strategy.OrderEvents.OfType<OrderFilled>());
+
+        // One second later, with no market data in between: the 100 ms are long gone. The clock is driven the way a
+        // runtime drives it, each event handled at its own time.
+        UnixNanos later = _t0.Add(TimeSpan.FromSeconds(2));
+        foreach (TimeEventHandler due in h.Clock.AdvanceTime(later, setTime: false))
+        {
+            h.Clock.SetTime(due.Event.EventTime);
+            due.Handle();
+        }
+
+        h.Clock.SetTime(later);
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        OrderFilled fill = Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>());
+        Assert.Equal(30_000.00m, fill.LastPx.Value);
+        Assert.Equal(_t0.Add(TimeSpan.FromMilliseconds(1_100)), fill.EventTime);
+
+        // The next quote, a minute on and a long way off, does not fill it again or at its price.
+        h.Quote(30_999.00m, 31_000.00m, 60);
+        Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>());
+        Assert.Equal(100_000m - 15_000m, h.Total(Currencies.USDT));
+    }
+
     [Fact]
     public async Task Cancelling_a_resting_order_produces_a_cancel_event_and_removes_it_from_the_venue()
     {

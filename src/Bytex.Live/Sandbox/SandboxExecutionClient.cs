@@ -396,6 +396,26 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
         Log.LogInformation("Asked {Venue} for the book of {MarketKey}: this node's paper venue matches against it", Venue, marketKey);
     }
 
+    /// <summary>
+    /// Carries out a command held back by the configured latency once that latency has elapsed. Market data also lets
+    /// them through, but only when some arrives: without this, an order on a quiet instrument or a bars-only node waited
+    /// for the next tick and was filled then, at a price that was no longer the one standing when it was due.
+    /// </summary>
+    private void WakeForDueCommands()
+    {
+        if (_exchange.NextDueTime is { } due)
+        {
+            Services.Clock.SetTimeAlert(LatencyAlert, due, _ =>
+            {
+                HandOverRestoredOrders();
+                _exchange.ProcessDueCommands(Services.Clock.Timestamp);
+                WakeForDueCommands();
+            });
+        }
+    }
+
+    private string LatencyAlert => $"sandbox-latency-{Venue}";
+
     private void OnMarketData(IData data)
     {
         HandOverRestoredOrders();
@@ -429,38 +449,44 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
         }
 
         _subscriptions.Clear();
+        Services.Clock.CancelTimer(LatencyAlert);
         NotifyDisconnected("disconnect requested");
         return Task.CompletedTask;
     }
 
-    public override Task SubmitOrderAsync(SubmitOrder command, CancellationToken ct)
+    public override async Task SubmitOrderAsync(SubmitOrder command, CancellationToken ct)
     {
         HandOverRestoredOrders();
-        return _inner.SubmitOrderAsync(command, ct);
+        await _inner.SubmitOrderAsync(command, ct).ConfigureAwait(false);
+        WakeForDueCommands();
     }
 
-    public override Task SubmitOrderListAsync(SubmitOrderList command, CancellationToken ct)
+    public override async Task SubmitOrderListAsync(SubmitOrderList command, CancellationToken ct)
     {
         HandOverRestoredOrders();
-        return _inner.SubmitOrderListAsync(command, ct);
+        await _inner.SubmitOrderListAsync(command, ct).ConfigureAwait(false);
+        WakeForDueCommands();
     }
 
-    public override Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct)
+    public override async Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct)
     {
         HandOverRestoredOrders();
-        return _inner.ModifyOrderAsync(command, ct);
+        await _inner.ModifyOrderAsync(command, ct).ConfigureAwait(false);
+        WakeForDueCommands();
     }
 
-    public override Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
+    public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
         HandOverRestoredOrders();
-        return _inner.CancelOrderAsync(command, ct);
+        await _inner.CancelOrderAsync(command, ct).ConfigureAwait(false);
+        WakeForDueCommands();
     }
 
-    public override Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
+    public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
     {
         HandOverRestoredOrders();
-        return _inner.CancelAllOrdersAsync(command, ct);
+        await _inner.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
+        WakeForDueCommands();
     }
 
     // Everything is reported under this client's account, the one its order events carry. The fill that opened a restored
