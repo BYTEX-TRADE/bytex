@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Bytex.Core.Adapters;
 using Bytex.Core.Model;
@@ -117,6 +118,10 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     private readonly BitgetInstrumentProvider _instruments;
     private readonly BitgetCredentials _credentials;
     private readonly HashSet<string> _seenTrades = new(StringComparer.Ordinal);
+
+    // Keep only the latest requested terms, without keeping an evicted order alive.
+    private readonly ConditionalWeakTable<Order, ModifyOrder> _futuresAmends = new();
+
     private readonly Dictionary<Currency, AccountBalance> _balances = [];
     private readonly object _gate = new();
     private WebSocketClient? _ws;
@@ -391,21 +396,22 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         UnixNanos ts = o.Has("uTime") ? o.Ms("uTime") : o.Has("cTime") ? o.Ms("cTime") : Clock.Timestamp;
         string status = o.Str("status");
 
-        if (order.Status == OrderStatus.PendingUpdate && (status is "live" or "new" || IsFill(status)))
-        {
-            decimal rawSize = o.Dec("size");
-            decimal rawPrice = o.Dec("price");
-            Quantity updatedQty = rawSize > 0m ? instrument.MakeQuantity(rawSize) : order.Quantity;
-            Price? updatedPx = rawPrice > 0m ? instrument.MakePrice(rawPrice) : order.Price;
-            GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, updatedQty, updatedPx, null, ts);
-            if (!IsFill(status))
-            {
-                return;
-            }
-        }
-
         if (IsFill(status))
         {
+            // Futures reuse clientOid. The replacement can fill before its first live push, but a late fill
+            // for a previous venue order must be booked without confirming the amendment.
+            if (order.Status == OrderStatus.PendingUpdate && order.VenueOrderId is not null
+                && clientOid == clientOrderId.Value && o.Str("instId") == instrument.RawSymbol.Value
+                && !order.VenueOrderIds.Contains(venueOrderId)
+                && _futuresAmends.TryGetValue(order, out ModifyOrder? amend)
+                && (amend.VenueOrderId is null || amend.VenueOrderId == order.VenueOrderId)
+                && (amend.Price ?? order.Price) is { } price && o.Dec("price") == price.Value
+                && o.Dec("size") == (amend.Quantity ?? order.Quantity).Value
+                && TakeAmend(order, amend))
+            {
+                GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, amend.Quantity ?? order.Quantity, price, null, ts);
+            }
+
             HandleFill(o, order, strategyId, instrument, clientOrderId, venueOrderId, ts);
             return;
         }
@@ -426,6 +432,16 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             case "rejected":
                 GenerateOrderRejected(strategyId, marketKey, clientOrderId, o.Str("msg"), ts);
                 break;
+        }
+    }
+
+    private bool TakeAmend(Order? order, ModifyOrder amend)
+    {
+        // A late response must not consume a newer request for the same order.
+        lock (_gate)
+        {
+            return order is not null && _futuresAmends.TryGetValue(order, out ModifyOrder? current)
+                && ReferenceEquals(current, amend) && _futuresAmends.Remove(order);
         }
     }
 
@@ -802,8 +818,8 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     /// <summary>
     /// Changes an order that is already placed.
     /// <para>
-    /// The two markets do this differently and both are honoured. The derivative endpoint amends in place, keeping the
-    /// order and its queue position. Spot has no amend and a cancel-and-replace instead, which is the venue's own
+    /// The derivative endpoint replaces a limit order asynchronously on a size or price change. This client
+    /// reuses the client order id. Spot has a cancel-and-replace instead, which is the venue's own
     /// endpoint rather than two requests from here: it takes the order to cancel and the replacement together, so
     /// there is no window in which neither exists.
     /// </para>
@@ -837,7 +853,6 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         if (IsFutures)
         {
             body["productType"] = Market;
-            body["marginCoin"] = instrument.SettlementCurrency.Code;
             body["newClientOid"] = command.ClientOrderId.Value;
             if (command.Quantity is { } size)
             {
@@ -865,17 +880,34 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             }
         }
 
+        Order? order = IsFutures ? Services.Cache.Order(command.ClientOrderId) : null;
+        if (order is { Type: OrderType.Limit } && order.MarketKey == command.MarketKey
+            && (command.Quantity is not null || command.Price is not null))
+        {
+            lock (_gate)
+            {
+                _futuresAmends.AddOrUpdate(order, command);
+            }
+        }
+
         GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
             await _http.PostSignedAsync(IsFutures ? FuturesModifyOrderPath : SpotCancelReplacePath, body, ct).ConfigureAwait(false);
         }
+        catch (OperationCanceledException)
+        {
+            TakeAmend(order, command);
+            throw;
+        }
         catch (BitgetApiException e)
         {
+            TakeAmend(order, command);
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Msg.Length > 0 ? e.Msg : e.Message, Clock.Timestamp);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
+            TakeAmend(order, command);
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
         }
     }
