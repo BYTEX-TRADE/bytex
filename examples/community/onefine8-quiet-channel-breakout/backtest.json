@@ -1,0 +1,35 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/OKX/BTC-USDT/hour/4/last/provider",
+      "catalogPath": "./catalog",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "quiet-channel-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "Quiet-channel breakout (BTCUSDT 4h)",
+      "payload": {
+        "documentPath": "./examples/community/onefine8-quiet-channel-breakout/strategy.json",
+        "strategyId": "quiet-channel-breakout-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "venue": "OKX"
+    }
+  ]
+}
