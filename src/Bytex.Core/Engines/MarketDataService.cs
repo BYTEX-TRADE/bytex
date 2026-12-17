@@ -440,6 +440,11 @@ public sealed class MarketDataService : Component, IDataClientSink
     public void Process(IData data)
     {
         ArgumentNullException.ThrowIfNull(data);
+        if (data is OrderBookDeltas batch)
+        {
+            OrderBook.ValidateBatchMarkets(batch, nameof(data));
+        }
+
         DataCount++;
 
         switch (data)

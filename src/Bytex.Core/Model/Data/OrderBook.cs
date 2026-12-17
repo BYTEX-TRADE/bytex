@@ -53,7 +53,21 @@ public sealed class OrderBook
     public decimal SizeAt(OrderSide side, decimal price) =>
         SideOf(side).TryGetValue(price, out Level? level) ? level.Size.Value : 0m;
 
+    private void EnsureMarket(MarketKey marketKey, string paramName)
+    {
+        if (marketKey != MarketKey)
+        {
+            throw new ArgumentException($"Update for {marketKey} does not match order book {MarketKey}.", paramName);
+        }
+    }
+
     public void Apply(OrderBookDelta delta)
+    {
+        EnsureMarket(delta.MarketKey, nameof(delta));
+        ApplyDelta(delta);
+    }
+
+    private void ApplyDelta(OrderBookDelta delta)
     {
         switch (delta.Action)
         {
@@ -78,15 +92,33 @@ public sealed class OrderBook
 
     public void Apply(OrderBookDeltas deltas)
     {
+        ArgumentNullException.ThrowIfNull(deltas);
+        EnsureMarket(deltas.MarketKey, nameof(deltas));
+
+        ValidateBatchMarkets(deltas, nameof(deltas));
+
         foreach (OrderBookDelta delta in deltas.Deltas)
         {
-            Apply(delta);
+            ApplyDelta(delta);
+        }
+    }
+
+    // Validate every member before a leading Clear can erase a book, including on the per-delta service path.
+    internal static void ValidateBatchMarkets(OrderBookDeltas deltas, string paramName)
+    {
+        foreach (OrderBookDelta delta in deltas.Deltas)
+        {
+            if (delta.MarketKey != deltas.MarketKey)
+            {
+                throw new ArgumentException($"Delta for {delta.MarketKey} does not match batch market {deltas.MarketKey}.", paramName);
+            }
         }
     }
 
     public void Apply(OrderBookDepth depth)
     {
         ArgumentNullException.ThrowIfNull(depth);
+        EnsureMarket(depth.MarketKey, nameof(depth));
         Clear();
         ulong id = 1;
 
@@ -115,6 +147,7 @@ public sealed class OrderBook
     /// </summary>
     public void Apply(QuoteTick quote)
     {
+        EnsureMarket(quote.MarketKey, nameof(quote));
         Clear();
         Add(new BookOrder(OrderSide.Buy, quote.Bid, quote.BidSize, 1));
         Add(new BookOrder(OrderSide.Sell, quote.Ask, quote.AskSize, 2));
