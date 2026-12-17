@@ -69,6 +69,29 @@ public sealed class WarmupAndSnapshotTests
         }
         """;
 
+    private static string TsiDocument(int longPeriod, int shortPeriod) => $$"""
+        {
+          "schemaVersion": "2.0",
+          "id": "warmup-tsi",
+          "name": "TSI warm-up",
+          "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+          "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+          "parameters": [],
+          "nodes": [
+            { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+            { "id": "tsi", "type": "ind.tsi", "params": { "long": {{longPeriod}}, "short": {{shortPeriod}} } },
+            { "id": "positive", "type": "cond.compare", "params": { "op": "gt", "value": 0 } },
+            { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } }
+          ],
+          "edges": [
+            { "from": "bars:bars", "to": "tsi:bars" },
+            { "from": "tsi:value", "to": "positive:a" },
+            { "from": "positive:out", "to": "buy:trigger" }
+          ],
+          "repeat": { "enabled": true }
+        }
+        """;
+
     // Two phases, a condition in each and one outside both.
     private const string PhasedDocument = """
         {
@@ -345,5 +368,17 @@ public sealed class WarmupAndSnapshotTests
         Assert.Equal(["anywhere", "crossUp"], entering.LastFrame.Conditions.Select(c => c.NodeId));
         Assert.True(Condition(entering, "anywhere").Output);
         Assert.Equal("0", Condition(entering, "anywhere").Params["value"]);
+    }
+
+    [Theory]
+    [InlineData(25, 13, 26)]
+    [InlineData(3, 7, 8)]
+    public void Tsi_long_and_short_periods_set_document_warmup(int longPeriod, int shortPeriod, int expectedNeeded)
+    {
+        (_, DocumentStrategy strategy) = Run(TsiDocument(longPeriod, shortPeriod), Bars(1));
+
+        WarmupState state = Assert.Single(strategy.Warmup);
+        Assert.Equal(expectedNeeded, state.Needed);
+        Assert.True(state.Needed > 0);
     }
 }

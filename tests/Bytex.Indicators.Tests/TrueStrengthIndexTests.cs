@@ -90,6 +90,64 @@ public sealed class TrueStrengthIndexTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new TrueStrengthIndex(longPeriod, shortPeriod));
     }
 
+    [Fact]
+    public void One_period_smoothing_tracks_the_latest_momentum()
+    {
+        TrueStrengthIndex tsi = new(longPeriod: 1, shortPeriod: 1);
+
+        tsi.UpdateRaw(8m);
+        Assert.False(tsi.IsInitialized);
+
+        tsi.UpdateRaw(9m);
+        Assert.True(tsi.IsInitialized);
+        Assert.Equal(100m, tsi.Value);
+
+        tsi.UpdateRaw(8m);
+        Assert.Equal(-100m, tsi.Value);
+
+        tsi.UpdateRaw(8m);
+        Assert.Equal(0m, tsi.Value);
+    }
+
+    [Fact]
+    public void Short_period_longer_than_long_period_controls_warmup()
+    {
+        const int longPeriod = 2;
+        const int shortPeriod = 4;
+        decimal[] prices = [100m, 103m, 101m, 105m, 104m];
+        TrueStrengthIndex tsi = new(longPeriod, shortPeriod);
+
+        foreach (decimal price in prices[..^1])
+        {
+            tsi.UpdateRaw(price);
+        }
+
+        Assert.False(tsi.IsInitialized);
+
+        tsi.UpdateRaw(prices[^1]);
+
+        Assert.True(tsi.IsInitialized);
+        Check.Close(Reference(prices, longPeriod, shortPeriod), tsi.Value);
+    }
+
+    [Fact]
+    public void Large_alternating_momentum_stays_finite_and_bounded()
+    {
+        const decimal jump = 1_000_000_000_000_000_000_000_000_000m;
+        TrueStrengthIndex tsi = new(longPeriod: 1, shortPeriod: 1);
+
+        foreach (decimal price in new[] { 0m, jump, 0m, jump, 0m })
+        {
+            tsi.UpdateRaw(price);
+            if (tsi.IsInitialized)
+            {
+                Assert.InRange(tsi.Value, -100m, 100m);
+            }
+        }
+
+        Assert.Equal(-100m, tsi.Value);
+    }
+
     private static decimal Reference(IReadOnlyList<decimal> prices, int longPeriod, int shortPeriod)
     {
         decimal longMomentum = 0m;
