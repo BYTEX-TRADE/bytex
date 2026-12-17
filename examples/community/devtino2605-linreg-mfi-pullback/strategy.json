@@ -1,0 +1,105 @@
+{
+  "schemaVersion": "2.0",
+  "id": "devtino2605-linreg-mfi-pullback",
+  "name": "Linear Regression Quality-Gated MFI Pullback",
+  "description": "Enters long on BTC/USDT 1h pullbacks below the 30-bar linear regression line when trend slope is positive, linear fit R-squared confirms a clean trend regime, and Money Flow Index signals a short-term volume-weighted dip. Protects every trade with an ATR stop, a 3R target, breakeven trailing after 1.5R, and a 48-bar time stop.",
+  "metadata": {
+    "template": false,
+    "tags": ["trend", "pullback", "linreg", "mfi", "community"],
+    "createdWith": "bytex/0.11.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "linregPeriod", "type": "int", "label": "Linear regression period", "value": "30", "min": "10", "max": "120", "step": "1" },
+    { "name": "minRSquared", "type": "decimal", "label": "Minimum R-squared trend quality", "value": "0.45", "min": "0.1", "max": "0.95", "step": "0.05" },
+    { "name": "mfiPeriod", "type": "int", "label": "MFI period", "value": "14", "min": "5", "max": "40", "step": "1" },
+    { "name": "mfiEntryMax", "type": "decimal", "label": "MFI pullback ceiling", "value": "42", "min": "15", "max": "60", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Stop distance (ATR)", "value": "2.0", "min": "0.5", "max": "5.0", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Take-profit multiple (R)", "value": "3.0", "min": "1.0", "max": "6.0", "step": "0.25" },
+    { "name": "trailAfterR", "type": "decimal", "label": "Breakeven trail trigger (R)", "value": "1.5", "min": "0.5", "max": "3.0", "step": "0.25" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "48", "min": "12", "max": "240", "step": "6" },
+    { "name": "size", "type": "decimal", "label": "Trade size (BTC)", "value": "0.25", "min": "0.01", "max": "5.0", "step": "0.05" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "linreg", "type": "ind.linreg", "params": { "period": { "$param": "linregPeriod" } } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": { "$param": "mfiPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "slopeUp", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "cleanTrend", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "minRSquared" } } },
+    { "id": "belowFairValue", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "mfiDip", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "mfiEntryMax" } } },
+    { "id": "setup", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "fixed", "value": { "$param": "size" } },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopAtr" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": { "$param": "trailAfterR" }, "to": "breakeven", "value": "0" },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "linreg:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "linreg:slope", "to": "slopeUp:a" },
+    { "from": "linreg:rSquared", "to": "cleanTrend:a" },
+    { "from": "bars:close", "to": "belowFairValue:a" },
+    { "from": "linreg:value", "to": "belowFairValue:b" },
+    { "from": "mfi:value", "to": "mfiDip:a" },
+    { "from": "slopeUp:out", "to": "setup:a" },
+    { "from": "cleanTrend:out", "to": "setup:b" },
+    { "from": "belowFairValue:out", "to": "setup:c" },
+    { "from": "mfiDip:out", "to": "setup:d" },
+    { "from": "setup:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": ["slopeUp", "cleanTrend", "belowFairValue", "mfiDip", "setup"],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}
