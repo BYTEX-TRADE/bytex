@@ -92,26 +92,32 @@ public sealed class WeightedMovingAverage : MovingAverage
         : base("WMA", period, priceType)
     {
         _window = new RollingWindow(period);
-        _weightSum = (decimal)period * (period + 1) / 2m;
+        _weightSum = period * (period + 1m) / 2m;
     }
 
     public override void UpdateRaw(decimal value)
     {
+        // Warm-up only appends a term. Once the window slides, subtracting a rounded
+        // running sum can carry an evicted value's rounding error into every later result.
+        decimal weighted = _weightedSum;
+        int weight = _window.Count + 1;
         if (_window.IsFull)
         {
-            decimal previousSum = _window.Sum;
-            _window.Add(value);
-            _weightedSum = _weightedSum - previousSum + (Period * value);
-        }
-        else
-        {
-            _window.Add(value);
-            _weightedSum += _window.Count * value;
+            weighted = 0m;
+            for (int i = 1; i < _window.Count; i++)
+            {
+                weighted += _window[i] * i;
+            }
+
+            weight = Period;
         }
 
+        weighted += value * weight;
+        _window.Add(value);
+        _weightedSum = weighted;
         HasInputs = true;
         Count = _window.Count;
-        decimal denominator = _window.IsFull ? _weightSum : (decimal)_window.Count * (_window.Count + 1) / 2m;
+        decimal denominator = _window.IsFull ? _weightSum : Count * (Count + 1m) / 2m;
         Value = _weightedSum / denominator;
         IsInitialized = _window.IsFull;
     }
