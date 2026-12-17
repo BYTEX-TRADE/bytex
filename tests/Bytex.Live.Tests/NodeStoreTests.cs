@@ -163,6 +163,25 @@ public sealed class NodeStoreTests : IDisposable
         Assert.Empty(store.Read(from: DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1)));
     }
 
+    // Why: every logger a node with a store hands out writes into the journal, the clients' included, and a client is
+    // not disposed with the node: its own threads can still log after the node has gone. The journal already ignores
+    // a line that arrives once it has stopped taking them; a line that arrives once it has been disposed threw
+    // ObjectDisposedException out of the logging call instead.
+    [Fact]
+    public async Task A_line_logged_after_the_node_is_disposed_is_dropped_rather_than_thrown()
+    {
+        Rig rig = await StartAsync();
+        await rig.Node.StopAsync().WaitAsync(_timeout);
+        Microsoft.Extensions.Logging.ILogger late = rig.Node.TradingRuntime.LoggerFactory.CreateLogger("LateAdapter");
+        await rig.DisposeAsync();
+
+        Exception? thrown = Record.Exception(() => Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(late, "socket closed after the node was disposed"));
+
+        Assert.Null(thrown);
+        await using NodeStore store = new(new NodeStoreConfig { Directory = _directory });
+        Assert.DoesNotContain(store.Read(), r => r.Message?.Contains("after the node was disposed", StringComparison.Ordinal) == true);
+    }
+
     [Fact]
     public async Task A_node_without_a_store_keeps_nothing_and_writes_nowhere()
     {
