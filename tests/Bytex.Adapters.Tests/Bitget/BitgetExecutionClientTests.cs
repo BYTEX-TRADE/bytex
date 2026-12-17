@@ -409,6 +409,32 @@ public sealed class BitgetExecutionClientTests
     }
 
     [Fact]
+    public async Task A_partly_filled_spot_order_is_replaced_with_only_what_is_left_of_it()
+    {
+        // The replacement is a NEW order at the venue, sized by "size" alone. The engine's quantity is the order's
+        // total, filled part included, so sending it as it stands puts the part that already traded back on the book.
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m));
+        AccountId account = rig.Client.AccountId;
+        order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, account, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        order.Apply(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId("1"), account, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        order.Apply(new OrderFilled(
+            order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId("1"), account, new TradeId("t-1"), null,
+            OrderSide.Buy, OrderType.Limit, rig.Qty(0.004m), rig.At(50000m), rig.Definition.QuoteCurrency,
+            new Money(0.2m, rig.Definition.QuoteCurrency), LiquiditySide.Maker, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        // A reprice that keeps the order's total of 0.01: 0.004 has traded, so the replacement rests 0.006.
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument, order.ClientOrderId, order.VenueOrderId, rig.Qty(0.01m), rig.At(49000m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        using JsonDocument body = rig.LastBody(SpotCancelReplace);
+        Assert.Equal("0.006000", body.RootElement.GetProperty("size").GetString());
+        Assert.Equal("49000.00", body.RootElement.GetProperty("price").GetString());
+    }
+
+    [Fact]
     public async Task An_amend_the_venue_refuses_is_reported_as_a_modify_rejection()
     {
         await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
