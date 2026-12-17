@@ -605,13 +605,12 @@ public sealed class OrderPolicy : Component
                         ? new Money(order.Quantity.Value, instrument.QuoteCurrency)
                         : cash.CalculateBalanceLocked(instrument, order.Side, instrument.MakeQuantity(order.Quantity.Value / refPx.Value), refPx)
                     : cash.CalculateBalanceLocked(instrument, order.Side, order.Quantity, refPx);
-                Money totalRequired = pending is null
-                    ? required
-                    : new Money(required.Amount + pending.Cash(order.MarketKey.Venue, required.Currency), required.Currency);
+                // The same currency code can have different precisions on different legs of a list.
+                decimal totalRequired = required.Amount + (pending?.Cash(order.MarketKey.Venue, required.Currency) ?? 0m);
                 Money free = cash.BalanceFree(required.Currency) ?? Money.Zero(required.Currency);
-                if (free.Amount < totalRequired.Amount)
+                if (free.Amount < totalRequired)
                 {
-                    return $"INSUFFICIENT_BALANCE: {totalRequired} required, {free} free";
+                    return $"INSUFFICIENT_BALANCE: {FormatRequirement(totalRequired, required)} required, {free} free";
                 }
 
                 pending?.AddCash(order.MarketKey.Venue, required);
@@ -626,16 +625,14 @@ public sealed class OrderPolicy : Component
             {
                 Quantity size = order.IsQuoteQuantity ? instrument.MakeQuantity(order.Quantity.Value / refPx.Value) : order.Quantity;
                 Money required = marginAccount.CalculateInitialMargin(instrument, size, refPx);
-                Money totalRequired = pending is null
-                    ? required
-                    : new Money(required.Amount + pending.Margin(order.MarketKey.Venue, required.Currency), required.Currency);
+                decimal totalRequired = required.Amount + (pending?.Margin(order.MarketKey.Venue, required.Currency) ?? 0m);
                 Money free = marginAccount.BalanceFree(required.Currency) ?? Money.Zero(required.Currency);
-                if (free.Amount < totalRequired.Amount)
+                if (free.Amount < totalRequired)
                 {
                     MarginDeniedCount++;
                     return string.Create(
                         CultureInfo.InvariantCulture,
-                        $"INSUFFICIENT_MARGIN: {totalRequired} needed at {marginAccount.Leverage(instrument.Id)}x leverage, {free} free");
+                        $"INSUFFICIENT_MARGIN: {FormatRequirement(totalRequired, required)} needed at {marginAccount.Leverage(instrument.Id)}x leverage, {free} free");
                 }
 
                 pending?.AddMargin(order.MarketKey.Venue, required);
@@ -644,6 +641,9 @@ public sealed class OrderPolicy : Component
 
         return null;
     }
+
+    private static string FormatRequirement(decimal total, Money leg) =>
+        total == leg.Amount ? leg.ToString() : string.Create(CultureInfo.InvariantCulture, $"{total} {leg.Currency.Code}");
 
     /// <summary>What can be checked about an amount of quote currency: that it is there, and that it is not absurd.</summary>
     private static string? CheckQuoteQuantity(Instrument instrument, Quantity quantity)

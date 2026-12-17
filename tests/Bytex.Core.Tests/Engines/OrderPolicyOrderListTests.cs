@@ -1,5 +1,6 @@
 using Bytex.Core.Engines;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
@@ -83,6 +84,39 @@ public class OrderPolicyOrderListTests
 
         Assert.Same(command, Assert.Single(h.Forwarded));
         Assert.Empty(h.Events);
+    }
+
+    [Theory]
+    [InlineData(AccountType.Cash, true)]
+    [InlineData(AccountType.Cash, false)]
+    [InlineData(AccountType.Margin, true)]
+    [InlineData(AccountType.Margin, false)]
+    public void Mixed_precision_requirements_exceed_free_funds_in_either_order(AccountType accountType, bool fineFirst)
+    {
+        Currency fine = new("USDT", 3, 0, "Tether", CurrencyType.Crypto);
+        Currency coarse = new("USDT", 2, 0, "Tether", CurrencyType.Crypto);
+        RiskHarness h = new();
+        h.Cache.AddInstrument(TestInstruments.Spot(TestIds.BtcUsdt, Currencies.BTC, fine, 2, 3));
+        h.Cache.AddInstrument(TestInstruments.Spot(TestIds.EthUsdt, Currencies.ETH, coarse, 2, 3));
+
+        // At 1x leverage the initial margin equals the cash requirement for the same legs.
+        bool cash = accountType == AccountType.Cash;
+        h.Cache.AddAccount(cash
+            ? new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (coarse, 1.00m, 0m)))
+            : new MarginAccount(TestEvents.MarginState(TestIds.BinanceAccount, (coarse, 1.00m, 0m))));
+        Order small = TestOrders.Limit("O-S", TestIds.BtcUsdt, OrderSide.Buy, "0.004", "1.00");
+        Order large = TestOrders.Limit("O-L", TestIds.EthUsdt, OrderSide.Buy, "1.000", "1.00");
+
+        h.SubmitList(fineFirst ? [small, large] : [large, small]);
+
+        Assert.Empty(h.Forwarded);
+        Assert.Equal(2, h.Denied.Count);
+        Assert.All(h.Denied, denial =>
+        {
+            Assert.StartsWith(cash ? "INSUFFICIENT_BALANCE" : "INSUFFICIENT_MARGIN", denial.Reason, StringComparison.Ordinal);
+            Assert.Contains("1.004 USDT", denial.Reason, StringComparison.Ordinal);
+            Assert.Contains("1.00 USDT free", denial.Reason, StringComparison.Ordinal);
+        });
     }
 
     [Fact]
