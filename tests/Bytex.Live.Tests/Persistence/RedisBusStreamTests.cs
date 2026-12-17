@@ -170,4 +170,64 @@ public sealed class RedisBusStreamTests
         Assert.Single(store.Streams["bytex:TESTER-001:stream:events"]);
         Assert.DoesNotContain("events", bus.Topics);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public void Constructor_rejects_non_positive_MaxLength(int maxLength)
+    {
+        MemoryRedisStore store = new();
+        MessageBus bus = new(new ModuleHostId("TESTER-001"));
+
+        RedisBusStreamConfig config = Config(["events"], maxLength: maxLength) with { ConnectionString = "invalidOption=1" };
+        Assert.Throws<ArgumentOutOfRangeException>(nameof(config.MaxLength), () => new RedisBusStream(config, bus));
+        Assert.Throws<ArgumentOutOfRangeException>(nameof(config.MaxLength), () => new RedisBusStream(config, bus, store));
+        Assert.Empty(bus.Topics);
+    }
+
+    [Theory]
+    [InlineData("", "TESTER-001")]
+    [InlineData("   ", "TESTER-001")]
+    [InlineData("a:b", "c")]
+    [InlineData("a", "b:c")]
+    [InlineData("a\nb", "c")]
+    [InlineData("bytex", "")]
+    [InlineData("bytex", "  ")]
+    [InlineData("bytex", "Desk\tA-01")]
+    public void Constructor_rejects_blank_delimited_or_control_character_key_segments(string keyPrefix, string moduleHostId)
+    {
+        MemoryRedisStore store = new();
+        MessageBus bus = new(new ModuleHostId("TESTER-001"));
+        RedisBusStreamConfig config = new()
+        {
+            KeyPrefix = keyPrefix,
+            ModuleHostId = moduleHostId,
+            Topics = ["events"],
+        };
+
+        Assert.Throws<ArgumentException>(() => new RedisBusStream(config, bus, store));
+        Assert.Empty(bus.Topics);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(int.MaxValue)]
+    public async Task Valid_stream_length_bounds_preserve_spaces_in_key_segments(int maxLength)
+    {
+        MemoryRedisStore store = new();
+        ModuleHostId host = new("Desk A-01");
+        MessageBus bus = new(host);
+        RedisBusStreamConfig config = Config(["events"], maxLength: maxLength) with
+        {
+            KeyPrefix = "Trading desk",
+            ModuleHostId = host.Value,
+        };
+
+        await using (RedisBusStream stream = new(config, bus, store))
+        {
+            bus.Publish("events", new Noted("submitted"));
+        }
+
+        Assert.Single(store.Streams["Trading desk:Desk A-01:stream:events"]);
+    }
 }
