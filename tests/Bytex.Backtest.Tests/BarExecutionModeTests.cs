@@ -181,4 +181,51 @@ public sealed class BarExecutionModeTests
         Assert.Equal(0, sim.Exchange.BarsNotWalked);
         Assert.DoesNotContain(SimulationCapabilities.TickSizePath, sim.Engine.GetResult().Applied);
     }
+
+    // ----- one price is one touch -----
+
+    /// <summary>
+    /// A seed whose first roll at an even chance misses and one of the next three hits, so one touch leaves a resting
+    /// limit unfilled and a touch counted more than once fills it.
+    /// </summary>
+    private static int SeedMissingOnceThenHitting()
+    {
+        return Enumerable.Range(0, 1_000).First(seed =>
+        {
+            FillModel probe = new(probFillOnLimit: 0.5m, seed: seed);
+            return !probe.IsLimitFilled() && (probe.IsLimitFilled() || probe.IsLimitFilled() || probe.IsLimitFilled());
+        });
+    }
+
+    private static int FillsOfALimitTouchedBy(BarExecutionMode mode, decimal open, decimal high, decimal low, decimal close)
+    {
+        FillModel model = new(probFillOnLimit: 0.5m, seed: SeedMissingOnceThenHitting());
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BarExecution = mode, FillModel = model });
+        LimitOrder? order = null;
+        sim.Bar(60_000, 101.00m, 101.00m, 101.00m, 101.00m)
+            .At(90_000, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(100.00m))))
+            .Bar(120_000, open, high, low, close)
+            .Run();
+        return sim.Fills(order!).Count;
+    }
+
+    [Theory]
+    [InlineData(BarExecutionMode.OhlcPath)]
+    [InlineData(BarExecutionMode.HighFirst)]
+    [InlineData(BarExecutionMode.LowFirst)]
+    [InlineData(BarExecutionMode.TickSizePath)]
+    public void A_bar_that_never_leaves_the_limit_price_touches_it_once(BarExecutionMode mode)
+    {
+        // The bar is at 100 from its open to its close: one touch, so one roll of the fill model, and the seed's first
+        // roll misses. Presenting the same price four times rolled four times, and the order filled on a later roll.
+        Assert.Equal(0, FillsOfALimitTouchedBy(mode, 100.00m, 100.00m, 100.00m, 100.00m));
+    }
+
+    [Fact]
+    public void A_bar_that_opens_at_its_low_touches_a_limit_at_the_low_once()
+    {
+        // Open = low = 100, so the default path is open, low, high, close with the first two the same price. Walked in
+        // ticks the repeat is dropped; jumped between the four prices it was a second touch.
+        Assert.Equal(0, FillsOfALimitTouchedBy(BarExecutionMode.OhlcPath, 100.00m, 100.50m, 100.00m, 100.20m));
+    }
 }

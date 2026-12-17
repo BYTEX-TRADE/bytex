@@ -272,8 +272,18 @@ internal sealed class OrderMatchingEngine
             _ => high - open < open - low || (high - open == open - low && close < open),
         };
 
-        decimal[] anchors = highFirst ? [open, high, low, close] : [open, low, high, close];
-        return _barMode == BarExecutionMode.TickSizePath ? Walk(anchors) : anchors;
+        // A price repeated next to itself - an open at the low, a close at the high, a bar that never moved - is one
+        // visit, not several: presenting it again would roll the fill model again for a touch that happened once.
+        List<decimal> anchors = new(4) { open };
+        foreach (decimal price in highFirst ? new[] { high, low, close } : new[] { low, high, close })
+        {
+            if (price != anchors[^1])
+            {
+                anchors.Add(price);
+            }
+        }
+
+        return _barMode == BarExecutionMode.TickSizePath ? Walk([.. anchors]) : [.. anchors];
     }
 
     /// <summary>
