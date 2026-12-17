@@ -125,6 +125,10 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         _db.SetAdd(IndexKey("instruments"), instrument.Id.Value);
     }
 
+    // Keep store reads outside the replay handler so a failed read aborts recovery.
+    private static bool IsCorruptStream(Exception exception) =>
+        exception is JsonException or ArgumentException or InvalidOperationException or FormatException or ArithmeticException;
+
     // ----- Accounts -----
 
     public IReadOnlyList<Account> LoadAccounts()
@@ -132,16 +136,15 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         List<Account> result = new();
         foreach (string id in _db.SetMembers(IndexKey("accounts")))
         {
+            IReadOnlyList<string> events = _db.ListRange(Key("accounts", id));
             try
             {
-                IReadOnlyList<string> events = _db.ListRange(Key("accounts", id));
                 Account? account = null;
                 foreach (string json in events)
                 {
-                    AccountState? state = EventSerializer.DeserializeAccountState(json);
-                    if (state is null)
+                    if (EventSerializer.DeserializeAccountState(json) is not { Balances: not null, Margins: not null } state)
                     {
-                        continue;
+                        throw new JsonException("Invalid account state in the event stream.");
                     }
 
                     if (account is null)
@@ -159,7 +162,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
                     result.Add(account);
                 }
             }
-            catch (Exception e)
+            catch (Exception e) when (IsCorruptStream(e))
             {
                 _log.LogError(e, "Failed to rebuild account {AccountId} from the store", id);
             }
@@ -195,25 +198,19 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         List<Order> result = new();
         foreach (string id in _db.SetMembers(IndexKey("orders")))
         {
+            IReadOnlyList<string> events = _db.ListRange(Key("orders", id));
             try
             {
-                IReadOnlyList<string> events = _db.ListRange(Key("orders", id));
                 List<OrderEvent> list = new();
                 foreach (string json in events)
                 {
-                    OrderEvent? e = EventSerializer.DeserializeOrderEvent(json);
-                    if (e is not null)
-                    {
-                        list.Add(e);
-                    }
+                    list.Add(EventSerializer.DeserializeOrderEvent(json)
+                        ?? throw new JsonException("Invalid order event in the event stream."));
                 }
 
-                if (list.Count > 0 && list[0] is OrderInitialized)
-                {
-                    result.Add(OrderUnpacker.FromEvents(list));
-                }
+                result.Add(OrderUnpacker.FromEvents(list));
             }
-            catch (Exception e)
+            catch (Exception e) when (IsCorruptStream(e))
             {
                 _log.LogError(e, "Failed to rebuild order {OrderId} from the store", id);
             }
@@ -256,15 +253,15 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         List<Position> result = new();
         foreach (string id in _db.SetMembers(IndexKey("positions")))
         {
+            IReadOnlyList<string> events = _db.ListRange(Key("positions", id));
             try
             {
-                IReadOnlyList<string> events = _db.ListRange(Key("positions", id));
                 Position? position = null;
                 foreach (string json in events)
                 {
                     if (EventSerializer.DeserializeOrderEvent(json) is not OrderFilled fill)
                     {
-                        continue;
+                        throw new JsonException("Expected a fill in the position event stream.");
                     }
 
                     if (position is null)
@@ -288,7 +285,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
                     result.Add(position);
                 }
             }
-            catch (Exception e)
+            catch (Exception e) when (IsCorruptStream(e))
             {
                 _log.LogError(e, "Failed to rebuild position {PositionId} from the store", id);
             }

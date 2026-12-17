@@ -51,7 +51,17 @@ internal sealed class MemoryRedisStore : IRedisStore
 
     public void SetAdd(string key, string member) => (Sets.TryGetValue(key, out HashSet<string>? set) ? set : Sets[key] = new(StringComparer.Ordinal)).Add(member);
 
-    public IReadOnlyList<string> ListRange(string key) => Lists.TryGetValue(key, out List<string>? list) ? list : [];
+    internal Exception? ListRangeFailure { get; set; }
+
+    public IReadOnlyList<string> ListRange(string key)
+    {
+        if (ListRangeFailure is { } failure)
+        {
+            throw failure;
+        }
+
+        return Lists.TryGetValue(key, out List<string>? list) ? list : [];
+    }
 
     public long ListLength(string key) => Lists.TryGetValue(key, out List<string>? list) ? list.Count : 0;
 

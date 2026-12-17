@@ -311,6 +311,56 @@ public sealed class RedisCacheDatabaseTests
     }
 
     [Fact]
+    public void A_store_read_failure_aborts_reload_for_every_stream_kind()
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        store.SetAdd("bytex:TESTER-001:index:orders", "O-1");
+        store.SetAdd("bytex:TESTER-001:index:positions", "P-1");
+        store.SetAdd("bytex:TESTER-001:index:accounts", "SIM-001");
+        IOException failure = new("Store unavailable");
+        store.ListRangeFailure = failure;
+
+        Assert.Same(failure, Assert.Throws<IOException>(() => db.LoadOrders()));
+        Assert.Same(failure, Assert.Throws<IOException>(() => db.LoadPositions(new Dictionary<MarketKey, Instrument>())));
+        Assert.Same(failure, Assert.Throws<IOException>(() => db.LoadAccounts()));
+    }
+
+    [Fact]
+    public void A_missing_cancellation_payload_quarantines_the_whole_order_until_repaired()
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        Instrument instrument = Instrument();
+        MarketOrder order = Submitted(instrument, "O-1");
+        order.Apply(new OrderAccepted(_moduleHost, _strategy, instrument.Id, order.ClientOrderId, _venueOrderId, _account, Guid.NewGuid(), _ts, _ts));
+        db.AddOrder(order);
+        const string key = "bytex:TESTER-001:orders:O-1";
+        store.ListRightPush(key, """{"type":"OrderCanceled"}""");
+
+        Assert.Empty(db.LoadOrders());
+        Assert.Equal(order.EventCount + 1, store.ListLength(key));
+
+        store.Lists[key][^1] = EventSerializer.Serialize(new OrderCanceled(
+            _moduleHost, _strategy, instrument.Id, order.ClientOrderId, _venueOrderId, _account, Guid.NewGuid(), _ts, _ts));
+        Assert.Equal(OrderStatus.Canceled, Assert.Single(db.LoadOrders()).Status);
+    }
+
+    [Fact]
+    public void Incomplete_account_and_position_events_cannot_leave_a_valid_prefix_in_the_cache()
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        Instrument instrument = Instrument();
+        db.AddPosition(new Position(instrument, Fill(instrument, Submitted(instrument))));
+        db.AddAccount(new CashAccount(new AccountState(_account, AccountType.Cash, Currencies.USDT, true,
+            [AccountBalance.Of(new Money(500m, Currencies.USDT), Money.Zero(Currencies.USDT))], [],
+            new Dictionary<string, string>(), Guid.NewGuid(), _ts, _ts)));
+        store.ListRightPush("bytex:TESTER-001:positions:P-1", """{"type":"OrderFilled","payload":null}""");
+        store.ListRightPush("bytex:TESTER-001:accounts:SIM-001", """{"type":"AccountState"}""");
+
+        Assert.Empty(db.LoadPositions(new Dictionary<MarketKey, Instrument> { [instrument.Id] = instrument }));
+        Assert.Empty(db.LoadAccounts());
+    }
+
+    [Fact]
     public void Corrupt_stored_json_for_one_entity_does_not_abort_loading_healthy_orders_positions_or_accounts()
     {
         (RedisCacheDatabase db, MemoryRedisStore store) = New();
@@ -329,6 +379,8 @@ public sealed class RedisCacheDatabaseTests
         AccountId goodAcctId = new("SIM-GOOD");
         CashAccount goodAcct = new(new AccountState(goodAcctId, AccountType.Cash, Currencies.USDT, true, [AccountBalance.Of(new Money(500m, Currencies.USDT), Money.Zero(Currencies.USDT))], [], new Dictionary<string, string>(), Guid.NewGuid(), _ts, _ts));
         db.AddAccount(goodAcct);
+        store.SetAdd("bytex:TESTER-001:index:accounts", "SIM-INCOMPLETE");
+        store.ListRightPush("bytex:TESTER-001:accounts:SIM-INCOMPLETE", """{"type":"AccountState","payload":{}}""");
         store.SetAdd("bytex:TESTER-001:index:accounts", "SIM-BAD");
         store.ListRightPush("bytex:TESTER-001:accounts:SIM-BAD", "{truncated-json");
 
