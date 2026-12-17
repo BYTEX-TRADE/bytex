@@ -1,3 +1,4 @@
+using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Data;
 using Bytex.Data.Tests.Support;
@@ -30,6 +31,63 @@ public sealed class CsvEdgeCaseTests : IDisposable
 
         Assert.Equal(105.0m, bar.Close.Value);
         Assert.Equal(12.5m, bar.Volume.Value);
+    }
+
+    [Theory]
+    [InlineData("\r\n")]
+    [InlineData("\n")]
+    public void Quoted_line_breaks_in_a_trade_id_do_not_create_phantom_trades(string newline)
+    {
+        string path = _temp.WriteText("trades.csv",
+            $"timestamp,price,size,trade_id{newline}" +
+            $"2024-01-01T00:00:00Z,100,2,\"part \"\"one\"\"{newline}2024-01-01T00:00:01Z,999,3,two\"{newline}" +
+            "2024-01-01T00:00:02Z,101,1,last");
+
+        IReadOnlyList<TradeTick> trades = CsvLoader.LoadTradeTicks(path, TestInstruments.BtcUsdt());
+
+        Assert.Equal([100m, 101m], trades.Select(t => t.Price.Value));
+        Assert.Equal($"part \"one\"{newline}2024-01-01T00:00:01Z,999,3,two", trades[0].TradeId.Value);
+        Assert.Equal("last", trades[1].TradeId.Value);
+    }
+
+    [Fact]
+    public void A_multiline_header_and_escaped_quotes_use_the_configured_separator()
+    {
+        string path = _temp.WriteText("trades.csv",
+            "timestamp;price;size;\"trade\nid\";side\n" +
+            "2024-01-01T00:00:00Z;100;2;  \"part;\"\"one\"\"\r\n\"  ;buy\n");
+        CsvColumns columns = new() { Separator = ';', TradeId = "trade\nid" };
+
+        TradeTick trade = Assert.Single(CsvLoader.LoadTradeTicks(path, TestInstruments.BtcUsdt(), columns));
+
+        Assert.Equal("part;\"one\"\r\n", trade.TradeId.Value);
+        Assert.Equal(AggressorSide.Buyer, trade.Aggressor);
+    }
+
+    [Theory]
+    [InlineData("ab\"cd")]
+    [InlineData("ab\"cd\"")]
+    [InlineData("\"abc\"tail")]
+    public void A_misplaced_quote_is_rejected_at_the_field_instead_of_absorbing_a_later_trade(string field)
+    {
+        string path = _temp.WriteText("trades.csv",
+            "timestamp,price,size,trade_id\n" +
+            $"2024-01-01T00:00:00Z,100,2,{field}\n" +
+            "2024-01-01T00:00:01Z,101,1,last\n");
+
+        FormatException error = Assert.Throws<FormatException>(() => CsvLoader.LoadTradeTicks(path, TestInstruments.BtcUsdt()));
+        Assert.Contains("Unexpected", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_unterminated_multiline_field_is_rejected_at_eof()
+    {
+        string path = _temp.WriteText("trades.csv",
+            "timestamp,price,size,trade_id\n" +
+            "2024-01-01T00:00:00Z,100,2,\"first\r\nsecond\"\"");
+
+        FormatException error = Assert.Throws<FormatException>(() => CsvLoader.LoadTradeTicks(path, TestInstruments.BtcUsdt()));
+        Assert.Contains("ended inside a quoted field", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
