@@ -107,6 +107,38 @@ public sealed class ContingentOrderTests
     }
 
     [Fact]
+    public void Mass_status_includes_dormant_bracket_exits_with_their_announced_venue_ids()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? bracket = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => bracket = s.SubmitList(s.Orders.BracketOrder(sim.Id, OrderSide.Buy, sim.Qty(1m),
+                sim.Px(95.00m), sim.Px(101.00m), entryPrice: sim.Px(99.00m), entryType: OrderType.Limit)))
+            .Quote(2000, 100.00m, 100.10m)
+            .Run();
+
+        Assert.Equal(1, sim.Exchange.OpenOrderCount);
+        var reports = sim.Exchange.GenerateMassStatus().OrderReports;
+        Assert.Equal(3, reports.Count);
+        Assert.All(bracket!.Orders, order =>
+        {
+            OrderAccepted accepted = Assert.Single(order.Events.OfType<OrderAccepted>());
+            var report = Assert.Single(reports, r => r.ClientOrderId == order.ClientOrderId);
+            Assert.Equal(accepted.VenueOrderId, report.VenueOrderId);
+            Assert.Equal(OrderStatus.Accepted, report.OrderStatus);
+        });
+
+        sim.Engine.Reset();
+        Assert.Empty(sim.Exchange.GenerateMassStatus().OrderReports);
+
+        // Replaying the same bracket reuses its client IDs. Each dormant exit should appear only once.
+        sim.Run();
+        var replay = sim.Exchange.GenerateMassStatus().OrderReports;
+        Assert.Equal(3, replay.Count);
+        Assert.All(reports, previous => Assert.Single(replay, r => r.ClientOrderId == previous.ClientOrderId));
+    }
+
+    [Fact]
     public void Dormant_exit_is_announced_to_the_strategy_as_accepted_exactly_once()
     {
         using SimHarness sim = SimHarness.Spot();
