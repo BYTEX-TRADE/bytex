@@ -133,7 +133,8 @@ public sealed class DoubleExponentialMovingAverage : MovingAverage
     {
         _ema1.UpdateRaw(value);
         _ema2.UpdateRaw(_ema1.Value);
-        Value = 2m * _ema1.Value - _ema2.Value;
+        // Doubling the first EMA can overflow even when the final DEMA fits in decimal.
+        Value = _ema1.Value + (_ema1.Value - _ema2.Value);
         HasInputs = true;
         Count++;
         IsInitialized = _ema2.IsInitialized;
