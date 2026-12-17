@@ -1,5 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
+using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Instruments;
+using Bytex.Core.Model.Primitives;
 using Bytex.Live.Network;
 
 namespace Bytex.Adapters.Gate;
@@ -100,4 +104,56 @@ internal static class GateStream
     /// Measured: it pushes roughly ten times a second on a busy contract.
     /// </summary>
     public const string FuturesDepthInterval = "0";
+
+    internal static void PublishBook(JsonElement data, Instrument instrument, BookType bookType, UnixNanos now, bool futures, Action<IData> publish)
+    {
+        UnixNanos ts = data.Ms("t");
+        ulong sequence = (ulong)data.Long(futures ? "id" : "lastUpdateId");
+        JsonElement bids = data.GetProperty("bids");
+        JsonElement asks = data.GetProperty("asks");
+        bool topOnly = bookType == BookType.L1;
+        List<OrderBookDelta> deltas = new(topOnly ? 3 : 1 + bids.GetArrayLength() + asks.GetArrayLength())
+        {
+            OrderBookDelta.Clear(instrument.Id, sequence, ts, now),
+        };
+
+        BookOrder? AddLevels(JsonElement levels, OrderSide side)
+        {
+            BookOrder? best = null;
+            foreach (JsonElement level in levels.EnumerateArray())
+            {
+                Price price = instrument.MakePrice(futures ? level.Dec("p") : level[0].DecValue());
+                Quantity size = futures
+                    ? GateFuturesVenue.ToQuantity(instrument, level.Dec("s"))
+                    : instrument.MakeQuantity(level[1].DecValue());
+                BookOrder order = new(side, price, size, (ulong)deltas.Count);
+                if (!size.IsZero && (best is null || (side == OrderSide.Buy ? price > best.Value.Price : price < best.Value.Price)))
+                {
+                    best = order;
+                }
+
+                if (!topOnly)
+                {
+                    deltas.Add(new OrderBookDelta(instrument.Id, BookAction.Add, order, RecordFlags.None, sequence, ts, now));
+                }
+            }
+
+            // Applying an L1 add replaces the whole side, so publish just its best live level.
+            if (topOnly && best is { } top)
+            {
+                deltas.Add(new OrderBookDelta(instrument.Id, BookAction.Add, top, RecordFlags.None, sequence, ts, now));
+            }
+
+            return best;
+        }
+
+        BookOrder? bid = AddLevels(bids, OrderSide.Buy);
+        BookOrder? ask = AddLevels(asks, OrderSide.Sell);
+        if (bid is { } buy && ask is { } sell)
+        {
+            publish(new QuoteTick(instrument.Id, buy.Price, sell.Price, buy.Size, sell.Size, ts, now));
+        }
+
+        publish(new OrderBookDeltas(instrument.Id, deltas, RecordFlags.Snapshot | RecordFlags.Last, sequence, ts, now));
+    }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Bytex.Core.Adapters;
 using Bytex.Core.Model;
@@ -29,6 +30,7 @@ public sealed class GateDataClient : DataClientBase
     private readonly GateCandles _candles;
     private readonly Dictionary<string, IReadOnlyList<string>> _subscriptions = new(StringComparer.Ordinal);
     private readonly object _gate = new();
+    private readonly ConcurrentDictionary<MarketKey, BookType> _bookTypes = new();
     private WebSocketClient? _ws;
 
     public GateDataClient(ClientId clientId, GateDataClientConfig config, TradingRuntimeServices services)
@@ -162,6 +164,7 @@ public sealed class GateDataClient : DataClientBase
                 break;
 
             case SubscribeOrderBookDeltas d:
+                _bookTypes[d.MarketKey] = d.BookType;
                 Add(
                     GateStream.SpotPrefix + GateStream.OrderBook,
                     [Raw(d.MarketKey), GateStream.DepthLevels, GateStream.SpotDepthInterval]);
@@ -192,6 +195,11 @@ public sealed class GateDataClient : DataClientBase
         if (command is UnsubscribeBars ub)
         {
             _candles.Forget(GateVenue.Interval(ub.CandleSeries.Spec) + "_" + Raw(ub.CandleSeries.MarketKey));
+        }
+
+        if (command is UnsubscribeOrderBookDeltas book)
+        {
+            _bookTypes.TryRemove(book.MarketKey, out _);
         }
 
         bool removed;
@@ -452,33 +460,16 @@ public sealed class GateDataClient : DataClientBase
             new((candle.OpenSeconds * UnixNanos.NanosPerSecond) + candleSeries.Spec.IntervalNanos),
             Clock.Timestamp);
 
-    /// <summary>
-    /// A depth snapshot as a quote. The whole of the top twenty levels arrives each time, which is what makes the
-    /// best of them readable without holding a book; the levels are [price, size] pairs, as the REST book is.
-    /// </summary>
     private void HandleBook(JsonElement d)
     {
         if (Find(GateVenue.ToMarketKey(d.Str("s"))) is not { } instrument
+            || !_bookTypes.TryGetValue(instrument.Id, out BookType bookType)
             || !d.Has("bids") || !d.Has("asks"))
         {
             return;
         }
 
-        JsonElement bids = d.GetProperty("bids");
-        JsonElement asks = d.GetProperty("asks");
-        if (bids.GetArrayLength() == 0 || asks.GetArrayLength() == 0)
-        {
-            return;
-        }
-
-        HandleData(new QuoteTick(
-            instrument.Id,
-            instrument.MakePrice(bids[0][0].DecValue()),
-            instrument.MakePrice(asks[0][0].DecValue()),
-            instrument.MakeQuantity(bids[0][1].DecValue()),
-            instrument.MakeQuantity(asks[0][1].DecValue()),
-            d.Ms("t"),
-            Clock.Timestamp));
+        GateStream.PublishBook(d, instrument, bookType, Clock.Timestamp, futures: false, HandleData);
     }
 }
 
