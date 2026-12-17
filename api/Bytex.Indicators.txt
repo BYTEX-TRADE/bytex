@@ -250,6 +250,19 @@ class Bytex.Indicators.Supertrend : Bytex.Indicators.Indicator, Bytex.Core.Indic
     UpdateRaw(System.Decimal value) -> System.Void
     Upper : System.Decimal { get; }
     Value : System.Decimal { get; }
+class Bytex.Indicators.TrueStrengthIndex : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
+    .ctor(System.Int32 longPeriod = 25, System.Int32 shortPeriod = 13, System.Int32 signalPeriod = 7, Bytex.Core.Model.PriceType priceType = 4)
+    DefaultLongPeriod = 25 : System.Int32
+    DefaultShortPeriod = 13 : System.Int32
+    DefaultSignalPeriod = 7 : System.Int32
+    Histogram : System.Decimal { get; }
+    LongPeriod : System.Int32 { get; }
+    Reset() -> System.Void
+    ShortPeriod : System.Int32 { get; }
+    Signal : System.Decimal { get; }
+    SignalPeriod : System.Int32 { get; }
+    UpdateRaw(System.Decimal value) -> System.Void
+    Value : System.Decimal { get; }
 class Bytex.Indicators.VolumeWeightedAveragePrice : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
     .ctor()
     Reset() -> System.Void
