@@ -1,0 +1,222 @@
+{
+  "schemaVersion": "2.0",
+  "id": "mumuap-vol-buffered-trend",
+  "name": "Volatility-buffered 100-day trend",
+  "description": "Long-only spot BTCUSDT on 4-hour bars. Buy when the close is above its 100-day EMA (600 four-hour bars); sell when the close falls below the EMA minus a buffer of three times the ATR(6) computed on 4-hour bars, so the exit distance widens in violent markets and tightens in quiet ones. Flat otherwise, no leverage, no shorting.",
+  "metadata": {
+    "tags": [
+      "trend",
+      "volatility",
+      "spot",
+      "low-turnover",
+      "ema",
+      "atr"
+    ],
+    "runMode": "constant",
+    "marketRegime": "trending",
+    "difficulty": "simple"
+  },
+  "instruments": [
+    {
+      "ref": "spot",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "spot",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "emaPeriod",
+      "type": "int",
+      "label": "Trend EMA length (4h bars; 600 = 100 days)",
+      "value": "600",
+      "min": "50",
+      "max": "1200",
+      "step": "50"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR length (4h bars)",
+      "value": "6",
+      "min": "2",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Exit buffer below the EMA (x ATR)",
+      "value": "3",
+      "min": "1",
+      "max": "6",
+      "step": "0.5"
+    },
+    {
+      "name": "sizePct",
+      "type": "decimal",
+      "label": "Share of free USDT spent on entry (%)",
+      "value": "95",
+      "min": "10",
+      "max": "100",
+      "step": "5"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "trend",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "buffer",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "atrMult"
+        }
+      }
+    },
+    {
+      "id": "exitLine",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract",
+        "value": 0
+      }
+    },
+    {
+      "id": "above",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "below",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "holding",
+      "type": "data.position"
+    },
+    {
+      "id": "exitOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "sizePct"
+          }
+        },
+        "onlyWhenFlat": true,
+        "tag": "trend-entry"
+      }
+    },
+    {
+      "id": "sell",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "buffer:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "exitLine:a"
+    },
+    {
+      "from": "buffer:value",
+      "to": "exitLine:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "above:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "above:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "below:a"
+    },
+    {
+      "from": "exitLine:value",
+      "to": "below:b"
+    },
+    {
+      "from": "above:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "holding:isLong",
+      "to": "exitOk:a"
+    },
+    {
+      "from": "below:out",
+      "to": "exitOk:b"
+    },
+    {
+      "from": "exitOk:out",
+      "to": "sell:trigger"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}

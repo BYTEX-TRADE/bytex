@@ -72,7 +72,8 @@ public sealed class ShippedExampleTests
 
         // The shape decides the reader, the way the CLI decides it: a node configuration names its clients, a run
         // names its venues, a search names a run and the space to vary it in, a batch names the instruments it
-        // sweeps, a reference backtest names what it expects, and anything else in the folder is a strategy document.
+        // sweeps, a reference backtest names what it expects, a saved backtest result reports runId, currencies and trades,
+        // and anything else in the folder is a strategy document.
         using JsonDocument doc = JsonDocument.Parse(json);
         JsonElement root = doc.RootElement;
 
@@ -114,6 +115,23 @@ public sealed class ShippedExampleTests
         if (root.TryGetProperty("venues", out _))
         {
             Assert.NotNull(JsonSerializer.Deserialize<BacktestRunConfig>(json, BytexJson.Options));
+            return;
+        }
+
+        if (root.TryGetProperty("runId", out JsonElement runId)
+            && root.TryGetProperty("currencies", out JsonElement currencies)
+            && root.TryGetProperty("trades", out JsonElement trades))
+        {
+            // A community entry must ship result.json, which is the engine's reporting projection and neither a
+            // configuration nor a strategy document. Check that the figures a reviewer is told to compare are there
+            // and agree with each other; rerunning the entry is what proves the figures themselves.
+            Assert.False(string.IsNullOrWhiteSpace(runId.GetString()), $"{relative} is a result with no run id");
+            Assert.True(root.GetProperty("iterations").GetInt64() > 0, $"{relative} reports no iterations");
+            Assert.Equal(JsonValueKind.Array, currencies.ValueKind);
+            Assert.NotEmpty(currencies.EnumerateArray());
+            Assert.Equal(JsonValueKind.Object, trades.ValueKind);
+            Assert.Equal(root.GetProperty("totalPositions").GetInt32(), trades.GetProperty("totalPositions").GetInt32());
+            Assert.Equal(root.GetProperty("totalOrders").GetInt32(), root.GetProperty("orders").GetArrayLength());
             return;
         }
 
