@@ -1,0 +1,611 @@
+{
+  "engine": {
+    "runId": "spot-perp-carry-2021",
+    "stopOnRuntimeModuleFault": true
+  },
+  "start": "2020-12-28T00:00:00Z",
+  "end": "2022-12-26T00:00:00Z",
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "margin",
+      "baseCurrency": "USDT",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "defaultLeverage": 5,
+      "feeModel": {
+        "kind": "makerTaker"
+      },
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/ETHUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/XRPUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/LINKUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LTCUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LTCUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/LTCUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BCHUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BCHUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/BCHUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ADAUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ADAUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/ADAUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/BNBUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/EOSUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/EOSUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/EOSUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XLMUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XLMUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/XLMUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/TRXUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/TRXUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/TRXUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XTZUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XTZUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/XTZUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/VETUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/VETUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/VETUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETCUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETCUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/ETCUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/COMPUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/COMPUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/COMPUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ATOMUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ATOMUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/ATOMUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ZECUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ZECUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/ZECUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/THETAUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/THETAUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/THETAUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ALGOUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ALGOUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/ALGOUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/NEOUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/NEOUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/NEOUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XMRUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XMRUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/XMRUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ZILUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ZILUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/ZILUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ONTUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ONTUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/ONTUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DASHUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DASHUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/DASHUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/IOSTUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/IOSTUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/IOSTUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/KNCUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/KNCUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/KNCUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ZRXUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ZRXUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/ZRXUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/QTUMUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/QTUMUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/QTUMUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BATUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BATUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/BATUSDT-PERP"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/IOTAUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/IOTAUSDT-PERP/day/1/last/provider"
+    },
+    {
+      "catalogPath": "data/spot-perp-carry-2021",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/IOTAUSDT-PERP"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Owaisahmad870.SpotPerpCarry.SpotPerpCarry",
+      "payload": {
+        "strategyId": "SpotPerpCarry-001",
+        "pairs": [
+          {
+            "spot": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/BTCUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/ETHUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/ETHUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/XRPUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/XRPUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/LINKUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/LINKUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/LTCUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/LTCUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/BCHUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/BCHUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/ADAUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/ADAUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/BNBUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/BNBUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/EOSUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/EOSUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/XLMUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/XLMUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/TRXUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/TRXUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/XTZUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/XTZUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/VETUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/VETUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/ETCUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/ETCUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/COMPUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/COMPUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/ATOMUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/ATOMUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/ZECUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/ZECUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/THETAUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/THETAUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/ALGOUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/ALGOUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/NEOUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/NEOUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/XMRUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/XMRUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/ZILUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/ZILUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/ONTUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/ONTUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/DASHUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/DASHUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/IOSTUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/IOSTUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/KNCUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/KNCUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/ZRXUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/ZRXUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/QTUMUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/QTUMUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/BATUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/BATUSDT-PERP/day/1/last/provider"
+          },
+          {
+            "spot": "bx-candle:v2/BINANCE/IOTAUSDT/day/1/last/provider",
+            "perpetual": "bx-candle:v2/BINANCE/IOTAUSDT-PERP/day/1/last/provider"
+          }
+        ],
+        "maxPairs": 10,
+        "legShare": 0.08,
+        "roundTripCost": 0.003,
+        "paybackWeeks": 4
+      }
+    }
+  ]
+}
