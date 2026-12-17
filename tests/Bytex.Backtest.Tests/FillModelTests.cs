@@ -21,6 +21,45 @@ public sealed class FillModelTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new FillModel(limit, stop, slippage));
     }
 
+    [Theory]
+    [InlineData(OrderSide.Buy, 100.01, 100.02)]
+    [InlineData(OrderSide.Sell, 99.98, 99.97)]
+    public void Certain_slippage_moves_each_market_fill_one_tick_on_a_book(OrderSide side, decimal first, decimal second)
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { FillModel = new FillModel(probSlippage: 1m) });
+        MarketOrder? market = null;
+        LimitOrder? limit = null;
+        sim.BookDepth(1000, bid: 99.99m, ask: 100m, size: 1m, levels: 3)
+            .At(1500, s =>
+            {
+                market = s.Submit(s.Orders.Market(sim.Id, side, sim.Qty(2m)));
+                limit = s.Submit(s.Orders.Limit(sim.Id, side, sim.Qty(1m), sim.Px(second)));
+            })
+            .BookDepth(2000, bid: 99.99m, ask: 100m, size: 1m, levels: 3)
+            .Run();
+
+        // The first two levels cost an extra tick. The third is still there for the limit at its actual price.
+        Assert.Equal([first, second], sim.Fills(market!).Select(f => f.LastPx.Value));
+        OrderFilled last = sim.SingleFill(limit!);
+        Assert.Equal(second, last.LastPx.Value);
+        Assert.Equal(Scripted.Ms(1500), last.EventTime);
+    }
+
+    [Theory]
+    [InlineData(OrderSide.Buy, 101.00, 101.01)]
+    [InlineData(OrderSide.Sell, 99.00, 98.99)]
+    public void A_stop_that_misses_its_trigger_pays_one_tick_on_a_book(OrderSide side, decimal trigger, decimal expected)
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { FillModel = new FillModel(probFillOnStop: 0m) });
+        StopMarketOrder? order = null;
+        sim.Quote(1000, 99.99m, 100m)
+            .At(1500, s => order = s.Submit(s.Orders.StopMarket(sim.Id, side, sim.Qty(1m), sim.Px(trigger))))
+            .BookDepth(2000, bid: 99m, ask: 101m, size: 1m, levels: 2)
+            .Run();
+
+        Assert.Equal(expected, sim.SingleFill(order!).LastPx.Value);
+    }
+
     [Fact]
     public void Default_model_always_fills_limits_on_touch_never_worsens_stops_and_never_slips()
     {
