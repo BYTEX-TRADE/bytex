@@ -20,6 +20,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
+| RVI | `RelativeVigorIndex(period)` | `Value`, `Signal`, `Histogram` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
@@ -64,7 +65,7 @@ strategy waiting on the flag would otherwise be answered from zeroes.
 Most indicators take a price from anything. Four of these do not, and say so
 rather than measuring nothing:
 
-- **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
+- **Ichimoku, Supertrend, the parabolic SAR and Relative Vigor Index** need a bar's high and low (and open/close for RVI), so a
   single value, a quote or a trade is refused.
 - **The money flow index** needs volume, which a quote does not carry.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
