@@ -289,6 +289,23 @@ public sealed class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task A_spot_iceberg_sends_the_visible_volume_separately_from_the_whole_order()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(
+            _btc, OrderSide.Buy, rig.Instrument.MakeQuantity(0.5m), rig.Instrument.MakePrice(50_000m),
+            displayQuantity: rig.Instrument.MakeQuantity(0.1m));
+
+        await rig.SubmitAsync(order);
+        IReadOnlyDictionary<string, string> form = Form(rig.LastOrder());
+
+        Assert.Equal("iceberg", form["ordertype"]);
+        Assert.Equal("0.50000000", form["volume"]);
+        Assert.Equal("0.10000000", form["displayvol"]);
+        Assert.Equal("50000.0", form["price"]);
+    }
+
+    [Fact]
     public async Task A_spot_stop_limit_puts_the_trigger_in_price_and_the_limit_in_price2()
     {
         // The most confusable pair of fields on this platform, and the failure is not an error: with the two

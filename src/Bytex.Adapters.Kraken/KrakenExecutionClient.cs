@@ -563,6 +563,12 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             ["cl_ord_id"] = order.ClientOrderId.Value,
         };
 
+        if (order.Type == Core.Model.OrderType.Limit && order.DisplayQuantity is { } display)
+        {
+            form["ordertype"] = "iceberg";
+            form["displayvol"] = Json.Fmt(display.Value);
+        }
+
         bool limit = order.Type is Core.Model.OrderType.Limit or Core.Model.OrderType.StopLimit or Core.Model.OrderType.LimitIfTouched;
         if (limit && order.Price is { } price)
         {
