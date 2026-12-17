@@ -1071,9 +1071,18 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             Process(new OrderUpdated(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, report.Quantity, report.Price, report.TriggerPrice, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
         }
 
+        // A fill an earlier check synthesised stands for trades the venue had not listed yet. Once they are listed they
+        // are that quantity, not more of it, so nothing is booked past what the venue says has filled.
+        string synthesisedPrefix = $"RECON-{report.VenueOrderId}-";
+        bool synthesised = order.TradeIds.Any(t => t.Value.StartsWith(synthesisedPrefix, StringComparison.Ordinal));
         foreach (FillReport fill in fills.OrderBy(f => f.EventTime))
         {
             if (order.TradeIds.Contains(fill.TradeId))
+            {
+                continue;
+            }
+
+            if (synthesised && order.FilledQuantity.Value + fill.LastQty.Value > report.FilledQuantity.Value)
             {
                 continue;
             }
