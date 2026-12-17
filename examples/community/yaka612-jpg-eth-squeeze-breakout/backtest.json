@@ -1,0 +1,31 @@
+{
+  "engine": {
+    "runId": "eth-squeeze-breakout",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "ETH 4h Donchian Breakout with Supertrend and MFI Gate",
+      "payload": {
+        "documentPath": "examples/community/yaka612-jpg-eth-squeeze-breakout/strategy.json",
+        "strategyId": "EthSqueezeBreakout-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
