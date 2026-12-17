@@ -372,12 +372,16 @@ public sealed class BacktestEngine : IDisposable
             return;
         }
 
+        // The time the run has already reached. An alert set for a moment before it - the clock allows one - fires now:
+        // winding the clock back to its own time would stamp what the handler does before data already dispatched.
+        UnixNanos reached = _clock.Timestamp;
         IReadOnlyList<TimeEventHandler> due = _clock.AdvanceTime(to);
         foreach (TimeEventHandler handler in due)
         {
             // Set the clock to the event time so anything the handler does is stamped correctly.
-            _clock.SetTime(handler.Event.EventTime);
-            RunDueCommands(handler.Event.EventTime);
+            UnixNanos at = handler.Event.EventTime < reached ? reached : handler.Event.EventTime;
+            _clock.SetTime(at);
+            RunDueCommands(at);
             handler.Handle();
         }
 

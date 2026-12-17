@@ -161,6 +161,37 @@ public sealed class BacktestEngineTests
     }
 
     [Fact]
+    public void Alert_set_for_a_time_the_run_has_already_passed_fires_now_without_winding_the_clock_back()
+    {
+        // At 3000 something sets an alert for 2000 - a moment the run has already left. The clock allows that, and the
+        // alert fires at the next chance, but simulated time cannot go back to 2000: the quote at 3000 has been seen,
+        // and an order sent from the alert is matched against it, so it is sent and filled at 3000.
+        using SimHarness sim = SimHarness.Spot();
+        MarketOrder? order = null;
+        sim.Strategy.QuoteHandler = (s, quote) =>
+        {
+            if (quote.Bid.Value == 200.00m)
+            {
+                sim.Engine.Clock.SetTimeAlert("late", Scripted.Ms(2000), _ =>
+                {
+                    s.Note("late alert");
+                    order = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m)));
+                });
+            }
+        };
+        sim.Quote(1000, 100.00m, 100.10m)
+            .Quote(3000, 200.00m, 200.10m)
+            .Run();
+
+        Assert.Equal(
+            ["1000|quote BTCUSDT 100.00/100.10", "3000|quote BTCUSDT 200.00/200.10", "3000|late alert"],
+            sim.Strategy.Journal.Take(3));
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(sim.Px(200.10m), fill.LastPx);
+        Assert.Equal(Scripted.Ms(3000), fill.EventTime);
+    }
+
+    [Fact]
     public void Alert_due_at_the_timestamp_of_a_data_element_runs_before_that_element_is_processed()
     {
         // The order is sent at 2000 by a timer. It must trade on the 1000 quote, not on the 2000 quote.
