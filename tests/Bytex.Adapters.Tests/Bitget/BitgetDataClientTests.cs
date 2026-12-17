@@ -35,7 +35,7 @@ public sealed class BitgetDataClientTests
 
         public Rig(BitgetProductType type = BitgetProductType.Spot, bool handleRevisedBars = false, RecordingLogs? logs = null)
         {
-            Routes routes = new Routes()
+            Routes = new Routes()
                 .On("GET", BitgetInstrumentProvider.SpotSymbolsPath, BitgetPayloads.SpotSymbols)
                 .On("GET", BitgetInstrumentProvider.ContractsPath, BitgetPayloads.UsdtContracts)
                 .On("GET", BitgetInstrumentProvider.PositionTiersPath, r => StubResponse.Json(r.Query("symbol") == "BTCUSDT"
@@ -49,7 +49,7 @@ public sealed class BitgetDataClientTests
                      {"symbol":"BTCUSDT","tradeId":"1487442469337153536","side":"sell","price":"83953.87","size":"0.002382","ts":"1790359840711"}]
                     """));
 
-            Server = new LoopbackServer(routes.Handle);
+            Server = new LoopbackServer(Routes.Handle);
             TradingRuntime = new TestTradingRuntime(logs);
             Client = new BitgetDataClient(new ClientId("BITGET"), new BitgetDataClientConfig
             {
@@ -62,6 +62,8 @@ public sealed class BitgetDataClientTests
 
             Client.AttachSink(Sink);
         }
+
+        public Routes Routes { get; }
 
         public LoopbackServer Server { get; }
 
@@ -515,5 +517,27 @@ public sealed class BitgetDataClientTests
         TradeTick[] trades = [.. response.Data.Cast<TradeTick>()];
         Assert.True(trades[0].EventTime < trades[1].EventTime);
         Assert.Equal(AggressorSide.Seller, trades[0].Aggressor);
+    }
+
+    [Fact]
+    public async Task Recent_trades_that_share_a_millisecond_come_back_oldest_first()
+    {
+        // The venue lists recent trades newest first, and one taker order that sweeps several resting orders makes
+        // several trades in one millisecond, with trade ids that rise in the order they happened. Sorting by time alone
+        // keeps those in the venue's newest-first order, so the last trade returned would be the sweep's first fill.
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("GET", "/api/v2/spot/market/fills", BitgetPayloads.Envelope("""
+            [{"symbol":"BTCUSDT","tradeId":"1516704984965300238","side":"buy","price":"45518.91","size":"0.00059","ts":"1797336568108"},
+             {"symbol":"BTCUSDT","tradeId":"1516704984965300236","side":"buy","price":"45518.72","size":"0.00039","ts":"1797336568108"},
+             {"symbol":"BTCUSDT","tradeId":"1516704984965300226","side":"buy","price":"45516.29","size":"0.00019","ts":"1797336568108"},
+             {"symbol":"BTCUSDT","tradeId":"1516704984965300100","side":"sell","price":"45516.00","size":"0.001","ts":"1797336567000"}]
+            """));
+
+        await rig.Client.RequestAsync(Commands.RequestTrades(_spot), CancellationToken.None).WaitAsync(Wait.Timeout);
+        DataResponse response = await rig.Sink.NextResponseAsync();
+
+        Assert.Equal(
+            new[] { "1516704984965300100", "1516704984965300226", "1516704984965300236", "1516704984965300238" },
+            response.Data.Cast<TradeTick>().Select(t => t.TradeId.Value));
     }
 }
