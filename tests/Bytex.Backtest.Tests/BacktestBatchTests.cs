@@ -6,6 +6,7 @@ using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Plugins;
+using Bytex.Core.Trading;
 using Bytex.Data;
 
 namespace Bytex.Backtest.Tests;
@@ -68,6 +69,33 @@ public sealed class BacktestBatchTests : IDisposable
         InstrumentPaths = ["marketKey"],
         CandleSeriesPaths = ["candleSeries"],
     };
+
+    private sealed class FailingProvider : IStrategyProvider
+    {
+        public string Id => EmaCrossProvider.ProviderId;
+
+        public IReadOnlyList<StrategyDescriptor> Describe() => new EmaCrossProvider().Describe();
+
+        public ValidationResult Validate(StrategyDefinition definition) => ValidationResult.Valid;
+
+        public Strategy Create(StrategyDefinition definition) => throw new InvalidOperationException(string.Empty);
+    }
+
+    [Fact]
+    public async Task An_exception_with_an_empty_message_cannot_put_a_failed_run_in_the_rankings()
+    {
+        await WriteCatalogAsync();
+        PluginRegistry registry = new();
+        registry.AddStrategyProvider(new FailingProvider());
+        BacktestNode node = new(registry);
+
+        BacktestBatch batch = await node.RunBatchAsync(new BacktestBatchConfig { Run = Run() });
+
+        Assert.Equal(1, batch.Failed);
+        Assert.Equal(0, batch.Completed);
+        Assert.Empty(batch.Best(Currencies.USDT, row => row.ReturnPercent));
+        Assert.Equal(nameof(InvalidOperationException), Assert.Single(batch.Rows(Currencies.USDT)).Failure);
+    }
 
     [Fact]
     public void A_batch_that_varies_nothing_is_the_one_run_it_was_built_from()
