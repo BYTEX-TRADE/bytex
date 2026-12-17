@@ -308,4 +308,18 @@ public sealed class TwapScheduleTests
     private static string Fingerprint(SimHarness sim) => string.Join(
         " | ",
         Slices(sim).Select(o => $"{o.Quantity} {o.Status} {o.AvgPx} {o.InitEvent.CreatedTime.Value}"));
+
+    [Fact]
+    public void A_single_slice_order_is_removed_from_working_after_its_slice_goes_out()
+    {
+        using SimHarness sim = Harness(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), out TwapSchedule algorithm);
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m), orderScheduleId: Twap)))
+            .Quote(2000, 50_000.0m, 50_000.0m)
+            .Run();
+
+        Assert.Single(Slices(sim));
+        Assert.Empty(algorithm.Working);
+    }
+
 }
