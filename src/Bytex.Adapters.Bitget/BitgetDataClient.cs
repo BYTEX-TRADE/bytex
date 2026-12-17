@@ -672,9 +672,30 @@ public sealed class BitgetDataClient : DataClientBase
         {
             JsonElement last = data[length - 1];
             Candle seed = Read(last);
+            Candle? ended = null;
             lock (_gate)
             {
+                // A snapshot after a resubscription can start a newer candle than the one in hand: the socket was down
+                // across a boundary. That candle has closed, and the snapshot carries its final state when it reaches
+                // back that far, so it is published rather than overwritten.
+                if (_forming.TryGetValue(candleSeries, out Candle? current) && current.OpenMs < seed.OpenMs)
+                {
+                    ended = current;
+                    foreach (JsonElement row in data.EnumerateArray())
+                    {
+                        if (row[0].LongValue() == current.OpenMs)
+                        {
+                            ended = Read(row);
+                        }
+                    }
+                }
+
                 _forming[candleSeries] = seed;
+            }
+
+            if (ended is not null)
+            {
+                Publish(candleSeries, ended, revision: false);
             }
 
             return;
