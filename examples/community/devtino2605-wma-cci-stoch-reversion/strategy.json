@@ -1,0 +1,115 @@
+{
+  "schemaVersion": "2.0",
+  "id": "devtino2605-wma-cci-stoch-reversion",
+  "name": "WMA-Gated VWAP CCI Stochastic Oversold Reversion",
+  "description": "Buys AVAX/USDT 1h intraday dislocations below daily VWAP when Weighted Moving Average (24) remains above Weighted Moving Average (60) and both the Commodity Channel Index (20) and Stochastic Oscillator (14/3) confirm dual-oscillator oversold exhaustion. Every trade is protected by a 2.0 ATR stop, a 3.0R target, breakeven trailing after 1.25R, and a 48-bar time stop.",
+  "metadata": {
+    "template": false,
+    "tags": ["mean-reversion", "wma", "vwap", "cci", "stochastics", "community"],
+    "createdWith": "bytex/0.11.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/AVAXUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "wmaFastPeriod", "type": "int", "label": "Fast WMA period", "value": "24", "min": "8", "max": "50", "step": "1" },
+    { "name": "wmaSlowPeriod", "type": "int", "label": "Slow WMA period", "value": "60", "min": "30", "max": "150", "step": "1" },
+    { "name": "cciPeriod", "type": "int", "label": "CCI period", "value": "20", "min": "10", "max": "50", "step": "1" },
+    { "name": "cciMax", "type": "decimal", "label": "CCI oversold ceiling", "value": "-100", "min": "-200", "max": "-50", "step": "5" },
+    { "name": "stochK", "type": "int", "label": "Stochastic %K period", "value": "14", "min": "5", "max": "30", "step": "1" },
+    { "name": "stochD", "type": "int", "label": "Stochastic %D period", "value": "3", "min": "2", "max": "10", "step": "1" },
+    { "name": "stochMax", "type": "decimal", "label": "Stochastic %K oversold ceiling", "value": "25", "min": "5", "max": "40", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Stop distance (ATR)", "value": "2.0", "min": "0.5", "max": "5.0", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Take-profit multiple (R)", "value": "3.0", "min": "1.0", "max": "6.0", "step": "0.25" },
+    { "name": "trailAfterR", "type": "decimal", "label": "Breakeven trail trigger (R)", "value": "1.25", "min": "0.5", "max": "3.0", "step": "0.25" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "48", "min": "12", "max": "240", "step": "6" },
+    { "name": "size", "type": "decimal", "label": "Trade size (AVAX)", "value": "350.0", "min": "10.0", "max": "2000.0", "step": "10.0" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "wmaFast", "type": "ind.wma", "params": { "period": { "$param": "wmaFastPeriod" } } },
+    { "id": "wmaSlow", "type": "ind.wma", "params": { "period": { "$param": "wmaSlowPeriod" } } },
+    { "id": "vwap", "type": "ind.vwap", "params": {} },
+    { "id": "cci", "type": "ind.cci", "params": { "period": { "$param": "cciPeriod" } } },
+    { "id": "stoch", "type": "ind.stoch", "params": { "k": { "$param": "stochK" }, "d": { "$param": "stochD" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "trendUp", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "belowVwap", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "cciOversold", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "cciMax" } } },
+    { "id": "stochOversold", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "stochMax" } } },
+    { "id": "setup", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "fixed", "value": { "$param": "size" } },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopAtr" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": { "$param": "trailAfterR" }, "to": "breakeven", "value": "0" },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "wmaFast:bars" },
+    { "from": "bars:bars", "to": "wmaSlow:bars" },
+    { "from": "bars:bars", "to": "vwap:bars" },
+    { "from": "bars:bars", "to": "cci:bars" },
+    { "from": "bars:bars", "to": "stoch:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "wmaFast:value", "to": "trendUp:a" },
+    { "from": "wmaSlow:value", "to": "trendUp:b" },
+    { "from": "bars:close", "to": "belowVwap:a" },
+    { "from": "vwap:value", "to": "belowVwap:b" },
+    { "from": "cci:value", "to": "cciOversold:a" },
+    { "from": "stoch:k", "to": "stochOversold:a" },
+    { "from": "trendUp:out", "to": "setup:a" },
+    { "from": "belowVwap:out", "to": "setup:b" },
+    { "from": "cciOversold:out", "to": "setup:c" },
+    { "from": "stochOversold:out", "to": "setup:d" },
+    { "from": "setup:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": ["trendUp", "belowVwap", "cciOversold", "stochOversold", "setup"],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}

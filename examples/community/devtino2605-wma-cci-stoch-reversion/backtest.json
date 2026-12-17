@@ -1,0 +1,31 @@
+{
+  "engine": {
+    "runId": "devtino2605-wma-cci-stoch-reversion",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-wma-cci-stoch",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/AVAXUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "WMA-Gated VWAP CCI Stochastic Oversold Reversion",
+      "payload": {
+        "documentPath": "examples/community/devtino2605-wma-cci-stoch-reversion/strategy.json",
+        "strategyId": "WmaCciStochReversion-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
