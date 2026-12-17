@@ -45,6 +45,7 @@ public sealed class BacktestEngine : IDisposable
     private readonly TestClock _clock;
     private readonly TradingRuntime _tradingRuntime;
     private readonly Dictionary<Venue, SimulatedExchange> _exchanges = new();
+    private readonly Dictionary<Guid, int> _fillSequence = new();
     private readonly List<IData> _data = new();
     private readonly List<IData> _sorted = new();
     private bool _dataSorted;
@@ -67,6 +68,8 @@ public sealed class BacktestEngine : IDisposable
         _clock = new TestClock();
         _tradingRuntime = new TradingRuntime(_config.TradingRuntime with { Environment = TradingEnvironment.Backtest }, _clock, LoggerFactory);
         _tradingRuntime.MessageBus.Subscribe(Core.Model.Commands.Topics.AllPositionEvents, OnPositionEventForEquity);
+        // Record the fill before a strategy can react to it and cause a second fill at the same time.
+        _tradingRuntime.MessageBus.Subscribe(Core.Model.Commands.Topics.AllOrderEvents, RecordFill, priority: int.MaxValue);
     }
 
     public BacktestEngineConfig Config => _config;
@@ -544,6 +547,17 @@ public sealed class BacktestEngine : IDisposable
 
     internal IReadOnlyList<EquitySample> EquitySamples => _equity;
 
+    private void RecordFill(object message)
+    {
+        if (message is OrderFilled fill)
+        {
+            _fillSequence.TryAdd(fill.EventId, _fillSequence.Count);
+        }
+    }
+
+    // A bar can produce several fills at its timestamp. Keep their publication order within that timestamp.
+    internal int FillSequence(OrderFilled fill) => _fillSequence.GetValueOrDefault(fill.EventId, int.MaxValue);
+
     private void OnPositionEventForEquity(object message)
     {
         if (message is not PositionEvent e)
@@ -612,6 +626,7 @@ public sealed class BacktestEngine : IDisposable
         }
 
         _accountsInitialized = false;
+        _fillSequence.Clear();
         _dispatched = 0;
         _lastDispatchedTs = null;
         _lastDispatchedOrder = -1;
