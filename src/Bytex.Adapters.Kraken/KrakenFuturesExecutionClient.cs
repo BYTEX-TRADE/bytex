@@ -818,7 +818,9 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         const int pageSize = 100;
         List<FillReport> reports = new();
         HashSet<string> seen = new(StringComparer.Ordinal);
-        UnixNanos? cursor = end;
+        // Kraken returns fills strictly before lastFillTime. Keep the caller's inclusive bound
+        // for filtering and request the first whole millisecond above it.
+        UnixNanos? cursor = end is { } through ? NextMillisecond(through) : null;
         while (true)
         {
             Dictionary<string, string>? query = cursor is { } until
@@ -832,6 +834,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
 
             int previousCount = seen.Count;
             UnixNanos oldest = UnixNanos.MaxValue;
+            UnixNanos newest = UnixNanos.Zero;
             foreach (JsonElement f in fills.EnumerateArray())
             {
                 // Advance on the whole page, even when no fill matches the requested order or market.
@@ -841,6 +844,11 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                     oldest = at;
                 }
 
+                if (at > newest)
+                {
+                    newest = at;
+                }
+
                 string id = f.Str("fill_id");
                 if (seen.Add(id) && (start is null || at >= start) && (end is null || at <= end))
                 {
@@ -848,16 +856,24 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                 }
             }
 
-            if (fills.GetArrayLength() < pageSize || seen.Count == previousCount || oldest < start)
+            if (fills.GetArrayLength() < pageSize || seen.Count == previousCount || oldest < start || oldest >= cursor)
             {
                 break;
             }
 
-            // Pages can overlap. Step back one millisecond only if the boundary has stopped moving.
-            cursor = cursor is { } last && oldest >= last ? last.AddNanos(-UnixNanos.NanosPerMillisecond) : oldest;
+            // Repeat the boundary millisecond to collect ties split across pages. A page entirely
+            // within it must advance to the exclusive oldest timestamp to reach earlier fills.
+            cursor = NextMillisecond(oldest) is { } overlap && overlap <= newest ? overlap : oldest;
         }
 
         return reports;
+
+        static UnixNanos? NextMillisecond(UnixNanos at)
+        {
+            const long step = UnixNanos.NanosPerMillisecond;
+            UnixNanos floor = at.FloorTo(step);
+            return floor.Value > long.MaxValue - step ? null : floor.AddNanos(step);
+        }
 
         void AddFill(JsonElement f, string id, UnixNanos at)
         {
