@@ -185,25 +185,16 @@ public sealed class DatabentoDataClient : DataClientBase
 
     internal static bool TryBarFrom(IReadOnlyDictionary<string, string> row, Instrument instrument, CandleSeries candleSeries, out Bar bar)
     {
-        if (!TryPrice(row, "open", out decimal open)
-            || !TryPrice(row, "high", out decimal high)
-            || !TryPrice(row, "low", out decimal low)
-            || !TryPrice(row, "close", out decimal close))
+        // UNDEF_PRICE has 19 significant digits. Leave ordinary, shorter prices for BarFrom to parse once.
+        bool Undefined(string column) => Field(row, column) is { Length: >= 19 } raw && Dec(raw) == UndefPrice;
+
+        if (Undefined("open") || Undefined("high") || Undefined("low") || Undefined("close"))
         {
             bar = default;
             return false;
         }
 
-        UnixNanos ts = Nanos(row, "ts_event");
-        bar = new Bar(
-            candleSeries,
-            instrument.MakePrice(open),
-            instrument.MakePrice(high),
-            instrument.MakePrice(low),
-            instrument.MakePrice(close),
-            instrument.MakeQuantity(Dec(Field(row, "volume"))),
-            ts,
-            ts);
+        bar = BarFrom(row, instrument, candleSeries);
         return true;
     }
 

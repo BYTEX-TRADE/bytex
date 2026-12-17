@@ -218,29 +218,13 @@ public sealed class DatabentoDataClientTests
     }
 
     [Fact]
-    public async Task A_missing_column_is_refused_rather_than_defaulted()
-    {
-        // A zero price reads as data. The whole reason for asking in a named format is that a column either is there
-        // or the request was not what was meant.
-        await using LoopbackServer server = new(new Routes()
-            .On("POST", "/v0/timeseries.get_range", "ts_recv,ts_event,side,size\n1,2,B,3\n")
-            .Handle);
-
-        (_, DatabentoDataClient client) = Client(server);
-
-        FormatException refused = await Assert.ThrowsAsync<FormatException>(
-            () => client.LoadTradesAsync(_instrument, "ESZ4", new UnixNanos(1), new UnixNanos(2)));
-
-        Assert.Contains("price", refused.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task Undef_price_sentinel_rows_are_skipped_for_quotes_trades_and_bars()
     {
         const string undef = "9223372036854775807";
         string quotesCsv =
             "ts_recv,ts_event,bid_px_00,ask_px_00,bid_sz_00,ask_sz_00\n"
             + $"1704067200500000000,1704067200000000000,4750000000000,{undef},5,0\n"
+            + $"1704067200600000000,1704067200100000000,{undef},4750250000000,0,7\n"
             + "1704067201500000000,1704067201000000000,4750000000000,4750250000000,5,7\n";
         string tradesCsv =
             "ts_recv,ts_event,price,size,side,sequence\n"
@@ -249,7 +233,10 @@ public sealed class DatabentoDataClientTests
         string barsCsv =
             "ts_event,open,high,low,close,volume\n"
             + $"1704067200000000000,{undef},4752000000000,4749000000000,4751000000000,10\n"
-            + "1704067260000000000,4750000000000,4752000000000,4749000000000,4751000000000,20\n";
+            + $"1704067260000000000,4750000000000,{undef},4749000000000,4751000000000,11\n"
+            + $"1704067320000000000,4750000000000,4752000000000,{undef},4751000000000,12\n"
+            + $"1704067380000000000,4750000000000,4752000000000,4749000000000,{undef},13\n"
+            + "1704067440000000000,4750000000000,4752000000000,4749000000000,4751000000000,20\n";
 
         await using LoopbackServer server = new(new Routes()
             .On("POST", "/v0/timeseries.get_range", r =>
@@ -268,7 +255,32 @@ public sealed class DatabentoDataClientTests
         Assert.Equal(4750.25m, t.Price.Value);
 
         CandleSeries series = new(_instrument, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
-        Bar b = Assert.Single(await client.LoadBarsAsync(series, "ESZ4", new UnixNanos(1), new UnixNanos(2)));
-        Assert.Equal(20m, b.Volume.Value);
+        UnixNanos start = new(1704067200000000000);
+        UnixNanos end = new(1704067560000000000);
+        Bar bar = Assert.Single(await client.LoadBarsAsync(series, "ESZ4", start, end));
+        Bar history = Assert.Single(await DatabentoHistory.FetchBarsAsync(
+            Future(), series, "ESZ4", "GLBX.MDP3", start, end, apiKey: "test-key",
+            baseUrl: server.HttpBase.ToString().TrimEnd('/')));
+
+        Assert.Equal(20m, bar.Volume.Value);
+        Assert.Equal(4751m, bar.Close.Value);
+        Assert.Equal(bar, history);
+    }
+
+    [Fact]
+    public async Task A_missing_column_is_refused_rather_than_defaulted()
+    {
+        // A zero price reads as data. The whole reason for asking in a named format is that a column either is there
+        // or the request was not what was meant.
+        await using LoopbackServer server = new(new Routes()
+            .On("POST", "/v0/timeseries.get_range", "ts_recv,ts_event,side,size\n1,2,B,3\n")
+            .Handle);
+
+        (_, DatabentoDataClient client) = Client(server);
+
+        FormatException refused = await Assert.ThrowsAsync<FormatException>(
+            () => client.LoadTradesAsync(_instrument, "ESZ4", new UnixNanos(1), new UnixNanos(2)));
+
+        Assert.Contains("price", refused.Message, StringComparison.Ordinal);
     }
 }
