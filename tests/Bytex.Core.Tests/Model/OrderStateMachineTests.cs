@@ -61,6 +61,7 @@ public class OrderStateMachineTests
     // Released
     [InlineData("Emulated,Released", "Denied", OrderStatus.Denied)]
     [InlineData("Emulated,Released", "Submitted", OrderStatus.Submitted)]
+    [InlineData("Emulated,Released", "Rejected", OrderStatus.Rejected)]
     // Submitted
     [InlineData("Submitted", "Accepted", OrderStatus.Accepted)]
     [InlineData("Submitted", "Rejected", OrderStatus.Rejected)]

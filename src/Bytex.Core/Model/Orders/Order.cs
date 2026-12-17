@@ -418,6 +418,10 @@ public abstract class Order
 
         Add(OrderStatus.Released, denied, OrderStatus.Denied);
         Add(OrderStatus.Released, submitted, OrderStatus.Submitted);
+
+        // An execution client refuses some orders before it sends them and says so with OrderRejected alone, as it
+        // does for an order that was never held (Initialized -> Rejected). A released order is the same order to it.
+        Add(OrderStatus.Released, rejected, OrderStatus.Rejected);
         Add(OrderStatus.Released, canceled, OrderStatus.Canceled);
 
         Add(OrderStatus.Submitted, pendingUpdate, OrderStatus.PendingUpdate);

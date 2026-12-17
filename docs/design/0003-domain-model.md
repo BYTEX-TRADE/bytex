@@ -157,7 +157,7 @@ Valid transitions (the state machine rejects anything else):
 ```
 Initialized → Denied | Emulated | Submitted
 Emulated    → Canceled | Expired | Released
-Released    → Denied | Submitted
+Released    → Denied | Submitted | Rejected
 Submitted   → Accepted | Rejected | Canceled | PartiallyFilled | Filled | PendingUpdate | PendingCancel
 Accepted    → Canceled | Expired | Triggered | PendingUpdate | PendingCancel | PartiallyFilled | Filled
 Triggered   → Canceled | Expired | PendingUpdate | PendingCancel | PartiallyFilled | Filled
