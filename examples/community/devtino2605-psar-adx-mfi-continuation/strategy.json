@@ -1,0 +1,119 @@
+{
+  "schemaVersion": "2.0",
+  "id": "devtino2605-psar-adx-mfi-continuation",
+  "name": "PSAR-ADX Multi-Regime MFI Pullback Continuation",
+  "description": "Long-only LINK/USDT 1h spot trend-continuation strategy combining an EMA(50) macro structural floor, bullish Parabolic SAR trailing regime (direction > 0), and ADX(14) >= 22 directional conviction (+DI > -DI) with a short-term MFI(10) <= 45 volume-weighted pullback reload trigger. Positions are managed with a 2.0 ATR(14) stop, 3.0R target, fee-adjusted breakeven lock-in (+0.35%) after 1.5R, and a 48-bar time stop.",
+  "metadata": {
+    "template": false,
+    "tags": ["continuation", "psar", "adx", "mfi", "ema", "pullback", "linkusdt", "community"],
+    "createdWith": "bytex/0.11.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/LINKUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "emaPeriod", "type": "int", "label": "Structural EMA period", "value": "50", "min": "20", "max": "200", "step": "5" },
+    { "name": "psarStep", "type": "decimal", "label": "Parabolic SAR acceleration step", "value": "0.02", "min": "0.005", "max": "0.1", "step": "0.005" },
+    { "name": "psarMax", "type": "decimal", "label": "Parabolic SAR max acceleration", "value": "0.20", "min": "0.05", "max": "0.5", "step": "0.01" },
+    { "name": "adxPeriod", "type": "int", "label": "ADX period", "value": "14", "min": "7", "max": "30", "step": "1" },
+    { "name": "adxMin", "type": "decimal", "label": "Minimum ADX threshold", "value": "22", "min": "12", "max": "45", "step": "1" },
+    { "name": "mfiPeriod", "type": "int", "label": "MFI pullback period", "value": "10", "min": "5", "max": "25", "step": "1" },
+    { "name": "mfiPullbackMax", "type": "decimal", "label": "Max MFI reload threshold", "value": "45", "min": "20", "max": "60", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Stop distance (ATR)", "value": "2.0", "min": "0.8", "max": "5.0", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Take-profit multiple (R)", "value": "3.0", "min": "1.5", "max": "6.0", "step": "0.25" },
+    { "name": "trailAfterR", "type": "decimal", "label": "Breakeven lock-in trigger (R)", "value": "1.5", "min": "0.5", "max": "3.0", "step": "0.25" },
+    { "name": "trailLockPct", "type": "decimal", "label": "Breakeven lock-in offset (%)", "value": "0.35", "min": "0.0", "max": "1.0", "step": "0.05" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "48", "min": "12", "max": "240", "step": "6" },
+    { "name": "size", "type": "decimal", "label": "Trade size (LINK)", "value": "800.0", "min": "50.0", "max": "5000.0", "step": "50.0" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "emaAnchor", "type": "ind.ema", "params": { "period": { "$param": "emaPeriod" } } },
+    { "id": "psar", "type": "ind.psar", "params": { "step": { "$param": "psarStep" }, "maximum": { "$param": "psarMax" } } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": { "$param": "adxPeriod" } } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": { "$param": "mfiPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "aboveEma", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "psarBullish", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "adxStrong", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "adxMin" } } },
+    { "id": "diBullish", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "mfiReload", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "mfiPullbackMax" } } },
+    { "id": "regimeGate", "type": "cond.all" },
+    { "id": "setup", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "fixed", "value": { "$param": "size" } },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopAtr" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": { "$param": "trailAfterR" }, "to": "breakeven", "value": { "$param": "trailLockPct" } },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "emaAnchor:bars" },
+    { "from": "bars:bars", "to": "psar:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "aboveEma:a" },
+    { "from": "emaAnchor:value", "to": "aboveEma:b" },
+    { "from": "psar:direction", "to": "psarBullish:a" },
+    { "from": "adx:value", "to": "adxStrong:a" },
+    { "from": "adx:plusDi", "to": "diBullish:a" },
+    { "from": "adx:minusDi", "to": "diBullish:b" },
+    { "from": "mfi:value", "to": "mfiReload:a" },
+    { "from": "aboveEma:out", "to": "regimeGate:a" },
+    { "from": "psarBullish:out", "to": "regimeGate:b" },
+    { "from": "adxStrong:out", "to": "regimeGate:c" },
+    { "from": "diBullish:out", "to": "regimeGate:d" },
+    { "from": "regimeGate:out", "to": "setup:a" },
+    { "from": "mfiReload:out", "to": "setup:b" },
+    { "from": "setup:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": ["aboveEma", "psarBullish", "adxStrong", "diBullish", "mfiReload", "regimeGate", "setup"],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}
