@@ -28,8 +28,8 @@ public sealed class ShippedExampleTests
     }
 
     /// <summary>
-    /// Every JSON file a user would find in the examples folder of a release, which is not every JSON file on disk:
-    /// a built checkout has the compiler's own files under bin and obj, and those ship to nobody.
+    /// Every JSON input file a user would feed to the CLI from the examples folder of a release, not every JSON file on disk.
+    /// Backtest results are output artifacts and are not CLI inputs.
     /// </summary>
     private static IEnumerable<string> ShippedJson()
     {
@@ -37,6 +37,11 @@ public sealed class ShippedExampleTests
         foreach (FileInfo file in root.GetFiles("*.json", SearchOption.AllDirectories))
         {
             string relative = Path.GetRelativePath(root.FullName, file.FullName).Replace(Path.DirectorySeparatorChar, '/');
+            if (file.Name.Equals("result.json", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             if (relative.Contains("/bin/", StringComparison.Ordinal) || relative.Contains("/obj/", StringComparison.Ordinal))
             {
                 continue;
