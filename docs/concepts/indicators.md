@@ -30,6 +30,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
+| KVO | `KlingerVolumeOscillator(fast, slow, signal)` | `Value`, `Signal`, `Histogram`, `VolumeForce` |
 | Linear regression | `LinearRegression(period)` | `Value`, `Slope`, `Intercept`, `RSquared` |
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
@@ -61,12 +62,12 @@ strategy waiting on the flag would otherwise be answered from zeroes.
 
 ### Indicators that refuse what they cannot measure
 
-Most indicators take a price from anything. Four of these do not, and say so
+Most indicators take a price from anything. Five of these do not, and say so
 rather than measuring nothing:
 
 - **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
   single value, a quote or a trade is refused.
-- **The money flow index** needs volume, which a quote does not carry.
+- **The money flow index and the Klinger volume oscillator** need volume, which a quote does not carry.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
 
