@@ -98,11 +98,24 @@ public sealed class RedisBusStream : IAsyncDisposable
         _config = config ?? throw new ArgumentNullException(nameof(config));
         _bus = bus ?? throw new ArgumentNullException(nameof(bus));
         _store = store ?? throw new ArgumentNullException(nameof(store));
+
+        ArgumentNullException.ThrowIfNull(config.Topics, nameof(config.Topics));
+        List<string> uniqueTopics = new();
+        HashSet<string> seenTopics = new(StringComparer.Ordinal);
+        foreach (string topic in config.Topics)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(topic, nameof(config.Topics));
+            if (seenTopics.Add(topic))
+            {
+                uniqueTopics.Add(topic);
+            }
+        }
+
         _log = (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger<RedisBusStream>();
         _prefix = $"{config.KeyPrefix}:{config.ModuleHostId}:stream";
         _queue = new BlockingCollection<(string, BusRecord)>(new ConcurrentQueue<(string, BusRecord)>(), config.QueueCapacity);
 
-        foreach (string topic in config.Topics)
+        foreach (string topic in uniqueTopics)
         {
             string stream = $"{_prefix}:{topic}";
             void Handler(object message) => Enqueue(stream, topic, message);
