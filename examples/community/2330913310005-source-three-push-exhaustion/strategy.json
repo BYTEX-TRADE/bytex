@@ -1,0 +1,354 @@
+{
+  "schemaVersion": "2.0",
+  "id": "2330913310005-source-three-push-exhaustion",
+  "name": "Three-push exhaustion",
+  "description": "Counts lower pivot lows since the last major pivot high. After three of them the decline is treated as late rather than young, and the first close above the previous bar's high is bought, with a stop under the third low.",
+  "metadata": {
+    "tags": [
+      "reversal",
+      "market-structure",
+      "exhaustion"
+    ],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "any"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "pushStrength",
+      "type": "int",
+      "label": "Minor pivot strength (bars each side)",
+      "value": "3",
+      "min": "1",
+      "max": "10",
+      "step": "1"
+    },
+    {
+      "name": "resetStrength",
+      "type": "int",
+      "label": "Major pivot strength (bars each side)",
+      "value": "12",
+      "min": "4",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "pushes",
+      "type": "int",
+      "label": "Lower lows required",
+      "value": "3",
+      "min": "2",
+      "max": "6",
+      "step": "1"
+    },
+    {
+      "name": "atrBuffer",
+      "type": "decimal",
+      "label": "Stop buffer (ATR)",
+      "value": "0.5",
+      "min": "0",
+      "max": "3",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "2",
+      "min": "0.5",
+      "max": "6",
+      "step": "0.25"
+    },
+    {
+      "name": "timeStop",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "60",
+      "min": "0",
+      "max": "500",
+      "step": "5"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.5",
+      "min": "0.05",
+      "max": "2",
+      "step": "0.05"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "minor",
+      "type": "level.swing",
+      "params": {
+        "strength": {
+          "$param": "pushStrength"
+        }
+      }
+    },
+    {
+      "id": "major",
+      "type": "level.swing",
+      "params": {
+        "strength": {
+          "$param": "resetStrength"
+        }
+      }
+    },
+    {
+      "id": "lowStep",
+      "type": "ind.slope",
+      "params": {
+        "lookback": 1,
+        "percent": false
+      }
+    },
+    {
+      "id": "lowerLow",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "push",
+      "type": "flow.counter",
+      "params": {
+        "target": {
+          "$param": "pushes"
+        },
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "prev",
+      "type": "level.prevBar",
+      "params": {
+        "back": 1
+      }
+    },
+    {
+      "id": "turn",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "aboveLow",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "25"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrBuffer"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeStop"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "minor:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "major:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "prev:bars"
+    },
+    {
+      "from": "minor:low",
+      "to": "lowStep:value"
+    },
+    {
+      "from": "lowStep:value",
+      "to": "lowerLow:a"
+    },
+    {
+      "from": "lowerLow:out",
+      "to": "push:increment"
+    },
+    {
+      "from": "major:newHigh",
+      "to": "push:reset"
+    },
+    {
+      "from": "bars:close",
+      "to": "turn:a"
+    },
+    {
+      "from": "prev:high",
+      "to": "turn:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveLow:a"
+    },
+    {
+      "from": "minor:low",
+      "to": "aboveLow:b"
+    },
+    {
+      "from": "push:reached",
+      "to": "entry:a"
+    },
+    {
+      "from": "turn:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "aboveLow:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "minor:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "minor:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Looking for a set-up",
+      "nodes": [
+        "lowerLow",
+        "push",
+        "turn",
+        "aboveLow",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
