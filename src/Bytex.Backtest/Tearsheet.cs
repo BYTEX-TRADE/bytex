@@ -548,9 +548,19 @@ public static class TearsheetWriter
         sb.Append("<svg class=\"chart\" viewBox=\"0 0 ").Append(ChartWidth).Append(' ').Append(ChartHeight)
           .Append("\" preserveAspectRatio=\"none\" role=\"img\"><title>Equity</title>\n");
         Grid(sb, ChartHeight);
-        sb.Append("<polyline class=\"line\" points=\"");
-        Points(sb, points, low, high, ChartHeight, p => p.Equity);
-        sb.Append("\" />\n</svg>\n");
+        if (points.Count == 1)
+        {
+            // A one-vertex polyline has no segment to stroke.
+            sb.Append("<circle class=\"line\" cx=\"50%\" cy=\"50%\" r=\"4\" />\n");
+        }
+        else
+        {
+            sb.Append("<polyline class=\"line\" points=\"");
+            Points(sb, points, low, high, ChartHeight, p => p.Equity);
+            sb.Append("\" />\n");
+        }
+
+        sb.Append("</svg>\n");
         sb.Append("<p class=\"caption\">Lowest ").Append(N(low)).Append(", highest ").Append(N(high)).Append(".</p>\n");
     }
 
