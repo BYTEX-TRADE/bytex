@@ -188,6 +188,34 @@ internal static class Reference
         return (k, d);
     }
 
+    /// <summary>
+    /// Chaikin money flow: sum of volume * (2 * close - high - low) / (high - low) over the period divided by the sum
+    /// of volume. A zero-range bar contributes zero signed volume; a zero-volume window reads zero.
+    /// </summary>
+    public static decimal?[] Cmf(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal?[] result = new decimal?[bars.Count];
+        for (int i = period - 1; i < bars.Count; i++)
+        {
+            decimal signed = 0m;
+            decimal volume = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                Ohlcv bar = bars[j];
+                if (bar.High != bar.Low)
+                {
+                    signed += (2m * bar.Close - bar.High - bar.Low) / (bar.High - bar.Low) * bar.Volume;
+                }
+
+                volume += bar.Volume;
+            }
+
+            result[i] = volume == 0m ? 0m : signed / volume;
+        }
+
+        return result;
+    }
+
     /// <summary>Granville's OBV: add the volume on an up close, subtract it on a down close, starting from zero.</summary>
     public static decimal[] Obv(IReadOnlyList<Ohlcv> bars)
     {
