@@ -423,7 +423,9 @@ public sealed class BacktestNode
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
                     _log.LogError(e, "Run {RunId} of the batch failed", description.RunId);
-                    finished[item.At] = description with { Failure = e.Message };
+                    // An empty Failure marks a successful row in the rankings.
+                    string reason = string.IsNullOrEmpty(e.Message) ? e.GetType().Name : e.Message;
+                    finished[item.At] = description with { Failure = reason };
                     if (batch.StopOnFailure)
                     {
                         throw;
