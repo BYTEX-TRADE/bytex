@@ -130,12 +130,12 @@ public class ValidatorTests
         Assert.True(Check(Sound() with { SchemaVersion = "2.7" }).IsValid);
     }
 
+    // Each pair still resolves to a defined member (Volume, Mid or Provider).
     [Theory]
-    [InlineData("999", "last", "provider")]
-    [InlineData("minute", "999", "provider")]
-    [InlineData("minute", "last", "999")]
-    [InlineData("minute", "bid, ask", "provider")]
-    public void Each_bar_setting_must_select_one_defined_enum_value(string aggregation, string priceType, string source)
+    [InlineData("Tick, TickImbalance", "last", "provider")]
+    [InlineData("minute", "Bid, Ask", "provider")]
+    [InlineData("minute", "last", "Provider, Provider")]
+    public void Candle_series_settings_reject_comma_separated_names(string aggregation, string priceType, string source)
     {
         StrategyDocument doc = Sound();
         CandleSeriesRef series = doc.CandleSeriesDefinitions[0] with

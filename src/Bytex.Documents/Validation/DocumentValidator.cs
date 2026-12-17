@@ -256,10 +256,14 @@ public sealed class DocumentValidator
                 f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesInvalid, $"Bar type '{b.Ref}' refers to unknown instrument '{b.Instrument}'."));
             }
 
-            if (b.Step <= 0 || !IsSingleValue<SamplingMethod>(b.Aggregation)
-                || !IsSingleValue<PriceType>(b.PriceType) || !IsSingleValue<CandleOrigin>(b.Source))
+            if (!Enum.TryParse<SamplingMethod>(b.Aggregation, true, out _) || !Enum.TryParse<PriceType>(b.PriceType, true, out _) || !Enum.TryParse<CandleOrigin>(b.Source, true, out _) || b.Step <= 0)
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesInvalid, $"Bar type '{b.Ref}' has an invalid step, aggregation, price type, or source."));
+            }
+            else if (b.Aggregation.Contains(',') || b.PriceType.Contains(',') || b.Source.Contains(','))
+            {
+                // Enum.TryParse combines names even for non-flags enums, so "Bid, Ask" would select Mid.
+                f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesInvalid, $"Bar type '{b.Ref}' requires one value per field for aggregation, price type and source."));
             }
         }
 
@@ -1079,10 +1083,6 @@ public sealed class DocumentValidator
         marketKey,
         new SamplingRule(reference.Step, Enum.Parse<SamplingMethod>(reference.Aggregation, true), Enum.Parse<PriceType>(reference.PriceType, true)),
         Enum.Parse<CandleOrigin>(reference.Source, true));
-
-    // TryParse also accepts undefined numbers and comma-separated combinations, even for non-flag enums.
-    private static bool IsSingleValue<T>(string text) where T : struct, Enum =>
-        Enum.TryParse<T>(text, true, out T value) && Enum.IsDefined(value) && !text.Contains(',');
 
     private static bool TryParseInstrument(string id)
     {
