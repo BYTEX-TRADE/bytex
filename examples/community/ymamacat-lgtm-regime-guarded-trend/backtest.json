@@ -1,0 +1,57 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+      "catalogPath": "./catalog",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "regime-guarded-trend-sample",
+    "tradingRuntime": {
+      "environment": "backtest",
+      "loadState": false,
+      "moduleHostId": "BACKTESTER-001",
+      "orderCoordinator": {
+        "logEvents": false
+      },
+      "saveState": false
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "RegimeGuardedTrend.RegimeGuardedTrend",
+      "payload": {
+        "atrPeriod": 14,
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "cooldownBars": 60,
+        "fastPeriod": 10,
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "maxAtrFraction": 0.0035,
+        "maxTradeSize": 0.5,
+        "minAtrFraction": 0.0003,
+        "minTrendSeparation": 0.0012,
+        "riskFraction": 5e-05,
+        "slopeLookback": 10,
+        "slowPeriod": 30,
+        "stopAtrMultiple": 2.0,
+        "strategyId": "RegimeGuardedTrend-001",
+        "trailingAtrMultiple": 2.5
+      },
+      "providerId": "bytex.importable"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "barExecution": "ohlcPath",
+      "omsType": "netting",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ],
+      "venue": "SIM"
+    }
+  ]
+}
