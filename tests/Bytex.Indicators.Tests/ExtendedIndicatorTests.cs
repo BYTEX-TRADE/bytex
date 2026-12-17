@@ -389,6 +389,56 @@ public class ExtendedIndicatorTests
     }
 
     [Fact]
+    public void Linear_regression_preserves_both_endpoints_of_a_two_point_fit()
+    {
+        const decimal x = 1e28m;
+        LinearRegression fit = new(2);
+        fit.UpdateRaw(x);
+        fit.UpdateRaw(x + 1m);
+
+        Assert.Equal(1m, fit.Slope);
+        Assert.Equal(x, fit.Intercept);
+        Assert.Equal(x + 1m, fit.Value);
+        Assert.Equal(1m, fit.RSquared);
+
+        fit.UpdateRaw(x);
+        Assert.Equal(-1m, fit.Slope);
+        Assert.Equal(x + 1m, fit.Intercept);
+        Assert.Equal(x, fit.Value);
+        Assert.Equal(1m, fit.RSquared);
+    }
+
+    [Fact]
+    public void A_large_offset_does_not_round_the_midpoint_of_an_even_window()
+    {
+        const decimal x = 1e28m;
+        LinearRegression fit = new(4);
+        for (int i = 0; i < fit.Period; i++)
+        {
+            fit.UpdateRaw(x + i);
+        }
+
+        Assert.Equal(1m, fit.Slope);
+        Assert.Equal(x, fit.Intercept);
+        Assert.Equal(x + 3m, fit.Value);
+        Assert.Equal(1m, fit.RSquared);
+    }
+
+    [Fact]
+    public void Large_mixed_sign_observations_can_fit_even_when_summing_their_offsets_would_overflow()
+    {
+        LinearRegression fit = new(3);
+        fit.UpdateRaw(6e28m);
+        fit.UpdateRaw(-1e28m);
+        fit.UpdateRaw(1e28m);
+
+        Assert.Equal(-2.5e28m, fit.Slope);
+        Assert.Equal(4.5e28m, fit.Intercept);
+        Assert.Equal(-5e27m, fit.Value);
+        Check.Close(12.5m / 26m, fit.RSquared);
+    }
+
+    [Fact]
     public void Linear_regression_handles_flat_repeating_decimals_tiny_zigzag_and_large_spreads_cleanly()
     {
         LinearRegression flat = new(20);

@@ -445,51 +445,53 @@ public sealed class LinearRegression : Indicator
         }
 
         int n = _window.Count;
-        decimal first = _window[0];
-        bool allEqual = true;
-        decimal sumY = 0m;
-        for (int i = 0; i < n; i++)
+        if (n == 2)
         {
-            decimal y = _window[i];
-            if (y != first)
-            {
-                allEqual = false;
-            }
-
-            sumY += y;
-        }
-
-        if (allEqual)
-        {
-            Slope = 0m;
-            Intercept = first;
-            Value = first;
+            // The line passes through both observations even when their midpoint cannot be represented.
+            Slope = _window[1] - _window[0];
+            Intercept = _window[0];
+            Value = _window[1];
             RSquared = 1m;
             IsInitialized = true;
             return;
         }
 
+        // Keep fractional offsets until the endpoints are complete. Adding the origin to the
+        // midpoint first would round away fractions needed by an even-length window.
+        decimal origin = _window[0];
+        decimal meanOffset;
+        try
+        {
+            meanOffset = MeanOffset(origin);
+        }
+        catch (OverflowException)
+        {
+            // For mixed signs the offsets can overflow even when the observations can be summed.
+            origin = 0m;
+            meanOffset = MeanOffset(origin);
+        }
+
+        decimal Deviation(int i) => (_window[i] - origin) - meanOffset;
+
         decimal meanX = (n - 1) / 2m;
-        decimal meanY = sumY / n;
         decimal sxx = (decimal)n * (n - 1m) * (n + 1m) / 12m;
         decimal sxy = 0m;
         for (int i = 0; i < n; i++)
         {
-            sxy += (i - meanX) * (_window[i] - meanY);
+            sxy += (i - meanX) * Deviation(i);
         }
 
-        Slope = sxx == 0m ? 0m : sxy / sxx;
-        Intercept = meanY - (Slope * meanX);
-        Value = meanY + (Slope * (n - 1 - meanX));
+        Slope = sxy / sxx;
+        decimal halfSpan = Slope * meanX;
+        Intercept = origin + (meanOffset - halfSpan);
+        Value = origin + (meanOffset + halfSpan);
 
         decimal scale = 0m;
         for (int i = 0; i < n; i++)
         {
-            decimal fitted = meanY + (Slope * (i - meanX));
-            decimal absDev = Math.Abs(_window[i] - meanY);
-            decimal absErr = Math.Abs(_window[i] - fitted);
-            if (absDev > scale) { scale = absDev; }
-            if (absErr > scale) { scale = absErr; }
+            decimal deviation = Deviation(i);
+            decimal error = deviation - (Slope * (i - meanX));
+            scale = Math.Max(scale, Math.Max(Math.Abs(deviation), Math.Abs(error)));
         }
 
         if (scale == 0m)
@@ -502,9 +504,9 @@ public sealed class LinearRegression : Indicator
             decimal residual = 0m;
             for (int i = 0; i < n; i++)
             {
-                decimal fitted = meanY + (Slope * (i - meanX));
-                decimal deviation = (_window[i] - meanY) / scale;
-                decimal error = (_window[i] - fitted) / scale;
+                decimal offset = Deviation(i);
+                decimal deviation = offset / scale;
+                decimal error = (offset - (Slope * (i - meanX))) / scale;
                 totalVariation += deviation * deviation;
                 residual += error * error;
             }
@@ -513,6 +515,17 @@ public sealed class LinearRegression : Indicator
         }
 
         IsInitialized = true;
+    }
+
+    private decimal MeanOffset(decimal origin)
+    {
+        decimal sum = 0m;
+        for (int i = 0; i < _window.Count; i++)
+        {
+            sum += _window[i] - origin;
+        }
+
+        return sum / _window.Count;
     }
 
     public override void Reset()
