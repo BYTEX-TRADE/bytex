@@ -128,10 +128,15 @@ public static class ScopeResolver
             AnnotationScope.ForVenue(instrument.Venue),
             AnnotationScope.ForInstrument(instrument.Id),
             AnnotationScope.ForCurrency(instrument.QuoteCurrency.Code, CurrencyRole.Quote),
+
+            // An annotation scoped to a currency in either role is stored under the Any key, so a
+            // lookup that only asks for the side-specific keys never finds it.
+            AnnotationScope.ForCurrency(instrument.QuoteCurrency.Code),
         };
         if (instrument.BaseCurrency is { } b)
         {
             scopes.Add(AnnotationScope.ForCurrency(b.Code, CurrencyRole.Base));
+            scopes.Add(AnnotationScope.ForCurrency(b.Code));
         }
 
         return scopes;
