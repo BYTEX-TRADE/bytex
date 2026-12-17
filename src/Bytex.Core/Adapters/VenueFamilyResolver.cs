@@ -70,11 +70,13 @@ public sealed class VenueFamilyResolver
             {
                 await provider.LoadAsync(marketKey, ct).ConfigureAwait(false);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 // A family that could not be asked is not a family that answered no. Carry on to the next one and
                 // let the caller see "no family has it" only when every family really was asked and said so - a
-                // venue being briefly unreachable must not read as an instrument that does not exist.
+                // venue being briefly unreachable must not read as an instrument that does not exist. A request that
+                // timed out is one of those: HttpClient reports its timeout as a cancellation, but only the caller's
+                // own token cancelling means the caller wants to stop.
                 continue;
             }
 
