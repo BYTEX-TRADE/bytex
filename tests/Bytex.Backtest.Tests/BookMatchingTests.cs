@@ -11,6 +11,47 @@ namespace Bytex.Backtest.Tests;
 // prices, where it stops, and that a venue without a book still fills exactly as it did.
 public sealed class BookMatchingTests
 {
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 2)]
+    [InlineData(3, 2)]
+    public void A_fill_callback_cannot_take_the_same_depth_twice(int levels, int quantity)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? first = null;
+        MarketOrder? next = null;
+        bool reacted = false;
+        sim.Engine.TradingRuntime.MessageBus.Subscribe("events.order.*", message =>
+        {
+            if (message is OrderFilled && !reacted)
+            {
+                reacted = true;
+                next = sim.Strategy.Submit(sim.Strategy.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m)));
+            }
+        });
+
+        // Each ask offers one unit. The first order needs its whole quantity, even across levels.
+        sim.BookDepth(1000, bid: 99.99m, ask: 100m, size: 1m, levels: levels)
+            .At(1500, s => first = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(quantity), sim.Px(100.02m), TimeInForce.Fok)))
+            .BookSnapshot(2000, bid: 99.99m, ask: 100m, size: 1m, levels: levels)
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, first!.Status);
+        Assert.Equal(sim.Qty(quantity), first.FilledQuantity);
+        Assert.NotNull(next);
+        if (levels == quantity)
+        {
+            Assert.Empty(sim.Fills(next));
+            Assert.Equal(OrderStatus.Canceled, next.Status);
+        }
+        else
+        {
+            OrderFilled fill = sim.SingleFill(next);
+            Assert.Equal(100.02m, fill.LastPx.Value);
+            Assert.Equal(Scripted.Ms(1500), fill.EventTime);
+        }
+    }
+
     [Fact]
     public void A_taker_eats_the_levels_it_can_reach_and_pays_what_each_one_costs()
     {
