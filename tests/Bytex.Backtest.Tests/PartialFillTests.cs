@@ -14,6 +14,33 @@ namespace Bytex.Backtest.Tests;
 // a bar - bounds nothing and leaves those runs as they were.
 public sealed class PartialFillTests
 {
+    [Theory]
+    [InlineData(OrderSide.Buy, true)]
+    [InlineData(OrderSide.Sell, true)]
+    [InlineData(OrderSide.Buy, false)]
+    [InlineData(OrderSide.Sell, false)]
+    public void A_trade_without_quotes_does_not_inherit_a_previous_bars_size(OrderSide side, bool includeBar)
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BarVolumeShare = 0.1m });
+        MarketOrder? order = null;
+        if (includeBar)
+        {
+            sim.Bar(1000, 100m, 101m, 99m, 100m, volume: 10m);
+        }
+
+        // The previous bar offered one unit. At 2500 the only market is the new print at 102.
+        sim.Trade(2000, 102m, size: 10m)
+            .At(2500, s => order = s.Submit(s.Orders.Market(sim.Id, side, sim.Qty(3m))))
+            .Trade(3000, 103m, size: 10m)
+            .Run();
+
+        Assert.Equal(sim.Qty(3m), order!.FilledQuantity);
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        OrderFilled fill = sim.SingleFill(order);
+        Assert.Equal(102m, fill.LastPx.Value);
+        Assert.Equal(Scripted.Ms(2500), fill.EventTime);
+    }
+
     [Fact]
     public void A_market_order_takes_what_is_on_offer_and_gives_up_the_rest()
     {

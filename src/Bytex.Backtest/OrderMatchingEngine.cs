@@ -177,6 +177,9 @@ internal sealed class OrderMatchingEngine
             // never back left the bid at the lowest print of the run and the ask at the highest, which is not a market.
             _bid = _last;
             _ask = _last;
+            // A print gives no displayed size. Discard any participation cap left on the touch by an earlier bar.
+            _bidSize = null;
+            _askSize = null;
         }
         else
         {
