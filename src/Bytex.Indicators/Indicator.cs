@@ -65,26 +65,8 @@ public sealed class RollingWindow
 
     public void Add(decimal value)
     {
-        bool wasFull = IsFull;
-        decimal nextSum;
-        if (wasFull)
-        {
-            decimal evicted = _buffer[_head];
-            if ((value >= 0m && evicted >= 0m) || (value <= 0m && evicted <= 0m))
-            {
-                nextSum = Sum + (value - evicted);
-            }
-            else
-            {
-                nextSum = Sum - evicted + value;
-            }
-        }
-        else
-        {
-            nextSum = Sum + value;
-        }
-
-        if (!wasFull)
+        decimal nextSum = IsFull ? ReplaceInSum(Sum, _buffer[_head], value) : Sum + value;
+        if (!IsFull)
         {
             Count++;
         }
@@ -92,6 +74,23 @@ public sealed class RollingWindow
         _buffer[_head] = value;
         Sum = nextSum;
         _head = (_head + 1) % _buffer.Length;
+    }
+
+    private static decimal ReplaceInSum(decimal sum, decimal evicted, decimal value)
+    {
+        decimal remaining;
+        try
+        {
+            // Computing the difference between a tiny replacement and a large eviction can lose the replacement.
+            remaining = sum - evicted;
+        }
+        catch (OverflowException)
+        {
+            // The remaining values alone can exceed decimal's range even when the new total fits.
+            return sum + (value - evicted);
+        }
+
+        return remaining + value;
     }
 
     /// <summary>Index 0 is the oldest value.</summary>
