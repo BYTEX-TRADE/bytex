@@ -168,7 +168,7 @@ internal static class Sizing
         }
 
         // Never size beyond what the account could actually carry at the entry price.
-        if (entryPrice > 0m && BuyingPower(services, instrument) is { } affordable && affordable > 0m)
+        if (entryPrice > 0m && BuyingPower(services, instrument, entryPrice) is { } affordable && affordable > 0m)
         {
             raw = Math.Min(raw, affordable * FeeHeadroom / entryPrice);
         }
@@ -225,7 +225,7 @@ internal static class Sizing
     /// leverage a document could never ask for more than it could pay for outright, which made the setting mean
     /// nothing and put liquidation out of reach of anything a document does.
     /// </summary>
-    public static decimal? BuyingPower(IStrategyServices services, Instrument instrument)
+    public static decimal? BuyingPower(IStrategyServices services, Instrument instrument, decimal price)
     {
         ArgumentNullException.ThrowIfNull(instrument);
         if (FreeBalance(services, instrument) is not { } free)
@@ -242,7 +242,37 @@ internal static class Sizing
         // the notional this balance can carry is the balance divided by the share of it that has to be posted. At 1x
         // that share is the whole notional and the answer is the balance itself; at 10x a tenth of it and ten times
         // the balance; past the instrument's own floor, no further.
-        return free / instrument.InitialMarginRate(margin.Leverage(instrument.Id));
+        decimal leverage = margin.Leverage(instrument.Id);
+        return margin.MarginModel is Core.Model.Accounts.RateMarginModel || instrument.IsInverse || free <= 0m
+            ? free / instrument.InitialMarginRate(leverage)
+            : Carried(margin.MarginModel, instrument, free, price, leverage);
+    }
+
+    /// <summary>
+    /// The largest notional a margin model lets this balance open. A model whose rate rises with the size has no single
+    /// share to divide by, so the size is searched for: the most steps, up to the leverage granted, whose margin fits.
+    /// </summary>
+    private static decimal Carried(Core.Model.Accounts.IMarginModel model, Instrument instrument, decimal free, decimal price, decimal leverage)
+    {
+        decimal step = instrument.SizeIncrement.Value;
+        Price at = instrument.MakePrice(price);
+        decimal fits = 0m;
+        decimal over = Math.Floor(free * leverage / price / step) + 1m;
+        while (over - fits > 1m)
+        {
+            decimal middle = Math.Floor((fits + over) / 2m);
+            Quantity size = new(middle * step, instrument.SizePrecision);
+            if (model.Initial(new Core.Model.Accounts.MarginRequest(instrument, size, at, leverage)).Amount <= free)
+            {
+                fits = middle;
+            }
+            else
+            {
+                over = middle;
+            }
+        }
+
+        return fits * step * price;
     }
 
     public static decimal? FreeBalance(IStrategyServices services, Instrument instrument)
