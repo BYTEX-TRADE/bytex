@@ -30,11 +30,25 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
+| TSI | `TrueStrengthIndex(longPeriod, shortPeriod)` | `Value` −100–100 |
 | Linear regression | `LinearRegression(period)` | `Value`, `Slope`, `Intercept`, `RSquared` |
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
+
+### True strength index
+
+`TrueStrengthIndex(longPeriod, shortPeriod)` defaults to 25 and 13. For each
+price change, TSI applies an EMA with the long period and then an EMA with the
+short period to both momentum and absolute momentum:
+
+`TSI = 100 × EMA(short, EMA(long, change)) / EMA(short, EMA(long, abs(change)))`.
+
+The two recurrences seed from their first momentum input. `IsInitialized` stays
+false until both periods have filled. If the smoothed absolute momentum is zero,
+the value is zero. `BuiltinIndicatorFactory` accepts `"TSI"` with `"long"` and
+`"short"` integer parameters.
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
@@ -96,9 +110,9 @@ zero.
 do and may withdraw, and the side with more of it is not the side that wins.
 
 **A strategy document cannot use it yet.** A document's indicator nodes are fed
-bars, and a document has no book input; the other seven are all available as
-nodes (`ind.cci`, `ind.mfi`, `ind.cmo`, `ind.linreg`, `ind.supertrend`,
-`ind.psar`, `ind.ichimoku`).
+bars, and a document has no book input; the other eight are all available as
+nodes (`ind.cci`, `ind.mfi`, `ind.cmo`, `ind.tsi`, `ind.linreg`,
+`ind.supertrend`, `ind.psar`, `ind.ichimoku`).
 
 ## Using them in a strategy
 
