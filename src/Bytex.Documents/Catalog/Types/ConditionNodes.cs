@@ -486,7 +486,8 @@ internal static class ConditionNodes
     private sealed class SessionPhaseNode : NodeBase
     {
         private DateOnly? _day;
-        private int _barsSinceStart;
+        private long _barsSinceStart;
+        private long _lastIndex = -1;
 
         public SessionPhaseNode(NodeBuildContext ctx)
             : base(ctx)
@@ -500,7 +501,9 @@ internal static class ConditionNodes
             TimeOnly start = P.Time("start", new TimeOnly(0, 0));
             TimeOnly end = P.Time("end", new TimeOnly(23, 59));
             bool inside = start <= end ? now >= start && now <= end : now >= start || now <= end;
-            DateOnly day = DateOnly.FromDateTime((t - start.ToTimeSpan()).UtcDateTime);
+            DateTime sinceStart = (t - start.ToTimeSpan()).UtcDateTime;
+            DateOnly day = DateOnly.FromDateTime(sinceStart);
+            long barNanos = ctx.Bar.CandleSeries.Spec.IsTimeAggregated ? ctx.Bar.CandleSeries.Spec.IntervalNanos : 0L;
             if (_day != day)
             {
                 _day = day;
@@ -509,11 +512,15 @@ internal static class ConditionNodes
 
             if (inside)
             {
-                _barsSinceStart++;
+                // Every bar since the node last looked, the ones its phase was inactive for included, and no more of them
+                // than fit between the start of the session and now.
+                long fit = barNanos > 0 ? sinceStart.TimeOfDay.Ticks * 100L / barNanos + 1 : long.MaxValue;
+                _barsSinceStart = Math.Min(_barsSinceStart + ctx.Index - _lastIndex, fit);
             }
 
+            _lastIndex = ctx.Index;
+
             int bars = P.Int("bars", 4);
-            long barNanos = ctx.Bar.CandleSeries.Spec.IsTimeAggregated ? ctx.Bar.CandleSeries.Spec.IntervalNanos : 0L;
             TimeSpan toEnd = end.ToTimeSpan() - now.ToTimeSpan();
             if (toEnd < TimeSpan.Zero)
             {
