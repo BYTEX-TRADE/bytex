@@ -360,4 +360,54 @@ public sealed class PartialFillTests
 
         Assert.Equal(sim.Qty(2m), Assert.Single(sim.Positions).Quantity);
     }
+
+    [Fact]
+    public void A_limit_order_the_market_is_already_through_goes_on_paying_the_market_on_the_next_bars()
+    {
+        // A buy for 3 with a limit of 110 in a market at 100 that never trades above 101. Each bar of 10 offers a tenth
+        // of its volume, so one goes in per bar: the first at 100, and the others at the next bars' opens. Nobody ever
+        // sold at 110, so that is not a price the order can have paid.
+        Order? order = null;
+        using SimHarness sim = SimHarness.Spot();
+        sim.Bar(1000, 100m, 100m, 100m, 100m, volume: 10m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(3m), sim.Px(110m))))
+            .Bar(2000, 100m, 101m, 99m, 100m, volume: 10m)
+            .Bar(3000, 100.5m, 101m, 99m, 100m, volume: 10m)
+            .Run();
+
+        Assert.Equal([100m, 100m, 100.5m], sim.Fills(order!).Select(f => f.LastPx.Value));
+        Assert.All(sim.Fills(order!), f => Assert.Equal(LiquiditySide.Taker, f.LiquiditySide));
+    }
+
+    [Fact]
+    public void A_limit_order_larger_than_the_touch_pays_the_next_quotes_price_and_not_its_limit()
+    {
+        // Selling 3 at 90 or better into bids of one at 100, 101 and 99: 300 altogether, not 100 + 90 + 90.
+        Order? order = null;
+        using SimHarness sim = SimHarness.Spot();
+        sim.Quote(1000, 100m, 100.5m, size: 1m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(3m), sim.Px(90m))))
+            .Quote(2000, 101m, 101.5m, size: 1m)
+            .Quote(3000, 99m, 99.5m, size: 1m)
+            .Run();
+
+        Assert.Equal([100m, 101m, 99m], sim.Fills(order!).Select(f => f.LastPx.Value));
+    }
+
+    [Fact]
+    public void Once_the_market_has_left_its_price_the_remainder_rests_and_fills_at_its_own_limit()
+    {
+        // The ask goes back above the limit, so what is left is a bid at 101 from then on, and a market that comes
+        // down to it and through it trades with it at 101.
+        Order? order = null;
+        using SimHarness sim = SimHarness.Spot();
+        sim.Quote(1000, 99.5m, 100m, size: 1m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(101m))))
+            .Quote(2000, 102m, 103m, size: 1m)
+            .Quote(3000, 99.5m, 100m, size: 1m)
+            .Run();
+
+        Assert.Equal([100m, 101m], sim.Fills(order!).Select(f => f.LastPx.Value));
+        Assert.Equal(LiquiditySide.Maker, sim.Fills(order!)[1].LiquiditySide);
+    }
 }
