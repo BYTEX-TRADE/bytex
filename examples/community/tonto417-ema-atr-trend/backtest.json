@@ -1,0 +1,45 @@
+{
+  "engine": {
+    "runId": "tonto417-ema-atr-trend-001",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "/tmp/bytex-catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "EMA trend filter with ATR protective exit",
+      "payload": {
+        "documentPath": "examples/community/tonto417-ema-atr-trend/strategy.json",
+        "strategyId": "EmaAtrTrend-001",
+        "parameterOverrides": {
+          "fast": 8,
+          "slow": 24,
+          "trendEma": 50,
+          "atrPeriod": 14,
+          "stopAtr": 1.5,
+          "targetAtr": 3.0,
+          "size": 0.25
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
