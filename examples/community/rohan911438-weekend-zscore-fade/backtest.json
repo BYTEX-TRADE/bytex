@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "weekend-zscore-fade-2024", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "BINANCE", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "examples/community/rohan911438-weekend-zscore-fade/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Weekend z-score fade",
+      "payload": { "documentPath": "examples/community/rohan911438-weekend-zscore-fade/strategy.json", "strategyId": "WeekendFade-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
