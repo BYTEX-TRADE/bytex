@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Bytex.Core.Adapters;
 using Bytex.Core.Model;
@@ -33,6 +34,7 @@ public class GateFuturesDataClient : DataClientBase
     private readonly GateCandles _candles = new();
     private readonly Dictionary<string, IReadOnlyList<string>> _subscriptions = new(StringComparer.Ordinal);
     private readonly object _gate = new();
+    private readonly ConcurrentDictionary<MarketKey, BookType> _bookTypes = new();
     private WebSocketClient? _ws;
 
     public GateFuturesDataClient(ClientId clientId, GateDataClientConfig config, TradingRuntimeServices services)
@@ -180,6 +182,7 @@ public class GateFuturesDataClient : DataClientBase
                 break;
 
             case SubscribeOrderBookDeltas d:
+                _bookTypes[d.MarketKey] = d.BookType;
                 Add(
                     GateStream.FuturesPrefix + GateStream.OrderBook,
                     [Raw(d.MarketKey), GateStream.DepthLevels, GateStream.FuturesDepthInterval]);
@@ -222,6 +225,11 @@ public class GateFuturesDataClient : DataClientBase
         if (command is UnsubscribeBars ub)
         {
             _candles.Forget(GateVenue.Interval(ub.CandleSeries.Spec) + "_" + Raw(ub.CandleSeries.MarketKey));
+        }
+
+        if (command is UnsubscribeOrderBookDeltas book)
+        {
+            _bookTypes.TryRemove(book.MarketKey, out _);
         }
 
         bool removed;
@@ -565,12 +573,13 @@ public class GateFuturesDataClient : DataClientBase
     private void HandleBook(JsonElement d)
     {
         if (Find(GateFuturesVenue.ToMarketKey(d.Str("contract"))) is not { } instrument
+            || !_bookTypes.TryGetValue(instrument.Id, out BookType bookType)
             || !d.Has("bids") || !d.Has("asks"))
         {
             return;
         }
 
-        GateStream.PublishBook(d, instrument, Clock.Timestamp, futures: true, HandleData);
+        GateStream.PublishBook(d, instrument, bookType, Clock.Timestamp, futures: true, HandleData);
     }
 }
 

@@ -204,6 +204,56 @@ public sealed class GateDataClientTests
         Assert.Equal(0.1m, remaining.Deltas[1].Order.Size.Value);
     }
 
+    [Theory]
+    [InlineData(GateProductType.Spot, BookType.L1)]
+    [InlineData(GateProductType.Futures, BookType.L1)]
+    [InlineData(GateProductType.Spot, BookType.L2)]
+    [InlineData(GateProductType.Futures, BookType.L2)]
+    public async Task Gate_snapshots_leave_the_service_book_at_the_best_quote_and_requested_depth(GateProductType product, BookType type)
+    {
+        await using Rig rig = await ConnectAsync(product);
+        MarketKey id = MarketKey.Parse("bx-market:v2/GATE/BTC_USDT");
+        var runtime = rig.TradingRuntime.TradingRuntime;
+        runtime.MarketDataService.RegisterClient(rig.Client);
+        runtime.MessageBus.Subscribe(Topics.BookDeltas(id), message => rig.Sink.OnData((OrderBookDeltas)message));
+        runtime.MarketDataService.Execute(new SubscribeOrderBookDeltas(id, type, 20, null, Guid.NewGuid(), TestTradingRuntime.Now));
+        await rig.Session.ReceiveTextAsync();
+        bool spot = product == GateProductType.Spot;
+
+        await rig.Session.SendTextAsync(spot ? GatePayloads.SpotOrderBook : GatePayloads.FuturesOrderBook);
+        OrderBookDeltas batch = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+
+        OrderBook book = Assert.IsType<OrderBook>(runtime.Cache.OrderBook(id));
+        QuoteTick quote = Assert.IsType<QuoteTick>(runtime.Cache.QuoteTick(id));
+        Assert.Equal(spot ? 84005.6m : 83956.3m, quote.Bid.Value);
+        Assert.Equal(spot ? 84005.7m : 83956.4m, quote.Ask.Value);
+        Assert.Equal(quote.Bid, book.BestBidPrice);
+        Assert.Equal(quote.Ask, book.BestAskPrice);
+        Assert.Equal(quote.BidSize, book.BestBidSize);
+        Assert.Equal(quote.AskSize, book.BestAskSize);
+        int levels = type == BookType.L1 ? 1 : spot ? 3 : 2;
+        Assert.Equal(levels, book.BidLevelCount);
+        Assert.Equal(levels, book.AskLevelCount);
+        Assert.Equal(1 + (2 * levels), batch.Deltas.Count);
+        Assert.Equal(BookAction.Clear, batch.Deltas[0].Action);
+
+        string oneSided = spot
+            ? """
+              {"channel":"spot.order_book","event":"update","result":{"s":"BTC_USDT","lastUpdateId":40013700726,
+               "t":1790360092000,"bids":[["99","1"],["100","2"],["98","3"]],"asks":[]}}
+              """
+            : """
+              {"channel":"futures.order_book","event":"all","result":{"contract":"BTC_USDT","id":126203785687,
+               "t":1790360092000,"bids":[{"p":"99","s":10000},{"p":"100","s":20000},{"p":"98","s":30000}],"asks":[]}}
+              """;
+        await rig.Session.SendTextAsync(oneSided);
+        OrderBookDeltas next = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.Equal(type == BookType.L1 ? 2 : 4, next.Deltas.Count);
+        Assert.Equal(100m, book.BestBidPrice!.Value.Value);
+        Assert.Equal(2m, book.BestBidSize!.Value.Value);
+        Assert.Null(book.BestAskPrice);
+    }
+
     [Fact]
     public async Task A_spot_depth_snapshot_becomes_a_quote_off_its_best_levels()
     {

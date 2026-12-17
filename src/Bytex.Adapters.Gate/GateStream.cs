@@ -105,13 +105,14 @@ internal static class GateStream
     /// </summary>
     public const string FuturesDepthInterval = "0";
 
-    internal static void PublishBook(JsonElement data, Instrument instrument, UnixNanos now, bool futures, Action<IData> publish)
+    internal static void PublishBook(JsonElement data, Instrument instrument, BookType bookType, UnixNanos now, bool futures, Action<IData> publish)
     {
         UnixNanos ts = data.Ms("t");
         ulong sequence = (ulong)data.Long(futures ? "id" : "lastUpdateId");
         JsonElement bids = data.GetProperty("bids");
         JsonElement asks = data.GetProperty("asks");
-        List<OrderBookDelta> deltas = new(1 + bids.GetArrayLength() + asks.GetArrayLength())
+        bool topOnly = bookType == BookType.L1;
+        List<OrderBookDelta> deltas = new(topOnly ? 3 : 1 + bids.GetArrayLength() + asks.GetArrayLength())
         {
             OrderBookDelta.Clear(instrument.Id, sequence, ts, now),
         };
@@ -126,8 +127,21 @@ internal static class GateStream
                     ? GateFuturesVenue.ToQuantity(instrument, level.Dec("s"))
                     : instrument.MakeQuantity(level[1].DecValue());
                 BookOrder order = new(side, price, size, (ulong)deltas.Count);
-                best ??= order;
-                deltas.Add(new OrderBookDelta(instrument.Id, BookAction.Add, order, RecordFlags.None, sequence, ts, now));
+                if (!size.IsZero && (best is null || (side == OrderSide.Buy ? price > best.Value.Price : price < best.Value.Price)))
+                {
+                    best = order;
+                }
+
+                if (!topOnly)
+                {
+                    deltas.Add(new OrderBookDelta(instrument.Id, BookAction.Add, order, RecordFlags.None, sequence, ts, now));
+                }
+            }
+
+            // Applying an L1 add replaces the whole side, so publish just its best live level.
+            if (topOnly && best is { } top)
+            {
+                deltas.Add(new OrderBookDelta(instrument.Id, BookAction.Add, top, RecordFlags.None, sequence, ts, now));
             }
 
             return best;
