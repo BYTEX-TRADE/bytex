@@ -1,0 +1,32 @@
+{
+  "engine": {
+    "runId": "chunjiedewojueduibuwu-donchian-dmi-breakout-5000",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT", "1 BTC"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Donchian DMI flow breakout",
+      "payload": {
+        "documentPath": "./examples/community/chunjiedewojueduibuwu-donchian-dmi-breakout/strategy.json",
+        "strategyId": "DonchianDmiFlow-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
