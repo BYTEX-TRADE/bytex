@@ -114,7 +114,9 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
             return PriceType.Last;
         }
 
-        if (!int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out _)
+        // PriceType names are single choices. Enum.TryParse would combine "Bid, Ask" into Mid.
+        if (v is not null && !v.Contains(',')
+            && !int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out _)
             && Enum.TryParse(v, ignoreCase: true, out PriceType t)
             && Enum.IsDefined(t))
         {

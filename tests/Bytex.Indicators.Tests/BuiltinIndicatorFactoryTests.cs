@@ -165,6 +165,9 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("EMA", "period=abc")]
     [InlineData("DC", "excludeCurrent=yes")]
     [InlineData("SMA", "priceType=999")]
+    [InlineData("SMA", "priceType=3")]
+    [InlineData("SMA", "priceType=Bid, Ask")]
+    [InlineData("EMA", "priceType=bid,bid")]
     [InlineData("SMA", "priceType=typical")]
     [InlineData("ICHIMOKU", "base=10;displacement=bad")]
     public void Malformed_or_comma_decimal_parameters_are_rejected_instead_of_silently_misparsed(string name, string parameters)
