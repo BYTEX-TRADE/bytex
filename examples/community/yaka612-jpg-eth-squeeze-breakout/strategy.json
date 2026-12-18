@@ -1,0 +1,100 @@
+{
+  "schemaVersion": "2.0",
+  "id": "eth-squeeze-breakout",
+  "name": "ETH 4h Donchian Breakout with Supertrend and MFI Gate",
+  "description": "Long-only ETHUSDT 4-hour breakout strategy. Enters when price closes above the prior 20-bar Donchian high while Supertrend(10,3) is bullish, MFI(14) exceeds 50, price is above EMA(100), and loss-cooldown has cleared. Exits via ATR-based stop, trailing ATR stop, 3R target, 90-bar time stop, or Supertrend bearish flip.",
+  "metadata": {
+    "template": false,
+    "tags": ["community", "breakout", "ethusdt", "4h", "long-only"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/ETHUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "donchianPeriod", "type": "int", "label": "Donchian Period", "value": "36", "min": "10", "max": "80", "step": "1" },
+    { "name": "supertrendPeriod", "type": "int", "label": "Supertrend ATR Period", "value": "14", "min": "5", "max": "30", "step": "1" },
+    { "name": "supertrendMult", "type": "decimal", "label": "Supertrend Multiplier", "value": "3.5", "min": "1.0", "max": "6.0", "step": "0.5" },
+    { "name": "mfiPeriod", "type": "int", "label": "MFI Period", "value": "14", "min": "5", "max": "30", "step": "1" },
+    { "name": "mfiMin", "type": "decimal", "label": "Minimum MFI", "value": "55", "min": "30", "max": "75", "step": "1" },
+    { "name": "emaTrendPeriod", "type": "int", "label": "Macro EMA Period", "value": "200", "min": "50", "max": "300", "step": "10" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR Period", "value": "14", "min": "5", "max": "30", "step": "1" },
+    { "name": "sizePercent", "type": "decimal", "label": "Position Size (% of Balance)", "value": "40", "min": "5", "max": "100", "step": "5" },
+    { "name": "stopAtr", "type": "decimal", "label": "Initial Stop (ATR multiples)", "value": "3.0", "min": "1.0", "max": "5.0", "step": "0.5" },
+    { "name": "targetR", "type": "decimal", "label": "Take Profit (R multiples)", "value": "4.0", "min": "1.5", "max": "6.0", "step": "0.5" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "donchian", "type": "ind.donchian", "params": { "period": { "$param": "donchianPeriod" }, "excludeCurrent": true } },
+    { "id": "supertrend", "type": "ind.supertrend", "params": { "period": { "$param": "supertrendPeriod" }, "multiplier": { "$param": "supertrendMult" } } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": { "$param": "mfiPeriod" } } },
+    { "id": "emaTrend", "type": "ind.ema", "params": { "period": { "$param": "emaTrendPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "cBreakout", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "cSupertrend", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "cMfi", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "mfiMin" } } },
+    { "id": "cMacro", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": 12, "afterAnyClose": false } },
+    { "id": "entryGate", "type": "cond.all" },
+    { "id": "entryReady", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "percentOfBalance", "value": { "$param": "sizePercent" } },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "exit",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopAtr" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1.5", "to": "atr", "value": "2.5" },
+        "timeStopBars": 120
+      }
+    },
+    { "id": "cTrendFlip", "type": "cond.compare", "params": { "op": "lt", "value": "0" } },
+    { "id": "closeOnFlip", "type": "act.close" }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "donchian:bars" },
+    { "from": "bars:bars", "to": "supertrend:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "emaTrend:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "cBreakout:a" },
+    { "from": "donchian:upper", "to": "cBreakout:b" },
+    { "from": "supertrend:direction", "to": "cSupertrend:a" },
+    { "from": "mfi:value", "to": "cMfi:a" },
+    { "from": "bars:close", "to": "cMacro:a" },
+    { "from": "emaTrend:value", "to": "cMacro:b" },
+    { "from": "cBreakout:out", "to": "entryGate:a" },
+    { "from": "cSupertrend:out", "to": "entryGate:b" },
+    { "from": "cMfi:out", "to": "entryGate:c" },
+    { "from": "cMacro:out", "to": "entryGate:d" },
+    { "from": "entryGate:out", "to": "entryReady:a" },
+    { "from": "cooldown:ok", "to": "entryReady:b" },
+    { "from": "entryReady:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "exit:position" },
+    { "from": "atr:value", "to": "exit:atr" },
+    { "from": "supertrend:direction", "to": "cTrendFlip:a" },
+    { "from": "cTrendFlip:out", "to": "closeOnFlip:trigger" }
+  ],
+  "repeat": { "enabled": true }
+}
