@@ -92,6 +92,14 @@ class Bytex.Indicators.ExponentialMovingAverage : Bytex.Indicators.MovingAverage
     .ctor(System.Int32 period, Bytex.Core.Model.PriceType priceType = 4)
     Alpha : System.Decimal { get; }
     UpdateRaw(System.Decimal value) -> System.Void
+class Bytex.Indicators.FisherTransform : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
+    .ctor(System.Int32 period = 10, Bytex.Core.Model.PriceType priceType = 4)
+    DefaultPeriod = 10 : System.Int32
+    Period : System.Int32 { get; }
+    Reset() -> System.Void
+    Trigger : System.Decimal { get; }
+    UpdateRaw(System.Decimal value) -> System.Void
+    Value : System.Decimal { get; }
 class Bytex.Indicators.HullMovingAverage : Bytex.Indicators.MovingAverage, Bytex.Core.Indicators.IIndicator
     .ctor(System.Int32 period, Bytex.Core.Model.PriceType priceType = 4)
     Reset() -> System.Void

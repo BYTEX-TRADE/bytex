@@ -28,6 +28,8 @@ been published.
 
 ### Added
 
+- Ehlers' Fisher Transform indicator, available as `FISHER` and the `ind.fisher` document node,
+  with a previous-value trigger output.
 - Explicit legacy document and archive conversion into separate destinations,
   with source verification, resumable archive checkpoints and deterministic
   document IDs when a legacy document omits its ID.
