@@ -2,11 +2,6 @@ name: hackathon-run
 
 on:
   workflow_dispatch:
-  push:
-    branches: ["hackathon/ilhamzjr-strategy"]
-    paths:
-      - ".github/workflows/hackathon-run.yml"
-      - "examples/community/**"
 
 permissions:
   contents: write
@@ -30,9 +25,11 @@ jobs:
       - name: Build, backtest, live venue check, validate
         shell: bash
         run: |
+          set +e
+          set +o pipefail
           mkdir -p hackathon-out
           {
-            run() { echo; echo "### $*"; "$@" 2>&1; echo "[exit $?]"; }
+            run() { echo; echo "### $*"; "$@" 2>&1; code=$?; echo "[exit $code]"; }
             echo "date-utc: $(date -u +%FT%TZ)"
             echo "commit: $(git rev-parse HEAD)"
             run uname -a
@@ -41,7 +38,7 @@ jobs:
             run dotnet build Bytex.slnx -c Release --nologo -v minimal
             run dotnet run --project examples/Bytex.Examples -c Release --no-build -- backtest-ema-cross
             run timeout 900 env BYTEX_LIVE_VENUE_TESTS=1 dotnet test tests/Bytex.Adapters.Tests -c Release --no-build --filter "FullyQualifiedName~Live" --logger "console;verbosity=detailed"
-            CLI=src/Bytex.Cli/bin/Release/net10.0/Bytex.Cli.dll
+            CLI="$GITHUB_WORKSPACE/src/Bytex.Cli/bin/Release/net10.0/Bytex.Cli.dll"
             run dotnet "$CLI" --help
             run dotnet "$CLI" documents --help
             run dotnet "$CLI" documents examples
@@ -53,24 +50,34 @@ jobs:
             done
             for d in examples/community/*/; do
               [ -e "${d}backtest.json" ] || continue
-              run dotnet "$CLI" backtest --config "${d}backtest.json"
-              echo "--- files in ${d} ---"
-              ls -la "$d"
-              for r in "${d}result.json" "${d}out/result.json"; do
-                if [ -e "$r" ]; then echo "--- $r ---"; cat "$r"; fi
-              done
+              echo; echo "### community backtest in $d"
+              (
+                cd "$d" || exit 1
+                run dotnet run --project "$GITHUB_WORKSPACE/examples/Bytex.Examples" -c Release --no-build -- write-sample-catalog ./catalog 5000
+                run dotnet "$CLI" backtest --config ./backtest.json
+                echo "--- files ---"
+                find . -maxdepth 3 -type f | sort
+                for r in ./result.json ./reports/result.json ./out/result.json; do
+                  if [ -e "$r" ]; then echo "--- $r ---"; cat "$r"; cp "$r" ./result.json; fi
+                done
+                if [ ! -e ./result.json ]; then
+                  found=$(find . -name result.json -not -path './catalog/*' | head -1)
+                  if [ -n "$found" ]; then echo "--- $found ---"; cat "$found"; cp "$found" ./result.json; fi
+                fi
+                rm -rf ./catalog ./reports ./out
+              )
             done
+            echo; echo "### done"
           } 2>&1 | tee hackathon-out/run.log
           exit 0
-      - name: Commit run output back to branch
+      - name: Commit run output
+        if: always()
         shell: bash
         run: |
+          set +e
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add hackathon-out
-          if git diff --cached --quiet; then
-            echo "no output changes"
-          else
-            git commit -m "[skip ci] hackathon run output"
-            git push
-          fi
+          git add hackathon-out/run.log examples/community/*/result.json
+          if git diff --cached --quiet; then echo "nothing to commit"; exit 0; fi
+          git commit -m "[skip ci] hackathon run output"
+          git push
