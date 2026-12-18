@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "tydavid5-quiet-cci-recovery", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Quiet CCI recovery",
+      "payload": { "documentPath": "examples/community/tydavid5-quiet-cci-recovery/strategy.json", "strategyId": "QuietCciRecovery-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
