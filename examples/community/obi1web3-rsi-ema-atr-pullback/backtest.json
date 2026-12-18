@@ -1,0 +1,50 @@
+﻿{
+  "engine": {
+    "runId": "obi1web3-rsi-ema-atr-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["1000000 USDT", "10 BTC"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Trend-Filtered RSI Pullback with ATR Risk",
+      "payload": {
+        "documentPath": "examples/community/obi1web3-rsi-ema-atr-pullback/strategy.json",
+        "strategyId": "Obi1Web3RsiEmaAtr-001",
+        "parameterOverrides": {
+          "fastEma": 50,
+          "slowEma": 200,
+          "rsiPeriod": 14,
+          "rsiFloor": 42,
+          "rsiCap": 62,
+          "holdBars": 2,
+          "swingLookback": 20,
+          "atrMult": 1.25,
+          "riskPct": 1
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
