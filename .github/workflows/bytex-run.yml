@@ -18,9 +18,6 @@ jobs:
         run: dotnet build 2>&1 | tee build.log
       - name: EMA backtest
         run: dotnet run --project examples/Bytex.Examples -- backtest-ema-cross 2>&1 | tee ema-backtest.log
-      - name: Live venue tests
-        continue-on-error: true
-        run: BYTEX_LIVE_VENUE_TESTS=1 dotnet test tests/Bytex.Adapters.Tests --filter "FullyQualifiedName~Live" 2>&1 | tee live-tests.log
       - name: Download Binance BTCUSDT 1h 2025
         run: |
           mkdir -p data
@@ -38,7 +35,10 @@ jobs:
                   for line in zz.read(name).decode().splitlines():
                       p=line.split(',')
                       if p[0].isdigit():
-                          rows.append([p[0],p[1],p[2],p[3],p[4],p[5]])
+                          ts=int(p[0])
+                          if ts>9999999999999:
+                              ts//=1000
+                          rows.append([str(ts),p[1],p[2],p[3],p[4],p[5]])
           rows.sort(key=lambda r:int(r[0]))
           with open('btcusdt-1h.csv','w',newline='') as f:
               w=csv.writer(f); w.writerow(['timestamp','open','high','low','close','volume']); w.writerows(rows)
@@ -55,6 +55,11 @@ jobs:
           dotnet run --project src/Bytex.Cli -- backtest --config examples/community/ramantolol1012-dot-aroon-hma-fresh-trend/backtest.json --output ./reports 2>&1 | tee strategy-backtest.log
           find reports -name result.json -exec cp {} result.json \;
           cat result.json
+      - name: Live venue tests
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 12
+        run: BYTEX_LIVE_VENUE_TESTS=1 dotnet test tests/Bytex.Adapters.Tests --filter "FullyQualifiedName~Live" 2>&1 | tee live-tests.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
