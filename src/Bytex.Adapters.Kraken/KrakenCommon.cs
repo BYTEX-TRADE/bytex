@@ -150,6 +150,19 @@ public static class KrakenVenue
     public static readonly TimeSpan RequestWindow = TimeSpan.FromSeconds(15);
 
     /// <summary>
+    /// The venue saying "slow down". Spot answers it with HTTP 200 and this token in its <c>error</c> array, so
+    /// nothing in the transport sees a 429 and nothing waits: it is a request that did not happen rather than one
+    /// that failed, which is why it is repeated rather than reported.
+    /// </summary>
+    public const string ErrorRateLimit = "EAPI:Rate limit exceeded";
+
+    /// <summary>
+    /// How many times a request refused for rate is repeated. Three, because a burst that is still too fast after
+    /// three waits is a pace problem rather than a spike.
+    /// </summary>
+    public const int RateLimitAttempts = 3;
+
+    /// <summary>
     /// What the venue charges on spot before an instrument is loaded, from its published schedule and NOT from the
     /// API: <c>/0/public/AssetPairs</c> carries <c>fees</c> and <c>fees_maker</c> arrays for every pair and all 1451
     /// of them measured EMPTY, as did <c>?info=fees</c>. There is nothing to read, so an instrument with no rate of
@@ -363,11 +376,23 @@ public sealed class KrakenHttp : IDisposable
 {
     private readonly HttpClientWrapper _http;
     private readonly KrakenCredentials? _credentials;
+    private readonly TimeSpan _rateLimitBackoff;
+    private readonly ILogger? _log;
     private long _nonce;
 
-    public KrakenHttp(IKrakenSettings settings, ILogger? logger = null, bool requireCredentials = false)
+    /// <param name="settings">Where the platform and the credentials come from.</param>
+    /// <param name="logger">Where a waited-out refusal is reported, when there is one.</param>
+    /// <param name="requireCredentials">Whether a request without credentials is refused here rather than by the venue.</param>
+    /// <param name="rateLimitBackoff">
+    /// How long to wait before repeating a request this venue refused for rate. Defaults to one of the venue's own
+    /// windows, which is the shortest wait that can help; a test passes <see cref="TimeSpan.Zero"/> so it does not
+    /// sleep out a wait it is only checking the decision for.
+    /// </param>
+    public KrakenHttp(IKrakenSettings settings, ILogger? logger = null, bool requireCredentials = false, TimeSpan? rateLimitBackoff = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        _rateLimitBackoff = rateLimitBackoff ?? KrakenVenue.RequestWindow;
+        _log = logger;
         _credentials = requireCredentials ? KrakenVenue.Credentials(settings) : KrakenVenue.OptionalCredentials(settings);
         ProductType = settings.ProductType;
         _http = new HttpClientWrapper(
@@ -395,8 +420,19 @@ public sealed class KrakenHttp : IDisposable
     /// <summary>A public endpoint of whichever platform is configured, with the envelope taken off.</summary>
     public async Task<JsonElement> GetPublicAsync(string path, IReadOnlyDictionary<string, string>? query = null, CancellationToken ct = default)
     {
-        string text = await _http.SendAsync(HttpMethod.Get, path, query, null, null, 1, ct).ConfigureAwait(false);
-        return Unwrap(text, ProductType);
+        for (int attempt = 1; ; attempt++)
+        {
+            string text = await _http.SendAsync(HttpMethod.Get, path, query, null, null, 1, ct).ConfigureAwait(false);
+            try
+            {
+                return Unwrap(text, ProductType);
+            }
+            catch (KrakenApiException e) when (e.Code == KrakenVenue.ErrorRateLimit && attempt < KrakenVenue.RateLimitAttempts)
+            {
+                _log?.LogWarning("Kraken refused {Path} for rate; waiting {Wait} before attempt {Attempt}", path, _rateLimitBackoff, attempt + 1);
+                await Task.Delay(_rateLimitBackoff, ct).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>
@@ -435,20 +471,33 @@ public sealed class KrakenHttp : IDisposable
         KrakenCredentials c = _credentials
             ?? throw new InvalidOperationException("Kraken API credentials are required for this request.");
 
-        string nonce = NextNonce();
-        string text;
-        try
+        for (int attempt = 1; ; attempt++)
         {
-            text = ProductType == KrakenProductType.Futures
-                ? await SendFuturesSignedAsync(method, path, parameters, nonce, c, ct).ConfigureAwait(false)
-                : await SendSpotSignedAsync(path, parameters, nonce, c, ct).ConfigureAwait(false);
-        }
-        catch (VenueHttpException e) when (TryEnvelopeError(e.Body, ProductType) is { } refusal)
-        {
-            throw new KrakenApiException(refusal, (int)e.StatusCode);
-        }
+            // A nonce is taken per attempt: the venue refuses a repeat, so a request repeated after a rate refusal
+            // has to carry a new one or it comes back as a duplicate instead of being answered.
+            string nonce = NextNonce();
+            string text;
+            try
+            {
+                text = ProductType == KrakenProductType.Futures
+                    ? await SendFuturesSignedAsync(method, path, parameters, nonce, c, ct).ConfigureAwait(false)
+                    : await SendSpotSignedAsync(path, parameters, nonce, c, ct).ConfigureAwait(false);
+            }
+            catch (VenueHttpException e) when (TryEnvelopeError(e.Body, ProductType) is { } refusal)
+            {
+                throw new KrakenApiException(refusal, (int)e.StatusCode);
+            }
 
-        return Unwrap(text, ProductType);
+            try
+            {
+                return Unwrap(text, ProductType);
+            }
+            catch (KrakenApiException e) when (e.Code == KrakenVenue.ErrorRateLimit && attempt < KrakenVenue.RateLimitAttempts)
+            {
+                _log?.LogWarning("Kraken refused {Path} for rate; waiting {Wait} before attempt {Attempt}", path, _rateLimitBackoff, attempt + 1);
+                await Task.Delay(_rateLimitBackoff, ct).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>
