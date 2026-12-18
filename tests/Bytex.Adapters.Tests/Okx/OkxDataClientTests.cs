@@ -189,6 +189,44 @@ public sealed class OkxDataClientTests
         Assert.Equal(("tickers", "BTC-USDT"), Subscription(await again.ReceiveTextAsync()));
     }
 
+    [Fact]
+    public async Task The_client_is_not_marked_connected_while_one_of_its_two_sockets_is_still_down()
+    {
+        // Quotes, trades and books ride the public socket and candles the business one. When both drop and only
+        // the business socket comes back, the client must still read as disconnected: a supervisor trusting the flag
+        // would otherwise show a healthy client whose prices have stopped. Binance's split futures client already
+        // waits for both of its routes; this one has to as well.
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+        Assert.Equal("connected", await rig.Sink.NextConnectionEventAsync());
+        await rig.Client.SubscribeAsync(Commands.Bars(_pairBars), CancellationToken.None);
+        Assert.Equal(("candle1m", "BTC-USDT"), Subscription(await rig.Business.ReceiveTextAsync()));
+
+        // The public path stays unreachable; the business path takes the reconnection.
+        rig.Server.AcceptWebSocketsOn = path => path != OkxVenue.WsPublicPath;
+        rig.Public.Drop();
+        Assert.StartsWith("disconnected", await rig.Sink.NextConnectionEventAsync(), StringComparison.Ordinal);
+        rig.Business.Drop();
+        Assert.StartsWith("disconnected", await rig.Sink.NextConnectionEventAsync(), StringComparison.Ordinal);
+
+        WsSession business = await rig.Server.NextSessionAsync();
+        Assert.Equal(OkxVenue.WsBusinessPath, business.Path);
+        Assert.Equal(("candle1m", "BTC-USDT"), Subscription(await business.ReceiveTextAsync()));
+
+        // A candle handled on the new socket means its reconnection handler has finished: the socket reads nothing
+        // until that handler returns.
+        await business.SendTextAsync(OkxPayloads.ClosedCandle);
+        Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.False(rig.Client.IsConnected, "the public socket is still down, so the client is not connected");
+
+        // And once the public socket is back too, it is.
+        rig.Server.AcceptWebSocketsOn = null;
+        WsSession again = await rig.Server.NextSessionAsync(TimeSpan.FromSeconds(45));
+        Assert.Equal(OkxVenue.WsPublicPath, again.Path);
+        Assert.Equal("connected", await rig.Sink.NextConnectionEventAsync());
+        Assert.True(rig.Client.IsConnected);
+    }
+
     // ----- quotes and trades -----
 
     [Fact]
