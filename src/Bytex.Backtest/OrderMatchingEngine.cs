@@ -400,6 +400,13 @@ internal sealed class OrderMatchingEngine
         }
     }
 
+    /// <summary>
+    /// The levels a market order arriving now would eat, best price first, or null where it would not walk a book and
+    /// fills at the touch instead - the same choice <see cref="Take(Order, decimal, decimal?)"/> makes.
+    /// </summary>
+    internal IReadOnlyList<(decimal Price, decimal Size)>? LevelsAMarketOrderWouldTake(Order order) =>
+        _fillSizing == FillSizing.WholeFills || _book is null || _fromBar ? null : Reachable(order, null).ToList();
+
     /// <summary>Where the size an order can take at this moment comes from, if anywhere.</summary>
     private enum Liquidity
     {
