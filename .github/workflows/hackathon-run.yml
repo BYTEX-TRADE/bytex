@@ -2,6 +2,11 @@ name: hackathon-run
 
 on:
   workflow_dispatch:
+  push:
+    branches: [hackathon/ilhamzjr-strategy]
+    paths:
+      - ".github/workflows/hackathon-run.yml"
+      - "examples/community/**"
 
 permissions:
   contents: write
@@ -57,13 +62,14 @@ jobs:
                 run dotnet "$CLI" backtest --config ./backtest.json
                 echo "--- files ---"
                 find . -maxdepth 3 -type f | sort
-                for r in ./result.json ./reports/result.json ./out/result.json; do
+                for r in ./reports/result.json ./out/result.json; do
                   if [ -e "$r" ]; then echo "--- $r ---"; cat "$r"; cp "$r" ./result.json; fi
                 done
                 if [ ! -e ./result.json ]; then
                   found=$(find . -name result.json -not -path './catalog/*' | head -1)
                   if [ -n "$found" ]; then echo "--- $found ---"; cat "$found"; cp "$found" ./result.json; fi
                 fi
+                if [ -e ./result.json ]; then echo "--- ./result.json ---"; cat ./result.json; fi
                 rm -rf ./catalog ./reports ./out
               )
             done
