@@ -45,7 +45,7 @@ jobs:
           print(len(rows),'bars',rows[0][0],rows[-1][0])
           PY
       - name: Fetch instruments
-        run: dotnet run --project src/Bytex.Cli -- catalog fetch-instruments --path ./catalog --venue BINANCE --quote USDT 2>&1 | tee fetch-instruments.log
+        run: dotnet run --project src/Bytex.Cli -- catalog fetch-instruments --path ./catalog --venue BINANCE --quote USDT --base-url https://data-api.binance.vision 2>&1 | tee fetch-instruments.log
       - name: Import catalog
         run: dotnet run --project src/Bytex.Cli -- catalog import-csv --path ./catalog --file btcusdt-1h.csv --kind bars --instrument bx-market:v2/BINANCE/BTCUSDT --candle-series bx-candle:v2/BINANCE/BTCUSDT/minute/60/last/provider --timestamp-format unix_ms 2>&1 | tee import.log
       - name: Validate strategy
