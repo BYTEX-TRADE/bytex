@@ -383,6 +383,25 @@ public class OrderCoordinatorPositionTests
     }
 
     [Fact]
+    public void Fill_after_the_order_expired_books_no_position()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "10.000", "2000.00"));
+        h.Engine.Process(TestEvents.Expired(order));
+        Assert.Equal(OrderStatus.Expired, order.Status);
+
+        h.Engine.Process(TestEvents.Filled(order, "T-1", "4.000", "2000.00"));
+
+        // The order refused the fill, so nothing may be booked from it: order
+        // accounting and position accounting must not diverge.
+        Assert.Equal(OrderStatus.Expired, order.Status);
+        Assert.Equal(Quantity.Parse("0.000"), order.FilledQuantity);
+        Assert.Empty(h.Cache.Positions());
+        Assert.Empty(h.PositionEvents.Messages);
+        Assert.DoesNotContain(h.OrderEvents.Messages, m => m is OrderFilled);
+    }
+
+    [Fact]
     public void Reset_restarts_generated_position_ids()
     {
         ExecHarness h = new(clientOms: OmsType.Hedging);

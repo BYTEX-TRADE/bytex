@@ -858,7 +858,13 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     private void ApplyFill(Order order, Instrument instrument, OrderFilled fill, Position? position)
     {
-        ApplyEvent(order, fill);
+        // A fill the order refuses (it already expired, was denied, or the quantity does not fit) books
+        // nothing: booking the position anyway leaves the portfolio holding quantity the order says
+        // never filled, and the two accountings disagree from there.
+        if (!ApplyEvent(order, fill))
+        {
+            return;
+        }
         order.AssignPosition(fill.PositionId!.Value);
         _cache.UpdateOrder(order);
 
