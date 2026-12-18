@@ -463,6 +463,26 @@ public sealed class TradingNodeTests
         Assert.True(journal.FindLastIndex(e => e.StartsWith("exec.submit Market Sell", StringComparison.Ordinal)) < journal.IndexOf("strategy.stop"));
     }
 
+    // Why: a host stopping under a deadline passes a token, and once the deadline is gone it has run out of time to
+    // wait, not asked for half a stop. The token cut short the pause the stop takes for the venues to acknowledge the
+    // cancels, and the stop ended there: the strategies kept running and the clients stayed connected.
+    [Fact]
+    public async Task A_stop_whose_token_is_already_cancelled_still_stops_the_strategies_and_disconnects()
+    {
+        Rig rig = new();
+        await using TradingNode node = rig.Node(Rig.Config() with { CancelOrdersOnStop = true });
+        node.AddStrategy(new ProbeStrategy(journal: rig.Journal));
+        await node.StartAsync().WaitAsync(_timeout);
+
+        Exception? thrown = await Record.ExceptionAsync(() => node.StopAsync(new CancellationToken(canceled: true)).WaitAsync(_timeout));
+
+        Assert.Null(thrown);
+        Assert.False(node.IsRunning);
+        Assert.Contains("strategy.stop", rig.Journal.Snapshot());
+        Assert.Contains("exec.disconnect", rig.Journal.Snapshot());
+        Assert.Contains("data.disconnect", rig.Journal.Snapshot());
+    }
+
     [Fact]
     public async Task RunAsync_runs_until_cancelled_and_then_shuts_the_node_down()
     {
