@@ -100,6 +100,8 @@ says so rather than claiming a key is safe that nothing checked.
 Use the sandbox execution client with either Kraken data client for paper
 trading.
 
+A ready configuration is [`examples/configs/sandbox-kraken-ema-cross.json`](../../examples/configs/sandbox-kraken-ema-cross.json): it runs the EMA crossover example on public Kraken BTC/USD spot trades, built into one-minute candles, with the sandbox execution client and a simulated cash account of 100000 USD and 1 BTC. It needs no exchange credentials.
+
 ## Spot
 
 ### Data
