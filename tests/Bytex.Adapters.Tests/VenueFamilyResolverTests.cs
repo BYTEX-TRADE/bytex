@@ -149,6 +149,44 @@ public sealed class VenueFamilyResolverTests
     }
 
     [Fact]
+    public async Task A_family_whose_request_timed_out_does_not_count_as_a_no_or_as_a_cancel()
+    {
+        // HttpClient reports its own timeout as a TaskCanceledException, and the HTTP wrapper rethrows it once its
+        // retries are spent. Nobody cancelled anything: the caller's token is untouched. So a family that timed out
+        // is one that could not be asked, exactly like the 500 above, and the next family still gets asked.
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", "/api/v1/contracts/XBTUSDTM", KucoinPayloads.Envelope("""
+                {"symbol":"XBTUSDTM","type":"FFWCSX","status":"Open","baseCurrency":"XBT","quoteCurrency":"USDT",
+                 "settleCurrency":"USDT","multiplier":0.001,"lotSize":1,"tickSize":0.1,"maxOrderQty":1000000,
+                 "maxPrice":1000000.0,"makerFeeRate":0.0002,"takerFeeRate":0.0006,"isInverse":false,"expireDate":null}
+                """))
+            .Handle);
+
+        VenueFamilyResolver resolver = new(new KucoinPlugin().Describe(), family => family.Name == "futures"
+            ? new KucoinFuturesInstrumentProvider(new KucoinHttp(new KucoinDataClientConfig { ProductType = KucoinProductType.Futures, BaseUrlHttp = server.HttpBase }))
+            : new TimedOutProvider());
+
+        VenueFamilyMatch? match = await resolver.ResolveAsync(_perp, CancellationToken.None);
+
+        Assert.NotNull(match);
+        Assert.Equal("futures", match!.Family.Name);
+    }
+
+    /// <summary>A provider whose venue did not answer in time, as HttpClient reports it.</summary>
+    private sealed class TimedOutProvider : InstrumentProviderBase
+    {
+        public TimedOutProvider()
+            : base(new Venue("KUCOIN"))
+        {
+        }
+
+        public override Task LoadAsync(MarketKey id, CancellationToken ct) =>
+            Task.FromException(new TaskCanceledException(
+                "The request was canceled due to the configured HttpClient.Timeout of 30 seconds elapsing.",
+                new TimeoutException("The operation was canceled.")));
+    }
+
+    [Fact]
     public async Task An_instrument_of_another_venue_is_not_asked_about_at_all()
     {
         List<string> asked = [];
