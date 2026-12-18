@@ -5,9 +5,9 @@ Input : BTCUSDT-aggTrades-YYYY-MM-DD.zip files (Binance Vision daily archive).
 Output: trades.csv  timestamp,price,size,side   (side: buy = taker buy, sell = taker sell)
         bars.csv    timestamp,open,high,low,close,volume
 
-Aggregation: one output tick per (minute, price bucket, aggressor side), priced
+Aggregation: one output tick per (15m bar, price bucket, aggressor side), priced
 at the bucket floor, sized with the summed quantity. Bar delta, CVD and the
-footprint at bucket resolution are preserved exactly; intra-minute sequencing
+footprint at bucket resolution are preserved exactly; intra-bar sequencing
 and sub-bucket prices are not. isBuyerMaker=true means the buyer was the maker,
 so the aggressor was the seller.
 """
@@ -39,7 +39,7 @@ def main():
                         ts //= 1000
                     side = "sell" if p[6].strip().lower() == "true" else "buy"
                     raw += 1
-                    minute = ts - ts % 60000
+                    minute = ts - ts % 900000 + 840000  # stamped one minute before bar close
                     bucket = int(price // a.bucket) * a.bucket
                     ticks[(minute, bucket, side)] += qty
                     bar_ms = ts - ts % 900000

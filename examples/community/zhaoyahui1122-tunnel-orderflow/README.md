@@ -68,11 +68,12 @@ after it, so the tunnel filter has something to refuse. `isBuyerMaker=true`
 means the buyer was the maker, i.e. the aggressor was the seller.
 
 `prepare_data.py` aggregates raw trades to one tick per
-(minute, $25 price bucket, aggressor side) priced at the bucket floor, and
+(15m bar, $25 price bucket, aggressor side) priced at the bucket floor and
+stamped one minute before the bar close, and
 derives 15m bars from the same trades (bar timestamp = close time, so a
 bar's own ticks arrive before it closes). Bar delta, CVD and the footprint
-at bucket resolution are preserved exactly; intra-minute sequencing and
-sub-bucket prices are not. Result: 420,679 ticks and 5,856 bars.
+at bucket resolution are preserved exactly; intra-bar sequencing and
+sub-bucket prices are not. Result: 98,246 ticks and 5,856 bars.
 
 ```sh
 for d in $(seq -w 1 30); do curl -fsSL -O https://data.binance.vision/data/spot/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-2026-09-$d.zip; done
@@ -112,7 +113,7 @@ dotnet run -c Release --no-build --project src/Bytex.Cli -- --plugins ./plugins 
 
 From `result.json`, figures a reviewer can check there:
 
-- Period 2026-09-01 to 2026-11-01 UTC, 426,535 data elements.
+- Period 2026-09-01 to 2026-11-01 UTC, 104,102 data elements.
 - 9 positions, all closed; win rate 44.4% (4 winners, 5 losers).
 - End balance 100,179.03 USDT, net PnL +179.03 (+0.18%) after 450.62 fees.
 - Maximum drawdown 256.44 USDT (0.26%); profit factor 1.38.
