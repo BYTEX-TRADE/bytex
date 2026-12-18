@@ -35,3 +35,5 @@ dotnet run --project src/Bytex.Cli -- backtest --config examples/community/vwap-
 - **Total Commissions:** `206.11754341 USDT`
 - **Max Drawdown:** `352.00368445 USDT` (`0.0352%`)
 - **Profit Factor:** `0.0880`
+
+> **Note:** `equityCurves` was trimmed from the committed `result.json` to keep the pull request diff concise and reviewable. Running the backtest command above regenerates the full output locally.
