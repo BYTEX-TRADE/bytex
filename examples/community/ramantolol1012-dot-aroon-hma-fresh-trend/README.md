@@ -73,6 +73,22 @@ strategy.json is the version 2 strategy document.
 backtest.json is the runnable engine backtest configuration.
 
 result.json is the engine result from that configuration.
+
+
+## Engine result (real run)
+
+Run in GitHub Actions on the fork: https://github.com/ramantolol1012-dot/bytex/actions/runs/50219279751
+
+- Data: Binance BTCUSDT 1h, 2025-01-01 to 2025-12-31, 8760 bars, imported from Binance public monthly klines into a local catalog.
+- Starting balance: 100000 USDT. Ending balance: 89103.12718423 USDT.
+- Total PnL: -10896.87281577 USDT (-10.8969%).
+- Closed positions: 126 long, 32 winners, 94 losers, win rate 25.3968%.
+- Average winner: 454.51 USDT. Average loser: -270.65 USDT.
+- Largest winner: 1234.28 USDT. Largest loser: -688.19 USDT.
+- Orders: 385. Fills: 252. Iterations: 8760.
+- Full machine-readable output: result.json in this folder.
+
+This is a negative result on 2025 data and is reported as-is; it is not a claim of profitability.
 (Added from the real engine run before this pull request is opened.
 It is never hand written.)
 
