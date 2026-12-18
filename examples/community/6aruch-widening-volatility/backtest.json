@@ -1,0 +1,45 @@
+{
+  "engine": {
+    "runId": "6aruch-widening-volatility-hourly-seed7",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["1000000 USDT", "10 BTC"],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillModelSeed": 7,
+      "latency": "00:00:00",
+      "barVolumeShare": 0.1,
+      "fees": { "mode": "custom", "maker": 0.001, "taker": 0.001, "note": "0.1% maker and taker" }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-hourly",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Widening volatility trend continuation",
+      "payload": {
+        "documentPath": "examples/community/6aruch-widening-volatility/strategy.json",
+        "strategyId": "6aruchWideningVolatility-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
