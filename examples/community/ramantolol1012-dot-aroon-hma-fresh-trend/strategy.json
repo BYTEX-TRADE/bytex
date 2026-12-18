@@ -1,0 +1,333 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 60
+    }
+  ],
+  "description": "Long only. Buys when Aroon says fresh highs dominate the last 25 hourly bars, price is above a rising Hull moving average, and CCI is not stretched. Each position uses 25 percent of the free balance, the stop sits 2 ATR below entry, the target is 2R, the stop moves to breakeven after 1R, and a 72 bar time stop closes stale trades.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "aroon:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "hma:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "cci:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "hma:value",
+      "to": "hmaSlope:value"
+    },
+    {
+      "from": "aroon:value",
+      "to": "freshHighs:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveHma:a"
+    },
+    {
+      "from": "hma:value",
+      "to": "aboveHma:b"
+    },
+    {
+      "from": "hmaSlope:value",
+      "to": "hmaRising:a"
+    },
+    {
+      "from": "cci:value",
+      "to": "cciNotStretched:a"
+    },
+    {
+      "from": "freshHighs:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "aboveHma:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "hmaRising:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "cciNotStretched:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "ramantolol1012-dot-aroon-hma-fresh-trend",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "trend",
+      "aroon",
+      "hma",
+      "community"
+    ],
+    "template": false
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Aroon fresh trend with HMA slope and CCI cap",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "aroon",
+      "params": {
+        "period": {
+          "$param": "aroonPeriod"
+        }
+      },
+      "type": "ind.aroon"
+    },
+    {
+      "id": "hma",
+      "params": {
+        "period": {
+          "$param": "hmaPeriod"
+        }
+      },
+      "type": "ind.hma"
+    },
+    {
+      "id": "hmaSlope",
+      "params": {
+        "lookback": 5,
+        "percent": true
+      },
+      "type": "ind.slope"
+    },
+    {
+      "id": "cci",
+      "params": {
+        "period": 20
+      },
+      "type": "ind.cci"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "freshHighs",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "aroonFloor"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "aboveHma",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "hmaRising",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cciNotStretched",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "cciCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "sizePct"
+          },
+          "maxPercentOfBalance": "25"
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 72,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Aroon period (bars)",
+      "max": "60",
+      "min": "10",
+      "name": "aroonPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "25"
+    },
+    {
+      "label": "Aroon oscillator floor",
+      "max": "90",
+      "min": "0",
+      "name": "aroonFloor",
+      "step": "5",
+      "type": "decimal",
+      "value": "50"
+    },
+    {
+      "label": "HMA period (bars)",
+      "max": "120",
+      "min": "20",
+      "name": "hmaPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "CCI cap",
+      "max": "200",
+      "min": "50",
+      "name": "cciCap",
+      "step": "10",
+      "type": "decimal",
+      "value": "100"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "4",
+      "min": "1",
+      "name": "atrMult",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Position size (% of balance)",
+      "max": "50",
+      "min": "5",
+      "name": "sizePct",
+      "step": "5",
+      "type": "decimal",
+      "value": "25"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "freshHighs",
+        "aboveHma",
+        "hmaRising",
+        "cciNotStretched",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
