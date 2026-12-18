@@ -1,0 +1,41 @@
+{
+  "engine": {
+    "runId": "rullyx1140-squeeze-donchian",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Squeeze Donchian breakout",
+      "payload": {
+        "documentPath": "./examples/community/rullyx1140-squeeze-donchian/strategy.json",
+        "strategyId": "SqueezeDonchian-001",
+        "parameterOverrides": {
+          "lookback": 20,
+          "squeezeMax": "0.012",
+          "rsiCap": "70",
+          "riskPct": "1"
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
