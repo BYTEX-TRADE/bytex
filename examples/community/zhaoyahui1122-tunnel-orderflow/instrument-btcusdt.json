@@ -1,0 +1,1 @@
+{"assetClass":"crypto","baseCurrency":"BTC","createdTime":0,"eventTime":0,"id":"bx-market:v2/BINANCE/BTCUSDT","instrumentClass":"spot","kind":"CurrencyPair","makerFee":0.001,"priceIncrement":"0.01","pricePrecision":2,"quoteCurrency":"USDT","rawSymbol":"BTCUSDT","sizeIncrement":"0.00001","sizePrecision":5,"takerFee":0.001}
