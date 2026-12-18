@@ -464,6 +464,32 @@ public sealed class KrakenDataClientTests
     }
 
     [Fact]
+    public async Task Trades_a_futures_snapshot_repeats_after_a_reconnect_are_not_published_twice()
+    {
+        // The client subscribes again after a reconnect and the venue answers with its recent trades again. Those
+        // were published from the first snapshot already; publishing them again counts the same volume twice.
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+
+        await rig.Client.SubscribeAsync(Commands.Trades(_perp), CancellationToken.None);
+        await rig.NextRequestAsync();
+        await rig.Session.SendTextAsync(KrakenPayloads.FuturesTradeSnapshot);
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+        }
+
+        rig.Session.Drop();
+        WsSession again = await rig.Server.NextSessionAsync();
+        await again.SendTextAsync(KrakenPayloads.FuturesInfo);
+        await again.SendTextAsync(KrakenPayloads.FuturesTradeSnapshot);
+        await again.SendTextAsync(KrakenPayloads.FuturesTrade);
+
+        // The next trade is the new one, not the oldest of the snapshot (cd411c24-...) a second time.
+        TradeTick next = Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal("8a2be12f-7a3f-4f8f-a111-d1b5200ab1d0", next.TradeId.Value);
+    }
+
+    [Fact]
     public async Task A_futures_trade_is_stamped_in_milliseconds_and_carries_the_venues_uid()
     {
         await using FuturesRig rig = await new FuturesRig().ConnectAsync();
