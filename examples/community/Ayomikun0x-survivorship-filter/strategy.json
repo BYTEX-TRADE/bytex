@@ -1,0 +1,413 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "hour",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long only in ground that has stayed alive: hourly volume must not have collapsed (volume z-score above -1) for 48 consecutive bars, and price must cross above its 200-bar EMA while that survival holds. Exits when volume dies (z-score below -1 for 6 bars), when price crosses back below the EMA, or on a 2.5 ATR stop. No target: the position lives while the market does.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:volume",
+      "to": "volZ:value"
+    },
+    {
+      "from": "volZ:value",
+      "to": "alive:a"
+    },
+    {
+      "from": "alive:out",
+      "to": "survived:in"
+    },
+    {
+      "from": "bars:close",
+      "to": "trendUp:value"
+    },
+    {
+      "from": "ema:value",
+      "to": "trendUp:reference"
+    },
+    {
+      "from": "survived:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "volZ:value",
+      "to": "dead:a"
+    },
+    {
+      "from": "dead:out",
+      "to": "deathHeld:in"
+    },
+    {
+      "from": "bars:close",
+      "to": "trendDown:value"
+    },
+    {
+      "from": "ema:value",
+      "to": "trendDown:reference"
+    },
+    {
+      "from": "deathHeld:out",
+      "to": "exitSignal:a"
+    },
+    {
+      "from": "trendDown:out",
+      "to": "exitSignal:b"
+    },
+    {
+      "from": "exitSignal:out",
+      "to": "exit:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrScaled:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrScaled:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    }
+  ],
+  "id": "ayomikun0x-survivorship-filter",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "survivorship",
+      "volume",
+      "trend",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Survivorship filter",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "volZ",
+      "params": {
+        "period": {
+          "$param": "volWindow"
+        }
+      },
+      "type": "ind.zscore"
+    },
+    {
+      "id": "ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "alive",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "aliveZ"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "survived",
+      "params": {
+        "bars": {
+          "$param": "survivalBars"
+        }
+      },
+      "type": "cond.holdFor"
+    },
+    {
+      "id": "trendUp",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "dead",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "deathZ"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "deathHeld",
+      "params": {
+        "bars": {
+          "$param": "deathBars"
+        }
+      },
+      "type": "cond.holdFor"
+    },
+    {
+      "id": "trendDown",
+      "params": {
+        "confirm": "barClose",
+        "direction": "below"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "exitSignal",
+      "type": "cond.any"
+    },
+    {
+      "id": "exit",
+      "type": "act.close"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "timeStopBars": 0,
+        "trail": {
+          "afterR": "1",
+          "enabled": false,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    },
+    {
+      "id": "atrScaled",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "atrMult"
+        }
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "stopPrice",
+      "params": {
+        "op": "subtract"
+      },
+      "type": "ind.math"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Bars volume must stay alive",
+      "max": "336",
+      "min": "6",
+      "name": "survivalBars",
+      "step": "1",
+      "type": "int",
+      "value": "48"
+    },
+    {
+      "label": "Volume z-score window (bars)",
+      "max": "720",
+      "min": "24",
+      "name": "volWindow",
+      "step": "1",
+      "type": "int",
+      "value": "96"
+    },
+    {
+      "label": "Alive if volume z-score above",
+      "max": "1",
+      "min": "-3",
+      "name": "aliveZ",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "-1"
+    },
+    {
+      "label": "Dead if volume z-score below",
+      "max": "0",
+      "min": "-4",
+      "name": "deathZ",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "-1"
+    },
+    {
+      "label": "Death confirmation (bars)",
+      "max": "48",
+      "min": "1",
+      "name": "deathBars",
+      "step": "1",
+      "type": "int",
+      "value": "6"
+    },
+    {
+      "label": "Trend EMA (bars)",
+      "max": "400",
+      "min": "5",
+      "name": "emaPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "200"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "8",
+      "min": "0.5",
+      "name": "atrMult",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "2.5"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Waiting for living ground",
+      "nodes": [
+        "alive",
+        "survived",
+        "trendUp",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": [
+        "dead",
+        "deathHeld",
+        "trendDown",
+        "exitSignal",
+        "exit"
+      ]
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    },
+    {
+      "from": "manage",
+      "on": "exit:filled",
+      "to": "entry"
+    }
+  ]
+}
