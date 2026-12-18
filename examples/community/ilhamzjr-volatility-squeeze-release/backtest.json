@@ -1,0 +1,37 @@
+{
+  "engine": {
+    "runId": "document-volatility-squeeze-release"
+  },
+  "venues": [
+    {
+      "id": "SIM",
+      "accountType": "cash",
+      "startingBalances": [ "1000000 USDT", "10 BTC" ]
+    }
+  ],
+  "data": {
+    "catalogPath": "./catalog",
+    "dataKind": "bars",
+    "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+  },
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Volatility squeeze release (document)",
+      "payload": {
+        "documentPath": "./strategy.json",
+        "strategyId": "VolatilitySqueezeRelease-001",
+        "parameterOverrides": {
+          "bbPeriod": "20",
+          "bbK": "2",
+          "adxMin": "20",
+          "mfiMin": "50",
+          "mfiMax": "80",
+          "atrMult": "1.5",
+          "riskPct": "1"
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
