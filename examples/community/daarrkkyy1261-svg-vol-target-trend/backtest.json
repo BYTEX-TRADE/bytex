@@ -1,0 +1,43 @@
+{
+  "engine": {
+    "runId": "vol-target-trend",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-vt",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.VolTargetTrend.VolTargetTrend",
+      "payload": {
+        "strategyId": "VolTargetTrend-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "breakoutPeriod": 480,
+        "atrPeriod": 14,
+        "riskPerTrade": 500,
+        "stopAtr": 4.0,
+        "maxQuantity": 2,
+        "maxNotional": 50000
+      }
+    }
+  ],
+  "outputDirectory": "./reports-vt"
+}
