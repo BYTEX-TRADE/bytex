@@ -842,7 +842,22 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             body["newClientOid"] = command.ClientOrderId.Value + ReplacementSuffix;
             if (command.Quantity is { } size)
             {
-                body["size"] = Json.Fmt(size.Value);
+                // The replacement is a new order sized by this alone, and the engine's quantity is the order's total.
+                // What already traded is not placed again: the replacement carries only what is left of the order.
+                decimal filled = Services.Cache.Order(command.ClientOrderId)?.FilledQuantity.Value ?? 0m;
+                if (size.Value <= filled)
+                {
+                    GenerateOrderModifyRejected(
+                        command.StrategyId,
+                        command.MarketKey,
+                        command.ClientOrderId,
+                        command.VenueOrderId,
+                        $"the order has already filled {Json.Fmt(filled)}, so a spot replacement for {Json.Fmt(size.Value)} would have nothing left to place",
+                        Clock.Timestamp);
+                    return;
+                }
+
+                body["size"] = Json.Fmt(new Quantity(size.Value - filled, size.Precision).Value);
             }
 
             if (command.Price is { } price)
