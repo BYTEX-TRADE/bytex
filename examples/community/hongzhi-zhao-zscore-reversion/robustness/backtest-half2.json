@@ -1,0 +1,44 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+      "catalogPath": "./catalog-half2",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "zscore-reversion-half2",
+    "tradingRuntime": {
+      "environment": "backtest",
+      "loadState": false,
+      "moduleHostId": "BACKTESTER-001",
+      "saveState": false
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "Z-score dip buying with a loss circuit breaker",
+      "payload": {
+        "documentPath": "./strategy.json",
+        "strategyId": "ZScoreReversion-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "barExecution": "ohlcPath",
+      "feeModel": {
+        "kind": "percent",
+        "rate": 0.001
+      },
+      "omsType": "netting",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "venue": "SIM"
+    }
+  ]
+}
