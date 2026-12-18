@@ -126,6 +126,78 @@ public sealed class MovingAverageConvergenceDivergence : Indicator
 }
 
 /// <summary>
+/// TRIX: the one-period percentage change of a triple-smoothed EMA. Three engine EMAs of the same period run in
+/// series (each seeded with its first input), and the reading compares the third one with its previous value.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The first reading comes on input <c>period + 1</c>. The engine treats an EMA as usable once it has seen
+/// <c>period</c> inputs, which holds for all three stages at the same input because each stage is fed on every
+/// input. The percentage change then needs one earlier third-stage value, as <see cref="RateOfChange"/> needs one
+/// earlier price.
+/// </para>
+/// <para>
+/// A previous third-stage value of zero gives no reading: <see cref="Value"/> keeps the last one, and before the
+/// first reading the indicator stays uninitialized. This is the convention <see cref="RateOfChange"/> follows.
+/// Prices are positive, so the third stage is only zero when the inputs are.
+/// </para>
+/// </remarks>
+public sealed class Trix : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 15;
+
+    private readonly int _period;
+    private readonly ExponentialMovingAverage _first;
+    private readonly ExponentialMovingAverage _second;
+    private readonly ExponentialMovingAverage _third;
+    private decimal _previous;
+    private int _count;
+
+    public Trix(int period, PriceType priceType = PriceType.Last)
+        : base($"TRIX({period})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _period = period;
+        _first = new ExponentialMovingAverage(period);
+        _second = new ExponentialMovingAverage(period);
+        _third = new ExponentialMovingAverage(period);
+    }
+
+    /// <summary>The percentage change of the third EMA since the previous input.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _first.UpdateRaw(value);
+        _second.UpdateRaw(_first.Value);
+        _third.UpdateRaw(_second.Value);
+        decimal current = _third.Value;
+        _count++;
+        HasInputs = true;
+
+        if (_count > _period && _previous != 0m)
+        {
+            Value = (current - _previous) / _previous * Scales.Percent;
+            IsInitialized = true;
+        }
+
+        _previous = current;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _first.Reset();
+        _second.Reset();
+        _third.Reset();
+        _previous = 0m;
+        _count = 0;
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// Rate of change as a percentage over the period.
 /// </summary>
 public sealed class RateOfChange : Indicator

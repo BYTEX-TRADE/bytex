@@ -10,6 +10,12 @@ change public APIs; a patch version only fixes.
 The 0.11.0 candidate below is awaiting review and owner acceptance; it has not
 been published.
 
+### Added
+
+- TRIX indicator: `Trix(period)` in `Bytex.Indicators`, factory key `TRIX`,
+  document node `ind.trix`. `Value` is the one-period percent change of three
+  engine EMAs in series; first reading on input `period + 1`.
+
 ## [0.11.0] - Unreleased
 
 ### Changed

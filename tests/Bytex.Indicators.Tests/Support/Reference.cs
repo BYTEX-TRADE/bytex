@@ -95,6 +95,22 @@ internal static class Reference
     }
 
     /// <summary>
+    /// TRIX from its definition: three first-value-seeded EMAs in series, then the percentage change of the third.
+    /// The first reading is at index <paramref name="period"/> (input N + 1).
+    /// </summary>
+    public static decimal?[] Trix(IReadOnlyList<decimal> x, int period)
+    {
+        decimal[] third = EmaSeededWithFirstValue(EmaSeededWithFirstValue(EmaSeededWithFirstValue(x, period), period), period);
+        decimal?[] result = new decimal?[x.Count];
+        for (int i = period; i < x.Count; i++)
+        {
+            result[i] = (third[i] - third[i - 1]) / third[i - 1] * 100m;
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Wilder RSI: the first average gain/loss is the simple mean of the first N changes, later ones are
     /// smoothed as (previous * (N - 1) + current) / N. No losses at all gives 100.
     /// </summary>

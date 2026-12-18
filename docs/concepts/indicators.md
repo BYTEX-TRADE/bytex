@@ -19,6 +19,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
+| TRIX | `Trix(period)` | `Value` (%), the one-period change of a triple-smoothed EMA |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
@@ -58,6 +59,20 @@ here, named for which they are:
 `IsInitialized` waits for the cloud over the current bar to exist, not only for
 the longest line to fill: an Ichimoku without its cloud is not one, and a
 strategy waiting on the flag would otherwise be answered from zeroes.
+
+### TRIX: first reading and seed
+
+TRIX runs three EMAs of the same period in series and reports the percentage
+change of the third since the previous input: `100 * (E3[t] / E3[t-1] - 1)`.
+Each EMA is the engine's, seeded with its first input, so the first reading is
+on input `period + 1`: the three stages are usable on input `period`, and the
+change needs one earlier value. A previous third-stage value of zero gives no
+reading, as with ROC.
+
+TA-Lib seeds each stage with a simple average instead, so its first TRIX comes
+on input `3 * period - 1`, and its values differ from these until the seeds
+wear off, after roughly `14 * period` inputs. A strategy checked against
+TA-Lib values should skip that stretch.
 
 ### Indicators that refuse what they cannot measure
 
