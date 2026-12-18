@@ -194,4 +194,50 @@ public sealed class NodeControlStrategyTests
         Assert.False(answer.GetProperty("done").GetBoolean());
         Assert.Contains("StrategyFromPath", answer.GetProperty("refused").GetString(), StringComparison.Ordinal);
     }
+    [Fact]
+    public async Task A_start_sent_right_after_an_add_is_carried_out_after_the_add()
+    {
+        // A host may send its commands one after another without waiting for each answer; the channel is one ordered
+        // stream, so the strategy it just added is there by the time the start it sent next is carried out. The read
+        // is held until the node has answered a status sent after the start, so the start has arrived while the add
+        // is still being read.
+        using ManualResetEventSlim release = new(false);
+        TaskCompletionSource reading = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using Rig rig = await StartAsync(fromPath: path =>
+        {
+            reading.TrySetResult();
+            release.Wait(_timeout);
+            return new ProbeStrategy(Path.GetFileNameWithoutExtension(path));
+        });
+        await using NodeControlClient client = await NodeControlClient.ConnectAsync(rig.Channel, _timeout);
+        using CancellationTokenSource limit = new(_timeout);
+        await using IAsyncEnumerator<ControlMessage> messages = client.ReadAsync(limit.Token).GetAsyncEnumerator();
+        await NextAsync(messages, ControlProtocol.Hello);
+
+        await client.AddStrategyAsync("strategies/Ema-001.json");
+        await reading.Task.WaitAsync(_timeout);
+        await client.StartStrategyAsync("Ema-001");
+        await client.RequestStatusAsync();
+
+        List<JsonElement> answers = new();
+        while (await messages.MoveNextAsync() && messages.Current.Type != ControlProtocol.Status)
+        {
+            if (messages.Current.Type == ControlProtocol.Strategies)
+            {
+                answers.Add(messages.Current.Payload!.Value.Clone());
+            }
+        }
+
+        release.Set();
+        while (answers.Count < 2)
+        {
+            answers.Add(await NextAsync(messages, ControlProtocol.Strategies));
+        }
+
+        JsonElement added = answers[0];
+        JsonElement started = answers[1];
+        Assert.True(added.GetProperty("done").GetBoolean(), "first answer, to the add: " + added.GetRawText());
+        Assert.True(started.GetProperty("done").GetBoolean(), "second answer, to the start: " + started.GetRawText());
+        Assert.Equal("Running", Assert.Single(Listed(started)).GetProperty("state").GetString());
+    }
 }
