@@ -34,8 +34,20 @@ public sealed record TunnelOrderFlowConfig : StrategyConfig
     /// <summary>Fixed notional per trade in quote currency.</summary>
     public decimal TradeNotional { get; init; } = 25000m;
 
-    /// <summary>Stop distance in ATR(14) multiples; the target is twice this (2R).</summary>
-    public decimal StopAtrMultiple { get; init; } = 1.5m;
+    /// <summary>
+    /// Stop distance in ATR(14) multiples. 2 ATR, not 1.5: a pullback to the
+    /// fast tunnel line is routinely retested once before it continues, and a
+    /// 1.5 ATR stop sits inside that retest noise.
+    /// </summary>
+    public decimal StopAtrMultiple { get; init; } = 2.0m;
+
+    /// <summary>
+    /// Target distance as a multiple of the stop distance (R). 2.5R: this is
+    /// a trend-continuation entry, so capping winners at 2R truncates the
+    /// moves the tunnel filter exists to catch, and with 0.1% fees each way
+    /// the round trip costs 0.2% of notional before price moves at all.
+    /// </summary>
+    public decimal TargetRMultiple { get; init; } = 2.5m;
 
     /// <summary>Bars after which an open position is closed regardless (96 x 15m = 24h).</summary>
     public int TimeStopBars { get; init; } = 96;
@@ -62,7 +74,7 @@ public sealed record TunnelOrderFlowConfig : StrategyConfig
 /// divergence (price lower low, cumulative delta higher). Without it, no
 /// trade - that veto is the point of the strategy.
 ///
-/// Exits: 1.5xATR stop, 2R target, 24h time stop, or a flow exit (stacked
+/// Exits: 2xATR stop, 2.5R target, 24h time stop, or a flow exit (stacked
 /// sell imbalance, negative delta, close back below the fast tunnel line).
 /// Spot backtests cannot short, so the mirror-image short setup is used only
 /// as an exit/veto here, not traded.
@@ -163,7 +175,7 @@ public sealed class TunnelOrderFlowStrategy : Strategy<TunnelOrderFlowConfig>
             decimal quantity = Config.TradeNotional / bar.Close.Value;
             _entryPrice = bar.Close.Value;
             _stopPrice = _entryPrice - (Config.StopAtrMultiple * _atr.Value);
-            _targetPrice = _entryPrice + (2m * Config.StopAtrMultiple * _atr.Value);
+            _targetPrice = _entryPrice + (Config.TargetRMultiple * Config.StopAtrMultiple * _atr.Value);
             _barsHeld = 0;
             SubmitOrder(OrderFactory.Market(Config.MarketKey, OrderSide.Buy, _instrument.MakeQuantity(quantity)));
             Log.LogInformation(

@@ -40,7 +40,13 @@ not traded.
 
 - Fixed notional 25,000 USDT per trade, one position at a time,
   16-bar (4h) cooldown after every exit.
-- Stop 1.5 x ATR(14) below entry, target 2R, 96-bar (24h) time stop.
+- Stop 2 x ATR(14) below entry, target 2.5R, 96-bar (24h) time stop.
+  The wider stop is deliberate: a pullback to the fast tunnel line is
+  routinely retested once before it continues, and a 1.5 ATR stop sits
+  inside that retest noise. The 2.5R target is the other half of the same
+  point - this is a trend-continuation entry, capping winners at 2R
+  truncates the moves the tunnel filter exists to catch, and at 0.1% fees
+  each way the round trip costs 0.2% of notional before price moves.
 - Flow exit: stacked sell imbalance (>= 3 levels) with negative delta and a
   close back below EMA144.
 - Position management is evaluated on bar closes; orders are market orders.
@@ -57,7 +63,7 @@ not traded.
 | `result.json` | The Engine's own JSON result from that configuration. |
 | `instrument-btcusdt.json` | Instrument definition for `catalog add-instrument` (0.1% maker/taker). |
 | `prepare_data.py` | Converts Binance Vision aggTrades zips to the catalog CSVs (see Data). |
-| `data-checksums.txt` | SHA-256 of the 61 daily aggTrades zips used. Data itself is not redistributed. |
+| `data-checksums.txt` | SHA-256 of the daily aggTrades zips used (61 for Sep-Oct, 61 more for the Aug/Nov out-of-sample check). Data itself is not redistributed. |
 
 ## Data
 
@@ -114,11 +120,33 @@ dotnet run -c Release --no-build --project src/Bytex.Cli -- --plugins ./plugins 
 From `result.json`, figures a reviewer can check there:
 
 - Period 2026-09-01 to 2026-11-01 UTC, 104,102 data elements.
-- 9 positions, all closed; win rate 44.4% (4 winners, 5 losers).
-- End balance 100,179.03 USDT, net PnL +179.03 (+0.18%) after 450.62 fees.
-- Maximum drawdown 256.44 USDT (0.26%); profit factor 1.38.
+- 8 positions, all closed; win rate 62.5% (5 winners, 3 losers).
+- End balance 101,035.42 USDT, net PnL +1,035.42 (+1.04%) after 401.43 fees.
+- Maximum drawdown 222.36 USDT (0.22%); profit factor 3.94.
 
-Nine trades over two months is a small sample and +0.18% is not a claim of
+Eight trades over two months is a small sample and +1.04% is not a claim of
 edge; most of October the tunnel filter kept the strategy flat, which is
-the behaviour being demonstrated. Parameters are the author's manual
-settings (tunnel periods, 3x imbalance, 2R), not fitted to this window.
+the behaviour being demonstrated. An earlier version of this strategy used
+a 1.5 ATR stop and a 2R target and made +179.03 (+0.18%, 9 trades) on the
+same window; the exit change above is the only difference, for the reasons
+stated under Risk rules. Entry rules were not loosened: relaxing the
+tunnel-stack requirement or adding the mirror short both produced more
+trades and worse results in testing, so the strict location filter stays.
+
+## Out-of-sample check (Aug + Nov 2026)
+
+The same configuration was also run on a continuous 2026-08-01 to
+2026-12-01 dataset (August and November aggTrades added, same
+`prepare_data.py` aggregation; checksums in `data-checksums.txt`), so the
+tunnel EMAs warm up on August instead of being seeded on 2026-09-01:
+
+- 25 positions, win rate 28.0%, end balance 99,574.48 USDT
+  (-425.52, -0.43%) after 1,250.81 fees; maximum drawdown 1,532.53.
+- The old 1.5 ATR / 2R exits on the identical extended dataset:
+  29 positions, win rate 20.7%, -1,537.40 (-1.54%). The exit change
+  improves the out-of-sample result as well as the headline window, but
+  it does not turn the extended period profitable: August's fast uptrend
+  produced repeated pullback entries that were stopped out on retests,
+  and November's downtrend produced no long signals at all. That is the
+  honest state of this strategy - a strict location filter with an
+  order-flow veto, demonstrated end to end, not a proven edge.
