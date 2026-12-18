@@ -1,0 +1,340 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only pullback entry: only buys near the low of the recent range while the fast EMA is above the slow EMA and price has held above support for several bars. Exits through a stop under support (ATR buffer) or a target at the range high.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "fastEma:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "slowEma:bars"
+    },
+    {
+      "from": "fastEma:value",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "slowEma:value",
+      "to": "trendUp:b"
+    },
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "nearSupport:value"
+    },
+    {
+      "from": "range:low",
+      "to": "nearSupport:reference"
+    },
+    {
+      "from": "nearSupport:value",
+      "to": "closeEnough:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveSupport:a"
+    },
+    {
+      "from": "range:low",
+      "to": "aboveSupport:b"
+    },
+    {
+      "from": "aboveSupport:out",
+      "to": "held:in"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "closeEnough:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "held:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "range:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "range:high",
+      "to": "protect:targetLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "leshu-trend-pullback",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "trend",
+      "pullback",
+      "mean-reversion"
+    ]
+  },
+  "name": "Trend pullback to range support",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "fastEma",
+      "params": {
+        "period": {
+          "$param": "fast"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "slowEma",
+      "params": {
+        "period": {
+          "$param": "slow"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "trendUp",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "range",
+      "params": {
+        "lookback": {
+          "$param": "lookback"
+        }
+      },
+      "type": "level.range"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "nearSupport",
+      "params": {
+        "unit": "percent"
+      },
+      "type": "ind.distance"
+    },
+    {
+      "id": "closeEnough",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "nearPct"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "aboveSupport",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "held",
+      "params": {
+        "bars": {
+          "$param": "holdBars"
+        }
+      },
+      "type": "cond.holdFor"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "bufferAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "level",
+          "value": "0"
+        },
+        "trail": {
+          "afterR": "1",
+          "enabled": false,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Fast EMA",
+      "max": "200",
+      "min": "2",
+      "name": "fast",
+      "step": "1",
+      "type": "int",
+      "value": "12"
+    },
+    {
+      "label": "Slow EMA",
+      "max": "400",
+      "min": "3",
+      "name": "slow",
+      "step": "1",
+      "type": "int",
+      "value": "48"
+    },
+    {
+      "label": "Range lookback (bars)",
+      "max": "400",
+      "min": "10",
+      "name": "lookback",
+      "step": "1",
+      "type": "int",
+      "value": "120"
+    },
+    {
+      "label": "Hold above support for (bars)",
+      "max": "50",
+      "min": "1",
+      "name": "holdBars",
+      "step": "1",
+      "type": "int",
+      "value": "3"
+    },
+    {
+      "label": "Near support within (%)",
+      "max": "3",
+      "min": "0.05",
+      "name": "nearPct",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.35"
+    },
+    {
+      "label": "Buffer under support (ATR)",
+      "max": "3",
+      "min": "0.1",
+      "name": "bufferAtr",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.6"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "10",
+      "min": "0.001",
+      "name": "size",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.1"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "trendUp",
+        "closeEnough",
+        "aboveSupport",
+        "held",
+        "setup"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
