@@ -44,4 +44,4 @@ The input is last-price BTCUSDT spot data at one-hour resolution. It contains 5,
 
 The strategy is long-only and holds at most one position. Each entry is 0.05 BTC, capped at 5,000 USDT notional and 25% of free balance. The initial stop is 1.5 ATR below entry, the target is 2R, and the stop moves to breakeven after 1R. A bearish EMA(12)/EMA(36) cross closes the position.
 
-The hourly run produced 58 fills and closed 29 positions. The final USDT account value was 999,887.85 USDT from 1,000,000.00 USDT, a realized loss of 112.15 USDT (-0.01%). Maximum drawdown was 112.15 USDT (0.01%).
+The regenerated hourly run produced 58 fills and closed 29 positions. Ten positions won, for a 34.48% win rate. Fees totaled 152.034975 USDT. The final USDT account value was 999,887.85 USDT from 1,000,000.00 USDT, a net realized loss of 112.15 USDT (-0.01%). Maximum drawdown was 112.15 USDT (0.01%).
