@@ -96,4 +96,65 @@ public sealed class RetryAndRateLimitTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new RateLimiter(0, TimeSpan.FromSeconds(1)));
     }
+
+    // A venue that refuses a request with 429 says in Retry-After when it will listen again (RFC 9110 10.2.3).
+    // Retrying on this policy's own schedule instead arrives inside the window the venue just closed, is refused
+    // again, and each refusal counts towards the ban the venue is keeping. The venue's number is therefore a floor.
+    [Fact]
+    public void The_policy_delay_stands_when_the_venue_asked_for_nothing()
+    {
+        Assert.Equal(TimeSpan.FromMilliseconds(250), RetryPolicy.WaitBeforeRetry(TimeSpan.FromMilliseconds(250), null));
+    }
+
+    [Fact]
+    public void The_venues_own_wait_wins_when_it_is_longer()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(2), RetryPolicy.WaitBeforeRetry(TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
+    public void A_longer_policy_wait_is_not_shortened_by_the_venue()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(5), RetryPolicy.WaitBeforeRetry(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(1)));
+    }
+
+    [Fact]
+    public void A_venue_wait_of_zero_leaves_the_policy_delay_alone()
+    {
+        Assert.Equal(TimeSpan.FromMilliseconds(250), RetryPolicy.WaitBeforeRetry(TimeSpan.FromMilliseconds(250), TimeSpan.Zero));
+    }
+
+
+    [Fact]
+    public void A_Retry_After_in_seconds_is_the_wait_the_venue_asked_for()
+    {
+        System.Net.Http.Headers.RetryConditionHeaderValue header = new(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(TimeSpan.FromSeconds(30), RetryPolicy.WaitFromRetryAfter(header, DateTimeOffset.UnixEpoch));
+    }
+
+    [Fact]
+    public void A_Retry_After_as_an_HTTP_date_is_the_time_left_until_it()
+    {
+        // RFC 9110 allows the date form; the wait is the distance to that instant, not a fixed backoff.
+        DateTimeOffset now = new(2026, 12, 18, 21, 0, 0, TimeSpan.Zero);
+        System.Net.Http.Headers.RetryConditionHeaderValue header = new(now.AddSeconds(45));
+
+        Assert.Equal(TimeSpan.FromSeconds(45), RetryPolicy.WaitFromRetryAfter(header, now));
+    }
+
+    [Fact]
+    public void A_Retry_After_that_has_already_passed_asks_for_no_wait()
+    {
+        DateTimeOffset now = new(2026, 12, 18, 21, 0, 0, TimeSpan.Zero);
+        System.Net.Http.Headers.RetryConditionHeaderValue header = new(now.AddSeconds(-5));
+
+        Assert.Null(RetryPolicy.WaitFromRetryAfter(header, now));
+    }
+
+    [Fact]
+    public void A_response_with_no_Retry_After_asks_for_no_wait()
+    {
+        Assert.Null(RetryPolicy.WaitFromRetryAfter(null, DateTimeOffset.UnixEpoch));
+    }
 }

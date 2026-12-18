@@ -104,6 +104,47 @@ public sealed record RetryPolicy(int MaxAttempts = 3, TimeSpan? InitialDelay = n
         ms = Math.Min(ms, Max.TotalMilliseconds);
         return TimeSpan.FromMilliseconds(ms + Random.Shared.Next(0, MaxJitterMs));
     }
+
+    /// <summary>
+    /// The wait before a retry, which is the policy's own backoff unless the venue asked for longer.
+    ///
+    /// <para>
+    /// A venue that answers 429 sends <c>Retry-After</c> saying when it will listen again. Retrying on this policy's
+    /// schedule instead of that one arrives inside the window the venue just closed, is refused again, and each
+    /// refusal counts towards the ban the venue is keeping. The venue's own number is therefore the floor, and the
+    /// policy still wins when it would wait longer.
+    /// </para>
+    /// </summary>
+    public static TimeSpan WaitBeforeRetry(TimeSpan policyDelay, TimeSpan? serverDelay) =>
+        serverDelay is { } asked && asked > policyDelay ? asked : policyDelay;
+
+    /// <summary>
+    /// The wait a venue asked for, read from <c>Retry-After</c> in either form the header allows: a number of
+    /// seconds, or an HTTP date. Null when the header is absent, unreadable, or already in the past - a venue that
+    /// is not asking for a wait has asked for nothing.
+    /// </summary>
+    /// <param name="header">The response's <c>Retry-After</c>, or null when it sent none.</param>
+    /// <param name="now">The current time, passed in rather than read, so the date form can be tested.</param>
+    public static TimeSpan? WaitFromRetryAfter(System.Net.Http.Headers.RetryConditionHeaderValue? header, DateTimeOffset now)
+    {
+        if (header is null)
+        {
+            return null;
+        }
+
+        if (header.Delta is { } delta)
+        {
+            return delta > TimeSpan.Zero ? delta : null;
+        }
+
+        if (header.Date is { } date)
+        {
+            TimeSpan wait = date - now;
+            return wait > TimeSpan.Zero ? wait : null;
+        }
+
+        return null;
+    }
 }
 
 public sealed class VenueHttpException : Exception
@@ -186,6 +227,7 @@ public sealed class HttpClientWrapper : IDisposable
     public async Task<byte[]> GetBytesAsync(string path, IReadOnlyDictionary<string, string>? query = null, IReadOnlyDictionary<string, string>? headers = null, int weight = 1, CancellationToken ct = default)
     {
         string url = query is { Count: > 0 } ? path + (path.Contains('?') ? "&" : "?") + BuildQuery(query) : path;
+        TimeSpan? serverDelay = null;
         for (int attempt = 1; ; attempt++)
         {
             if (_limiter is not null)
@@ -219,6 +261,7 @@ public sealed class HttpClientWrapper : IDisposable
                     throw error;
                 }
 
+                serverDelay = ServerDelay(response);
                 _log.LogWarning("GET {Url} failed with {Status}; retrying (attempt {Attempt})", url, (int)response.StatusCode, attempt);
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
@@ -231,7 +274,8 @@ public sealed class HttpClientWrapper : IDisposable
                 _log.LogWarning("GET {Url} failed: {Message}; retrying (attempt {Attempt})", url, e.Message, attempt);
             }
 
-            await Task.Delay(_retry.DelayFor(attempt), ct).ConfigureAwait(false);
+            await Task.Delay(RetryPolicy.WaitBeforeRetry(_retry.DelayFor(attempt), serverDelay), ct).ConfigureAwait(false);
+            serverDelay = null;
         }
     }
 
@@ -246,6 +290,7 @@ public sealed class HttpClientWrapper : IDisposable
         // headers and give every attempt a content of its own; otherwise a retried POST has nothing left to send.
         byte[]? payload = body is null ? null : await body.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
         List<KeyValuePair<string, IEnumerable<string>>>? contentHeaders = body?.Headers.ToList();
+        TimeSpan? serverDelay = null;
         for (int attempt = 1; ; attempt++)
         {
             if (_limiter is not null)
@@ -289,6 +334,7 @@ public sealed class HttpClientWrapper : IDisposable
                     throw error;
                 }
 
+                serverDelay = ServerDelay(response);
                 _log.LogWarning("{Method} {Url} failed with {Status}; retrying (attempt {Attempt})", method, url, (int)response.StatusCode, attempt);
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
@@ -301,7 +347,8 @@ public sealed class HttpClientWrapper : IDisposable
                 _log.LogWarning("{Method} {Url} failed: {Message}; retrying (attempt {Attempt})", method, url, e.Message, attempt);
             }
 
-            await Task.Delay(_retry.DelayFor(attempt), ct).ConfigureAwait(false);
+            await Task.Delay(RetryPolicy.WaitBeforeRetry(_retry.DelayFor(attempt), serverDelay), ct).ConfigureAwait(false);
+            serverDelay = null;
         }
     }
 
@@ -315,6 +362,10 @@ public sealed class HttpClientWrapper : IDisposable
         string.Join('&', query.Select(kv => Uri.EscapeDataString(kv.Key) + "=" + Uri.EscapeDataString(kv.Value)));
 
     private static string Truncate(string text) => LogText.Truncate(text, LogText.MaxBodyLength);
+
+    /// <summary>How long the venue asked this client to wait, from the response's own <c>Retry-After</c>.</summary>
+    private static TimeSpan? ServerDelay(HttpResponseMessage response) =>
+        RetryPolicy.WaitFromRetryAfter(response.Headers.RetryAfter, DateTimeOffset.UtcNow);
 
     public void Dispose() => _http.Dispose();
 }
