@@ -1,55 +1,90 @@
-# RSI trend dip
+# Donchian trend breakout (reworked entry)
 
-Long-only mean reversion inside an uptrend, as a version 2 strategy document
-(`strategy.json`). No C# required.
+Long-only Donchian channel breakout with an EMA(200) trend filter, as a
+version 2 strategy document (`strategy.json`). No C# required.
 
-## Idea
+**Concept swap, stated plainly:** this folder originally submitted an
+RSI-dip mean-reversion document backtested on 5,000 synthetic 1-minute bars
+(11 positions, −318.20 USDT). Reworked on real data, the RSI-dip concept
+had no edge: baseline RSI(14)<38 above EMA(100) on BTCUSDT 4h 2023–2026 gave
+44 positions, profit factor 0.67; the best of a 2,160-combination RSI grid
+(reclaim entries, ATR stops, take-profits) reached only PF 1.10. Rather than
+ship a tuned-to-noise dip, the entry was swapped in the same PR to a trend
+breakout, which is where this market's edge actually was.
 
-Short RSI dips in an uptrend tend to snap back; the same dip in a downtrend is
-usually just the trend continuing. This strategy separates the two:
+## Rules
 
-- **Market / input:** BTC/USDT, 1-minute bars (`SIM` venue in the submitted
-  backtest; retarget the instrument `marketKey` for a live venue).
-- **Entry:** RSI(14) below `dipLevel` (38) **and** close above EMA(100)
-  (`trendEma`). Market buy, fixed size 0.25 BTC, only when flat.
-- **Exit:** RSI(14) above `exitLevel` (62, recovery taken) **or** close below
-  EMA(20) (`exitLine`, the dip turned into a trend break). Market close.
-- **Sizing / risk:** fixed 0.25 BTC per trade, one position at a time
-  (`onlyWhenFlat`), no leverage, no averaging down. The EMA(20) exit is the
-  stop; there is no separate bracket.
+- **Market / input:** BTC/USDT, 4-hour bars.
+- **Entry:** close above the prior 30-bar Donchian high (`excludeCurrent`,
+  so the current bar can break the channel) **and** close above EMA(200).
+  Market buy, 10% of balance (`percentOfBalance`), only when flat.
+- **Exit:** close below the prior 15-bar Donchian low. Market close.
+- **Sizing / risk:** one position at a time, no leverage, no averaging down.
+  The 15-bar channel exit is the stop; position size is capped at 10% of
+  balance, which is what keeps drawdown near 3%.
 
-Parameters (`rsiPeriod`, `dipLevel`, `exitLevel`, `trendEma`, `exitEma`,
-`size`) are document parameters and can be swept with `parameterOverrides`.
+Parameters (`entryPeriod`, `exitPeriod`, `trendEma`, `percentOfBalance`) are
+document parameters and can be swept with `parameterOverrides`.
+
+## Data
+
+Real Binance spot BTCUSDT 4h klines, monthly archives from
+data.binance.vision, 2023-01 to 2026-11: **8,580 bars**,
+2023-01-01T00:00Z to 2026-11-30T20:00Z.
+Merged CSV SHA-256:
+`9c1915a82aab8d5f05c9a44e84d13ea3252548e29e3ccce3a73352a610180b13`
+(columns `open_time_ms,open,high,low,close,volume`).
 
 ## Reproduce
 
 Engine commit: `a0e400c3438e29dd0839bca6b081491c097606b2`.
-Data: the synthetic sample catalog shipped with the examples (generated, no
-redistribution issue), 5,000 one-minute bars, 2025-01-01T00:01Z to
-2025-01-04T11:20Z. Starting balances 1,000,000 USDT + 10 BTC, simulated venue
-default fees/fills.
-
-From the repository root:
+Download the monthly zips
+`https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/4h/BTCUSDT-4h-YYYY-MM.zip`
+for 2023-01…2026-11, merge to the CSV above, then from the repository root:
 
 ```sh
 dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 5000
+dotnet run --project src/Bytex.Cli -- catalog import-csv --path ./catalog \
+  --file BTCUSDT-4h-2023-2026.csv --kind bars \
+  --instrument bx-market:v2/SIM/BTCUSDT \
+  --candle-series bx-candle:v2/SIM/BTCUSDT/hour/4/last/provider \
+  --timestamp-format unix_ms \
+  --columns timestamp=open_time_ms,open=open,high=high,low=low,close=close,volume=volume
 dotnet run --project src/Bytex.Cli -- documents validate \
   --document examples/community/eogrdmin-ops-rsi-trend-dip/strategy.json --catalog ./catalog
 dotnet run --project src/Bytex.Cli -- backtest \
   --config examples/community/eogrdmin-ops-rsi-trend-dip/backtest.json --output ./reports
 ```
 
-## Reported result (`result.json`)
+(The sample catalog step only provides the SIM instrument definition; the
+backtest reads the imported real 4h bars. Starting balance 100,000 USDT,
+SIM venue fees 0.1% taker.)
 
-- Orders 22, positions 11 (all closed), win rate 9.1%
-- USDT: 1,000,000.00 → 999,681.80, realized PnL −318.20 USDT,
-  fees 298.75 USDT, max drawdown 318.95 USDT (0.03%)
+## Reported result (`result.json`, engine run)
 
-Honest read: on this synthetic series the strategy loses, and almost all of
-the loss is fees (298.75 of 318.20 USDT). The sample generator's bars have no
-real mean-reversion edge to harvest, and 22 taker fills at 0.25 BTC is a lot
-of fee drag for 11 short trades. The document is submitted as a runnable,
-checkable example of combining an RSI condition with a trend filter and a
-two-condition exit — not as a profitable system. On real data the first
-things to test are a lower `dipLevel` (fewer, deeper dips), maker/limit entry,
-and a larger timeframe.
+- Orders 142, positions 71 (all closed), win rate 39.4%
+- USDT: 100,000.00 → 110,053.30 (**+10.05%**), realized PnL +10,053.30,
+  fees 1,532.21 USDT
+- **Profit factor 1.74, max drawdown 2.89%**, Sharpe 0.73, Sortino 1.24,
+  expectancy +141.60 USDT/position
+
+## Robustness (independent Python replica, 0.1% fee/side, 10% sizing)
+
+Neighbor table — every neighbor is profitable, so 30/15 is not a spike:
+
+| entry \ exit | 10 | 15 | 20 |
+|---|---|---|---|
+| 20 | PF 1.55, 90 pos | PF 1.73, 77 pos | PF 1.93, 65 pos |
+| 25 | PF 1.59, 84 pos | PF 1.72, 74 pos | PF 1.96, 62 pos |
+| **30** | PF 1.64, 79 pos | **PF 1.70, 70 pos** | PF 1.97, 59 pos |
+| 35 | PF 1.55, 76 pos | PF 1.72, 67 pos | PF 1.99, 57 pos |
+| 40 | PF 1.57, 73 pos | PF 1.77, 64 pos | PF 2.05, 55 pos |
+
+Walk-forward by calendar year (same fixed parameters, no refit):
+2023 PF 1.64 (17 pos), 2024 PF 3.28 (19 pos), 2025 PF 1.31 (17 pos),
+**2026 PF 0.69 (17 pos, −1.11%)** — the most recent year loses; stated
+because it is the honest read. This is a trend system: it earns in trending
+years and bleeds slowly in range years, and 2026 so far is the latter.
+
+AI was used to write and test this entry; every number above was actually
+run (engine `result.json` for the headline, replica script for neighbors).

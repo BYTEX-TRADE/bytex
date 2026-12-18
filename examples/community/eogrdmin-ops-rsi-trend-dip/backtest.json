@@ -1,16 +1,16 @@
 {
-  "engine": { "runId": "rsi-trend-dip", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "engine": { "runId": "donchian-trend-breakout", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
   "venues": [
-    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] }
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT"] }
   ],
   "data": [
-    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/4/last/provider" }
   ],
   "strategies": [
     {
       "providerId": "bytex.document",
-      "name": "RSI trend dip",
-      "payload": { "documentPath": "./examples/community/eogrdmin-ops-rsi-trend-dip/strategy.json", "strategyId": "RsiTrendDip-001" }
+      "name": "Donchian trend breakout",
+      "payload": { "documentPath": "./examples/community/eogrdmin-ops-rsi-trend-dip/strategy.json", "strategyId": "DonchianTrendBreakout-001" }
     }
   ],
   "outputDirectory": "./reports"
