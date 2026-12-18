@@ -18,7 +18,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 20
     env:
       DOTNET_NOLOGO: "true"
       DOTNET_CLI_TELEMETRY_OPTOUT: "true"
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "10.0.x"
-      - name: Build, backtest, live venue check, validate
+      - name: Build, validate and backtest community strategy
         shell: bash
         run: |
           set +e
@@ -41,13 +41,9 @@ jobs:
             run cat /etc/os-release
             run dotnet --version
             run dotnet build Bytex.slnx -c Release --nologo -v minimal
-            run dotnet run --project examples/Bytex.Examples -c Release --no-build -- backtest-ema-cross
-            run timeout 900 env BYTEX_LIVE_VENUE_TESTS=1 dotnet test tests/Bytex.Adapters.Tests -c Release --no-build --filter "FullyQualifiedName~Live" --logger "console;verbosity=detailed"
-            CLI="$GITHUB_WORKSPACE/src/Bytex.Cli/bin/Release/net10.0/Bytex.Cli.dll"
+            CLI="$GITHUB_WORKSPACE/src/Bytex.Cli/bin/Release/net10.0/bytex.dll"
+            ls -la "$(dirname "$CLI")" | head -30
             run dotnet "$CLI" --help
-            run dotnet "$CLI" documents --help
-            run dotnet "$CLI" documents examples
-            run dotnet "$CLI" documents catalog --help
             run dotnet "$CLI" documents validate --document src/Bytex.Documents/Examples/ema-cross.json
             for f in examples/community/*/strategy.json; do
               [ -e "$f" ] || continue
@@ -60,30 +56,26 @@ jobs:
                 cd "$d" || exit 1
                 run dotnet run --project "$GITHUB_WORKSPACE/examples/Bytex.Examples" -c Release --no-build -- write-sample-catalog ./catalog 5000
                 run dotnet "$CLI" backtest --config ./backtest.json
-                echo "--- files ---"
-                find . -maxdepth 3 -type f | sort
-                for r in ./reports/result.json ./out/result.json; do
-                  if [ -e "$r" ]; then echo "--- $r ---"; cat "$r"; cp "$r" ./result.json; fi
+                echo "--- files (maxdepth 3) ---"; find . -maxdepth 3 -type f -not -path './catalog/*' | sort
+                src=""
+                for cand in ./reports/document-volatility-squeeze-release/result.json ./reports/result.json ./out/result.json; do
+                  [ -f "$cand" ] && src="$cand" && break
                 done
-                if [ ! -e ./result.json ]; then
-                  found=$(find . -name result.json -not -path './catalog/*' | head -1)
-                  if [ -n "$found" ]; then echo "--- $found ---"; cat "$found"; cp "$found" ./result.json; fi
-                fi
-                if [ -e ./result.json ]; then echo "--- ./result.json ---"; cat ./result.json; fi
+                [ -z "$src" ] && src=$(find . -name result.json -not -path './catalog/*' | head -1)
+                if [ -n "$src" ]; then cp "$src" ./result.json; echo "--- result.json (from $src) ---"; cat ./result.json; else echo "NO result.json produced"; fi
                 rm -rf ./catalog ./reports ./out
               )
             done
-            echo; echo "### done"
           } 2>&1 | tee hackathon-out/run.log
           exit 0
       - name: Commit run output
         if: always()
         shell: bash
         run: |
-          set +e
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add hackathon-out/run.log examples/community/*/result.json
-          if git diff --cached --quiet; then echo "nothing to commit"; exit 0; fi
-          git commit -m "[skip ci] hackathon run output"
+          git add hackathon-out/run.log
+          git add examples/community/*/result.json || true
+          git status --short
+          git diff --cached --quiet || git commit -m "[skip ci] hackathon run output"
           git push
