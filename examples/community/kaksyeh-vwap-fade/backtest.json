@@ -1,0 +1,35 @@
+{
+    "data": [
+        {
+            "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+            "catalogPath": "./catalog",
+            "dataKind": "bars"
+        }
+    ],
+    "engine": {
+        "runId": "kaksyeh-vwap-fade-2025",
+        "tradingRuntime": {
+            "moduleHostId": "BACKTESTER-001"
+        }
+    },
+    "outputDirectory": "./reports",
+    "strategies": [
+        {
+            "name": "VWAP stretch fade (kaksyeh)",
+            "payload": {
+                "documentPath": "./examples/community/kaksyeh-vwap-fade/strategy.json",
+                "strategyId": "VwapFade-001"
+            },
+            "providerId": "bytex.document"
+        }
+    ],
+    "venues": [
+        {
+            "accountType": "cash",
+            "startingBalances": [
+                "100000 USDT"
+            ],
+            "venue": "BINANCE"
+        }
+    ]
+}
