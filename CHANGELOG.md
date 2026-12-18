@@ -7,6 +7,12 @@ change public APIs; a patch version only fixes.
 
 ## [Unreleased]
 
+### Added
+
+- Chaikin Money Flow indicator (`ChaikinMoneyFlow`, factory name `CMF`):
+  volume-weighted money-flow multiplier over a rolling period, value in
+  -1..1, refusing quote/trade/raw updates like MFI.
+
 The 0.11.0 candidate below is awaiting review and owner acceptance; it has not
 been published.
 

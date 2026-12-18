@@ -51,6 +51,17 @@ class Bytex.Indicators.BookImbalance : Bytex.Indicators.Indicator, Bytex.Core.In
     Update(Bytex.Core.Model.Data.TradeTick tick) -> System.Void
     UpdateRaw(System.Decimal value) -> System.Void
     Value : System.Decimal { get; }
+class Bytex.Indicators.ChaikinMoneyFlow : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
+    .ctor(System.Int32 period = 20)
+    DefaultPeriod = 20 : System.Int32
+    Period : System.Int32 { get; }
+    Reset() -> System.Void
+    Update(Bytex.Core.Model.Data.Bar bar) -> System.Void
+    Update(Bytex.Core.Model.Data.QuoteTick tick) -> System.Void
+    Update(Bytex.Core.Model.Data.TradeTick tick) -> System.Void
+    Update(System.Decimal high, System.Decimal low, System.Decimal close, System.Decimal volume) -> System.Void
+    UpdateRaw(System.Decimal value) -> System.Void
+    Value : System.Decimal { get; }
 class Bytex.Indicators.BuiltinIndicatorFactory : Bytex.Core.Indicators.IIndicatorFactory
     .ctor()
     Create(System.String name, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> parameters) -> Bytex.Core.Indicators.IIndicator
