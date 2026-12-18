@@ -163,6 +163,44 @@ public sealed class NodeStoreTests : IDisposable
         Assert.Empty(store.Read(from: DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1)));
     }
 
+    // Why: the journal is what explains a run afterwards, and the first thing that explains it is what the account held
+    // when the node came up. An execution client reports that as it connects; the journal only started listening once
+    // every client had connected, so the balances reported at connect were never written.
+    [Fact]
+    public async Task The_balances_an_execution_client_reports_as_it_connects_are_in_the_journal()
+    {
+        Journal journal = new();
+        PluginRegistry registry = new();
+        registry.AddDataClientFactory(new FakeDataClientFactory(journal));
+        registry.AddExecutionClientFactory(new FakeExecutionClientFactory(journal));
+        TradingNodeConfig config = new()
+        {
+            TradingRuntime = new TradingRuntimeConfig { Environment = TradingEnvironment.Live, ModuleHostId = new ModuleHostId("TESTER-004") },
+            DataClients = [new ClientEntry("FAKE", "FAKE-DATA", new FakeDataClientConfig())],
+            ExecutionClients = [new ClientEntry("FAKE", "FAKE-EXEC", new FakeExecutionClientConfig())],
+            HeartbeatInterval = TimeSpan.Zero,
+            ReconcileOnStart = false,
+            Store = new NodeStoreConfig { Directory = _directory },
+        };
+
+        await using (TradingNode node = new(config, registry))
+        {
+            node.AddInstrument(TestInstruments.BtcUsdt("FAKE"));
+            node.Build();
+
+            // A second venue's client, connected after the first: the first one's report is on the loop, and handled,
+            // before the second is even started, so what is asserted below does not depend on timing.
+            node.AddExecutionClient(new FakeExecutionClient(new ClientId("OTHER-EXEC"), new Venue("OTHER"), node.TradingRuntime.Services, journal));
+
+            await node.StartAsync().WaitAsync(_timeout);
+            await node.StopAsync().WaitAsync(_timeout);
+        }
+
+        await using NodeStore store = new(new NodeStoreConfig { Directory = _directory });
+        Assert.Contains(store.Read(), r => r.Kind == "accountEvent" && r.Source == "AccountState"
+            && r.Payload!.Value.GetProperty("accountId").GetString() == "FAKE-001");
+    }
+
     [Fact]
     public async Task A_node_without_a_store_keeps_nothing_and_writes_nowhere()
     {
