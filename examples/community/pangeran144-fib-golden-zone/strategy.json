@@ -1,0 +1,428 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only pullback entry: in an EMA uptrend, buy when price reclaims the 0.618 retracement of the recent swing range while RSI turns back up through its trigger, with the stop parked below the 0.786 level, a 2R target, a breakeven trail after 1R and a time stop.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "range:high",
+      "to": "fib:high"
+    },
+    {
+      "from": "range:low",
+      "to": "fib:low"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaFast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaSlow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "emaSlow:value",
+      "to": "trendUp:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveSlow:a"
+    },
+    {
+      "from": "emaSlow:value",
+      "to": "aboveSlow:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim618:value"
+    },
+    {
+      "from": "fib:r618",
+      "to": "reclaim618:reference"
+    },
+    {
+      "from": "bars:close",
+      "to": "stillPullback:a"
+    },
+    {
+      "from": "fib:r382",
+      "to": "stillPullback:b"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiTurn:a"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "setupA:a"
+    },
+    {
+      "from": "aboveSlow:out",
+      "to": "setupA:b"
+    },
+    {
+      "from": "reclaim618:out",
+      "to": "setupA:c"
+    },
+    {
+      "from": "stillPullback:out",
+      "to": "setupA:d"
+    },
+    {
+      "from": "rsiTurn:out",
+      "to": "setupB:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "setupB:b"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "setupB:c"
+    },
+    {
+      "from": "setupA:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "setupB:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "fib:r786",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "fib:r786",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "pangeran144-fib-golden-zone",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "intermediate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "pullback",
+      "fibonacci",
+      "trend"
+    ]
+  },
+  "name": "Fibonacci golden-zone pullback",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "range",
+      "params": {
+        "excludeCurrent": true,
+        "lookback": {
+          "$param": "rangeLookback"
+        }
+      },
+      "type": "level.range"
+    },
+    {
+      "id": "fib",
+      "params": {
+        "direction": "up"
+      },
+      "type": "level.fib"
+    },
+    {
+      "id": "emaFast",
+      "params": {
+        "period": {
+          "$param": "trendFast"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "emaSlow",
+      "params": {
+        "period": {
+          "$param": "trendSlow"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "trendUp",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "aboveSlow",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "reclaim618",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "stillPullback",
+      "params": {
+        "op": "lt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rsiTurn",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "rsiTrigger"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": 12
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "dailyLoss",
+      "params": {
+        "limit": "2",
+        "unit": "percentOfBalance"
+      },
+      "type": "risk.dailyLoss"
+    },
+    {
+      "id": "setupA",
+      "type": "cond.all"
+    },
+    {
+      "id": "setupB",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopBufferAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": {
+          "$param": "timeStop"
+        },
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Swing range lookback (bars)",
+      "max": "500",
+      "min": "20",
+      "name": "rangeLookback",
+      "step": "5",
+      "type": "int",
+      "value": "240"
+    },
+    {
+      "label": "Trend EMA fast",
+      "max": "200",
+      "min": "5",
+      "name": "trendFast",
+      "step": "1",
+      "type": "int",
+      "value": "30"
+    },
+    {
+      "label": "Trend EMA slow",
+      "max": "500",
+      "min": "20",
+      "name": "trendSlow",
+      "step": "5",
+      "type": "int",
+      "value": "240"
+    },
+    {
+      "label": "RSI reclaim trigger",
+      "max": "60",
+      "min": "30",
+      "name": "rsiTrigger",
+      "step": "1",
+      "type": "decimal",
+      "value": "45"
+    },
+    {
+      "label": "Stop buffer below 0.786 (ATR)",
+      "max": "2",
+      "min": "0",
+      "name": "stopBufferAtr",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.25"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.75"
+    },
+    {
+      "label": "Time stop (bars)",
+      "max": "2000",
+      "min": "0",
+      "name": "timeStop",
+      "step": "10",
+      "type": "int",
+      "value": "180"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "trendUp",
+        "aboveSlow",
+        "reclaim618",
+        "stillPullback",
+        "rsiTurn",
+        "setupA",
+        "setupB",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
