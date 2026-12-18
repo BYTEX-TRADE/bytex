@@ -10,6 +10,12 @@ change public APIs; a patch version only fixes.
 The 0.11.0 candidate below is awaiting review and owner acceptance; it has not
 been published.
 
+### Added
+
+- Qstick indicator (`Qstick(period)`, factory name `QSTICK`, document node
+  `ind.qstick`): the simple moving average of each bar's body, close minus
+  open, over the period (14 by default).
+
 ## [0.11.0] - Unreleased
 
 ### Changed
