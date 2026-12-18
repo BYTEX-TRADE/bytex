@@ -184,8 +184,8 @@ class Bytex.Live.Network.RetryPolicy : System.IEquatable<Bytex.Live.Network.Retr
     MaxJitterMs = 100 : System.Int32
     None : Bytex.Live.Network.RetryPolicy static
     ToString() -> System.String
-    WaitBeforeRetry(System.TimeSpan policyDelay, System.Nullable<System.TimeSpan> serverDelay) -> System.TimeSpan static
-    WaitFromRetryAfter(System.Net.Http.Headers.RetryConditionHeaderValue header, System.DateTimeOffset now) -> System.Nullable<System.TimeSpan> static
+    WaitBeforeRetry(System.TimeSpan policyDelay, System.Nullable<System.TimeSpan> serverDelay) -> System.TimeSpan
+    WaitFromRetryAfter(System.Net.Http.Headers.RetryConditionHeaderValue header, System.DateTimeOffset now) -> System.Nullable<System.TimeSpan>
     op_Equality(Bytex.Live.Network.RetryPolicy left, Bytex.Live.Network.RetryPolicy right) -> System.Boolean
     op_Inequality(Bytex.Live.Network.RetryPolicy left, Bytex.Live.Network.RetryPolicy right) -> System.Boolean
 class Bytex.Live.Network.Secrets
