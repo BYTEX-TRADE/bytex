@@ -1,0 +1,368 @@
+{
+  "schemaVersion": "2.0",
+  "id": "session-open-drive",
+  "name": "Opening drive continuation",
+  "description": "Buys when price holds above the session open for five bars while ADX says the market is trending, inside the session window. Stops under the 20-bar low, targets 2R, trails to breakeven after 1R, leaves after a time stop. Sized at 1% risk, one position at a time, 2% daily loss cap, 10-bar cooldown after a loss.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "breakout",
+      "session",
+      "hold-confirmation",
+      "risk-managed"
+    ],
+    "createdWith": "bytex/0.6",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "adxFloor",
+      "type": "decimal",
+      "label": "Trend gate: ADX above",
+      "value": "22",
+      "min": "10",
+      "max": "40",
+      "step": "1"
+    },
+    {
+      "name": "stopLookback",
+      "type": "int",
+      "label": "Stop: lowest low of (bars)",
+      "value": "20",
+      "min": "5",
+      "max": "120",
+      "step": "5"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "1",
+      "min": "0.1",
+      "max": "3",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStop",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "120",
+      "min": "10",
+      "max": "480",
+      "step": "10"
+    },
+    {
+      "name": "confirmBars",
+      "type": "int",
+      "label": "Bars the drive must hold",
+      "value": "5",
+      "min": "1",
+      "max": "30",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "session",
+      "type": "level.session",
+      "params": {
+        "boundary": "00:00"
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "recentLow",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "stopLookback"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "trending",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxFloor"
+        }
+      }
+    },
+    {
+      "id": "sessionWindow",
+      "type": "cond.time.window",
+      "params": {
+        "from": "00:10",
+        "to": "20:00",
+        "days": "mon,tue,wed,thu,fri,sat,sun"
+      }
+    },
+    {
+      "id": "dayOk",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": 2,
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 10,
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "flat",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "inWindow",
+      "type": "flow.gate"
+    },
+    {
+      "id": "mayEnter",
+      "type": "flow.gate"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true,
+        "tag": "session-breakout-entry"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "0"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeStop"
+        }
+      }
+    },
+    {
+      "id": "aboveOpen",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "held",
+      "type": "cond.holdFor",
+      "params": {
+        "bars": {
+          "$param": "confirmBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "session:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "recentLow:bars"
+    },
+    {
+      "from": "adx:value",
+      "to": "trending:a"
+    },
+    {
+      "from": "trending:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "dayOk:ok",
+      "to": "setup:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "setup:d"
+    },
+    {
+      "from": "setup:out",
+      "to": "inWindow:in"
+    },
+    {
+      "from": "sessionWindow:out",
+      "to": "inWindow:enable"
+    },
+    {
+      "from": "inWindow:out",
+      "to": "mayEnter:in"
+    },
+    {
+      "from": "flat:ok",
+      "to": "mayEnter:enable"
+    },
+    {
+      "from": "mayEnter:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "recentLow:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "recentLow:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveOpen:a"
+    },
+    {
+      "from": "session:open",
+      "to": "aboveOpen:b"
+    },
+    {
+      "from": "aboveOpen:out",
+      "to": "held:in"
+    },
+    {
+      "from": "held:out",
+      "to": "setup:a"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Waiting for a session break",
+      "nodes": [
+        "aboveOpen",
+        "held",
+        "trending",
+        "sessionWindow",
+        "setup",
+        "inWindow",
+        "mayEnter"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": [
+        "protect"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
