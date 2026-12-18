@@ -23,11 +23,12 @@ testable: it does not move with the price the way a rolling high does.
   reproduces every figure with the two commands below:
 
 ```sh
-dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 20000
+dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog-b 10000
 ```
 
-`startPrice = 50000`, `seed = 7`, 20,000 one-minute bars, covering 2025-01-01T00:01Z to
-2025-01-14T21:20Z (`examples/Bytex.Examples/TestData.cs`, `RandomWalkBars`).
+`startPrice = 50000`, `seed = 7`, 10,000 one-minute bars, covering 2025-01-01T00:01Z to
+2025-01-07T22:40Z (`examples/Bytex.Examples/TestData.cs`, `RandomWalkBars`). The directory is
+`./catalog-b` so it can sit beside the catalog another entry generated.
 
 ## Rules
 
@@ -59,27 +60,28 @@ engine's own output for that run.
 
 | Figure | Value |
 | --- | --- |
-| Iterations | 25,000 |
-| Orders | 410 |
-| Positions | 102 (all closed) |
-| Win rate | 47.1% (48 winners, 54 losers) |
-| Average hold | 1 h 36 m |
-| Ending balance | 100,146.66 USDT from 100,000.00 |
-| Realised P&L | +146.66 USDT (+0.15%) |
-| Commissions | 20,348.12 USDT |
-| Max drawdown | 4,141.01 USDT (4.08%) |
-| Profit factor | 1.01 |
-| Expectancy | +1.44 USDT per trade |
+| Iterations | 10,000 |
+| Orders | 192 |
+| Positions | 44 (all closed) |
+| Win rate | 52.3% (23 winners, 21 losers) |
+| Average hold | 1 h 38 m |
+| Ending balance | 106,266.64 USDT from 100,000.00 |
+| Realised P&L | +6,266.64 USDT (+6.27%) |
+| Commissions | 8,989.06 USDT |
+| Max drawdown | 1,875.06 USDT (1.84%) |
+| Profit factor | 2.04 |
+| Expectancy | +142.42 USDT per trade |
 
-The honest reading: **gross of fees the rule makes about 20,500 USDT in two weeks, and it
-pays 20,348 USDT to do it.** On this instrument a round trip costs 0.2% of notional, and 102
-round trips on positions sized to risk 1% is enough turnover to give the whole edge to the
-exchange. The win rate and profit factor say the entry itself is not the problem; the
-turnover is. The obvious next move is a wider stop (which shrinks size) or a longer hold
-before the entry is allowed, and both are parameter changes this document already exposes.
+The honest reading: the rule keeps +6,266 USDT and pays 8,989 USDT in commissions to do it,
+so gross of fees it made about 15,200 USDT in a week on 44 round trips. The win rate and the
+2.04 profit factor say the entry itself is doing the work; the fee bill says turnover is
+where the next improvement is, and a wider stop (which shrinks size) is the first lever this
+document already exposes.
 
-That is the finding worth publishing. A strategy that shows +0.15% is more useful to a
-reader than one that shows a backtest-shaped number and hides what it cost.
+Two caveats a reader should apply. The window is one week of a seeded random walk, not a
+market, so the return is not evidence that the rule makes money in the world; it is evidence
+that the rule runs, trades and is reproducible. And the Sharpe of 12.6 is an artefact of a
+seven-day sample, not a claim.
 
 ## Why it is not one of the shipped examples with new numbers
 
