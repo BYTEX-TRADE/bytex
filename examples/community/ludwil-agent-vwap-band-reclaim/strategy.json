@@ -1,0 +1,67 @@
+{
+  "schemaVersion": "2.0",
+  "id": "ludwil-agent-vwap-band-reclaim",
+  "name": "VWAP band reclaim with engulfing confirmation",
+  "description": "Long-only mean reversion on BTCUSDT 1h: buys when the close reclaims the lower daily-VWAP deviation band (1.5 sigma) on a bullish engulfing bar, while MFI(14) is still below 50 and the bar falls in the liquid 12:00-21:00 UTC window. Stop under the session low (0.5 ATR buffer), 1R target, breakeven trail after 0.5R, 48-bar time stop, 12-bar cooldown after a loss. Risk 1% per trade, capped at 25% of balance notional.",
+  "metadata": { "template": false, "tags": ["mean-reversion", "vwap", "community"], "createdWith": "bytex/0.1.0", "difficulty": "simple", "runMode": "constant", "marketRegime": "ranging" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "hour", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "bandK", "type": "decimal", "label": "VWAP band width (sigma)", "value": "1.5", "min": "0.5", "max": "3", "step": "0.25" },
+    { "name": "mfiCap", "type": "decimal", "label": "MFI cap", "value": "50", "min": "20", "max": "80", "step": "5" },
+    { "name": "bufferAtr", "type": "decimal", "label": "Buffer under session low (ATR)", "value": "0.5", "min": "0.1", "max": "3", "step": "0.1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1", "min": "0.1", "max": "5", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "bands", "type": "level.vwapBands", "params": { "k": { "$param": "bandK" }, "period": 50 } },
+    { "id": "session", "type": "level.session", "params": { "boundary": "00:00" } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": 14 } },
+    { "id": "reclaim", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "engulf", "type": "cond.pattern.engulfing", "params": { "direction": "bullish" } },
+    { "id": "mfiOk", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "mfiCap" } } },
+    { "id": "liquid", "type": "cond.time.session", "params": { "start": "12:00", "end": "21:00", "phase": "inside" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": 12, "afterAnyClose": false } },
+    { "id": "setup", "type": "cond.all" },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "25" }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "bufferAtr" } } },
+        "target": { "unit": "r", "value": "1" },
+        "trail": { "enabled": true, "afterR": "0.5", "to": "breakeven", "value": "0" },
+        "timeStopBars": 48 } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "bands:bars" },
+    { "from": "bars:bars", "to": "session:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "engulf:bars" },
+    { "from": "bars:close", "to": "reclaim:value" },
+    { "from": "bands:lower", "to": "reclaim:reference" },
+    { "from": "mfi:value", "to": "mfiOk:a" },
+    { "from": "reclaim:out", "to": "setup:a" },
+    { "from": "engulf:out", "to": "setup:b" },
+    { "from": "mfiOk:out", "to": "setup:c" },
+    { "from": "liquid:out", "to": "setup:d" },
+    { "from": "setup:out", "to": "entry:a" },
+    { "from": "cooldown:ok", "to": "entry:b" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "session:low", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "session:low", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["reclaim", "engulf", "mfiOk", "liquid", "setup", "entry"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
