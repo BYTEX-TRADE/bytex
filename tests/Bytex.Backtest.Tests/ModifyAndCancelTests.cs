@@ -111,6 +111,26 @@ public sealed class ModifyAndCancelTests
     }
 
     [Fact]
+    public void Stop_order_cannot_be_modified_to_a_trigger_already_through_the_market()
+    {
+        // The venue refuses a stop placed through the market (RejectStopOrdersAtMarket), so moving a working stop
+        // through it is refused the same way: the stop keeps its old trigger and does not fire.
+        using SimHarness sim = SimHarness.Spot();
+        StopMarketOrder? order = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(99.00m))))
+            .At(1600, s => s.Modify(order!, triggerPrice: sim.Px(100.50m))) // the bid of 100.00 is already below it
+            .Quote(2000, 100.00m, 100.10m)
+            .Run();
+
+        Assert.True(order!.Events.OfType<OrderModifyRejected>().Count() == 1, $"events were {SimHarness.EventNames(order)}");
+        Assert.Contains("already through the market", order.Events.OfType<OrderModifyRejected>().Single().Reason, StringComparison.Ordinal);
+        Assert.Empty(sim.Fills(order));
+        Assert.Equal(sim.Px(99.00m), order.TriggerPrice);
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+    }
+
+    [Fact]
     public void Venue_rejects_a_quantity_modification_that_does_not_exceed_the_filled_quantity()
     {
         // Risk checks are bypassed so that the venue's own validation is what answers.

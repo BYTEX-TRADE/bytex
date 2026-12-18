@@ -652,6 +652,18 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
+        // A venue that refuses a stop placed through the market refuses a working stop moved through it too; otherwise an
+        // amend would be a way round the refusal, firing the stop at once.
+        if (_rejectStopOrdersAtMarket && triggerPrice is { } newTrigger && order.Type is OrderType.StopMarket or OrderType.StopLimit
+            && !_triggered.Contains(order.ClientOrderId) && IsStopTriggered(order.Side, newTrigger.Value, order.TriggerType))
+        {
+            _host.OnModifyRejected(
+                order,
+                string.Create(CultureInfo.InvariantCulture, $"stop trigger {newTrigger} is already through the market (bid={_bid}, ask={_ask})"),
+                ts);
+            return;
+        }
+
         Quantity newQuantity = quantity ?? order.Quantity;
         if (newQuantity <= order.FilledQuantity)
         {
