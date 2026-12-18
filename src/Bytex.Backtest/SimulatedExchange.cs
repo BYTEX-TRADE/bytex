@@ -365,35 +365,35 @@ public sealed class SimulatedExchange : IMatchingEngineHost
 
     public void ProcessQuoteTick(QuoteTick quote)
     {
-        ProcessDueCommands(quote.EventTime);
+        ProcessDueCommands(quote.CreatedTime);
         if (_engines.TryGetValue(quote.MarketKey, out OrderMatchingEngine? engine))
         {
             engine.ProcessQuote(quote);
         }
 
-        CheckMargin(quote.EventTime);
+        CheckMargin(quote.CreatedTime);
     }
 
     public void ProcessTradeTick(TradeTick trade)
     {
-        ProcessDueCommands(trade.EventTime);
+        ProcessDueCommands(trade.CreatedTime);
         if (_engines.TryGetValue(trade.MarketKey, out OrderMatchingEngine? engine))
         {
             engine.ProcessTrade(trade);
         }
 
-        CheckMargin(trade.EventTime);
+        CheckMargin(trade.CreatedTime);
     }
 
     public void ProcessBar(Bar bar)
     {
-        ProcessDueCommands(bar.EventTime);
+        ProcessDueCommands(bar.CreatedTime);
         if (_engines.TryGetValue(bar.CandleSeries.MarketKey, out OrderMatchingEngine? engine))
         {
             engine.ProcessBar(bar);
         }
 
-        CheckMargin(bar.EventTime);
+        CheckMargin(bar.CreatedTime);
     }
 
     /// <summary>

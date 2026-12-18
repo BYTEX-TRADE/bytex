@@ -151,7 +151,7 @@ internal sealed class OrderMatchingEngine
 
     public void ProcessQuote(QuoteTick quote)
     {
-        _now = quote.EventTime;
+        _now = quote.CreatedTime;
         _bid = quote.Bid.Value;
         _ask = quote.Ask.Value;
         _bidSize = quote.BidSize.Value;
@@ -165,7 +165,7 @@ internal sealed class OrderMatchingEngine
 
     public void ProcessTrade(TradeTick trade)
     {
-        _now = trade.EventTime;
+        _now = trade.CreatedTime;
         _last = trade.Price.Value;
         _printSize = trade.Size.Value;
         _barBudget = null;
@@ -224,7 +224,7 @@ internal sealed class OrderMatchingEngine
 
     public void ProcessBar(Bar bar)
     {
-        _now = bar.EventTime;
+        _now = bar.CreatedTime;
         _barBudget = _fillSizing == FillSizing.AvailableSize && _barVolumeShare is { } share && share > 0m
             ? bar.Volume.Value * share
             : null;
