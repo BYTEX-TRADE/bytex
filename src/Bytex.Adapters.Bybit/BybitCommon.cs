@@ -142,6 +142,23 @@ public static class BybitVenue
     /// <summary>The window <see cref="RequestsPerWindow"/> is counted over.</summary>
     public static readonly TimeSpan RequestWindow = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// The venue saying "slow down": <c>10006 Too many visits. Exceeded the API Rate Limit.</c> It arrives as a
+    /// <c>retCode</c> in a 200 body rather than as a 429, so the transport's retry never sees it, and it means a
+    /// request that did not happen. A read refused this way is waited out and repeated, as OKX's 50011 is.
+    /// </summary>
+    public const int TooManyVisitsCode = 10006;
+
+    /// <summary>
+    /// How long to wait before repeating a read this venue refused for rate, and how many attempts in all. The
+    /// venue's per-endpoint limits are counted per second, so one second is the shortest wait that can help; three
+    /// attempts because a burst still refused after that is a pace problem rather than a spike.
+    /// </summary>
+    public static readonly TimeSpan TooManyVisitsBackoff = TimeSpan.FromSeconds(1);
+
+    /// <inheritdoc cref="TooManyVisitsBackoff"/>
+    public const int TooManyVisitsAttempts = 3;
+
     /// <summary>The orderbook depth that IS the top of book, on the three families whose socket serves it.</summary>
     public const int TopOfBookDepth = 1;
 
@@ -447,11 +464,13 @@ public sealed class BybitHttp : IDisposable
     private readonly int _recvWindow;
     private readonly string? _brokerId;
     private readonly VenueClock _clock;
+    private readonly ILogger? _log;
 
     public BybitHttp(IBybitSettings settings, ILogger? logger = null, bool requireCredentials = false, int recvWindowMs = BybitVenue.DefaultRecvWindowMs, string? brokerId = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ProductType = settings.ProductType;
+        _log = logger;
         _recvWindow = recvWindowMs;
 
         // Only an execution client has one: there is nothing to attribute about reading a public order book.
@@ -476,13 +495,41 @@ public sealed class BybitHttp : IDisposable
 
     public bool HasCredentials => _apiKey is not null && _apiSecret is not null;
 
-    public async Task<JsonElement> GetPublicAsync(string path, IReadOnlyDictionary<string, string>? query = null, CancellationToken ct = default)
+    public Task<JsonElement> GetPublicAsync(string path, IReadOnlyDictionary<string, string>? query = null, CancellationToken ct = default) =>
+        RepeatWhileTooManyVisitsAsync(path, async () => Unwrap(await _http.GetAsync(path, query, null, 1, ct).ConfigureAwait(false)), ct);
+
+    public Task<JsonElement> GetSignedAsync(string path, IReadOnlyDictionary<string, string>? query = null, CancellationToken ct = default) =>
+        RepeatWhileTooManyVisitsAsync(path, () => GetSignedOnceAsync(path, query, ct), ct);
+
+    /// <summary>
+    /// One read, repeated while the venue answers <see cref="BybitVenue.TooManyVisitsCode"/>. Only reads come through
+    /// here: a refused read can be asked again with nothing to undo, and a run of history pages or a whole-family
+    /// instrument load should cost a second's wait rather than the whole answer.
+    /// </summary>
+    private async Task<JsonElement> RepeatWhileTooManyVisitsAsync(string path, Func<Task<JsonElement>> send, CancellationToken ct)
     {
-        string text = await _http.GetAsync(path, query, null, 1, ct).ConfigureAwait(false);
-        return Unwrap(text);
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await send().ConfigureAwait(false);
+            }
+            catch (BybitApiException e) when (e.Code == BybitVenue.TooManyVisitsCode && attempt < BybitVenue.TooManyVisitsAttempts)
+            {
+                _log?.LogDebug(
+                    "Bybit refused {Path} for rate ({Code}); waiting {Wait} and repeating, attempt {Attempt} of {Attempts}",
+                    path,
+                    e.Code,
+                    BybitVenue.TooManyVisitsBackoff,
+                    attempt + 1,
+                    BybitVenue.TooManyVisitsAttempts);
+
+                await Task.Delay(BybitVenue.TooManyVisitsBackoff, ct).ConfigureAwait(false);
+            }
+        }
     }
 
-    public async Task<JsonElement> GetSignedAsync(string path, IReadOnlyDictionary<string, string>? query = null, CancellationToken ct = default)
+    private async Task<JsonElement> GetSignedOnceAsync(string path, IReadOnlyDictionary<string, string>? query, CancellationToken ct)
     {
         await SyncClockAsync(ct).ConfigureAwait(false);
         string queryString = query is { Count: > 0 } ? HttpClientWrapper.BuildQuery(query) : string.Empty;

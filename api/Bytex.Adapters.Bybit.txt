@@ -147,6 +147,9 @@ class Bytex.Adapters.Bybit.BybitVenue
     TimestampRefusedCode = 10002 : System.Int32
     ToMarketKey(System.String rawSymbol, Bytex.Adapters.Bybit.BybitProductType type) -> Bytex.Core.Model.Identifiers.MarketKey
     ToRawSymbol(Bytex.Core.Model.Identifiers.MarketKey id) -> System.String
+    TooManyVisitsAttempts = 3 : System.Int32
+    TooManyVisitsBackoff : System.TimeSpan static
+    TooManyVisitsCode = 10006 : System.Int32
     TopOfBookDepth = 1 : System.Int32
     TradePage = 1000 : System.Int32
     Venue : Bytex.Core.Model.Identifiers.Venue static
