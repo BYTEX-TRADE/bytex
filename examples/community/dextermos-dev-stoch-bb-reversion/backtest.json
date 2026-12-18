@@ -1,0 +1,52 @@
+{
+  "engine": {
+    "runId": "dextermos-dev-stoch-bb-reversion",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Stochastic Bollinger Mean Reversion",
+      "payload": {
+        "documentPath": "examples/community/dextermos-dev-stoch-bb-reversion/strategy.json",
+        "strategyId": "StochBb-001",
+        "parameterOverrides": {
+          "bbPeriod": 20,
+          "bbK": "2.0",
+          "stochK": 14,
+          "oversold": "25",
+          "stopAtr": "1.5",
+          "targetR": "2.0",
+          "size": "0.25"
+        }
+      }
+    }
+  ]
+}
