@@ -1,6 +1,8 @@
 name: bytex-run-report
 on:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -54,7 +56,32 @@ jobs:
         run: |
           dotnet run --project src/Bytex.Cli -- backtest --config examples/community/ramantolol1012-dot-aroon-hma-fresh-trend/backtest.json --output ./reports 2>&1 | tee strategy-backtest.log
           find reports -name result.json -exec cp {} result.json \;
-          cat result.json
+          ls -l result.json
+      - name: Summary and commit result.json
+        run: |
+          python3 - <<'PY' | tee run-summary.txt
+          import json
+          d=json.load(open('result.json'))
+          def walk(o,p=''):
+              if isinstance(o,dict):
+                  for k,v in o.items():
+                      walk(v,p+'/'+k)
+              elif isinstance(o,list):
+                  print(p,'list len',len(o))
+                  if o and isinstance(o[0],dict):
+                      print(p,'first',o[0])
+                      print(p,'last',o[-1])
+              else:
+                  print(p,o)
+          walk(d)
+          PY
+          cat run-summary.txt >> "$GITHUB_STEP_SUMMARY"
+          cp result.json examples/community/ramantolol1012-dot-aroon-hma-fresh-trend/result.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add examples/community/ramantolol1012-dot-aroon-hma-fresh-trend/result.json
+          git diff --cached --quiet || git commit -m "chore(community): add engine result.json from Actions run"
+          git push origin HEAD:bytex-aroon-hma-fresh-trend
       - name: Live venue tests
         if: always()
         continue-on-error: true
@@ -73,6 +100,7 @@ jobs:
             import.log
             validate.log
             strategy-backtest.log
+            run-summary.txt
             data-sha256.txt
             result.json
             reports/
