@@ -228,13 +228,26 @@ internal static class ConditionNodes
         Factory = ctx => new LogicNode(ctx, combine, identity),
     };
 
-    private sealed class CrossNode : NodeBase
+    private sealed class CrossNode : NodeBase, IPhaseAware
     {
         private int _previousSign;
         private bool _hasPrevious;
 
         public CrossNode(NodeBuildContext ctx)
             : base(ctx)
+        {
+        }
+
+        // A node in a phase is not evaluated while the phase is inactive, so the side it remembers is from before the
+        // phase was left. Compared with that, the first bar after the phase is entered again would report a crossing
+        // the node never saw happen; a crossing needs two bars it did see.
+        public void OnPhaseEntered()
+        {
+            _previousSign = 0;
+            _hasPrevious = false;
+        }
+
+        public void OnPhaseExited()
         {
         }
 
