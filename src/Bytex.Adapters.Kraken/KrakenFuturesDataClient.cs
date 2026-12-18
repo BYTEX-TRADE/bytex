@@ -128,6 +128,10 @@ public sealed class KrakenFuturesDataClient : DataClientBase
                     lock (_gate)
                     {
                         again = _subscriptions.Values.ToList();
+
+                        // A held book is the venue's book as it stood when the socket dropped. The new connection
+                        // starts with a new snapshot, and a delta before it has nothing to be a delta of.
+                        _books.Clear();
                     }
 
                     foreach ((string feed, string? productId) in again)
