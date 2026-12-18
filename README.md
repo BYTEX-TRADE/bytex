@@ -164,13 +164,21 @@ bytex --plugins ./plugins backtest --config examples/configs/backtest-ema-cross.
 bytex --plugins ./plugins run --config examples/configs/sandbox-binance-ema-cross.json
 ```
 
-A strategy written as a document needs no C# at all:
+A strategy written as a document needs no C# at all. The document backtest reads a
+catalog, and `examples/Bytex.Examples` writes one to try it with: the `SIM` instrument and a
+seeded random walk (seed 7, start price 50000), so the run below needs no market data of
+your own:
 
 ```bash
+dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 5000
 bytex documents examples --out ./documents
 bytex documents validate --document ./documents/ema-cross.json --catalog ./catalog
 bytex --plugins ./plugins backtest --config examples/configs/backtest-document.json
 ```
+
+`write-sample-catalog <path> [bars]` writes `bx-market:v2/SIM/BTCUSDT` and that many
+one-minute bars to the path; `backtest-document.json` reads the catalog at `./catalog` and the
+document at `./documents/ema-cross.json`, both relative to where you run the command.
 
 Strategies are referenced by type name in JSON and loaded from plugin
 assemblies, so one CLI runs any strategy. See [docs/getting-started/cli.md](docs/getting-started/cli.md).
