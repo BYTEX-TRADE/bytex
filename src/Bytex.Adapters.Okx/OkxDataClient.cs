@@ -143,7 +143,13 @@ public sealed class OkxDataClient : DataClientBase
                     Send(channel, instId, subscribe: true);
                 }
 
-                NotifyConnected();
+                // Either socket's drop marked the client disconnected; it is connected again only once both are
+                // back, or quotes, trades and books could be dead behind a client that reads as connected.
+                if (_public is { IsConnected: true } && _business is { IsConnected: true })
+                {
+                    NotifyConnected();
+                }
+
                 return Task.CompletedTask;
             },
             OnDisconnected = reason =>

@@ -149,6 +149,9 @@ internal sealed class LoopbackServer : IAsyncDisposable
     /// <summary>When false, WebSocket upgrade requests are refused with 503.</summary>
     public bool AcceptWebSockets { get; set; } = true;
 
+    /// <summary>When set, WebSocket upgrade requests to a path it answers false for are refused with 503.</summary>
+    public Func<string, bool>? AcceptWebSocketsOn { get; set; }
+
     public IReadOnlyList<RecordedRequest> Requests => _requests.ToList();
 
     public IReadOnlyList<RecordedRequest> RequestsTo(string path) => _requests.Where(r => r.Path == path).ToList();
@@ -221,7 +224,7 @@ internal sealed class LoopbackServer : IAsyncDisposable
 
             if (headers.TryGetValue("Upgrade", out string? upgrade) && upgrade.Equals("websocket", StringComparison.OrdinalIgnoreCase))
             {
-                if (!AcceptWebSockets)
+                if (!AcceptWebSockets || (AcceptWebSocketsOn is { } accepts && !accepts(path)))
                 {
                     await WriteResponseAsync(stream, new StubResponse(503, "{}"));
                     return;
