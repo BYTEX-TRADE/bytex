@@ -123,6 +123,27 @@ public class OrderCoordinatorOrderEventTests
     }
 
     [Fact]
+    public void A_cancel_refused_while_pending_before_the_venue_acknowledged_the_order_is_sent_again_on_arrival()
+    {
+        // Binance, Bybit, Bitget and KuCoin announce OrderPendingCancel before asking the venue. A cancel that overtakes
+        // its order is refused ("unknown order") while the order is PendingCancel, never having been accepted.
+        ExecHarness h = new();
+        LimitOrder order = TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        h.Submit(order);
+        h.Engine.Process(TestEvents.Submitted(order));
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute, new CancelOrder(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, order.ClientOrderId, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+        h.Engine.Process(TestEvents.PendingCancel(order));
+        h.Engine.Process(new OrderCancelRejected(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, null, TestEvents.AccountFor(order),
+            "Unknown order sent.", Guid.NewGuid(), TestOrders.T0, TestOrders.T0));
+
+        h.Engine.Process(TestEvents.Accepted(order, "V-100"));
+
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+        Assert.Equal(2, h.Client.Received<CancelOrder>().Count());
+        Assert.Equal(new VenueOrderId("V-100"), h.Client.Received<CancelOrder>().Last().VenueOrderId);
+    }
+
+    [Fact]
     public void Update_event_changes_quantity_and_price_of_the_cached_order()
     {
         ExecHarness h = new();
