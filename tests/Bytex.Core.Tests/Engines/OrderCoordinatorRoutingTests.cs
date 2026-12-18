@@ -354,4 +354,27 @@ public class OrderCoordinatorRoutingTests
         Assert.Equal(ComponentState.Disposed, h.Client.State);
         Assert.Empty(h.Engine.RegisteredClients);
     }
+
+    [Fact]
+    public void Cancel_sent_again_on_arrival_goes_to_the_client_the_owner_named()
+    {
+        // Two clients on one venue (two accounts). The order and its cancel both name the second; the venue refuses the
+        // cancel because the order has not reached it yet, and the cancel owed on arrival must go back to that client,
+        // not to whichever client holds the venue routing.
+        ExecHarness h = new();
+        RecordingExecutionClient alternative = new(h.Services, TestIds.Binance, clientId: "BINANCE-ALT");
+        h.Engine.RegisterClient(alternative);
+        ClientId alt = new("BINANCE-ALT");
+        LimitOrder order = TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+
+        h.Submit(order, clientId: alt);
+        h.Engine.Process(TestEvents.Submitted(order));
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute, new CancelOrder(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, null, alt, Guid.NewGuid(), h.Clock.Timestamp));
+        h.Engine.Process(new OrderCancelRejected(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, null, TestEvents.AccountFor(order),
+            "unknown order", Guid.NewGuid(), TestOrders.T0, TestOrders.T0));
+        h.Engine.Process(TestEvents.Accepted(order, "V-1"));
+
+        Assert.Empty(h.Client.Commands);
+        Assert.Equal(2, alternative.Received<CancelOrder>().Count());
+    }
 }
