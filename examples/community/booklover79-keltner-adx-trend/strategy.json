@@ -1,0 +1,92 @@
+{
+  "schemaVersion": "2.0",
+  "id": "booklover79-keltner-adx-trend",
+  "name": "Keltner ADX trend breakout",
+  "description": "Enters long when price closes above the upper Keltner Channel while ADX confirms trend strength and +DI leads -DI; sizes by risk percentage using the Keltner midline plus ATR as stop, targets 2.5R, trails to breakeven at 1R, and applies a 120-bar time stop.",
+  "metadata": {
+    "tags": ["trend", "keltner", "adx", "breakout"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "keltnerPeriod", "type": "int", "label": "Keltner EMA period", "value": "20", "min": "5", "max": "200", "step": "1" },
+    { "name": "keltnerMult", "type": "decimal", "label": "Keltner ATR multiplier", "value": "1.5", "min": "0.5", "max": "5", "step": "0.1" },
+    { "name": "adxPeriod", "type": "int", "label": "ADX period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "adxMin", "type": "decimal", "label": "Minimum ADX for trend", "value": "22", "min": "10", "max": "50", "step": "1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1", "min": "0.1", "max": "5", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "keltner", "type": "ind.keltner", "params": { "period": { "$param": "keltnerPeriod" }, "k": { "$param": "keltnerMult" }, "atrPeriod": 14 } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": { "$param": "adxPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "breakout", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "trendStrong", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "adxMin" } } },
+    { "id": "diBullish", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "entry", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" } },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": "1" } },
+        "target": { "unit": "r", "value": "2.5" },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": 120
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "keltner:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "breakout:value" },
+    { "from": "keltner:upper", "to": "breakout:reference" },
+    { "from": "adx:value", "to": "trendStrong:a" },
+    { "from": "adx:plusDi", "to": "diBullish:a" },
+    { "from": "adx:minusDi", "to": "diBullish:b" },
+    { "from": "breakout:out", "to": "entry:a" },
+    { "from": "trendStrong:out", "to": "entry:b" },
+    { "from": "diBullish:out", "to": "entry:c" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "keltner:middle", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "keltner:middle", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["breakout", "trendStrong", "diBullish", "entry"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
