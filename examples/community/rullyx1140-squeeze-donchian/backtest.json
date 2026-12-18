@@ -29,9 +29,10 @@
         "documentPath": "./examples/community/rullyx1140-squeeze-donchian/strategy.json",
         "strategyId": "SqueezeDonchian-001",
         "parameterOverrides": {
-          "lookback": 20,
+          "lookback": 30,
           "squeezeMax": "0.012",
           "rsiCap": "70",
+          "atrMult": "2",
           "riskPct": "1"
         }
       }
