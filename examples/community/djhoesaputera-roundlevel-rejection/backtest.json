@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "djhoesaputera-roundlevel-rejection", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Round-level rejection in an uptrend",
+      "payload": { "documentPath": "examples/community/djhoesaputera-roundlevel-rejection/strategy.json", "strategyId": "RoundLevelRejection-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
