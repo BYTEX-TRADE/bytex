@@ -1,0 +1,76 @@
+name: hackathon-run
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["hackathon/ilhamzjr-strategy"]
+    paths:
+      - ".github/workflows/hackathon-run.yml"
+      - "examples/community/**"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hackathon-run
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build, backtest, live venue check, validate
+        shell: bash
+        run: |
+          mkdir -p hackathon-out
+          {
+            run() { echo; echo "### $*"; "$@" 2>&1; echo "[exit $?]"; }
+            echo "date-utc: $(date -u +%FT%TZ)"
+            echo "commit: $(git rev-parse HEAD)"
+            run uname -a
+            run cat /etc/os-release
+            run dotnet --version
+            run dotnet build Bytex.slnx -c Release --nologo -v minimal
+            run dotnet run --project examples/Bytex.Examples -c Release --no-build -- backtest-ema-cross
+            run timeout 900 env BYTEX_LIVE_VENUE_TESTS=1 dotnet test tests/Bytex.Adapters.Tests -c Release --no-build --filter "FullyQualifiedName~Live" --logger "console;verbosity=detailed"
+            CLI=src/Bytex.Cli/bin/Release/net10.0/Bytex.Cli.dll
+            run dotnet "$CLI" --help
+            run dotnet "$CLI" documents --help
+            run dotnet "$CLI" documents examples
+            run dotnet "$CLI" documents catalog --help
+            run dotnet "$CLI" documents validate --document src/Bytex.Documents/Examples/ema-cross.json
+            for f in examples/community/*/strategy.json; do
+              [ -e "$f" ] || continue
+              run dotnet "$CLI" documents validate --document "$f"
+            done
+            for d in examples/community/*/; do
+              [ -e "${d}backtest.json" ] || continue
+              run dotnet "$CLI" backtest --config "${d}backtest.json"
+              echo "--- files in ${d} ---"
+              ls -la "$d"
+              for r in "${d}result.json" "${d}out/result.json"; do
+                if [ -e "$r" ]; then echo "--- $r ---"; cat "$r"; fi
+              done
+            done
+          } 2>&1 | tee hackathon-out/run.log
+          exit 0
+      - name: Commit run output back to branch
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add hackathon-out
+          if git diff --cached --quiet; then
+            echo "no output changes"
+          else
+            git commit -m "[skip ci] hackathon run output"
+            git push
+          fi
