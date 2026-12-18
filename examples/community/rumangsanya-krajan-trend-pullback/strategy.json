@@ -1,0 +1,375 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only pullback entry inside an established uptrend: EMA21 above EMA55, close within 0.4% of EMA21, and RSI(14) back above 50. Risk-percent sizing with a balance ceiling, stop under the 20-bar range low buffered by ATR, 2R target, breakeven trail after 1R.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "emaFast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaSlow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "emaSlow:value",
+      "to": "trendUp:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "distToEma:value"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "distToEma:reference"
+    },
+    {
+      "from": "distToEma:value",
+      "to": "nearEma:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiLevel:a"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "entryA:a"
+    },
+    {
+      "from": "nearEma:out",
+      "to": "entryA:b"
+    },
+    {
+      "from": "entryA:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "range:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "range:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveEma:a"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "aboveEma:b"
+    },
+    {
+      "from": "aboveEma:out",
+      "to": "entryB:a"
+    },
+    {
+      "from": "rsiLevel:out",
+      "to": "entryB:b"
+    },
+    {
+      "from": "entryB:out",
+      "to": "entry:b"
+    }
+  ],
+  "id": "rumangsanya-krajan-trend-pullback",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "trend",
+      "pullback",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Krajan trend pullback",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "emaFast",
+      "params": {
+        "period": {
+          "$param": "fastEma"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "emaSlow",
+      "params": {
+        "period": {
+          "$param": "slowEma"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "range",
+      "params": {
+        "excludeCurrent": true,
+        "lookback": 20
+      },
+      "type": "level.range"
+    },
+    {
+      "id": "trendUp",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "distToEma",
+      "params": {
+        "unit": "percent"
+      },
+      "type": "ind.distance"
+    },
+    {
+      "id": "nearEma",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "pullbackPct"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "aboveEma",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "rsiLevel",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "rsiTrigger"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "entryA",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "entryB",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "10",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrBuffer"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 0,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Fast EMA (bars)",
+      "max": "100",
+      "min": "5",
+      "name": "fastEma",
+      "step": "1",
+      "type": "int",
+      "value": "21"
+    },
+    {
+      "label": "Slow EMA (bars)",
+      "max": "400",
+      "min": "20",
+      "name": "slowEma",
+      "step": "1",
+      "type": "int",
+      "value": "55"
+    },
+    {
+      "label": "Max distance close-to-fast-EMA (%)",
+      "max": "2",
+      "min": "0.05",
+      "name": "pullbackPct",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.4"
+    },
+    {
+      "label": "RSI recovery trigger",
+      "max": "60",
+      "min": "40",
+      "name": "rsiTrigger",
+      "step": "1",
+      "type": "decimal",
+      "value": "50"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "2",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    },
+    {
+      "label": "Stop buffer under range low (ATR)",
+      "max": "3",
+      "min": "0.1",
+      "name": "atrBuffer",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "trendUp",
+        "nearEma",
+        "rsiLevel",
+        "entryA",
+        "entry",
+        "aboveEma",
+        "entryB"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
