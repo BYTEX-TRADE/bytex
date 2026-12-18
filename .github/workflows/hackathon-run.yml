@@ -42,8 +42,6 @@ jobs:
             run dotnet --version
             run dotnet build Bytex.slnx -c Release --nologo -v minimal
             CLI="$GITHUB_WORKSPACE/src/Bytex.Cli/bin/Release/net10.0/bytex.dll"
-            ls -la "$(dirname "$CLI")" | head -30
-            run dotnet "$CLI" --help
             run dotnet "$CLI" documents validate --document src/Bytex.Documents/Examples/ema-cross.json
             for f in examples/community/*/strategy.json; do
               [ -e "$f" ] || continue
@@ -74,8 +72,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add hackathon-out/run.log
-          git add examples/community/*/result.json || true
+          git add -f hackathon-out/run.log
+          git add -f examples/community/*/result.json || true
           git status --short
           git diff --cached --quiet || git commit -m "[skip ci] hackathon run output"
           git push
