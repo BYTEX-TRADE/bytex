@@ -1,0 +1,31 @@
+{
+  "strategy": "strategy.json",
+  "strategyId": "grdsky-pullback-atr",
+  "venue": "BINANCE",
+  "symbol": "BTCUSDT",
+  "timeframe": "4h",
+  "candleStepMinutes": 240,
+  "from": "2024-01-01T00:00:00Z",
+  "to": "2025-01-01T00:00:00Z",
+  "bars": 2196,
+  "parameters": {
+    "emaFast": 20,
+    "emaMid": 50,
+    "emaSlow": 200,
+    "atrPeriod": 14,
+    "atrMinPercentOfPrice": 0.4,
+    "atrMaxPercentOfPrice": 2.0,
+    "riskPercent": 1,
+    "maxPercentOfBalance": 25,
+    "stopAtrMultiple": 2,
+    "targetR": 2.5,
+    "cooldownBars": 6,
+    "side": "long",
+    "maxPositions": 1
+  },
+  "environment": {
+    "os": "Ubuntu 24.04.5 x86_64",
+    "dotnetSdk": "10.0.405",
+    "buildErrors": 0
+  }
+}
