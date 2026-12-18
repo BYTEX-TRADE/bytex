@@ -77,7 +77,7 @@ public sealed class ChaikinMoneyFlow : Indicator
     }
 
     public override void UpdateRaw(decimal value) =>
-        throw new InvalidOperationException(
+        throw new NotSupportedException(
             "ChaikinMoneyFlow needs a bar's high, low, close and volume; a single value cannot be measured.");
 
     public override void Reset()
