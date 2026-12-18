@@ -96,4 +96,32 @@ public sealed class RetryAndRateLimitTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new RateLimiter(0, TimeSpan.FromSeconds(1)));
     }
+
+    // A venue that refuses a request with 429 says in Retry-After when it will listen again (RFC 9110 10.2.3).
+    // Retrying on this policy's own schedule instead arrives inside the window the venue just closed, is refused
+    // again, and each refusal counts towards the ban the venue is keeping. The venue's number is therefore a floor.
+    [Fact]
+    public void The_policy_delay_stands_when_the_venue_asked_for_nothing()
+    {
+        Assert.Equal(TimeSpan.FromMilliseconds(250), RetryPolicy.WaitBeforeRetry(TimeSpan.FromMilliseconds(250), null));
+    }
+
+    [Fact]
+    public void The_venues_own_wait_wins_when_it_is_longer()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(2), RetryPolicy.WaitBeforeRetry(TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
+    public void A_longer_policy_wait_is_not_shortened_by_the_venue()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(5), RetryPolicy.WaitBeforeRetry(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(1)));
+    }
+
+    [Fact]
+    public void A_venue_wait_of_zero_leaves_the_policy_delay_alone()
+    {
+        Assert.Equal(TimeSpan.FromMilliseconds(250), RetryPolicy.WaitBeforeRetry(TimeSpan.FromMilliseconds(250), TimeSpan.Zero));
+    }
+
 }
