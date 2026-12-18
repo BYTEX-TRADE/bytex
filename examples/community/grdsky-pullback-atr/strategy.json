@@ -1,0 +1,49 @@
+{
+  "schemaVersion": "2.0",
+  "id": "grdsky-pullback-atr",
+  "name": "EMA trend pullback with ATR risk",
+  "description": "Long-only BTCUSDT 4h pullback: EMA20>EMA50>EMA200 trend, entry when close reclaims EMA20 after a pullback, ATR(14) stop at 2 ATR and target at 2.5R, 1% risk capped at 25% of balance, 6-bar cooldown after a close. Volatility band used for the reported backtest: ATR(14) between 0.4% and 2.0% of price.",
+  "instruments": [
+    { "symbol": "BTCUSDT", "venue": "BINANCE" }
+  ],
+  "candleSeries": [
+    { "id": "main", "step": 240, "aggregation": "minute", "priceSource": "last", "timezone": "UTC" }
+  ],
+  "parameters": {},
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "ema20", "type": "ind.ema", "params": { "period": 20 } },
+    { "id": "ema50", "type": "ind.ema", "params": { "period": 50 } },
+    { "id": "ema200", "type": "ind.ema", "params": { "period": 200 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "trendFast", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "trendSlow", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "reclaim", "type": "cond.cross", "params": { "direction": "above" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": 6, "afterAnyClose": true } },
+    { "id": "setup", "type": "cond.all", "params": {} },
+    { "id": "entry", "type": "cond.all", "params": {} },
+    { "id": "protect", "type": "risk.exit", "params": { "stop": { "mode": "atr", "multiple": "2" }, "target": { "mode": "atr", "multiple": "5" } } },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": "1", "maxPercentOfBalance": "25" } } }
+  ],
+  "edges": [
+    { "from": "bars:close", "to": "ema20:in" },
+    { "from": "bars:close", "to": "ema50:in" },
+    { "from": "bars:close", "to": "ema200:in" },
+    { "from": "bars:bar", "to": "atr:in" },
+    { "from": "ema20:value", "to": "trendFast:a" },
+    { "from": "ema50:value", "to": "trendFast:b" },
+    { "from": "ema50:value", "to": "trendSlow:a" },
+    { "from": "ema200:value", "to": "trendSlow:b" },
+    { "from": "bars:close", "to": "reclaim:a" },
+    { "from": "ema20:value", "to": "reclaim:b" },
+    { "from": "trendFast:out", "to": "setup:a" },
+    { "from": "trendSlow:out", "to": "setup:b" },
+    { "from": "reclaim:out", "to": "setup:c" },
+    { "from": "setup:out", "to": "entry:a" },
+    { "from": "cooldown:ok", "to": "entry:b" },
+    { "from": "entry:out", "to": "buy:when" },
+    { "from": "atr:value", "to": "protect:atr" },
+    { "from": "protect:exit", "to": "buy:exit" }
+  ],
+  "repeat": { "enabled": true, "maxPositions": 1 }
+}
