@@ -1,0 +1,353 @@
+{
+  "schemaVersion": "2.0",
+  "id": "djhoesaputera-roundlevel-rejection",
+  "name": "Round-level rejection in an uptrend",
+  "description": "Buys only when three independent facts agree: the broader trend is up (Supertrend direction positive), price has come back to a round-number level from above, and the bar itself shows rejection of that level (bullish pin bar). Exits are fixed percent stop/target with a time stop and a post-loss cooldown.",
+  "metadata": {
+    "tags": [
+      "round-number",
+      "rejection",
+      "trend-filter"
+    ],
+    "difficulty": "simple",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "roundStep",
+      "type": "decimal",
+      "label": "Round level step (USDT)",
+      "value": "1000",
+      "min": "10",
+      "max": "10000",
+      "step": "10"
+    },
+    {
+      "name": "nearPercent",
+      "type": "decimal",
+      "label": "Max distance above round level (%)",
+      "value": "0.2",
+      "min": "0.01",
+      "max": "2",
+      "step": "0.01"
+    },
+    {
+      "name": "supertrendPeriod",
+      "type": "int",
+      "label": "Supertrend period",
+      "value": "10",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "supertrendMultiplier",
+      "type": "decimal",
+      "label": "Supertrend multiplier",
+      "value": "3",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.1",
+      "min": "0.001",
+      "max": "10",
+      "step": "0.01"
+    },
+    {
+      "name": "stopPercent",
+      "type": "decimal",
+      "label": "Stop distance (%)",
+      "value": "0.6",
+      "min": "0.05",
+      "max": "5",
+      "step": "0.05"
+    },
+    {
+      "name": "targetPercent",
+      "type": "decimal",
+      "label": "Target distance (%)",
+      "value": "1.0",
+      "min": "0.05",
+      "max": "10",
+      "step": "0.05"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "180",
+      "min": "10",
+      "max": "5000",
+      "step": "10"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a losing close (bars)",
+      "value": "60",
+      "min": "0",
+      "max": "1000",
+      "step": "5"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "round",
+      "type": "level.round",
+      "params": {
+        "step": {
+          "$param": "roundStep"
+        }
+      }
+    },
+    {
+      "id": "dist",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "nearLevel",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "nearPercent"
+        }
+      }
+    },
+    {
+      "id": "aboveLevel",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "pin",
+      "type": "cond.pattern.pinBar",
+      "params": {
+        "direction": "bullish",
+        "wickRatio": "0.6",
+        "bodyMax": "0.4"
+      }
+    },
+    {
+      "id": "st",
+      "type": "ind.supertrend",
+      "params": {
+        "period": {
+          "$param": "supertrendPeriod"
+        },
+        "multiplier": {
+          "$param": "supertrendMultiplier"
+        }
+      }
+    },
+    {
+      "id": "trendUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "cool",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "gate",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "percent",
+          "offset": {
+            "unit": "percent",
+            "value": {
+              "$param": "stopPercent"
+            }
+          }
+        },
+        "target": {
+          "unit": "percent",
+          "value": {
+            "$param": "targetPercent"
+          }
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "pin:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "st:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "round:price"
+    },
+    {
+      "from": "bars:close",
+      "to": "dist:value"
+    },
+    {
+      "from": "round:below",
+      "to": "dist:reference"
+    },
+    {
+      "from": "dist:value",
+      "to": "nearLevel:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveLevel:a"
+    },
+    {
+      "from": "round:below",
+      "to": "aboveLevel:b"
+    },
+    {
+      "from": "st:direction",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "nearLevel:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "aboveLevel:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "pin:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "setup:d"
+    },
+    {
+      "from": "setup:out",
+      "to": "gate:a"
+    },
+    {
+      "from": "cool:ok",
+      "to": "gate:b"
+    },
+    {
+      "from": "gate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "nearLevel",
+        "aboveLevel",
+        "pin",
+        "trendUp",
+        "setup",
+        "gate"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
