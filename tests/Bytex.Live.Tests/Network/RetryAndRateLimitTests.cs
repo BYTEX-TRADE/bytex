@@ -124,4 +124,37 @@ public sealed class RetryAndRateLimitTests
         Assert.Equal(TimeSpan.FromMilliseconds(250), RetryPolicy.WaitBeforeRetry(TimeSpan.FromMilliseconds(250), TimeSpan.Zero));
     }
 
+
+    [Fact]
+    public void A_Retry_After_in_seconds_is_the_wait_the_venue_asked_for()
+    {
+        System.Net.Http.Headers.RetryConditionHeaderValue header = new(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(TimeSpan.FromSeconds(30), RetryPolicy.WaitFromRetryAfter(header, DateTimeOffset.UnixEpoch));
+    }
+
+    [Fact]
+    public void A_Retry_After_as_an_HTTP_date_is_the_time_left_until_it()
+    {
+        // RFC 9110 allows the date form; the wait is the distance to that instant, not a fixed backoff.
+        DateTimeOffset now = new(2026, 12, 18, 21, 0, 0, TimeSpan.Zero);
+        System.Net.Http.Headers.RetryConditionHeaderValue header = new(now.AddSeconds(45));
+
+        Assert.Equal(TimeSpan.FromSeconds(45), RetryPolicy.WaitFromRetryAfter(header, now));
+    }
+
+    [Fact]
+    public void A_Retry_After_that_has_already_passed_asks_for_no_wait()
+    {
+        DateTimeOffset now = new(2026, 12, 18, 21, 0, 0, TimeSpan.Zero);
+        System.Net.Http.Headers.RetryConditionHeaderValue header = new(now.AddSeconds(-5));
+
+        Assert.Null(RetryPolicy.WaitFromRetryAfter(header, now));
+    }
+
+    [Fact]
+    public void A_response_with_no_Retry_After_asks_for_no_wait()
+    {
+        Assert.Null(RetryPolicy.WaitFromRetryAfter(null, DateTimeOffset.UnixEpoch));
+    }
 }

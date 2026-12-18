@@ -117,6 +117,34 @@ public sealed record RetryPolicy(int MaxAttempts = 3, TimeSpan? InitialDelay = n
     /// </summary>
     public static TimeSpan WaitBeforeRetry(TimeSpan policyDelay, TimeSpan? serverDelay) =>
         serverDelay is { } asked && asked > policyDelay ? asked : policyDelay;
+
+    /// <summary>
+    /// The wait a venue asked for, read from <c>Retry-After</c> in either form the header allows: a number of
+    /// seconds, or an HTTP date. Null when the header is absent, unreadable, or already in the past - a venue that
+    /// is not asking for a wait has asked for nothing.
+    /// </summary>
+    /// <param name="header">The response's <c>Retry-After</c>, or null when it sent none.</param>
+    /// <param name="now">The current time, passed in rather than read, so the date form can be tested.</param>
+    public static TimeSpan? WaitFromRetryAfter(System.Net.Http.Headers.RetryConditionHeaderValue? header, DateTimeOffset now)
+    {
+        if (header is null)
+        {
+            return null;
+        }
+
+        if (header.Delta is { } delta)
+        {
+            return delta > TimeSpan.Zero ? delta : null;
+        }
+
+        if (header.Date is { } date)
+        {
+            TimeSpan wait = date - now;
+            return wait > TimeSpan.Zero ? wait : null;
+        }
+
+        return null;
+    }
 }
 
 public sealed class VenueHttpException : Exception
@@ -335,30 +363,9 @@ public sealed class HttpClientWrapper : IDisposable
 
     private static string Truncate(string text) => LogText.Truncate(text, LogText.MaxBodyLength);
 
-    /// <summary>
-    /// How long the venue asked this client to wait, from <c>Retry-After</c> in either form the header allows: a
-    /// number of seconds, or an HTTP date. Null when the response carries no usable value.
-    /// </summary>
-    private static TimeSpan? ServerDelay(HttpResponseMessage response)
-    {
-        if (response.Headers.RetryAfter is not { } header)
-        {
-            return null;
-        }
-
-        if (header.Delta is { } delta)
-        {
-            return delta > TimeSpan.Zero ? delta : null;
-        }
-
-        if (header.Date is { } date)
-        {
-            TimeSpan wait = date - DateTimeOffset.UtcNow;
-            return wait > TimeSpan.Zero ? wait : null;
-        }
-
-        return null;
-    }
+    /// <summary>How long the venue asked this client to wait, from the response's own <c>Retry-After</c>.</summary>
+    private static TimeSpan? ServerDelay(HttpResponseMessage response) =>
+        RetryPolicy.WaitFromRetryAfter(response.Headers.RetryAfter, DateTimeOffset.UtcNow);
 
     public void Dispose() => _http.Dispose();
 }
