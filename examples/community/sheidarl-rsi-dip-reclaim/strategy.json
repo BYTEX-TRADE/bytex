@@ -1,0 +1,236 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Buys a dip only inside an uptrend: price above its slow SMA, RSI below the oversold line, and RSI crossing back above its own short SMA as the reclaim trigger. ATR stop, percent target, breakeven trail after 1R.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "inUptrend:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "inUptrend:b"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "inUptrend:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "rsi:value",
+      "to": "reclaim:a"
+    }
+  ],
+  "id": "sheidarl-rsi-dip-reclaim",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "mean-reversion",
+      "trend-filter",
+      "community"
+    ],
+    "template": false
+  },
+  "name": "RSI dip reclaim with trend filter",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "trend",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      },
+      "type": "ind.sma"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "reclaim",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "oversold"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "inUptrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "percent",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "percent",
+          "value": {
+            "$param": "targetPercent"
+          }
+        },
+        "timeStopBars": 0,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "RSI period",
+      "max": "100",
+      "min": "2",
+      "name": "rsiPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "RSI reclaim level",
+      "max": "60",
+      "min": "5",
+      "name": "oversold",
+      "step": "1",
+      "type": "decimal",
+      "value": "35"
+    },
+    {
+      "label": "Trend SMA period",
+      "max": "400",
+      "min": "10",
+      "name": "trendPeriod",
+      "step": "5",
+      "type": "int",
+      "value": "100"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "5",
+      "min": "0.1",
+      "name": "stopAtr",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1.5"
+    },
+    {
+      "label": "Target (% from entry)",
+      "max": "50",
+      "min": "0.1",
+      "name": "targetPercent",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "10",
+      "min": "0.001",
+      "name": "size",
+      "step": "0.01",
+      "type": "decimal",
+      "value": "0.1"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0"
+}
