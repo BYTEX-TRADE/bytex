@@ -1,0 +1,372 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only mean reversion: buys when the Chande momentum oscillator recovers through the washout line while price is still statistically stretched below its rolling mean, vetoes entries in a strong trend (ADX), targets 2R, and cools down after a loss.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "cmo:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "zscore:value"
+    },
+    {
+      "from": "cmo:value",
+      "to": "recovering:value"
+    },
+    {
+      "from": "washoutLine:value",
+      "to": "recovering:reference"
+    },
+    {
+      "from": "zscore:value",
+      "to": "stretched:a"
+    },
+    {
+      "from": "adx:value",
+      "to": "notTrending:a"
+    },
+    {
+      "from": "recovering:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "stretched:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "notTrending:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "cmo:value",
+      "to": "zero:a"
+    },
+    {
+      "from": "zero:value",
+      "to": "washoutLine:a"
+    }
+  ],
+  "id": "saffattestnet-chande-washout",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "intermediate",
+    "marketRegime": "ranging",
+    "runMode": "constant",
+    "tags": [
+      "mean-reversion",
+      "chande",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Chande washout rebound",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "cmo",
+      "params": {
+        "period": {
+          "$param": "cmoPeriod"
+        }
+      },
+      "type": "ind.cmo"
+    },
+    {
+      "id": "zscore",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      },
+      "type": "ind.zscore"
+    },
+    {
+      "id": "trend",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      },
+      "type": "ind.linreg"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "recovering",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "zero",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "0"
+      }
+    },
+    {
+      "id": "washoutLine",
+      "type": "ind.math",
+      "params": {
+        "op": "add",
+        "value": {
+          "$param": "washout"
+        }
+      }
+    },
+    {
+      "id": "stretched",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "zEntry"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "notTrending",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "adxCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 120,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "CMO period",
+      "max": "50",
+      "min": "5",
+      "name": "cmoPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "CMO washout line",
+      "max": "-10",
+      "min": "-80",
+      "name": "washout",
+      "step": "5",
+      "type": "decimal",
+      "value": "-50"
+    },
+    {
+      "label": "Z-score period",
+      "max": "200",
+      "min": "10",
+      "name": "zPeriod",
+      "step": "5",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "Z-score entry ceiling",
+      "max": "0",
+      "min": "-3",
+      "name": "zEntry",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "-1.8"
+    },
+    {
+      "label": "ADX trend veto cap",
+      "max": "60",
+      "min": "15",
+      "name": "adxCap",
+      "step": "1",
+      "type": "decimal",
+      "value": "25"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "10",
+      "min": "0.001",
+      "name": "size",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.25"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "5",
+      "min": "0.5",
+      "name": "stopAtr",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "1.5"
+    },
+    {
+      "label": "Cooldown after a loss (bars)",
+      "max": "500",
+      "min": "0",
+      "name": "cooldownBars",
+      "step": "5",
+      "type": "int",
+      "value": "120"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "recovering",
+        "stretched",
+        "notTrending",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
