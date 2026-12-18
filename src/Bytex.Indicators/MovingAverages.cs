@@ -239,3 +239,102 @@ public sealed class VolumeWeightedAveragePrice : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Kaufman's adaptive moving average. The smoothing constant follows the efficiency ratio of the
+/// last <see cref="LookbackPeriod"/> price changes - net change over total path length - interpolated
+/// between the slow and fast EMA constants and squared, so a clean trend is tracked closely and
+/// directionless noise is smoothed hard. Seeded with the mean of the first
+/// <see cref="LookbackPeriod"/> prices; the first adaptive value is the next input after that.
+/// A flat price path has efficiency 0 rather than dividing by zero.
+/// </summary>
+public sealed class KaufmanAdaptiveMovingAverage : Indicator
+{
+    /// <summary>The lookback this indicator is conventionally used with.</summary>
+    public const int DefaultLookbackPeriod = 10;
+
+    /// <summary>The fast EMA period this indicator is conventionally used with.</summary>
+    public const int DefaultFastPeriod = 2;
+
+    /// <summary>The slow EMA period this indicator is conventionally used with.</summary>
+    public const int DefaultSlowPeriod = 30;
+
+    // 窗口要装 lookback+1 个价格：效率比需要 lookback 段涨跌，即 lookback+1 个点。
+    private readonly RollingWindow _window;
+    private readonly decimal _fastConstant;
+    private readonly decimal _slowConstant;
+
+    public KaufmanAdaptiveMovingAverage(
+        int lookbackPeriod = DefaultLookbackPeriod,
+        int fastPeriod = DefaultFastPeriod,
+        int slowPeriod = DefaultSlowPeriod,
+        PriceType priceType = PriceType.Last)
+        : base($"KAMA({lookbackPeriod},{fastPeriod},{slowPeriod})", priceType)
+    {
+        // 三个周期各自校验并报自己的参数名，照 Stochastics 的先例，方便调用方定位写错的那个。
+        ArgumentOutOfRangeException.ThrowIfLessThan(lookbackPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+        LookbackPeriod = lookbackPeriod;
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        _window = new RollingWindow(lookbackPeriod + 1);
+        // 快慢平滑常数就是对应周期的 EMA alpha = 2 / (N + 1)，与 ExponentialMovingAverage 一致。
+        _fastConstant = 2m / (fastPeriod + 1);
+        _slowConstant = 2m / (slowPeriod + 1);
+    }
+
+    public int LookbackPeriod { get; }
+
+    public int FastPeriod { get; }
+
+    public int SlowPeriod { get; }
+
+    public decimal Value { get; private set; }
+
+    /// <summary>The efficiency ratio of the most recent adaptive update, 0 until the first one.</summary>
+    public decimal EfficiencyRatio { get; private set; }
+
+    public int Count { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _window.Add(value);
+        HasInputs = true;
+        Count++;
+
+        if (Count <= LookbackPeriod)
+        {
+            // 预热期：Value 先报已见价格的均值（照 SMA 的部分窗口约定），
+            // 第 LookbackPeriod 个价格进来时这个均值就是种子，但还不是自适应值，不算初始化。
+            Value = _window.Average;
+            return;
+        }
+
+        // 效率比 = |净变化| / 路径总长；全平路径总长为 0，按规格约定效率为 0，不除零。
+        decimal pathLength = 0m;
+        for (int i = 1; i < _window.Count; i++)
+        {
+            pathLength += Math.Abs(_window[i] - _window[i - 1]);
+        }
+
+        EfficiencyRatio = pathLength == 0m
+            ? 0m
+            : Math.Abs(value - _window.Oldest) / pathLength;
+
+        // 平滑常数在慢、快常数之间按效率比插值后平方，这是 KAMA 区别于普通自适应 EMA 的关键一步。
+        decimal interpolated = EfficiencyRatio * (_fastConstant - _slowConstant) + _slowConstant;
+        decimal smoothing = interpolated * interpolated;
+        Value += smoothing * (value - Value);
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _window.Clear();
+        Value = 0m;
+        EfficiencyRatio = 0m;
+        Count = 0;
+    }
+}
