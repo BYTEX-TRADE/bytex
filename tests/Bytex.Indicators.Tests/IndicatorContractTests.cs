@@ -30,6 +30,9 @@ public class IndicatorContractTests
         ["spanB"] = "4",
         ["displacement"] = "2",
         ["levels"] = "1",
+        ["short"] = "2",
+        ["medium"] = "3",
+        ["long"] = "5",
     };
 
     /// <summary>
@@ -156,6 +159,8 @@ public class IndicatorContractTests
     [InlineData("KC", "period=3;atr=5", 5)]
     // %D with a period of 1 is %K itself, so nothing beyond the %K window is needed.
     [InlineData("STOCH", "k=5;d=1", 5)]
+    // The longest horizon plus the seed bar that supplies the first previous close.
+    [InlineData("ULTOSC", "short=2;medium=3;long=5", 6)]
     public void IsInitialized_flips_on_exactly_the_expected_bar(string name, string parameters, int expectedBars)
     {
         IIndicator indicator = Factory.Create(name, Parse(parameters));

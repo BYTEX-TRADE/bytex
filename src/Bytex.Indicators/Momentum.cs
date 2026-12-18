@@ -222,3 +222,127 @@ public sealed class ChandeMomentumOscillator : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Ultimate oscillator: buying pressure as a share of true range, measured over three horizons at once and
+/// weighted towards the shortest, from 0 to 100.
+/// </summary>
+/// <remarks>
+/// <para>
+/// One horizon can be fooled by where its window starts, which is the problem the three are there to solve: the
+/// short average turns first, the long one remembers, and the 4-2-1 weighting says how much each counts. Buying
+/// pressure is the close's distance from the lower of the bar's low and the previous close, and true range is the
+/// distance between that floor and the higher of the bar's high and the previous close, so a gap counts in both
+/// rather than vanishing between two bars.
+/// </para>
+/// <para>
+/// It needs a bar's high and low and the close before it, so a single value, a quote or a trade is refused rather
+/// than measured as a bar with no range. The first bar only seeds the previous close; the value is defined once
+/// the longest horizon has filled.
+/// </para>
+/// </remarks>
+public sealed class UltimateOscillator : Indicator
+{
+    /// <summary>The periods this indicator is conventionally used with.</summary>
+    public const int DefaultShortPeriod = 7;
+
+    /// <summary>The periods this indicator is conventionally used with.</summary>
+    public const int DefaultMediumPeriod = 14;
+
+    /// <summary>The periods this indicator is conventionally used with.</summary>
+    public const int DefaultLongPeriod = 28;
+
+    private readonly RollingWindow _shortPressure;
+    private readonly RollingWindow _shortRange;
+    private readonly RollingWindow _mediumPressure;
+    private readonly RollingWindow _mediumRange;
+    private readonly RollingWindow _longPressure;
+    private readonly RollingWindow _longRange;
+    private decimal _previousClose;
+    private bool _hasPrevious;
+
+    public UltimateOscillator(
+        int shortPeriod = DefaultShortPeriod,
+        int mediumPeriod = DefaultMediumPeriod,
+        int longPeriod = DefaultLongPeriod)
+        : base($"ULTOSC({shortPeriod},{mediumPeriod},{longPeriod})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(shortPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(mediumPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(longPeriod, 1);
+        _shortPressure = new RollingWindow(shortPeriod);
+        _shortRange = new RollingWindow(shortPeriod);
+        _mediumPressure = new RollingWindow(mediumPeriod);
+        _mediumRange = new RollingWindow(mediumPeriod);
+        _longPressure = new RollingWindow(longPeriod);
+        _longRange = new RollingWindow(longPeriod);
+    }
+
+    /// <summary>Value from 0 to 100.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar)
+    {
+        HasInputs = true;
+        if (!_hasPrevious)
+        {
+            _previousClose = bar.Close.Value;
+            _hasPrevious = true;
+            return;
+        }
+
+        decimal floor = Math.Min(bar.Low.Value, _previousClose);
+        decimal pressure = bar.Close.Value - floor;
+        decimal range = Math.Max(bar.High.Value, _previousClose) - floor;
+        _previousClose = bar.Close.Value;
+
+        _shortPressure.Add(pressure);
+        _shortRange.Add(range);
+        _mediumPressure.Add(pressure);
+        _mediumRange.Add(range);
+        _longPressure.Add(pressure);
+        _longRange.Add(range);
+
+        if (!_shortPressure.IsFull || !_mediumPressure.IsFull || !_longPressure.IsFull)
+        {
+            return;
+        }
+
+        // The weights are the definition's, not a fourth parameter: the shortest horizon counts four times,
+        // the middle twice and the longest once, over their sum of seven.
+        Value = Scales.Percent
+            * ((4m * Share(_shortPressure, _shortRange))
+                + (2m * Share(_mediumPressure, _mediumRange))
+                + Share(_longPressure, _longRange))
+            / 7m;
+        IsInitialized = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("An ultimate oscillator is range against the previous close, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("An ultimate oscillator needs a bar's high and low, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("An ultimate oscillator is built from bars, whose range is the whole of the period's.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _shortPressure.Clear();
+        _shortRange.Clear();
+        _mediumPressure.Clear();
+        _mediumRange.Clear();
+        _longPressure.Clear();
+        _longRange.Clear();
+        _previousClose = 0m;
+        _hasPrevious = false;
+        Value = 0m;
+    }
+
+    private static decimal Share(RollingWindow pressure, RollingWindow range) =>
+        // A horizon with no true range at all has no buying pressure to share out, so it reads as the middle
+        // rather than as nobody buying: a price that has not moved is neither accumulated nor distributed.
+        range.Sum == 0m ? 0.5m : pressure.Sum / range.Sum;
+}
