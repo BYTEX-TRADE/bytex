@@ -378,18 +378,35 @@ public static class PluginLoader
         List<IPlugin> plugins = new();
         foreach (string pluginDir in Directory.GetDirectories(directory))
         {
-            foreach (string dll in Directory.GetFiles(pluginDir, "*.dll"))
+            foreach (string dll in Directory.GetFiles(pluginDir, "*.dll").Where(IsAssembly))
             {
                 plugins.AddRange(LoadFromAssembly(dll));
             }
         }
 
-        foreach (string dll in Directory.GetFiles(directory, "*.dll"))
+        foreach (string dll in Directory.GetFiles(directory, "*.dll").Where(IsAssembly))
         {
             plugins.AddRange(LoadFromAssembly(dll));
         }
 
         return plugins;
+    }
+
+    /// <summary>
+    /// A plugin published for one runtime carries its native libraries beside its own assembly. They are dependencies,
+    /// resolved through the load context's <c>LoadUnmanagedDll</c>, not assemblies to look for plugins in.
+    /// </summary>
+    private static bool IsAssembly(string path)
+    {
+        try
+        {
+            AssemblyName.GetAssemblyName(path);
+            return true;
+        }
+        catch (BadImageFormatException)
+        {
+            return false;
+        }
     }
 
     public static IReadOnlyList<IPlugin> LoadFromAssembly(string assemblyPath)
