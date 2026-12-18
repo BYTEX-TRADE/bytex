@@ -295,3 +295,52 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+/// <summary>
+/// Qstick: the simple moving average of each bar's body, close minus open.
+/// </summary>
+public sealed class Qstick : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _bodies;
+
+    public Qstick(int period = DefaultPeriod)
+        : base($"QSTICK({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _bodies = new RollingWindow(period);
+    }
+
+    public int Period => _bodies.Capacity;
+
+    /// <summary>Mean bar body over the period, in price: positive while bars close above their open on average.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar)
+    {
+        _bodies.Add(bar.Close.Value - bar.Open.Value);
+        HasInputs = true;
+        if (!_bodies.IsFull)
+        {
+            return;
+        }
+
+        Value = _bodies.Average;
+        IsInitialized = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("A Qstick is the body of a bar, close minus open, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) => throw new NotSupportedException("A Qstick needs bars.");
+
+    public override void Update(TradeTick tick) => throw new NotSupportedException("A Qstick needs bars.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _bodies.Clear();
+        Value = 0m;
+    }
+}
