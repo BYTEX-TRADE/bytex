@@ -35,6 +35,13 @@ non-zero when it finds something, so a job notices; `consolidate` writes the new
 file before deleting anything, so an interruption costs a temporary file rather
 than the data.
 
+Binance's monthly spot kline archives on data.binance.vision changed units on
+1 January 2025: files up to December 2024 hold milliseconds, files from January
+2025 hold microseconds. Import each file with its own format:
+`--timestamp-format unix_ms` for the older ones, `--timestamp-format unix_us` for
+the newer ones. A 2025 file read as `unix_ms` stops with an arithmetic overflow,
+because its values are a thousand times too large.
+
 A CSV without a header row, or with its columns in another order, is read by
 position:
 
