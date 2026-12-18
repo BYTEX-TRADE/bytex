@@ -2,6 +2,7 @@ using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 
 namespace Bytex.Backtest.Tests;
 
@@ -281,5 +282,46 @@ public sealed class BookMatchingTests
         OrderFilled fill = Assert.Single(sim.Fills(order!));
         Assert.Equal(10m, fill.LastQty.Value);
         Assert.Equal(100.00m, fill.LastPx.Value);
+    }
+
+    [Fact]
+    public void A_cash_market_buy_is_judged_on_what_the_levels_it_walks_cost()
+    {
+        // 300 USDT and no fees. The asks are one unit at 100.00, 100.01 and 100.02, so three units cost 300.03 - more
+        // than the account holds. Priced at the touch (3 x 100.00 = 300.00) the order looked affordable, walked the
+        // book and left the cash account 0.03 below zero.
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            StartingBalances = [new Money(300m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        });
+        MarketOrder? order = null;
+        sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 1m, levels: 3)
+            .At(1500, s => order = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(3m))))
+            .BookDepth(2000, bid: 99.99m, ask: 100.00m, size: 1m, levels: 3)
+            .Run();
+
+        Assert.True(sim.Balance(Currencies.USDT) >= 0m, $"USDT balance {sim.Balance(Currencies.USDT)} after {SimHarness.EventNames(order!)}");
+        Assert.Equal(OrderStatus.Rejected, order!.Status);
+        Assert.Equal("insufficient balance", Assert.IsType<OrderRejected>(order.LastEvent).Reason);
+        Assert.Equal(300m, sim.Balance(Currencies.USDT));
+    }
+
+    [Fact]
+    public void A_cash_market_buy_that_can_pay_for_the_levels_it_walks_fills()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            StartingBalances = [new Money(300.03m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        });
+        MarketOrder? order = null;
+        sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 1m, levels: 3)
+            .At(1500, s => order = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(3m))))
+            .BookDepth(2000, bid: 99.99m, ask: 100.00m, size: 1m, levels: 3)
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Equal(0m, sim.Balance(Currencies.USDT));
     }
 }

@@ -1084,6 +1084,13 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         Currency received = order.IsBuy ? baseCurrency : instrument.QuoteCurrency;
         decimal? px = (price ?? order.Price)?.Value ?? (order.IsBuy ? engine.BestAsk : engine.BestBid) ?? engine.LastPrice;
 
+        // A market buy against a book pays for every level it walks, not the touch times its size: priced at the touch,
+        // an order the balance could not pay for was let through and took the cash below zero.
+        if (order.IsBuy && order.Type == OrderType.Market && !order.IsQuoteQuantity && engine.LevelsAMarketOrderWouldTake(order) is { Count: > 0 } levels)
+        {
+            return WalkRequirement(instrument, order, qty, levels, received);
+        }
+
         Dictionary<Currency, decimal> required = new();
         if (order.IsBuy)
         {
@@ -1104,6 +1111,34 @@ public sealed class SimulatedExchange : IMatchingEngineHost
             // The fee has to fit as well: a buy for the whole balance used to be accepted and then took the balance
             // below zero when the commission was charged.
             Money commission = _feeModel.Commission(instrument, order, qty, instrument.MakePrice(commissionPx), LiquiditySide.Taker);
+            if (commission.Amount > 0m && !commission.Currency.Equals(received))
+            {
+                required[commission.Currency] = required.GetValueOrDefault(commission.Currency) + commission.Amount;
+            }
+        }
+
+        return required;
+    }
+
+    /// <summary>
+    /// What a cash market buy needs when it walks a book: each level it reaches at that level's price, and the
+    /// commission each of those fills will be charged, for no more than the order's size.
+    /// </summary>
+    private Dictionary<Currency, decimal> WalkRequirement(Instrument instrument, Order order, Quantity quantity, IReadOnlyList<(decimal Price, decimal Size)> levels, Currency received)
+    {
+        Dictionary<Currency, decimal> required = new();
+        decimal remaining = quantity.Value;
+        foreach ((decimal levelPrice, decimal size) in levels)
+        {
+            if (remaining <= 0m)
+            {
+                break;
+            }
+
+            decimal take = Math.Min(remaining, size);
+            remaining -= take;
+            required[instrument.QuoteCurrency] = required.GetValueOrDefault(instrument.QuoteCurrency) + take * levelPrice * instrument.Multiplier.Value;
+            Money commission = _feeModel.Commission(instrument, order, instrument.MakeQuantity(take), instrument.MakePrice(levelPrice), LiquiditySide.Taker);
             if (commission.Amount > 0m && !commission.Currency.Equals(received))
             {
                 required[commission.Currency] = required.GetValueOrDefault(commission.Currency) + commission.Amount;
