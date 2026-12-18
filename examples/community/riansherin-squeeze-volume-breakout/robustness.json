@@ -1,0 +1,192 @@
+{
+  "engine": "python-mirror robustness (NOT the Bytex engine result)",
+  "bars": 8684,
+  "default": {
+    "trades": 47,
+    "net_pnl_pct": 6.45,
+    "winrate_pct": 44.7,
+    "profit_factor": 1.415,
+    "max_drawdown_pct": 4.8
+  },
+  "by_entry_year": {
+    "2023": {
+      "trades": 12,
+      "pnl_usdt": 198.91,
+      "wins": 4
+    },
+    "2024": {
+      "trades": 15,
+      "pnl_usdt": 205.62,
+      "wins": 8
+    },
+    "2025": {
+      "trades": 12,
+      "pnl_usdt": -43.81,
+      "wins": 5
+    },
+    "2026": {
+      "trades": 8,
+      "pnl_usdt": 284.32,
+      "wins": 4
+    }
+  },
+  "sensitivity_one_at_a_time": {
+    "SQUEEZE_Z_MAX": [
+      {
+        "value": -0.3,
+        "trades": 53,
+        "net_pnl_pct": 5.15,
+        "winrate_pct": 41.5,
+        "profit_factor": 1.28,
+        "max_drawdown_pct": 5.34
+      },
+      {
+        "value": -0.5,
+        "trades": 47,
+        "net_pnl_pct": 6.45,
+        "winrate_pct": 44.7,
+        "profit_factor": 1.415,
+        "max_drawdown_pct": 4.8
+      },
+      {
+        "value": -0.8,
+        "trades": 27,
+        "net_pnl_pct": -0.75,
+        "winrate_pct": 33.3,
+        "profit_factor": 0.926,
+        "max_drawdown_pct": 3.91
+      }
+    ],
+    "VOL_Z_MIN": [
+      {
+        "value": 0.5,
+        "trades": 61,
+        "net_pnl_pct": 1.67,
+        "winrate_pct": 39.3,
+        "profit_factor": 1.08,
+        "max_drawdown_pct": 6.07
+      },
+      {
+        "value": 1.0,
+        "trades": 47,
+        "net_pnl_pct": 6.45,
+        "winrate_pct": 44.7,
+        "profit_factor": 1.415,
+        "max_drawdown_pct": 4.8
+      },
+      {
+        "value": 1.5,
+        "trades": 41,
+        "net_pnl_pct": 4.43,
+        "winrate_pct": 41.5,
+        "profit_factor": 1.295,
+        "max_drawdown_pct": 5.64
+      }
+    ],
+    "SQUEEZE_HOLD_BARS": [
+      {
+        "value": 3,
+        "trades": 52,
+        "net_pnl_pct": 8.39,
+        "winrate_pct": 44.2,
+        "profit_factor": 1.481,
+        "max_drawdown_pct": 4.8
+      },
+      {
+        "value": 6,
+        "trades": 47,
+        "net_pnl_pct": 6.45,
+        "winrate_pct": 44.7,
+        "profit_factor": 1.415,
+        "max_drawdown_pct": 4.8
+      },
+      {
+        "value": 10,
+        "trades": 37,
+        "net_pnl_pct": 3.97,
+        "winrate_pct": 40.5,
+        "profit_factor": 1.306,
+        "max_drawdown_pct": 3.96
+      }
+    ],
+    "STOP_ATR": [
+      {
+        "value": 1.5,
+        "trades": 50,
+        "net_pnl_pct": -1.2,
+        "winrate_pct": 38.0,
+        "profit_factor": 0.921,
+        "max_drawdown_pct": 3.27
+      },
+      {
+        "value": 2.0,
+        "trades": 47,
+        "net_pnl_pct": 6.45,
+        "winrate_pct": 44.7,
+        "profit_factor": 1.415,
+        "max_drawdown_pct": 4.8
+      },
+      {
+        "value": 2.5,
+        "trades": 42,
+        "net_pnl_pct": 17.09,
+        "winrate_pct": 59.5,
+        "profit_factor": 2.562,
+        "max_drawdown_pct": 2.37
+      }
+    ],
+    "TARGET_R": [
+      {
+        "value": 2.0,
+        "trades": 47,
+        "net_pnl_pct": 2.22,
+        "winrate_pct": 44.7,
+        "profit_factor": 1.147,
+        "max_drawdown_pct": 4.34
+      },
+      {
+        "value": 3.0,
+        "trades": 47,
+        "net_pnl_pct": 6.45,
+        "winrate_pct": 44.7,
+        "profit_factor": 1.415,
+        "max_drawdown_pct": 4.8
+      },
+      {
+        "value": 4.0,
+        "trades": 47,
+        "net_pnl_pct": 6.47,
+        "winrate_pct": 44.7,
+        "profit_factor": 1.415,
+        "max_drawdown_pct": 4.8
+      }
+    ],
+    "TIME_STOP_BARS": [
+      {
+        "value": 28,
+        "trades": 49,
+        "net_pnl_pct": 9.22,
+        "winrate_pct": 49.0,
+        "profit_factor": 1.62,
+        "max_drawdown_pct": 3.53
+      },
+      {
+        "value": 42,
+        "trades": 47,
+        "net_pnl_pct": 6.45,
+        "winrate_pct": 44.7,
+        "profit_factor": 1.415,
+        "max_drawdown_pct": 4.8
+      },
+      {
+        "value": 63,
+        "trades": 47,
+        "net_pnl_pct": 5.26,
+        "winrate_pct": 44.7,
+        "profit_factor": 1.317,
+        "max_drawdown_pct": 4.8
+      }
+    ]
+  },
+  "note": "Defaults are round values chosen before running; sensitivity is reported, not used to re-tune."
+}
