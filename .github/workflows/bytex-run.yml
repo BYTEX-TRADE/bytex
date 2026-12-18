@@ -1,0 +1,70 @@
+name: bytex-run-report
+on:
+  workflow_dispatch:
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Environment
+        run: |
+          uname -a | tee env.txt
+          dotnet --version | tee -a env.txt
+          git rev-parse HEAD | tee -a env.txt
+      - name: Build
+        run: dotnet build 2>&1 | tee build.log
+      - name: EMA backtest
+        run: dotnet run --project examples/Bytex.Examples -- backtest-ema-cross 2>&1 | tee ema-backtest.log
+      - name: Live venue tests
+        continue-on-error: true
+        run: BYTEX_LIVE_VENUE_TESTS=1 dotnet test tests/Bytex.Adapters.Tests --filter "FullyQualifiedName~Live" 2>&1 | tee live-tests.log
+      - name: Download Binance BTCUSDT 1h 2025
+        run: |
+          mkdir -p data
+          for m in 01 02 03 04 05 06 07 08 09 10 11 12; do
+            f="BTCUSDT-1h-2025-$m.zip"
+            curl -fL -o "data/$f" "https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/1h/$f"
+          done
+          sha256sum data/*.zip | tee data-sha256.txt
+          python3 - <<'PY'
+          import zipfile, glob, csv
+          rows=[]
+          for z in sorted(glob.glob('data/*.zip')):
+              with zipfile.ZipFile(z) as zz:
+                  name=zz.namelist()[0]
+                  for line in zz.read(name).decode().splitlines():
+                      p=line.split(',')
+                      if p[0].isdigit():
+                          rows.append([p[0],p[1],p[2],p[3],p[4],p[5]])
+          rows.sort(key=lambda r:int(r[0]))
+          with open('btcusdt-1h.csv','w',newline='') as f:
+              w=csv.writer(f); w.writerow(['timestamp','open','high','low','close','volume']); w.writerows(rows)
+          print(len(rows),'bars',rows[0][0],rows[-1][0])
+          PY
+      - name: Import catalog
+        run: dotnet run --project src/Bytex.Cli -- catalog import-csv --path ./catalog --file btcusdt-1h.csv --kind bars --instrument bx-market:v2/BINANCE/BTCUSDT --candle-series bx-candle:v2/BINANCE/BTCUSDT/minute/60/last/provider --timestamp-format unix_ms 2>&1 | tee import.log
+      - name: Validate strategy
+        run: dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/ramantolol1012-dot-aroon-hma-fresh-trend/strategy.json --catalog ./catalog 2>&1 | tee validate.log
+      - name: Backtest strategy
+        run: |
+          dotnet run --project src/Bytex.Cli -- backtest --config examples/community/ramantolol1012-dot-aroon-hma-fresh-trend/backtest.json --output ./reports 2>&1 | tee strategy-backtest.log
+          find reports -name result.json -exec cp {} result.json \;
+          cat result.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bytex-run-output
+          path: |
+            env.txt
+            build.log
+            ema-backtest.log
+            live-tests.log
+            import.log
+            validate.log
+            strategy-backtest.log
+            data-sha256.txt
+            result.json
+            reports/
