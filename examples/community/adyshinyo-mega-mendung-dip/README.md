@@ -50,8 +50,8 @@ dotnet run --project src/Bytex.Cli -- backtest \
 ```
 
 Validation: `Mega Mendung dip (RSI dip in an EMA uptrend): valid (0 warnings)`.
-The engine writes `reports/adyshinyo-mega-mendung-dip/result.json`; the copy
-submitted here is that file, unedited.
+The engine writes `reports/adyshinyo-mega-mendung-dip/result.json`; the
+summary below is transcribed from that file; the full `result.json` (about 8 MB) is not committed here, so please re-run the commands above to regenerate it.
 
 ## Result (from `result.json`, USDT)
 
