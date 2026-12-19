@@ -1,0 +1,33 @@
+{
+  "engine": {
+    "runId": "supertrend-adx-regime",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": ["1000000 USDT", "10 BTC"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Supertrend-ADX regime Keltner pullback",
+      "payload": {
+        "documentPath": "./examples/community/shangyuexu3-code-supertrend-adx-regime/strategy.json",
+        "strategyId": "SupertrendAdxRegime-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
