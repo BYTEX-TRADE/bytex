@@ -452,10 +452,12 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             : LiquiditySide.Taker;
 
         // The venue's own fee when it sends one, and the instrument's rate when it does not. A fill report read back
-        // over REST carries the venue's figure and reconciliation replaces this with it.
+        // over REST carries the venue's figure and reconciliation replaces this with it. Negated rather than made
+        // positive: the venue signs a fee it charged as negative and a maker rebate it paid as positive, and a
+        // commission is the other way round, so a rebate stays a credit.
         Currency feeCurrency = o.Str("fillFeeCoin") is { Length: > 0 } coin ? Currency.FromCode(coin) : instrument.QuoteCurrency;
         Money commission = o.Has("fillFee")
-            ? new Money(Math.Abs(o.Dec("fillFee")), feeCurrency)
+            ? new Money(-o.Dec("fillFee"), feeCurrency)
             : instrument.CalculateCommission(filled, at, liquidity);
 
         GenerateOrderFilled(
@@ -1080,7 +1082,8 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     /// <summary>
     /// What a fill cost. The venue puts it in a <c>feeDetail</c> that is an OBJECT on spot and an ARRAY on the
     /// derivatives, and reports it as a negative number - a fee is something taken away - so it is read from either
-    /// shape and turned positive, because a commission is a cost everywhere above the adapter.
+    /// shape and negated, because a commission is a cost everywhere above the adapter. A maker rebate the venue paid
+    /// is a positive number and so becomes a negative commission, a credit, rather than a second fee.
     /// </summary>
     private static (decimal Fee, Currency Currency) Fee(JsonElement x, Instrument instrument)
     {
@@ -1101,7 +1104,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
         decimal fee = row.Has("totalFee") ? row.Dec("totalFee") : row.Dec("fee");
         string code = row.Str("feeCoin");
-        return (Math.Abs(fee), code.Length > 0 ? Currency.FromCode(code) : instrument.QuoteCurrency);
+        return (-fee, code.Length > 0 ? Currency.FromCode(code) : instrument.QuoteCurrency);
     }
 
     /// <summary>
