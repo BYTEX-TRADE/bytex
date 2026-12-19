@@ -295,3 +295,62 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Alexander Elder's Force Index (EFI), measuring price change weighted by volume and smoothed
+/// with an exponential moving average over the configured period.
+/// </summary>
+public sealed class ElderForceIndex : Indicator
+{
+    /// <summary>The EMA smoothing period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 13;
+
+    private readonly ExponentialMovingAverage _ema;
+    private decimal _previousClose;
+
+    public ElderForceIndex(int period = DefaultPeriod)
+        : base($"EFI({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _ema = new ExponentialMovingAverage(period);
+    }
+
+    public int Period { get; }
+
+    /// <summary>Smoothed Elder Force Index value.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.Close.Value, bar.Volume.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, 0m);
+
+    public void Update(decimal close, decimal volume)
+    {
+        if (volume < 0m)
+        {
+            throw new ArgumentException("Volume must be non-negative.", nameof(volume));
+        }
+
+        if (!HasInputs)
+        {
+            _previousClose = close;
+            HasInputs = true;
+            return;
+        }
+
+        decimal rawForce = (close - _previousClose) * volume;
+        _previousClose = close;
+        _ema.UpdateRaw(rawForce);
+        Value = _ema.Value;
+        IsInitialized = _ema.IsInitialized;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema.Reset();
+        _previousClose = 0m;
+        Value = 0m;
+    }
+}
