@@ -1,0 +1,40 @@
+{
+  "engine": {
+    "runId": "tqthinh704-mfi-linreg-ichimoku-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "MFI Pullback with Ichimoku Cloud and Linear Regression Trend Filter (document)",
+      "payload": {
+        "documentPath": "./examples/community/tqthinh704-mfi-linreg-ichimoku-pullback/strategy.json",
+        "strategyId": "MfiLinregIchimoku-001",
+        "parameterOverrides": {}
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
