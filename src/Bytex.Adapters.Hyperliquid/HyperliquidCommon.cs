@@ -782,6 +782,20 @@ public sealed record HyperliquidOrderWire
 /// </summary>
 public sealed class HyperliquidHttp : IDisposable
 {
+    /// <summary>
+    /// How long a signed action stays executable after it is signed.
+    /// <para>
+    /// Without an expiry the bound is the nonce window, which is roughly two days: an order signed at one price and
+    /// delivered late - a queued proxy, a reconnect, a transport retry of the identical signed body - can still fill
+    /// at its cap long after the market has moved through it, on an order the strategy may already have written off
+    /// as refused. Thirty seconds is one attempt's timeout, so anything delivered inside a single attempt is
+    /// accepted and anything that arrives later is refused rather than executed stale. It is deliberately not
+    /// tighter: the venue charges five times the usual address rate limit for an action refused as expired, so a
+    /// window a slow-but-legitimate first attempt can miss would cost more than it saves.
+    /// </para>
+    /// </summary>
+    public static readonly TimeSpan ActionExpiryWindow = TimeSpan.FromSeconds(30);
+
     private readonly HttpClientWrapper _http;
     private readonly ILogger? _logger;
     private readonly bool _mainnet;
@@ -944,9 +958,11 @@ public sealed class HyperliquidHttp : IDisposable
     }
 
     /// <summary>
-    /// A write: the action, a nonce, and the signature over both. The nonce is the millisecond clock, which is what
-    /// the venue expects and what it rejects a replay by - so it has to move forward, and two actions signed in the
-    /// same millisecond would collide.
+    /// A write: the action, a nonce, an expiry, and the signature over all three. The nonce is the millisecond
+    /// clock, which is what the venue expects and what it rejects a replay by - so it has to move forward, and two
+    /// actions signed in the same millisecond would collide. The expiry is the same clock plus
+    /// <see cref="ActionExpiryWindow"/>, and it is inside the signature: the body carries it so the venue can read
+    /// it, and the hash carries it so nobody carrying the body can extend it.
     /// </summary>
     public async Task<JsonElement> ExchangeAsync(HyperliquidAction action, long nonce, CancellationToken ct = default)
     {
@@ -957,8 +973,9 @@ public sealed class HyperliquidHttp : IDisposable
         byte[] privateKey = credentials.PrivateKey
             ?? throw new InvalidOperationException($"This Hyperliquid client holds the account {credentials.Account} and no key, so it can read and not write.");
 
-        HyperliquidSignature signature = HyperliquidSigner.Sign(action.Packed, nonce, [], _mainnet, privateKey);
-        string body = ExchangeBody(action, nonce, signature);
+        long expiresAfter = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + (long)ActionExpiryWindow.TotalMilliseconds;
+        HyperliquidSignature signature = HyperliquidSigner.Sign(action.Packed, nonce, [], _mainnet, privateKey, expiresAfter);
+        string body = ExchangeBody(action, nonce, signature, expiresAfter);
         using StringContent content = new(body, Encoding.UTF8, "application/json");
         string text;
         try
@@ -989,8 +1006,8 @@ public sealed class HyperliquidHttp : IDisposable
         return root.TryGetProperty("response", out JsonElement ok) ? ok.Clone() : root.Clone();
     }
 
-    /// <summary>The body of a write, exposed so a test can pin the three fields and their spelling.</summary>
-    public static string ExchangeBody(HyperliquidAction action, long nonce, HyperliquidSignature signature)
+    /// <summary>The body of a write, exposed so a test can pin the fields and their spelling.</summary>
+    public static string ExchangeBody(HyperliquidAction action, long nonce, HyperliquidSignature signature, long? expiresAfter = null)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(signature);
@@ -1009,6 +1026,15 @@ public sealed class HyperliquidHttp : IDisposable
             writer.WriteString("s", signature.S);
             writer.WriteNumber("v", signature.V);
             writer.WriteEndObject();
+
+            // The same expiry the signature was made over. It has to be in the body for the venue to enforce it,
+            // and it has to be the signed one: a body naming a later expiry than the hash does is a signature the
+            // venue cannot recover, which reads as a broken adapter rather than as a stale order refused.
+            if (expiresAfter is long expiry)
+            {
+                writer.WriteNumber("expiresAfter", expiry);
+            }
+
             writer.WriteEndObject();
         }
 

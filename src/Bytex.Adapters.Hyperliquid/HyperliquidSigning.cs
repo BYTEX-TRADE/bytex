@@ -695,7 +695,8 @@ public sealed record HyperliquidSignature(string R, string S, int V);
 /// <para>
 /// The digest is built in two stages, and the first is the one that is easy to get subtly wrong. The action is
 /// MessagePack-encoded, the nonce is appended as eight big-endian bytes, and a vault byte follows - a bare zero when
-/// there is no vault. Keccak-256 over that is the "connection id". Only then does EIP-712 begin, over a two-field
+/// there is no vault. An expiry, when one is set, follows that as another bare zero and eight big-endian bytes of
+/// millisecond timestamp. Keccak-256 over that is the "connection id". Only then does EIP-712 begin, over a two-field
 /// struct that carries the connection id and one letter saying which network this is: "a" for mainnet, "b" for
 /// testnet. That letter is the whole of the replay protection between the two, which is why it is not a detail: a
 /// mainnet signature is a valid testnet signature the moment it is wrong.
@@ -731,18 +732,30 @@ public static class HyperliquidSigner
     private static readonly byte[] _typedDataPrefix = [0x19, 0x01];
 
     /// <summary>
-    /// The connection id: Keccak-256 over the packed action, the nonce and the vault byte. Public because it is the
-    /// half that can be checked without a key at all - the same action and nonce must always give the same id, and a
-    /// recorded one pins the field order this venue expects.
+    /// The connection id: Keccak-256 over the packed action, the nonce, the vault byte and, when one is set, the
+    /// expiry. Public because it is the half that can be checked without a key at all - the same action and nonce
+    /// must always give the same id, and a recorded one pins the field order this venue expects.
     /// </summary>
-    public static byte[] ConnectionId(byte[] packedAction, long nonce, ReadOnlySpan<byte> vaultAddress)
+    /// <param name="packedAction">The MessagePack-encoded action.</param>
+    /// <param name="nonce">The action's nonce, a millisecond timestamp.</param>
+    /// <param name="vaultAddress">The vault or sub-account address, or empty when there is none.</param>
+    /// <param name="expiresAfter">
+    /// The millisecond timestamp after which the venue refuses the action, or null for no expiry. Without one a
+    /// signed action stays executable for as long as its nonce is inside the venue's window - roughly two days - so
+    /// an order that was signed and then delayed in transit can still fill long after the price it was signed at is
+    /// gone. The expiry is inside the hash, so it cannot be extended by whoever carries the signed body.
+    /// </param>
+    public static byte[] ConnectionId(byte[] packedAction, long nonce, ReadOnlySpan<byte> vaultAddress, long? expiresAfter = null)
     {
         ArgumentNullException.ThrowIfNull(packedAction);
-        List<byte> data = [.. packedAction];
-        for (int shift = 56; shift >= 0; shift -= 8)
+        if (expiresAfter is <= 0)
         {
-            data.Add((byte)(nonce >> shift));
+            throw new ArgumentOutOfRangeException(
+                nameof(expiresAfter), expiresAfter, "An expiry is a millisecond timestamp, so it has to be positive.");
         }
+
+        List<byte> data = [.. packedAction];
+        AppendBigEndian(data, nonce);
 
         // A single zero says "no vault". With one, the byte is a one and the address follows - so the presence of a
         // vault changes the length of what is hashed, and an adapter that always wrote the zero could never trade
@@ -757,16 +770,34 @@ public static class HyperliquidSigner
             data.AddRange(vaultAddress);
         }
 
+        // The expiry is a bare zero and then the timestamp, the same eight big-endian bytes the nonce got. The zero
+        // is not decoration: it is what separates the timestamp from the vault bytes in front of it, and leaving it
+        // out hashes to a connection id the venue will not agree with.
+        if (expiresAfter is long expiry)
+        {
+            data.Add(0x00);
+            AppendBigEndian(data, expiry);
+        }
+
         return Keccak256.Hash(data.ToArray());
+    }
+
+    /// <summary>A number as the eight big-endian bytes this venue appends its nonce and its expiry as.</summary>
+    private static void AppendBigEndian(List<byte> data, long value)
+    {
+        for (int shift = 56; shift >= 0; shift -= 8)
+        {
+            data.Add((byte)(value >> shift));
+        }
     }
 
     /// <summary>
     /// The EIP-712 digest of an action, which is what is actually signed. Separate from
     /// <see cref="Sign"/> so a test can pin the digest of a recorded action without holding a key.
     /// </summary>
-    public static byte[] Digest(byte[] packedAction, long nonce, ReadOnlySpan<byte> vaultAddress, bool mainnet)
+    public static byte[] Digest(byte[] packedAction, long nonce, ReadOnlySpan<byte> vaultAddress, bool mainnet, long? expiresAfter = null)
     {
-        byte[] connectionId = ConnectionId(packedAction, nonce, vaultAddress);
+        byte[] connectionId = ConnectionId(packedAction, nonce, vaultAddress, expiresAfter);
 
         // The domain separator: the domain's type hash, then its four values, each in a 32-byte word. A string value
         // is carried as its own hash rather than inline, which is what stops two different domains colliding by
@@ -802,9 +833,10 @@ public static class HyperliquidSigner
     public static byte[] Hash(ReadOnlySpan<byte> data) => Keccak256.Hash(data);
 
     /// <summary>The signature of an action, ready to be put beside it in the request body.</summary>
-    public static HyperliquidSignature Sign(byte[] packedAction, long nonce, ReadOnlySpan<byte> vaultAddress, bool mainnet, ReadOnlySpan<byte> privateKey)
+    public static HyperliquidSignature Sign(
+        byte[] packedAction, long nonce, ReadOnlySpan<byte> vaultAddress, bool mainnet, ReadOnlySpan<byte> privateKey, long? expiresAfter = null)
     {
-        byte[] digest = Digest(packedAction, nonce, vaultAddress, mainnet);
+        byte[] digest = Digest(packedAction, nonce, vaultAddress, mainnet, expiresAfter);
         (byte[] r, byte[] s, int v) = Secp256k1.SignRecoverable(privateKey, digest);
         return new HyperliquidSignature(Hex.Encode(r), Hex.Encode(s), v);
     }
