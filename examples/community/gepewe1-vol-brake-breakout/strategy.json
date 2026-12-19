@@ -1,0 +1,548 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "hour",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 4
+    }
+  ],
+  "description": "Long-only BTCUSDT 4h breakout of the prior 55-bar range, taken only inside a volatility band (ATR-percent z-score), sized by fixed risk percent against a 2-ATR stop so quantity falls as volatility rises, and gated by a brake stack: daily realised-loss limit, post-loss cooldown, one-position cap and a notional exposure cap.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaTrend:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrRatio:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "atrRatio:b"
+    },
+    {
+      "from": "atrRatio:value",
+      "to": "atrPct:a"
+    },
+    {
+      "from": "atrPct:value",
+      "to": "volZ:value"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "range:high",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "volZ:value",
+      "to": "volNotHot:a"
+    },
+    {
+      "from": "volZ:value",
+      "to": "volNotDead:a"
+    },
+    {
+      "from": "atrPct:value",
+      "to": "atrCapOk:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "trendOk:a"
+    },
+    {
+      "from": "emaTrend:value",
+      "to": "trendOk:b"
+    },
+    {
+      "from": "breakout:out",
+      "to": "gateVol:a"
+    },
+    {
+      "from": "volNotHot:out",
+      "to": "gateVol:b"
+    },
+    {
+      "from": "volNotDead:out",
+      "to": "gateVol:c"
+    },
+    {
+      "from": "atrCapOk:out",
+      "to": "gateVol:d"
+    },
+    {
+      "from": "trendOk:out",
+      "to": "gateBrake:a"
+    },
+    {
+      "from": "dailyBrake:ok",
+      "to": "gateBrake:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "gateBrake:c"
+    },
+    {
+      "from": "maxPos:ok",
+      "to": "gateBrake:d"
+    },
+    {
+      "from": "gateVol:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "gateBrake:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "exposure:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "volZ:ready",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopDist:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "stopDist:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "gepewe1-vol-brake-breakout",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "medium",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "breakout",
+      "volatility-targeting",
+      "risk"
+    ],
+    "template": false
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Volatility-targeted breakout with drawdown brake",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "range",
+      "params": {
+        "excludeCurrent": true,
+        "lookback": {
+          "$param": "lookback"
+        }
+      },
+      "type": "level.range"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "emaTrend",
+      "params": {
+        "period": 200
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "atrRatio",
+      "params": {
+        "op": "divide"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "atrPct",
+      "params": {
+        "op": "multiply",
+        "value": "100"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "volZ",
+      "params": {
+        "period": {
+          "$param": "volLookback"
+        }
+      },
+      "type": "ind.zscore"
+    },
+    {
+      "id": "breakout",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "volNotHot",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "volZMax"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "volNotDead",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "volZMin"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "atrCapOk",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "atrPctCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "trendOk",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "dailyBrake",
+      "params": {
+        "limit": {
+          "$param": "dailyLossPct"
+        },
+        "unit": "percentOfBalance"
+      },
+      "type": "risk.dailyLoss"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "maxPos",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      },
+      "type": "risk.maxPositions"
+    },
+    {
+      "id": "exposure",
+      "params": {
+        "maxNotional": {
+          "$param": "maxNotional"
+        }
+      },
+      "type": "risk.exposure"
+    },
+    {
+      "id": "gateVol",
+      "type": "cond.all"
+    },
+    {
+      "id": "gateBrake",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "stopDist",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "stopPrice",
+      "params": {
+        "op": "subtract"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": {
+            "$param": "maxBalPct"
+          },
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": 90,
+        "trail": {
+          "afterR": "1.5",
+          "enabled": true,
+          "to": "atr",
+          "value": "2"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Range lookback (bars)",
+      "max": "200",
+      "min": "20",
+      "name": "lookback",
+      "step": "1",
+      "type": "int",
+      "value": "55"
+    },
+    {
+      "label": "ATR period",
+      "max": "50",
+      "min": "5",
+      "name": "atrPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "Volatility z-score lookback (bars)",
+      "max": "1000",
+      "min": "60",
+      "name": "volLookback",
+      "step": "10",
+      "type": "int",
+      "value": "180"
+    },
+    {
+      "label": "Minimum ATR% z-score",
+      "max": "0",
+      "min": "-3",
+      "name": "volZMin",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "-1"
+    },
+    {
+      "label": "Maximum ATR% z-score",
+      "max": "3",
+      "min": "0",
+      "name": "volZMax",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "1.25"
+    },
+    {
+      "label": "ATR cap (% of close)",
+      "max": "10",
+      "min": "1",
+      "name": "atrPctCap",
+      "step": "0.5",
+      "type": "decimal",
+      "value": "4"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "5",
+      "min": "0.5",
+      "name": "stopAtr",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Risk per trade (% of balance)",
+      "max": "2",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    },
+    {
+      "label": "Sizing ceiling (% of free balance)",
+      "max": "100",
+      "min": "5",
+      "name": "maxBalPct",
+      "step": "5",
+      "type": "decimal",
+      "value": "20"
+    },
+    {
+      "label": "Target (R)",
+      "max": "6",
+      "min": "1",
+      "name": "targetR",
+      "step": "0.5",
+      "type": "decimal",
+      "value": "3"
+    },
+    {
+      "label": "Cooldown after a losing close (bars)",
+      "max": "200",
+      "min": "0",
+      "name": "cooldownBars",
+      "step": "1",
+      "type": "int",
+      "value": "18"
+    },
+    {
+      "label": "Daily realised-loss limit (% of free balance)",
+      "max": "10",
+      "min": "0.5",
+      "name": "dailyLossPct",
+      "step": "0.5",
+      "type": "decimal",
+      "value": "1.5"
+    },
+    {
+      "label": "Exposure cap (quote currency)",
+      "max": "1000000",
+      "min": "1000",
+      "name": "maxNotional",
+      "step": "1000",
+      "type": "decimal",
+      "value": "25000"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "breakout",
+        "volNotHot",
+        "volNotDead",
+        "atrCapOk",
+        "trendOk",
+        "gateVol",
+        "gateBrake",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
