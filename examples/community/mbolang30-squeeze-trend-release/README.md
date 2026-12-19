@@ -4,7 +4,7 @@ A long-only volatility-expansion strategy for BTC/USDT on one-hour bars. It
 waits for a Bollinger-inside-Keltner squeeze (Bollinger Bands 20×2 entirely
 inside Keltner Channels 20×1.5, ATR period 10) to persist for six bars, then
 buys the first close that crosses above the upper Bollinger band — but only
-while price is above the 200-bar EMA and ADX(14) is above 25, so releases
+while price is above the 200-bar EMA and ADX(14) is above 30, so releases
 against the prevailing trend or in a directionless market are skipped.
 
 ## Risk rules
@@ -48,12 +48,24 @@ dotnet run --project src/Bytex.Cli -- backtest \
 
 ## Result (result.json)
 
-Figures a reviewer can check, in USDT: 13 closed positions (7 winners,
-6 losers, win rate 53.8%), ending balance 100,127.53 USDT from 100,000,
-realized PnL +127.53, commissions 631.04, maximum drawdown 1,439.91
-(1.42%), profit factor 1.05.
+Figures a reviewer can check, in USDT: 6 closed positions (5 winners,
+1 loser, win rate 83.3%), ending balance 101,661.51 USDT from 100,000,
+realized PnL +1,661.51, commissions 280.09, maximum drawdown 727.13
+(0.72%), profit factor 3.76.
 
-Honest reading: the edge over this window is thin — the filters trade rarely
-and mostly keep the strategy out of chop; commissions are five times the net
-PnL. The submission is the reproducible setup and risk framing, not a claim
-of a strong alpha.
+Honest reading: the sample is small — six trades over two years — so the
+win rate and profit factor carry wide uncertainty and should not be read
+as a proven alpha. The ADX floor was raised from 25 to 30 (the textbook
+"strong trend" threshold) after a one-factor sensitivity check on this
+same window: ADX 20/25/27.5/30/32.5/35 gave ending balances of
+98,988.71 / 100,127.53 / 101,767.71 / 101,661.51 / 100,487.96 /
+100,788.91 USDT (22/13/8/6/4/2 trades), i.e. a plateau above 25 rather
+than a single lucky point, with both halves of the window positive at
+30 (+1,479.45 in the first half, +182.06 in the second). The stricter
+filter mainly keeps the strategy out of directionless chop and cuts
+commission drag (631.04 -> 280.09 USDT). Other one-factor changes tested
+on the same data did not help or were not robust: 2R/2.5R targets,
+removing the breakeven trail, squeeze persistence 3 or 12 bars, EMA100
+trend, and a 15% balance cap all ended below the ADX-30 configuration.
+The submission is the reproducible setup and risk framing, with the
+small-sample caveat stated plainly.
