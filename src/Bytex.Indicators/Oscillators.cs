@@ -295,3 +295,80 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Marc Chaikin's Oscillator (ADOSC), computed as the difference between fast and slow exponential
+/// moving averages of the Accumulation/Distribution Line (ADL).
+/// </summary>
+public sealed class ChaikinOscillator : Indicator
+{
+    /// <summary>The fast EMA period this indicator is conventionally used with.</summary>
+    public const int DefaultFastPeriod = 3;
+
+    /// <summary>The slow EMA period this indicator is conventionally used with.</summary>
+    public const int DefaultSlowPeriod = 10;
+
+    private readonly ExponentialMovingAverage _fast;
+    private readonly ExponentialMovingAverage _slow;
+
+    public ChaikinOscillator(int fastPeriod = DefaultFastPeriod, int slowPeriod = DefaultSlowPeriod)
+        : base($"ADOSC({fastPeriod},{slowPeriod})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+        if (fastPeriod >= slowPeriod)
+        {
+            throw new ArgumentException("Fast period must be less than slow period.", nameof(fastPeriod));
+        }
+
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        _fast = new ExponentialMovingAverage(fastPeriod);
+        _slow = new ExponentialMovingAverage(slowPeriod);
+    }
+
+    public int FastPeriod { get; }
+
+    public int SlowPeriod { get; }
+
+    /// <summary>Cumulative Accumulation/Distribution Line value.</summary>
+    public decimal AccumulationDistribution { get; private set; }
+
+    /// <summary>Chaikin Oscillator value (<c>EMA(Fast, ADL) - EMA(Slow, ADL)</c>).</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value, bar.Volume.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value, 0m);
+
+    public void Update(decimal high, decimal low, decimal close, decimal volume)
+    {
+        decimal range = high - low;
+        if (range < 0m)
+        {
+            throw new ArgumentException("High must be greater than or equal to low.", nameof(high));
+        }
+
+        if (volume < 0m)
+        {
+            throw new ArgumentException("Volume must be non-negative.", nameof(volume));
+        }
+
+        decimal multiplier = range == 0m ? 0m : ((close - low) - (high - close)) / range;
+        AccumulationDistribution += multiplier * volume;
+        _fast.UpdateRaw(AccumulationDistribution);
+        _slow.UpdateRaw(AccumulationDistribution);
+        HasInputs = true;
+        Value = _fast.Value - _slow.Value;
+        IsInitialized = _fast.IsInitialized && _slow.IsInitialized;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _fast.Reset();
+        _slow.Reset();
+        AccumulationDistribution = 0m;
+        Value = 0m;
+    }
+}
