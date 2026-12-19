@@ -477,8 +477,10 @@ internal static class ConditionNodes
             TimeOnly to = P.Time("to", new TimeOnly(16, 0));
             bool inside = from <= to ? now >= from && now < to : now >= from || now < to;
             string days = P.Str("days", "mon,tue,wed,thu,fri,sat,sun");
-            string today = t.UtcDateTime.DayOfWeek.ToString()[..3].ToLowerInvariant();
-            bool dayOk = days.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Any(d => d.Equals(today, StringComparison.OrdinalIgnoreCase));
+            // A weekday name, written in full or as its first three letters: "wednesday" and "wed" are the same day.
+            string today = t.UtcDateTime.DayOfWeek.ToString();
+            bool dayOk = days.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .Any(d => d.Equals(today, StringComparison.OrdinalIgnoreCase) || d.Equals(today[..3], StringComparison.OrdinalIgnoreCase));
             ctx.Set("out", inside && dayOk);
         }
     }
