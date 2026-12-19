@@ -857,11 +857,21 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
         long time = o.Has("time") ? o.Long("time") : o.Has("transactTime") ? o.Long("transactTime") : 0;
         long update = o.Has("updateTime") ? o.Long("updateTime") : time;
+
+        // The price a futures stop watches, named the way submission names it from the order's trigger type.
+        TriggerType triggerType = stopPrice > 0m || o.Str("type") == "TRAILING_STOP_MARKET"
+            ? o.StrOpt("workingType") switch
+            {
+                "MARK_PRICE" => TriggerType.MarkPrice,
+                "CONTRACT_PRICE" => TriggerType.LastPrice,
+                _ => TriggerType.Default,
+            }
+            : TriggerType.Default;
         return new OrderStatusReport(
             AccountId, marketKey, string.IsNullOrEmpty(clientId) ? null : EngineId(clientId), new VenueOrderId(o.Long("orderId").ToString(CultureInfo.InvariantCulture)),
             o.Str("side") == "BUY" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(o.Str("type"), _futures), MapTif(o.StrOpt("timeInForce")), MapStatus(o.Str("status")),
             instrument.MakeQuantity(o.Dec("origQty")), instrument.MakeQuantity(executed), UnixNanos.FromMilliseconds(time), UnixNanos.FromMilliseconds(update), Clock.Timestamp, Guid.NewGuid(),
-            price > 0m ? instrument.MakePrice(price) : null, stopPrice > 0m ? instrument.MakePrice(stopPrice) : null, TriggerType.Default, null, TrailingOffsetType.Price, null,
+            price > 0m ? instrument.MakePrice(price) : null, stopPrice > 0m ? instrument.MakePrice(stopPrice) : null, triggerType, null, TrailingOffsetType.Price, null,
             avgPx > 0m ? avgPx : null, o.StrOpt("timeInForce") == "GTX", o.Bool("reduceOnly"));
     }
 
