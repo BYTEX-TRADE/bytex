@@ -180,6 +180,11 @@ public sealed class SimulatedExchange : IMatchingEngineHost
     /// </summary>
     private readonly Dictionary<MarketKey, (ModuleHostId ModuleHostId, StrategyId StrategyId)> _owners = new();
     private readonly Dictionary<ClientOrderId, Order> _orders = new();
+
+    // Quote-quantity orders the matching engine has already converted to a base quantity. Until then their
+    // quantity is an amount of quote currency and has to be costed as one; after it, it is base units.
+    private readonly HashSet<ClientOrderId> _quoteConverted = new();
+
     private readonly Dictionary<ClientOrderId, IReadOnlyList<ClientOrderId>> _restoredLinks = new();
     private readonly PriorityQueue<Action, (long Due, long Seq)> _inflight = new();
     private readonly ILogger _log;
@@ -718,7 +723,11 @@ public sealed class SimulatedExchange : IMatchingEngineHost
     internal void Submit(SubmitOrder command)
     {
         Order order = command.Order;
-        _orders[order.ClientOrderId] = order;
+
+        // A duplicate client order id is rejected by the matching engine, but it must not first evict the order
+        // already registered under that id: the original is still resting, still reserved, and still cancellable
+        // by that id.
+        _orders.TryAdd(order.ClientOrderId, order);
         _owners[order.MarketKey] = (order.ModuleHostId, order.StrategyId);
         Enqueue(_latency.InsertLatency, () =>
         {
@@ -744,7 +753,7 @@ public sealed class SimulatedExchange : IMatchingEngineHost
     {
         foreach (Order order in command.OrderList.Orders)
         {
-            _orders[order.ClientOrderId] = order;
+            _orders.TryAdd(order.ClientOrderId, order);
         }
 
         Enqueue(_latency.InsertLatency, () =>
@@ -900,6 +909,15 @@ public sealed class SimulatedExchange : IMatchingEngineHost
 
     public void OnRejected(Order order, string reason, UnixNanos ts)
     {
+        // A rejected duplicate shares its client order id with the order still resting under it. Releasing and
+        // deregistering by id here would strip the original of its reservation and make it uncancellable, so a
+        // rejection only touches the registry when the rejected order is the one registered.
+        if (_orders.TryGetValue(order.ClientOrderId, out Order? registered) && !ReferenceEquals(registered, order))
+        {
+            Client.RaiseRejected(order, reason, ts);
+            return;
+        }
+
         bool released = Release(order);
         _orders.Remove(order.ClientOrderId);
         Client.RaiseRejected(order, reason, ts);
@@ -934,6 +952,16 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         PublishHolds(changed, ts);
     }
 
+    public void OnQuoteQuantityConverted(Order order, Quantity quantity, Price? price, Price? triggerPrice, UnixNanos ts)
+    {
+        // From here the order's quantity is base units, so its reservation is costed that way. Marking it before
+        // reserving is what stops the converted size being costed as another amount of quote currency.
+        _quoteConverted.Add(order.ClientOrderId);
+        bool changed = Reserve(order, quantity, price);
+        Client.RaiseUpdated(order, quantity, price, triggerPrice, ts);
+        PublishHolds(changed, ts);
+    }
+
     public void OnModifyRejected(Order order, string reason, UnixNanos ts) => Client.RaiseModifyRejected(order, reason, ts);
 
     public void OnCancelRejected(Order order, string reason, UnixNanos ts) => Client.RaiseCancelRejected(order, reason, ts);
@@ -944,11 +972,24 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         Money commission = _feeModel.Commission(instrument, order, lastQty, lastPx, liquiditySide);
         TradeId tradeId = NextTradeId();
 
-        // The reservation gives way to the real movement the fill makes.
+        // The reservation gives way to the real movement the fill makes. A partial fill only gives way for the
+        // part that filled: the remainder is still working, so it is reserved again at its remaining size and
+        // stays registered, or a second order could spend the balance the remainder is about to need and the
+        // remainder itself could no longer be cancelled. The fill event has not been applied to the order yet,
+        // so its leaves quantity still includes this fill.
+        decimal leavesAfter = order.LeavesQuantity.Value - lastQty.Value;
         Release(order);
 
         ApplyFillToAccount(instrument, order, lastQty, lastPx, commission);
-        _orders.Remove(order.ClientOrderId);
+        if (leavesAfter > 0m)
+        {
+            Reserve(order, new Quantity(leavesAfter, order.Quantity.Precision));
+            _orders[order.ClientOrderId] = order;
+        }
+        else
+        {
+            _orders.Remove(order.ClientOrderId);
+        }
         Client.RaiseFilled(order, tradeId, lastQty, lastPx, commission, liquiditySide, ts);
         Client.RaiseAccountState(BuildBalances(), _config.AccountType == AccountType.Margin ? BuildMargins() : [], reported: true, ts);
 
@@ -1084,15 +1125,35 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         Currency received = order.IsBuy ? baseCurrency : instrument.QuoteCurrency;
         decimal? px = (price ?? order.Price)?.Value ?? (order.IsBuy ? engine.BestAsk : engine.BestBid) ?? engine.LastPrice;
 
+        // An unconverted quote-quantity order names an amount of quote currency, not a number of base units:
+        // costing it as base units under-reserves a cheap asset by the whole price factor. A buy spends the
+        // amount it named; a sell has to hold the base that amount is worth at the reference price.
+        bool quoteQuantity = order.IsQuoteQuantity && !_quoteConverted.Contains(order.ClientOrderId);
         Dictionary<Currency, decimal> required = new();
         if (order.IsBuy)
         {
-            if (px is null)
+            if (quoteQuantity)
+            {
+                required[instrument.QuoteCurrency] = qty.Value;
+            }
+            else
+            {
+                if (px is null)
+                {
+                    return null;
+                }
+
+                required[instrument.QuoteCurrency] = qty.Value * px.Value * instrument.Multiplier.Value;
+            }
+        }
+        else if (quoteQuantity)
+        {
+            if (px is null or <= 0m)
             {
                 return null;
             }
 
-            required[instrument.QuoteCurrency] = qty.Value * px.Value * instrument.Multiplier.Value;
+            required[baseCurrency] = qty.Value / px.Value * instrument.Multiplier.Value;
         }
         else
         {
@@ -1103,7 +1164,10 @@ public sealed class SimulatedExchange : IMatchingEngineHost
         {
             // The fee has to fit as well: a buy for the whole balance used to be accepted and then took the balance
             // below zero when the commission was charged.
-            Money commission = _feeModel.Commission(instrument, order, qty, instrument.MakePrice(commissionPx), LiquiditySide.Taker);
+            Quantity commissionQty = quoteQuantity && commissionPx > 0m
+                ? new Quantity(qty.Value / commissionPx, qty.Precision)
+                : qty;
+            Money commission = _feeModel.Commission(instrument, order, commissionQty, instrument.MakePrice(commissionPx), LiquiditySide.Taker);
             if (commission.Amount > 0m && !commission.Currency.Equals(received))
             {
                 required[commission.Currency] = required.GetValueOrDefault(commission.Currency) + commission.Amount;
@@ -1135,9 +1199,17 @@ public sealed class SimulatedExchange : IMatchingEngineHost
             return null;
         }
 
-        Money notional = instrument.NotionalValue(quantity ?? order.Quantity, instrument.MakePrice(px));
+        // Same quote-quantity costing as the cash path: an unconverted amount of quote currency is worth that
+        // amount divided by the price in base units, and margin is charged on the position it would open.
+        Quantity qty = quantity ?? order.Quantity;
+        if (order.IsQuoteQuantity && !_quoteConverted.Contains(order.ClientOrderId) && px > 0m)
+        {
+            qty = new Quantity(qty.Value / px, qty.Precision);
+        }
+
+        Money notional = instrument.NotionalValue(qty, instrument.MakePrice(px));
         Money margin = _config.MarginModel.Initial(new MarginRequest(
-            instrument, quantity ?? order.Quantity, instrument.MakePrice(px), Leverage(order.MarketKey)));
+            instrument, qty, instrument.MakePrice(px), Leverage(order.MarketKey)));
         return margin.Amount <= 0m ? null : new Dictionary<Currency, decimal> { [notional.Currency] = margin.Amount };
     }
 

@@ -31,6 +31,8 @@ internal interface IMatchingEngineHost
 
     void OnUpdated(Order order, Quantity quantity, Price? price, Price? triggerPrice, UnixNanos ts);
 
+    void OnQuoteQuantityConverted(Order order, Quantity quantity, Price? price, Price? triggerPrice, UnixNanos ts);
+
     void OnModifyRejected(Order order, string reason, UnixNanos ts);
 
     void OnCancelRejected(Order order, string reason, UnixNanos ts);
@@ -55,6 +57,11 @@ internal sealed class OrderMatchingEngine
     private readonly List<Order> _orders = new();
     private readonly Dictionary<ClientOrderId, VenueOrderId> _venueIds = new();
     private readonly HashSet<ClientOrderId> _triggered = new();
+
+    // Orders whose quote amount has already been turned into a base quantity. The order still says it was
+    // quote-denominated, but its leaves quantity is base units from then on, so converting again on the next
+    // partial fill would shrink it a second time.
+    private readonly HashSet<ClientOrderId> _quoteConverted = new();
 
     // True only while replaying the inside of a bar, where the price is assumed to have traded through everything
     // between the last step and this one. Between bars, and on a quote or a trade, it jumps, so a trigger in between
@@ -1088,7 +1095,7 @@ internal sealed class OrderMatchingEngine
     /// </summary>
     private void Fill(Order order, decimal price, LiquiditySide liquiditySide, decimal? offeredOverride = null, bool walking = false)
     {
-        if (order.IsQuoteQuantity && !ConvertQuoteQuantity(order, price))
+        if (order.IsQuoteQuantity && !_quoteConverted.Contains(order.ClientOrderId) && !ConvertQuoteQuantity(order, price))
         {
             Close(order);
             return;
@@ -1240,7 +1247,8 @@ internal sealed class OrderMatchingEngine
             return false;
         }
 
-        _host.OnUpdated(order, converted, order.Price, order.TriggerPrice, _now);
+        _quoteConverted.Add(order.ClientOrderId);
+        _host.OnQuoteQuantityConverted(order, converted, order.Price, order.TriggerPrice, _now);
         return true;
     }
 
