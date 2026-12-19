@@ -771,9 +771,13 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             (false, true) => OrderType.Limit,
             _ => OrderType.Market,
         };
+        // A stop order leaves the stop order list when it triggers and becomes a plain order, so a stop among the plain
+        // orders has triggered - often while the stream was down, which is when this report is wanted.
+        bool triggered = !stopOrder && (trigger > 0m || (clientOid.Length > 0 && Services.Cache.Order(EngineId(clientOid)) is { } cached && IsStopType(cached.Type)));
         OrderStatus status = stopOrder ? OrderStatus.Accepted
             : o.Has("active") && !o.Bool("active") ? (filled >= size && size > 0m ? OrderStatus.Filled : OrderStatus.Canceled)
             : filled > 0m ? OrderStatus.PartiallyFilled
+            : triggered ? OrderStatus.Triggered
             : OrderStatus.Accepted;
         // A stop order's orderTime is in nanoseconds; plain orders give createdAt in milliseconds.
         UnixNanos created = o.Has("createdAt") ? o.Ms("createdAt") : o.Has("orderTime") ? o.Ns("orderTime") : Clock.Timestamp;
@@ -782,7 +786,8 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             o.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell, type, MapTif(o.Str("timeInForce")), status,
             instrument.MakeQuantity(size), instrument.MakeQuantity(filled), created, updated, Clock.Timestamp, Guid.NewGuid(),
             limit && price > 0m ? instrument.MakePrice(price) : null, trigger > 0m ? instrument.MakePrice(trigger) : null, TriggerType.Default, null, TrailingOffsetType.Price, null,
-            filled > 0m && dealFunds > 0m ? dealFunds / filled : null, o.Bool("postOnly"), false, null, null, ContingencyType.None, null);
+            filled > 0m && dealFunds > 0m ? dealFunds / filled : null, o.Bool("postOnly"), false, null, null, ContingencyType.None, null,
+            triggered ? created : null);
     }
 
     public override async Task<IReadOnlyList<FillReport>> GenerateFillReportsAsync(MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, CancellationToken ct)
