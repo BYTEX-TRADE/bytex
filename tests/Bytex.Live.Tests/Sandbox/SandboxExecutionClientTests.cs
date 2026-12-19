@@ -7,6 +7,7 @@ using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Model.Reports;
 using Bytex.Core.Timing;
@@ -392,6 +393,33 @@ public sealed class SandboxExecutionClientTests
         Assert.Equal(0.25m, report.Quantity.Value);
         Assert.Equal(31_000.00m, report.Price!.Value.Value);
         Assert.Empty(status.PositionReports);
+    }
+
+    [Fact]
+    public async Task A_restored_position_keeps_an_average_price_that_is_not_on_the_tick()
+    {
+        // An average price is rarely a price the book could show: 0.5 bought at 30,000.01 and 0.5 at 30,000.02 average
+        // 30,000.015. The venue keeps that price; the engine has to open the position at the same one, or the two book
+        // a different P&L for the same close.
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE",
+            AccountType = AccountType.Margin,
+            StartingBalances = ["100000 USDT"],
+            MatchAgainstBook = false,
+            Restore = new SandboxRestoreConfig
+            {
+                Positions = [new SandboxRestoredPosition { MarketKey = "bx-market:v2/BINANCE/BTCUSDT", Side = PositionSide.Long, Quantity = 1m, AvgPx = 30_000.015m }],
+            },
+        });
+        await h.ConnectAsync();
+        ExecutionMassStatus? status = await h.Client.GenerateMassStatusAsync(null, CancellationToken.None);
+        h.TradingRuntime.OrderCoordinator.ReconcileMassStatus(status!);
+
+        // The venue holds 1 at 30,000.015, so at 30,100.00 it is up (30,100.00 - 30,000.015) x 1 = 99.985 USDT.
+        Assert.Equal(30_000.015m, Assert.Single(status!.PositionReports).AvgPxOpen);
+        Position position = Assert.Single(h.TradingRuntime.Cache.PositionsOpen(marketKey: h.Instrument.Id));
+        Assert.Equal((30_000.015m, 99.985m), (position.AvgPxOpen, position.UnrealizedPnl(h.Instrument.MakePrice(30_100.00m)).Amount));
     }
 
     [Fact]

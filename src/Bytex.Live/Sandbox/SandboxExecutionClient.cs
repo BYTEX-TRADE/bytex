@@ -275,7 +275,10 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
             VenueOrderId venueOrderId = new($"V-RESTORED-{instrument.Id.Symbol}");
             OrderStatusReport order = new(AccountId, instrument.Id, new ClientOrderId($"RESTORED-{instrument.Id.Symbol}"), venueOrderId, side, OrderType.Market, TimeInForce.Gtc,
                 OrderStatus.Filled, quantity, quantity, now, now, now, Guid.NewGuid(), AvgPx: p.AvgPx);
-            FillReport fill = new(AccountId, instrument.Id, venueOrderId, new TradeId($"T-RESTORED-{instrument.Id.Symbol}"), side, quantity, instrument.MakePrice(p.AvgPx),
+            // An average price is seldom on the tick, and the venue keeps it as it was given: the fill that opens the
+            // engine's position carries it unrounded, or the two measure the same position from different prices.
+            Price avgPx = new(p.AvgPx, (byte)Math.Min(Math.Max(instrument.PricePrecision, p.AvgPx.Scale), Price.MaxPrecision));
+            FillReport fill = new(AccountId, instrument.Id, venueOrderId, new TradeId($"T-RESTORED-{instrument.Id.Symbol}"), side, quantity, avgPx,
                 Money.Zero(instrument.QuoteCurrency), LiquiditySide.None, now, now, Guid.NewGuid(), order.ClientOrderId);
             _openingFills.Add((order, fill));
         }
