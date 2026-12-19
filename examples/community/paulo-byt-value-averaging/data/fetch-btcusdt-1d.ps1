@@ -1,8 +1,9 @@
 # Downloads Binance BTCUSDT spot daily candles for 2022-01-01 00:00 UTC to 2025-12-31 23:59:59.999 UTC from
 # Binance's public market-data endpoint and writes them as the CSV that `bytex catalog import-csv` reads.
 #
-# Works in Windows PowerShell 5.1 and in PowerShell 7 (pwsh) on Windows, Linux and macOS.
-#   pwsh -File examples/community/paulo-byt-value-averaging/data/fetch-btcusdt-1d.ps1 -OutFile ./btcusdt-1d-2022-2025.csv
+# Run with Windows PowerShell 5.1; written to work in PowerShell 7 (pwsh) too, not tested there. The folder of
+# -OutFile must exist.
+#   powershell -NoProfile -ExecutionPolicy Bypass -File examples/community/paulo-byt-value-averaging/data/fetch-btcusdt-1d.ps1 -OutFile ./data/btcusdt-1d-2022-2025.csv
 #
 # Each row is stamped the way Bytex's own Binance adapter stamps a candle: at its close time + 1 ms, which for a
 # daily candle is 00:00 UTC of the next day (src/Bytex.Adapters.Binance/BinanceHistory.cs). Prices and volumes are
