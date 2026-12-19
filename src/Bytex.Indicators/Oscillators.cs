@@ -295,3 +295,54 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Detrended Price Oscillator (DPO), comparing a displaced price against the simple moving average
+/// to isolate short-term price cycles from longer-term trends.
+/// </summary>
+public sealed class DetrendedPriceOscillator : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 20;
+
+    private readonly RollingWindow _sma;
+    private readonly RollingWindow _history;
+
+    public DetrendedPriceOscillator(int period = DefaultPeriod, PriceType priceType = PriceType.Last)
+        : base($"DPO({period})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        Period = period;
+        Shift = (period / 2) + 1;
+        _sma = new RollingWindow(period);
+        _history = new RollingWindow(Math.Max(period, Shift + 1));
+    }
+
+    public int Period { get; }
+
+    /// <summary>Number of bars back from the current bar used for the detrended comparison.</summary>
+    public int Shift { get; }
+
+    /// <summary>Detrended price difference (<c>Price[t - Shift] - SMA(Period)[t]</c>).</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _sma.Add(value);
+        _history.Add(value);
+        HasInputs = true;
+        if (_sma.IsFull && _history.IsFull)
+        {
+            Value = _history[_history.Count - 1 - Shift] - _sma.Average;
+            IsInitialized = true;
+        }
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _sma.Clear();
+        _history.Clear();
+        Value = 0m;
+    }
+}
