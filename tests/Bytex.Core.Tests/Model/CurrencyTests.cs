@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Runtime.Loader;
 using Bytex.Core.Model.Primitives;
 
 namespace Bytex.Core.Tests.Model;
@@ -132,5 +134,31 @@ public class CurrencyTests
     public void ToString_is_the_code()
     {
         Assert.Equal("BTC", Currencies.BTC.ToString());
+    }
+
+    // The built-in table fills the registry the first time anything reads the registry, and in a running process that
+    // has long since happened - so this needs a copy of the library whose registry nothing has read yet, which is what
+    // a fresh process restoring its stored currencies has.
+    [Fact]
+    public void A_currency_registered_before_the_built_in_table_is_read_keeps_its_definition()
+    {
+        AssemblyLoadContext fresh = new("currency-registry", isCollectible: true);
+        try
+        {
+            Assembly core = fresh.LoadFromAssemblyPath(typeof(Currency).Assembly.Location);
+            Type currencyType = core.GetType(typeof(Currency).FullName!, throwOnError: true)!;
+            Type kindType = core.GetType(typeof(CurrencyType).FullName!, throwOnError: true)!;
+            object usdc = Activator.CreateInstance(currencyType, "USDC", (byte)6, (ushort)0, "USD Coin", Enum.ToObject(kindType, CurrencyType.Crypto))!;
+
+            currencyType.GetMethod(nameof(Currency.Register))!.Invoke(null, [usdc]);
+            object? found = currencyType.GetMethod(nameof(Currency.Find))!.Invoke(null, ["USDC"]);
+
+            Assert.Equal((byte)6, currencyType.GetProperty(nameof(Currency.Precision))!.GetValue(found));
+            Assert.Same(usdc, found);
+        }
+        finally
+        {
+            fresh.Unload();
+        }
     }
 }
