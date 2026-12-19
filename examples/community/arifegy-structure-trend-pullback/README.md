@@ -5,10 +5,6 @@ document (`strategy.json`, Engine document format v2) that trades long only,
 only with the higher-timeframe trend, and only on a confirmed pullback reclaim
 — never against structure, never chasing into overhead supply.
 
-> **arifegy placeholder:** the directory name and the `documentPath` in
-> `backtest.json` contain the literal placeholder `arifegy`; replace it with the
-> submitting GitHub handle before opening the PR.
-
 ## The idea
 
 This is a document-expressible proxy for a discretionary structure/trend method
