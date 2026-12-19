@@ -1,0 +1,36 @@
+{
+    "data": [
+        {
+            "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+            "catalogPath": "./catalog",
+            "dataKind": "bars"
+        }
+    ],
+    "engine": {
+        "runId": "silinglung2-donchian-cooldown",
+        "tradingRuntime": {
+            "moduleHostId": "BACKTESTER-001"
+        }
+    },
+    "outputDirectory": "./reports",
+    "strategies": [
+        {
+            "name": "Donchian breakout with EMA trend filter",
+            "payload": {
+                "documentPath": "./examples/community/silinglung2-donchian-cooldown/strategy.json",
+                "strategyId": "DonchianCooldown-001"
+            },
+            "providerId": "bytex.document"
+        }
+    ],
+    "venues": [
+        {
+            "accountType": "cash",
+            "startingBalances": [
+                "1000000 USDT",
+                "10 BTC"
+            ],
+            "venue": "SIM"
+        }
+    ]
+}
