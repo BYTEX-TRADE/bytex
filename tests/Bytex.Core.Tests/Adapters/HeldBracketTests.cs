@@ -68,16 +68,16 @@ public sealed class HeldBracketTests
     }
 
     /// <summary>An entry and the two exits that trigger off it, as the order factory builds a bracket.</summary>
-    private static (MarketOrder Entry, StopMarketOrder StopLoss, LimitOrder TakeProfit) Bracket(string tag = "B")
+    private static (MarketOrder Entry, StopMarketOrder StopLoss, LimitOrder TakeProfit) Bracket(string tag = "B", string quantity = "1.000")
     {
         ClientOrderId parent = new($"{tag}-ENTRY");
         MarketOrder entry = MarketOrder.Create(
-            TestOrders.Params($"{tag}-ENTRY", TestIds.BtcUsdt, OrderSide.Buy, "1.000", contingency: ContingencyType.Oto));
+            TestOrders.Params($"{tag}-ENTRY", TestIds.BtcUsdt, OrderSide.Buy, quantity, contingency: ContingencyType.Oto));
         StopMarketOrder stopLoss = StopMarketOrder.Create(
-            TestOrders.Params($"{tag}-SL", TestIds.BtcUsdt, OrderSide.Sell, "1.000", contingency: ContingencyType.Ouo, parent: parent),
+            TestOrders.Params($"{tag}-SL", TestIds.BtcUsdt, OrderSide.Sell, quantity, contingency: ContingencyType.Ouo, parent: parent),
             Price.Parse("45000.00"));
         LimitOrder takeProfit = LimitOrder.Create(
-            TestOrders.Params($"{tag}-TP", TestIds.BtcUsdt, OrderSide.Sell, "1.000", contingency: ContingencyType.Ouo, parent: parent),
+            TestOrders.Params($"{tag}-TP", TestIds.BtcUsdt, OrderSide.Sell, quantity, contingency: ContingencyType.Ouo, parent: parent),
             Price.Parse("55000.00"));
         return (entry, stopLoss, takeProfit);
     }
@@ -159,6 +159,111 @@ public sealed class HeldBracketTests
         Assert.Equal(
             new[] { "filled:" + entry.ClientOrderId, "released:" + stopLoss.ClientOrderId, "released:" + takeProfit.ClientOrderId },
             sequence);
+    }
+
+    /// <summary>Everything the execution engine is asked to do, submissions and resizes alike.</summary>
+    private static List<object> WatchAllEngineCommands(MessageBus bus)
+    {
+        List<object> commands = new();
+        bus.Register(Endpoints.OrderCoordinatorExecute, commands.Add);
+        return commands;
+    }
+
+    [Fact]
+    public async Task A_partial_fill_releases_the_exits_at_the_filled_size_not_the_full_size()
+    {
+        // The bracket is built at 10 and the entry has filled 1. Exits released at 10 would work against a
+        // position of 1: rejected or clamped where reduce-only is enforced, and filled into 9 nobody holds
+        // where it is not.
+        TradingRuntimeServices services = Services(out _, out MessageBus bus);
+        RecordingExecutionClient client = new(services, TestIds.Binance);
+        Sink sink = new();
+        client.AttachSink(sink);
+        List<SubmitOrder> released = WatchTheEngine(bus);
+        (MarketOrder entry, StopMarketOrder stopLoss, LimitOrder takeProfit) = Bracket(quantity: "10.000");
+        await client.SubmitOrderListAsync(Submit(List(entry, stopLoss, takeProfit)), CancellationToken.None);
+
+        client.EmitFilled(entry, "T-1", "1.000", "50000.00");
+
+        Assert.Equal(
+            new[] { stopLoss.ClientOrderId, takeProfit.ClientOrderId },
+            released.Select(r => r.Order.ClientOrderId));
+        Assert.All(released, r => Assert.Equal(Quantity.Parse("1.000"), r.Order.Quantity));
+
+        // And the resize is on the record, so a listener is not left believing the exits are still sized 10.
+        Assert.Equal(
+            new[] { stopLoss.ClientOrderId, takeProfit.ClientOrderId },
+            sink.Events.OfType<OrderUpdated>().Select(e => e.ClientOrderId));
+        Assert.All(sink.Events.OfType<OrderUpdated>(), e => Assert.Equal(Quantity.Parse("1.000"), e.Quantity));
+    }
+
+    [Fact]
+    public async Task Further_fills_resize_the_released_exits_up_to_the_filled_size()
+    {
+        TradingRuntimeServices services = Services(out _, out MessageBus bus);
+        RecordingExecutionClient client = new(services, TestIds.Binance);
+        client.AttachSink(new Sink());
+        List<object> commands = WatchAllEngineCommands(bus);
+        (MarketOrder entry, StopMarketOrder stopLoss, LimitOrder takeProfit) = Bracket(quantity: "10.000");
+        await client.SubmitOrderListAsync(Submit(List(entry, stopLoss, takeProfit)), CancellationToken.None);
+
+        client.EmitFilled(entry, "T-1", "1.000", "50000.00");
+        client.EmitFilled(entry, "T-2", "4.000", "50000.00");
+
+        // Released once, at 1; then resized to the 5 now filled - not submitted again, and never above 5.
+        Assert.Equal(2, commands.OfType<SubmitOrder>().Count());
+        List<ModifyOrder> resizes = commands.OfType<ModifyOrder>().ToList();
+        Assert.Equal(
+            new[] { stopLoss.ClientOrderId, takeProfit.ClientOrderId },
+            resizes.Select(m => m.ClientOrderId));
+        Assert.All(resizes, m => Assert.Equal(Quantity.Parse("5.000"), m.Quantity));
+
+        client.EmitFilled(entry, "T-3", "5.000", "50000.00");
+
+        // Fully filled: the exits reach the 10 they were built at, and nothing is tracked past that.
+        Assert.All(commands.OfType<ModifyOrder>().Skip(2), m => Assert.Equal(Quantity.Parse("10.000"), m.Quantity));
+        int commandCount = commands.Count;
+        client.EmitFilled(entry, "T-4", "1.000", "50000.00");
+        Assert.Equal(commandCount, commands.Count);
+    }
+
+    [Fact]
+    public async Task An_entry_that_ends_partly_filled_leaves_exits_sized_to_what_filled()
+    {
+        TradingRuntimeServices services = Services(out _, out MessageBus bus);
+        RecordingExecutionClient client = new(services, TestIds.Binance);
+        client.AttachSink(new Sink());
+        List<object> commands = WatchAllEngineCommands(bus);
+        (MarketOrder entry, StopMarketOrder stopLoss, LimitOrder takeProfit) = Bracket(quantity: "10.000");
+        await client.SubmitOrderListAsync(Submit(List(entry, stopLoss, takeProfit)), CancellationToken.None);
+
+        client.EmitFilled(entry, "T-1", "1.000", "50000.00");
+        client.EmitCanceled(entry);
+
+        // The exits already out match the 1 actually held, and the cancel does not recall or resize them.
+        Assert.All(commands.OfType<SubmitOrder>(), s => Assert.Equal(Quantity.Parse("1.000"), s.Order.Quantity));
+        Assert.Empty(commands.OfType<ModifyOrder>());
+
+        // A fill reported after the cancel finds nothing tracked, so it cannot grow the exits past the position.
+        client.EmitFilled(entry, "T-LATE", "9.000", "50000.00");
+        Assert.Empty(commands.OfType<ModifyOrder>());
+    }
+
+    [Fact]
+    public async Task The_same_fill_reported_twice_does_not_grow_the_exits_twice()
+    {
+        TradingRuntimeServices services = Services(out _, out MessageBus bus);
+        RecordingExecutionClient client = new(services, TestIds.Binance);
+        client.AttachSink(new Sink());
+        List<object> commands = WatchAllEngineCommands(bus);
+        (MarketOrder entry, StopMarketOrder stopLoss, LimitOrder takeProfit) = Bracket(quantity: "10.000");
+        await client.SubmitOrderListAsync(Submit(List(entry, stopLoss, takeProfit)), CancellationToken.None);
+
+        client.EmitFilled(entry, "T-1", "1.000", "50000.00");
+        client.EmitFilled(entry, "T-1", "1.000", "50000.00");
+
+        Assert.Equal(2, commands.OfType<SubmitOrder>().Count());
+        Assert.Empty(commands.OfType<ModifyOrder>());
     }
 
     public static TheoryData<string> EndingsThatAreNotAFill() => new("canceled", "rejected", "expired");
