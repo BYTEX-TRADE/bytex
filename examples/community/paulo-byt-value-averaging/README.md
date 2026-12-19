@@ -2,6 +2,11 @@
 
 Weekly BTC buys sized to keep the holdings on a target that grows by 100 USDT a week: more after drops, less after rises, nothing when the holdings are already above target, never more than 300 USDT at once.
 
+**Files.**
+
+- The strategy is `strategy.json`. Its backtest config is `backtest.json` and its result is `result.json`. All three are in this folder, and this is the run to reproduce.
+- `benchmark/` holds a separate plain-DCA comparison only.
+
 ## The idea
 
 Plain dollar-cost averaging (DCA) spends the same amount every week. Value averaging fixes what the holdings *should be worth* each week and buys whatever closes the gap.
@@ -198,10 +203,16 @@ The import reports `Imported 1461 bars` and the check reports `Nothing to report
 
 Each document validates with only the `NO_EXIT` warning. The benchmark also reports `DISCONNECTED_NODE` (INFO) for its unused `bars` node. Each backtest writes to `./data/reports/<runId>/`.
 
+**The strategy (the run to reproduce)**
+
 ```sh
 dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/paulo-byt-value-averaging/strategy.json --catalog ./data/catalog-btcusdt-1d
 dotnet run --project src/Bytex.Cli -- backtest --config examples/community/paulo-byt-value-averaging/backtest.json
+```
 
+**Optional: the DCA benchmark**
+
+```sh
 dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/paulo-byt-value-averaging/benchmark/strategy.json --catalog ./data/catalog-btcusdt-1d
 dotnet run --project src/Bytex.Cli -- backtest --config examples/community/paulo-byt-value-averaging/benchmark/backtest.json
 ```
