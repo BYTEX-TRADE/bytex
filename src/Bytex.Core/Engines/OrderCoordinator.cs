@@ -1017,7 +1017,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         foreach (OrderStatusReport report in status.OrderReports)
         {
-            ReconcileOrderReport(report, status.FillsForOrder(report.VenueOrderId));
+            ReconcileOrderReport(report, status.FillsForOrder(report.MarketKey, report.VenueOrderId));
         }
 
         foreach (PositionStatusReport report in status.PositionReports)
