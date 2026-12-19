@@ -146,7 +146,7 @@ class Bytex.Live.Network.HmacSigner
     Sha512Base64(System.Byte[] secret, System.Byte[] payload) -> System.String
     Sha512Hex(System.String secret, System.String payload) -> System.String
 class Bytex.Live.Network.HttpClientWrapper : System.IDisposable
-    .ctor(System.Uri baseUrl, Bytex.Live.Network.RateLimiter limiter = null, Bytex.Live.Network.RetryPolicy retry = null, Microsoft.Extensions.Logging.ILogger logger = null, System.Nullable<System.TimeSpan> timeout = null, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> defaultHeaders = null)
+    .ctor(System.Uri baseUrl, Bytex.Live.Network.RateLimiter limiter = null, Bytex.Live.Network.RetryPolicy retry = null, Microsoft.Extensions.Logging.ILogger logger = null, System.Nullable<System.TimeSpan> timeout = null, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> defaultHeaders = null, System.Net.Http.HttpMessageHandler handler = null)
     BaseUrl : System.Uri { get; }
     BuildQuery(System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> query) -> System.String
     ContentTypeOf : System.String { get; }

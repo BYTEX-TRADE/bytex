@@ -135,9 +135,21 @@ public sealed class HttpClientWrapper : IDisposable
     private readonly RetryPolicy _retry;
     private readonly ILogger _log;
 
-    public HttpClientWrapper(Uri baseUrl, RateLimiter? limiter = null, RetryPolicy? retry = null, ILogger? logger = null, TimeSpan? timeout = null, IReadOnlyDictionary<string, string>? defaultHeaders = null)
+    /// <param name="baseUrl">Where every request goes; a relative path is resolved against it.</param>
+    /// <param name="limiter">The request budget to keep to, when there is one.</param>
+    /// <param name="retry">What to repeat and how long to wait, when a request is refused for a reason worth repeating.</param>
+    /// <param name="logger">Where refusals that are waited out are reported.</param>
+    /// <param name="timeout">How long one attempt may take.</param>
+    /// <param name="defaultHeaders">Headers every request carries.</param>
+    /// <param name="handler">
+    /// The transport to send through. Left null in production, which uses the platform's own handler; a test passes a
+    /// scripted one so a refusal, a header or a timeout can be produced without a venue and without a network.
+    /// </param>
+    public HttpClientWrapper(Uri baseUrl, RateLimiter? limiter = null, RetryPolicy? retry = null, ILogger? logger = null, TimeSpan? timeout = null, IReadOnlyDictionary<string, string>? defaultHeaders = null, HttpMessageHandler? handler = null)
     {
-        _http = new HttpClient { BaseAddress = baseUrl, Timeout = timeout ?? DefaultTimeout };
+        _http = handler is null
+            ? new HttpClient { BaseAddress = baseUrl, Timeout = timeout ?? DefaultTimeout }
+            : new HttpClient(handler, disposeHandler: false) { BaseAddress = baseUrl, Timeout = timeout ?? DefaultTimeout };
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("bytex", typeof(HttpClientWrapper).Assembly.GetName().Version?.ToString() ?? "0"));
         if (defaultHeaders is not null)
         {
