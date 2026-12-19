@@ -1,0 +1,308 @@
+{
+  "schemaVersion": "2.0",
+  "id": "veeyine-oversold-ledger-reclaim",
+  "name": "Oversold ledger reclaim",
+  "description": "Mean-reversion reclaim: price is in the lower half of its 240-bar ledger range and RSI is washed out (<45), then the close reclaims the 10-bar EMA. Stop under the range low, target back at the range midpoint \u2014 buying the discount only once it starts recovering, not while it falls.",
+  "metadata": {
+    "tags": [
+      "mean-reversion",
+      "reclaim",
+      "community"
+    ],
+    "createdWith": "veeyine",
+    "difficulty": "simple",
+    "runMode": "constant"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "emaPeriod",
+      "type": "int",
+      "label": "Reclaim EMA period",
+      "value": "10",
+      "min": "3",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "lookback",
+      "type": "int",
+      "label": "Ledger range lookback (bars)",
+      "value": "240",
+      "min": "40",
+      "max": "600",
+      "step": "1"
+    },
+    {
+      "name": "rsiCap",
+      "type": "decimal",
+      "label": "RSI cap",
+      "value": "45",
+      "min": "20",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.1",
+      "min": "0.001",
+      "max": "2",
+      "step": "0.05"
+    },
+    {
+      "name": "bufferAtr",
+      "type": "decimal",
+      "label": "Buffer under range low (ATR)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "3",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "ema",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      }
+    },
+    {
+      "id": "range",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "lookback"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "reclaim",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "belowMid",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "rsiOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiCap"
+        }
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "setup2",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "bufferAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "level",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "ema:value",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "bars:close",
+      "to": "belowMid:a"
+    },
+    {
+      "from": "range:mid",
+      "to": "belowMid:b"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiOk:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "belowMid:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "setup2:a"
+    },
+    {
+      "from": "rsiOk:out",
+      "to": "setup2:b"
+    },
+    {
+      "from": "setup2:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "range:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "range:mid",
+      "to": "protect:targetLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "reclaim",
+        "belowMid",
+        "rsiOk",
+        "setup",
+        "setup2"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
