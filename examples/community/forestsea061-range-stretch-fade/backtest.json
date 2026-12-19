@@ -1,0 +1,36 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/OKX/BTC-USDT/minute/15/last/provider",
+      "catalogPath": "./catalog",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "forestsea061-range-stretch-fade",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "Range-regime stretch fade",
+      "payload": {
+        "documentPath": "examples/community/forestsea061-range-stretch-fade/strategy.json",
+        "strategyId": "RangeStretchFade-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "1 BTC"
+      ],
+      "venue": "OKX"
+    }
+  ]
+}
