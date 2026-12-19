@@ -1,4 +1,5 @@
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Primitives;
 
 namespace Bytex.Indicators;
 
@@ -11,9 +12,11 @@ namespace Bytex.Indicators;
 /// </summary>
 public sealed class WilliamsPercentR : Indicator
 {
+    /// <summary>The period this indicator is conventionally used with.</summary>
     public const int DefaultPeriod = 14;
 
-    private const decimal NeutralValue = -50m;
+    /// <summary>%R when the window is flat: the close is neither at a high nor at a low, so it reads as the middle.</summary>
+    private const decimal NeutralValue = -Scales.Percent / 2m;
 
     private readonly RollingWindow _highs;
     private readonly RollingWindow _lows;
@@ -42,7 +45,7 @@ public sealed class WilliamsPercentR : Indicator
         decimal highest = _highs.Max();
         decimal lowest = _lows.Min();
         decimal range = highest - lowest;
-        Value = range == 0m ? NeutralValue : -100m * (highest - close) / range;
+        Value = range == 0m ? NeutralValue : -Scales.Percent * (highest - close) / range;
         IsInitialized = _highs.IsFull;
     }
 
