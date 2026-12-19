@@ -12,13 +12,14 @@ public sealed class WebSocketClientTests
 {
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(15);
 
-    private static WebSocketClientConfig Config(LoopbackServer server, string path = "/stream", string? ping = null, IReadOnlyDictionary<string, string>? headers = null) => new()
+    private static WebSocketClientConfig Config(LoopbackServer server, string path = "/stream", string? ping = null, IReadOnlyDictionary<string, string>? headers = null, TimeSpan? silence = null) => new()
     {
         Url = new Uri(server.WsBase + path),
         ReconnectDelay = TimeSpan.FromMilliseconds(10),
         MaxReconnectDelay = TimeSpan.FromMilliseconds(20),
         PingInterval = TimeSpan.FromMilliseconds(50),
         PingMessage = ping,
+        SilenceTimeout = silence,
         Headers = headers ?? new Dictionary<string, string>(),
     };
 
@@ -209,6 +210,115 @@ public sealed class WebSocketClientTests
 
         Assert.Equal("{\"op\":\"ping\"}", first);
         Assert.Equal("{\"op\":\"ping\"}", second);
+    }
+
+    [Fact]
+    public async Task A_peer_that_stops_answering_the_application_ping_is_treated_as_dead_and_reconnected()
+    {
+        // The half-open case: the socket stays open and the pings keep going out, but nothing ever comes back.
+        // Before the watchdog this blocked in the receive loop forever, still reporting connected.
+        await using LoopbackServer server = new();
+        Channel<string> events = Channel.CreateUnbounded<string>();
+        await using WebSocketClient client = new(Config(server, ping: "{\"op\":\"ping\"}", silence: TimeSpan.FromMilliseconds(300)))
+        {
+            OnConnected = isReconnect => events.Writer.WriteAsync(isReconnect ? "reconnected" : "connected").AsTask(),
+            OnDisconnected = _ => events.Writer.WriteAsync("disconnected").AsTask(),
+        };
+        await client.ConnectAsync().WaitAsync(_timeout);
+        WsSession first = await server.NextSessionAsync();
+        Assert.Equal("{\"op\":\"ping\"}", await first.ReceiveTextAsync());
+
+        WsSession second = await server.NextSessionAsync();
+
+        using CancellationTokenSource cts = new(_timeout);
+        Assert.Equal("connected", await events.Reader.ReadAsync(cts.Token));
+        Assert.Equal("disconnected", await events.Reader.ReadAsync(cts.Token));
+        Assert.Equal("reconnected", await events.Reader.ReadAsync(cts.Token));
+        Assert.Equal(first.Path, second.Path);
+        Assert.True(client.IsConnected);
+    }
+
+    [Fact]
+    public async Task A_peer_that_keeps_answering_is_not_reconnected_by_the_watchdog()
+    {
+        await using LoopbackServer server = new();
+        ConcurrentBag<string> disconnects = new();
+        await using WebSocketClient client = new(Config(server, ping: "{\"op\":\"ping\"}", silence: TimeSpan.FromMilliseconds(400)))
+        {
+            OnDisconnected = reason =>
+            {
+                disconnects.Add(reason);
+                return Task.CompletedTask;
+            },
+        };
+        await client.ConnectAsync().WaitAsync(_timeout);
+        WsSession session = await server.NextSessionAsync();
+
+        // Answer well inside the deadline, for several deadlines in total.
+        for (int i = 0; i < 20; i++)
+        {
+            await session.SendTextAsync("{\"op\":\"pong\"}");
+            await Task.Delay(50);
+        }
+
+        Assert.True(client.IsConnected);
+        Assert.Empty(disconnects);
+    }
+
+    [Fact]
+    public async Task A_quiet_peer_on_the_protocol_ping_alone_is_not_reconnected_while_it_still_pongs()
+    {
+        // No application ping and no application traffic at all, as on a private stream between fills. The
+        // stub answers protocol ping frames, so the pong deadline must not fire: silence at the application
+        // level is not death here.
+        await using LoopbackServer server = new();
+        ConcurrentBag<string> disconnects = new();
+        await using WebSocketClient client = new(Config(server))
+        {
+            OnDisconnected = reason =>
+            {
+                disconnects.Add(reason);
+                return Task.CompletedTask;
+            },
+        };
+        await client.ConnectAsync().WaitAsync(_timeout);
+        await server.NextSessionAsync();
+
+        // Many ping intervals (50 ms) and several pong deadlines (100 ms) of application silence.
+        await Task.Delay(750);
+
+        Assert.True(client.IsConnected);
+        Assert.Empty(disconnects);
+    }
+
+    [Fact]
+    public void The_silence_deadline_is_derived_from_the_ping_cadence_only_when_the_venue_answers_a_ping()
+    {
+        Uri url = new("ws://127.0.0.1/stream");
+
+        WebSocketClientConfig applicationPing = new() { Url = url, PingMessage = "ping", PingInterval = TimeSpan.FromSeconds(20) };
+        Assert.Equal(TimeSpan.FromSeconds(60), applicationPing.EffectiveSilenceTimeout);
+        Assert.Equal(Timeout.InfiniteTimeSpan, applicationPing.EffectiveKeepAliveTimeout);
+
+        // The longest cadence in the adapters: three intervals, so a healthy venue is never cut off early.
+        WebSocketClientConfig slowPing = new() { Url = url, PingMessage = "ping", PingInterval = TimeSpan.FromSeconds(30) };
+        Assert.Equal(TimeSpan.FromSeconds(90), slowPing.EffectiveSilenceTimeout);
+
+        // A short cadence still gets the thirty-second floor rather than a jitter-sized deadline.
+        WebSocketClientConfig fastPing = new() { Url = url, PingMessage = "ping", PingInterval = TimeSpan.FromSeconds(5) };
+        Assert.Equal(TimeSpan.FromSeconds(30), fastPing.EffectiveSilenceTimeout);
+
+        // No application ping: no silence deadline (the stream may be legitimately quiet), but the protocol
+        // pong is required within two intervals.
+        WebSocketClientConfig protocolPing = new() { Url = url, PingInterval = TimeSpan.FromSeconds(20) };
+        Assert.Null(protocolPing.EffectiveSilenceTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(40), protocolPing.EffectiveKeepAliveTimeout);
+
+        WebSocketClientConfig configured = new() { Url = url, PingMessage = "ping", SilenceTimeout = TimeSpan.FromSeconds(45) };
+        Assert.Equal(TimeSpan.FromSeconds(45), configured.EffectiveSilenceTimeout);
+
+        WebSocketClientConfig disabled = new() { Url = url, PingMessage = "ping", SilenceTimeout = Timeout.InfiniteTimeSpan };
+        Assert.Null(disabled.EffectiveSilenceTimeout);
     }
 
     [Fact]

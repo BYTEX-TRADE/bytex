@@ -10,6 +10,14 @@ change public APIs; a patch version only fixes.
 The 0.11.0 candidate below is awaiting review and owner acceptance; it has not
 been published.
 
+### Fixed
+
+- A half-open WebSocket connection is now detected and reopened instead of
+  staying "connected" forever: venues with an application-level ping get a
+  silence watchdog (three ping intervals by default, configurable through
+  `WebSocketClientConfig.SilenceTimeout`), and venues kept alive by the
+  protocol ping frame get a pong deadline of two ping intervals.
+
 ## [0.11.0] - Unreleased
 
 ### Changed
