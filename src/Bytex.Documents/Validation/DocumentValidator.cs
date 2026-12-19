@@ -884,11 +884,17 @@ public sealed class DocumentValidator
 
         foreach (IGrouping<string, (string Source, string Op, decimal Value, string NodeId)> group in compares.GroupBy(c => c.Source, StringComparer.Ordinal))
         {
+            // gte/lte include their bound, so equal bounds can still be met by the bound itself; only a
+            // strict side at the meeting point makes the pair impossible.
             decimal? lowerBound = group.Where(c => c.Op is "gt" or "gte").Select(c => (decimal?)c.Value).Max();
             decimal? upperBound = group.Where(c => c.Op is "lt" or "lte").Select(c => (decimal?)c.Value).Min();
-            if (lowerBound is { } lo && upperBound is { } hi && lo >= hi)
+            bool lowerStrict = lowerBound is { } lb && group.Any(c => c.Op == "gt" && c.Value == lb);
+            bool upperStrict = upperBound is { } ub && group.Any(c => c.Op == "lt" && c.Value == ub);
+            if (lowerBound is { } lo && upperBound is { } hi && (lo > hi || (lo == hi && (lowerStrict || upperStrict))))
             {
-                f.Add(new Finding(FindingLevel.Block, Codes.Contradiction, $"Node '{all.Id}' requires {group.Key} to be above {DocumentJson.FormatDecimal(lo)} and below {DocumentJson.FormatDecimal(hi)} at once; it can never fire.", all.Id, Fix: "Loosen one of the comparisons."));
+                string lower = lowerStrict ? $"above {DocumentJson.FormatDecimal(lo)}" : $"at least {DocumentJson.FormatDecimal(lo)}";
+                string upper = upperStrict ? $"below {DocumentJson.FormatDecimal(hi)}" : $"at most {DocumentJson.FormatDecimal(hi)}";
+                f.Add(new Finding(FindingLevel.Block, Codes.Contradiction, $"Node '{all.Id}' requires {group.Key} to be {lower} and {upper} at once; it can never fire.", all.Id, Fix: "Loosen one of the comparisons."));
             }
         }
     }

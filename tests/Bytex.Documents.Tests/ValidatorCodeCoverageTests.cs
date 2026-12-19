@@ -102,6 +102,35 @@ public sealed class ValidatorCodeCoverageTests
         Assert.Contains(Codes.Contradiction, report.Blocks.Select(f => f.Code));
     }
 
+    [Theory]
+    [InlineData("gte", "lte", false)] // exactly 100 satisfies both
+    [InlineData("gt", "lte", true)]
+    [InlineData("gte", "lt", true)]
+    [InlineData("gt", "lt", true)]
+    public void Equal_bounds_are_only_a_contradiction_when_a_side_is_strict(string lowerOp, string upperOp, bool blocked)
+    {
+        StrategyDocument document = Sound() with
+        {
+            Nodes =
+            [
+                .. Sound().Nodes.Select(n => n.Id == "above" ? n with { Params = Json($$"""{ "op": "{{lowerOp}}", "value": "100" }""") } : n),
+                new NodeDef { Id = "below", Type = "cond.compare", Params = Json($$"""{ "op": "{{upperOp}}", "value": "100" }""") },
+                new NodeDef { Id = "both", Type = "cond.all" },
+            ],
+            Edges =
+            [
+                .. Sound().Edges,
+                new EdgeDef { From = "avg:value", To = "below:a" },
+                new EdgeDef { From = "above:out", To = "both:a" },
+                new EdgeDef { From = "below:out", To = "both:b" },
+            ],
+        };
+
+        ValidationReport report = new DocumentValidator().Validate(document, new Catalogued());
+
+        Assert.Equal(blocked, report.Blocks.Any(f => f.Code == Codes.Contradiction));
+    }
+
     [Fact]
     public void A_target_at_or_behind_the_stop_is_refused()
     {
