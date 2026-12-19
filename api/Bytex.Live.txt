@@ -221,6 +221,8 @@ class Bytex.Live.Network.WebSocketClient : System.IAsyncDisposable
     Url : System.Uri { get; }
 class Bytex.Live.Network.WebSocketClientConfig : System.IEquatable<Bytex.Live.Network.WebSocketClientConfig>
     .ctor()
+    EffectiveKeepAliveTimeout : System.TimeSpan { get; }
+    EffectiveSilenceTimeout : System.Nullable<System.TimeSpan> { get; }
     Equals(Bytex.Live.Network.WebSocketClientConfig other) -> System.Boolean
     Equals(System.Object obj) -> System.Boolean
     GetHashCode() -> System.Int32
@@ -231,6 +233,7 @@ class Bytex.Live.Network.WebSocketClientConfig : System.IEquatable<Bytex.Live.Ne
     PingMessage : System.String { get; init; }
     ReceiveBufferSize : System.Int32 { get; init; }
     ReconnectDelay : System.TimeSpan { get; init; }
+    SilenceTimeout : System.Nullable<System.TimeSpan> { get; init; }
     ToString() -> System.String
     Url : System.Uri { get; init; }
     UrlProvider : System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Uri>> { get; init; }
