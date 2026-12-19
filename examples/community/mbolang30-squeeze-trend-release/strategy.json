@@ -310,7 +310,7 @@
       "name": "adxFloor",
       "step": "1",
       "type": "decimal",
-      "value": "25"
+      "value": "30"
     },
     {
       "label": "Stop distance (ATR)",
