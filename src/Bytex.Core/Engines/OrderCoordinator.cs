@@ -307,6 +307,12 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     /// </summary>
     private readonly HashSet<ClientOrderId> _cancelOnArrival = new();
 
+    /// <summary>
+    /// The client each routed cancel was sent through. A cancel sent again on arrival has to go back through the same
+    /// one: with two clients on one venue, venue routing would send it to the account that never held the order.
+    /// </summary>
+    private readonly Dictionary<ClientOrderId, ClientId?> _cancelClients = new();
+
     private void HandleSubmitOrder(SubmitOrder command)
     {
         Order order = command.Order;
@@ -392,6 +398,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
 
         _cache.UpdateOrderPendingCancelLocal(order);
+        _cancelClients[order.ClientOrderId] = command.ClientId;
         Route(command, (c, ct) => c.CancelOrderAsync(command, ct));
     }
 
@@ -752,7 +759,8 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         if (e is OrderAccepted && _cancelOnArrival.Remove(order.ClientOrderId))
         {
             Log.LogInformation("Cancelling {ClientOrderId} on arrival: the cancel its owner sent arrived before it did", order.ClientOrderId);
-            CancelOrder cancel = new(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, e.VenueOrderId, null, Guid.NewGuid(), Clock.Timestamp);
+            _cancelClients.Remove(order.ClientOrderId, out ClientId? cancelClient);
+            CancelOrder cancel = new(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, e.VenueOrderId, cancelClient, Guid.NewGuid(), Clock.Timestamp);
             Route(cancel, (c, ct) => c.CancelOrderAsync(cancel, ct));
         }
 
@@ -764,6 +772,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         if (e is OrderFilled fill)
         {
             HandleFill(order, fill);
+            if (order.IsClosed)
+            {
+                _cancelClients.Remove(order.ClientOrderId);
+            }
+
             return;
         }
 
@@ -778,6 +791,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             // An order that is done is not one this engine is still holding for a trigger. Dropped the moment it is
             // done rather than when the next price happens to arrive, so what the engine says it holds is what it holds.
             NoLongerHeld(order);
+            _cancelClients.Remove(order.ClientOrderId);
         }
 
         Publish(order, e);
