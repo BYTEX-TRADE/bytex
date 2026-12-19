@@ -281,6 +281,26 @@ public sealed class BinanceExecutionCommandTests
         Assert.Equal(24_900m, updated.Price!.Value.Value);
     }
 
+    /// <summary>
+    /// A spot modification cancels the order and places a new one, and the new one is only what the request says.
+    /// An iceberg that is re-priced must still be an iceberg: without icebergQty the replacement shows its whole
+    /// size on the book while the engine still holds it as showing 0.1.
+    /// </summary>
+    [Fact]
+    public async Task Spot_modification_of_an_iceberg_keeps_its_displayed_quantity()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        rig.Routes.On("POST", "/api/v3/order/cancelReplace", "{\"cancelResult\":\"SUCCESS\",\"newOrderResult\":\"SUCCESS\"}");
+        Order order = Build(rig, "limit-iceberg");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        ModifyOrder command = new(rig.TradingRuntime.Services.ModuleHostId, BinanceExecRig.Strategy, order.MarketKey, order.ClientOrderId, new VenueOrderId("28"), null, rig.Px(24_900m), null, null, Guid.NewGuid(), TestTradingRuntime.Now);
+
+        await rig.Client.ModifyOrderAsync(command, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        RecordedRequest request = Assert.Single(rig.Server.RequestsTo("/api/v3/order/cancelReplace"));
+        BinanceExecRig.AssertParameters(request, "type=LIMIT;timeInForce=GTC;quantity=0.5;price=24900;icebergQty=0.1", string.Empty);
+    }
+
     [Fact]
     public async Task Futures_modification_is_a_put_on_the_order_endpoint()
     {
