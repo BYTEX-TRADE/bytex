@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "paulo-byt-value-averaging-benchmark-dca", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "BINANCE", "accountType": "cash", "startingBalances": ["30000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./data/catalog-btcusdt-1d", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Benchmark: plain DCA",
+      "payload": { "documentPath": "./examples/community/paulo-byt-value-averaging/benchmark/strategy.json", "strategyId": "DCA-BENCHMARK-001" }
+    }
+  ],
+  "outputDirectory": "./data/reports"
+}
