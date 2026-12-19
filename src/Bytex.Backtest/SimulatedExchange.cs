@@ -616,13 +616,22 @@ public sealed class SimulatedExchange : IMatchingEngineHost
                 "Liquidating {Quantity} {MarketKey} at {Price}: equity {Equity} is below the {Owed} maintenance margin it requires",
                 signed, marketKey, price, equity, owed);
 
+            // The count only keeps this venue's closing orders apart. Another venue liquidating the same strategy in the
+            // same second counts from the same place, so an id the engine already holds is stepped past.
             OrderFactory factory = new(owner.ModuleHostId, owner.StrategyId, _services.Clock, _liquidations.Count * LiquidationIdBlock);
+            ClientOrderId closingId = factory.GenerateClientOrderId();
+            while (_services.Cache.OrderExists(closingId))
+            {
+                closingId = factory.GenerateClientOrderId();
+            }
+
             MarketOrder closing = factory.Market(
                 marketKey,
                 signed > 0m ? OrderSide.Sell : OrderSide.Buy,
                 size,
                 reduceOnly: true,
-                tags: [LiquidationTag]);
+                tags: [LiquidationTag],
+                clientOrderId: closingId);
 
             // The order is the venue's, but the engine has to know it to follow what happens to it: an event for an
             // order nobody has heard of is dropped, and the strategy would go on believing it still held the
