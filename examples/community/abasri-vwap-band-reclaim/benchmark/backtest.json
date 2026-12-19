@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "ema-cross-benchmark",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/5/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "EMA cross (benchmark)",
+      "payload": {
+        "documentPath": "examples/community/abasri-vwap-band-reclaim/benchmark/ema-cross.json",
+        "strategyId": "EmaCrossBenchmark-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
