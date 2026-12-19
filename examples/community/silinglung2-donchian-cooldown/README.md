@@ -53,3 +53,42 @@ This entry was prepared with AI assistance, which the hackathon explicitly
 allows ("AI tools are fine, as long as you ran the result yourself and it
 works"). The validation and backtest above were executed by the submitter,
 and every figure quoted is copied from the engine's `result.json`.
+
+## Sensitivity check (19 December 2026)
+
+Same strategy, same 5,000 bars, varying only the sample-catalog seed
+(one-line change to the `seed` default in `TestData.RandomWalkBars`, then
+`write-sample-catalog`) or the `donchianPeriod` parameter value:
+
+| Variant | Total PnL (USDT) | Return | Max drawdown (USDT) | Positions (closed) |
+|---|---|---|---|---|
+| seed 7, period 55 (submitted `result.json`) | +10,858.89 | +1.09% | 2,428.77 | 7 (6) |
+| seed 1, period 55 | +12,106.89 | +1.21% | 3,044.19 | 10 (9) |
+| seed 42, period 55 | +14,957.30 | +1.50% | 1,276.62 | 10 (9) |
+| seed 123, period 55 | +10,158.45 | +1.02% | 1,657.60 | 8 (7) |
+| seed 7, period 35 | +8,940.98 | +0.89% | 2,040.95 | 10 (9) |
+| seed 7, period 75 | +11,372.39 | +1.14% | 2,428.77 | 6 (5) |
+
+Read this honestly: every variant wins and every closed position wins,
+which does not show the strategy is robust — it shows the sample generator
+has a built-in upward drift (`random.NextDouble() - 0.48`), so a long-only
+breakout strategy is riding the data. What the table does show is that the
+result is not a seed-7 fluke within this generator, and that shorter periods
+trade more often for less per trade. A flat or falling market is untested by
+this catalog and would be expected to hurt a long-only breakout.
+
+## Edge cases and limits
+
+- Flat/falling data: untested (see above); entries need a close above the
+  Donchian upper band and price above the EMA, so a sustained downtrend
+  should mostly keep it flat, but whipsaws around the band can still stop
+  it out repeatedly.
+- EMA warm-up: the 200-bar trend EMA needs roughly its first 200 bars
+  before it means anything, so early breakouts in a short catalog are
+  gated by an immature average.
+- Open position at period end: one position was still open when the data
+  ended; it is marked to market in the totals (unrealized +80.20 USDT),
+  not force-closed. `largestLoser` in `result.json` comes from that open
+  position's worst mark, which is why it is non-zero with zero closed losers.
+- The folder name keeps "cooldown" from an early draft; the submitted
+  strategy has no cooldown rule.
