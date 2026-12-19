@@ -1,0 +1,30 @@
+{
+  "name": "ta77130-simple-ema",
+  "description": "Simple EMA crossover strategy for BTCUSDT. Buy when fast EMA crosses above slow EMA, sell when it crosses below. Long only, with stop loss and take profit.",
+  "version": "2",
+  "nodes": [
+    {
+      "type": "ema",
+      "name": "fast-ema",
+      "period": 10,
+      "source": "close"
+    },
+    {
+      "type": "ema",
+      "name": "slow-ema",
+      "period": 30,
+      "source": "close"
+    }
+  ],
+  "rules": {
+    "entry": "fast-ema > slow-ema",
+    "exit": "fast-ema < slow-ema"
+  },
+  "risk": {
+    "stopLossPct": 1.0,
+    "takeProfitPct": 2.0,
+    "positionSizePct": 10
+  },
+  "market": "BTCUSDT",
+  "timeframe": "1h"
+}
