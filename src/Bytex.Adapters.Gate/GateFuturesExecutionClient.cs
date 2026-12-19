@@ -368,6 +368,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             case "auto_deleveraged":
             case "reduce_only":
             case "position_closed":
+            case "stp":
                 GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 break;
             case "liquidated":
@@ -909,7 +910,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             : o.Str("finish_as") switch
             {
                 "filled" => OrderStatus.Filled,
-                "cancelled" or "ioc" or "reduce_only" or "position_closed" => OrderStatus.Canceled,
+                "cancelled" or "ioc" or "reduce_only" or "position_closed" or "stp" => OrderStatus.Canceled,
                 _ => OrderStatus.Expired,
             };
 
