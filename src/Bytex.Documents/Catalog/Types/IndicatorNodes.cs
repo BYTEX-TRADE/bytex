@@ -355,7 +355,8 @@ internal static class IndicatorNodes
 
             decimal older = _history.Back(_lookback);
             decimal slope = (v - older) / _lookback;
-            ctx.Set("value", _percent && older != 0m ? slope / older * 100m : slope);
+            // A share of the older value's size: dividing by the value itself turns the sign over below zero.
+            ctx.Set("value", _percent && older != 0m ? slope / Math.Abs(older) * 100m : slope);
         }
     }
 
