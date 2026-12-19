@@ -1,0 +1,245 @@
+{
+  "schemaVersion": "2.0",
+  "id": "horizon-consensus",
+  "name": "Horizon consensus",
+  "description": "Long-only BTCUSDT 1h regime: enter only when EMA168>EMA720 and close>SMA1440 agree up; exit when either horizon flips down; 168-bar (1 week) cooldown after a losing close (pre-registered v3, adopted on 23 unseen asset-year folds).",
+  "metadata": {
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "trend",
+      "regime",
+      "consensus",
+      "hysteresis",
+      "cooldown"
+    ]
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 60,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "fast",
+      "type": "int",
+      "label": "Fast EMA (168 = 1 week of 1h bars)",
+      "value": "168",
+      "min": "24",
+      "max": "336",
+      "step": "1"
+    },
+    {
+      "name": "slow",
+      "type": "int",
+      "label": "Slow EMA (720 = 30 days)",
+      "value": "720",
+      "min": "168",
+      "max": "1440",
+      "step": "1"
+    },
+    {
+      "name": "regime",
+      "type": "int",
+      "label": "Regime SMA (1440 = 60 days)",
+      "value": "1440",
+      "min": "720",
+      "max": "2880",
+      "step": "1"
+    },
+    {
+      "name": "alloc",
+      "type": "decimal",
+      "label": "Percent of balance per entry",
+      "value": "80",
+      "min": "10",
+      "max": "95",
+      "step": "5"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "fast",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "fast"
+        }
+      }
+    },
+    {
+      "id": "slow",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "slow"
+        }
+      }
+    },
+    {
+      "id": "regime",
+      "type": "ind.sma",
+      "params": {
+        "period": {
+          "$param": "regime"
+        }
+      }
+    },
+    {
+      "id": "emaUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "priceUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "emaDown",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "priceDown",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": true,
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "alloc"
+          }
+        }
+      }
+    },
+    {
+      "id": "exitEma",
+      "type": "act.close"
+    },
+    {
+      "id": "exitPrice",
+      "type": "act.close"
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": 168
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "fast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "slow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "regime:bars"
+    },
+    {
+      "from": "fast:value",
+      "to": "emaUp:a"
+    },
+    {
+      "from": "slow:value",
+      "to": "emaUp:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "priceUp:a"
+    },
+    {
+      "from": "regime:value",
+      "to": "priceUp:b"
+    },
+    {
+      "from": "fast:value",
+      "to": "emaDown:a"
+    },
+    {
+      "from": "slow:value",
+      "to": "emaDown:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "priceDown:a"
+    },
+    {
+      "from": "regime:value",
+      "to": "priceDown:b"
+    },
+    {
+      "from": "emaUp:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "priceUp:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "emaDown:out",
+      "to": "exitEma:trigger"
+    },
+    {
+      "from": "priceDown:out",
+      "to": "exitPrice:trigger"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:c"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
