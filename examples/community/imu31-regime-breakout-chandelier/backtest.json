@@ -1,0 +1,39 @@
+{
+  "engine": {
+    "runId": "imu31-regime-breakout-chandelier",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/240/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Regime breakout with ATR chandelier",
+      "payload": {
+        "documentPath": "examples/community/imu31-regime-breakout-chandelier/strategy.json",
+        "strategyId": "RegimeBreakout-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
