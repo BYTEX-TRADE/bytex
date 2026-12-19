@@ -23,6 +23,7 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
         ["STOCH"] = p => new Stochastics(Int(p, "k", Stochastics.DefaultKPeriod), Int(p, "d", Stochastics.DefaultDPeriod)),
         ["OBV"] = _ => new OnBalanceVolume(),
         ["ATR"] = p => new AverageTrueRange(Int(p, "period", AverageTrueRange.DefaultPeriod)),
+        ["NATR"] = p => new NormalizedAverageTrueRange(Int(p, "period", NormalizedAverageTrueRange.DefaultPeriod)),
         ["BB"] = p => new BollingerBands(Int(p, "period", BollingerBands.DefaultPeriod), Dec(p, "k", BollingerBands.DefaultBandWidth), PriceTypeOf(p)),
         ["KC"] = p => new KeltnerChannel(Int(p, "period", KeltnerChannel.DefaultPeriod), Dec(p, "k", KeltnerChannel.DefaultBandWidth), Int(p, "atr", KeltnerChannel.DefaultAtrPeriod)),
         ["DC"] = p => new DonchianChannel(Int(p, "period", DonchianChannel.DefaultPeriod), Bool(p, "excludeCurrent", false)),
