@@ -1,0 +1,87 @@
+{
+  "schemaVersion": "2.0",
+  "id": "tqthinh704-aroon-wma-roc-breakout",
+  "name": "Aroon Trend Freshness with WMA Trigger and ROC Momentum",
+  "description": "Enters long when the Aroon oscillator confirms fresh bullish highs (Aroon > 20), Rate of Change confirms positive momentum (ROC > 0.05%), and bar close crosses above the Weighted Moving Average (WMA). Protected by WMA-anchored stops with ATR buffer, 2.5R take-profit targets, +1.0R breakeven trailing, time stops, loss cooldown, and a daily drawdown cap.",
+  "metadata": {
+    "tags": ["breakout", "aroon", "wma", "roc", "risk-managed"],
+    "createdWith": "bytex/0.11.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending-breakout"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "aroonPeriod", "type": "int", "label": "Aroon period", "value": "25", "min": "5", "max": "100", "step": "1" },
+    { "name": "aroonMin", "type": "decimal", "label": "Minimum Aroon oscillator", "value": "20", "min": "-50", "max": "100", "step": "5" },
+    { "name": "wmaPeriod", "type": "int", "label": "WMA period", "value": "30", "min": "5", "max": "120", "step": "1" },
+    { "name": "rocPeriod", "type": "int", "label": "ROC period", "value": "12", "min": "3", "max": "60", "step": "1" },
+    { "name": "rocMin", "type": "decimal", "label": "Minimum ROC (%)", "value": "0.05", "min": "-2.0", "max": "5.0", "step": "0.05" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1", "min": "0.1", "max": "5", "step": "0.1" },
+    { "name": "maxPosPct", "type": "decimal", "label": "Max equity allocation (%)", "value": "25", "min": "1", "max": "100", "step": "1" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Stop buffer below WMA (ATR)", "value": "2.0", "min": "0.25", "max": "5.0", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Take-profit target (R)", "value": "2.5", "min": "0.5", "max": "6.0", "step": "0.25" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars, 0 = off)", "value": "360", "min": "0", "max": "1440", "step": "10" },
+    { "name": "cooldownBars", "type": "int", "label": "Loss cooldown (bars)", "value": "20", "min": "1", "max": "200", "step": "1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss circuit breaker (%)", "value": "3", "min": "0.5", "max": "20", "step": "0.5" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "aroon", "type": "ind.aroon", "params": { "period": { "$param": "aroonPeriod" } } },
+    { "id": "wma", "type": "ind.wma", "params": { "period": { "$param": "wmaPeriod" } } },
+    { "id": "roc", "type": "ind.roc", "params": { "period": { "$param": "rocPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "aroonBull", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "aroonMin" } } },
+    { "id": "rocBull", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "rocMin" } } },
+    { "id": "wmaCross", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "setup", "type": "cond.all" },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "entryGate", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": { "$param": "maxPosPct" } }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "stopAtrMult" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": { "$param": "timeStopBars" }
+    } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "aroon:bars" },
+    { "from": "bars:bars", "to": "wma:bars" },
+    { "from": "bars:bars", "to": "roc:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "aroon:value", "to": "aroonBull:a" },
+    { "from": "roc:value", "to": "rocBull:a" },
+    { "from": "bars:close", "to": "wmaCross:value" },
+    { "from": "wma:value", "to": "wmaCross:reference" },
+    { "from": "aroonBull:out", "to": "setup:a" },
+    { "from": "rocBull:out", "to": "setup:b" },
+    { "from": "wmaCross:out", "to": "setup:c" },
+    { "from": "setup:out", "to": "entryGate:a" },
+    { "from": "cooldown:ok", "to": "entryGate:b" },
+    { "from": "dailyLoss:ok", "to": "entryGate:c" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "wma:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "wma:value", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["aroonBull", "rocBull", "wmaCross", "setup", "entryGate"], "initial": true },
+    { "id": "manage", "name": "Manage position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
