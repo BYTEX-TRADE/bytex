@@ -1,0 +1,397 @@
+{
+  "schemaVersion": "2.0",
+  "id": "dzatm-wide-bar-second-close",
+  "name": "Wide-bar second close",
+  "description": "Does not chase the expansion bar itself. A wide-range bar (range >= 1.6x ATR14) that closes in the top quartile of its range only arms the setup; entry needs the next bar to close higher still, above a DEMA(50) trend line, with CMO(14) below exhaustion (<65). 10% of balance per position, long only, one at a time. Stop 1.0 ATR below entry, 1.6R target, breakeven trail after 1R, 72-bar time stop, 24-bar cooldown after a losing close.",
+  "metadata": {
+    "tags": [
+      "expansion",
+      "confirmation",
+      "community"
+    ],
+    "createdWith": "hackdzatai",
+    "difficulty": "simple",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/OKX/BTC-USDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "wideAtr",
+      "type": "decimal",
+      "label": "Wide bar range (x ATR14)",
+      "value": "1.6",
+      "min": "1",
+      "max": "4",
+      "step": "0.1"
+    },
+    {
+      "name": "closeLoc",
+      "type": "decimal",
+      "label": "Wide bar close location (0-1)",
+      "value": "0.75",
+      "min": "0.5",
+      "max": "1",
+      "step": "0.05"
+    },
+    {
+      "name": "cmoCap",
+      "type": "decimal",
+      "label": "CMO exhaustion cap",
+      "value": "65",
+      "min": "30",
+      "max": "95",
+      "step": "5"
+    },
+    {
+      "name": "sizePct",
+      "type": "decimal",
+      "label": "Position size (% of balance)",
+      "value": "10",
+      "min": "1",
+      "max": "50",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "prev",
+      "type": "level.prevBar",
+      "params": {
+        "back": 1
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "dema",
+      "type": "ind.dema",
+      "params": {
+        "period": 50
+      }
+    },
+    {
+      "id": "cmo",
+      "type": "ind.cmo",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "prevRange",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "wideThreshold",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "wideAtr"
+        }
+      }
+    },
+    {
+      "id": "wide",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte"
+      }
+    },
+    {
+      "id": "prevCloseAboveLow",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "prevCloseLoc",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "strongClose",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "closeLoc"
+        }
+      }
+    },
+    {
+      "id": "secondClose",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "trend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "notExhausted",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "cmoCap"
+        }
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 24
+      }
+    },
+    {
+      "id": "setupA",
+      "type": "cond.all"
+    },
+    {
+      "id": "setupB",
+      "type": "cond.all"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "sizePct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": "1.0"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "1.6"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 72
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "prev:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "dema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "cmo:bars"
+    },
+    {
+      "from": "prev:high",
+      "to": "prevRange:a"
+    },
+    {
+      "from": "prev:low",
+      "to": "prevRange:b"
+    },
+    {
+      "from": "atr:value",
+      "to": "wideThreshold:a"
+    },
+    {
+      "from": "prevRange:value",
+      "to": "wide:a"
+    },
+    {
+      "from": "wideThreshold:value",
+      "to": "wide:b"
+    },
+    {
+      "from": "prev:close",
+      "to": "prevCloseAboveLow:a"
+    },
+    {
+      "from": "prev:low",
+      "to": "prevCloseAboveLow:b"
+    },
+    {
+      "from": "prevCloseAboveLow:value",
+      "to": "prevCloseLoc:a"
+    },
+    {
+      "from": "prevRange:value",
+      "to": "prevCloseLoc:b"
+    },
+    {
+      "from": "prevCloseLoc:value",
+      "to": "strongClose:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "secondClose:a"
+    },
+    {
+      "from": "prev:close",
+      "to": "secondClose:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "trend:a"
+    },
+    {
+      "from": "dema:value",
+      "to": "trend:b"
+    },
+    {
+      "from": "cmo:value",
+      "to": "notExhausted:a"
+    },
+    {
+      "from": "wide:out",
+      "to": "setupA:a"
+    },
+    {
+      "from": "strongClose:out",
+      "to": "setupA:b"
+    },
+    {
+      "from": "secondClose:out",
+      "to": "setupA:c"
+    },
+    {
+      "from": "trend:out",
+      "to": "setupB:a"
+    },
+    {
+      "from": "notExhausted:out",
+      "to": "setupB:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "setupB:c"
+    },
+    {
+      "from": "setupA:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "setupB:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "wide",
+        "strongClose",
+        "secondClose",
+        "trend",
+        "notExhausted",
+        "setupA",
+        "setupB",
+        "setup"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
