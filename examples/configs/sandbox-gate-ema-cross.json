@@ -10,7 +10,7 @@
       "factory": "GATE",
       "clientId": "GATE",
       "config": {
-        "productType": "Spot",
+        "productType": "spot",
         "instrumentProvider": {
           "loadIds": [
             "bx-market:v2/GATE/BTC_USDT"
@@ -41,9 +41,9 @@
         "strategyId": "EmaCross-001",
         "marketKey": "bx-market:v2/GATE/BTC_USDT",
         "candleSeries": "bx-candle:v2/GATE/BTC_USDT/minute/1/last/computed",
-        "fastPeriod": 2,
-        "slowPeriod": 3,
-        "tradeSize": 0.001
+        "fastPeriod": 5,
+        "slowPeriod": 13,
+        "tradeSize": 0.01
       }
     }
   ],
