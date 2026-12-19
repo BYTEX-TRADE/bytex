@@ -1,0 +1,340 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 5
+    }
+  ],
+  "description": "Long-only intraday mean reversion: buys when price reclaims the daily VWAP lower band (VWAP - 2 sigma) while ADX below 20 says there is no strong trend and MFI below 25 says the stretch was sold into. Targets the VWAP, stops 1.5 ATR below the band, and time-stops after 36 bars.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bands:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "mfi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "bands:lower",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "adx:value",
+      "to": "chopGate:a"
+    },
+    {
+      "from": "mfi:value",
+      "to": "oversoldGate:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "chopGate:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "oversoldGate:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "sessionWindow:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "bands:lower",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "bands:lower",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "bands:vwap",
+      "to": "protect:targetLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "vwap-band-reclaim",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "medium",
+    "marketRegime": "ranging",
+    "runMode": "constant",
+    "tags": [
+      "mean-reversion",
+      "vwap",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "VWAP band reclaim in chop",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "bands",
+      "params": {
+        "k": {
+          "$param": "bandK"
+        },
+        "period": {
+          "$param": "devWindow"
+        }
+      },
+      "type": "level.vwapBands"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "mfi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.mfi"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "reclaim",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "chopGate",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "adxMax"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "oversoldGate",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "mfiMax"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "sessionWindow",
+      "params": {
+        "from": "01:00",
+        "to": "22:00"
+      },
+      "type": "cond.time.window"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "level",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        },
+        "trail": {
+          "afterR": "1",
+          "enabled": false,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "VWAP band width (sigma)",
+      "max": "3",
+      "min": "0.5",
+      "name": "bandK",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Deviation window (bars)",
+      "max": "1000",
+      "min": "20",
+      "name": "devWindow",
+      "step": "10",
+      "type": "int",
+      "value": "120"
+    },
+    {
+      "label": "Max ADX to fade (chop gate)",
+      "max": "50",
+      "min": "10",
+      "name": "adxMax",
+      "step": "1",
+      "type": "decimal",
+      "value": "20"
+    },
+    {
+      "label": "Max MFI at entry (oversold gate)",
+      "max": "60",
+      "min": "10",
+      "name": "mfiMax",
+      "step": "1",
+      "type": "decimal",
+      "value": "25"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    },
+    {
+      "label": "Stop distance below band (ATR)",
+      "max": "5",
+      "min": "0.25",
+      "name": "stopAtr",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "1.5"
+    },
+    {
+      "label": "Time stop (bars)",
+      "max": "288",
+      "min": "6",
+      "name": "timeStopBars",
+      "step": "6",
+      "type": "int",
+      "value": "36"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "reclaim",
+        "chopGate",
+        "oversoldGate",
+        "sessionWindow",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}

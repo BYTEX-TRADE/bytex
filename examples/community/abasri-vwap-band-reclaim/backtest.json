@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "vwap-band-reclaim", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "BINANCE", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/5/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "VWAP band reclaim in chop",
+      "payload": { "documentPath": "examples/community/abasri-vwap-band-reclaim/strategy.json", "strategyId": "VwapBandReclaim-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
