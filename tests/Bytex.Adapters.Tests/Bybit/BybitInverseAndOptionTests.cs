@@ -638,6 +638,27 @@ public sealed class BybitInverseAndOptionTests
     }
 
     [Fact]
+    public async Task An_option_trade_subscription_publishes_only_the_subscribed_contracts_trades()
+    {
+        // publicTrade.BTC carries every BTC option's trades. Both contracts below are loaded, only the call is
+        // subscribed, and the put's row comes first: it must not become a tick nobody asked for.
+        await using DataRig rig = await new DataRig(BybitProductType.Option).ConnectAsync();
+
+        await rig.Client.SubscribeAsync(Commands.Trades(_call), CancellationToken.None);
+        Assert.Equal("subscribe publicTrade.BTC", await rig.NextControlMessageAsync());
+
+        await rig.Session.SendTextAsync("""
+            {"topic":"publicTrade.BTC","ts":1790373961392,"type":"snapshot","data":[
+              {"i":"put-1","T":1790373961369,"p":"24400","v":"0.2","S":"Sell","seq":76572340338,"s":"BTC-25JUN27-106000-P-USDT","BT":false},
+              {"i":"call-1","T":1790373961369,"p":"240","v":"0.1","S":"Buy","seq":76572340339,"s":"BTC-25JUN27-106000-C-USDT","BT":false}]}
+            """);
+
+        TradeTick first = Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(_call, first.MarketKey);
+        Assert.Equal(new TradeId("call-1"), first.TradeId);
+    }
+
+    [Fact]
     public async Task An_option_trade_subscription_needs_the_instrument_and_refuses_rather_than_guessing_the_underlying()
     {
         await using DataRig rig = await new DataRig(BybitProductType.Option).ConnectAsync();
