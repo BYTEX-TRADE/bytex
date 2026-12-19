@@ -750,7 +750,8 @@ public sealed class BacktestNode
             }
         }
 
-        Dictionary<string, MarketArchive> catalogs = new(StringComparer.OrdinalIgnoreCase);
+        // Ordinal, as a path is: "Catalog" and "catalog" are two catalogs wherever the file system or the bucket says so.
+        Dictionary<string, MarketArchive> catalogs = new(StringComparer.Ordinal);
         foreach (BacktestDataConfig dataConfig in run.Data)
         {
             if (!catalogs.ContainsKey(dataConfig.CatalogPath))
