@@ -428,3 +428,86 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Donald Dorsey's Mass Index measuring range expansion reversals from the ratio of single- to double-smoothed EMAs of bar range.
+/// </summary>
+public sealed class MassIndex : Indicator
+{
+    /// <summary>The conventional EMA smoothing period.</summary>
+    public const int DefaultEmaPeriod = 9;
+
+    /// <summary>The conventional rolling summation period.</summary>
+    public const int DefaultSumPeriod = 25;
+
+    private readonly ExponentialMovingAverage _singleEma;
+    private readonly ExponentialMovingAverage _doubleEma;
+    private readonly RollingWindow _ratios;
+
+    public MassIndex(int emaPeriod = DefaultEmaPeriod, int sumPeriod = DefaultSumPeriod)
+        : base($"MASS({emaPeriod},{sumPeriod})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(emaPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(sumPeriod, 1);
+        EmaPeriod = emaPeriod;
+        SumPeriod = sumPeriod;
+        _singleEma = new ExponentialMovingAverage(emaPeriod);
+        _doubleEma = new ExponentialMovingAverage(emaPeriod);
+        _ratios = new RollingWindow(sumPeriod);
+    }
+
+    public int EmaPeriod { get; }
+
+    public int SumPeriod { get; }
+
+    /// <summary>Rolling sum of <c>EMA(High - Low) / EMA(EMA(High - Low))</c>.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value);
+
+    public void Update(decimal high, decimal low)
+    {
+        decimal range = high - low;
+        if (range < 0m)
+        {
+            throw new ArgumentException("High must be greater than or equal to low.", nameof(high));
+        }
+
+        _singleEma.UpdateRaw(range);
+        HasInputs = true;
+
+        if (!_singleEma.IsInitialized)
+        {
+            return;
+        }
+
+        _doubleEma.UpdateRaw(_singleEma.Value);
+        if (!_doubleEma.IsInitialized)
+        {
+            return;
+        }
+
+        decimal ratio = _doubleEma.Value == 0m ? 1m : _singleEma.Value / _doubleEma.Value;
+        _ratios.Add(ratio);
+
+        decimal sum = 0m;
+        for (int i = 0; i < _ratios.Count; i++)
+        {
+            sum += _ratios[i];
+        }
+
+        Value = sum;
+        IsInitialized = _ratios.IsFull;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _singleEma.Reset();
+        _doubleEma.Reset();
+        _ratios.Clear();
+        Value = 0m;
+    }
+}
