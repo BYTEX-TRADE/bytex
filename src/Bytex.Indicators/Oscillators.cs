@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Primitives;
@@ -294,4 +295,84 @@ public sealed class OnBalanceVolume : Indicator
         _lastClose = 0m;
         Value = 0m;
     }
+}
+
+/// <summary>
+/// Richard Arms' Ease of Movement (EMV), relating price midpoint advance to volume and bar range,
+/// smoothed by a simple moving average over the configured period.
+/// </summary>
+public sealed class EaseOfMovement : Indicator
+{
+    /// <summary>The smoothing period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    /// <summary>The conventional divisor applied to volume in the box ratio.</summary>
+    public const decimal DefaultVolumeScale = 10_000m;
+
+    private readonly RollingWindow _window;
+    private decimal _previousMidpoint;
+
+    public EaseOfMovement(int period = DefaultPeriod, decimal volumeScale = DefaultVolumeScale)
+        : base(FormatName(period, volumeScale))
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(volumeScale, 0m);
+        Period = period;
+        VolumeScale = volumeScale;
+        _window = new RollingWindow(period);
+    }
+
+    public int Period { get; }
+
+    /// <summary>Divisor applied to volume when computing the box ratio.</summary>
+    public decimal VolumeScale { get; }
+
+    /// <summary>Smoothed ease of movement value.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Volume.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, 0m);
+
+    public void Update(decimal high, decimal low, decimal volume)
+    {
+        decimal range = high - low;
+        if (range < 0m)
+        {
+            throw new ArgumentException("High must be greater than or equal to low.", nameof(high));
+        }
+
+        if (volume < 0m)
+        {
+            throw new ArgumentException("Volume must be non-negative.", nameof(volume));
+        }
+
+        decimal midpoint = (high + low) / 2m;
+        if (!HasInputs)
+        {
+            _previousMidpoint = midpoint;
+            HasInputs = true;
+            return;
+        }
+
+        decimal distance = midpoint - _previousMidpoint;
+        _previousMidpoint = midpoint;
+        decimal raw = (range == 0m || volume == 0m) ? 0m : distance * range * VolumeScale / volume;
+        _window.Add(raw);
+        Value = _window.Average;
+        IsInitialized = _window.IsFull;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _window.Clear();
+        _previousMidpoint = 0m;
+        Value = 0m;
+    }
+
+    private static string FormatName(int period, decimal volumeScale) =>
+        volumeScale == DefaultVolumeScale
+            ? $"EMV({period})"
+            : $"EMV({period},{volumeScale.ToString(CultureInfo.InvariantCulture)})";
 }
