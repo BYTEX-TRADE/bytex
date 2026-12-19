@@ -4,6 +4,15 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A half-open WebSocket connection is now detected and reopened instead of
+  staying "connected" forever: venues with an application-level ping get a
+  silence watchdog (three ping intervals by default, configurable through
+  `WebSocketClientConfig.SilenceTimeout`), and venues kept alive by the
+  protocol ping frame get a pong deadline of two ping intervals.
+
+
 ## [1.0.1]
 
 ### Engine and SDK
