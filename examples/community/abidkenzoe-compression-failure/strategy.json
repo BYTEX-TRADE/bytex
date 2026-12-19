@@ -1,0 +1,443 @@
+{
+ "candleSeriesDefinitions": [
+  {
+   "aggregation": "minute",
+   "instrument": "primary",
+   "priceType": "last",
+   "ref": "main",
+   "source": "provider",
+   "step": 1
+  }
+ ],
+ "description": "Long-only: a Donchian breakout is only taken out of a compressed, non-trending regime (low ADX and Bollinger width far below its own recent mean), confirmed by a rising daily VWAP. The differentiator is the failure exit: two consecutive closes back below the channel midpoint (the top itself ratchets up to the breakout bar, so it cannot be the failure reference) close the position immediately instead of waiting for the stop. Protective stop under the channel midpoint, 2R target, breakeven trail after 1R, 25-bar time stop.",
+ "edges": [
+  {
+   "from": "bars:bars",
+   "to": "channel:bars"
+  },
+  {
+   "from": "bars:bars",
+   "to": "bands:bars"
+  },
+  {
+   "from": "bars:bars",
+   "to": "adx:bars"
+  },
+  {
+   "from": "bars:bars",
+   "to": "atr:bars"
+  },
+  {
+   "from": "bars:bars",
+   "to": "vwap:bars"
+  },
+  {
+   "from": "bands:width",
+   "to": "widthZ:value"
+  },
+  {
+   "from": "vwap:value",
+   "to": "vwapSlope:value"
+  },
+  {
+   "from": "bars:close",
+   "to": "breakout:value"
+  },
+  {
+   "from": "channel:upper",
+   "to": "breakout:reference"
+  },
+  {
+   "from": "adx:value",
+   "to": "compressedAdx:a"
+  },
+  {
+   "from": "widthZ:value",
+   "to": "compressedWidth:a"
+  },
+  {
+   "from": "vwapSlope:value",
+   "to": "vwapRising:a"
+  },
+  {
+   "from": "breakout:out",
+   "to": "regime:a"
+  },
+  {
+   "from": "compressedAdx:out",
+   "to": "regime:b"
+  },
+  {
+   "from": "compressedWidth:out",
+   "to": "regime:c"
+  },
+  {
+   "from": "vwapRising:out",
+   "to": "regime:d"
+  },
+  {
+   "from": "maxPos:ok",
+   "to": "guards:a"
+  },
+  {
+   "from": "dailyLoss:ok",
+   "to": "guards:b"
+  },
+  {
+   "from": "cooldown:ok",
+   "to": "guards:c"
+  },
+  {
+   "from": "regime:out",
+   "to": "entry:a"
+  },
+  {
+   "from": "guards:out",
+   "to": "entry:b"
+  },
+  {
+   "from": "entry:out",
+   "to": "buy:trigger"
+  },
+  {
+   "from": "channel:middle",
+   "to": "buy:stop"
+  },
+  {
+   "from": "atr:value",
+   "to": "buy:atr"
+  },
+  {
+   "from": "buy:position",
+   "to": "protect:position"
+  },
+  {
+   "from": "channel:middle",
+   "to": "protect:stopLevel"
+  },
+  {
+   "from": "atr:value",
+   "to": "protect:atr"
+  },
+  {
+   "from": "bars:close",
+   "to": "backInside:a"
+  },
+  {
+   "from": "channel:middle",
+   "to": "backInside:b"
+  },
+  {
+   "from": "backInside:out",
+   "to": "failed:in"
+  },
+  {
+   "from": "failed:out",
+   "to": "failureExit:trigger"
+  }
+ ],
+ "id": "abidkenzoe-compression-failure",
+ "instruments": [
+  {
+   "marketKey": "bx-market:v2/SIM/BTCUSDT",
+   "ref": "primary"
+  }
+ ],
+ "metadata": {
+  "difficulty": "intermediate",
+  "marketRegime": "ranging-to-trending",
+  "tags": [
+   "breakout",
+   "regime",
+   "compression",
+   "community"
+  ]
+ },
+ "modes": {
+  "live": {
+   "allowAiAnnotationConditions": false
+  }
+ },
+ "name": "Compression-failure breakout",
+ "nodes": [
+  {
+   "id": "bars",
+   "params": {
+    "candleSeries": "main"
+   },
+   "type": "data.bars"
+  },
+  {
+   "id": "channel",
+   "params": {
+    "excludeCurrent": true,
+    "period": {
+     "$param": "channelPeriod"
+    }
+   },
+   "type": "ind.donchian"
+  },
+  {
+   "id": "bands",
+   "params": {
+    "k": 2,
+    "period": 100
+   },
+   "type": "ind.bbands"
+  },
+  {
+   "id": "widthZ",
+   "params": {
+    "period": 500
+   },
+   "type": "ind.zscore"
+  },
+  {
+   "id": "adx",
+   "params": {
+    "period": 70
+   },
+   "type": "ind.adx"
+  },
+  {
+   "id": "atr",
+   "params": {
+    "period": 70
+   },
+   "type": "ind.atr"
+  },
+  {
+   "id": "vwap",
+   "type": "ind.vwap"
+  },
+  {
+   "id": "vwapSlope",
+   "params": {
+    "lookback": 25,
+    "percent": true
+   },
+   "type": "ind.slope"
+  },
+  {
+   "id": "breakout",
+   "params": {
+    "confirm": "barClose",
+    "direction": "above"
+   },
+   "type": "cond.cross"
+  },
+  {
+   "id": "compressedAdx",
+   "params": {
+    "op": "lt",
+    "value": {
+     "$param": "adxCap"
+    }
+   },
+   "type": "cond.compare"
+  },
+  {
+   "id": "compressedWidth",
+   "params": {
+    "op": "lt",
+    "value": {
+     "$param": "widthZCap"
+    }
+   },
+   "type": "cond.compare"
+  },
+  {
+   "id": "vwapRising",
+   "params": {
+    "op": "gt",
+    "value": 0
+   },
+   "type": "cond.compare"
+  },
+  {
+   "id": "regime",
+   "type": "cond.all"
+  },
+  {
+   "id": "maxPos",
+   "params": {
+    "max": 1
+   },
+   "type": "risk.maxPositions"
+  },
+  {
+   "id": "dailyLoss",
+   "params": {
+    "limit": "1.5",
+    "unit": "percentOfBalance"
+   },
+   "type": "risk.dailyLoss"
+  },
+  {
+   "id": "cooldown",
+   "params": {
+    "bars": 50
+   },
+   "type": "risk.cooldown"
+  },
+  {
+   "id": "guards",
+   "type": "cond.all"
+  },
+  {
+   "id": "entry",
+   "type": "cond.all"
+  },
+  {
+   "id": "buy",
+   "params": {
+    "onlyWhenFlat": true,
+    "orderType": "market",
+    "side": "buy",
+    "sizing": {
+     "maxPercentOfBalance": "10",
+     "mode": "riskPercent",
+     "value": {
+      "$param": "riskPct"
+     }
+    }
+   },
+   "type": "act.order"
+  },
+  {
+   "id": "protect",
+   "params": {
+    "stop": {
+     "anchor": "level",
+     "offset": {
+      "unit": "atr",
+      "value": {
+       "$param": "stopAtrMult"
+      }
+     }
+    },
+    "target": {
+     "unit": "r",
+     "value": "2"
+    },
+    "timeStopBars": 125,
+    "trail": {
+     "afterR": "1",
+     "enabled": true,
+     "to": "breakeven",
+     "value": "0"
+    }
+   },
+   "type": "risk.exit"
+  },
+  {
+   "id": "backInside",
+   "params": {
+    "op": "lt"
+   },
+   "type": "cond.compare"
+  },
+  {
+   "id": "failed",
+   "params": {
+    "bars": 10
+   },
+   "type": "cond.holdFor"
+  },
+  {
+   "id": "failureExit",
+   "type": "act.close"
+  }
+ ],
+ "parameters": [
+  {
+   "label": "Donchian period (bars)",
+   "max": "400",
+   "min": "5",
+   "name": "channelPeriod",
+   "step": "1",
+   "type": "int",
+   "value": "200"
+  },
+  {
+   "label": "ADX cap (compressed regime)",
+   "max": "40",
+   "min": "10",
+   "name": "adxCap",
+   "step": "1",
+   "type": "decimal",
+   "value": "20"
+  },
+  {
+   "label": "Bollinger-width z-score cap",
+   "max": "0",
+   "min": "-3",
+   "name": "widthZCap",
+   "step": "0.1",
+   "type": "decimal",
+   "value": "-0.8"
+  },
+  {
+   "label": "Risk per trade (%)",
+   "max": "2",
+   "min": "0.1",
+   "name": "riskPct",
+   "step": "0.1",
+   "type": "decimal",
+   "value": "0.5"
+  },
+  {
+   "label": "Stop offset below channel mid (ATR)",
+   "max": "3",
+   "min": "0",
+   "name": "stopAtrMult",
+   "step": "0.25",
+   "type": "decimal",
+   "value": "0.5"
+  }
+ ],
+ "phases": [
+  {
+   "id": "entry",
+   "initial": true,
+   "name": "Entry",
+   "nodes": [
+    "breakout",
+    "compressedAdx",
+    "compressedWidth",
+    "vwapRising",
+    "regime",
+    "entry"
+   ]
+  },
+  {
+   "id": "manage",
+   "name": "In position",
+   "nodes": [
+    "backInside",
+    "failed"
+   ]
+  }
+ ],
+ "repeat": {
+  "enabled": true
+ },
+ "schemaVersion": "2.0",
+ "transitions": [
+  {
+   "from": "entry",
+   "on": "buy:filled",
+   "to": "manage"
+  },
+  {
+   "from": "manage",
+   "on": "protect:closed",
+   "to": "entry"
+  },
+  {
+   "from": "manage",
+   "on": "failureExit:filled",
+   "to": "entry"
+  }
+ ]
+}
