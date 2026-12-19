@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "capitulation-range-reclaim", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "OKX", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/OKX/BTC-USDT/hour/4/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Capitulation range reclaim (document)",
+      "payload": { "documentPath": "./examples/community/ar3lwn560-glitch-capitulation-range-reclaim/strategy.json", "strategyId": "CapitulationRangeReclaim-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
