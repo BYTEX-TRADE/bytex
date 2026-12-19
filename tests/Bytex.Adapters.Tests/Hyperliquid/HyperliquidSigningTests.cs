@@ -1,6 +1,8 @@
 using System.Text;
+using System.Text.Json;
 using Bytex.Adapters.Hyperliquid;
 using Bytex.Adapters.Tests.Fixtures;
+using Bytex.Adapters.Tests.Support;
 using Bytex.Core.Model.Identifiers;
 
 namespace Bytex.Adapters.Tests.Hyperliquid;
@@ -326,6 +328,87 @@ public sealed class HyperliquidSigningTests
         Assert.Equal(
             """{"action":{"type":"order","orders":[{"a":0,"b":true,"p":"10000","s":"0.001","r":false,"t":{"limit":{"tif":"Gtc"}}}],"grouping":"na"},"nonce":42,"signature":{"r":"0xaa","s":"0xbb","v":27}}""",
             HyperliquidHttp.ExchangeBody(action, 42L, signature));
+    }
+
+    [Fact]
+    public void An_expiry_is_hashed_after_the_vault_byte()
+    {
+        // The venue's optional expiresAfter: a bare zero and the millisecond timestamp as eight big-endian bytes,
+        // after the vault byte. Inside the hash is the whole point - an expiry that only rode in the body could be
+        // extended by whoever carries the signed action, and without one at all a signed order stays executable for
+        // as long as its nonce is inside the venue's window, roughly two days. The expected id was computed
+        // independently of this adapter (a separate Keccak-256 over packed action, nonce, vault zero, expiry zero,
+        // expiry) and that computation reproduces the recorded no-expiry id above exactly, which is what makes it
+        // evidence rather than this code agreeing with itself.
+        HyperliquidAction action = HyperliquidActions.Order([Limit()]);
+
+        Assert.Equal(
+            "379748ffee22d8bd8012c13190feb079e6aed2215a4ad1a09a78395a72e92fb2",
+            Convert.ToHexStringLower(HyperliquidSigner.ConnectionId(action.Packed, 1700000000000L, [], expiresAfter: 1700000030000L)));
+
+        // A different expiry is a different id, and no expiry is not the same as one - so a body whose expiry was
+        // moved, or dropped, is a signature over something else.
+        Assert.NotEqual(
+            Convert.ToHexStringLower(HyperliquidSigner.ConnectionId(action.Packed, 1700000000000L, [], expiresAfter: 1700000030000L)),
+            Convert.ToHexStringLower(HyperliquidSigner.ConnectionId(action.Packed, 1700000000000L, [], expiresAfter: 1700000060000L)));
+        Assert.NotEqual(
+            Convert.ToHexStringLower(HyperliquidSigner.ConnectionId(action.Packed, 1700000000000L, [])),
+            Convert.ToHexStringLower(HyperliquidSigner.ConnectionId(action.Packed, 1700000000000L, [], expiresAfter: 1700000030000L)));
+
+        // And with a vault, the expiry still follows the address rather than replacing it.
+        Assert.Equal(
+            "fa4beba4ce99347da0bf355fcd3ac03e44737e9d22d0cb065a210a7c9586bd72",
+            Convert.ToHexStringLower(HyperliquidSigner.ConnectionId(action.Packed, 1700000000000L, new byte[20], expiresAfter: 1700000030000L)));
+
+        // An expiry that is not a timestamp is refused here rather than signed into an action the venue rejects
+        // for a reason that reads like a clock problem.
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => HyperliquidSigner.ConnectionId(action.Packed, 1700000000000L, [], expiresAfter: 0L));
+    }
+
+    [Fact]
+    public void The_request_body_carries_the_expiry_the_signature_was_made_over()
+    {
+        HyperliquidAction action = HyperliquidActions.Order([Limit()]);
+        HyperliquidSignature signature = new("0xaa", "0xbb", 27);
+
+        Assert.Equal(
+            """{"action":{"type":"order","orders":[{"a":0,"b":true,"p":"10000","s":"0.001","r":false,"t":{"limit":{"tif":"Gtc"}}}],"grouping":"na"},"nonce":42,"signature":{"r":"0xaa","s":"0xbb","v":27},"expiresAfter":1700000030000}""",
+            HyperliquidHttp.ExchangeBody(action, 42L, signature, expiresAfter: 1700000030000L));
+    }
+
+    [Fact]
+    public async Task A_sent_action_expires_a_short_window_after_it_is_signed()
+    {
+        // The regression this pins: every write used to go out with no expiry at all, so a signed order delayed in
+        // transit - or held and submitted later - stayed executable for roughly two days at the price cap it was
+        // signed with. Now the payload carries an expiry one window past signing, and the signature is made over
+        // that same value.
+        await using LoopbackServer server = new(_ => StubResponse.Json(HyperliquidPayloads.ExchangeOrderAccepted));
+        using HyperliquidHttp http = new(new HyperliquidExecutionClientConfig
+        {
+            PrivateKey = ProbeKey,
+            BaseUrlHttp = server.HttpBase,
+        });
+
+        long before = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        await http.ExchangeAsync(HyperliquidActions.Order([Limit()]), http.NextNonce());
+        long after = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+        using JsonDocument doc = JsonDocument.Parse(server.RequestsTo(HyperliquidVenue.ExchangePath).Single().Body);
+        long expiresAfter = doc.RootElement.GetProperty("expiresAfter").GetInt64();
+        long window = (long)HyperliquidHttp.ActionExpiryWindow.TotalMilliseconds;
+        Assert.InRange(expiresAfter, before + window, after + window);
+
+        // And it is the signed expiry, not a second one invented for the body: signing the same action and nonce
+        // with the body's expiry reproduces the body's signature exactly.
+        long nonce = doc.RootElement.GetProperty("nonce").GetInt64();
+        HyperliquidSignature expected = HyperliquidSigner.Sign(
+            HyperliquidActions.Order([Limit()]).Packed, nonce, [], mainnet: false, Probe().PrivateKey!, expiresAfter);
+        JsonElement signature = doc.RootElement.GetProperty("signature");
+        Assert.Equal(expected.R, signature.GetProperty("r").GetString());
+        Assert.Equal(expected.S, signature.GetProperty("s").GetString());
+        Assert.Equal(expected.V, signature.GetProperty("v").GetInt32());
     }
 
     [Fact]
