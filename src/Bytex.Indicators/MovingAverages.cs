@@ -239,3 +239,57 @@ public sealed class VolumeWeightedAveragePrice : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Volume-Weighted Moving Average (VWMA), weighting each bar's close price by its volume over
+/// a rolling window of the configured period.
+/// </summary>
+public sealed class VolumeWeightedMovingAverage : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 20;
+
+    private readonly RollingWindow _priceVolumes;
+    private readonly RollingWindow _volumes;
+
+    public VolumeWeightedMovingAverage(int period = DefaultPeriod)
+        : base($"VWMA({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _priceVolumes = new RollingWindow(period);
+        _volumes = new RollingWindow(period);
+    }
+
+    public int Period { get; }
+
+    /// <summary>Volume-weighted moving average value (0 when rolling volume sums to zero).</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.Close.Value, bar.Volume.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, 0m);
+
+    public void Update(decimal price, decimal volume)
+    {
+        if (volume < 0m)
+        {
+            throw new ArgumentException("Volume must be non-negative.", nameof(volume));
+        }
+
+        _priceVolumes.Add(price * volume);
+        _volumes.Add(volume);
+        HasInputs = true;
+        decimal volumeSum = _volumes.Sum;
+        Value = volumeSum == 0m ? 0m : _priceVolumes.Sum / volumeSum;
+        IsInitialized = _volumes.IsFull;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _priceVolumes.Clear();
+        _volumes.Clear();
+        Value = 0m;
+    }
+}
