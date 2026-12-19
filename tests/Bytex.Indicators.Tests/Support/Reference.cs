@@ -95,6 +95,46 @@ internal static class Reference
     }
 
     /// <summary>
+    /// Kaufman's adaptive moving average, recomputed from the price list at every index: seeded with the mean
+    /// of the first <paramref name="period"/> prices, then moved by the squared interpolation between the slow
+    /// and fast EMA constants at the efficiency ratio. A <c>null</c> entry is the seed or earlier, where no
+    /// adaptive value exists yet. A zero-length price path has efficiency 0.
+    /// </summary>
+    public static decimal?[] Kama(IReadOnlyList<decimal> x, int period, int fastPeriod, int slowPeriod)
+    {
+        decimal?[] result = new decimal?[x.Count];
+        if (x.Count <= period)
+        {
+            return result;
+        }
+
+        decimal fast = 2m / (fastPeriod + 1);
+        decimal slow = 2m / (slowPeriod + 1);
+        decimal kama = 0m;
+        for (int i = 0; i < period; i++)
+        {
+            kama += x[i];
+        }
+
+        kama /= period;
+        for (int i = period; i < x.Count; i++)
+        {
+            decimal path = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                path += Math.Abs(x[j] - x[j - 1]);
+            }
+
+            decimal efficiency = path == 0m ? 0m : Math.Abs(x[i] - x[i - period]) / path;
+            decimal smoothing = efficiency * (fast - slow) + slow;
+            kama += smoothing * smoothing * (x[i] - kama);
+            result[i] = kama;
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Wilder RSI: the first average gain/loss is the simple mean of the first N changes, later ones are
     /// smoothed as (previous * (N - 1) + current) / N. No losses at all gives 100.
     /// </summary>

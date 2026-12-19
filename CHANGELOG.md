@@ -7,6 +7,13 @@ change public APIs; a patch version only fixes.
 
 ## [Unreleased]
 
+### Added
+
+- Kaufman's adaptive moving average (`KaufmanAdaptiveMovingAverage`, factory
+  name `KAMA`): efficiency-ratio smoothing between the fast and slow EMA
+  constants, seeded with the mean of the first window and initialized on the
+  input after it.
+
 The 0.11.0 candidate below is awaiting review and owner acceptance; it has not
 been published.
 

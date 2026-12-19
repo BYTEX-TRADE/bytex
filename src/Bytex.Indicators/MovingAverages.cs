@@ -188,6 +188,114 @@ public sealed class HullMovingAverage : MovingAverage
 }
 
 /// <summary>
+/// Kaufman's adaptive moving average: an exponential average whose smoothing
+/// constant follows how efficiently price is travelling (Kaufman, 1995).
+/// </summary>
+/// <remarks>
+/// <para>
+/// The efficiency ratio is the absolute net change over the lookback divided
+/// by the sum of the absolute changes along the way, so a straight trend
+/// reads 1 and a round trip back to the start reads 0. The smoothing constant
+/// interpolates between the slow and fast EMA constants by that ratio and is
+/// then squared, which is what makes the average nearly stop in noise while
+/// still following a trend closely. A price path of zero length has no
+/// direction to measure, so its efficiency is 0 rather than undefined.
+/// </para>
+/// <para>
+/// The average is seeded with the mean of the first <c>period</c> prices.
+/// That seed is not itself a KAMA value, so <see cref="Indicator.IsInitialized"/>
+/// only turns true on the next input, the first one the recursion can move.
+/// </para>
+/// </remarks>
+public sealed class KaufmanAdaptiveMovingAverage : MovingAverage
+{
+    /// <summary>The lookback this indicator is conventionally used with.</summary>
+    public new const int DefaultPeriod = 10;
+
+    /// <summary>The fast EMA period this indicator is conventionally used with.</summary>
+    public const int DefaultFastPeriod = 2;
+
+    /// <summary>The slow EMA period this indicator is conventionally used with.</summary>
+    public const int DefaultSlowPeriod = 30;
+
+    private readonly RollingWindow _window;
+    private readonly decimal _fastConstant;
+    private readonly decimal _slowConstant;
+    private decimal _seedSum;
+
+    public KaufmanAdaptiveMovingAverage(
+        int period = DefaultPeriod,
+        int fastPeriod = DefaultFastPeriod,
+        int slowPeriod = DefaultSlowPeriod,
+        PriceType priceType = PriceType.Last)
+        : base("KAMA", period, priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+        if (fastPeriod >= slowPeriod)
+        {
+            // Interpolating from a "slow" constant that is not slower would
+            // make a stronger trend smooth more, the opposite of the point.
+            throw new ArgumentOutOfRangeException(
+                nameof(fastPeriod), fastPeriod, "The fast period must be shorter than the slow period.");
+        }
+
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        _fastConstant = 2m / (fastPeriod + 1);
+        _slowConstant = 2m / (slowPeriod + 1);
+
+        // One price more than the lookback: the efficiency ratio compares the
+        // newest price with the one a full lookback behind it.
+        _window = new RollingWindow(period + 1);
+    }
+
+    public int FastPeriod { get; }
+
+    public int SlowPeriod { get; }
+
+    /// <summary>The efficiency ratio of the most recent input, from 0 to 1; 0 before initialization.</summary>
+    public decimal EfficiencyRatio { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _window.Add(value);
+        HasInputs = true;
+        Count++;
+
+        if (Count <= Period)
+        {
+            _seedSum += value;
+            if (Count == Period)
+            {
+                Value = _seedSum / Period;
+            }
+
+            return;
+        }
+
+        decimal path = 0m;
+        for (int i = 1; i < _window.Count; i++)
+        {
+            path += Math.Abs(_window[i] - _window[i - 1]);
+        }
+
+        EfficiencyRatio = path == 0m ? 0m : Math.Abs(value - _window.Oldest) / path;
+        decimal smoothing = EfficiencyRatio * (_fastConstant - _slowConstant) + _slowConstant;
+        Value += smoothing * smoothing * (value - Value);
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _window.Clear();
+        _seedSum = 0m;
+        EfficiencyRatio = 0m;
+    }
+}
+
+/// <summary>
 /// Volume-weighted average price, reset at the start of each day (UTC).
 /// </summary>
 public sealed class VolumeWeightedAveragePrice : Indicator
