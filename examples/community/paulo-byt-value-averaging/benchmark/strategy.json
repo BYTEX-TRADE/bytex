@@ -1,0 +1,23 @@
+{
+  "schemaVersion": "2.0",
+  "id": "paulo-byt-value-averaging-benchmark-dca",
+  "name": "Benchmark: plain DCA, 100 USDT every 7 daily bars (BTCUSDT 1d)",
+  "description": "The benchmark for the value-averaging strategy one folder up: buys 100 USDT of BTC on exactly the same buy days (the first bar, then every 7th daily bar), whatever the price. Never sells.",
+  "metadata": { "tags": ["dca", "benchmark", "community"], "difficulty": "simple", "runMode": "constant", "author": "Paulo-byt" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "day", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "everyBars", "type": "int", "label": "Bars between buys (7 daily bars = one week)", "value": "7", "min": "1", "max": "100000", "step": "1" },
+    { "name": "amount", "type": "decimal", "label": "Amount per buy (USDT)", "value": "100", "min": "1", "max": "1000000", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars",   "type": "data.bars",  "label": "Daily candles", "params": { "candleSeries": "main" } },
+    { "id": "weekly", "type": "flow.timer", "label": "Buy day: the first bar, then every 7th", "params": { "everyBars": { "$param": "everyBars" }, "fireImmediately": true } },
+    { "id": "buy",    "type": "act.order",  "label": "Buy a fixed amount", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": false, "tag": "dca",
+                                               "sizing": { "mode": "notional", "value": { "$param": "amount" } } } }
+  ],
+  "edges": [
+    { "from": "weekly:tick", "to": "buy:trigger" }
+  ],
+  "repeat": { "enabled": true }
+}

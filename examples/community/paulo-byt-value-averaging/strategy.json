@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "2.0",
+  "id": "paulo-byt-value-averaging",
+  "name": "Value averaging, buy-only (BTCUSDT 1d)",
+  "description": "Every 7 daily bars, buys enough BTC to bring the holdings' value up to a target that grows by 100 USDT each period: target_k = k x 100 USDT, buy = target_k - BTC held x close. Buys more after a drop, less after a rise, nothing when the holdings are already at or above the target (never sells). One buy never spends more than 300 USDT, and a buy below 5 USDT (the venue's minimum order value) is not sent.",
+  "metadata": { "tags": ["value-averaging", "dca", "accumulation", "community"], "difficulty": "simple", "runMode": "constant", "author": "Paulo-byt" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "day", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "everyBars", "type": "int", "label": "Bars between buys (7 daily bars = one week)", "value": "7", "min": "1", "max": "100000", "step": "1" },
+    { "name": "step", "type": "decimal", "label": "Target growth per period (USDT)", "value": "100", "min": "1", "max": "1000000", "step": "1" },
+    { "name": "cap", "type": "decimal", "label": "Most one buy may spend (USDT)", "value": "300", "min": "1", "max": "1000000", "step": "1" },
+    { "name": "minBuy", "type": "decimal", "label": "Smallest buy sent (USDT): the venue's minimum order value", "value": "5", "min": "0", "max": "1000000", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars",       "type": "data.bars",     "label": "Daily candles", "params": { "candleSeries": "main" } },
+    { "id": "weekly",     "type": "flow.timer",    "label": "Buy day: the first bar, then every 7th", "params": { "everyBars": { "$param": "everyBars" }, "fireImmediately": true } },
+    { "id": "week",       "type": "flow.counter",  "label": "Period number k", "params": { "target": 1, "resetOnPhaseEntry": false } },
+    { "id": "target",     "type": "ind.math",      "label": "Target value: k x step", "params": { "op": "multiply", "value": { "$param": "step" } } },
+    { "id": "held",       "type": "risk.exposure", "label": "Holdings value: BTC held x close (0 before the first buy)", "params": { "maxNotional": 1000000000 } },
+    { "id": "gap",        "type": "ind.math",      "label": "Buy amount (USDT): target - holdings value", "params": { "op": "subtract" } },
+    { "id": "qty",        "type": "ind.math",      "label": "Buy quantity (BTC): amount / close", "params": { "op": "divide" } },
+    { "id": "overCap",    "type": "cond.compare",  "label": "Amount above the cap", "params": { "op": "gt", "value": { "$param": "cap" } } },
+    { "id": "enough",     "type": "cond.compare",  "label": "Amount at least the venue minimum", "params": { "op": "gte", "value": { "$param": "minBuy" } } },
+    { "id": "notOver",    "type": "cond.not",      "label": "Amount within the cap" },
+    { "id": "buyVarWhen", "type": "cond.all",      "label": "Buy day, amount between the minimum and the cap" },
+    { "id": "buyCapWhen", "type": "cond.all",      "label": "Buy day, amount above the cap" },
+    { "id": "buyVar",     "type": "act.order",     "label": "Buy the computed amount", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": false, "tag": "va-amount",
+                                                     "sizing": { "mode": "notional", "value": { "$param": "cap" }, "maxNotional": { "$param": "cap" } } } },
+    { "id": "buyCap",     "type": "act.order",     "label": "Buy the cap", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": false, "tag": "va-cap",
+                                                     "sizing": { "mode": "notional", "value": { "$param": "cap" }, "maxNotional": { "$param": "cap" } } } }
+  ],
+  "edges": [
+    { "from": "weekly:tick",    "to": "week:increment" },
+    { "from": "week:count",     "to": "target:a" },
+    { "from": "target:value",   "to": "gap:a" },
+    { "from": "held:exposure",  "to": "gap:b" },
+    { "from": "gap:value",      "to": "qty:a" },
+    { "from": "bars:close",     "to": "qty:b" },
+    { "from": "gap:value",      "to": "overCap:a" },
+    { "from": "gap:value",      "to": "enough:a" },
+    { "from": "overCap:out",    "to": "notOver:in" },
+    { "from": "weekly:tick",    "to": "buyVarWhen:a" },
+    { "from": "enough:out",     "to": "buyVarWhen:b" },
+    { "from": "notOver:out",    "to": "buyVarWhen:c" },
+    { "from": "weekly:tick",    "to": "buyCapWhen:a" },
+    { "from": "overCap:out",    "to": "buyCapWhen:b" },
+    { "from": "buyVarWhen:out", "to": "buyVar:trigger" },
+    { "from": "qty:value",      "to": "buyVar:quantity" },
+    { "from": "buyCapWhen:out", "to": "buyCap:trigger" }
+  ],
+  "repeat": { "enabled": true }
+}
