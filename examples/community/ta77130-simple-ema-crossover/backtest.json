@@ -1,0 +1,10 @@
+{
+  "document": "strategy.json",
+  "start": "2024-01-01T00:00:00Z",
+  "end": "2024-12-31T00:00:00Z",
+  "initialBalance": 10000,
+  "fee": 0.001,
+  "market": "BTCUSDT",
+  "timeframe": "1h",
+  "notes": "Simple EMA crossover backtest - by ta77130"
+}
