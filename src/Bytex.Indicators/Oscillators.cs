@@ -298,7 +298,7 @@ public sealed class OnBalanceVolume : Indicator
 
 /// <summary>
 /// Igor Livshin's Balance of Power (BOP), measuring buyer vs. seller strength within each bar as
-/// <c>(Close - Open) / (High - Low)</c>, smoothed by a simple moving average over <paramref name="period"/> bars.
+/// <c>(Close - Open) / (High - Low)</c>, smoothed by a simple moving average over the configured period.
 /// </summary>
 public sealed class BalanceOfPower : Indicator
 {
