@@ -64,4 +64,3 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
     private static PriceType PriceTypeOf(IReadOnlyDictionary<string, string> p) =>
         p.TryGetValue("priceType", out string? v) && Enum.TryParse(v, true, out PriceType t) ? t : PriceType.Last;
 }
-["WILLR"] = p => new WilliamsPercentR(Int(p, 
