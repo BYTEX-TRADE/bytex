@@ -1,0 +1,131 @@
+{
+  "schemaVersion": "2.0",
+  "id": "ebendttl-prior-day-reclaim",
+  "name": "Prior-day low reclaim",
+  "description": "Long only. Waits for the UTC day to trade below the previous day's low by less than a few hourly ATRs, then buys the hourly close that is back above that low. The stop sits under the day's low, the target is the previous day's midpoint, and the trade is taken only when that target is at least minReward times the stop distance away. A daily loss limit and a cooldown after a losing trade gate new entries.",
+  "metadata": { "tags": ["community", "levels", "prior-day", "mean-reversion"], "difficulty": "intermediate", "runMode": "constant", "marketRegime": "ranging" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" } ],
+  "candleSeriesDefinitions": [
+    { "ref": "hourly", "instrument": "primary", "step": 1, "aggregation": "hour", "priceType": "last", "source": "provider" },
+    { "ref": "daily", "instrument": "primary", "step": 1, "aggregation": "day", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "trendEma", "type": "int", "label": "Daily trend EMA (days)", "value": "20", "min": "5", "max": "200", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period (hourly bars)", "value": "24", "min": "5", "max": "200", "step": "1" },
+    { "name": "maxSweepAtr", "type": "decimal", "label": "Deepest sweep below the prior-day low (ATR)", "value": "2", "min": "0.25", "max": "6", "step": "0.25" },
+    { "name": "stopBufferAtr", "type": "decimal", "label": "Stop buffer under the day's low (ATR)", "value": "0.25", "min": "0", "max": "2", "step": "0.05" },
+    { "name": "minReward", "type": "decimal", "label": "Minimum target distance (multiples of the stop distance)", "value": "1.5", "min": "0.5", "max": "5", "step": "0.25" },
+    { "name": "minTargetPct", "type": "decimal", "label": "Minimum distance to the target (% of price)", "value": "1", "min": "0", "max": "5", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (% of balance)", "value": "1", "min": "0.1", "max": "5", "step": "0.1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss limit (% of balance)", "value": "2", "min": "0.5", "max": "10", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after a losing trade (hourly bars)", "value": "12", "min": "0", "max": "96", "step": "1" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (hourly bars)", "value": "24", "min": "1", "max": "240", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "hourly" } },
+    { "id": "day", "type": "data.bars", "params": { "candleSeries": "daily" } },
+    { "id": "session", "type": "level.session", "params": { "boundary": "00:01" } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+
+    { "id": "dayHighLow", "type": "ind.math", "params": { "op": "add" } },
+    { "id": "dayMid", "type": "ind.math", "params": { "op": "multiply", "value": "0.5" } },
+
+    { "id": "sweepDepth", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "swept", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "maxDepth", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "maxSweepAtr" } } },
+    { "id": "shallow", "type": "cond.compare", "params": { "op": "lt" } },
+
+    { "id": "closeAbove", "type": "cond.compare", "params": { "op": "gt" } },
+
+    { "id": "stopBuffer", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopBufferAtr" } } },
+    { "id": "stopPrice", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "stopDistance", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "neededReward", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "minReward" } } },
+    { "id": "reward", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "rewardOk", "type": "cond.compare", "params": { "op": "gte" } },
+    { "id": "rewardFrac", "type": "ind.math", "params": { "op": "divide" } },
+    { "id": "rewardPct", "type": "ind.math", "params": { "op": "multiply", "value": "100" } },
+    { "id": "worthFees", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "minTargetPct" } } },
+
+    { "id": "dayLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" } } },
+
+    { "id": "dayTrend", "type": "ind.ema", "params": { "period": { "$param": "trendEma" } } },
+    { "id": "uptrend", "type": "cond.compare", "params": { "op": "gt" } },
+
+    { "id": "gate", "type": "cond.all" },
+    { "id": "setup", "type": "cond.all" },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "50" }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "price", "value": "0" } },
+        "target": { "unit": "level" },
+        "trail": { "enabled": false },
+        "timeStopBars": { "$param": "timeStopBars" } } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "session:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+
+    { "from": "day:high", "to": "dayHighLow:a" },
+    { "from": "day:low", "to": "dayHighLow:b" },
+    { "from": "dayHighLow:value", "to": "dayMid:a" },
+
+    { "from": "day:low", "to": "sweepDepth:a" },
+    { "from": "session:low", "to": "sweepDepth:b" },
+    { "from": "sweepDepth:value", "to": "swept:a" },
+    { "from": "atr:value", "to": "maxDepth:a" },
+    { "from": "sweepDepth:value", "to": "shallow:a" },
+    { "from": "maxDepth:value", "to": "shallow:b" },
+
+    { "from": "bars:close", "to": "closeAbove:a" },
+    { "from": "day:low", "to": "closeAbove:b" },
+
+    { "from": "atr:value", "to": "stopBuffer:a" },
+    { "from": "session:low", "to": "stopPrice:a" },
+    { "from": "stopBuffer:value", "to": "stopPrice:b" },
+    { "from": "bars:close", "to": "stopDistance:a" },
+    { "from": "stopPrice:value", "to": "stopDistance:b" },
+    { "from": "stopDistance:value", "to": "neededReward:a" },
+    { "from": "dayMid:value", "to": "reward:a" },
+    { "from": "bars:close", "to": "reward:b" },
+    { "from": "reward:value", "to": "rewardOk:a" },
+    { "from": "neededReward:value", "to": "rewardOk:b" },
+    { "from": "reward:value", "to": "rewardFrac:a" },
+    { "from": "bars:close", "to": "rewardFrac:b" },
+    { "from": "rewardFrac:value", "to": "rewardPct:a" },
+    { "from": "rewardPct:value", "to": "worthFees:a" },
+
+    { "from": "rewardOk:out", "to": "gate:a" },
+    { "from": "dayLoss:ok", "to": "gate:b" },
+    { "from": "cooldown:ok", "to": "gate:c" },
+    { "from": "worthFees:out", "to": "gate:d" },
+
+    { "from": "day:bars", "to": "dayTrend:bars" },
+    { "from": "day:close", "to": "uptrend:a" },
+    { "from": "dayTrend:value", "to": "uptrend:b" },
+
+    { "from": "swept:out", "to": "setup:a" },
+    { "from": "shallow:out", "to": "setup:b" },
+    { "from": "closeAbove:out", "to": "setup:c" },
+    { "from": "uptrend:out", "to": "setup:d" },
+    { "from": "setup:out", "to": "entry:a" },
+    { "from": "gate:out", "to": "entry:b" },
+
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "stopPrice:value", "to": "buy:stop" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "stopPrice:value", "to": "protect:stopLevel" },
+    { "from": "dayMid:value", "to": "protect:targetLevel" }
+  ],
+  "phases": [
+    { "id": "scan", "name": "Waiting for a reclaim", "nodes": ["swept", "shallow", "closeAbove", "rewardOk", "worthFees", "uptrend", "gate", "setup", "entry"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "scan", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "scan", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
