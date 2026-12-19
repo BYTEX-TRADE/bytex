@@ -220,6 +220,71 @@ public sealed class HyperliquidHistoryTests
         Assert.Equal(UnixNanos.FromMilliseconds(FirstOpenMs + HourMs), oldest[0].EventTime);
     }
 
+    /// <summary>
+    /// Month candles as the venue writes them: <c>t</c> on the first of a month and <c>T</c> on the last millisecond
+    /// before the first of the next, so October's row spans 31 days and November's 30.
+    /// </summary>
+    private static string MonthRows(params DateTimeOffset[] opens) =>
+        "[" + string.Join(",", opens.Select(o => string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $$"""{"t":{{o.ToUnixTimeMilliseconds()}},"T":{{o.AddMonths(1).ToUnixTimeMilliseconds() - 1}},"s":"BTC","i":"1M","o":"83000.0","c":"84000.0","h":"85000.0","l":"82000.0","v":"10.0","n":100}"""))) + "]";
+
+    [Fact]
+    public async Task A_month_bar_closes_when_its_calendar_month_does_and_not_thirty_days_after_it_opens()
+    {
+        // A month candle covers a calendar month: the venue's own T is the last millisecond before the next month's
+        // first, so a bar is stamped at that first. Thirty days after the open is a day early for a 31-day month,
+        // and on the 31st it lets the month still forming through as a closed bar.
+        DateTimeOffset aug = new(2026, 8, 1, 0, 0, 0, TimeSpan.Zero);
+        DateTimeOffset[] opens = [aug, aug.AddMonths(1), aug.AddMonths(2), aug.AddMonths(3), aug.AddMonths(4)];
+        long nowMs = new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+        await using Rig rig = await new Rig(Info(
+            (HyperliquidReads.Meta, HyperliquidPayloads.Meta),
+            (HyperliquidReads.CandleSnapshot, MonthRows(opens)))).ReadyAsync();
+
+        IReadOnlyList<Bar> bars = await HyperliquidHistory.FetchBarsAsync(
+            rig.Http,
+            rig.Btc,
+            new CandleSeries(rig.Btc.Id, new SamplingRule(1, SamplingMethod.Month, PriceType.Last)),
+            null,
+            null,
+            null,
+            UnixNanos.FromMilliseconds(nowMs),
+            CancellationToken.None);
+
+        // August to November have closed; December closes on 1 January and is not returned on 31 December.
+        Assert.Equal(
+            opens.Take(4).Select(o => o.AddMonths(1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)),
+            bars.Select(b => b.EventTime.ToDateTimeOffset().ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    [Fact]
+    public async Task A_month_window_from_the_first_of_a_month_asks_for_the_month_that_closes_there()
+    {
+        // A start on 1 November is the close of October's bar, which opened 31 days earlier. The window has to reach
+        // back one calendar month, not thirty days, or the bar that closes exactly at the start is never asked for.
+        DateTimeOffset oct = new(2026, 10, 1, 0, 0, 0, TimeSpan.Zero);
+        long nowMs = new DateTimeOffset(2026, 12, 19, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+        await using Rig rig = await new Rig(Info(
+            (HyperliquidReads.Meta, HyperliquidPayloads.Meta),
+            (HyperliquidReads.CandleSnapshot, MonthRows(oct, oct.AddMonths(1), oct.AddMonths(2))))).ReadyAsync();
+
+        await HyperliquidHistory.FetchBarsAsync(
+            rig.Http,
+            rig.Btc,
+            new CandleSeries(rig.Btc.Id, new SamplingRule(1, SamplingMethod.Month, PriceType.Last)),
+            UnixNanos.FromDateTimeOffset(oct.AddMonths(1)),
+            null,
+            null,
+            UnixNanos.FromMilliseconds(nowMs),
+            CancellationToken.None);
+
+        using JsonDocument body = JsonDocument.Parse(rig.Server.Requests.Last(r => r.Body.Contains("candleSnapshot", StringComparison.Ordinal)).Body);
+        long startTime = body.RootElement.GetProperty("req").GetProperty("startTime").GetInt64();
+
+        Assert.True(startTime <= oct.ToUnixTimeMilliseconds(), $"startTime {DateTimeOffset.FromUnixTimeMilliseconds(startTime):O} leaves October's bar out");
+    }
+
     [Fact]
     public async Task A_bar_length_the_venue_does_not_keep_is_refused_before_a_request_is_sent()
     {

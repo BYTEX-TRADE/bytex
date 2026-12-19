@@ -434,6 +434,20 @@ public static class HyperliquidVenue
     }
 
     /// <summary>
+    /// The close of a candle that opened at <paramref name="openMs"/>, in milliseconds. A month candle covers a
+    /// calendar month - the venue's own <c>T</c> is the last millisecond before the next month's first - so it closes
+    /// that many calendar months on, not thirty days per month; every other length is fixed.
+    /// </summary>
+    internal static long CloseMs(long openMs, SamplingRule spec) => spec.Aggregation == SamplingMethod.Month
+        ? DateTimeOffset.FromUnixTimeMilliseconds(openMs).AddMonths(spec.Step).ToUnixTimeMilliseconds()
+        : openMs + (spec.IntervalNanos / UnixNanos.NanosPerMillisecond);
+
+    /// <summary>The open of a candle that closes at <paramref name="closeMs"/>: <see cref="CloseMs"/> run backwards.</summary>
+    internal static long OpenMs(long closeMs, SamplingRule spec) => spec.Aggregation == SamplingMethod.Month
+        ? DateTimeOffset.FromUnixTimeMilliseconds(closeMs).AddMonths(-spec.Step).ToUnixTimeMilliseconds()
+        : closeMs - (spec.IntervalNanos / UnixNanos.NanosPerMillisecond);
+
+    /// <summary>
     /// What this venue calls a bar of the given length. Fourteen lengths, measured one by one: it took 1m, 3m, 5m,
     /// 15m, 30m, 1h, 2h, 4h, 8h, 12h, 1d, 3d, 1w and 1M, and refused 2m, 6h and 1y with a deserialisation error
     /// rather than an empty answer. The six hours KuCoin serves is one of the ones it refuses.
