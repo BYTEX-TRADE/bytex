@@ -1,0 +1,499 @@
+{
+  "schemaVersion": "2.0",
+  "id": "profit44-keltner-aroon-pullback",
+  "name": "Keltner-Aroon Regime Pullback",
+  "description": "Long-only hourly trend-pullback strategy for ETHUSDT on Binance. Combines a 200-hour EMA macro trend filter, Aroon regime confirmation, and positive Linear Regression slope to stay flat during bear trends, then enters when price reclaims the Keltner Channel midline with a non-stretched Z-score. Protected by an ATR-anchored stop, 3.0R target, breakeven trail after 1.2R, 72-hour time stop, post-close cooldown, and daily loss circuit breaker.",
+  "metadata": {
+    "tags": [
+      "keltner",
+      "aroon",
+      "linreg",
+      "zscore",
+      "pullback",
+      "regime-filter",
+      "risk-managed"
+    ],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/ETHUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "keltnerPeriod",
+      "type": "int",
+      "label": "Keltner EMA period",
+      "value": "20",
+      "min": "10",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "keltnerMult",
+      "type": "decimal",
+      "label": "Keltner ATR multiplier",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "4.0",
+      "step": "0.25"
+    },
+    {
+      "name": "aroonPeriod",
+      "type": "int",
+      "label": "Aroon regime period",
+      "value": "25",
+      "min": "10",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "aroonUpMin",
+      "type": "decimal",
+      "label": "Aroon Up minimum",
+      "value": "70",
+      "min": "50",
+      "max": "100",
+      "step": "5"
+    },
+    {
+      "name": "aroonDownMax",
+      "type": "decimal",
+      "label": "Aroon Down maximum",
+      "value": "30",
+      "min": "0",
+      "max": "50",
+      "step": "5"
+    },
+    {
+      "name": "linregPeriod",
+      "type": "int",
+      "label": "Linear regression period",
+      "value": "50",
+      "min": "15",
+      "max": "200",
+      "step": "5"
+    },
+    {
+      "name": "zscorePeriod",
+      "type": "int",
+      "label": "Z-score lookback",
+      "value": "24",
+      "min": "10",
+      "max": "100",
+      "step": "2"
+    },
+    {
+      "name": "zscoreMax",
+      "type": "decimal",
+      "label": "Max entry Z-score",
+      "value": "0.75",
+      "min": "0.0",
+      "max": "2.5",
+      "step": "0.25"
+    },
+    {
+      "name": "atrStopMult",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Profit target (R)",
+      "value": "3.0",
+      "min": "1.0",
+      "max": "6.0",
+      "step": "0.25"
+    },
+    {
+      "name": "trailAfterR",
+      "type": "decimal",
+      "label": "Breakeven trail trigger (R)",
+      "value": "1.2",
+      "min": "0.5",
+      "max": "3.0",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (hours)",
+      "value": "72",
+      "min": "0",
+      "max": "336",
+      "step": "6"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Post-close cooldown (hours)",
+      "value": "8",
+      "min": "0",
+      "max": "72",
+      "step": "1"
+    },
+    {
+      "name": "dailyLossLimit",
+      "type": "decimal",
+      "label": "Daily loss cap (USDT)",
+      "value": "2500",
+      "min": "100",
+      "max": "20000",
+      "step": "100"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "1.0",
+      "min": "0.1",
+      "max": "3.0",
+      "step": "0.1"
+    },
+    {
+      "name": "macroEmaPeriod",
+      "type": "int",
+      "label": "Macro EMA trend period",
+      "value": "200",
+      "min": "50",
+      "max": "400",
+      "step": "10"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "keltner",
+      "type": "ind.keltner",
+      "params": {
+        "period": {
+          "$param": "keltnerPeriod"
+        },
+        "k": {
+          "$param": "keltnerMult"
+        },
+        "atrPeriod": 14
+      }
+    },
+    {
+      "id": "aroon",
+      "type": "ind.aroon",
+      "params": {
+        "period": {
+          "$param": "aroonPeriod"
+        }
+      }
+    },
+    {
+      "id": "linreg",
+      "type": "ind.linreg",
+      "params": {
+        "period": {
+          "$param": "linregPeriod"
+        }
+      }
+    },
+    {
+      "id": "zscore",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "zscorePeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "reclaimMid",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "aroonUpOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "aroonUpMin"
+        }
+      }
+    },
+    {
+      "id": "aroonDownOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "aroonDownMax"
+        }
+      }
+    },
+    {
+      "id": "slopeUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "notOverbought",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "zscoreMax"
+        }
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": {
+          "$param": "dailyLossLimit"
+        },
+        "unit": "quote"
+      }
+    },
+    {
+      "id": "regimeOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "riskOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true,
+        "tag": "keltner-aroon-entry"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrStopMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": {
+            "$param": "trailAfterR"
+          },
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    },
+    {
+      "id": "macroEma",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "macroEmaPeriod"
+        }
+      }
+    },
+    {
+      "id": "aboveMacro",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "keltner:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "aroon:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "linreg:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "zscore:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaimMid:value"
+    },
+    {
+      "from": "keltner:middle",
+      "to": "reclaimMid:reference"
+    },
+    {
+      "from": "aroon:up",
+      "to": "aroonUpOk:a"
+    },
+    {
+      "from": "aroon:down",
+      "to": "aroonDownOk:a"
+    },
+    {
+      "from": "linreg:slope",
+      "to": "slopeUp:a"
+    },
+    {
+      "from": "zscore:value",
+      "to": "notOverbought:a"
+    },
+    {
+      "from": "aroonUpOk:out",
+      "to": "regimeOk:a"
+    },
+    {
+      "from": "aroonDownOk:out",
+      "to": "regimeOk:b"
+    },
+    {
+      "from": "slopeUp:out",
+      "to": "regimeOk:c"
+    },
+    {
+      "from": "notOverbought:out",
+      "to": "regimeOk:d"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "riskOk:a"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "riskOk:b"
+    },
+    {
+      "from": "reclaimMid:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "regimeOk:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "riskOk:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "keltner:lower",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "bars:bars",
+      "to": "macroEma:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveMacro:a"
+    },
+    {
+      "from": "macroEma:value",
+      "to": "aboveMacro:b"
+    },
+    {
+      "from": "aboveMacro:out",
+      "to": "entry:d"
+    }
+  ]
+}
