@@ -1,0 +1,295 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "description": "Long-only BTCUSDT 1h. Counts distinct touches of the round-number level below price (close within 0.15% above a 5000-step round number); the first touch is ignored and entry happens on the second distinct touch while the EMA(50) slope over 5 bars is positive. Stop 0.6% below the round level, target 2R, breakeven trail after 1R, 96-bar time stop, 24-bar cooldown after a loss. Risk 1% per trade capped at 25% of balance.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "round:price"
+    },
+    {
+      "from": "bars:close",
+      "to": "distBelow:value"
+    },
+    {
+      "from": "round:below",
+      "to": "distBelow:reference"
+    },
+    {
+      "from": "ema:value",
+      "to": "emaSlope:value"
+    },
+    {
+      "from": "round:below",
+      "to": "stopLevel:a"
+    },
+    {
+      "from": "distBelow:value",
+      "to": "touch:a"
+    },
+    {
+      "from": "emaSlope:value",
+      "to": "slopeOk:a"
+    },
+    {
+      "from": "touch:out",
+      "to": "touches:increment"
+    },
+    {
+      "from": "touches:reached",
+      "to": "entry:a"
+    },
+    {
+      "from": "touch:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "slopeOk:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopLevel:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "stopLevel:value",
+      "to": "protect:stopLevel"
+    }
+  ],
+  "id": "ardimakefun-round-number-second-touch",
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "metadata": {
+    "difficulty": "medium",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "round-number",
+      "continuation",
+      "long-only"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Round-number second-touch continuation",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "round",
+      "params": {
+        "step": {
+          "$param": "roundStep"
+        }
+      },
+      "type": "level.round"
+    },
+    {
+      "id": "distBelow",
+      "params": {
+        "unit": "percent"
+      },
+      "type": "ind.distance"
+    },
+    {
+      "id": "ema",
+      "params": {
+        "period": 50
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "emaSlope",
+      "params": {
+        "lookback": 5,
+        "percent": true
+      },
+      "type": "ind.slope"
+    },
+    {
+      "id": "stopLevel",
+      "params": {
+        "op": "multiply",
+        "value": "0.994"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": 24
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "touch",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "touchBandPct"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "slopeOk",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "touches",
+      "params": {
+        "resetOnPhaseEntry": true,
+        "target": 2
+      },
+      "type": "flow.counter"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "percent",
+            "value": "0"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 96,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Round-number step (USDT)",
+      "max": "10000",
+      "min": "100",
+      "name": "roundStep",
+      "step": "100",
+      "type": "decimal",
+      "value": "5000"
+    },
+    {
+      "label": "Touch band above level (%)",
+      "max": "1",
+      "min": "0.01",
+      "name": "touchBandPct",
+      "step": "0.01",
+      "type": "decimal",
+      "value": "0.15"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Counting touches",
+      "nodes": [
+        "touch",
+        "slopeOk",
+        "touches",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
