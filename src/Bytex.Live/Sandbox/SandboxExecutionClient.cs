@@ -334,6 +334,7 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
                 return;
             }
 
+            bool resting = false;
             foreach (RestoredOrder restored in _awaitingOwner.ToList())
             {
                 Order? order = Services.Cache.Order(restored.Report.ClientOrderId!.Value);
@@ -346,7 +347,15 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
                 if (!order.IsClosed)
                 {
                     _exchange.RestoreOrder(order, restored.Report.VenueOrderId, restored.Linked);
+                    resting = true;
                 }
+            }
+
+            // The account was published when the venue connected, before these orders were holding anything. Publish
+            // it again, or the engine goes on reading as free what the venue now holds for them.
+            if (resting && _accountInitialized)
+            {
+                _exchange.InitializeAccount();
             }
         }
     }
