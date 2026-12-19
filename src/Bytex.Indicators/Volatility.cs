@@ -428,3 +428,98 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Vortex Indicator: the positive and negative trend-direction ratios.
+/// </summary>
+/// <remarks>
+/// Each ratio sums its directional movement over the period and divides it by the summed true range over the same
+/// period. Positive movement is <c>abs(high - previous low)</c>, negative movement is <c>abs(low - previous high)</c>,
+/// and the true range is the Wilder one, previous close included. The first bar only provides the previous high, low
+/// and close, so the first ratio appears <c>period</c> transitions later - on bar <c>period + 1</c>. A window whose
+/// summed true range is zero reports both ratios as zero rather than dividing by it.
+/// </remarks>
+public sealed class VortexIndicator : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly int _period;
+    private readonly RollingWindow _trueRanges;
+    private readonly RollingWindow _positiveMovements;
+    private readonly RollingWindow _negativeMovements;
+    private decimal _lastHigh;
+    private decimal _lastLow;
+    private decimal _lastClose;
+
+    public VortexIndicator(int period = DefaultPeriod)
+        : base($"VORTEX({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _period = period;
+        _trueRanges = new RollingWindow(period);
+        _positiveMovements = new RollingWindow(period);
+        _negativeMovements = new RollingWindow(period);
+    }
+
+    public int Period => _period;
+
+    /// <summary>The positive ratio: positive movement summed over the period divided by the summed true range.</summary>
+    public decimal PlusVi { get; private set; }
+
+    /// <summary>The negative ratio: negative movement summed over the period divided by the summed true range.</summary>
+    public decimal MinusVi { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("The vortex indicator is built from the high and low of a bar, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) => throw new NotSupportedException("The vortex indicator needs bars.");
+
+    public override void Update(TradeTick tick) => throw new NotSupportedException("The vortex indicator needs bars.");
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        if (!HasInputs)
+        {
+            _lastHigh = high;
+            _lastLow = low;
+            _lastClose = close;
+            HasInputs = true;
+            return;
+        }
+
+        decimal positiveMovement = Math.Abs(high - _lastLow);
+        decimal negativeMovement = Math.Abs(low - _lastHigh);
+        decimal trueRange = Math.Max(high - low, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+
+        _lastHigh = high;
+        _lastLow = low;
+        _lastClose = close;
+
+        _positiveMovements.Add(positiveMovement);
+        _negativeMovements.Add(negativeMovement);
+        _trueRanges.Add(trueRange);
+
+        if (!_trueRanges.IsFull)
+        {
+            return;
+        }
+
+        decimal trueRangeSum = _trueRanges.Sum;
+        PlusVi = trueRangeSum == 0m ? 0m : _positiveMovements.Sum / trueRangeSum;
+        MinusVi = trueRangeSum == 0m ? 0m : _negativeMovements.Sum / trueRangeSum;
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _trueRanges.Clear();
+        _positiveMovements.Clear();
+        _negativeMovements.Clear();
+        _lastHigh = _lastLow = _lastClose = 0m;
+        PlusVi = MinusVi = 0m;
+    }
+}

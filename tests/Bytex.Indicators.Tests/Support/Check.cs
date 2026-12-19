@@ -43,6 +43,7 @@ internal static class Check
         ChandeMomentumOscillator cmo => [cmo.Value],
         LinearRegression linreg => [linreg.Slope, linreg.Intercept, linreg.Value, linreg.RSquared],
         BookImbalance imbalance => [imbalance.Value, imbalance.BidSize, imbalance.AskSize],
+        VortexIndicator vortex => [vortex.PlusVi, vortex.MinusVi],
         _ => throw new ArgumentOutOfRangeException(nameof(indicator), indicator.GetType().Name, "Unknown indicator type."),
     };
 }
