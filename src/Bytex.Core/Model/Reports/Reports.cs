@@ -99,5 +99,11 @@ public sealed record ExecutionMassStatus(
     UnixNanos CreatedTime,
     Guid ReportId)
 {
-    public IReadOnlyList<FillReport> FillsForOrder(VenueOrderId venueOrderId) => FillReports.Where(f => f.VenueOrderId == venueOrderId).ToList();
+    /// <summary>
+    /// The fills of one order. The market is part of the identity: a venue order id is only unique inside
+    /// its symbol (Binance numbers orders per symbol), and a mass status carries every market at once, so
+    /// matching on the id alone hands one market's fills to another market's order.
+    /// </summary>
+    public IReadOnlyList<FillReport> FillsForOrder(MarketKey marketKey, VenueOrderId venueOrderId) =>
+        FillReports.Where(f => f.MarketKey == marketKey && f.VenueOrderId == venueOrderId).ToList();
 }
