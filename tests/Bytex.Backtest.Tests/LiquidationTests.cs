@@ -242,6 +242,55 @@ public sealed class LiquidationTests
     }
 
     [Fact]
+    public void One_strategy_liquidated_on_two_venues_in_the_same_second_has_both_positions_closed()
+    {
+        // The same thin account on two venues, one contract on each, and both fall through their maintenance margin
+        // on the same quote second. Each venue closes its own position under the one strategy that opened both.
+        CryptoPerpetual sim = TestInstruments.Perp(TestInstruments.Sim);
+        CryptoPerpetual alt = TestInstruments.Perp(TestInstruments.Alt);
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "two-venue-liquidation" });
+        engine.AddInstrument(sim);
+        engine.AddInstrument(alt);
+        foreach (CryptoPerpetual perp in new[] { sim, alt })
+        {
+            engine.AddVenue(new SimulatedVenueConfig
+            {
+                Venue = perp.Venue,
+                AccountType = AccountType.Margin,
+                StartingBalances = [new Money(2_600m, Currencies.USDT)],
+                Leverages = new Dictionary<MarketKey, decimal> { [perp.Id] = Leverage },
+                FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+            });
+        }
+
+        ScriptedStrategy strategy = new(new ScriptedStrategyConfig
+        {
+            StrategyId = SimHarness.StrategyId,
+            QuoteSubscriptions = [sim.Id, alt.Id],
+        });
+        engine.AddStrategy(strategy);
+        engine.AddData([Scripted.Quote(sim, 1000, 50_000.0m, 50_000.0m), Scripted.Quote(alt, 1000, 50_000.0m, 50_000.0m)]);
+        engine.AddData([Scripted.Quote(sim, 2000, 47_400.0m, 47_400.0m), Scripted.Quote(alt, 2000, 47_400.0m, 47_400.0m)]);
+        engine.AddData([Scripted.Quote(sim, 3000, 47_400.0m, 47_400.0m), Scripted.Quote(alt, 3000, 47_400.0m, 47_400.0m)]);
+        strategy.At(Scripted.Ms(1500), s =>
+        {
+            s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.MakeQuantity(1m)));
+            s.Submit(s.Orders.Market(alt.Id, OrderSide.Buy, alt.MakeQuantity(1m)));
+        });
+
+        engine.Run();
+
+        Assert.Single(engine.Exchanges[TestInstruments.Sim].Liquidations);
+        Assert.Single(engine.Exchanges[TestInstruments.Alt].Liquidations);
+        Assert.Equal(0m, engine.Exchanges[TestInstruments.Sim].NetPosition(sim.Id));
+        Assert.Equal(0m, engine.Exchanges[TestInstruments.Alt].NetPosition(alt.Id));
+        List<Order> closing = engine.Cache.Orders().Where(o => o.Tags?.Contains(SimulatedExchange.LiquidationTag) == true).ToList();
+        Assert.Equal(2, closing.Count);
+        Assert.Equal(2, closing.Select(o => o.ClientOrderId).Distinct().Count());
+        Assert.All(closing, o => Assert.Equal(OrderStatus.Filled, o.Status));
+    }
+
+    [Fact]
     public void The_report_says_the_venue_closed_it()
     {
         using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());
