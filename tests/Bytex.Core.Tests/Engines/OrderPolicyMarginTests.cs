@@ -239,6 +239,26 @@ public class OrderPolicyMarginTests
     }
 
     [Theory]
+    [InlineData("1.500", true)]  // closes the 1 long and opens 0.5 short, inside the cap of 1
+    [InlineData("3.000", false)] // closes the 1 long and opens 2 short, past the cap of 1
+    public void A_reversal_is_held_to_max_position_on_the_side_it_opens(string quantity, bool approved)
+    {
+        RiskHarness h = Harness(1_000_000m, 0m, config: new OrderPolicyConfig
+        {
+            Limits = new RiskLimits { MaxPositionBase = new Dictionary<string, decimal> { [Perp().Id.Value] = 1m } },
+        });
+        h.AddPosition(Perp(), OrderSide.Buy, "1.000", "50000.00");
+
+        h.Submit(TestOrders.Limit("S", Perp().Id, OrderSide.Sell, quantity, "50000.00"));
+
+        Assert.Equal(approved ? 1 : 0, h.Forwarded.Count);
+        if (!approved)
+        {
+            Assert.StartsWith("MAX_POSITION", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
     [InlineData("50000.00", 7499, false)]
     [InlineData("50000.00", 7500, true)]
     [InlineData("60000.00", 7999, false)]
