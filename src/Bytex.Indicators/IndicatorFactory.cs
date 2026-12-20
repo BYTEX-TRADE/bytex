@@ -33,6 +33,7 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
         ["PSAR"] = p => new ParabolicSar(Dec(p, "step", ParabolicSar.DefaultStep), Dec(p, "maximum", ParabolicSar.DefaultMaximum)),
         ["CCI"] = p => new CommodityChannelIndex(Int(p, "period", CommodityChannelIndex.DefaultPeriod)),
         ["MFI"] = p => new MoneyFlowIndex(Int(p, "period", MoneyFlowIndex.DefaultPeriod)),
+        ["LRSI"] = p => new LaguerreRsi(Dec(p, "gamma", LaguerreRsi.DefaultGamma), PriceTypeOf(p)),
         ["CMO"] = p => new ChandeMomentumOscillator(Int(p, "period", ChandeMomentumOscillator.DefaultPeriod), PriceTypeOf(p)),
         ["LINREG"] = p => new LinearRegression(Int(p, "period", LinearRegression.DefaultPeriod), PriceTypeOf(p)),
         ["BOOKIMB"] = p => new BookImbalance(Int(p, "levels", BookImbalance.DefaultLevels)),
