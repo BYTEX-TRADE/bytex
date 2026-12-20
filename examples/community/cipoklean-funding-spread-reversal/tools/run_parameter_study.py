@@ -94,7 +94,12 @@ def summarize_result(path: Path) -> dict[str, str]:
     starting = Decimal(str(currency["startingBalance"]))
     position_pnl = Decimal(str(currency["totalPnl"]))
     funding = sum(Decimal(str(item["amount"])) for item in result["funding"])
-    economic_equity = starting + position_pnl + funding
+    unrealized = Decimal(str(currency.get("unrealizedPnl", "0")))
+    # The ending balance is cash and already includes received/paid funding on every engine
+    # version. Adding only open-position mark-to-market values a window that ends mid-trade the
+    # same way regardless of whether the engine folds funding into its totalPnl statistic, so this
+    # number does not change if the study is rerun on a newer engine.
+    economic_equity = ending + unrealized
 
     return {
         "pairs": str(len(grouped)),

@@ -45,12 +45,16 @@
     { "id": "btcBarValid", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
     { "id": "ethBarValid", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
     { "id": "btcPosition", "type": "data.position" },
+    { "id": "ethPosition", "type": "data.position" },
     { "id": "completedBarsHeld", "type": "ind.math", "params": { "op": "add", "value": "1" } },
     { "id": "holdReached", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "holdBars" } } },
     { "id": "gateBtc", "type": "flow.gate" },
     { "id": "gateEth", "type": "flow.gate" },
-    { "id": "closeBtc", "type": "act.close" },
-    { "id": "closeEth", "type": "act.close" }
+
+    { "id": "exitBtcBuy", "type": "act.order", "params": { "side": "buy", "orderType": "limit", "tif": "ioc", "reduceOnly": true, "onlyWhenFlat": false, "sizing": { "mode": "percentOfBalance", "value": { "$param": "legPct" } }, "tag": "exit-btc-short" } },
+    { "id": "exitEthSell", "type": "act.order", "params": { "side": "sell", "orderType": "limit", "tif": "ioc", "reduceOnly": true, "onlyWhenFlat": false, "sizing": { "mode": "percentOfBalance", "value": { "$param": "legPct" } }, "tag": "exit-eth-long" } },
+    { "id": "exitBtcSell", "type": "act.order", "params": { "side": "sell", "orderType": "limit", "tif": "ioc", "reduceOnly": true, "onlyWhenFlat": false, "sizing": { "mode": "percentOfBalance", "value": { "$param": "legPct" } }, "tag": "exit-btc-long" } },
+    { "id": "exitEthBuy", "type": "act.order", "params": { "side": "buy", "orderType": "limit", "tif": "ioc", "reduceOnly": true, "onlyWhenFlat": false, "sizing": { "mode": "percentOfBalance", "value": { "$param": "legPct" } }, "tag": "exit-eth-short" } }
   ],
   "edges": [
     { "from": "btcFunding:rate", "to": "spread:a" },
@@ -74,6 +78,7 @@
 
     { "from": "btcBars:close", "to": "btcBarValid:a" },
     { "from": "ethBars:close", "to": "ethBarValid:a" },
+    { "from": "ethBars:close", "to": "ethPosition:stop" },
     { "from": "btcPosition:barsHeld", "to": "completedBarsHeld:a" },
     { "from": "completedBarsHeld:value", "to": "holdReached:a" },
     { "from": "holdReached:out", "to": "gateBtc:in" },
@@ -81,19 +86,29 @@
     { "from": "holdReached:out", "to": "gateEth:in" },
     { "from": "ethBarValid:out", "to": "gateEth:enable" },
 
-    { "from": "gateBtc:out", "to": "closeBtc:trigger" },
-    { "from": "gateEth:out", "to": "closeEth:trigger" }
+    { "from": "gateBtc:out", "to": "exitBtcBuy:trigger" },
+    { "from": "btcBars:close", "to": "exitBtcBuy:price" },
+    { "from": "btcPosition:quantity", "to": "exitBtcBuy:quantity" },
+    { "from": "gateEth:out", "to": "exitEthSell:trigger" },
+    { "from": "ethBars:close", "to": "exitEthSell:price" },
+    { "from": "ethPosition:quantity", "to": "exitEthSell:quantity" },
+    { "from": "gateBtc:out", "to": "exitBtcSell:trigger" },
+    { "from": "btcBars:close", "to": "exitBtcSell:price" },
+    { "from": "btcPosition:quantity", "to": "exitBtcSell:quantity" },
+    { "from": "gateEth:out", "to": "exitEthBuy:trigger" },
+    { "from": "ethBars:close", "to": "exitEthBuy:price" },
+    { "from": "ethPosition:quantity", "to": "exitEthBuy:quantity" }
   ],
   "phases": [
     { "id": "entry", "name": "Waiting for a funding-spread extreme", "nodes": ["btcRich", "ethRich", "flatEverywhere", "btcEntry", "ethEntry"], "initial": true },
-    { "id": "btcShortEthLong", "name": "Short BTC / long ETH", "nodes": [] },
-    { "id": "btcLongEthShort", "name": "Long BTC / short ETH", "nodes": [] }
+    { "id": "btcShortEthLong", "name": "Short BTC / long ETH", "nodes": ["exitBtcBuy", "exitEthSell"] },
+    { "id": "btcLongEthShort", "name": "Long BTC / short ETH", "nodes": ["exitBtcSell", "exitEthBuy"] }
   ],
   "transitions": [
     { "from": "entry", "to": "btcShortEthLong", "on": "sellBtc:filled" },
     { "from": "entry", "to": "btcLongEthShort", "on": "buyBtc:filled" },
-    { "from": "btcShortEthLong", "to": "entry", "on": "closeBtc:done" },
-    { "from": "btcLongEthShort", "to": "entry", "on": "closeBtc:done" }
+    { "from": "btcShortEthLong", "to": "entry", "on": "exitBtcBuy:submitted" },
+    { "from": "btcLongEthShort", "to": "entry", "on": "exitBtcSell:submitted" }
   ],
   "repeat": { "enabled": true },
   "modes": { "live": { "allowAiAnnotationConditions": false } }
