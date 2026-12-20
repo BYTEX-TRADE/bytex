@@ -338,6 +338,24 @@ public sealed class BinanceRecordedTests
         Assert.IsType<OrderCanceled>(f.Sink.AllOrderEvents.Last());
     }
 
+    [Fact]
+    public async Task A_replacement_whose_new_leg_fails_reports_the_early_cancel_of_the_old_leg()
+    {
+        using Fixture f = new();
+        var order = f.Add();
+        await Admit(f);
+        f.Reply = _ =>
+        {
+            f.Account(Event("CANCELED", 28, "CANCELED")).GetAwaiter().GetResult();
+            return """{"cancelResult":"SUCCESS","newOrderResult":"FAILURE"}""";
+        };
+        await f.Amend(order);
+        Assert.Collection(f.Sink.AllOrderEvents,
+            e => Assert.IsType<OrderPendingUpdate>(e),
+            e => Assert.IsType<OrderModifyRejected>(e),
+            e => Assert.Equal(new VenueOrderId("28"), Assert.IsType<OrderCanceled>(e).VenueOrderId));
+    }
+
     [Theory]
     [InlineData(TimeInForce.Gtc, true, "")]
     [InlineData(TimeInForce.Ioc, false, "IOC")]

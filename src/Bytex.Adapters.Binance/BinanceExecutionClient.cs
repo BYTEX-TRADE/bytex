@@ -27,7 +27,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     private readonly object _accountGate = new();
     private readonly Dictionary<Currency, decimal> _held = [];
     private readonly object _replaceGate = new();
-    private readonly HashSet<(ClientOrderId Client, VenueOrderId Venue)> _superseded = [];
+    // The leg a spot replacement cancels, with the time of a cancel the stream reported for it while the replacement was pending.
+    private readonly Dictionary<(ClientOrderId Client, VenueOrderId Venue), UnixNanos?> _superseded = [];
     private WebSocketClient? _userStream;
     private string? _listenKey;
     private Task? _keepAlive;
@@ -410,7 +411,11 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             case "CANCELED":
                 lock (_replaceGate)
                 {
-                    if (_superseded.Contains((clientOrderId, venueOrderId))) { return; }
+                    if (_superseded.ContainsKey((clientOrderId, venueOrderId)))
+                    {
+                        _superseded[(clientOrderId, venueOrderId)] = ts;
+                        return;
+                    }
                 }
                 GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 break;
@@ -796,6 +801,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         }
 
         GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+        (VenueOrderId Venue, UnixNanos At)? lostCancel = null;
         try
         {
             Price price = command.Price ?? order.Price!.Value;
@@ -842,7 +848,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 VenueOrderId? previous = order.VenueOrderId ?? command.VenueOrderId;
                 if (previous is { } old)
                 {
-                    lock (_replaceGate) { _superseded.Add((order.ClientOrderId, old)); }
+                    lock (_replaceGate) { _superseded[(order.ClientOrderId, old)] = null; }
                 }
                 VenueOrderId? active = previous;
                 try
@@ -863,7 +869,15 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 {
                     if (previous is { } failed)
                     {
-                        lock (_replaceGate) { _superseded.Remove((order.ClientOrderId, failed)); }
+                        lock (_replaceGate)
+                        {
+                            // The venue can cancel the old leg and still fail to place the new one. A cancel held back
+                            // for it is then the order's real end and is reported once the amendment is refused.
+                            if (_superseded.Remove((order.ClientOrderId, failed), out UnixNanos? at) && at is { } when)
+                            {
+                                lostCancel = (failed, when);
+                            }
+                        }
                     }
                     throw;
                 }
@@ -877,6 +891,11 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         catch (Exception e) when (e is not OperationCanceledException)
         {
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
+        }
+
+        if (lostCancel is { } canceled)
+        {
+            GenerateOrderCanceled(command.StrategyId, command.MarketKey, command.ClientOrderId, canceled.Venue, canceled.At);
         }
     }
 
