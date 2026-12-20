@@ -1,0 +1,3 @@
+PositionId,StrategyId,MarketKey,EntrySide,Side,Quantity,PeakQuantity,AvgPxOpen,AvgPxClose,RealizedPnl,UnrealizedPnl,RealizedReturn,TsOpened,TsClosed,Duration,ExitReason
+bx-market:v2/SIM/BTCUSDT-DailyFutFiltered-001,DailyFutFiltered-001,bx-market:v2/SIM/BTCUSDT,Long,Flat,0.00000,0.27486,80940.14,83253.57,590.73908667 USDT,,0.0265534046519092125302893895,2026-09-18T17:00:00.0000000Z,2026-09-21T17:00:00.0000000Z,3.00:00:00,close
+bx-market:v2/SIM/BTCUSDT-DailyFutFiltered-001-2,DailyFutFiltered-001,bx-market:v2/SIM/BTCUSDT,Long,Flat,0.00000,0.25781,85637.28,83120.74,-692.29668254 USDT,,-0.0313566477124768504659213405,2026-09-23T17:00:00.0000000Z,2026-10-07T17:00:00.0000000Z,14.00:00:00,close

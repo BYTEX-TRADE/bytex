@@ -1,0 +1,1972 @@
+{
+  "runId": "daily-plain-benchmark",
+  "moduleHostId": "BACKTESTER-001",
+  "runStarted": 1797807953641433700,
+  "runFinished": 1797807954324941800,
+  "backtestStart": 1782061200000000000,
+  "backtestEnd": 1797613200000000000,
+  "elapsedSeconds": 0.6834348,
+  "iterations": 181,
+  "totalEvents": 107,
+  "totalOrders": 28,
+  "totalPositions": 7,
+  "faultedStrategies": [],
+  "currencies": [
+    {
+      "currency": "USDT",
+      "startingBalance": 100000,
+      "endingBalance": 99337.13651396,
+      "realizedPnl": -662.86348604,
+      "unrealizedPnl": 0,
+      "totalPnl": -662.86348604,
+      "totalCommissions": 281.90814024,
+      "returnPercent": -0.6628634860400,
+      "maxDrawdown": 1436.75664014,
+      "maxDrawdownPercent": 1.4257230669286148882459115300,
+      "sharpeRatio": -0.4883770394771712,
+      "sortinoRatio": -0.6351424473536893,
+      "profitFactor": 0.695271651179813246752595325,
+      "expectancy": -94.69478372,
+      "custom": {}
+    },
+    {
+      "currency": "BTC",
+      "startingBalance": 0,
+      "endingBalance": 0.00000,
+      "realizedPnl": 0,
+      "unrealizedPnl": 0,
+      "totalPnl": 0,
+      "totalCommissions": 0,
+      "returnPercent": 0,
+      "maxDrawdown": 0,
+      "maxDrawdownPercent": 0,
+      "sharpeRatio": 0,
+      "sortinoRatio": 0,
+      "profitFactor": 0,
+      "expectancy": 0,
+      "custom": {}
+    }
+  ],
+  "trades": {
+    "totalPositions": 7,
+    "closedPositions": 7,
+    "openPositions": 0,
+    "winners": 3,
+    "losers": 4,
+    "breakeven": 0,
+    "winRate": 0.4285714285714285714285714286,
+    "averageWinner": 504.13227850333333333333333333,
+    "averageLoser": -543.8150803875,
+    "largestWinner": 625.76055973,
+    "largestLoser": -792.44623322,
+    "averageReturn": -0.0045687153147586160540469884,
+    "averageDurationSeconds": 296228.5714285,
+    "longPositions": 7,
+    "shortPositions": 0
+  },
+  "equityCurves": {
+    "USDT": [
+      {
+        "timestamp": 1782061200000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1782147600000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1782234000000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1782320400000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1782406800000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1782493200000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1782579600000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1782666000000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1782752400000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1782838800000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1782925200000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1783011600000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1783098000000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1783184400000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1783270800000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1783357200000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1783443600000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1783530000000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1783616400000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1783702800000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1783789200000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1783875600000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1783962000000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1784048400000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1784134800000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1784221200000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1784307600000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1784394000000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1784480400000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1784566800000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1784653200000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1784739600000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1784826000000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1784912400000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1784998800000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1785085200000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1785171600000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1785258000000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1785344400000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1785430800000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1785517200000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1785603600000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1785690000000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1785776400000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1785862800000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1785949200000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1786035600000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1786122000000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1786208400000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1786294800000000000,
+        "equity": 99969.05558811
+      },
+      {
+        "timestamp": 1786381200000000000,
+        "equity": 99649.76371713
+      },
+      {
+        "timestamp": 1786467600000000000,
+        "equity": 99649.76371713
+      },
+      {
+        "timestamp": 1786554000000000000,
+        "equity": 99649.76371713
+      },
+      {
+        "timestamp": 1786640400000000000,
+        "equity": 99649.76371713
+      },
+      {
+        "timestamp": 1786726800000000000,
+        "equity": 99649.76371713
+      },
+      {
+        "timestamp": 1786813200000000000,
+        "equity": 99649.76371713
+      },
+      {
+        "timestamp": 1786899600000000000,
+        "equity": 99649.76371713
+      },
+      {
+        "timestamp": 1786986000000000000,
+        "equity": 99625.59561166
+      },
+      {
+        "timestamp": 1787072400000000000,
+        "equity": 99828.94588746
+      },
+      {
+        "timestamp": 1787158800000000000,
+        "equity": 100275.52427686
+      },
+      {
+        "timestamp": 1787245200000000000,
+        "equity": 100275.52427686
+      },
+      {
+        "timestamp": 1787331600000000000,
+        "equity": 100275.52427686
+      },
+      {
+        "timestamp": 1787418000000000000,
+        "equity": 100275.52427686
+      },
+      {
+        "timestamp": 1787504400000000000,
+        "equity": 100275.52427686
+      },
+      {
+        "timestamp": 1787590800000000000,
+        "equity": 100275.52427686
+      },
+      {
+        "timestamp": 1787677200000000000,
+        "equity": 100275.52427686
+      },
+      {
+        "timestamp": 1787763600000000000,
+        "equity": 100275.52427686
+      },
+      {
+        "timestamp": 1787850000000000000,
+        "equity": 100275.52427686
+      },
+      {
+        "timestamp": 1787936400000000000,
+        "equity": 100275.52427686
+      },
+      {
+        "timestamp": 1788022800000000000,
+        "equity": 100275.52427686
+      },
+      {
+        "timestamp": 1788109200000000000,
+        "equity": 100275.52427686
+      },
+      {
+        "timestamp": 1788195600000000000,
+        "equity": 100275.52427686
+      },
+      {
+        "timestamp": 1788282000000000000,
+        "equity": 100275.52427686
+      },
+      {
+        "timestamp": 1788368400000000000,
+        "equity": 100166.24622355
+      },
+      {
+        "timestamp": 1788454800000000000,
+        "equity": 100628.41921238
+      },
+      {
+        "timestamp": 1788541200000000000,
+        "equity": 100628.41921238
+      },
+      {
+        "timestamp": 1788627600000000000,
+        "equity": 100628.41921238
+      },
+      {
+        "timestamp": 1788714000000000000,
+        "equity": 100628.41921238
+      },
+      {
+        "timestamp": 1788800400000000000,
+        "equity": 100386.18994190
+      },
+      {
+        "timestamp": 1788886800000000000,
+        "equity": 100407.12955520
+      },
+      {
+        "timestamp": 1788973200000000000,
+        "equity": 100240.15181384
+      },
+      {
+        "timestamp": 1789059600000000000,
+        "equity": 100240.15181384
+      },
+      {
+        "timestamp": 1789146000000000000,
+        "equity": 100240.15181384
+      },
+      {
+        "timestamp": 1789232400000000000,
+        "equity": 100240.15181384
+      },
+      {
+        "timestamp": 1789318800000000000,
+        "equity": 100240.15181384
+      },
+      {
+        "timestamp": 1789405200000000000,
+        "equity": 100240.15181384
+      },
+      {
+        "timestamp": 1789491600000000000,
+        "equity": 100240.15181384
+      },
+      {
+        "timestamp": 1789578000000000000,
+        "equity": 100240.15181384
+      },
+      {
+        "timestamp": 1789664400000000000,
+        "equity": 100240.15181384
+      },
+      {
+        "timestamp": 1789750800000000000,
+        "equity": 100166.77227587
+      },
+      {
+        "timestamp": 1789837200000000000,
+        "equity": 100392.86349527
+      },
+      {
+        "timestamp": 1789923600000000000,
+        "equity": 100213.06285187
+      },
+      {
+        "timestamp": 1790010000000000000,
+        "equity": 100773.89315410
+      },
+      {
+        "timestamp": 1790096400000000000,
+        "equity": 100773.89315410
+      },
+      {
+        "timestamp": 1790182800000000000,
+        "equity": 100359.53902134
+      },
+      {
+        "timestamp": 1790269200000000000,
+        "equity": 100460.79130194
+      },
+      {
+        "timestamp": 1790355600000000000,
+        "equity": 100311.55102134
+      },
+      {
+        "timestamp": 1790442000000000000,
+        "equity": 100397.92462254
+      },
+      {
+        "timestamp": 1790528400000000000,
+        "equity": 100471.67737974
+      },
+      {
+        "timestamp": 1790614800000000000,
+        "equity": 100209.33418194
+      },
+      {
+        "timestamp": 1790701200000000000,
+        "equity": 100136.87230194
+      },
+      {
+        "timestamp": 1790787600000000000,
+        "equity": 100392.75151614
+      },
+      {
+        "timestamp": 1790874000000000000,
+        "equity": 100399.52262294
+      },
+      {
+        "timestamp": 1790960400000000000,
+        "equity": 100678.65682194
+      },
+      {
+        "timestamp": 1791046800000000000,
+        "equity": 100568.59154514
+      },
+      {
+        "timestamp": 1791133200000000000,
+        "equity": 100661.86342134
+      },
+      {
+        "timestamp": 1791219600000000000,
+        "equity": 100665.16739514
+      },
+      {
+        "timestamp": 1791306000000000000,
+        "equity": 100773.34914294
+      },
+      {
+        "timestamp": 1791392400000000000,
+        "equity": 100129.58274718
+      },
+      {
+        "timestamp": 1791478800000000000,
+        "equity": 100129.58274718
+      },
+      {
+        "timestamp": 1791565200000000000,
+        "equity": 100129.58274718
+      },
+      {
+        "timestamp": 1791651600000000000,
+        "equity": 100129.58274718
+      },
+      {
+        "timestamp": 1791738000000000000,
+        "equity": 100129.58274718
+      },
+      {
+        "timestamp": 1791824400000000000,
+        "equity": 100129.58274718
+      },
+      {
+        "timestamp": 1791910800000000000,
+        "equity": 100129.58274718
+      },
+      {
+        "timestamp": 1791997200000000000,
+        "equity": 100129.58274718
+      },
+      {
+        "timestamp": 1792083600000000000,
+        "equity": 100129.58274718
+      },
+      {
+        "timestamp": 1792170000000000000,
+        "equity": 100129.58274718
+      },
+      {
+        "timestamp": 1792256400000000000,
+        "equity": 100129.58274718
+      },
+      {
+        "timestamp": 1792342800000000000,
+        "equity": 100129.58274718
+      },
+      {
+        "timestamp": 1792429200000000000,
+        "equity": 100129.58274718
+      },
+      {
+        "timestamp": 1792515600000000000,
+        "equity": 100129.58274718
+      },
+      {
+        "timestamp": 1792602000000000000,
+        "equity": 100075.41445006
+      },
+      {
+        "timestamp": 1792688400000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1792774800000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1792861200000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1792947600000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1793034000000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1793120400000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1793206800000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1793293200000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1793379600000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1793466000000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1793552400000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1793638800000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1793725200000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1793811600000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1793898000000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1793984400000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1794070800000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1794157200000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1794243600000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1794330000000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1794416400000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1794502800000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1794589200000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1794675600000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1794762000000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1794848400000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1794934800000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1795021200000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1795107600000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1795194000000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1795280400000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1795366800000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1795453200000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1795539600000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1795626000000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1795712400000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1795798800000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1795885200000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1795971600000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1796058000000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1796144400000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1796230800000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1796317200000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1796403600000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1796490000000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1796576400000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1796662800000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1796749200000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1796835600000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1796922000000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1797008400000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1797094800000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1797181200000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1797267600000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1797354000000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1797440400000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1797526800000000000,
+        "equity": 99337.13651396
+      },
+      {
+        "timestamp": 1797613200000000000,
+        "equity": 99337.13651396
+      }
+    ],
+    "BTC": []
+  },
+  "orders": [
+    {
+      "clientOrderId": "O-20260809-170000-001-001-1",
+      "venueOrderId": "V-1",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "type": "market",
+      "quantity": "0.30661",
+      "filledQuantity": "0.30661",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 65264.34,
+      "slippage": 35.66,
+      "createdTime": 1786294800000000000,
+      "tsLast": 1786294800000000000,
+      "sizingReferencePrice": 65228.68,
+      "estimatedQuoteNotional": "19999.76557480 USDT",
+      "executedQuoteNotional": "20010.69928740 USDT",
+      "quoteCommission": "20.01069929 USDT"
+    },
+    {
+      "clientOrderId": "O-20260809-170000-001-001-2",
+      "venueOrderId": "V-2",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "stopMarket",
+      "quantity": "0.30661",
+      "filledQuantity": "0.00000",
+      "triggerPrice": "62001.12",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1786294800000000000,
+      "tsLast": 1786467600000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
+    },
+    {
+      "clientOrderId": "O-20260809-170000-001-001-3",
+      "venueOrderId": "V-3",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "limit",
+      "quantity": "0.30661",
+      "filledQuantity": "0.00000",
+      "price": "71790.77",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1786294800000000000,
+      "tsLast": 1786467600000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
+    },
+    {
+      "clientOrderId": "O-20260810-170000-001-001-4",
+      "venueOrderId": "V-4",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "market",
+      "quantity": "0.30661",
+      "filledQuantity": "0.30661",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 64251.57,
+      "slippage": 48.42,
+      "createdTime": 1786381200000000000,
+      "tsLast": 1786381200000000000,
+      "executedQuoteNotional": "19700.17387770 USDT",
+      "quoteCommission": "19.70017388 USDT"
+    },
+    {
+      "clientOrderId": "O-20260817-170000-001-001-5",
+      "venueOrderId": "V-5",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "type": "market",
+      "quantity": "0.31043",
+      "filledQuantity": "0.31043",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 64213.64,
+      "slippage": 13.64,
+      "createdTime": 1786986000000000000,
+      "tsLast": 1786986000000000000,
+      "sizingReferencePrice": 64200,
+      "estimatedQuoteNotional": "19929.60600000 USDT",
+      "executedQuoteNotional": "19933.84026520 USDT",
+      "quoteCommission": "19.93384027 USDT"
+    },
+    {
+      "clientOrderId": "O-20260817-170000-001-001-6",
+      "venueOrderId": "V-6",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "stopMarket",
+      "quantity": "0.31043",
+      "filledQuantity": "0.00000",
+      "triggerPrice": "61002.96",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1786986000000000000,
+      "tsLast": 1787245200000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
+    },
+    {
+      "clientOrderId": "O-20260817-170000-001-001-7",
+      "venueOrderId": "V-7",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "limit",
+      "quantity": "0.31043",
+      "filledQuantity": "0.00000",
+      "price": "70635.00",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1786986000000000000,
+      "tsLast": 1787245200000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
+    },
+    {
+      "clientOrderId": "O-20260819-170000-001-001-8",
+      "venueOrderId": "V-8",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "market",
+      "quantity": "0.31043",
+      "filledQuantity": "0.31043",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 66360.00,
+      "slippage": 2194.00,
+      "createdTime": 1787158800000000000,
+      "tsLast": 1787158800000000000,
+      "executedQuoteNotional": "20600.13480000 USDT",
+      "quoteCommission": "20.60013480 USDT"
+    },
+    {
+      "clientOrderId": "O-20260902-170000-001-001-9",
+      "venueOrderId": "V-9",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "type": "market",
+      "quantity": "0.25948",
+      "filledQuantity": "0.25948",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 77632.49,
+      "slippage": 343.51,
+      "createdTime": 1788368400000000000,
+      "tsLast": 1788368400000000000,
+      "sizingReferencePrice": 77288.98,
+      "estimatedQuoteNotional": "20054.94453040 USDT",
+      "executedQuoteNotional": "20144.07850520 USDT",
+      "quoteCommission": "20.14407851 USDT"
+    },
+    {
+      "clientOrderId": "O-20260902-170000-001-001-10",
+      "venueOrderId": "V-10",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "stopMarket",
+      "quantity": "0.25948",
+      "filledQuantity": "0.00000",
+      "triggerPrice": "73750.87",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1788368400000000000,
+      "tsLast": 1788541200000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
+    },
+    {
+      "clientOrderId": "O-20260902-170000-001-001-11",
+      "venueOrderId": "V-11",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "limit",
+      "quantity": "0.25948",
+      "filledQuantity": "0.00000",
+      "price": "85395.74",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1788368400000000000,
+      "tsLast": 1788541200000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
+    },
+    {
+      "clientOrderId": "O-20260903-170000-001-001-12",
+      "venueOrderId": "V-12",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "market",
+      "quantity": "0.25948",
+      "filledQuantity": "0.25948",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 79149.28,
+      "slippage": 2198.72,
+      "createdTime": 1788454800000000000,
+      "tsLast": 1788454800000000000,
+      "executedQuoteNotional": "20537.65517440 USDT",
+      "quoteCommission": "20.53765517 USDT"
+    },
+    {
+      "clientOrderId": "O-20260907-170000-001-001-15",
+      "venueOrderId": "V-15",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "limit",
+      "quantity": "0.25533",
+      "filledQuantity": "0.00000",
+      "price": "87660.09",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1788800400000000000,
+      "tsLast": 1789059600000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
+    },
+    {
+      "clientOrderId": "O-20260907-170000-001-001-14",
+      "venueOrderId": "V-14",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "stopMarket",
+      "quantity": "0.25533",
+      "filledQuantity": "0.00000",
+      "triggerPrice": "75706.44",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1788800400000000000,
+      "tsLast": 1789059600000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
+    },
+    {
+      "clientOrderId": "O-20260907-170000-001-001-13",
+      "venueOrderId": "V-13",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "type": "market",
+      "quantity": "0.25533",
+      "filledQuantity": "0.25533",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 79690.99,
+      "slippage": 869.00,
+      "createdTime": 1788800400000000000,
+      "tsLast": 1788800400000000000,
+      "sizingReferencePrice": 78821.99,
+      "estimatedQuoteNotional": "20125.61870670 USDT",
+      "executedQuoteNotional": "20347.50047670 USDT",
+      "quoteCommission": "20.34750048 USDT"
+    },
+    {
+      "clientOrderId": "O-20260909-170000-001-001-16",
+      "venueOrderId": "V-16",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "market",
+      "quantity": "0.25533",
+      "filledQuantity": "0.25533",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 78328.36,
+      "slippage": 268.34,
+      "createdTime": 1788973200000000000,
+      "tsLast": 1788973200000000000,
+      "executedQuoteNotional": "19999.58015880 USDT",
+      "quoteCommission": "19.99958016 USDT"
+    },
+    {
+      "clientOrderId": "O-20260918-170000-001-001-17",
+      "venueOrderId": "V-17",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "type": "market",
+      "quantity": "0.24834",
+      "filledQuantity": "0.24834",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 80940.14,
+      "slippage": 214.54,
+      "createdTime": 1789750800000000000,
+      "tsLast": 1789750800000000000,
+      "sizingReferencePrice": 80725.6,
+      "estimatedQuoteNotional": "20047.39550400 USDT",
+      "executedQuoteNotional": "20100.67436760 USDT",
+      "quoteCommission": "20.10067437 USDT"
+    },
+    {
+      "clientOrderId": "O-20260918-170000-001-001-18",
+      "venueOrderId": "V-18",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "stopMarket",
+      "quantity": "0.24834",
+      "filledQuantity": "0.00000",
+      "triggerPrice": "76893.13",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1789750800000000000,
+      "tsLast": 1790096400000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
+    },
+    {
+      "clientOrderId": "O-20260918-170000-001-001-19",
+      "venueOrderId": "V-19",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "limit",
+      "quantity": "0.24834",
+      "filledQuantity": "0.00000",
+      "price": "89034.15",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1789750800000000000,
+      "tsLast": 1790096400000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
+    },
+    {
+      "clientOrderId": "O-20260921-170000-001-001-20",
+      "venueOrderId": "V-20",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "market",
+      "quantity": "0.24834",
+      "filledQuantity": "0.24834",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 83253.57,
+      "slippage": 2674.14,
+      "createdTime": 1790010000000000000,
+      "tsLast": 1790010000000000000,
+      "executedQuoteNotional": "20675.19157380 USDT",
+      "quoteCommission": "20.67519157 USDT"
+    },
+    {
+      "clientOrderId": "O-20260923-170000-001-001-21",
+      "venueOrderId": "V-21",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "type": "market",
+      "quantity": "0.23994",
+      "filledQuantity": "0.23994",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 85637.28,
+      "slippage": 1641.27,
+      "createdTime": 1790182800000000000,
+      "tsLast": 1790182800000000000,
+      "sizingReferencePrice": 83996.01,
+      "estimatedQuoteNotional": "20154.00263940 USDT",
+      "executedQuoteNotional": "20547.80896320 USDT",
+      "quoteCommission": "20.54780896 USDT"
+    },
+    {
+      "clientOrderId": "O-20260923-170000-001-001-22",
+      "venueOrderId": "V-22",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "stopMarket",
+      "quantity": "0.23994",
+      "filledQuantity": "0.00000",
+      "triggerPrice": "81355.42",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1790182800000000000,
+      "tsLast": 1791478800000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
+    },
+    {
+      "clientOrderId": "O-20260923-170000-001-001-23",
+      "venueOrderId": "V-23",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "limit",
+      "quantity": "0.23994",
+      "filledQuantity": "0.00000",
+      "price": "94201.01",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1790182800000000000,
+      "tsLast": 1791478800000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
+    },
+    {
+      "clientOrderId": "O-20261007-170000-001-001-24",
+      "venueOrderId": "V-24",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "market",
+      "quantity": "0.23994",
+      "filledQuantity": "0.23994",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 83120.74,
+      "slippage": 333.50,
+      "createdTime": 1791392400000000000,
+      "tsLast": 1791392400000000000,
+      "executedQuoteNotional": "19943.99035560 USDT",
+      "quoteCommission": "19.94399036 USDT"
+    },
+    {
+      "clientOrderId": "O-20261021-170000-001-001-25",
+      "venueOrderId": "V-25",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "type": "market",
+      "quantity": "0.23688",
+      "filledQuantity": "0.23688",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 84684.00,
+      "slippage": 143.99,
+      "createdTime": 1792602000000000000,
+      "tsLast": 1792602000000000000,
+      "sizingReferencePrice": 84540.01,
+      "estimatedQuoteNotional": "20025.83756880 USDT",
+      "executedQuoteNotional": "20059.94592000 USDT",
+      "quoteCommission": "20.05994592 USDT"
+    },
+    {
+      "clientOrderId": "O-20261021-170000-001-001-26",
+      "venueOrderId": "V-26",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "stopMarket",
+      "quantity": "0.23688",
+      "filledQuantity": "0.00000",
+      "triggerPrice": "80449.80",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1792602000000000000,
+      "tsLast": 1792774800000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
+    },
+    {
+      "clientOrderId": "O-20261021-170000-001-001-27",
+      "venueOrderId": "V-27",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "limit",
+      "quantity": "0.23688",
+      "filledQuantity": "0.00000",
+      "price": "93152.40",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1792602000000000000,
+      "tsLast": 1792774800000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
+    },
+    {
+      "clientOrderId": "O-20261022-170000-001-001-28",
+      "venueOrderId": "V-28",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "market",
+      "quantity": "0.23688",
+      "filledQuantity": "0.23688",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 81504.84,
+      "slippage": 176.85,
+      "createdTime": 1792688400000000000,
+      "tsLast": 1792688400000000000,
+      "executedQuoteNotional": "19306.86649920 USDT",
+      "quoteCommission": "19.30686650 USDT"
+    }
+  ],
+  "fills": [
+    {
+      "tradeId": "T-1",
+      "clientOrderId": "O-20260809-170000-001-001-1",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.30661",
+      "lastPx": "65264.34",
+      "commission": "20.01069929 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1786294800000000000
+    },
+    {
+      "tradeId": "T-2",
+      "clientOrderId": "O-20260810-170000-001-001-4",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.30661",
+      "lastPx": "64251.57",
+      "commission": "19.70017388 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1786381200000000000
+    },
+    {
+      "tradeId": "T-3",
+      "clientOrderId": "O-20260817-170000-001-001-5",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.31043",
+      "lastPx": "64213.64",
+      "commission": "19.93384027 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1786986000000000000
+    },
+    {
+      "tradeId": "T-4",
+      "clientOrderId": "O-20260819-170000-001-001-8",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.31043",
+      "lastPx": "66360.00",
+      "commission": "20.60013480 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1787158800000000000
+    },
+    {
+      "tradeId": "T-5",
+      "clientOrderId": "O-20260902-170000-001-001-9",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.25948",
+      "lastPx": "77632.49",
+      "commission": "20.14407851 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1788368400000000000
+    },
+    {
+      "tradeId": "T-6",
+      "clientOrderId": "O-20260903-170000-001-001-12",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.25948",
+      "lastPx": "79149.28",
+      "commission": "20.53765517 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1788454800000000000
+    },
+    {
+      "tradeId": "T-7",
+      "clientOrderId": "O-20260907-170000-001-001-13",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.25533",
+      "lastPx": "79690.99",
+      "commission": "20.34750048 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1788800400000000000
+    },
+    {
+      "tradeId": "T-8",
+      "clientOrderId": "O-20260909-170000-001-001-16",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.25533",
+      "lastPx": "78328.36",
+      "commission": "19.99958016 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1788973200000000000
+    },
+    {
+      "tradeId": "T-9",
+      "clientOrderId": "O-20260918-170000-001-001-17",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.24834",
+      "lastPx": "80940.14",
+      "commission": "20.10067437 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1789750800000000000
+    },
+    {
+      "tradeId": "T-10",
+      "clientOrderId": "O-20260921-170000-001-001-20",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.24834",
+      "lastPx": "83253.57",
+      "commission": "20.67519157 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1790010000000000000
+    },
+    {
+      "tradeId": "T-11",
+      "clientOrderId": "O-20260923-170000-001-001-21",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.23994",
+      "lastPx": "85637.28",
+      "commission": "20.54780896 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1790182800000000000
+    },
+    {
+      "tradeId": "T-12",
+      "clientOrderId": "O-20261007-170000-001-001-24",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.23994",
+      "lastPx": "83120.74",
+      "commission": "19.94399036 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1791392400000000000
+    },
+    {
+      "tradeId": "T-13",
+      "clientOrderId": "O-20261021-170000-001-001-25",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.23688",
+      "lastPx": "84684.00",
+      "commission": "20.05994592 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1792602000000000000
+    },
+    {
+      "tradeId": "T-14",
+      "clientOrderId": "O-20261022-170000-001-001-28",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.23688",
+      "lastPx": "81504.84",
+      "commission": "19.30686650 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1792688400000000000
+    }
+  ],
+  "positions": [
+    {
+      "positionId": "bx-market:v2/SIM/BTCUSDT-DailyPlain-001",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "entrySide": "long",
+      "side": "flat",
+      "quantity": "0.00000",
+      "peakQuantity": "0.30661",
+      "avgPxOpen": 65264.34,
+      "avgPxClose": 64251.57,
+      "realizedPnl": "-350.23628287 USDT",
+      "realizedReturn": -0.0175024509558509473001636647,
+      "tsOpened": 1786294800000000000,
+      "tsClosed": 1786381200000000000,
+      "duration": "1.00:00:00",
+      "exitReason": "close"
+    },
+    {
+      "positionId": "bx-market:v2/SIM/BTCUSDT-DailyPlain-001-2",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "entrySide": "long",
+      "side": "flat",
+      "quantity": "0.00000",
+      "peakQuantity": "0.31043",
+      "avgPxOpen": 64213.64,
+      "avgPxClose": 66360.00,
+      "realizedPnl": "625.76055973 USDT",
+      "realizedReturn": 0.0313918718824308601242578397,
+      "tsOpened": 1786986000000000000,
+      "tsClosed": 1787158800000000000,
+      "duration": "2.00:00:00",
+      "exitReason": "close"
+    },
+    {
+      "positionId": "bx-market:v2/SIM/BTCUSDT-DailyPlain-001-3",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "entrySide": "long",
+      "side": "flat",
+      "quantity": "0.00000",
+      "peakQuantity": "0.25948",
+      "avgPxOpen": 77632.49,
+      "avgPxClose": 79149.28,
+      "realizedPnl": "352.89493552 USDT",
+      "realizedReturn": 0.0175185444908241182959902874,
+      "tsOpened": 1788368400000000000,
+      "tsClosed": 1788454800000000000,
+      "duration": "1.00:00:00",
+      "exitReason": "close"
+    },
+    {
+      "positionId": "bx-market:v2/SIM/BTCUSDT-DailyPlain-001-4",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "entrySide": "long",
+      "side": "flat",
+      "quantity": "0.00000",
+      "peakQuantity": "0.25533",
+      "avgPxOpen": 79690.99,
+      "avgPxClose": 78328.36,
+      "realizedPnl": "-388.26739854 USDT",
+      "realizedReturn": -0.019081822801017081742482228,
+      "tsOpened": 1788800400000000000,
+      "tsClosed": 1788973200000000000,
+      "duration": "2.00:00:00",
+      "exitReason": "close"
+    },
+    {
+      "positionId": "bx-market:v2/SIM/BTCUSDT-DailyPlain-001-5",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "entrySide": "long",
+      "side": "flat",
+      "quantity": "0.00000",
+      "peakQuantity": "0.24834",
+      "avgPxOpen": 80940.14,
+      "avgPxClose": 83253.57,
+      "realizedPnl": "533.74134026 USDT",
+      "realizedReturn": 0.026553404651951892257069808,
+      "tsOpened": 1789750800000000000,
+      "tsClosed": 1790010000000000000,
+      "duration": "3.00:00:00",
+      "exitReason": "close"
+    },
+    {
+      "positionId": "bx-market:v2/SIM/BTCUSDT-DailyPlain-001-6",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "entrySide": "long",
+      "side": "flat",
+      "quantity": "0.00000",
+      "peakQuantity": "0.23994",
+      "avgPxOpen": 85637.28,
+      "avgPxClose": 83120.74,
+      "realizedPnl": "-644.31040692 USDT",
+      "realizedReturn": -0.0313566477123631349607621604,
+      "tsOpened": 1790182800000000000,
+      "tsClosed": 1791392400000000000,
+      "duration": "14.00:00:00",
+      "exitReason": "close"
+    },
+    {
+      "positionId": "bx-market:v2/SIM/BTCUSDT-DailyPlain-001-7",
+      "strategyId": "DailyPlain-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "entrySide": "long",
+      "side": "flat",
+      "quantity": "0.00000",
+      "peakQuantity": "0.23688",
+      "avgPxOpen": 84684.00,
+      "avgPxClose": 81504.84,
+      "realizedPnl": "-792.44623322 USDT",
+      "realizedReturn": -0.0395039067592860190522388009,
+      "tsOpened": 1792602000000000000,
+      "tsClosed": 1792688400000000000,
+      "duration": "1.00:00:00",
+      "exitReason": "close"
+    }
+  ],
+  "accounts": [
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1782061200000000000,
+      "currency": "USDT",
+      "total": 100000,
+      "locked": 0,
+      "free": 100000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1786294800000000000,
+      "currency": "USDT",
+      "total": 100000,
+      "locked": 20019.76534037,
+      "free": 79980.23465963
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1786294800000000000,
+      "currency": "USDT",
+      "total": 79969.29001331,
+      "locked": 0,
+      "free": 79969.29001331
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1786294800000000000,
+      "currency": "BTC",
+      "total": 0.30661,
+      "locked": 0,
+      "free": 0.30661
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1786381200000000000,
+      "currency": "USDT",
+      "total": 99649.76371713,
+      "locked": 0,
+      "free": 99649.76371713
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1786381200000000000,
+      "currency": "BTC",
+      "total": 0.00000,
+      "locked": 0,
+      "free": 0.00000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1786986000000000000,
+      "currency": "USDT",
+      "total": 99649.76371713,
+      "locked": 19949.53560600,
+      "free": 79700.22811113
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1786986000000000000,
+      "currency": "BTC",
+      "total": 0.00000,
+      "locked": 0,
+      "free": 0.00000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1786986000000000000,
+      "currency": "USDT",
+      "total": 79695.98961166,
+      "locked": 0,
+      "free": 79695.98961166
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1786986000000000000,
+      "currency": "BTC",
+      "total": 0.31043,
+      "locked": 0,
+      "free": 0.31043
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1787158800000000000,
+      "currency": "USDT",
+      "total": 100275.52427686,
+      "locked": 0,
+      "free": 100275.52427686
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1787158800000000000,
+      "currency": "BTC",
+      "total": 0.00000,
+      "locked": 0,
+      "free": 0.00000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1788368400000000000,
+      "currency": "USDT",
+      "total": 100275.52427686,
+      "locked": 20074.99947493,
+      "free": 80200.52480193
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1788368400000000000,
+      "currency": "BTC",
+      "total": 0.00000,
+      "locked": 0,
+      "free": 0.00000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1788368400000000000,
+      "currency": "USDT",
+      "total": 80111.30169315,
+      "locked": 0,
+      "free": 80111.30169315
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1788368400000000000,
+      "currency": "BTC",
+      "total": 0.25948,
+      "locked": 0,
+      "free": 0.25948
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1788454800000000000,
+      "currency": "USDT",
+      "total": 100628.41921238,
+      "locked": 0,
+      "free": 100628.41921238
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1788454800000000000,
+      "currency": "BTC",
+      "total": 0.00000,
+      "locked": 0,
+      "free": 0.00000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1788800400000000000,
+      "currency": "USDT",
+      "total": 100628.41921238,
+      "locked": 20145.74432541,
+      "free": 80482.67488697
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1788800400000000000,
+      "currency": "BTC",
+      "total": 0.00000,
+      "locked": 0,
+      "free": 0.00000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1788800400000000000,
+      "currency": "USDT",
+      "total": 80260.57123520,
+      "locked": 0,
+      "free": 80260.57123520
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1788800400000000000,
+      "currency": "BTC",
+      "total": 0.25533,
+      "locked": 0,
+      "free": 0.25533
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1788973200000000000,
+      "currency": "USDT",
+      "total": 100240.15181384,
+      "locked": 0,
+      "free": 100240.15181384
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1788973200000000000,
+      "currency": "BTC",
+      "total": 0.00000,
+      "locked": 0,
+      "free": 0.00000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1789750800000000000,
+      "currency": "USDT",
+      "total": 100240.15181384,
+      "locked": 20067.44289950,
+      "free": 80172.70891434
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1789750800000000000,
+      "currency": "BTC",
+      "total": 0.00000,
+      "locked": 0,
+      "free": 0.00000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1789750800000000000,
+      "currency": "USDT",
+      "total": 80119.37677187,
+      "locked": 0,
+      "free": 80119.37677187
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1789750800000000000,
+      "currency": "BTC",
+      "total": 0.24834,
+      "locked": 0,
+      "free": 0.24834
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1790010000000000000,
+      "currency": "USDT",
+      "total": 100773.89315410,
+      "locked": 0,
+      "free": 100773.89315410
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1790010000000000000,
+      "currency": "BTC",
+      "total": 0.00000,
+      "locked": 0,
+      "free": 0.00000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1790182800000000000,
+      "currency": "USDT",
+      "total": 100773.89315410,
+      "locked": 20174.15664204,
+      "free": 80599.73651206
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1790182800000000000,
+      "currency": "BTC",
+      "total": 0.00000,
+      "locked": 0,
+      "free": 0.00000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1790182800000000000,
+      "currency": "USDT",
+      "total": 80205.53638194,
+      "locked": 0,
+      "free": 80205.53638194
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1790182800000000000,
+      "currency": "BTC",
+      "total": 0.23994,
+      "locked": 0,
+      "free": 0.23994
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1791392400000000000,
+      "currency": "USDT",
+      "total": 100129.58274718,
+      "locked": 0,
+      "free": 100129.58274718
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1791392400000000000,
+      "currency": "BTC",
+      "total": 0.00000,
+      "locked": 0,
+      "free": 0.00000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1792602000000000000,
+      "currency": "USDT",
+      "total": 100129.58274718,
+      "locked": 20045.86340637,
+      "free": 80083.71934081
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1792602000000000000,
+      "currency": "BTC",
+      "total": 0.00000,
+      "locked": 0,
+      "free": 0.00000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1792602000000000000,
+      "currency": "USDT",
+      "total": 80049.57688126,
+      "locked": 0,
+      "free": 80049.57688126
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1792602000000000000,
+      "currency": "BTC",
+      "total": 0.23688,
+      "locked": 0,
+      "free": 0.23688
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1792688400000000000,
+      "currency": "USDT",
+      "total": 99337.13651396,
+      "locked": 0,
+      "free": 99337.13651396
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1792688400000000000,
+      "currency": "BTC",
+      "total": 0.00000,
+      "locked": 0,
+      "free": 0.00000
+    }
+  ],
+  "funding": [],
+  "liquidations": [],
+  "moduleCharges": [],
+  "simulation": [
+    "bookDepth",
+    "partialFills"
+  ],
+  "applied": [],
+  "marginSources": [
+    "unrecorded"
+  ],
+  "leverages": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "requested": 1,
+      "applied": 1,
+      "marginInit": 0.1,
+      "marginSource": "unrecorded",
+      "marginModel": "rate",
+      "capped": false
+    }
+  ],
+  "participation": {
+    "barVolumeShare": 0.10,
+    "boundedFills": 0,
+    "boundedQuantity": 0
+  }
+}
