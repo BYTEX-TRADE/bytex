@@ -29,6 +29,127 @@ public sealed class BacktestStatisticsTests
     }
 
     [Fact]
+    public void The_largest_monetary_and_percentage_drawdowns_can_have_different_peaks()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions { FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)) });
+        sim.Quote(1000, 50_000, 50_000)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 30_000, 30_000)
+            .Quote(3000, 150_000, 150_000)
+            .Quote(4000, 120_000, 120_000).Run();
+        var stats = Usdt(sim.Engine.GetResult());
+        Assert.Equal(30_000m, stats.MaxDrawdown);
+        Assert.Equal(20m, stats.MaxDrawdownPercent);
+    }
+
+    [Fact]
+    public void Funding_rollover_and_external_fees_are_reported_in_the_currency_that_was_charged()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            StartingBalances = [new Money(100_000m, Currencies.USDT), new Money(20m, Currencies.USDC)],
+            FeeModel = new FixedFeeModel(new Money(2m, Currencies.USDC)),
+            Modules = [new RolloverInterestModule(TimeSpan.FromSeconds(3), 0.0002m, 0.0002m)],
+        });
+        sim.Quote(1000, 50_000, 50_000)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(1m))))
+            .Funding(2000, 0.0001m)
+            .Quote(3000, 50_000, 50_000).Run();
+        BacktestResult result = sim.Engine.GetResult();
+        var settlement = Usdt(result);
+        var fees = Assert.Single(result.Currencies, c => c.Currency.Equals(Currencies.USDC));
+        Assert.Equal(-2m, fees.RealizedPnl);
+        Assert.Equal(-2m, fees.TotalPnl);
+        Assert.Equal(2m, fees.MaxDrawdown);
+        Assert.Equal(18m, result.EquityCurves[Currencies.USDC][^1].Equity);
+        Assert.Equal(-15m, settlement.RealizedPnl);
+        Assert.Equal(-15m, settlement.TotalPnl);
+        Assert.Equal(-0.015m, settlement.ReturnPercent);
+        Assert.Equal([100_000m, 99_995m, 99_985m], result.EquityCurves[Currencies.USDT].Select(p => p.Equity));
+    }
+
+    [Fact]
+    public void A_book_only_account_marks_the_open_long_at_the_executable_bid()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions { FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)) });
+        sim.BookDepth(1000, 100m, 101m, 5m, 2)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(2m))))
+            .BookSnapshot(2000, 95m, 96m, 5m, 2).Run();
+        var result = sim.Engine.GetResult();
+        Assert.Equal(-12m, Usdt(result).UnrealizedPnl);
+        Assert.Equal(-12m, Assert.Single(result.Positions).UnrealizedPnl!.Value.Amount);
+        Assert.Equal(99_988m, result.EquityCurves[Currencies.USDT][^1].Equity);
+    }
+
+    [Fact]
+    public void The_same_fractional_daily_return_has_no_sample_deviation()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions { FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)) });
+        sim.Quote(1000, 50_000, 50_000)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 60_000, 60_000)
+            .Quote(StatisticsScenario.Day + 2000, 71_000, 71_000)
+            .Quote(2 * StatisticsScenario.Day + 2000, 83_100, 83_100).Run();
+        Assert.Equal(0d, Usdt(sim.Engine.GetResult()).SharpeRatio);
+    }
+
+    [Fact]
+    public void Continued_losses_below_zero_do_not_turn_into_positive_returns()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            Liquidate = false,
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        });
+        sim.Quote(1000, 100_000m, 100_000m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(2m))))
+            .Quote(2000, 47_500m, 47_500m)
+            .Quote(StatisticsScenario.Day + 2000, 42_500m, 42_500m)
+            .Quote(2 * StatisticsScenario.Day + 2000, 35_000m, 35_000m).Run();
+        var stats = Usdt(sim.Engine.GetResult());
+        Assert.True(stats.SharpeRatio < 0);
+        Assert.True(stats.SortinoRatio < 0);
+    }
+
+    [Fact]
+    public void Mixed_settlements_report_separate_monetary_figures()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            StartingBalances = [new Money(100_000m, Currencies.USDT), new Money(1m, Currencies.BTC)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        });
+        var inverse = TestInstruments.InversePerp();
+        sim.Engine.AddInstrument(inverse);
+        sim.Engine.AddData([Scripted.Quote(inverse, 1000, 50_000, 50_000), Scripted.Quote(inverse, 2000, 62_500, 62_500)]);
+        sim.Quote(1000, 100, 100)
+            .At(1500, s =>
+            {
+                s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(1m)));
+                s.Submit(s.Orders.Market(inverse.Id, Core.Model.OrderSide.Buy, inverse.MakeQuantity(10m)));
+            })
+            .Quote(2000, 110, 110)
+            .At(2500, s =>
+            {
+                s.CloseAll(sim.Id);
+                s.CloseAll(inverse.Id);
+            }).Quote(3000, 110, 110).Run();
+        var result = sim.Engine.GetResult();
+        Assert.Equal(2, result.Trades.Winners);
+        using var report = System.Text.Json.JsonDocument.Parse(ReportWriter.ToJson(result));
+        var trades = report.RootElement.GetProperty("trades");
+        Assert.True(trades.GetProperty("mixedSettlementCurrencies").GetBoolean());
+        Assert.False(trades.TryGetProperty("averageWinner", out _));
+        var amounts = trades.GetProperty("byCurrency");
+        Assert.Equal(10m, amounts.GetProperty("USDT").GetProperty("averageWinner").GetDecimal());
+        Assert.Equal(0.00004m, amounts.GetProperty("BTC").GetProperty("averageWinner").GetDecimal());
+        Assert.Contains("Mixed settlement currencies", TearsheetWriter.ToHtml(result), StringComparison.Ordinal);
+        var batch = new BacktestBatch { Runs = [new BacktestBatchRun { Index = 0, RunId = result.RunId, Result = result }] };
+        Assert.Equal(1, Assert.Single(batch.Rows(Currencies.USDT)).Trades);
+        Assert.Equal(1, Assert.Single(batch.Rows(Currencies.BTC)).Trades);
+    }
+
+    [Fact]
     public void Run_identity_period_and_counters_describe_what_was_replayed()
     {
         using SimHarness sim = StatisticsScenario.Run();
@@ -230,6 +351,11 @@ public sealed class BacktestStatisticsTests
 
         Assert.Equal(9.5m, usdc.EndingBalance);
         Assert.Equal(0.5m, usdc.TotalCommissions);
+        Assert.Equal(-5m, usdc.ReturnPercent);
+        CurrencyStatistics btc = Assert.Single(sim.Engine.GetResult().Currencies, c => c.Currency.Equals(Currencies.BTC));
+        Assert.Equal(0m, btc.StartingBalance);
+        Assert.Equal(1m, btc.EndingBalance);
+        Assert.Equal(0m, btc.ReturnPercent);
     }
 
     [Fact]
@@ -246,6 +372,7 @@ public sealed class BacktestStatisticsTests
         BacktestResult result = sim.Engine.GetResult();
         CurrencyStatistics usdt = Usdt(result);
 
+        Assert.Equal(0m, result.Trades.LargestLoser);
         Assert.Null(usdt.ProfitFactor); // no losing trade leaves the ratio without a value
         Assert.Equal(0m, usdt.MaxDrawdown);
         Assert.Equal(0d, usdt.SharpeRatio); // a single daily observation has no deviation
@@ -292,6 +419,7 @@ public sealed class BacktestStatisticsTests
         Assert.Equal(1099.8m, usdt.EndingBalance); // +100 - 0.2 taker fee
         Assert.Equal(2m, btc.StartingBalance);
         Assert.Equal(1m, btc.EndingBalance);
+        Assert.Equal(-50m, btc.ReturnPercent);
     }
 
     [Fact]
@@ -343,6 +471,7 @@ public sealed class BacktestStatisticsTests
 
         CurrencyStatistics usdt = Usdt(sim.Engine.GetResult());
 
+        Assert.Equal(0m, sim.Engine.GetResult().Trades.LargestWinner);
         Assert.Equal(99_950m, usdt.EndingBalance);
         Assert.Equal(50m, usdt.MaxDrawdown);
         Assert.Equal(0.05m, usdt.MaxDrawdownPercent);

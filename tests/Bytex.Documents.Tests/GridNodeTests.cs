@@ -73,7 +73,7 @@ public sealed class GridNodeTests
         engine.AddVenue(new SimulatedVenueConfig
         {
             Venue = Fixtures.Sim,
-            AccountType = AccountType.Cash,
+            AccountType = instrument.IsInverse ? AccountType.Margin : AccountType.Cash,
             StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
         });
         engine.AddData(Fixtures.RandomWalkBars(instrument, candleSeries, bars).Cast<IData>());
@@ -170,6 +170,35 @@ public sealed class GridNodeTests
         int turnedOver = run.Strategy.Decisions.Count(d => d.NodeId == Node && d.Message.Contains("turned over", StringComparison.Ordinal));
         Assert.Equal((int)roundTrips, turnedOver);
         Assert.Equal(Rungs(run, "entry").Count - Levels, turnedOver);
+    }
+
+    [Fact]
+    public void Inverse_levels_compare_notional_in_the_minimums_currency()
+    {
+        CryptoPerpetual inverse = new(new InstrumentSpec
+        {
+            Id = Fixtures.BtcUsdt().Id,
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USD,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = Currencies.BTC,
+            IsInverse = true,
+            PricePrecision = 1,
+            SizePrecision = 0,
+            PriceIncrement = new Price(0.5m, 1),
+            SizeIncrement = new Quantity(1m, 0),
+            MinNotional = new Money(5m, Currencies.USD),
+            MarginInit = 0.05m,
+            MarginMaint = 0.025m,
+        });
+        (decimal low, decimal high) = Range(inverse);
+        Run large = Go(Document(low, high, size: 100m), instrument: inverse);
+        Assert.Empty(large.Result.FaultedStrategies);
+        Assert.True(Rungs(large, "entry").Count >= Levels);
+        Run small = Go(Document(low, high, size: 4m), instrument: inverse);
+        Assert.Empty(Rungs(small, "entry"));
+        Assert.Contains(small.Strategy.Decisions, e => e.Kind == "skip" && e.Message.Contains("below the venue's minimum", StringComparison.Ordinal));
     }
 
     [Fact]

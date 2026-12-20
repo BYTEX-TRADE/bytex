@@ -698,6 +698,34 @@ public sealed class HyperliquidExecutionClientTests
         Assert.Equal(0.02m, updated.Quantity.Value);
     }
 
+    [Theory]
+    [InlineData(null, "0.02")]
+    [InlineData("0.05", "0.04")]
+    [InlineData("0.01", null)]
+    public async Task A_part_fill_reduces_the_replacement_wire_size_but_keeps_the_engine_total(string? total, string? expected)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Btc.Id, OrderSide.Sell, rig.Btc.MakeQuantity(0.03m), rig.Btc.MakePrice(83000m));
+        TrackedOrders.PartFill(order, rig.Client.AccountId, rig.Btc, 0.01m);
+        rig.Track(order);
+        Quantity? size = total is null ? null : rig.Btc.MakeQuantity(decimal.Parse(total, System.Globalization.CultureInfo.InvariantCulture));
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+            order.ClientOrderId, order.VenueOrderId, size, rig.Btc.MakePrice(82500m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        if (expected is null)
+        {
+            Assert.Empty(rig.Server.RequestsTo(HyperliquidVenue.ExchangePath));
+            Assert.IsType<OrderModifyRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+            return;
+        }
+
+        Assert.Equal(expected, rig.LastAction().GetProperty("order").GetProperty("s").GetString());
+        OrderUpdated update = Assert.IsType<OrderUpdated>(rig.Sink.AllOrderEvents.Last());
+        Assert.Equal(size ?? order.Quantity, update.Quantity);
+    }
+
     [Fact]
     public async Task An_order_with_no_venue_id_yet_cannot_be_amended_and_is_told_so()
     {
@@ -782,5 +810,28 @@ public sealed class HyperliquidExecutionClientTests
 
         Assert.IsType<HyperliquidExecutionClient>(client);
         client.Dispose();
+    }
+
+    [Theory]
+    [InlineData("""{"status":"ok","response":{"data":{"statuses":[{"error":"venue refusal"}]}}}""")]
+    [InlineData("""{"status":"ok","response":{"error":"venue refusal"}}""")]
+    public async Task Order_level_refusals_reject_both_placement_and_amendment(string response)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Server.Handler = _ => StubResponse.Json(response);
+        LimitOrder first = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83000m)));
+        await rig.SubmitAsync(first);
+        await rig.Sink.NextOrderEventAsync<OrderSubmitted>();
+        Assert.Equal("venue refusal", (await rig.Sink.NextOrderEventAsync<OrderRejected>()).Reason);
+
+        LimitOrder second = rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.02m), rig.Btc.MakePrice(83000m));
+        TrackedOrders.Accept(second, rig.Client.AccountId, "912");
+        rig.Track(second);
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(second.ModuleHostId, second.StrategyId, second.MarketKey,
+            second.ClientOrderId, second.VenueOrderId, null, rig.Btc.MakePrice(82000m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+        await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>();
+        Assert.Equal("venue refusal", (await rig.Sink.NextOrderEventAsync<OrderModifyRejected>()).Reason);
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderUpdated);
     }
 }

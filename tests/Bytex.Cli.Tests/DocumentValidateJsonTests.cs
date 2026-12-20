@@ -115,6 +115,33 @@ public sealed class DocumentValidateJsonTests
     }
 
     /// <summary>The whole output, whichever stream it came out on: a caller redirects both or neither.</summary>
+    [Theory]
+    [InlineData("plugin", "PLUGIN_UNREADABLE")]
+    [InlineData("scheme", "VALIDATION_FAILED")]
+    [InlineData("file", "VALIDATION_FAILED")]
+    [InlineData("numeric", "ENVIRONMENT_UNKNOWN")]
+    public async Task Invalid_validation_inputs_still_return_a_blocking_json_report(string source, string code)
+    {
+        using TempDirectory temp = new();
+        string path = temp.File("sound.json", Sound);
+        string plugins = Directory.CreateDirectory(temp.Combine("plugins")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(plugins, "invalid.dll"), "not a managed assembly");
+        string[] options = source switch
+        {
+            "scheme" => ["--catalog", "gcs://bucket/prefix"],
+            "file" => ["--catalog", path],
+            "numeric" => ["--environment", "1"],
+            _ => [],
+        };
+        string[] prefix = source == "plugin" ? ["--plugins", plugins] : [];
+        CliResult result = await CliRunner.RunAsync([.. prefix, "documents", "validate", "-d", path, "--json", .. options]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.NotEmpty(Finding(result, source));
+        Assert.Contains(code, result.StdOut, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unhandled exception", result.StdErr, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string Output(CliResult result) =>
         string.IsNullOrWhiteSpace(result.StdOut) ? result.StdErr : result.StdOut;
 

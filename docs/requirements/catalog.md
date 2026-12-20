@@ -16,7 +16,7 @@ Identifiers are stable and used in design notes, issues, and tests.
 | R1.4 | Uniform component lifecycle with state machine and fault isolation | Release |
 | R1.5 | Clock abstraction with time alerts and repeating timers; test and live implementations. A repeating timer keeps its phase across a restart rather than re-anchoring to the moment the node came back, and firings missed while it was down are counted and skipped rather than replayed | Release |
 | R1.6 | Structured logging through `Microsoft.Extensions.Logging`; component-attributed | Release |
-| R1.7 | Cross-platform: Linux, macOS, Windows, x64 and ARM64 | Release |
+| R1.7 | Cross-platform .NET 10 engine for Linux, macOS and Windows. See the [installation guide](../getting-started/installation.md) for x64 and ARM64 test coverage. | Release |
 | R1.8 | Configuration from JSON files and environment variables; secrets never logged | Release |
 | R1.9 | Docker image with the CLI | Release |
 | R1.11 | Bus messages published outside the process for other programs to read: every message a node publishes written to Redis streams, bounded by an approximate maximum length and dropped rather than blocking the tradingRuntime when the stream is full | Release |
@@ -30,7 +30,7 @@ Identifiers are stable and used in design notes, issues, and tests.
 | R2.2 | Nanosecond timestamps with event/init distinction | Release |
 | R2.3 | Typed identifiers for venue, symbol, instrument, moduleHost, strategy, client, account, orders, trades, positions | Release |
 | R2.4 | Instruments: currency pair, crypto perpetual, crypto future, equity, futures contract, option contract | Release |
-| R2.5 | Synthetic instruments (formula over components) | Not planned before 1.0 - see the roadmap |
+| R2.5 | Synthetic instruments (formula over components) | Outside 1.0.1 |
 | R2.12 | Information-driven bars: tick, volume and value imbalance, and runs bars. The aggregation kinds are named in the model and only tick, volume, value and time are built, so a candle series a caller can name is refused rather than answered | Release |
 | R2.6 | Market data: quote tick, trade tick, bar, order book delta/deltas/depth, instrument status, mark/index price, funding rate | Release |
 | R2.7 | Custom user data types with subscription by `DataType` | Release |
@@ -202,8 +202,8 @@ Identifiers are stable and used in design notes, issues, and tests.
 | R11.6 | OKX spot, perpetual swaps and dated futures: one venue with three product families on one host, instruments, data, orders, reconciliation | Release |
 | R11.7 | Kraken spot and futures, the futures on their own platform with their own hosts and credentials: instruments, data, orders, reconciliation | Release |
 | R11.8 | Databento historical data: trades, top-of-book quotes and the aggregations this vendor publishes, read in a format whose columns it names rather than a binary layout inferred here | Release |
-| R11.11 | Further venues as demand names them | Not planned before 1.0 - see the roadmap |
-| R11.9 | Interactive Brokers | Not planned before 1.0 - see the roadmap |
+| R11.11 | Further venues as demand names them | Outside 1.0.1 |
+| R11.9 | Interactive Brokers | Outside 1.0.1 |
 
 ## R12 — Tooling and documentation
 
