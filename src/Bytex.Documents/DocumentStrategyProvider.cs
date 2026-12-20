@@ -125,6 +125,22 @@ public sealed class DocumentStrategyProvider : IStrategyProvider
     }
 
     /// <summary>
+    /// What a document read from a file is read with: the rule <see cref="DocumentJson"/> already holds the format
+    /// to, where a trailing comma and a comment are tolerated on the way in.
+    ///
+    /// <para>
+    /// This was missing and the defaults say the opposite of both, so the payload that names a file refused
+    /// documents the validator had just reported as valid - with a parser message and a line number in no file the
+    /// operator opened. A document that validates has to load.
+    /// </para>
+    /// </summary>
+    private static readonly JsonDocumentOptions DocumentReadOptions = new()
+    {
+        AllowTrailingCommas = true,
+        CommentHandling = JsonCommentHandling.Skip,
+    };
+
+    /// <summary>
     /// The payload as the inline shape: everything it said, with the document read from the file it named.
     ///
     /// <para>
@@ -143,7 +159,7 @@ public sealed class DocumentStrategyProvider : IStrategyProvider
                 + "can point at afterwards. Keep one.");
         }
 
-        using JsonDocument file = JsonDocument.Parse(File.ReadAllText(path));
+        using JsonDocument file = JsonDocument.Parse(File.ReadAllText(path), DocumentReadOptions);
         using MemoryStream buffer = new();
         using (Utf8JsonWriter writer = new(buffer))
         {
