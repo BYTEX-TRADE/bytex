@@ -1,0 +1,69 @@
+{
+  "schemaVersion": "2.0",
+  "id": "keltner-compression-reclaim",
+  "name": "Keltner compression reclaim",
+  "description": "Buys a close back above the Keltner middle line while the Bollinger band width sits in the bottom tail of its own recent distribution, so the entry only happens out of compression. The stop goes under the range low, it moves to breakeven once the trade is 1R in profit, and the position leaves at a 2R target, the trailed stop or the time stop.",
+  "metadata": { "tags": ["squeeze", "reclaim", "community"], "runMode": "constant", "marketRegime": "compression" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "bandPeriod", "type": "int", "label": "Bollinger / Keltner period", "value": "20", "min": "5", "max": "200", "step": "1" },
+    { "name": "bandK", "type": "decimal", "label": "Bollinger width (sigma)", "value": "2", "min": "0.5", "max": "4", "step": "0.25" },
+    { "name": "squeezeWindow", "type": "int", "label": "Compression window (bars)", "value": "60", "min": "20", "max": "500", "step": "5" },
+    { "name": "squeezeZ", "type": "decimal", "label": "Compression ceiling (z-score of width)", "value": "-1.0", "min": "-3", "max": "0", "step": "0.25" },
+    { "name": "keltnerK", "type": "decimal", "label": "Keltner channel width (ATR)", "value": "1.5", "min": "0.5", "max": "4", "step": "0.25" },
+    { "name": "stopLookback", "type": "int", "label": "Stop lookback (bars)", "value": "120", "min": "5", "max": "200", "step": "1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (% of balance)", "value": "0.5", "min": "0.1", "max": "2", "step": "0.1" },
+    { "name": "maxShare", "type": "decimal", "label": "Largest position (% of balance)", "value": "10", "min": "1", "max": "100", "step": "5" },
+    { "name": "cooldownBars", "type": "int", "label": "Bars to wait after a close", "value": "60", "min": "0", "max": "500", "step": "5" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "180", "min": "0", "max": "2000", "step": "10" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "bb", "type": "ind.bbands", "params": { "period": { "$param": "bandPeriod" }, "k": { "$param": "bandK" } } },
+    { "id": "compression", "type": "ind.zscore", "params": { "period": { "$param": "squeezeWindow" } } },
+    { "id": "keltner", "type": "ind.keltner", "params": { "period": { "$param": "bandPeriod" }, "k": { "$param": "keltnerK" }, "atrPeriod": 10 } },
+    { "id": "swing", "type": "level.range", "params": { "lookback": { "$param": "stopLookback" }, "excludeCurrent": true } },
+    { "id": "squeezed", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "squeezeZ" } } },
+    { "id": "reclaim", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": true } },
+    { "id": "window", "type": "flow.gate" },
+    { "id": "buy", "type": "act.order", "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": { "$param": "maxShare" } },
+        "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "ticks", "value": "0" } },
+        "target": { "unit": "r", "value": "2" },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": { "$param": "timeStopBars" } } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "bb:bars" },
+    { "from": "bars:bars", "to": "keltner:bars" },
+    { "from": "bars:bars", "to": "swing:bars" },
+    { "from": "bb:width", "to": "compression:value" },
+    { "from": "compression:value", "to": "squeezed:a" },
+    { "from": "bars:close", "to": "reclaim:value" },
+    { "from": "keltner:middle", "to": "reclaim:reference" },
+    { "from": "reclaim:out", "to": "entry:a" },
+    { "from": "squeezed:out", "to": "entry:b" },
+    { "from": "entry:out", "to": "window:in" },
+    { "from": "cooldown:ok", "to": "window:enable" },
+    { "from": "window:out", "to": "buy:trigger" },
+    { "from": "swing:low", "to": "buy:stop" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "swing:low", "to": "protect:stopLevel" }
+  ],
+  "phases": [
+    { "id": "flat", "name": "Looking for compression", "nodes": ["squeezed", "reclaim", "entry", "window"], "initial": true },
+    { "id": "inTrade", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "flat", "to": "inTrade", "on": "buy:filled" },
+    { "from": "inTrade", "to": "flat", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}
