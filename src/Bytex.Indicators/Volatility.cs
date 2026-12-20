@@ -424,3 +424,87 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Choppiness Index: 100 * log10(sum of true ranges over the period /
+/// (highest high - lowest low over the period)) / log10(period).
+/// Near 100 the market is chopping sideways; near 0 it is trending.
+/// </summary>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly int _period;
+    private readonly decimal[] _trueRanges;
+    private readonly decimal[] _highs;
+    private readonly decimal[] _lows;
+    private decimal _lastClose;
+    private int _count;
+    private int _head;
+
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base($"CHOP({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        _period = period;
+        _trueRanges = new decimal[period];
+        _highs = new decimal[period];
+        _lows = new decimal[period];
+    }
+
+    public int Period => _period;
+
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        decimal trueRange = high - low;
+        if (HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+        }
+
+        _lastClose = close;
+        HasInputs = true;
+        _trueRanges[_head] = trueRange;
+        _highs[_head] = high;
+        _lows[_head] = low;
+        _head = (_head + 1) % _period;
+        _count++;
+
+        int window = Math.Min(_count, _period);
+        decimal sumTrueRange = 0m;
+        decimal highest = decimal.MinValue;
+        decimal lowest = decimal.MaxValue;
+        for (int i = 0; i < window; i++)
+        {
+            sumTrueRange += _trueRanges[i];
+            highest = Math.Max(highest, _highs[i]);
+            lowest = Math.Min(lowest, _lows[i]);
+        }
+
+        decimal range = highest - lowest;
+        Value = window < 2 || range <= 0m || sumTrueRange <= 0m
+            ? 100m
+            : 100m * DecimalMath.Log10(sumTrueRange / range) / DecimalMath.Log10(window);
+        Value = Math.Clamp(Value, 0m, 100m);
+        IsInitialized = _count >= _period;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        Array.Clear(_trueRanges);
+        Array.Clear(_highs);
+        Array.Clear(_lows);
+        _lastClose = 0m;
+        _count = 0;
+        _head = 0;
+        Value = 0m;
+    }
+}

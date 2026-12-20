@@ -296,4 +296,33 @@ public static class DecimalMath
 
         return x;
     }
+
+    public static decimal Log10(decimal value)
+    {
+        if (value <= 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value));
+        }
+
+        // Range-reduce to [1, 10), then ln via the atanh series on (m-1)/(m+1),
+        // which converges quickly there; decimal throughout so the result
+        // reads the same on every machine.
+        int exponent = 0;
+        decimal m = value;
+        while (m >= 10m) { m /= 10m; exponent++; }
+        while (m < 1m) { m *= 10m; exponent--; }
+
+        decimal t = (m - 1m) / (m + 1m);
+        decimal t2 = t * t;
+        decimal term = t;
+        decimal ln = 0m;
+        for (int n = 1; n <= 121; n += 2)
+        {
+            ln += term / n;
+            term *= t2;
+        }
+
+        const decimal ln10 = 2.3025850929940456840179914546843642076011014886287729760333279m;
+        return exponent + (2m * ln / ln10);
+    }
 }
