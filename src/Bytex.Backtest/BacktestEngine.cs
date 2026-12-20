@@ -559,6 +559,13 @@ public sealed class BacktestEngine : IDisposable
 
     private void SampleEquity(UnixNanos ts)
     {
+        // A streaming run can be cut inside a timestamp: the call that ended there sampled it before the rest of that
+        // moment arrived. The point taken now, after all of it, replaces that one rather than standing beside it.
+        while (_equity.Count > 0 && _equity[^1].Timestamp == ts)
+        {
+            _equity.RemoveAt(_equity.Count - 1);
+        }
+
         // Every currency the run started with, so the curve begins at the starting balance and has a point at every
         // timestamp - including the ones before anything was traded, where the account is worth exactly what it was.
         Dictionary<Currency, decimal> totals = new();

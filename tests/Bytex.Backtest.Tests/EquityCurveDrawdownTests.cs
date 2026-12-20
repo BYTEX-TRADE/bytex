@@ -98,6 +98,31 @@ public sealed class EquityCurveDrawdownTests
     }
 
     [Fact]
+    public void A_streaming_run_split_inside_a_timestamp_still_gets_one_point_for_it()
+    {
+        // Two quotes at 2000: 40 000, then 50 000. Fed in one go the curve marks the position after both, at 50 000.
+        // Fed in two batches that split the 2000 quotes, the first batch ends on the 40 000 one; the point it took
+        // there must not stay in the curve once the rest of that moment has arrived, or where a caller cut its data
+        // decides the drawdown.
+        using SimHarness sim = SimHarness.Perp(new SimOptions { FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)) });
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 40_000.0m, 40_000.0m);
+        sim.Engine.Run(streaming: true);
+
+        sim.Quote(2000, 50_000.0m, 50_000.0m).Quote(3000, 50_000.0m, 50_000.0m);
+        sim.Engine.Run(streaming: true);
+        sim.Engine.End();
+
+        BacktestResult result = sim.Engine.GetResult();
+        IReadOnlyList<EquityPoint> curve = result.EquityCurves[Currencies.USDT];
+
+        Assert.Equal([Scripted.Ms(1000), Scripted.Ms(2000), Scripted.Ms(3000)], curve.Select(p => p.Timestamp));
+        Assert.Equal([100_000m, 100_000m, 100_000m], curve.Select(p => p.Equity));
+        Assert.Equal(0m, Usdt(result).MaxDrawdown);
+    }
+
+    [Fact]
     public void Every_day_of_a_held_position_has_a_return_of_its_own()
     {
         // Three days, one position held across all of them, nothing closed. Realised profit is zero every day, so the
