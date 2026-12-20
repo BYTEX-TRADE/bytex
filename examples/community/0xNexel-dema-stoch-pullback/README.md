@@ -1,6 +1,6 @@
 # Dual-DEMA Stochastics Pullback (`0xNexel-dema-stoch-pullback`)
 
-An original Schema v2.0 low-lag trend pullback strategy for Binance Spot `BTCUSDT` on 4-hour bars, verified against BYTEX commit `a0e400c`.
+An original Schema v2.0 low-lag trend pullback strategy for Binance Spot `BTCUSDT` on 4-hour bars, verified against BYTEX Engine `1.0.1` (commit `1aa9c57`).
 
 ## Trading Idea
 
@@ -30,7 +30,7 @@ Standard moving-average pullbacks lag turnarounds; replacing standard EMAs with 
 
 ## How to Reproduce
 
-All commands run from the repository root (tested on BYTEX commit `a0e400c` with `.NET 10.0.405`).
+All commands run from the repository root (tested on BYTEX Engine `1.0.1`, commit `1aa9c57`, with `.NET 10.0.405`).
 
 ### 1. Validate the strategy document
 
@@ -70,16 +70,16 @@ This writes `reports/0xNexel-dema-stoch-pullback/result.json`. Re-running produc
 | Metric | Value | Notes / Units |
 | --- | --- | --- |
 | Iterations | `2,192` | 4-hour bars (`2025-01-01` -> `2026-01-01`) |
-| Orders | `118` | Total submitted/filled orders |
-| Closed / Open Positions | `32 / 1` | Sample > 30 closed trades; `0.07 BTC` open at window end |
-| Win Rate | `25.00%` | `8` winners, `24` losers |
-| Starting / Ending Cash | `10,000.00 / 3,844.23 USDT` | Note: `0.07 BTC` open spot position remains held (`totalPnl` reflects full mark-to-market) |
-| Total PnL (`USDT`) | `-351.78 USDT (-3.52%)` | Realized `-382.64 USDT`, Unrealized `+30.86 USDT`, Fees `343.91 USDT` |
-| Profit Factor / Expectancy | `0.76 / -11.78 USDT` | Includes `343.91 USDT` spot taker commissions (`10 bps`) |
-| Max Drawdown | `699.85 USDT (6.82%)` | Marked across open equity |
-| Sharpe / Sortino Ratio | `-0.35 / -0.47` | Annualized daily returns |
+| Orders | `116` | Total submitted/filled orders |
+| Closed / Open Positions | `31 / 1` | Sample > 30 closed trades; `0.06335 BTC` open at window end |
+| Win Rate | `22.58%` | `7` winners, `24` losers |
+| Starting / Ending Cash | `10,000.00 / 3,684.40 USDT` | Note: `0.06335 BTC` open spot position remains held (`totalPnl` reflects full mark-to-market) |
+| Total PnL (`USDT`) | `-750.56 USDT (-7.51%)` | Realized `-778.73 USDT`, Unrealized `+28.17 USDT`, Fees `325.43 USDT` |
+| Profit Factor / Expectancy | `0.55 / -24.94 USDT` | Includes `325.43 USDT` spot taker commissions (`10 bps`) |
+| Max Drawdown | `956.05 USDT (9.45%)` | Marked across open equity |
+| Sharpe / Sortino Ratio | `-0.81 / -1.04` | Annualized daily returns |
 | Bounded Fills (`barVolumeShare`) | `0` (`0.10` cap) | Zero volume-constrained fills |
 
 ### Intra-Bar Assumption Sensitivity (`highFirst` vs `lowFirst`)
 
-Re-running with `"barExecution": "highFirst"` and `"barExecution": "lowFirst"` yielded identical outcomes to `ohlcPath` (`32` closed / `1` open position, `-351.78 USDT (-3.52%)` total PnL, `6.82%` max drawdown), confirming zero intra-bar stop-vs-target ambiguity on these 4-hour bars.
+Re-running with `"barExecution": "highFirst"` and `"barExecution": "lowFirst"` yielded identical outcomes to `ohlcPath` (`31` closed / `1` open position, `-750.56 USDT (-7.51%)` total PnL, `9.45%` max drawdown), confirming zero intra-bar stop-vs-target ambiguity on these 4-hour bars.
