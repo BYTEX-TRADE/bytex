@@ -187,12 +187,69 @@ better on this data and is reported rather than adopted, because picking it
 after seeing the window would be fitting to it. 2023 lost money and 2024
 made it back; there is no year here that proves an edge.
 
+## Out-of-sample years, benchmark, and cost stress
+
+The defaults above were fixed before the 2023-2024 window was run. The same
+document, with no parameter change, was then run on two windows it had not
+been shaped by: 2021-2022, a falling market, and 2025. Each window is built
+by the same script with the years named, and every archive is checked against
+the SHA-256 Binance publishes beside it. The normalised bar files hash to
+`101de2e9f872228af38e30040c6d5200a0092fecbac9e9fbba0829b7801dd4f7`
+(17,507 bars, 2021-2022) and
+`37fd1f72162ef8abf41e50d30fffd7a9fed5571745ab946ec81a98b500d14398`
+(8,760 bars, 2025). Binance stamps the 2025 archives in microseconds where
+the older ones use milliseconds; the script scales those down before
+restamping, which is why the 2025 bar count is a clean 8,760.
+
+Two comparisons run beside it. `benchmark-ema-cross.json` is a plain 50/200
+EMA cross on the same hourly bars at the same fixed 0.1 BTC size, same fees
+and fill seed, runnable from `backtest-benchmark-ema-cross.json`. The price
+change column is the first to last close of each window, the buy and hold
+scale. The cost stress row reruns the submitted window at double fees,
+0.20% a side, from `backtest-double-fees.json`.
+
+| Window | Positions | Net (USDT) | Fees | Max DD | Profit factor | EMA cross net | Price change |
+| ------ | --------- | ---------- | ---- | ------ | ------------- | ------------- | ------------ |
+| 2021-2022 | 185 | -4,087.57 | 1,488.68 | 4.12 % | 0.56 | -2,426.75 | -42.9 % |
+| 2023-2024 (submitted) | 169 | +195.29 | 1,725.22 | 1.29 % | 1.03 | +4,196.01 | +466.1 % |
+| 2025 | 83 | -2,508.16 | 1,699.48 | 2.82 % | 0.65 | -2,616.62 | -7.2 % |
+| 2023-2024, double fees | 169 | -1,529.93 | 3,450.44 | 1.95 % | 0.79 | not run | +466.1 % |
+
+Read plainly: outside the submitted window this entry loses money in both
+directions of market, and at double fees it loses money inside it too. The
+plain EMA cross beat it on the submitted window by a wide margin and lost
+less in the falling one. The controls above still show the band and the CMO
+floor each improving the submitted window, so the mechanism does what the
+idea says; the out-of-sample rows show that is not enough, at this size and
+trade rate, to clear real fees in a market that is not rising. The defaults
+are left as submitted rather than refitted to these windows, because picking
+new ones after seeing them would turn them into training data. Anyone
+building on this example should start from the fee problem: fewer, larger
+trades, or a maker entry, measured on data the new rule has not seen.
+
+Reproduce the extra rows from the repository root:
+
+```sh
+./examples/community/andipangeranm142-trend-pullback-distance/fetch-data.sh 2021 2022
+dotnet run --project src/Bytex.Cli -- backtest --config examples/community/andipangeranm142-trend-pullback-distance/backtest-2021-2022.json --output ./reports
+./examples/community/andipangeranm142-trend-pullback-distance/fetch-data.sh 2025
+dotnet run --project src/Bytex.Cli -- backtest --config examples/community/andipangeranm142-trend-pullback-distance/backtest-2025.json --output ./reports
+dotnet run --project src/Bytex.Cli -- backtest --config examples/community/andipangeranm142-trend-pullback-distance/backtest-benchmark-ema-cross.json --output ./reports
+dotnet run --project src/Bytex.Cli -- backtest --config examples/community/andipangeranm142-trend-pullback-distance/backtest-double-fees.json --output ./reports
+```
+
+The EMA cross figures for 2021-2022 and 2025 come from the same benchmark
+document and fee settings with only the catalog path and run id changed to
+those windows; its 2025 run ends holding 0.1 BTC, so that net figure counts
+the open position at the last close.
+
 ## Honest notes
 
-- One instrument, one mostly rising two-year window, and a result that is
-  one bad month from negative. Treat the sign as unproven. What is proven
-  is narrower: the band and the floor each change the outcome in the
-  direction the idea predicts, on 169 real trades with real fees.
+- One instrument, three windows, 437 closed positions in total, and only
+  the submitted window ends positive. Treat the sign as unproven. What is
+  proven is narrower: the band and the floor each change the outcome in the
+  direction the idea predicts on the submitted window, and the fee load is
+  what the other two windows cannot carry.
 - The entry trades often for its size. 169 round trips at 0.10% a side is
   where most of the gross result went, and any live version needs the
   cooldown and band retuned on data it has not seen, or a maker entry.

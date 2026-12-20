@@ -117,6 +117,20 @@ public sealed class ShippedExampleTests
             return;
         }
 
+        // A community strategy entry ships the engine result of its backtest beside the document, as the
+        // community guide asks. A result names its run and carries one block per currency; it is not a
+        // document and must not be read as one. What is pinned here is that the file a reviewer checks
+        // the README figures against is a recognisable result, with the order and position counts the
+        // README points at.
+        if (root.TryGetProperty("runId", out _) && root.TryGetProperty("currencies", out JsonElement currencies))
+        {
+            Assert.Equal(JsonValueKind.Array, currencies.ValueKind);
+            Assert.NotEmpty(currencies.EnumerateArray());
+            Assert.True(root.TryGetProperty("totalOrders", out _), $"{relative} is a result but counts no orders");
+            Assert.True(root.TryGetProperty("totalPositions", out _), $"{relative} is a result but counts no positions");
+            return;
+        }
+
         if (root.TryGetProperty("expect", out _))
         {
             // A reference backtest has its own tests to run it; all that is asked here is that it names a document.
