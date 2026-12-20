@@ -4,11 +4,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [1.0.1] - 2026-12-17
+## [1.0.1]
 
 ### Engine and SDK
 
-- Establish the V2 public API baseline. See the [migration guide](docs/migration-v2.md) for earlier source, strategy and archive formats.
+- Establish the V2 public API baseline. See the [migration guide](https://github.com/BYTEX-TRADE/bytex/blob/v1.0.1/docs/migration-v2.md) for earlier source, strategy and archive formats.
 - Binance Spot now declares its separate execution WebSocket origin in the optional `VenueFamily.ExecutionWsBase` property. The market data address remains in `WsBase`. The JSON field `executionWsBase` is omitted when unset. Read `venues --json` with `BytexJson.Options` so older clients can ignore new fields. Older readers that reject unknown properties must update their schema or use the wire options. Reserve `BytexJson.Strict` for hand-authored configuration.
 - Pin historical runs to a verified archive revision. Check full native coverage, including warm-up, before single and batch execution.
 - Preserve the logical candle fingerprint independently of capture and storage identifiers.
@@ -19,9 +19,16 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - Document strategy sizing uses the original sizing price. Backtest order reports and CSV exports now show the estimated quote value, actual filled value and quote commission separately, including for partial fills.
 - Account events can carry a complete securities balance snapshot. An empty snapshot clears known holdings. An omitted snapshot preserves the last reported holdings.
+- When slippage applies, a candle-close market fill moves halfway from the close toward the high for a buy or the low for a sell. The optional fill event field `FillReferencePrice` preserves the reference for slippage during order reconstruction. Paper uses executable book or quote liquidity when available. Replays of previous releases require the Engine build used for the original run.
+- Corrected partial stop execution, hold counters across strategy phases and rounding on partial closes. Breakout Retest now ends with one open position, 28.837179 BTC and 368.77791204 USDT in cash. Total strategy P&L is +25,692.44248419 USDT, including +20,850.32741258 USDT realized. See the [reference backtests](https://github.com/BYTEX-TRADE/bytex/blob/v1.0.1/examples/reference/README.md) for the corresponding results and differences from the preserved historical files.
 
-- Candle-close market fills use an adverse half-range estimate. The optional fill event field `FillReferencePrice` preserves the reference for slippage during order reconstruction. Paper uses executable book or quote liquidity when available. Replays of previous releases require the Engine build used for the original run.
-- Corrected partial stop execution, hold counters across strategy phases and rounding on partial closes. Breakout Retest now ends with one open position, 28.837179 BTC and 368.77791204 USDT in cash. Total strategy P&L is +25,692.44248419 USDT, including +20,850.32741258 USDT realized. See the [reference backtests](examples/reference/README.md) for the corresponding results and differences from the preserved historical files.
+### Thank you to the DoraHacks community
+
+Your reports helped us catch problems that only show up partway through a trade. For example, a simulated stop order could stall after a [partial fill](https://github.com/BYTEX-TRADE/bytex/issues/189), and splitting an exit could change [realized profit and loss](https://github.com/BYTEX-TRADE/bytex/issues/1478) through rounding.
+
+For Engine 1.0.1 we reviewed 864 distinct reports. We made corrections for 843, verified existing behavior in 20, and confirmed the documented rule in one. The BYTEX team implemented and tested the changes independently.
+
+[Thank you to everyone who reported an issue or submitted a related pull request.](https://github.com/BYTEX-TRADE/bytex/blob/v1.0.1/ACKNOWLEDGMENTS.md)
 
 ## [0.11.0] - Preview
 
@@ -1006,7 +1013,7 @@ resumption and large-data work is in this release beside markets and state.
   one request each - which also means a client holding USDC linear contracts is
   now asked about them instead of only about its USDT ones.
 - Binance's COIN-M (coin-margined) futures as a third family beside spot and
-  USDв“€-margined futures, selected with `accountType: coinMFutures`: data,
+  USDⓈ-margined futures, selected with `accountType: coinMFutures`: data,
   execution, catalog, bar history and funding history on the venue's `dapi`
   host. Its contracts are quoted in USD, sized in a whole number of USD
   contracts, and margined and settled in the base coin - so they are inverse,

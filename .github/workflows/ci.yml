@@ -105,7 +105,7 @@ jobs:
     name: Pack
     needs: build
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -118,8 +118,23 @@ jobs:
       - name: Pack
         run: dotnet pack --configuration Release --output artifacts/packages
 
+      - name: Verify packages, symbols and release notes
+        uses: ./.github/actions/verify-packages
+
+      - name: Upload the package checksums and release notes for review
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-review
+          path: |
+            artifacts/packages/SHA256SUMS.txt
+            artifacts/packages/release-notes.md
+          if-no-files-found: error
+
       - name: Upload packages
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: packages
-          path: artifacts/packages/*.nupkg
+          path: artifacts/packages/
+          if-no-files-found: error
