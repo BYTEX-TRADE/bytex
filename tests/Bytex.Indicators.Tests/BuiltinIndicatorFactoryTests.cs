@@ -111,6 +111,18 @@ public class BuiltinIndicatorFactoryTests
     }
 
     [Fact]
+    public void A_mark_priceType_is_refused_at_creation_not_on_the_first_quote()
+    {
+        // A quote carries no mark price, so an indicator configured for one could only throw when the first
+        // quote arrived. Refusing it here names the bad parameter while it can still be fixed.
+        ArgumentException error = Assert.Throws<ArgumentException>(
+            () => _factory.Create("SMA", Parameters("period=1;priceType=mark")));
+
+        Assert.Contains("mark", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Throws<ArgumentException>(() => new SimpleMovingAverage(1, PriceType.Mark));
+    }
+
+    [Fact]
     public void A_decimal_parameter_is_parsed_with_a_dot_and_applied_to_the_bands()
     {
         BollingerBands bb = Assert.IsType<BollingerBands>(_factory.Create("BB", Parameters("period=8;k=2.5")));
