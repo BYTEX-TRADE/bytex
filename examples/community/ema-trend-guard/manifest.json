@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "packet": "ema-trend-guard",
+  "author": "jin0502",
+  "upstream": "BYTEX-TRADE/bytex",
+  "fileCount": 13,
+  "files": [
+    "README.md",
+    "strategy.json",
+    "backtest.json",
+    "result.json",
+    "manifest.json",
+    "PARAMETERS.md",
+    "RISK.md",
+    "VALIDATION.md",
+    "REPRODUCIBILITY.md",
+    "ASSUMPTIONS.md",
+    "DATA.md",
+    "CHECKLIST.md",
+    "CHANGELOG.md"
+  ],
+  "status": "research_packet_not_run"
+}
