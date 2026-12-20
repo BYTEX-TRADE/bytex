@@ -191,6 +191,25 @@ public sealed class GateDataClientTests
     }
 
     [Fact]
+    public async Task A_spot_book_ticker_with_an_empty_side_is_not_a_quote()
+    {
+        await using Rig rig = await ConnectAsync(GateProductType.Spot);
+        await Client(rig).SubscribeAsync(Commands.Quotes(MarketKey.Parse("bx-market:v2/GATE/BTC_USDT")), CancellationToken.None);
+        await rig.Session.ReceiveTextAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"channel":"spot.book_ticker","event":"update","result":{"t":1790359165700,"u":40013503859,"s":"BTC_USDT","b":"","B":"0","a":"83791","A":"0.055894"}}
+            """);
+        await rig.Session.SendTextAsync("""
+            {"channel":"spot.book_ticker","event":"update","result":{"t":1790359165705,"u":40013503860,"s":"BTC_USDT","b":"83790.9","B":"0.497321","a":"","A":"0"}}
+            """);
+        await rig.Session.SendTextAsync(GatePayloads.SpotBookTicker);
+
+        QuoteTick quote = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal((83790.9m, 83791m), (quote.Bid.Value, quote.Ask.Value));
+    }
+
+    [Fact]
     public async Task A_spot_trade_reads_its_time_out_of_a_string_of_milliseconds()
     {
         // `create_time_ms` is a STRING here - "1790359171119.653000" - and a NUMBER OF SECONDS on the derivative
