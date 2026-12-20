@@ -495,10 +495,14 @@ public sealed class NodeControlServer : IAsyncDisposable
         {
             maxLossPerPeriod = limits.MaxLossPerPeriod?.ToString(),
             lossPeriod = limits.LossPeriod.ToString(),
+            lossReset = limits.LossReset.ToString(),
 
             // As the configuration writes it, so a host can send back what it reads.
             onLossLimit = JsonNamingPolicy.CamelCase.ConvertName(limits.OnLossLimit.ToString()),
+            maxDrawdown = limits.MaxDrawdown?.ToString(),
+            drawdownBaseline = JsonNamingPolicy.CamelCase.ConvertName(limits.DrawdownBaseline.ToString()),
             maxExposure = limits.MaxExposure?.ToString(),
+            maxPositionBase = limits.MaxPositionBase,
             maxOpenPositionsPerInstrument = limits.MaxOpenPositionsPerInstrument,
             maxOpenPositions = limits.MaxOpenPositions,
             maxWorkingOrdersPerInstrument = limits.MaxWorkingOrdersPerInstrument,
