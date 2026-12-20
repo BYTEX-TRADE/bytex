@@ -1,0 +1,400 @@
+{
+  "schemaVersion": "2.0",
+  "id": "community-macd-zero-line-trend",
+  "name": "MACD zero-line trend",
+  "description": "Takes the MACD cross only in the direction of a long moving average, so the same signal that whipsaws in a range is skipped when price sits on the wrong side of the trend. Entry is the MACD line crossing above its signal with the close above EMA(200). Exit is the opposite cross, or an ATR stop that trails once the trade is in profit.",
+  "metadata": {
+    "tags": [
+      "trend",
+      "macd",
+      "momentum",
+      "moving-average-filter"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "fast",
+      "type": "int",
+      "label": "MACD fast period",
+      "value": "12",
+      "min": "3",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "slow",
+      "type": "int",
+      "label": "MACD slow period",
+      "value": "26",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "signalPeriod",
+      "type": "int",
+      "label": "MACD signal period",
+      "value": "9",
+      "min": "2",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "emaPeriod",
+      "type": "int",
+      "label": "Trend filter EMA",
+      "value": "200",
+      "min": "50",
+      "max": "500",
+      "step": "10"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "6",
+      "step": "0.25"
+    },
+    {
+      "name": "trailAfterR",
+      "type": "decimal",
+      "label": "Trail the stop after (R)",
+      "value": "1",
+      "min": "0.5",
+      "max": "4",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "1",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a close (bars)",
+      "value": "10",
+      "min": "0",
+      "max": "200",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "macd",
+      "type": "ind.macd",
+      "params": {
+        "fast": {
+          "$param": "fast"
+        },
+        "slow": {
+          "$param": "slow"
+        },
+        "signal": {
+          "$param": "signalPeriod"
+        }
+      }
+    },
+    {
+      "id": "ema",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "crossUp",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "aboveEma",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "macdAboveZero",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "cool",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "atrSpan",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "atrMult"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "50"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "crossDown",
+      "type": "cond.cross",
+      "params": {
+        "direction": "below",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "exit",
+      "type": "act.close"
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "0"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "4"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": {
+            "$param": "trailAfterR"
+          },
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "macd:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "macd:value",
+      "to": "crossUp:value"
+    },
+    {
+      "from": "macd:signal",
+      "to": "crossUp:reference"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveEma:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "aboveEma:b"
+    },
+    {
+      "from": "crossUp:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "aboveEma:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrSpan:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrSpan:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "macd:value",
+      "to": "crossDown:value"
+    },
+    {
+      "from": "macd:signal",
+      "to": "crossDown:reference"
+    },
+    {
+      "from": "crossDown:out",
+      "to": "exit:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "macd:value",
+      "to": "macdAboveZero:a"
+    },
+    {
+      "from": "macdAboveZero:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "cool:ok",
+      "to": "entry:d"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "crossUp",
+        "aboveEma",
+        "macdAboveZero",
+        "cool",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": [
+        "crossDown",
+        "exit"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "exit:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
