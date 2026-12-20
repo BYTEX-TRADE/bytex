@@ -281,4 +281,25 @@ public sealed class BinanceExecutionReportTests
 
         Assert.Equal(MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT_250926"), Assert.Single(reports).MarketKey);
     }
+    /// <summary>
+    /// A futures stop names the price it watches in workingType, the same field submission sets from the order's
+    /// trigger type: MARK_PRICE for the mark price and CONTRACT_PRICE for the last price. The report has to carry it
+    /// back, or an order adopted at reconciliation holds the default trigger whatever it really follows.
+    /// </summary>
+    [Theory]
+    [InlineData("STOP_MARKET", "MARK_PRICE", TriggerType.MarkPrice)]
+    [InlineData("STOP_MARKET", "CONTRACT_PRICE", TriggerType.LastPrice)]
+    [InlineData("TAKE_PROFIT_MARKET", "MARK_PRICE", TriggerType.MarkPrice)]
+    public async Task A_futures_stop_is_reported_with_the_trigger_its_working_type_names(string type, string workingType, TriggerType expected)
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        string row = $$"""
+            {"avgPrice":"0.00000","clientOrderId":"O-20231114-001","cumQuote":"0","executedQty":"0","orderId":4293153,"origQty":"0.400","origType":"{{type}}","price":"0","reduceOnly":true,"side":"SELL","positionSide":"BOTH","status":"NEW","stopPrice":"24000.0","closePosition":false,"symbol":"BTCUSDT","time":1579276756075,"timeInForce":"GTC","type":"{{type}}","updateTime":1579276756075,"workingType":"{{workingType}}","priceProtect":false}
+            """;
+
+        OrderStatusReport report = await SingleReportAsync(rig, row);
+
+        Assert.Equal(new Price(24_000m, 1), report.TriggerPrice);
+        Assert.Equal(expected, report.TriggerType);
+    }
 }
