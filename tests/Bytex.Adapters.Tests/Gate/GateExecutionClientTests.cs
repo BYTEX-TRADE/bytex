@@ -623,6 +623,41 @@ public sealed class GateExecutionClientTests
     }
 
     [Fact]
+    public async Task A_perpetual_order_the_venue_cancelled_for_self_trade_prevention_is_reported_canceled()
+    {
+        // finish_as "stp" is the venue cancelling the order because it would have traded with the same account's
+        // own order. Nothing timed out, so it is a cancel - which is how the spot client already reads "stp".
+        await using Rig rig = new(GateProductType.Futures);
+        rig.Routes.On("GET", "/api/v4/futures/usdt/orders/900000001", _ => StubResponse.Json(GatePayloads.FuturesOrder("t-O-1", 500, status: "finished", left: 500, finishAs: "stp")));
+        await rig.ConnectAsync();
+
+        OrderStatusReport? report = await rig.Client.GenerateOrderStatusReportAsync(
+            rig.Traded.Id,
+            new ClientOrderId("O-1"),
+            new VenueOrderId("900000001"),
+            CancellationToken.None);
+
+        Assert.NotNull(report);
+        Assert.Equal(OrderStatus.Canceled, report!.OrderStatus);
+    }
+
+    [Fact]
+    public async Task A_perpetual_self_trade_prevention_cancel_on_the_stream_is_a_cancel()
+    {
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+        WsSession session = await rig.Server.NextSessionAsync();
+        rig.Track(rig.Orders.Limit(
+            rig.Traded.Id, OrderSide.Buy, rig.Qty(0.05m), rig.Px(83_000m), clientOrderId: new ClientOrderId("O-1")));
+
+        await session.SendTextAsync(
+            "{\"time\":1790350200,\"channel\":\"futures.orders\",\"event\":\"update\",\"result\":["
+            + GatePayloads.FuturesOrder("t-O-1", 500, status: "finished", left: 500, finishAs: "stp") + "]}");
+
+        OrderEvent e = await rig.Sink.NextOrderEventAsync();
+        Assert.IsType<OrderCanceled>(e);
+    }
+
+    [Fact]
     public async Task A_spot_account_has_no_position_to_report()
     {
         await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
