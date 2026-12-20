@@ -13,6 +13,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | SMA | `SimpleMovingAverage(period)` | `Value` |
 | EMA | `ExponentialMovingAverage(period)` | `Value` |
 | WMA | `WeightedMovingAverage(period)` | `Value` |
+| McGinley Dynamic | `McGinleyDynamic(period)` | `Value` |
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |
 | HMA | `HullMovingAverage(period)` | `Value` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
