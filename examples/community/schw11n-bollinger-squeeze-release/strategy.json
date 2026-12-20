@@ -434,7 +434,7 @@
       "name": "stopAtr",
       "step": "0.1",
       "type": "decimal",
-      "value": "1.8"
+      "value": "5.0"
     },
     {
       "label": "Trailing stop distance (ATR)",
@@ -443,7 +443,7 @@
       "name": "trailAtr",
       "step": "0.1",
       "type": "decimal",
-      "value": "2.2"
+      "value": "5.0"
     },
     {
       "label": "Risk per trade (% of balance to stop)",
