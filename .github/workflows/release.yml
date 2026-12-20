@@ -21,15 +21,6 @@ jobs:
       bundle: ${{ steps.bundle.outputs.artifact-id }}
       revision: ${{ steps.version.outputs.revision }}
     steps:
-      - name: Require NuGet publishing to be configured
-        env:
-          CONFIGURED: ${{ secrets.NUGET_API_KEY != '' }}
-        run: |
-          if [ "$CONFIGURED" != true ]; then
-            echo "Configure NUGET_API_KEY before releasing." >&2
-            exit 1
-          fi
-
       - name: Checkout
         uses: actions/checkout@v4
         with:
@@ -79,6 +70,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
     defaults:
       run:
         shell: bash
@@ -122,6 +114,17 @@ jobs:
             fi
           done
 
+      - name: Authenticate to NuGet with Trusted Publishing
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: bytex-releases
+
+      - name: Verify that NuGet issued a temporary key
+        env:
+          KEY_ISSUED: ${{ steps.login.outputs.NUGET_API_KEY != '' }}
+        run: test "$KEY_ISSUED" = true
+
       - name: Stage and verify the GitHub draft
         env:
           GH_TOKEN: ${{ github.token }}
@@ -140,7 +143,7 @@ jobs:
       # A failed submission may leave a partial publication. Inspect it before resuming manually.
       - name: Submit each package with its matching symbol package
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
         run: |
           test -n "$NUGET_API_KEY"
           for file in *.nupkg; do
