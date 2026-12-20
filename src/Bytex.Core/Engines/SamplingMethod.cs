@@ -430,6 +430,14 @@ public sealed class TimeBarAggregator : BarAggregator
             Start();
         }
 
+        // A source sends its bars in order and none for an interval without trades, so a later bar of the same
+        // source means the final bar does not exist and the held window already holds everything that traded.
+        if (_awaitingClose is { } skipped && bar.EventTime > skipped.EventTime && _sourceInterval == bar.CandleSeries.Spec.IntervalNanos)
+        {
+            _awaitingClose = null;
+            Finish(skipped.EventTime, bar.CreatedTime > skipped.CreatedTime ? bar.CreatedTime : skipped.CreatedTime);
+        }
+
         DiscardExpiredWindow(bar.EventTime);
         if (_awaitingClose is { } pending)
         {
@@ -473,7 +481,13 @@ public sealed class TimeBarAggregator : BarAggregator
             return;
         }
 
-        DiscardExpiredWindow(e.EventTime);
+        // A whole window has passed without the final bar, so it was never sent: close the held window as it stands.
+        if (_awaitingClose is { } skipped && e.EventTime > skipped.EventTime)
+        {
+            _awaitingClose = null;
+            Finish(skipped.EventTime, e.CreatedTime);
+        }
+
         // The last representable close is still due even if another window cannot fit.
         if (e.EventTime.Value <= long.MaxValue - _intervalNanos)
         {
