@@ -6,7 +6,7 @@
   "metadata": {
     "template": false,
     "tags": ["trend", "aroon", "obv", "atr-risk", "crypto", "spot"],
-    "createdWith": "bytex/0.11.0",
+    "createdWith": "bytex/1.0.1",
     "difficulty": "intermediate",
     "runMode": "constant",
     "marketRegime": "trending",

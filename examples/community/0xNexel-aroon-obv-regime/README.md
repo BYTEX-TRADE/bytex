@@ -1,6 +1,6 @@
 # Aroon-OBV Regime Trend Follower (`0xNexel-aroon-obv-regime`)
 
-An original Schema v2.0 trend-onset and volume-accumulation strategy for Binance Spot `ETHUSDT` on 4-hour bars, verified against BYTEX commit `a0e400c`.
+An original Schema v2.0 trend-onset and volume-accumulation strategy for Binance Spot `ETHUSDT` on 4-hour bars, verified against BYTEX Engine `1.0.1` (commit `1aa9c57`).
 
 ## Trading Idea
 
@@ -29,7 +29,7 @@ Instead of reacting after a dual moving-average crossover has already lagged a m
 
 ## How to Reproduce
 
-All commands run from the repository root (tested on BYTEX commit `a0e400c` with `.NET 10.0.405`).
+All commands run from the repository root (tested on BYTEX Engine `1.0.1`, commit `1aa9c57`, with `.NET 10.0.405`).
 
 ### 1. Validate the strategy document
 
@@ -69,16 +69,16 @@ This writes `reports/0xNexel-aroon-obv-regime/result.json`. Running the command 
 | Metric | Value | Notes / Units |
 | --- | --- | --- |
 | Iterations | `2,192` | 4-hour bars (`2025-01-01` -> `2026-01-01`) |
-| Orders | `131` | Total submitted/filled orders |
+| Orders | `129` | Total submitted/filled orders |
 | Closed / Open Positions | `41 / 0` | Sample > 30 closed trades (statistically meaningful) |
-| Win Rate | `36.59%` | `15` winners, `26` losers |
-| Starting / Ending Balance | `10,000.00 / 9,700.05 USDT` | Cash account (quote `USDT`) |
-| Net Realized PnL | `-299.95 USDT (-3.00%)` | Includes `377.14 USDT` total commissions (`10 bps` spot) |
-| Profit Factor / Expectancy | `0.93 / -7.32 USDT` | Gross pre-fee PnL was `+77.19 USDT`; spot taker fees drive net negative outcome |
-| Max Drawdown | `2,003.46 USDT (20.00%)` | Marked across open equity |
-| Sharpe / Sortino Ratio | `-0.08 / -0.13` | Annualized daily returns |
+| Win Rate | `31.71%` | `13` winners, `28` losers |
+| Starting / Ending Balance | `10,000.00 / 8,915.07 USDT` | Cash account (quote `USDT`) |
+| Net Realized PnL | `-1,084.93 USDT (-10.85%)` | Includes `364.13 USDT` total commissions (`10 bps` spot) |
+| Profit Factor / Expectancy | `0.77 / -26.46 USDT` | Exact unrounded realized PnL `-1,084.92632166 USDT` (gross pre-fee `-720.79 USDT`) |
+| Max Drawdown | `2,449.77 USDT (24.47%)` | Marked across open equity |
+| Sharpe / Sortino Ratio | `-0.51 / -0.78` | Annualized daily returns |
 | Bounded Fills (`barVolumeShare`) | `0` (`0.10` cap) | Zero volume-constrained fills |
 
 ### Intra-Bar Assumption Sensitivity (`highFirst` vs `lowFirst`)
 
-Re-running with `"barExecution": "highFirst"` and `"barExecution": "lowFirst"` yielded identical results to `ohlcPath` (`41` closed positions, `36.59%` win rate, `9,700.05 USDT` ending balance, `20.00%` max drawdown), confirming zero intra-bar stop-vs-target ambiguity on these 4-hour bars.
+Re-running with `"barExecution": "highFirst"` and `"barExecution": "lowFirst"` yielded identical results to `ohlcPath` (`41` closed positions, `31.71%` win rate, `8,915.07 USDT` ending balance, `24.47%` max drawdown), confirming zero intra-bar stop-vs-target ambiguity on these 4-hour bars.
