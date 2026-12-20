@@ -352,4 +352,39 @@ public sealed class SandboxCheckpointTests
         Assert.True(await first.Read(() => first.Venue.VerifyCleanup(false)));
         Assert.False(await first.Read(() => first.Venue.VerifyCleanup(true)));
     }
+    [Fact]
+    public async Task A_hedging_margin_position_closed_after_a_restart_realizes_its_profit()
+    {
+        using TestDirectory dir = new();
+        var config = DefaultConfig with { AccountType = AccountType.Margin, OmsType = OmsType.Hedging };
+        await using (Rig first = new(dir.Path, halted: false, config: config))
+        {
+            await first.Start();
+            await first.Quote();
+            await first.Read(() =>
+            {
+                // Buys 1 BTC at the ask of 100 USDT.
+                first.Strategy.Submit(first.Strategy.Orders.Market(first.Market.Id, OrderSide.Buy, first.Market.MakeQuantity(1m)));
+                Assert.Equal(1m, Assert.Single(first.Node.TradingRuntime.Cache.PositionsOpen()).SignedQuantity);
+                return true;
+            });
+        }
+
+        await using Rig second = new(dir.Path, config: config);
+        await second.Start();
+        await second.Quote();
+        await second.Read(() =>
+        {
+            var runtime = second.Node.TradingRuntime;
+            second.Node.Resume();
+            runtime.MarketDataService.Process(TestInstruments.Quote(second.Market, 110m, 111m,
+                runtime.Clock.Timestamp.Add(TimeSpan.FromMilliseconds(1))));
+            // Sells the 1 BTC at the bid of 110: (110 - 100) * 1 = +10 USDT realized, no fees.
+            ShutdownHelper.Flatten(second.Strategy, runtime, true, true);
+            Assert.Empty(runtime.Cache.PositionsOpen());
+            Assert.Equal(10m, Assert.Single(runtime.Cache.Positions()).RealizedPnl.Amount);
+            Assert.Equal(10010m, runtime.Cache.Account(second.Venue.AccountId)!.Balances[Currencies.USDT].Total.Amount);
+            return true;
+        });
+    }
 }

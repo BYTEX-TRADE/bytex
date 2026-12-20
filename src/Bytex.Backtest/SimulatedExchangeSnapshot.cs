@@ -13,11 +13,13 @@ internal sealed record SimulatedOrderSnapshot(VenueOrderId NativeId, IReadOnlyLi
     IReadOnlyList<ClientOrderId> Linked);
 internal sealed record SimulatedBalanceSnapshot(Currency Currency, decimal Amount);
 internal sealed record SimulatedPositionSnapshot(MarketKey Instrument, decimal SignedQuantity, decimal AveragePrice);
+internal sealed record SimulatedHedgeSnapshot(MarketKey Instrument, decimal SignedQuantity, decimal AveragePrice, PositionId? Position);
 internal sealed record SimulatedOwnerSnapshot(MarketKey Instrument, ModuleHostId Trader, StrategyId Strategy);
 internal sealed record SimulatedVenueSnapshot(Venue Venue, AccountType AccountType, OmsType OmsType,
     IReadOnlyList<SimulatedBalanceSnapshot> Balances, IReadOnlyList<SimulatedPositionSnapshot> Positions,
     IReadOnlyList<SimulatedOrderSnapshot> Orders, IReadOnlyList<SimulatedOwnerSnapshot> Owners,
-    long VenueOrderCounter, long TradeCounter, IReadOnlyList<ClientOrderId>? PendingChildren = null);
+    long VenueOrderCounter, long TradeCounter, IReadOnlyList<ClientOrderId>? PendingChildren = null,
+    IReadOnlyList<SimulatedHedgeSnapshot>? Hedges = null);
 
 public sealed partial class SimulatedExchange
 {
@@ -42,13 +44,17 @@ public sealed partial class SimulatedExchange
             _positions.Where(row => row.Value.SignedQuantity != 0).Select(row =>
                 new SimulatedPositionSnapshot(row.Key, row.Value.SignedQuantity, row.Value.AvgPx)).ToArray(), orders,
             _owners.Select(row => new SimulatedOwnerSnapshot(row.Key, row.Value.ModuleHostId, row.Value.StrategyId)).ToArray(),
-            _venueOrderCount, _tradeCount, _pendingChildren.Select(order => order.ClientOrderId).ToArray());
+            _venueOrderCount, _tradeCount, _pendingChildren.Select(order => order.ClientOrderId).ToArray(),
+            // A hedging venue settles a close against the leg it reduces, so the legs are venue state too.
+            _hedges.SelectMany(row => row.Value.Where(leg => leg.SignedQuantity != 0m).Select(leg => new SimulatedHedgeSnapshot(row.Key,
+                leg.SignedQuantity, leg.AvgPx, leg.PositionId ?? (leg.Origin is { } origin ? _services.Cache.PositionIdFor(origin.ClientOrderId) : null))))
+                .ToArray());
     }
     internal IReadOnlyList<Order> RestoreDurableState(SimulatedVenueSnapshot snapshot)
     {
         if (snapshot.Venue != Venue || snapshot.AccountType != _config.AccountType || snapshot.OmsType != _config.OmsType
             || snapshot.VenueOrderCounter < 0 || snapshot.TradeCounter < 0 || _engines.Values.Any(engine => engine.OpenOrderCount != 0)
-            || _positions.Count != 0 || _inflight.Count != 0 || _config.Modules.Count != 0)
+            || _positions.Count != 0 || _hedges.Count != 0 || _inflight.Count != 0 || _config.Modules.Count != 0)
         { throw new InvalidDataException("Durable sandbox state is incompatible with this fresh venue."); }
         if (snapshot.Balances.Select(row => row.Currency).Distinct().Count() != snapshot.Balances.Count
             || snapshot.Positions.Select(row => row.Instrument).Distinct().Count() != snapshot.Positions.Count
@@ -64,6 +70,10 @@ public sealed partial class SimulatedExchange
                 || position.AveragePrice <= 0 || instrument.MakeQuantity(Math.Abs(position.SignedQuantity)).Value != Math.Abs(position.SignedQuantity))
             { throw new InvalidDataException("Invalid durable sandbox native position."); }
         }
+        SimulatedHedgeSnapshot[] hedges = (snapshot.Hedges ?? []).ToArray();
+        if (hedges.Length != 0 && _config.OmsType != OmsType.Hedging
+            || hedges.Any(leg => !_instruments.ContainsKey(leg.Instrument) || leg.SignedQuantity == 0 || leg.AveragePrice <= 0))
+        { throw new InvalidDataException("Invalid durable sandbox hedge leg."); }
         foreach (var owner in snapshot.Owners)
         { if (!_instruments.ContainsKey(owner.Instrument)) { throw new InvalidDataException("Unknown durable sandbox ownership instrument."); } }
         foreach (var order in orders)
@@ -85,6 +95,11 @@ public sealed partial class SimulatedExchange
         foreach (var balance in snapshot.Balances) { _balances.Add(balance.Currency, balance.Amount); }
         foreach (var position in snapshot.Positions)
         { _positions.Add(position.Instrument, new VenuePosition(position.SignedQuantity, position.AveragePrice)); }
+        foreach (var leg in hedges)
+        {
+            if (!_hedges.TryGetValue(leg.Instrument, out var legs)) { _hedges.Add(leg.Instrument, legs = []); }
+            legs.Add(new VenuePosition(leg.SignedQuantity, leg.AveragePrice) { RestoredPositionId = leg.Position });
+        }
         foreach (var owner in snapshot.Owners) { _owners.Add(owner.Instrument, (owner.Trader, owner.Strategy)); }
         _venueOrderCount = snapshot.VenueOrderCounter; _tradeCount = snapshot.TradeCounter;
         for (int index = 0; index < orders.Length; index++)
