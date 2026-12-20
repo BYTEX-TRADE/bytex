@@ -1,0 +1,331 @@
+{
+  "schemaVersion": "2.0",
+  "id": "seggy90-midpoint-repair",
+  "name": "Midpoint repair",
+  "description": "After a lower low and an incomplete rebound, require a higher low and a recovery through the first range midpoint without chasing a breakout.",
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "now",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "shock",
+      "type": "level.prevBar",
+      "params": {
+        "back": 2
+      }
+    },
+    {
+      "id": "probe",
+      "type": "level.prevBar",
+      "params": {
+        "back": 1
+      }
+    },
+    {
+      "id": "sum",
+      "type": "ind.math",
+      "params": {
+        "op": "add"
+      }
+    },
+    {
+      "id": "mid",
+      "type": "ind.math",
+      "params": {
+        "op": "divide",
+        "value": "2"
+      }
+    },
+    {
+      "id": "rangePct",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "wide",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "minRange"
+        }
+      }
+    },
+    {
+      "id": "red",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "swept",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "rebound",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "unfinished",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "defended",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "repaired",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "room",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "stageOne",
+      "type": "cond.all"
+    },
+    {
+      "id": "stageTwo",
+      "type": "cond.all"
+    },
+    {
+      "id": "signal",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": "10"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "guard",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "percent",
+            "value": "1.25"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 24
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "now:bars",
+      "to": "shock:bars"
+    },
+    {
+      "from": "now:bars",
+      "to": "probe:bars"
+    },
+    {
+      "from": "shock:high",
+      "to": "sum:a"
+    },
+    {
+      "from": "shock:low",
+      "to": "sum:b"
+    },
+    {
+      "from": "sum:value",
+      "to": "mid:a"
+    },
+    {
+      "from": "shock:close",
+      "to": "red:a"
+    },
+    {
+      "from": "shock:open",
+      "to": "red:b"
+    },
+    {
+      "from": "probe:low",
+      "to": "swept:a"
+    },
+    {
+      "from": "shock:low",
+      "to": "swept:b"
+    },
+    {
+      "from": "probe:close",
+      "to": "rebound:a"
+    },
+    {
+      "from": "shock:close",
+      "to": "rebound:b"
+    },
+    {
+      "from": "probe:close",
+      "to": "unfinished:a"
+    },
+    {
+      "from": "mid:value",
+      "to": "unfinished:b"
+    },
+    {
+      "from": "now:low",
+      "to": "defended:a"
+    },
+    {
+      "from": "probe:low",
+      "to": "defended:b"
+    },
+    {
+      "from": "now:close",
+      "to": "repaired:a"
+    },
+    {
+      "from": "mid:value",
+      "to": "repaired:b"
+    },
+    {
+      "from": "now:close",
+      "to": "room:a"
+    },
+    {
+      "from": "shock:high",
+      "to": "room:b"
+    },
+    {
+      "from": "red:out",
+      "to": "stageOne:a"
+    },
+    {
+      "from": "swept:out",
+      "to": "stageOne:b"
+    },
+    {
+      "from": "rebound:out",
+      "to": "stageOne:c"
+    },
+    {
+      "from": "unfinished:out",
+      "to": "stageOne:d"
+    },
+    {
+      "from": "shock:ready",
+      "to": "stageTwo:a"
+    },
+    {
+      "from": "defended:out",
+      "to": "stageTwo:b"
+    },
+    {
+      "from": "repaired:out",
+      "to": "stageTwo:c"
+    },
+    {
+      "from": "room:out",
+      "to": "stageTwo:d"
+    },
+    {
+      "from": "stageOne:out",
+      "to": "signal:a"
+    },
+    {
+      "from": "stageTwo:out",
+      "to": "signal:b"
+    },
+    {
+      "from": "signal:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "guard:position"
+    },
+    {
+      "from": "shock:high",
+      "to": "rangePct:value"
+    },
+    {
+      "from": "shock:low",
+      "to": "rangePct:reference"
+    },
+    {
+      "from": "rangePct:value",
+      "to": "wide:a"
+    },
+    {
+      "from": "wide:out",
+      "to": "signal:c"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "parameters": [
+    {
+      "name": "minRange",
+      "type": "decimal",
+      "label": "Minimum first bar range (% of low)",
+      "value": "1",
+      "min": "0",
+      "max": "10",
+      "step": "0.1"
+    }
+  ]
+}
