@@ -178,20 +178,32 @@ public sealed class BitgetVenueTests
     private static SamplingRule Spec(string candleSeries) => SamplingRule.Parse(candleSeries);
 
     [Theory]
+    [InlineData("bid")]
+    [InlineData("ask")]
+    [InlineData("mid")]
+    [InlineData("mark")]
+    public void Trade_candles_cannot_supply_a_different_price_basis(string basis)
+    {
+        var spec = Spec("bx-sampling:v2/minute/1/" + basis);
+        Assert.Throws<NotSupportedException>(() => BitgetVenue.RestGranularity(spec, BitgetProductType.Spot));
+        Assert.Throws<NotSupportedException>(() => BitgetVenue.RestGranularity(spec, BitgetProductType.UsdtFutures));
+        Assert.Throws<NotSupportedException>(() => BitgetVenue.StreamGranularity(spec));
+    }
+
+    [Theory]
     [InlineData("bx-sampling:v2/minute/1/last", "1min", "1m", "1m")]
     [InlineData("bx-sampling:v2/minute/30/last", "30min", "30m", "30m")]
     [InlineData("bx-sampling:v2/hour/1/last", "1h", "1H", "1H")]
     [InlineData("bx-sampling:v2/hour/4/last", "4h", "4H", "4H")]
-    [InlineData("bx-sampling:v2/day/1/last", "1day", "1D", "1D")]
-    [InlineData("bx-sampling:v2/day/3/last", "3day", "3D", "3D")]
-    [InlineData("bx-sampling:v2/week/1/last", "1week", "1W", "1W")]
-    [InlineData("bx-sampling:v2/month/1/last", "1M", "1M", "1M")]
-    public void One_bar_length_is_spelled_three_ways_on_one_venue(string candleSeries, string spotRest, string futuresRest, string stream)
+    [InlineData("bx-sampling:v2/hour/6/last", "6Hutc", "6Hutc", "6Hutc")]
+    [InlineData("bx-sampling:v2/hour/12/last", "12Hutc", "12Hutc", "12Hutc")]
+    [InlineData("bx-sampling:v2/day/1/last", "1Dutc", "1Dutc", "1Dutc")]
+    [InlineData("bx-sampling:v2/day/3/last", "3Dutc", "3Dutc", "3Dutc")]
+    [InlineData("bx-sampling:v2/week/1/last", "1Wutc", "1Wutc", "1Wutc")]
+    [InlineData("bx-sampling:v2/month/1/last", "1Mutc", "1Mutc", "1Mutc")]
+    public void Candle_names_follow_the_endpoint_and_utc_boundaries(string candleSeries, string spotRest, string futuresRest, string stream)
     {
-        // The trap, measured on all three. The spot REST endpoint wants 1min and 1day; the derivative REST endpoint
-        // wants 1m and 1D; the socket wants candle1m and candle1D on BOTH markets. A client that reused the spot REST
-        // spelling on the socket subscribes to nothing - candle1min is refused with code 30016 - and a history fetch
-        // that reused the socket's spelling on spot REST is refused with 400171.
+        // Short intervals have different names across endpoints. Longer intervals require explicit UTC alignment.
         SamplingRule spec = Spec(candleSeries);
 
         Assert.Equal(spotRest, BitgetVenue.RestGranularity(spec, BitgetProductType.Spot));

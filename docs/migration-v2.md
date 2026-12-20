@@ -1,9 +1,22 @@
-# V2 Breaking Changes
+# Moving to Engine 1.0.1
 
-This candidate changes source APIs, configuration contracts and storage formats.
-The candidate package version is 0.11.0. Coordinated skills publication and
-explicit owner acceptance remain required before release.
-No compatibility or legal independence claim follows solely from renaming.
+Engine 1.0.1 ships the V2 API. Projects on the 0.11.0 source line
+already use the V2 vocabulary. Rebuild plugins, review the exported
+[API snapshots](../api/) and regenerate reference backtests when upgrading.
+The conversion instructions below apply to older documents and archives.
+
+## Checking replay results
+
+A candle-close market order uses the close and half of the distance to
+the adverse extreme when slippage applies. A buy moves toward the high
+and a sell toward the low. Paper uses executable quote or book liquidity
+when available. Sizing uses the signal price. Check filled value and
+commission separately from the estimate in reports.
+
+Keep the exact Engine version and input content for historical comparisons.
+Archive revisions identify a captured view. A logical input hash tracks
+the actual candles consumed, including warm-up. Reacquiring identical
+candles may change the storage revision while retaining the input hash.
 
 ## Source And Configuration
 

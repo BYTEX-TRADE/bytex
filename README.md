@@ -11,7 +11,7 @@
 
 # BYTEX
 
-**An event-driven algorithmic trading engine for .NET — one strategy, from backtest to live.**
+**An event-driven algorithmic trading engine for .NET вЂ” one strategy, from backtest to live.**
 
 BYTEX is an open-source trading platform written in C#. It lets you write a
 trading strategy once and run it unchanged against historical data, against
@@ -19,18 +19,14 @@ live market data with simulated execution, and against real exchange accounts.
 The engine is deterministic, asset-class agnostic, and built around a small set
 of composable components that are the same in every environment.
 
-> Status: pre-release. APIs may change between minor versions until 1.0; what
-> counts as an API and how the promise is held are in
-> [docs/versioning.md](docs/versioning.md).
-> Backtesting, sandbox and live trading run the same strategy code on the same
-> engine, with the pre-trade limits and the halt a live node needs. The venue
-> adapters are beta until they complete verification against live venues.
+**Engine 1.0.1** implements the V2 SDK and strategy document format.
+See the [migration guide](docs/migration-v2.md) for existing projects and
+the [compatibility policy](docs/versioning.md) for the public API.
+Venue adapters remain beta. Check each venue and account mode independently
+before using an account with funds.
 
-Every commit runs more than 3,400 tests on Linux, Windows and macOS, and none
-of them is skipped: a defect is found by a test that states the right answer,
-and the fix is what makes that test pass. What each release fixed is in the
-[changelog](CHANGELOG.md); what is still open is an
-[issue](https://github.com/BYTEX-TRADE/bytex/issues).
+The [changelog](CHANGELOG.md) covers the execution model, reporting and
+archive changes that affect comparisons with earlier backtests.
 
 ## Why BYTEX
 
@@ -45,7 +41,7 @@ and the fix is what makes that test pass. What each release fixed is in the
   in one process, with a shared portfolio and risk layer.
 - **Pluggable integrations.** Exchanges and data providers are adapters built
   on one SDK. Add a venue without touching the engine.
-- **Plain .NET.** No scripting layer, no bindings — strategies are C# classes
+- **Plain .NET.** No scripting layer, no bindings вЂ” strategies are C# classes
   with full tooling support.
 
 ## Capabilities
@@ -58,26 +54,26 @@ and the fix is what makes that test pass. What each release fixed is in the
 | Live trading | trading node with live clock, exchange adapters, reconciliation at start-up and, if asked, while it runs, sandbox execution (live data, simulated fills), optional Redis state persistence; a local control channel for status, a view of what the node holds, cancel, flatten, halt, release and limits |
 | Risk | pre-trade validation of precision, size, notional, rate limits; cash balance and margin checks; a loss limit that counts what open positions are down as well as what was realised, watches it between fills and stops the node when it is reached; exposure limits; caps on open positions and working orders; trading state control and a halt that leaves the node running |
 | Strategy documents | a strategy as data: a typed node graph (data, indicators, levels, conditions, actions, risk, flow, events) with a node catalog whose every parameter choice carries its own name, unit and sentence, a three-layer validator and a deterministic runtime; sizing carries a ceiling, so a risk-based rule cannot stake the account; an order can be worked in pieces by an execution algorithm the document names; the same document backtests, paper trades and trades live |
-| Adapters | Binance (spot, USDⓈ-M futures, COIN-M futures), Bitget (spot, USDT- and USDC-margined perpetuals), Bybit (spot, linear perpetuals, inverse contracts, options), Gate (spot, USDT perpetuals, USDT delivery futures), Hyperliquid (perpetuals), Kraken (spot, futures), KuCoin (spot, futures), OKX (spot, perpetual swaps, dated futures); Databento and Tardis historical data; adapter SDK for new venues |
+| Adapters | Binance (spot, USDв“€-M futures, COIN-M futures), Bitget (spot, USDT- and USDC-margined perpetuals), Bybit (spot, linear perpetuals, inverse contracts, options), Gate (spot, USDT perpetuals, USDT delivery futures), Hyperliquid (perpetuals), Kraken (spot, futures), KuCoin (spot, futures), OKX (spot, perpetual swaps, dated futures); Databento and Tardis historical data; adapter SDK for new venues |
 | Tooling | `bytex` CLI for backtests, live nodes, catalog management, strategy documents (validate, catalog, schema, examples), API key verification, and a control channel for a running node; Docker image; notebook support |
 
 ## Roadmap
 
 | Release | Milestone | Highlights |
 |---|---|---|
-| **0.1** ✅ | **Foundation** | tradingRuntime · backtesting · live and sandbox trading · Binance · Bybit · test suite |
-| **0.2** ✅ | **Strategy Documents** | strategies as data · node catalog · validator · runtime · example documents · node control channel |
-| **0.3** ✅ | **Risk** | loss and exposure limits · position and order caps · margin checks · kill switch · limits from configuration, control channel or command line |
-| **0.4** ✅ | **Execution** | order emulation · execution algorithms (TWAP) · continuous reconciliation · batch runs and parameter sweeps · a loss limit watched between fills that stops the node · every parameter choice saying what it means |
-| **0.5** ✅ | **Realism** | fills bounded by the size on offer · funding payments on perpetuals · liquidation of margin accounts · per-contract fees · reference backtests run on every commit |
-| **0.6** ✅ | **Depth** | order-book-level matching · own-order book · a paper venue matched against its venue's live book · margin held for working orders · leverage stated by the strategy |
-| **0.7** ✅ | **Venues** | OKX · Kraken · Bitget · Gate · Hyperliquid · KuCoin Futures · a broker id on every order an adapter sends |
-| **0.8** ✅ | **Resumption and large data** | a killed node comes back the same · timers that keep their phase · backtests over data larger than memory · what the catalog holds, and putting it right · CSV files an exchange actually hands out |
-| **0.9** ✅ | **Markets and state** | Databento · full Redis state and the bus on Redis streams · cloud storage for the catalog · strategies added and stopped while a node runs · margin models · position snapshots and figures of your own · a wider indicator set · information-driven bars · node types a plugin brings · a run as one page · documents evaluated on ticks · the recordings checked against the venues once per release |
-| **0.10** ✅ | **State, strictness and book depth** | a node's state in PostgreSQL · one key layout shared by every backing store, and a conformance suite each answers · the last bar of a window checked against the venues · five things the engine accepted while quietly doing something else · a backtest fed a real order book, from a vendor that gives the first day of every month away · depth stored in bounded files, because an instrument-day is 4.3 GiB · order books that compare equal when their levels are equal |
-| **1.0** | **Stable** | verification against live venues · the API freeze taking effect |
+| **0.1** вњ… | **Foundation** | tradingRuntime В· backtesting В· live and sandbox trading В· Binance В· Bybit В· test suite |
+| **0.2** вњ… | **Strategy Documents** | strategies as data В· node catalog В· validator В· runtime В· example documents В· node control channel |
+| **0.3** вњ… | **Risk** | loss and exposure limits В· position and order caps В· margin checks В· kill switch В· limits from configuration, control channel or command line |
+| **0.4** вњ… | **Execution** | order emulation В· execution algorithms (TWAP) В· continuous reconciliation В· batch runs and parameter sweeps В· a loss limit watched between fills that stops the node В· every parameter choice saying what it means |
+| **0.5** вњ… | **Realism** | fills bounded by the size on offer В· funding payments on perpetuals В· liquidation of margin accounts В· per-contract fees В· reference backtests run on every commit |
+| **0.6** вњ… | **Depth** | order-book-level matching В· own-order book В· a paper venue matched against its venue's live book В· margin held for working orders В· leverage stated by the strategy |
+| **0.7** вњ… | **Venues** | OKX В· Kraken В· Bitget В· Gate В· Hyperliquid В· KuCoin Futures В· a broker id on every order an adapter sends |
+| **0.8** вњ… | **Resumption and large data** | a killed node comes back the same В· timers that keep their phase В· backtests over data larger than memory В· what the catalog holds, and putting it right В· CSV files an exchange actually hands out |
+| **0.9** вњ… | **Markets and state** | Databento В· full Redis state and the bus on Redis streams В· cloud storage for the catalog В· strategies added and stopped while a node runs В· margin models В· position snapshots and figures of your own В· a wider indicator set В· information-driven bars В· node types a plugin brings В· a run as one page В· documents evaluated on ticks В· the recordings checked against the venues once per release |
+| **0.10** вњ… | **State, strictness and book depth** | a node's state in PostgreSQL В· one key layout shared by every backing store, and a conformance suite each answers В· the last bar of a window checked against the venues В· five things the engine accepted while quietly doing something else В· a backtest fed a real order book, from a vendor that gives the first day of every month away В· depth stored in bounded files, because an instrument-day is 4.3 GiB В· order books that compare equal when their levels are equal |
+| **1.0** | **Stable** | verification against live venues В· the API freeze taking effect |
 
-A milestone marked ✅ is delivered; the [changelog](CHANGELOG.md) says what each
+A milestone marked вњ… is delivered; the [changelog](CHANGELOG.md) says what each
 one carried. 0.8 and 0.9 shipped together as 0.9.0, because everything in both
 was finished before either was cut. The rest have no dates:
 a release ships when it is ready and the order may change, and fixes do not

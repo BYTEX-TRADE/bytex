@@ -15,39 +15,52 @@ namespace Bytex.Data.Tests;
 //
 // Skipped where there is no service. See S3TestServer for why skipped rather than quietly passed.
 [Collection("environment")]
-public sealed class S3ObjectStoreTests : IAsyncLifetime
+public sealed class S3ObjectStoreTests : IClassFixture<S3ObjectStoreTests.TestBucket>, IDisposable
 {
-    private readonly string _prefix = S3TestServer.Prefix();
-    private S3ObjectStore? _store;
-
-    private S3ObjectStore Store => _store ?? throw new InvalidOperationException("no store");
-
-    public async Task InitializeAsync()
+    // One create per suite. A conflict with an unrelated owner must still stop setup
+    // before any test can write or clean up objects.
+    public sealed class TestBucket : IAsyncLifetime
     {
-        if (!S3TestServer.Available)
+        private bool _ready;
+
+        public async Task InitializeAsync()
         {
-            return;
+            if (S3TestServer.Available)
+            {
+                using S3ObjectStore bootstrap = S3TestServer.Store(S3TestServer.Prefix());
+                await bootstrap.CreateBucketIfMissingAsync();
+                _ready = true;
+            }
         }
 
-        _store = S3TestServer.Store(_prefix);
-        await _store.CreateBucketIfMissingAsync();
+        public S3ObjectStore Open(string prefix) =>
+            _ready ? S3TestServer.Store(prefix) : throw new InvalidOperationException("The test bucket was not provisioned.");
+
+        public Task DisposeAsync() => Task.CompletedTask;
     }
 
-    public async Task DisposeAsync()
+    private readonly string _prefix = S3TestServer.Prefix();
+
+    private S3ObjectStore Store { get; }
+
+    public S3ObjectStoreTests(TestBucket bucket)
     {
-        if (_store is null)
-        {
-            return;
-        }
+        Store = bucket.Open(_prefix);
+    }
 
-        // Leave the bucket as it was found: every object this run wrote is under its own prefix.
-        foreach (StoredObject stored in _store.List(string.Empty))
+    public void Dispose()
+    {
+        try
         {
-            _store.Delete(stored.Key);
+            foreach (StoredObject stored in Store.List(string.Empty))
+            {
+                Store.Delete(stored.Key);
+            }
         }
-
-        _store.Dispose();
-        await Task.CompletedTask;
+        finally
+        {
+            Store.Dispose();
+        }
     }
 
     private static async Task<byte[]> BytesOf(Stream stream)
@@ -140,6 +153,9 @@ public sealed class S3ObjectStoreTests : IAsyncLifetime
         Store.Move("bars/A/1.consolidating", "bars/A/1.parquet");
 
         Assert.False(Store.Exists("bars/A/1.consolidating"));
+        Assert.Equal("finished", Store.ReadText("bars/A/1.parquet"));
+        Store.Move("/bars/A/1.parquet", "bars/A/1.parquet");
+        Assert.Throws<ArgumentException>(() => Store.Delete("bars/../bars/A/1.parquet"));
         Assert.Equal("finished", Store.ReadText("bars/A/1.parquet"));
     }
 

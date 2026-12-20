@@ -318,7 +318,7 @@ public static class KrakenVenue
 
         // A loopback recording is one server serving both halves, so the substitution is only applied to the venue's
         // own host. Rewriting 127.0.0.1 would point the private socket at a machine that is not there.
-        if (publicBase.IsLoopback)
+        if (!publicBase.Host.Equals(new Uri(DefaultWsBase).Host, StringComparison.OrdinalIgnoreCase))
         {
             return publicBase;
         }
@@ -726,6 +726,19 @@ public sealed class KrakenInstrumentProvider : InstrumentProviderBase
 {
     private readonly KrakenHttp _http;
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, MarketKey> _pairNames = new(StringComparer.OrdinalIgnoreCase);
+
+    internal Instrument? FindRestPair(string name) =>
+        _pairNames.TryGetValue(name, out MarketKey id) ? Find(id) : null;
+
+    private void AddPair(JsonProperty pair, Instrument instrument)
+    {
+        Add(instrument);
+        _pairNames[pair.Name] = instrument.Id;
+        if (pair.Value.Str("altname") is { Length: > 0 } alternate) { _pairNames[alternate] = instrument.Id; }
+        if (pair.Value.Str("wsname") is { Length: > 0 } wire) { _pairNames[wire] = instrument.Id; }
+    }
+
     public KrakenInstrumentProvider(KrakenHttp http, InstrumentProviderConfig? config = null, ILogger? logger = null)
         : base(KrakenVenue.Venue, config, logger)
     {
@@ -754,7 +767,7 @@ public sealed class KrakenInstrumentProvider : InstrumentProviderBase
                 continue;
             }
 
-            Add(instrument);
+            AddPair(pair, instrument);
             loaded++;
         }
 
@@ -789,7 +802,7 @@ public sealed class KrakenInstrumentProvider : InstrumentProviderBase
             // filter today, and the futures catalog of the same venue does not, so nothing here relies on it.
             if (Parse(pair.Value, ref ignored) is { } instrument && instrument.Id == id)
             {
-                Add(instrument);
+                AddPair(pair, instrument);
             }
         }
     }

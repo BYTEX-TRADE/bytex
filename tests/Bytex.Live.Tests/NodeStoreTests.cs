@@ -34,7 +34,7 @@ public sealed class NodeStoreTests : IDisposable
         public ValueTask DisposeAsync() => Node.DisposeAsync();
     }
 
-    private async Task<Rig> StartAsync(bool restoreState = true, string moduleHost = "TESTER-001")
+    private async Task<Rig> StartAsync(bool restoreState = true, string moduleHost = "TESTER-001", bool addStopStrategy = false, bool failSave = false)
     {
         Journal journal = new();
         PluginRegistry registry = new();
@@ -54,6 +54,7 @@ public sealed class NodeStoreTests : IDisposable
         }, registry);
         node.AddInstrument(instrument);
         CountingStrategy strategy = new(instrument.Id);
+        if (addStopStrategy) { node.AddStrategy(new StopStrategy(instrument, failSave)); }
         node.AddStrategy(strategy);
         await node.StartAsync().WaitAsync(_timeout);
         return new Rig(node, strategy, dataFactory.Created.Single().Client, instrument);
@@ -177,5 +178,65 @@ public sealed class NodeStoreTests : IDisposable
 
         Assert.Null(node.Store);
         Assert.False(Directory.Exists(_directory));
+    }
+
+    [Theory]
+    [InlineData("node.clock", true)]
+    [InlineData("node.clock", false)]
+    [InlineData("NODE.Clock", true)]
+    [InlineData("NODE.Clock", false)]
+    public async Task Module_names_and_clock_state_never_alias_across_restarts(string name, bool componentFirst)
+    {
+        RuntimeModuleId id = new(name);
+        NodeStoreConfig config = new() { Directory = _directory };
+        const string clock = "[{\"timer\":\"next\"}]";
+        await using (NodeStore store = new(config))
+        {
+            if (componentFirst) { store.SaveComponentState("clock", clock); }
+            store.SaveState(id, new Dictionary<string, byte[]> { ["module"] = [5, 6] });
+            if (!componentFirst) { store.SaveComponentState("clock", clock); }
+        }
+        await using NodeStore restored = new(config);
+        Assert.Equal(clock, restored.LoadComponentState("clock"));
+        Assert.Equal(new byte[] { 5, 6 }, restored.LoadState(id)!["module"]);
+        Assert.True(File.Exists(Path.Combine(restored.StateDirectory, "node.clock.json")));
+    }
+
+    [Fact]
+    public async Task A_module_cannot_read_the_reserved_legacy_component_path()
+    {
+        await using NodeStore store = new(new NodeStoreConfig { Directory = _directory });
+        File.WriteAllText(Path.Combine(store.StateDirectory, "node.clock.json"), "{\"key\":\"AQ==\"}");
+        Assert.Null(store.LoadState(new RuntimeModuleId("node.clock")));
+        Assert.Equal("{\"key\":\"AQ==\"}", store.LoadComponentState("clock"));
+    }
+
+    private sealed class StopStrategy(Instrument instrument, bool failSave)
+        : Core.Trading.Strategy(new Core.Trading.StrategyConfig { StrategyId = new StrategyId("Stop-001") })
+    {
+        protected override void OnStart() => SubmitOrder(OrderFactory.Market(instrument.Id, OrderSide.Buy, instrument.MakeQuantity(.01m)));
+        protected override void OnStop() => CloseAllPositions(instrument.Id);
+        protected override IDictionary<string, byte[]> OnSave() => failSave
+            ? throw new ArgumentException("Cannot describe state.")
+            : new Dictionary<string, byte[]> { ["ok"] = [1] };
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Shutdown_journals_the_closing_trade_even_if_a_strategy_cannot_save(bool failSave)
+    {
+        await using Rig rig = await StartAsync(addStopStrategy: true, failSave: failSave);
+        await rig.Node.Loop.InvokeAsync(() => { }).WaitAsync(_timeout);
+        Assert.Single(rig.Node.TradingRuntime.Cache.PositionsOpen());
+        await rig.Node.StopAsync().WaitAsync(_timeout);
+        Assert.False(rig.Node.IsRunning);
+        Assert.False(rig.Data.IsConnected);
+        Assert.All(rig.Node.ExecutionClients, c => Assert.False(c.IsConnected));
+        Assert.Empty(rig.Node.TradingRuntime.Cache.PositionsOpen());
+        var records = rig.Node.Store!.Read().ToArray();
+        Assert.Equal(2, records.Count(r => r.Source == "OrderFilled"));
+        Assert.Single(records, r => r.Source == "PositionClosed");
+        Assert.True(File.Exists(Path.Combine(rig.Node.Store.StateDirectory, "Counter-001.json")));
     }
 }

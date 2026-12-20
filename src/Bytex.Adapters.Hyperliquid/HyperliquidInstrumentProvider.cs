@@ -77,21 +77,14 @@ public sealed record HyperliquidAsset
     /// </summary>
     public decimal RoundPrice(decimal price)
     {
-        decimal byDecimals = Math.Round(price, PriceDecimals, MidpointRounding.ToEven);
-        if (byDecimals == decimal.Truncate(byDecimals))
-        {
-            return byDecimals;
-        }
-
-        // The exponent of the leading digit, so that the number of places to keep leaves five figures standing.
-        int exponent = (int)Math.Floor(Math.Log10((double)Math.Abs(byDecimals)));
-        int places = HyperliquidVenue.MaxPriceSignificantFigures - 1 - exponent;
-        return places >= PriceDecimals
-            ? byDecimals
-            : Math.Round(byDecimals, Math.Max(0, places), MidpointRounding.ToEven);
+        // Find the tighter limit with decimal arithmetic, then round the original value once.
+        decimal magnitude = Math.Abs(price);
+        int places = HyperliquidVenue.MaxPriceSignificantFigures;
+        while (magnitude >= 1m && places > 0) { magnitude /= 10m; places--; }
+        while (magnitude is > 0m and < .1m && places < PriceDecimals) { magnitude *= 10m; places++; }
+        return Math.Round(price, Math.Min(places, PriceDecimals), MidpointRounding.ToEven);
     }
 
-    /// <summary>Ten to the minus <paramref name="decimals"/>, as a decimal with that many places and no fewer.</summary>
     private static decimal Step(int decimals) =>
         decimals <= 0 ? 1m : 1m / (decimal)Math.Pow(10, decimals);
 
@@ -117,6 +110,8 @@ public sealed record HyperliquidAsset
                 Coin = HyperliquidVenue.ToCoin(instrument.Id),
                 SizeDecimals = sizeDecimals,
                 MaxLeverage = maxLeverage,
+                IsolatedOnly = info.TryGetValue(HyperliquidVenue.IsolatedOnlyInfo, out string? isolated)
+                    && bool.TryParse(isolated, out bool required) && required,
             };
         }
 
@@ -303,6 +298,7 @@ public sealed class HyperliquidInstrumentProvider : InstrumentProviderBase
                 [HyperliquidVenue.AssetIndexInfo] = asset.Index.ToString(CultureInfo.InvariantCulture),
                 [HyperliquidVenue.SizeDecimalsInfo] = asset.SizeDecimals.ToString(CultureInfo.InvariantCulture),
                 [HyperliquidVenue.MaxLeverageInfo] = asset.MaxLeverage.ToString(CultureInfo.InvariantCulture),
+                [HyperliquidVenue.IsolatedOnlyInfo] = asset.IsolatedOnly ? "true" : "false",
             },
             EventTime = now,
             CreatedTime = now,

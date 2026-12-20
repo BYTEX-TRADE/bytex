@@ -30,6 +30,7 @@ namespace Bytex.Core.Model.Orders;
 public sealed class OwnOrderBook
 {
     private readonly Dictionary<ClientOrderId, Entry> _entries = new();
+    private long _sequence;
 
     /// <summary>What was ahead of an order when it joined the queue at its price, and what is left of it.</summary>
     private sealed class Entry
@@ -45,6 +46,10 @@ public sealed class OwnOrderBook
         public decimal Ahead { get; set; }
 
         public required UnixNanos Joined { get; init; }
+
+        public long Sequence { get; init; }
+
+        public decimal Untraded { get; set; }
     }
 
     /// <summary>How many orders are being tracked.</summary>
@@ -66,6 +71,8 @@ public sealed class OwnOrderBook
             AheadAtJoin = ahead,
             Ahead = ahead,
             Joined = now,
+            Sequence = ++_sequence,
+            Untraded = ahead,
         };
     }
 
@@ -73,7 +80,19 @@ public sealed class OwnOrderBook
     public void Left(ClientOrderId clientOrderId) => _entries.Remove(clientOrderId);
 
     /// <summary>Forgets every order.</summary>
-    public void Clear() => _entries.Clear();
+    public void Clear()
+    {
+        _entries.Clear();
+        _sequence = 0;
+    }
+
+    internal void ReachedFront(ClientOrderId id)
+    {
+        if (_entries.TryGetValue(id, out Entry? entry))
+        {
+            entry.Ahead = 0m;
+        }
+    }
 
     /// <summary>
     /// Size traded away at a price, against the orders resting on <paramref name="side"/>: it came out of the front
@@ -86,7 +105,9 @@ public sealed class OwnOrderBook
         {
             if (entry.MarketKey == marketKey && entry.Side == side && entry.Price == price)
             {
-                entry.Ahead = Math.Max(0m, entry.Ahead - quantity);
+                // The depth and the tape may both reflect one execution in either delivery order.
+                entry.Untraded = Math.Max(0m, entry.Untraded - quantity);
+                entry.Ahead = Math.Min(entry.Ahead, entry.Untraded);
             }
         }
     }
@@ -129,6 +150,13 @@ public sealed class OwnOrderBook
         foreach (Entry entry in _entries.Values)
         {
             if (entry.MarketKey != book.MarketKey)
+            {
+                continue;
+            }
+
+            if (book.BookType == BookType.L1 && (entry.Side == OrderSide.Buy
+                ? book.BestBidPrice?.Value > entry.Price
+                : book.BestAskPrice?.Value < entry.Price))
             {
                 continue;
             }
@@ -188,7 +216,9 @@ public sealed class OwnOrderBook
             }
 
             // Whoever was there first is in front: less size ahead, or the same size ahead and an earlier arrival.
-            if (other.Ahead < mine.Ahead || (other.Ahead == mine.Ahead && other.Joined.Value < mine.Joined.Value))
+            if (other.Ahead < mine.Ahead || (other.Ahead == mine.Ahead
+                && (other.Joined.Value < mine.Joined.Value ||
+                    (other.Joined == mine.Joined && other.Sequence < mine.Sequence))))
             {
                 position++;
             }
