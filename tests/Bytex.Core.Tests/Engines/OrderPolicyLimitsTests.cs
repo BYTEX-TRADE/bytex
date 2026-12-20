@@ -264,6 +264,26 @@ public class OrderPolicyLimitsTests
         Assert.Equal(TradingState.Reducing, h.Engine.TradingState);
     }
 
+    [Theory]
+    [InlineData(DrawdownBaseline.SinceStart)]
+    [InlineData(DrawdownBaseline.SinceHigh)]
+    public void Drawdown_counts_a_fall_from_where_the_node_started_before_its_first_order(DrawdownBaseline baseline)
+    {
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = new RiskLimits
+        {
+            MaxDrawdown = RiskLimit.Of(Thousand),
+            DrawdownBaseline = baseline,
+        } });
+        h.Engine.Start();
+
+        // Nothing has been realised when the node starts, so the high since the start is at least 0, and 1,000 has
+        // been lost from it by the time the first order arrives.
+        Realize(h, -1_000m);
+        h.Submit(TestOrders.Limit("O-ADD", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+
+        AssertDenied(h, "DRAWDOWN_LIMIT");
+    }
+
     [Fact]
     public void An_order_above_max_position_is_denied()
     {
