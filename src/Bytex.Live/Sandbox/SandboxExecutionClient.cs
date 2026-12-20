@@ -458,18 +458,21 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
     private void ActivateMarket(Instrument instrument)
     {
         AskForTheBook(instrument.Id);
-        if (_config.MatchAgainstBook && !RecoveryCloseOnly)
+        if (RecoveryCloseOnly)
         {
-            // Market data may already be cached when this venue connects or registers the instrument.
-            if (CurrentBook(instrument.Id) is { UpdateCount: > 0 } book
-                && (book.BestBidPrice is not null || book.BestAskPrice is not null))
-            {
-                _exchange.ProcessOrderBook(book, Services.Clock.Timestamp);
-            }
-            else if (CurrentQuote(instrument.Id) is { } quote)
-            {
-                _exchange.ProcessQuoteTick(quote);
-            }
+            return;
+        }
+
+        // Market data may already be cached when this venue connects or registers the instrument.
+        // A venue that does not use the book still matches against the cached quote.
+        if (_config.MatchAgainstBook && CurrentBook(instrument.Id) is { UpdateCount: > 0 } book
+            && (book.BestBidPrice is not null || book.BestAskPrice is not null))
+        {
+            _exchange.ProcessOrderBook(book, Services.Clock.Timestamp);
+        }
+        else if (CurrentQuote(instrument.Id) is { } quote)
+        {
+            _exchange.ProcessQuoteTick(quote);
         }
     }
 
@@ -580,7 +583,11 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 }
             }
         }
-        if (RecoveryCloseOnly) { return; }
+        if (RecoveryCloseOnly)
+        {
+            return;
+        }
+
         HandOverRestoredOrders();
         if (data.MarketKey is { } from)
         {
