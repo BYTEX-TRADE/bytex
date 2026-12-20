@@ -1,0 +1,281 @@
+{
+  "schemaVersion": "2.0",
+  "id": "asia-pinbar-vwap-reclaim",
+  "name": "Asia pin-bar VWAP reclaim",
+  "description": "Long-only mean reversion for the quiet Asia session: a bullish pin bar printed below the session VWAP while ADX says the market is ranging and RSI is washed out, bought at the close, stopped by ATR, targeted at 1.5R with a four-hour time stop. It does nothing in a trend and nothing outside 00:00-08:00 UTC.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "mean-reversion",
+      "session",
+      "pin-bar",
+      "vwap"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "adxCap",
+      "type": "decimal",
+      "label": "ADX cap (ranging only)",
+      "value": "25",
+      "min": "10",
+      "max": "40",
+      "step": "1"
+    },
+    {
+      "name": "rsiCap",
+      "type": "decimal",
+      "label": "RSI cap (washed out)",
+      "value": "45",
+      "min": "20",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Position size (% of balance)",
+      "value": "10",
+      "min": "1",
+      "max": "50",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "vwap",
+      "type": "ind.vwap"
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "pin",
+      "type": "cond.pattern.pinBar",
+      "params": {
+        "direction": "bullish",
+        "wickRatio": "0.66",
+        "bodyMax": "0.3"
+      }
+    },
+    {
+      "id": "asia",
+      "type": "cond.time.window",
+      "params": {
+        "from": "00:00",
+        "to": "08:00",
+        "days": "mon,tue,wed,thu,fri,sat,sun"
+      }
+    },
+    {
+      "id": "belowVwap",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "ranging",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "adxCap"
+        }
+      }
+    },
+    {
+      "id": "washedOut",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiCap"
+        }
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "regime",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": "10"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "percent",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "1.5"
+        },
+        "trail": {
+          "enabled": false
+        },
+        "timeStopBars": 240
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "vwap:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "pin:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "belowVwap:a"
+    },
+    {
+      "from": "vwap:value",
+      "to": "belowVwap:b"
+    },
+    {
+      "from": "adx:value",
+      "to": "ranging:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "washedOut:a"
+    },
+    {
+      "from": "pin:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "asia:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "belowVwap:out",
+      "to": "regime:a"
+    },
+    {
+      "from": "ranging:out",
+      "to": "regime:b"
+    },
+    {
+      "from": "washedOut:out",
+      "to": "regime:c"
+    },
+    {
+      "from": "regime:out",
+      "to": "entry:c"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
