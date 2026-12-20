@@ -127,7 +127,16 @@ class Bytex.Indicators.Indicator : Bytex.Core.Indicators.IIndicator
     Update(Bytex.Core.Model.Data.QuoteTick tick) -> System.Void
     Update(Bytex.Core.Model.Data.TradeTick tick) -> System.Void
     UpdateRaw(System.Decimal value) -> System.Void
-class Bytex.Indicators.KeltnerChannel : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
+class Bytex.Indicators.KaufmanAdaptiveMovingAverage : Bytex.Indicators.MovingAverage, Bytex.Core.Indicators.IIndicator
+    .ctor(System.Int32 period = 10, System.Int32 fastPeriod = 2, System.Int32 slowPeriod = 30, Bytex.Core.Model.PriceType priceType = 4)
+    DefaultFastPeriod = 2 : System.Int32
+    DefaultSlowPeriod = 30 : System.Int32
+    EfficiencyRatio : System.Decimal { get; }
+    FastPeriod : System.Int32 { get; }
+    Reset() -> System.Void
+    SlowPeriod : System.Int32 { get; }
+    UpdateRaw(System.Decimal value) -> System.Void
+    class Bytex.Indicators.KeltnerChannel : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
     .ctor(System.Int32 period = 20, System.Decimal k = 2, System.Int32 atrPeriod = 10)
     DefaultAtrPeriod = 10 : System.Int32
     DefaultBandWidth : System.Decimal static
