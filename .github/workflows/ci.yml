@@ -52,6 +52,14 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
+      - name: Use the physical macOS temporary directory for archive tests
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          # Snapshot creation rejects links in any ancestor, including the /var alias.
+          cd "${TMPDIR:-/tmp}"
+          printf 'TMPDIR=%s\n' "$(pwd -P)" >> "$GITHUB_ENV"
+
       - name: Test
         run: dotnet test --no-build --configuration Release --logger "trx;LogFileName=test-results.trx"
 
