@@ -1,6 +1,6 @@
 # Donchian-ADX Trend Breakout (`0xNexel-donchian-adx-breakout`)
 
-An original Schema v2.0 non-lookahead volatility-channel breakout strategy for Binance Spot `SOLUSDT` on 4-hour bars, verified against BYTEX commit `a0e400c`.
+An original Schema v2.0 non-lookahead volatility-channel breakout strategy for Binance Spot `SOLUSDT` on 4-hour bars, verified against BYTEX Engine `1.0.1` (commit `1aa9c57`).
 
 ## Trading Idea
 
@@ -30,7 +30,7 @@ Breakout systems frequently suffer from two structural traps: self-inclusion loo
 
 ## How to Reproduce
 
-All commands run from the repository root (tested on BYTEX commit `a0e400c` with `.NET 10.0.405`).
+All commands run from the repository root (tested on BYTEX Engine `1.0.1`, commit `1aa9c57`, with `.NET 10.0.405`).
 
 ### 1. Validate the strategy document
 
@@ -70,16 +70,16 @@ This writes `reports/0xNexel-donchian-adx-breakout/result.json`. Running the com
 | Metric | Value | Notes / Units |
 | --- | --- | --- |
 | Iterations | `2,192` | 4-hour bars (`2025-01-01` -> `2026-01-01`) |
-| Orders | `99` | Total submitted/filled orders |
+| Orders | `98` | Total submitted/filled orders |
 | Closed / Open Positions | `28 / 0` | Sample across full 12-month cycle (`0` open at end) |
 | Win Rate | `28.57%` | `8` winners, `20` losers |
-| Starting / Ending Balance | `10,000.00 / 9,273.02 USDT` | Cash account (quote `USDT`) |
-| Net Realized PnL | `-726.98 USDT (-7.27%)` | Includes `188.25 USDT` total commissions (`10 bps` spot) |
-| Profit Factor / Expectancy | `0.75 / -25.96 USDT` | Exact unrounded realized PnL `-726.97564308 USDT` |
-| Max Drawdown | `1,970.17 USDT (18.41%)` | Marked across open equity |
-| Sharpe / Sortino Ratio | `-0.48 / -0.75` | Annualized daily returns |
+| Starting / Ending Balance | `10,000.00 / 8,979.94 USDT` | Cash account (quote `USDT`) |
+| Net Realized PnL | `-1,020.06 USDT (-10.20%)` | Includes `185.49 USDT` total commissions (`10 bps` spot) |
+| Profit Factor / Expectancy | `0.67 / -36.43 USDT` | Exact unrounded realized PnL `-1,020.05978084 USDT` |
+| Max Drawdown | `2,156.46 USDT (20.20%)` | Marked across open equity |
+| Sharpe / Sortino Ratio | `-0.71 / -1.10` | Annualized daily returns |
 | Bounded Fills (`barVolumeShare`) | `0` (`0.10` cap) | Zero volume-constrained fills |
 
 ### Intra-Bar Assumption Sensitivity (`highFirst` vs `lowFirst`)
 
-Re-running with `"barExecution": "highFirst"` and `"barExecution": "lowFirst"` yielded identical trading arrays (`orders`, `fills`, `positions`, `trades`, `equityCurves`, and `currencies`) to `ohlcPath` (`28` closed / `0` open positions, `28.57%` win rate, `9,273.02 USDT` ending balance, `18.41%` max drawdown), confirming zero intra-bar stop-vs-target ambiguity on these 4-hour bars.
+Re-running with `"barExecution": "highFirst"` and `"barExecution": "lowFirst"` yielded identical trading arrays (`orders`, `fills`, `positions`, `trades`, `equityCurves`, and `currencies`) to `ohlcPath` (`28` closed / `0` open positions, `28.57%` win rate, `8,979.94 USDT` ending balance, `20.20%` max drawdown), confirming zero intra-bar stop-vs-target ambiguity on these 4-hour bars.
