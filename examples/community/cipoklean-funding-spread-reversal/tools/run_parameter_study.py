@@ -31,7 +31,7 @@ HOLD_BARS = ["12", "18", "24", "30"]
 PERIODS = [
     {
         "start": "2024-01-01T00:00:00Z",
-        "end": "2026-01-01T00:00:00Z",
+        "end": "2025-12-31T20:00:00Z",
         "label": "train-2024-2025",
     },
     {
@@ -52,7 +52,9 @@ FIELDS = [
     "holdBars",
     "pairs",
     "pairWinners",
+    "openLegs",
     "endingBalance",
+    "economicEquity",
     "accountReturnPct",
     "positionPnl",
     "funding",
@@ -82,16 +84,25 @@ def summarize_result(path: Path) -> dict[str, str]:
     for position in result["positions"]:
         grouped[position["tsOpened"]].append(position)
 
-    pair_pnls = [sum(Decimal(leg["realizedPnl"].split()[0]) for leg in legs) for legs in grouped.values()]
+    def leg_pnl(leg: dict) -> Decimal:
+        realized = Decimal(leg["realizedPnl"].split()[0])
+        unrealized = Decimal(leg.get("unrealizedPnl", "0 ").split()[0])
+        return realized + unrealized
+
+    pair_pnls = [sum(leg_pnl(leg) for leg in legs) for legs in grouped.values()]
     ending = Decimal(str(currency["endingBalance"]))
     starting = Decimal(str(currency["startingBalance"]))
+    position_pnl = Decimal(str(currency["totalPnl"]))
     funding = sum(Decimal(str(item["amount"])) for item in result["funding"])
+    economic_equity = starting + position_pnl + funding
 
     return {
         "pairs": str(len(grouped)),
         "pairWinners": str(sum(1 for pnl in pair_pnls if pnl > 0)),
+        "openLegs": str(sum(1 for position in result["positions"] if position["side"] != "flat")),
         "endingBalance": format(ending, "f"),
-        "accountReturnPct": format((ending - starting) / starting * Decimal(100), "f"),
+        "economicEquity": format(economic_equity, "f"),
+        "accountReturnPct": format((economic_equity - starting) / starting * Decimal(100), "f"),
         "positionPnl": format(Decimal(str(currency["totalPnl"])), "f"),
         "funding": format(funding, "f"),
         "commissions": format(Decimal(str(currency["totalCommissions"])), "f"),

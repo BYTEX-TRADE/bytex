@@ -184,18 +184,18 @@ Fees matter. Gross position P&amp;L before commissions was about 2,499.80 USDT, 
 
 ## Sensitivity and chronological split, not proof
 
-`tools/run_parameter_study.py` uses the engine's batch runner to cross five funding thresholds and four holding periods over three windows: 2024-2025, calendar 2026, and the full sample. It writes `sensitivity.csv`; 60 of 60 batch runs finished with no failures. The committed point is a round central point, not the grid maximum.
+`tools/run_parameter_study.py` uses the engine's batch runner to cross five funding thresholds and four holding periods over three windows: 2024-2025, calendar 2026, and the full sample. It writes `sensitivity.csv`; 60 of 60 batch runs finished with no failures. The committed point is the initial round threshold and 48h holding choice, not the grid maximum.
 
-At the committed 0.015 / 12-bar point, the chronological split is positive in both windows but small in the later one. Each window is a fresh 100,000 USDT run starting flat:
+At the committed 0.015 / 12-bar point, the chronological split is positive in both windows but small in the later one. Engine period endpoints are inclusive, so the training run ends at the final 2025 close strictly before the boundary (2025-12-31 20:00 UTC) rather than sharing the 2026-01-01 00:00 bar with validation. Each window is a fresh 100,000 USDT run starting flat. If a window ends with a pair still open, the study marks it to market: `economicEquity` is starting balance plus the engine's `totalPnl` (realized plus unrealized) plus funding, `accountReturnPct` uses that economic equity, and `openLegs` discloses the unfinished legs; `endingBalance` remains the cash balance.
 
-| Window | Pairs | Pair winners | Ending balance | Account return | Position P&amp;L | Funding | Max drawdown | Profit factor |
+| Window | Pairs | Pair winners | Economic equity | Economic return | Position P&amp;L | Funding | Max drawdown | Profit factor |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 2024-2025 | 22 | 12 | 101,574.62677125 | +1.5746% | +1,549.04266808 | +25.58410317 | 0.8296% | 1.2681 |
 | 2026 validation | 12 | 9 | 100,431.03230684 | +0.4310% | +422.09126640 | +8.94104044 | 0.6610% | 1.1162 |
 
-This is a useful chronological check, not a pristine out-of-sample experiment: the full dataset was inspected during development before the split was formalized. The validation sample is only 12 pairs and its mean pair P&amp;L is not statistically significant.
+This is a useful chronological check, not a pristine out-of-sample experiment: the full dataset was inspected during development before the split was formalized. The validation sample is only 12 pairs and its mean pair P&amp;L is not statistically significant (simple t-statistic about 0.52).
 
-The full-sample grid below uses ending-account return percentages, including funding, for threshold in percent per 8h and holding period in 4h bars. It tests parameter fragility; it is not validation.
+The full-sample grid below uses economic return percentages, including unrealized P&amp;L when present and funding, for threshold in percent per 8h and holding period in 4h bars. It tests parameter fragility; it is not validation.
 
 | Threshold \ Hold | 12 | 18 | 24 | 30 |
 | ---: | ---: | ---: | ---: | ---: |
@@ -205,7 +205,7 @@ The full-sample grid below uses ending-account return percentages, including fun
 | 0.0175 | 3.02 | 3.42 | 2.03 | 1.94 |
 | 0.020 | 1.39 | 1.90 | 1.25 | 0.65 |
 
-All 20 nearby full-sample grid points ended positive, 39 of 40 train/validation grid points ended positive, and the highest profit factors clustered at the more extreme 0.0175-0.020 thresholds. That dose-response pattern supports the hypothesis, but it does not establish statistical significance. At the default point there are only 34 full-sample pairs; the mean pair position P&amp;L has a simple t-statistic of about 1.27. Treat the result as a reproducible hypothesis with encouraging evidence, not as demonstrated alpha.
+Four train grid points at the lowest 0.010 threshold end with one still-open pair (two legs); the study marks those legs to market instead of mistaking the cash balance for equity. All 20 nearby full-sample grid points ended positive, 39 of 40 train/validation grid points ended positive, and the highest profit factors clustered at the more extreme 0.0175-0.020 thresholds. That dose-response pattern supports the hypothesis, but it does not establish statistical significance. At the default point there are only 34 full-sample pairs; the mean pair position P&amp;L has a simple t-statistic of about 1.27. Treat the result as a reproducible hypothesis with encouraging evidence, not as demonstrated alpha.
 
 To reproduce the complete study after building the catalog:
 
@@ -274,7 +274,7 @@ tools/obj/  local .NET build output
 - Independent leg P&amp;L recomputation matched exactly: price movement less entry and exit commissions.
 - Independent funding-payment recomputation matched within 5e-9 USDT per payment.
 - Position P&amp;L plus funding reconciled exactly to the ending account balance.
-- The 60-run parameter-study batch completed with 60 finished and 0 failed runs; two repeated studies produced byte-identical `sensitivity.csv` output (SHA-256 `0dfb5ba354498ce3457d900a18816e3e93e2429e28b324471a14b3431923d929`).
+- The 60-run parameter-study batch completed with 60 finished and 0 failed runs; two repeated studies produced byte-identical `sensitivity.csv` output (SHA-256 `3ad017074f05c90fe2801dc9a87dff1a33239328c7ad7b5683d6c3a0a6d782a3`).
 - Full clean engine build passed with 0 warnings and 0 errors; the clean full test suite passed 6,206 tests with 23 skipped at the same engine commit. With the final file set, `ShippedExampleTests` passes 14 of 15 cases; the only failure is this required `result.json`, which is currently misread as a strategy document because of known upstream issue `BYTEX-TRADE/bytex#4`.
 
 ## AI disclosure
