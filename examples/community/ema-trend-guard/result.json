@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "strategy": "ema-trend-guard",
+  "strategyId": "community-ema-trend-guard-jin0502",
+  "author": "jin0502",
+  "status": "not_run",
+  "metrics": null,
+  "trades": null,
+  "notes": "No backtest metrics are claimed in this packet. Replace this file only with output from an executed, reproducible Bytex run using backtest.json, including commit SHA, command, data range and bar count.",
+  "disclaimer": "Research only. Past or simulated performance does not predict future results."
+}
