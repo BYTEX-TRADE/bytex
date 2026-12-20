@@ -10,7 +10,7 @@ internal static class IndicatorNodes
 {
     private static readonly PortSpec BarsIn = new("bars", ValueKind.Bars, Required: true, Label: "bars");
 
-    private static readonly ParamSpec PriceTypeParam = P.Enum("priceType", "last", "Price", "If set, require this price basis on the connected bar series.",
+    private static readonly ParamSpec PriceTypeParam = P.Enum("priceType", "last", "Price", "Which bar price feeds the indicator.",
         P.Choice("last", "Last traded", "The bars built from trades: the close of each one."),
         P.Choice("bid", "Bid", "The bars built from the best bid."),
         P.Choice("ask", "Ask", "The bars built from the best ask."),
@@ -63,7 +63,7 @@ internal static class IndicatorNodes
         yield return Multi("ind.linreg", "Linear regression", "The least-squares line through the last bars: where it ends, its slope, and how well it fits", "Regression over {period} bars",
             p => new LinearRegression(p.Int("period", 20), PriceTypeOf(p)),
             new (string, Func<IIndicator, decimal>)[] { ("value", i => ((LinearRegression)i).Value), ("slope", i => ((LinearRegression)i).Slope), ("rSquared", i => ((LinearRegression)i).RSquared) },
-            P.Int("period", 20, 2));
+            P.Int("period", 20));
         yield return Multi("ind.supertrend", "Supertrend", "An ATR band that follows price and only tightens, until price closes through it", "Supertrend {period} × {multiplier}",
             p => new Supertrend(p.Int("period", 10), p.Dec("multiplier", 3m)),
             new (string, Func<IIndicator, decimal>)[] { ("value", i => ((Supertrend)i).Value), ("direction", i => ((Supertrend)i).Direction), ("upper", i => ((Supertrend)i).Upper), ("lower", i => ((Supertrend)i).Lower) },
@@ -90,6 +90,10 @@ internal static class IndicatorNodes
             p => new AroonOscillator(p.Int("period", 25)),
             new (string, Func<IIndicator, decimal>)[] { ("up", i => ((AroonOscillator)i).AroonUp), ("down", i => ((AroonOscillator)i).AroonDown), ("value", i => ((AroonOscillator)i).Value) },
             P.Int("period", 25));
+        yield return Multi("ind.vortex", "Vortex", "Vortex plus and minus lines: directional movement over true range", "Vortex {period}",
+            p => new VortexIndicator(p.Int("period", 14)),
+            new (string, Func<IIndicator, decimal>)[] { ("plus", i => ((VortexIndicator)i).Plus), ("minus", i => ((VortexIndicator)i).Minus), ("value", i => ((VortexIndicator)i).Value) },
+            P.Int("period", 14));
 
         yield return new NodeTypeDescriptor
         {
@@ -242,6 +246,9 @@ internal static class IndicatorNodes
         ["ind.aroon:up"] = (PortUnit.Percent, 0m, 100m),
         ["ind.aroon:down"] = (PortUnit.Percent, 0m, 100m),
         ["ind.aroon:value"] = (PortUnit.Percent, -100m, 100m),
+        ["ind.vortex:plus"] = (PortUnit.Ratio, 0m, null),
+        ["ind.vortex:minus"] = (PortUnit.Ratio, 0m, null),
+        ["ind.vortex:value"] = (PortUnit.Ratio, null, null),
         ["ind.slope:value"] = (PortUnit.Unbounded, null, null),
         ["ind.distance:value"] = (PortUnit.Unbounded, null, null),
         
@@ -355,7 +362,7 @@ internal static class IndicatorNodes
 
             decimal older = _history.Back(_lookback);
             decimal slope = (v - older) / _lookback;
-            ctx.Set("value", _percent ? (older == 0m ? 0m : slope / older * 100m) : slope);
+            ctx.Set("value", _percent && older != 0m ? slope / older * 100m : slope);
         }
     }
 
@@ -373,7 +380,7 @@ internal static class IndicatorNodes
                 return;
             }
 
-            ctx.Set("value", P.Str("unit", "percent") == "percent" ? (r == 0m ? 0m : (v - r) / Math.Abs(r) * 100m) : v - r);
+            ctx.Set("value", P.Str("unit", "percent") == "percent" ? (r == 0m ? 0m : (v - r) / r * 100m) : v - r);
         }
     }
 
