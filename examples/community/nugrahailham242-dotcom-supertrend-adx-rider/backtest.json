@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "supertrend-adx-rider-btcusdt-1h", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "BINANCE", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Supertrend ADX rider",
+      "payload": { "documentPath": "examples/community/nugrahailham242-dotcom-supertrend-adx-rider/strategy.json", "strategyId": "SupertrendAdxRider-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
