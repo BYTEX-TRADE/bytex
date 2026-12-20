@@ -136,7 +136,7 @@ Requirements: .NET 10 SDK, Python 3, and network access to `data.binance.vision`
    VERIFY RESULT PASS: end 102019.20 USDT, total PnL 1984.48 USDT, max drawdown 0.83%, profit factor 1.21
    ```
 
-The committed `result.json` is the output of this exact configuration on engine commit `a0e400c3438e29dd0839bca6b081491c097606b2` (`createdWith` in the document is bytex 0.11.0). Wall-clock fields such as `runStarted`, `runFinished`, and `elapsedSeconds` naturally differ between runs; deterministic trading outputs do not. In three repeated local runs, the generated `positions.csv`, `fills.csv`, `funding.csv`, `accounts.csv`, `orders.csv`, and `equity_USDT.csv` were byte-identical.
+The committed `result.json` is the output of this exact configuration on engine commit `a0e400c3438e29dd0839bca6b081491c097606b2` (`metadata.createdWith` in the document is bytex 0.11.0). Wall-clock fields such as `runStarted`, `runFinished`, and `elapsedSeconds` naturally differ between runs; deterministic trading outputs do not. In three repeated local runs, the generated `positions.csv`, `fills.csv`, `funding.csv`, `accounts.csv`, `orders.csv`, and `equity_USDT.csv` were byte-identical.
 
 ## Reported result
 
@@ -263,7 +263,8 @@ tools/obj/  local .NET build output
 
 ## Verification performed for this submission
 
-- Document validation with catalog context: valid, zero findings.
+- Release-configuration engine build passed with 0 warnings and 0 errors.
+- Document validation with catalog context: valid, zero findings; the CI no-catalog validation command also exited 0 with no warnings.
 - Backtest exit code 0 in repeated runs.
 - Three repeated final backtests produced identical deterministic order, position, fill, funding, account, and equity CSV artifacts.
 - Independent signal replay matched all 34 engine entry times and directions exactly.
@@ -271,7 +272,7 @@ tools/obj/  local .NET build output
 - Independent leg P&amp;L recomputation matched exactly: price movement less entry and exit commissions.
 - Independent funding-payment recomputation matched within 5e-9 USDT per payment.
 - Position P&amp;L plus funding reconciled exactly to the ending account balance.
-- The 60-run parameter-study batch completed with 60 finished and 0 failed runs; two repeated studies produced byte-identical `sensitivity.csv` output.
+- The 60-run parameter-study batch completed with 60 finished and 0 failed runs; two repeated studies produced byte-identical `sensitivity.csv` output (SHA-256 `0dfb5ba354498ce3457d900a18816e3e93e2429e28b324471a14b3431923d929`).
 - Full clean engine build passed with 0 warnings and 0 errors; the clean full test suite passed 6,206 tests with 23 skipped at the same engine commit. With the final file set, `ShippedExampleTests` passes 14 of 15 cases; the only failure is this required `result.json`, which is currently misread as a strategy document because of known upstream issue `BYTEX-TRADE/bytex#4`.
 
 ## AI disclosure
