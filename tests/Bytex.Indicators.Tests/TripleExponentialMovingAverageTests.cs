@@ -141,6 +141,64 @@ public class TripleExponentialMovingAverageTests
     }
 
     [Fact]
+    public void It_cancels_the_lag_on_a_quadratic_ramp_where_EMA_and_DEMA_do_not()
+    {
+        // x = t^2 / 100, period 10. In steady state the EMA lags by about 35.55 and the DEMA, which
+        // cancels the linear term only, still lags by 0.405. The third stage cancels the quadratic
+        // term as well, so the TEMA sits on the curve itself.
+        TripleExponentialMovingAverage tema = new(10);
+        DoubleExponentialMovingAverage dema = new(10);
+        ExponentialMovingAverage ema = new(10);
+        decimal last = 0m;
+        for (int t = 1; t <= 400; t++)
+        {
+            last = t * t / 100m;
+            tema.UpdateRaw(last);
+            dema.UpdateRaw(last);
+            ema.UpdateRaw(last);
+        }
+
+        Assert.True(Math.Abs(last - tema.Value) < 0.000001m, $"TEMA lag {last - tema.Value}");
+        Check.Close(0.405m, last - dema.Value, 0.000001m);
+        Assert.True(last - ema.Value > 30m, $"EMA lag {last - ema.Value}");
+    }
+
+    [Fact]
+    public void A_step_overshoots_before_it_settles()
+    {
+        // Period 3, flat at 8, then flat at 16. Hand-worked stages give TEMA 15 on the step bar,
+        // then 16.5 twice and 16.25: the lag cancellation overshoots the new level before settling
+        // on it. Pinning this keeps the behaviour a documented property, not a surprise.
+        TripleExponentialMovingAverage tema = new(3);
+        for (int i = 0; i < 7; i++)
+        {
+            tema.UpdateRaw(8m);
+        }
+
+        decimal[] want = [15m, 16.5m, 16.5m, 16.25m, 16.0625m];
+        foreach (decimal expected in want)
+        {
+            tema.UpdateRaw(16m);
+            Assert.Equal(expected, tema.Value);
+        }
+    }
+
+    [Fact]
+    public void Scaling_and_shifting_the_input_scales_and_shifts_the_value()
+    {
+        // Every stage is a weighted average with weights summing to one, so the combination is
+        // affine-equivariant: TEMA(a * x + b) = a * TEMA(x) + b at every bar, warm-up included.
+        TripleExponentialMovingAverage plain = new(7);
+        TripleExponentialMovingAverage moved = new(7);
+        foreach (decimal close in Series.Closes)
+        {
+            plain.UpdateRaw(close);
+            moved.UpdateRaw(3m * close + 11m);
+            Check.Close(3m * plain.Value + 11m, moved.Value, 0.000000001m);
+        }
+    }
+
+    [Fact]
     public void Reset_clears_all_three_inner_averages()
     {
         TripleExponentialMovingAverage tema = new(3);
