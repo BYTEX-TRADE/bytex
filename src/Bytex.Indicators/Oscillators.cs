@@ -295,3 +295,77 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Percentage Price Oscillator (PPO): percentage difference between fast and slow EMAs,
+/// with an EMA signal line and histogram.
+/// </summary>
+public sealed class PercentagePriceOscillator : Indicator
+{
+    /// <summary>The fast EMA period this indicator is conventionally used with.</summary>
+    public const int DefaultFastPeriod = 12;
+
+    /// <summary>The slow EMA period this indicator is conventionally used with.</summary>
+    public const int DefaultSlowPeriod = 26;
+
+    /// <summary>The signal EMA period this indicator is conventionally used with.</summary>
+    public const int DefaultSignalPeriod = 9;
+
+    private readonly ExponentialMovingAverage _fast;
+    private readonly ExponentialMovingAverage _slow;
+    private readonly ExponentialMovingAverage _signal;
+
+    public PercentagePriceOscillator(
+        int fastPeriod = DefaultFastPeriod,
+        int slowPeriod = DefaultSlowPeriod,
+        int signalPeriod = DefaultSignalPeriod,
+        PriceType priceType = PriceType.Last)
+        : base($"PPO({fastPeriod},{slowPeriod},{signalPeriod})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(signalPeriod, 1);
+        _fast = new ExponentialMovingAverage(fastPeriod);
+        _slow = new ExponentialMovingAverage(slowPeriod);
+        _signal = new ExponentialMovingAverage(signalPeriod);
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        SignalPeriod = signalPeriod;
+    }
+
+    public int FastPeriod { get; }
+
+    public int SlowPeriod { get; }
+
+    public int SignalPeriod { get; }
+
+    /// <summary>PPO line expressed as a percentage: ((fastEMA - slowEMA) / slowEMA) * 100.</summary>
+    public decimal Value { get; private set; }
+
+    /// <summary>EMA signal line of <see cref="Value"/>.</summary>
+    public decimal Signal { get; private set; }
+
+    /// <summary>PPO histogram: <see cref="Value"/> - <see cref="Signal"/>.</summary>
+    public decimal Histogram => Value - Signal;
+
+    public override void UpdateRaw(decimal value)
+    {
+        _fast.UpdateRaw(value);
+        _slow.UpdateRaw(value);
+        Value = _slow.Value == 0m ? 0m : ((_fast.Value - _slow.Value) / _slow.Value) * Scales.Percent;
+        _signal.UpdateRaw(Value);
+        Signal = _signal.Value;
+        HasInputs = true;
+        IsInitialized = _slow.IsInitialized && _signal.IsInitialized;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _fast.Reset();
+        _slow.Reset();
+        _signal.Reset();
+        Value = 0m;
+        Signal = 0m;
+    }
+}
