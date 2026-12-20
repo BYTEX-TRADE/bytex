@@ -14,6 +14,7 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
         ["SMA"] = p => new SimpleMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
         ["EMA"] = p => new ExponentialMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
         ["WMA"] = p => new WeightedMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
+        ["MD"] = p => new McGinleyDynamic(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
         ["DEMA"] = p => new DoubleExponentialMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
         ["HMA"] = p => new HullMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
         ["VWAP"] = _ => new VolumeWeightedAveragePrice(),
