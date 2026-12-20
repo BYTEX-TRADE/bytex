@@ -689,6 +689,30 @@ public sealed class KucoinExecutionClientTests
     }
 
     [Fact]
+    public async Task A_stop_order_found_among_the_plain_orders_is_reported_as_triggered()
+    {
+        // A stop order lives in the venue's stop order list until it triggers; then the venue turns it into a plain order.
+        // So the node's stop order showing up in hf/orders/active has triggered - typically while the stream was down,
+        // which is exactly when this report is asked for. Reported as merely accepted, reconciliation keeps the order
+        // untriggered and every later cancel goes to the stop order list, where the order no longer is.
+        await using Rig rig = await new Rig().ConnectAsync();
+        StopLimitOrder stop = rig.Track(rig.Orders.StopLimit(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(48_900m), rig.Px(49_000m)));
+        rig.Routes.On("GET", "/api/v1/hf/orders/active/symbols", KucoinPayloads.Envelope("{\"symbols\":[\"BTC-USDT\"]}"));
+        rig.Routes.On("GET", "/api/v1/hf/orders/active", KucoinPayloads.Envelope("""
+            [{"id":"67120bbef094e200070976f7","clientOid":"CLIENT","symbol":"BTC-USDT","opType":"DEAL","type":"limit","side":"sell","price":"48900","size":"0.5","funds":"24450","dealSize":"0","dealFunds":"0","fee":"0","feeCurrency":"USDT","stp":null,"timeInForce":"GTC","postOnly":false,"hidden":false,"iceberg":false,"visibleSize":"0","cancelAfter":0,"channel":"API","remark":null,"tags":null,"cancelExist":false,"tradeType":"TRADE","inOrderBook":true,"cancelledSize":"0","cancelledFunds":"0","remainSize":"0.5","remainFunds":"24450","tax":"0","active":true,"createdAt":1729235902748,"lastUpdatedAt":1729235902748}]
+            """.Replace("CLIENT", stop.ClientOrderId.Value, StringComparison.Ordinal)));
+        rig.Routes.On("GET", "/api/v1/stop-order", KucoinPayloads.Envelope("{\"currentPage\":1,\"pageSize\":500,\"totalNum\":0,\"totalPage\":0,\"items\":[]}"));
+
+        IReadOnlyList<OrderStatusReport> reports = await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        OrderStatusReport report = Assert.Single(reports);
+        Assert.Equal(stop.ClientOrderId, report.ClientOrderId);
+        Assert.Equal(OrderStatus.Triggered, report.OrderStatus);
+        // The plain order was created when the stop triggered.
+        Assert.Equal(1_729_235_902_748_000_000L, report.TsTriggered?.Value);
+    }
+
+    [Fact]
     public async Task Fill_reports_carry_the_venues_own_fee()
     {
         await using Rig rig = await new Rig().ConnectAsync();
