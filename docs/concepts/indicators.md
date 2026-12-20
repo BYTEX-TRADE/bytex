@@ -27,6 +27,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
 | ADX | `AverageDirectionalIndex(period)` | `Value`, `PlusDi`, `MinusDi` |
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
+| Vortex | `VortexIndicator(period)` (factory key `VORTEX`) | `Plus`, `Minus`, `Value` |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
@@ -40,6 +41,12 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+The Vortex lines sum bar-to-bar movement, so the first full value needs
+`period + 1` bars; before that the lines are reported from the partial sums
+and `IsInitialized` is false. Bars without any range sum to a true range of
+zero, and both lines then read zero rather than dividing by it. The lines are
+ratios, not percentages: a gap can carry the positive line past 1.
 
 ### Ichimoku: which cloud
 
