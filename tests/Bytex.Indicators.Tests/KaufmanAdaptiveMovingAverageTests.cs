@@ -155,6 +155,7 @@ public class KaufmanAdaptiveMovingAverageTests
     [InlineData(10, 0, 30, "fastPeriod")]
     [InlineData(10, 2, 0, "slowPeriod")]
     [InlineData(10, 2, -3, "slowPeriod")]
+    [InlineData(int.MaxValue, 2, 30, "lookbackPeriod")]
     public void A_period_below_one_is_rejected_under_its_own_name(int lookback, int fast, int slow, string paramName)
     {
         Assert.Equal(paramName,

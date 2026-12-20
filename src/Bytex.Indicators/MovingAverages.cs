@@ -273,6 +273,8 @@ public sealed class KaufmanAdaptiveMovingAverage : Indicator
     {
         // 三个周期各自校验并报自己的参数名，照 Stochastics 的先例，方便调用方定位写错的那个。
         ArgumentOutOfRangeException.ThrowIfLessThan(lookbackPeriod, 1);
+        // 窗口容量是 lookback+1，int.MaxValue 会溢出成负数，显式拒绝。
+        ArgumentOutOfRangeException.ThrowIfEqual(lookbackPeriod, int.MaxValue);
         ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
         LookbackPeriod = lookbackPeriod;
@@ -280,8 +282,8 @@ public sealed class KaufmanAdaptiveMovingAverage : Indicator
         SlowPeriod = slowPeriod;
         _window = new RollingWindow(lookbackPeriod + 1);
         // 快慢平滑常数就是对应周期的 EMA alpha = 2 / (N + 1)，与 ExponentialMovingAverage 一致。
-        _fastConstant = 2m / (fastPeriod + 1);
-        _slowConstant = 2m / (slowPeriod + 1);
+        _fastConstant = 2m / ((decimal)fastPeriod + 1m);
+        _slowConstant = 2m / ((decimal)slowPeriod + 1m);
     }
 
     public int LookbackPeriod { get; }
