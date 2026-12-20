@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "ironcodetrade-aroon-hma-momentum",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Aroon + HMA Slope + ADX Momentum",
+      "payload": {
+        "documentPath": "examples/community/ironcodetrade-aroon-hma-momentum/strategy.json",
+        "strategyId": "ironcodetrade-aroon-hma-momentum-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
