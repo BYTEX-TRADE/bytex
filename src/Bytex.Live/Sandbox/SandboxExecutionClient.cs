@@ -269,6 +269,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         {
             AddInstrument((Instrument)m);
         });
+        if (_durable != null) { Subscribe(Topics.AllOrderEvents, OnHostOrderEvent); }
 
         if (_config.MatchAgainstBook)
         {
