@@ -39,14 +39,14 @@ and a reviewer gets the identical bars:
 
 ```sh
 # from the repository root
-dotnet run --project examples/Bytex.Examples -- write-sample-catalog examples/community/begawan-asia-pinbar-vwap-reclaim/catalog 20000
-dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/begawan-asia-pinbar-vwap-reclaim/strategy.json
-cd examples/community/begawan-asia-pinbar-vwap-reclaim
+dotnet run --project examples/Bytex.Examples -- write-sample-catalog examples/community/begawan-cmd-asia-pinbar-vwap-reclaim/catalog 20000
+dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/begawan-cmd-asia-pinbar-vwap-reclaim/strategy.json
+cd examples/community/begawan-cmd-asia-pinbar-vwap-reclaim
 dotnet run --project ../../../src/Bytex.Cli -- backtest --config ./backtest.json
 ```
 
 `backtest.json` starts with 100,000 USDT and 0 BTC on the SIM cash venue,
-taker fees as simulated by the engine. `result.json` in this directory is the
+taker fees as simulated by the engine. `backtest.json` in this directory is the
 engine's own output from that run. Figures a reviewer can check in it:
 57 orders, 15 positions (all closed), ending balance 100,384.4780705 USDT,
 realized PnL +384.4780705 USDT (+0.38%), fees 300.68754908 USDT, maximum
