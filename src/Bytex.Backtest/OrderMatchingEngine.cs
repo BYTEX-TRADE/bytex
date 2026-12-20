@@ -745,7 +745,10 @@ internal sealed class OrderMatchingEngine
             throw new ArgumentException($"A {order.Type} order with time in force {order.TimeInForce} does not rest at a venue, so there is nothing to restore.", nameof(order));
         }
 
-        if (trailing && order.TriggerPrice is null)
+        // A trailing order still waiting for its activation price has no trigger yet. It goes back dormant and
+        // starts trailing from the price that activates it, as it would have without the restart.
+        bool dormant = trailing && order.TriggerPrice is null && ActivationPriceOf(order) is not null;
+        if (trailing && order.TriggerPrice is null && !dormant)
         {
             throw new ArgumentException($"A {order.Type} order can only be restored with the trigger price it had reached; without it the trail would start again from today's price.", nameof(order));
         }
@@ -763,7 +766,11 @@ internal sealed class OrderMatchingEngine
             _triggered.Add(order.ClientOrderId);
         }
 
-        if (trailing)
+        if (dormant)
+        {
+            _pendingActivation[order.ClientOrderId] = ActivationPriceOf(order)!.Value;
+        }
+        else if (trailing)
         {
             _trailingTriggers[order.ClientOrderId] = order.TriggerPrice!.Value.Value;
         }

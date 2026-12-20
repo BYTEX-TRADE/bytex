@@ -69,6 +69,35 @@ public sealed class VenueRecoveryTests
     }
 
     [Fact]
+    public void A_restored_trailing_stop_still_waits_for_its_activation_price()
+    {
+        // Sell trailing stop, offset 1.00, activates at 105.00. It is still dormant when the venue restarts, so it has
+        // no trigger yet. Restored, it must keep waiting, then trail from 106 and fire through 105.00.
+        using SimHarness sim = SimHarness.Spot();
+        TrailingStopMarketOrder? order = null;
+        Exception? restore = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.TrailingStopMarket(sim.Id, OrderSide.Sell, sim.Qty(1m), 1.00m,
+                activationPrice: sim.Px(105.00m))))
+            .Quote(2000, 103.00m, 103.10m)
+            .At(2300, _ =>
+            {
+                sim.Exchange.Reset();
+                restore = Record.Exception(() => sim.Exchange.RestoreOrder(order!, order!.VenueOrderId!.Value));
+                sim.Exchange.InitializeAccount();
+            })
+            .Quote(2500, 104.00m, 104.10m) // still short of 105.00: no trail, no trigger
+            .Quote(3000, 106.00m, 106.10m) // activated, stop at 105.00
+            .Quote(3500, 104.90m, 105.00m) // through the stop
+            .Run();
+
+        Assert.Null(restore);
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(Scripted.Ms(3500), fill.EventTime);
+        Assert.Equal(sim.Px(104.90m), fill.LastPx);
+    }
+
+    [Fact]
     public void Mass_status_retains_instructions_and_trailing_parameters()
     {
         using SimHarness sim = SimHarness.Spot();
