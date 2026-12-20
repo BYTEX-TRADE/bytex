@@ -1,0 +1,40 @@
+{
+  "engine": {
+    "runId": "thabiiey411beta-atr-depth-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "OKX",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["10000 USDT"],
+      "barExecution": "ohlcPath",
+      "feeModel": { "kind": "percent", "rate": 0.001 }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/ETH-USDT/day/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "ATR-depth pullback",
+      "payload": {
+        "documentPath": "examples/community/Thabiiey411beta-atr-depth-pullback/strategy.json",
+        "strategyId": "AtrDepthPullback-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
