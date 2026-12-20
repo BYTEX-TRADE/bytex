@@ -28,6 +28,7 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
         ["DC"] = p => new DonchianChannel(Int(p, "period", DonchianChannel.DefaultPeriod), Bool(p, "excludeCurrent", false)),
         ["ADX"] = p => new AverageDirectionalIndex(Int(p, "period", AverageDirectionalIndex.DefaultPeriod)),
         ["AROON"] = p => new AroonOscillator(Int(p, "period", AroonOscillator.DefaultPeriod)),
+        ["VORTEX"] = p => new VortexIndicator(Int(p, "period", VortexIndicator.DefaultPeriod)),
         ["ICHIMOKU"] = p => new Ichimoku(Int(p, "conversion", Ichimoku.DefaultConversionPeriod), Int(p, "base", Ichimoku.DefaultBasePeriod), Int(p, "spanB", Ichimoku.DefaultSpanBPeriod), p.ContainsKey("displacement") ? Int(p, "displacement", Ichimoku.DefaultBasePeriod) : null),
         ["SUPERTREND"] = p => new Supertrend(Int(p, "period", Supertrend.DefaultPeriod), Dec(p, "multiplier", Supertrend.DefaultMultiplier)),
         ["PSAR"] = p => new ParabolicSar(Dec(p, "step", ParabolicSar.DefaultStep), Dec(p, "maximum", ParabolicSar.DefaultMaximum)),
@@ -52,20 +53,14 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
     }
 
     private static int Int(IReadOnlyDictionary<string, string> p, string key, int fallback) =>
-        !p.TryGetValue(key, out string? v) ? fallback :
-            int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i) ? i : throw Invalid(key);
+        p.TryGetValue(key, out string? v) && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i) ? i : fallback;
 
     private static bool Bool(IReadOnlyDictionary<string, string> p, string key, bool fallback) =>
-        !p.TryGetValue(key, out string? v) ? fallback : bool.TryParse(v, out bool b) ? b : throw Invalid(key);
+        p.TryGetValue(key, out string? v) && bool.TryParse(v, out bool b) ? b : fallback;
 
     private static decimal Dec(IReadOnlyDictionary<string, string> p, string key, decimal fallback) =>
-        !p.TryGetValue(key, out string? v) ? fallback :
-            decimal.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal d) ? d : throw Invalid(key);
+        p.TryGetValue(key, out string? v) && decimal.TryParse(v, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal d) ? d : fallback;
 
     private static PriceType PriceTypeOf(IReadOnlyDictionary<string, string> p) =>
-        !p.TryGetValue("priceType", out string? v) ? PriceType.Last :
-            Enum.TryParse(v, true, out PriceType t) && Enum.IsDefined(t) && t.ToString().Equals(v, StringComparison.OrdinalIgnoreCase)
-                ? t : throw Invalid("priceType");
-
-    private static ArgumentException Invalid(string key) => new($"Invalid value for indicator parameter '{key}'.", key);
+        p.TryGetValue("priceType", out string? v) && Enum.TryParse(v, true, out PriceType t) ? t : PriceType.Last;
 }
