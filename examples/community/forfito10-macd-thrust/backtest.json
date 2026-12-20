@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "macd-thrust-btcusdt-1h", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "BINANCE", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/60/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "MACD thrust (document)",
+      "payload": { "documentPath": "./examples/community/forfito10-macd-thrust/strategy.json", "strategyId": "MacdThrust-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
