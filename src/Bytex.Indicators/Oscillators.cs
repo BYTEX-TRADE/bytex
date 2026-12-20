@@ -295,3 +295,70 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Stochastic RSI applying the stochastic oscillator to initialized Wilder RSI values (0–100 scale).
+/// When the RSI range over the lookback window is flat, the indicator reports 50.
+/// </summary>
+public sealed class StochasticRsi : Indicator
+{
+    /// <summary>The RSI period this indicator is conventionally used with.</summary>
+    public const int DefaultRsiPeriod = 14;
+
+    /// <summary>The stochastic lookback period this indicator is conventionally used with.</summary>
+    public const int DefaultStochasticPeriod = 14;
+
+    private readonly RelativeStrengthIndex _rsi;
+    private readonly RollingWindow _window;
+
+    public StochasticRsi(
+        int rsiPeriod = DefaultRsiPeriod,
+        int stochasticPeriod = DefaultStochasticPeriod,
+        PriceType priceType = PriceType.Last)
+        : base($"STOCHRSI({rsiPeriod},{stochasticPeriod})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(rsiPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(stochasticPeriod, 1);
+        _rsi = new RelativeStrengthIndex(rsiPeriod, priceType);
+        _window = new RollingWindow(stochasticPeriod);
+    }
+
+    public int RsiPeriod => _rsi.Period;
+
+    public int StochasticPeriod => _window.Capacity;
+
+    /// <summary>Unsmoothed Stochastic RSI value in the range 0–100 (50 on a flat RSI range).</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _rsi.UpdateRaw(value);
+        HasInputs = true;
+
+        if (!_rsi.IsInitialized)
+        {
+            return;
+        }
+
+        decimal rsiValue = _rsi.Value;
+        _window.Add(rsiValue);
+        if (!_window.IsFull)
+        {
+            return;
+        }
+
+        decimal min = _window.Min();
+        decimal max = _window.Max();
+        decimal range = max - min;
+        Value = range == 0m ? 50m : ((rsiValue - min) / range) * Scales.Percent;
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _rsi.Reset();
+        _window.Clear();
+        Value = 0m;
+    }
+}
