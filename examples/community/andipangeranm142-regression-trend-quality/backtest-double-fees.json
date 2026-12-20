@@ -1,0 +1,51 @@
+{
+  "engine": {
+    "runId": "regression-trend-quality-btcusdt-1h-2023-2024-double-fees",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "fees": {
+        "mode": "custom",
+        "maker": 0.002,
+        "taker": 0.002,
+        "note": "Cost stress: double the Binance spot base tier, 0.20% maker / 0.20% taker"
+      },
+      "probSlippage": 0.5,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-btcusdt-1h",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Regression trend quality",
+      "payload": {
+        "documentPath": "./examples/community/andipangeranm142-regression-trend-quality/strategy.json",
+        "strategyId": "Regressiontrendquality-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

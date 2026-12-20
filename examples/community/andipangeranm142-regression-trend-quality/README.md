@@ -169,13 +169,68 @@ calendar years end positive. A 480-bar window did better on this data and a
 stricter fit did much worse; both are reported rather than adopted, because
 picking them after seeing the window would be fitting to it.
 
+## Out-of-sample years, benchmark, and cost stress
+
+The defaults above were fixed before the 2023-2024 window was run. The same
+document, with no parameter change, was then run on two windows it had not
+been shaped by: 2021-2022, a falling market, and 2025. Each window is built
+by the same script with the years named, and every archive is checked against
+the SHA-256 Binance publishes beside it. The normalised bar files hash to
+`101de2e9f872228af38e30040c6d5200a0092fecbac9e9fbba0829b7801dd4f7`
+(17,507 bars, 2021-2022) and
+`37fd1f72162ef8abf41e50d30fffd7a9fed5571745ab946ec81a98b500d14398`
+(8,760 bars, 2025). Binance stamps the 2025 archives in microseconds where
+the older ones use milliseconds; the script scales those down before
+restamping, which is why the 2025 bar count is a clean 8,760.
+
+Two comparisons run beside it. `benchmark-ema-cross.json` is a plain 50/200
+EMA cross on the same hourly bars at the same fixed 0.1 BTC size, same fees
+and fill seed, runnable from `backtest-benchmark-ema-cross.json`. The price
+change column is the first to last close of each window, the buy and hold
+scale. The cost stress row reruns the submitted window at double fees,
+0.20% a side, from `backtest-double-fees.json`.
+
+| Window | Positions | Net (USDT) | Fees | Max DD | Profit factor | EMA cross net | Price change |
+| ------ | --------- | ---------- | ---- | ------ | ------------- | ------------- | ------------ |
+| 2021-2022 | 45 | +1,442.82 | 403.73 | 1.23 % | 1.43 | -2,426.75 | -42.9 % |
+| 2023-2024 (submitted) | 64 | +768.92 | 643.48 | 1.53 % | 1.19 | +4,196.01 | +466.1 % |
+| 2025 | 25 | -2,047.85 | 557.78 | 2.47 % | 0.41 | -2,616.62 | -7.2 % |
+| 2023-2024, double fees | 64 | +125.44 | 1,286.95 | 1.65 % | 1.03 | not run | +466.1 % |
+
+Read plainly: the fit gate kept this long-only rule positive through the
+2021-2022 fall while the EMA cross lost money there, and it still lost
+2,047.85 USDT in 2025, a year that chopped sideways at high prices. On the
+submitted window the plain EMA cross made far more, with a deeper drawdown
+(2.07 % against 1.53 %) and 49 positions. Nothing here is a claim of an edge
+that survives every regime. What the three windows together show is narrower
+and checkable: the gate trades less often than the slope alone, stays
+positive at double fees on the submitted window, and its worst year so far
+is a sideways one, not a falling one.
+
+Reproduce the extra rows from the repository root:
+
+```sh
+./examples/community/andipangeranm142-regression-trend-quality/fetch-data.sh 2021 2022
+dotnet run --project src/Bytex.Cli -- backtest --config examples/community/andipangeranm142-regression-trend-quality/backtest-2021-2022.json --output ./reports
+./examples/community/andipangeranm142-regression-trend-quality/fetch-data.sh 2025
+dotnet run --project src/Bytex.Cli -- backtest --config examples/community/andipangeranm142-regression-trend-quality/backtest-2025.json --output ./reports
+dotnet run --project src/Bytex.Cli -- backtest --config examples/community/andipangeranm142-regression-trend-quality/backtest-benchmark-ema-cross.json --output ./reports
+dotnet run --project src/Bytex.Cli -- backtest --config examples/community/andipangeranm142-regression-trend-quality/backtest-double-fees.json --output ./reports
+```
+
+The EMA cross figures for 2021-2022 and 2025 come from the same benchmark
+document and fee settings with only the catalog path and run id changed to
+those windows; its 2025 run ends holding 0.1 BTC, so that net figure counts
+the open position at the last close.
+
 ## Honest notes
 
-- This is one instrument over one mostly rising two-year window. 64 trades
-  is a small sample, the profit factor of 1.19 is not proof of an edge, and
-  the fees are close to the net result. What the run does prove is the
-  mechanism: the fit gate cuts the trade count by two thirds and is the
-  difference between a small profit and a loss after fees on real bars.
+- One instrument, three windows, 134 closed positions in total, and one of
+  the three windows lost money. The profit factors above are not proof of
+  an edge, and on the submitted window the fees are close to the net result.
+  What the runs do prove is the mechanism: the fit gate cuts the trade count
+  by two thirds against the slope alone and is the difference between a
+  small profit and a loss after fees on real bars.
 - Fills are optimistic in the usual backtest ways: bar execution with a
   seeded slippage model, no latency, no partial fills, no spread beyond the
   fee. A live run would do worse.
