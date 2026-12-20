@@ -69,6 +69,8 @@ latest settled BTC funding - latest settled ETH funding
 7. Hold for 12 completed 4h bars, measured as 48 hours fill-to-fill in the backtest, then flatten both legs at market.
 8. One pair at a time. Re-entry is allowed only after both legs have been closed.
 
+The apparently redundant `btcBarValid` and `ethBarValid` gate inputs are deliberate instrument-routing adapters: the document runtime infers an action's instrument from upstream data inputs, and those gates make `closeBtc` and `closeEth` flatten the intended leg. They are not additional trading conditions.
+
 There is no price stop-loss. Risk is limited by small gross exposure, opposed legs, low leverage use, and the fixed time exit. That is a deliberate simplification, not a claim that the strategy is safe for unattended live trading.
 
 ## Dataset and exact inputs

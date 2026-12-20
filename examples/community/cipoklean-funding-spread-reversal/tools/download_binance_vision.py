@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download and convert Binance Vision USD-M perpetual hourly klines and funding rates.
+"""Download and convert Binance Vision USD-M perpetual klines and funding rates.
 
 The script verifies every monthly zip against the .CHECKSUM file published beside it,
 converts kline timestamps from bar-open to bar-close time, and writes a manifest with
