@@ -101,6 +101,28 @@ public class MarketDataServiceTests
         Assert.Equal(1m, h.Cache.OwnOrders.SizeAhead(order.ClientOrderId));
     }
 
+    // Why: a history answer is built when it arrives, so a quote or tick bar the stream already delivered comes back
+    // with a later CreatedTime. It is still the same observation, and the cache must hold it once, as it does trades
+    // (by trade id) and time bars (by time).
+    [Fact]
+    public void History_that_repeats_a_live_quote_or_tick_bar_with_a_later_created_time_is_cached_once()
+    {
+        Harness h = new();
+        var key = TestIds.BtcUsdt;
+        CandleSeries ticks = new(key, new SamplingRule(100, SamplingMethod.Tick, PriceType.Last), CandleOrigin.Provider);
+        QuoteTick liveQuote = Quote("99", "101", At(3, 0));
+        Bar liveBar = Close(ticks, 3);
+        h.Engine.Process(liveQuote);
+        h.Engine.Process(liveBar);
+
+        DataResponse response = new(Guid.NewGuid(), h.Client.ClientId, TestIds.Binance, typeof(IData),
+            [liveQuote with { CreatedTime = At(4, 0) }, liveBar with { CreatedTime = At(4, 0) }], At(4, 0));
+        h.Engine.OnResponse(response);
+
+        Assert.Equal([At(3, 0)], h.Cache.QuoteTicks(key).Select(q => q.EventTime));
+        Assert.Equal([At(3, 0)], h.Cache.Bars(ticks).Select(b => b.EventTime));
+    }
+
     [Fact]
     public void Historical_funding_updates_an_empty_cache_but_never_overwrites_a_newer_rate()
     {

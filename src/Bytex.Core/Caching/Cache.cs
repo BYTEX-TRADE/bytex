@@ -540,10 +540,11 @@ public sealed class Cache : ICache
     internal void MergeHistory(IReadOnlyList<IData> data)
     {
         // Merge each stream once. Historical prints are observations, never new queue executions.
-        Merge(_quotes, data.OfType<QuoteTick>(), q => q.MarketKey, q => q, _config.TickCapacity);
+        // CreatedTime records when this node received an item, so a repeat answered by history differs only there.
+        Merge(_quotes, data.OfType<QuoteTick>(), q => q.MarketKey, q => q with { CreatedTime = default }, _config.TickCapacity);
         Merge(_trades, data.OfType<TradeTick>(), t => t.MarketKey, t => (t.EventTime, t.TradeId), _config.TickCapacity);
         Merge(_bars, data.OfType<Bar>(), b => b.CandleSeries,
-            b => b.CandleSeries.Spec.IsTimeAggregated ? (b.EventTime, (Bar?)null) : (b.EventTime, b), _config.BarCapacity);
+            b => b.CandleSeries.Spec.IsTimeAggregated ? (b.EventTime, (Bar?)null) : (b.EventTime, b with { CreatedTime = default }), _config.BarCapacity);
         foreach (FundingRateUpdate funding in data.OfType<FundingRateUpdate>())
         {
             if (FundingRate(funding.MarketKey) is not { } latest || latest.EventTime < funding.EventTime)
