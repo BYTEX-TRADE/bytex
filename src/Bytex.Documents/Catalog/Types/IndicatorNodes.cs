@@ -37,6 +37,10 @@ internal static class IndicatorNodes
             p => new Stochastics(p.Int("k", 14), p.Int("d", 3)),
             new (string, Func<IIndicator, decimal>)[] { ("k", i => ((Stochastics)i).ValueK), ("d", i => ((Stochastics)i).ValueD) },
             P.Int("k", 14), P.Int("d", 3));
+        yield return Multi("ind.stc", "STC", "Schaff trend cycle: a smoothed stochastic of the MACD line, 0 to 100", "STC {cycle}/{fast}/{slow}/{smoothing}",
+            p => new SchaffTrendCycle(p.Int("cycle", 10), p.Int("fast", 23), p.Int("slow", 50), p.Int("smoothing", 3), PriceTypeOf(p)),
+            new (string, Func<IIndicator, decimal>)[] { ("value", i => ((SchaffTrendCycle)i).Value), ("macd", i => ((SchaffTrendCycle)i).Macd) },
+            P.Int("cycle", 10, 2), P.Int("fast", 23), P.Int("slow", 50), P.Int("smoothing", 3));
         yield return Multi("ind.bbands", "Bollinger Bands", "Moving average with standard-deviation bands", "Bollinger {period} × {k}",
             p => new BollingerBands(p.Int("period", 20), p.Dec("k", 2m), PriceTypeOf(p)),
             new (string, Func<IIndicator, decimal>)[] { ("upper", i => ((BollingerBands)i).Upper), ("middle", i => ((BollingerBands)i).Middle), ("lower", i => ((BollingerBands)i).Lower), ("width", i => ((BollingerBands)i).Width) },
@@ -210,6 +214,8 @@ internal static class IndicatorNodes
         ["ind.macd:histogram"] = (PortUnit.Unbounded, null, null),
         ["ind.stoch:k"] = (PortUnit.Percent, 0m, 100m),
         ["ind.stoch:d"] = (PortUnit.Percent, 0m, 100m),
+        ["ind.stc:value"] = (PortUnit.Percent, 0m, 100m),
+        ["ind.stc:macd"] = (PortUnit.Unbounded, null, null),
         ["ind.bbands:upper"] = (PortUnit.Price, null, null),
         ["ind.bbands:middle"] = (PortUnit.Price, null, null),
         ["ind.bbands:lower"] = (PortUnit.Price, null, null),
