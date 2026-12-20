@@ -1,0 +1,279 @@
+# Funding spread reversal
+
+A BTC/ETH perpetual relative-value strategy that trades extreme differences in realized funding rates as a market-relative pair.
+
+> When BTC funding is unusually rich relative to ETH funding, BTC longs are paying more than ETH longs. The document shorts BTC and buys ETH in approximately equal notional; when the spread is equally negative it reverses the legs. The bet is relative crowding unwinding, not a directional crypto view.
+
+- Market: Binance USD-M `BTCUSDT-PERP` and `ETHUSDT-PERP`
+- Bars: synchronized 4h close-stamped provider bars
+- Signal: most recently settled 8h funding-rate spread
+- Structure: pure version-2 JSON strategy document, no compiled plugin
+- Result: reproducible engine backtest plus an independent Python verification script
+
+## Why this matters
+
+Perpetual funding is a direct positioning price: positive funding means longs pay shorts. A large BTC-minus-ETH funding spread says one market is more crowded long than the other. The strategy isolates that relative dislocation instead of shorting the market outright.
+
+In the January 2024-November 2026 dataset used here, the absolute BTC/ETH funding spread had a median of about 0.00259 percentage points per 8h. The default 0.015 threshold is in roughly the top 2% of absolute observations: 52 of 3,195 shared funding rows meet or exceed it before overlap and holding-time constraints.
+
+This is a small, slow research strategy, not a high-frequency funding capture system. Funding payments are only +34.71 USDT of the final account change; almost all of the reported P&amp;L comes from relative price movement after the funding extreme.
+
+## How it works
+
+```text
+Binance Vision monthly archives
+  BTC 4h klines + realized funding
+  ETH 4h klines + realized funding
+              |
+              v
+verified CSVs + local Parquet catalog
+              |
+              v
+latest settled BTC funding - latest settled ETH funding
+              |
+              v
+      abs(spread) >= 0.015%?
+              |
+      +-------+--------+
+      |                |
+ BTC too rich      ETH too rich
+ short BTC        long BTC
+ long ETH         short ETH
+      |                |
+      +-------+--------+
+              |
+   hold 12 x 4h bars (48h)
+              |
+       flatten both legs
+```
+
+| Component | What it does |
+| --- | --- |
+| `strategy.json` | Computes the funding spread, opens both legs, synchronizes instrument routing, and closes after 12 completed 4h bars |
+| `backtest.json` | Defines the margin netting venue, data ordering, latency, fill assumptions, starting balance, and document payload |
+| `tools/download_binance_vision.py` | Downloads monthly Binance Vision zips, checks each zip against Binance's published `.CHECKSUM`, converts klines to close-stamped bars, and writes file manifests |
+| `tools/prepare_catalog.py` | Builds the complete two-instrument catalog from the verified CSVs |
+| `tools/ImportFunding.cs` | Imports realized funding rows into the catalog; `catalog import-csv` currently supports bars, quotes, and trades only |
+| `tools/verify_result.py` | Independently checks data hashes, signal timing, pair structure, P&amp;L, funding payments, and the ending-balance identity |
+| `tools/run_parameter_study.py` | Generates and runs the 60-run threshold/holding-period batch study, then writes `sensitivity.csv` |
+| `result.json` | The engine output for the committed configuration |
+
+## Trading rules
+
+1. Use the most recently settled funding row visible at each primary BTC bar close. No future funding row is used.
+2. Compute `spreadPct = (btcFundingRate - ethFundingRate) * 100`, so 0.015 means 0.015 percentage points per 8h.
+3. If `spreadPct >= 0.015`, sell BTC perpetual and buy ETH perpetual.
+4. If `spreadPct <= -0.015`, buy BTC perpetual and sell ETH perpetual.
+5. Each leg uses 7.5% of the free USDT balance, so initial gross exposure is about 15% before rounding.
+6. Enter both legs as immediate-or-cancel limit orders priced at their own instrument's bar close. Wiring the instrument-specific close into the order is deliberate: it is what makes multi-instrument sizing use the correct leg price in this engine version.
+7. Hold for 12 completed 4h bars, measured as 48 hours fill-to-fill in the backtest, then flatten both legs at market.
+8. One pair at a time. Re-entry is allowed only after both legs have been closed.
+
+There is no price stop-loss. Risk is limited by small gross exposure, opposed legs, low leverage use, and the fixed time exit. That is a deliberate simplification, not a claim that the strategy is safe for unattended live trading.
+
+## Dataset and exact inputs
+
+Source: Binance Vision public monthly archives under `data/futures/um/monthly/`:
+
+- `klines/BTCUSDT/4h` and `klines/ETHUSDT/4h`
+- `fundingRate/BTCUSDT` and `fundingRate/ETHUSDT`
+- months `2024-01` through `2026-11`, inclusive
+
+The downloader checks every monthly zip against the `.CHECKSUM` file published beside it before reading it. Generated row counts and SHA-256 digests:
+
+| File | Rows | SHA-256 |
+| --- | ---: | --- |
+| `data/btcusdt/btcusdt-perp-4h-close-stamped.csv` | 6,390 | `bcfc9729142eaca4f55b3b0078fc68c5a3ee55039c6993b05019cc6d5deae495` |
+| `data/btcusdt/btcusdt-perp-funding.csv` | 3,195 | `1b87ba57f9c41b183d7e72de5064d01742819ecc947b1040bd8ddbf5c3fb6c8f` |
+| `data/ethusdt/ethusdt-perp-4h-close-stamped.csv` | 6,390 | `a45079658859ca3057ebe631d1079b4d8cbf2ad36cc65398fa27d8cbf1658e44` |
+| `data/ethusdt/ethusdt-perp-funding.csv` | 3,195 | `70ad63fab219297d1a82f8e9c1294fdc56cf33131adfef39b140db48b7fecf2f` |
+
+The bar range is 2024-01-01 04:00 UTC through 2026-12-01 00:00 UTC. Funding coverage ends at 2026-11-30 16:00 UTC. Raw kline open times are converted to the exact close instant (`open + 4h`, equivalent to Binance's `close_time + 1ms`), matching the close-stamped convention used by Bytex provider candles.
+
+No market data or generated catalog files are committed. They are recreated locally by the commands below.
+
+## Try it: exact reproduction
+
+Requirements: .NET 10 SDK, Python 3, and network access to `data.binance.vision`. Run everything from the repository root.
+
+1. Download the verified data and build the catalog.
+
+   ```sh
+   python3 examples/community/cipoklean-funding-spread-reversal/tools/prepare_catalog.py
+   ```
+
+   The catalog should contain 19,170 rows in four datasets: 6,390 bars per instrument and 3,195 funding rows per instrument. For a rebuild after the first run, add `--replace`; if the data directory is already present, `--skip-download` reuses it, and `verify_result.py` still checks the expected row counts and hashes.
+
+2. Validate the document.
+
+   ```sh
+   dotnet run --project src/Bytex.Cli -- documents validate \
+     --document examples/community/cipoklean-funding-spread-reversal/strategy.json \
+     --catalog examples/community/cipoklean-funding-spread-reversal/catalog \
+     --environment backtest
+   ```
+
+   Expected: `Funding spread reversal: valid (0 warnings)`.
+
+3. Run the backtest.
+
+   ```sh
+   dotnet run --project src/Bytex.Cli -- backtest \
+     --config examples/community/cipoklean-funding-spread-reversal/backtest.json \
+     --output examples/community/cipoklean-funding-spread-reversal/reports
+   ```
+
+4. Independently verify the generated result.
+
+   ```sh
+   python3 examples/community/cipoklean-funding-spread-reversal/tools/verify_result.py \
+     --result examples/community/cipoklean-funding-spread-reversal/reports/cipoklean-funding-spread-reversal/result.json
+   ```
+
+   Expected final line approximately:
+
+   ```text
+   VERIFY RESULT PASS: end 102019.20 USDT, total PnL 1984.48 USDT, max drawdown 0.83%, profit factor 1.21
+   ```
+
+The committed `result.json` is the output of this exact configuration on engine commit `a0e400c3438e29dd0839bca6b081491c097606b2` (`createdWith` in the document is bytex 0.11.0). Wall-clock fields such as `runStarted`, `runFinished`, and `elapsedSeconds` naturally differ between runs; deterministic trading outputs do not. In three repeated local runs, the generated `positions.csv`, `fills.csv`, `funding.csv`, `accounts.csv`, `orders.csv`, and `equity_USDT.csv` were byte-identical.
+
+## Reported result
+
+All amounts are USDT. The account starts with 100,000 USDT.
+
+| Metric | Value |
+| --- | ---: |
+| Data elements processed | 19,170 |
+| Entry/exit orders | 136 |
+| Position legs | 68, all closed |
+| Complete market-relative pairs | 34 |
+| Pair winners / losers | 21 / 13 |
+| Leg win rate | 55.9% |
+| Average fill-to-fill holding time | 48h |
+| Ending account balance | 102,019.19669765 |
+| Account balance change | +2,019.19669765 (+2.0192%) |
+| Engine position P&amp;L metric | +1,984.48186896 |
+| Funding payments, independently summed | +34.71482869 |
+| Commissions | 515.31939104 |
+| Maximum drawdown reported by engine | 838.25 (0.8296%) |
+| Profit factor | 1.2098 |
+| Sharpe / Sortino reported by engine | 0.64 / 1.02 |
+| Liquidations / faulted strategies | 0 / 0 |
+
+The accounting identity is exact:
+
+```text
+position PnL 1,984.48186896 + funding 34.71482869
+= account balance change 2,019.19669765
+```
+
+The engine's position-P&amp;L and equity figures omit funding payments even though its ending balance includes them. `verify_result.py` therefore reports both components instead of hiding the difference. Adding cumulative funding back to the equity curve changes maximum drawdown only slightly in this run, to about 835.44 USDT (0.8268%), because funding is small here.
+
+Yearly pair-level position P&amp;L was positive in each calendar year, but the sample is small:
+
+| Year | Pairs | Pair position P&amp;L | Winning pairs |
+| --- | ---: | ---: | ---: |
+| 2024 | 19 | +1,133.78 | 10 |
+| 2025 | 3 | +415.27 | 2 |
+| 2026 | 12 | +435.44 | 9 |
+
+Fees matter. Gross position P&amp;L before commissions was about 2,499.80 USDT, so commissions consumed about 20.6% of gross trading gains. This is inherent in a two-leg taker execution model.
+
+## Sensitivity and chronological split, not proof
+
+`tools/run_parameter_study.py` uses the engine's batch runner to cross five funding thresholds and four holding periods over three windows: 2024-2025, calendar 2026, and the full sample. It writes `sensitivity.csv`; 60 of 60 batch runs finished with no failures. The committed point is a round central point, not the grid maximum.
+
+At the committed 0.015 / 12-bar point, the chronological split is positive in both windows but small in the later one. Each window is a fresh 100,000 USDT run starting flat:
+
+| Window | Pairs | Pair winners | Ending balance | Account return | Position P&amp;L | Funding | Max drawdown | Profit factor |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2024-2025 | 22 | 12 | 101,574.62677125 | +1.5746% | +1,549.04266808 | +25.58410317 | 0.8296% | 1.2681 |
+| 2026 validation | 12 | 9 | 100,431.03230684 | +0.4310% | +422.09126640 | +8.94104044 | 0.6610% | 1.1162 |
+
+This is a useful chronological check, not a pristine out-of-sample experiment: the full dataset was inspected during development before the split was formalized. The validation sample is only 12 pairs and its mean pair P&amp;L is not statistically significant.
+
+The full-sample grid below uses ending-account return percentages, including funding, for threshold in percent per 8h and holding period in 4h bars. It tests parameter fragility; it is not validation.
+
+| Threshold \ Hold | 12 | 18 | 24 | 30 |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.010 | 2.08 | 0.02 | 1.58 | 3.39 |
+| 0.0125 | 3.21 | 2.07 | 0.87 | 0.77 |
+| 0.015 | **2.02** | 1.77 | 0.95 | 0.29 |
+| 0.0175 | 3.02 | 3.42 | 2.03 | 1.94 |
+| 0.020 | 1.39 | 1.90 | 1.25 | 0.65 |
+
+All 20 nearby full-sample grid points ended positive, 39 of 40 train/validation grid points ended positive, and the highest profit factors clustered at the more extreme 0.0175-0.020 thresholds. That dose-response pattern supports the hypothesis, but it does not establish statistical significance. At the default point there are only 34 full-sample pairs; the mean pair position P&amp;L has a simple t-statistic of about 1.27. Treat the result as a reproducible hypothesis with encouraging evidence, not as demonstrated alpha.
+
+To reproduce the complete study after building the catalog:
+
+```sh
+python3 examples/community/cipoklean-funding-spread-reversal/tools/run_parameter_study.py
+```
+
+## Timing and execution assumptions
+
+1. Funding is used only after its own timestamp is visible. Some Binance rows are stamped one millisecond after the exact 00/08/16 UTC boundary; those rows cannot affect the bar closing one millisecond earlier and are first acted on at the next 4h close.
+2. `backtest.json` deliberately orders the secondary ETH bars, then both funding datasets, then the primary BTC bars. Bytex's stable timestamp merge makes current funding visible before the primary-bar evaluation at exact timestamp ties while keeping secondary bars synchronized first.
+3. Venue latency is one second. Order event times are therefore one second after the decision bar.
+4. The document adds one to the position cache's zero-based `barsHeld` before comparing it with `holdBars`; the independent verifier checks the resulting 48h fill-to-fill duration rather than trusting that node's label.
+5. Because the input is 4h bars rather than tick or book data, the simulator still uses the last bar close as the available price. It cannot model price movement inside that one second or intrabar queue position.
+6. Entry orders are IOC limits at the close and the configuration uses `probFillOnLimit: 1`. In the simulation both legs fill completely. Real markets can partially fill or miss one leg, leaving unwanted directional exposure.
+7. Margin liquidation is enabled and no liquidation occurred. Gross exposure is small enough that this is expected in the sample, not a guarantee.
+
+## Safety and guardrails
+
+1. This is a reproducible research example, not investment advice and not a live-ready execution system.
+2. Pair entry is not atomic. A live deployment needs explicit detection and remediation for partial or missing legs.
+3. There is no catastrophic stop. A live deployment should add pair-level loss limits and operationally safe kill logic.
+4. The dataset covers one market regime and only BTC/ETH on Binance. Do not extrapolate to other pairs, venues, or future periods without new evidence.
+5. The grid and chronological split above do not remove selection bias. They guard against a single fragile parameter point, but the full dataset informed development.
+6. Funding rates, fee tiers, contract specifications, and venue behavior can change. Recheck instrument metadata and fees before any new run.
+
+## Repository structure
+
+```text
+cipoklean-funding-spread-reversal/
+├── .gitignore
+├── README.md
+├── strategy.json
+├── backtest.json
+├── result.json
+├── sensitivity.csv
+├── instrument.binance-btcusdt-perp.instrument
+├── instrument.binance-ethusdt-perp.instrument
+└── tools/
+    ├── download_binance_vision.py
+    ├── prepare_catalog.py
+    ├── verify_result.py
+    ├── run_parameter_study.py
+    ├── ImportFunding.cs
+    └── ImportFunding.csproj
+```
+
+Generated locally and intentionally not committed:
+
+```text
+data/       verified CSVs and manifests
+catalog/    local Parquet catalog
+reports/    fresh engine outputs
+tools/bin/  local .NET build output
+tools/obj/  local .NET build output
+```
+
+## Verification performed for this submission
+
+- Document validation with catalog context: valid, zero findings.
+- Backtest exit code 0 in repeated runs.
+- Three repeated final backtests produced identical deterministic order, position, fill, funding, account, and equity CSV artifacts.
+- Independent signal replay matched all 34 engine entry times and directions exactly.
+- Independent entry-notional check found BTC/ETH leg ratios from 0.9891 to 0.9999.
+- Independent leg P&amp;L recomputation matched exactly: price movement less entry and exit commissions.
+- Independent funding-payment recomputation matched within 5e-9 USDT per payment.
+- Position P&amp;L plus funding reconciled exactly to the ending account balance.
+- The 60-run parameter-study batch completed with 60 finished and 0 failed runs; two repeated studies produced byte-identical `sensitivity.csv` output.
+- Full clean engine build passed with 0 warnings and 0 errors; the clean full test suite passed 6,206 tests with 23 skipped at the same engine commit. With the final file set, `ShippedExampleTests` passes 14 of 15 cases; the only failure is this required `result.json`, which is currently misread as a strategy document because of known upstream issue `BYTEX-TRADE/bytex#4`.
+
+## AI disclosure
+
+This submission was designed and implemented with AI assistance. The data downloads, validation, backtests, repeated determinism checks, sensitivity runs, and independent reconciliation were executed locally; no performance figure in this README is copied from unrun model output.

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <Description>Imports the strategy's verified realized funding-rate CSV into a BYTEX catalog.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\src\Bytex.Data\Bytex.Data.csproj" />
+  </ItemGroup>
+
+</Project>

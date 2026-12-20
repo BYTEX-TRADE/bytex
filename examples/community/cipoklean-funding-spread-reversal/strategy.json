@@ -1,0 +1,100 @@
+{
+  "schemaVersion": "2.0",
+  "id": "cipoklean-funding-spread-reversal",
+  "name": "Funding spread reversal",
+  "description": "Trades BTCUSDT and ETHUSDT perpetuals as a market-relative pair when their realized funding rates diverge into the tail of the historical distribution. If BTC funding is at least 0.015 percentage points richer than ETH funding, the document shorts BTC and buys ETH in approximately equal balance-relative notional; if the spread is equally negative it does the reverse. The pair is held for twelve four-hour bars (48 hours), then both legs are flattened. Gross exposure is capped by construction at 15% of the free quote balance.",
+  "metadata": {
+    "template": false,
+    "tags": ["community", "funding", "relative-value", "perpetual", "btcusdt", "ethusdt"],
+    "createdWith": "bytex/0.11.0",
+    "difficulty": "advanced",
+    "runMode": "bar-close",
+    "marketRegime": "funding-dislocation"
+  },
+  "instruments": [
+    { "ref": "btc", "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP" },
+    { "ref": "eth", "marketKey": "bx-market:v2/BINANCE/ETHUSDT-PERP" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "btcMain", "instrument": "btc", "step": 4, "aggregation": "hour", "priceType": "last", "source": "provider" },
+    { "ref": "ethMain", "instrument": "eth", "step": 4, "aggregation": "hour", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "entrySpreadPct", "type": "decimal", "label": "Absolute funding spread entry threshold (% per 8h)", "value": "0.015", "min": "0.005", "max": "0.05", "step": "0.001" },
+    { "name": "holdBars", "type": "int", "label": "Holding period (4h bars)", "value": "12", "min": "6", "max": "60", "step": "1" },
+    { "name": "legPct", "type": "decimal", "label": "Free balance used per leg (%)", "value": "7.5", "min": "1", "max": "20", "step": "0.5" }
+  ],
+  "nodes": [
+    { "id": "btcBars", "type": "data.bars", "params": { "candleSeries": "btcMain" } },
+    { "id": "ethBars", "type": "data.bars", "params": { "candleSeries": "ethMain" } },
+    { "id": "btcFunding", "type": "data.funding", "params": { "instrument": "btc" } },
+    { "id": "ethFunding", "type": "data.funding", "params": { "instrument": "eth" } },
+    { "id": "spread", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "spreadNeg", "type": "ind.math", "params": { "op": "multiply", "value": "-1" } },
+    { "id": "btcRich", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "entrySpreadPct" } } },
+    { "id": "ethRich", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "entrySpreadPct" } } },
+    { "id": "flatEverywhere", "type": "risk.maxPositions", "params": { "max": 1, "thisInstrumentOnly": false } },
+    { "id": "btcEntry", "type": "cond.all" },
+    { "id": "ethEntry", "type": "cond.all" },
+
+    { "id": "sellBtc", "type": "act.order", "params": { "side": "sell", "orderType": "limit", "tif": "ioc", "sizing": { "mode": "percentOfBalance", "value": { "$param": "legPct" } }, "onlyWhenFlat": true, "tag": "btc-rich-short" } },
+    { "id": "buyEth", "type": "act.order", "params": { "side": "buy", "orderType": "limit", "tif": "ioc", "sizing": { "mode": "percentOfBalance", "value": { "$param": "legPct" } }, "onlyWhenFlat": true, "tag": "btc-rich-eth-long" } },
+    { "id": "buyBtc", "type": "act.order", "params": { "side": "buy", "orderType": "limit", "tif": "ioc", "sizing": { "mode": "percentOfBalance", "value": { "$param": "legPct" } }, "onlyWhenFlat": true, "tag": "eth-rich-long" } },
+    { "id": "sellEth", "type": "act.order", "params": { "side": "sell", "orderType": "limit", "tif": "ioc", "sizing": { "mode": "percentOfBalance", "value": { "$param": "legPct" } }, "onlyWhenFlat": true, "tag": "eth-rich-eth-short" } },
+
+    { "id": "btcBarValid", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "ethBarValid", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "btcPosition", "type": "data.position" },
+    { "id": "completedBarsHeld", "type": "ind.math", "params": { "op": "add", "value": "1" } },
+    { "id": "holdReached", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "holdBars" } } },
+    { "id": "gateBtc", "type": "flow.gate" },
+    { "id": "gateEth", "type": "flow.gate" },
+    { "id": "closeBtc", "type": "act.close" },
+    { "id": "closeEth", "type": "act.close" }
+  ],
+  "edges": [
+    { "from": "btcFunding:rate", "to": "spread:a" },
+    { "from": "ethFunding:rate", "to": "spread:b" },
+    { "from": "spread:value", "to": "spreadNeg:a" },
+    { "from": "spread:value", "to": "btcRich:a" },
+    { "from": "spreadNeg:value", "to": "ethRich:a" },
+    { "from": "btcRich:out", "to": "btcEntry:a" },
+    { "from": "flatEverywhere:ok", "to": "btcEntry:b" },
+    { "from": "ethRich:out", "to": "ethEntry:a" },
+    { "from": "flatEverywhere:ok", "to": "ethEntry:b" },
+
+    { "from": "btcEntry:out", "to": "sellBtc:trigger" },
+    { "from": "btcBars:close", "to": "sellBtc:price" },
+    { "from": "btcEntry:out", "to": "buyEth:trigger" },
+    { "from": "ethBars:close", "to": "buyEth:price" },
+    { "from": "ethEntry:out", "to": "buyBtc:trigger" },
+    { "from": "btcBars:close", "to": "buyBtc:price" },
+    { "from": "ethEntry:out", "to": "sellEth:trigger" },
+    { "from": "ethBars:close", "to": "sellEth:price" },
+
+    { "from": "btcBars:close", "to": "btcBarValid:a" },
+    { "from": "ethBars:close", "to": "ethBarValid:a" },
+    { "from": "btcPosition:barsHeld", "to": "completedBarsHeld:a" },
+    { "from": "completedBarsHeld:value", "to": "holdReached:a" },
+    { "from": "holdReached:out", "to": "gateBtc:in" },
+    { "from": "btcBarValid:out", "to": "gateBtc:enable" },
+    { "from": "holdReached:out", "to": "gateEth:in" },
+    { "from": "ethBarValid:out", "to": "gateEth:enable" },
+
+    { "from": "gateBtc:out", "to": "closeBtc:trigger" },
+    { "from": "gateEth:out", "to": "closeEth:trigger" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Waiting for a funding-spread extreme", "nodes": ["btcRich", "ethRich", "flatEverywhere", "btcEntry", "ethEntry"], "initial": true },
+    { "id": "btcShortEthLong", "name": "Short BTC / long ETH", "nodes": [] },
+    { "id": "btcLongEthShort", "name": "Long BTC / short ETH", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "btcShortEthLong", "on": "sellBtc:filled" },
+    { "from": "entry", "to": "btcLongEthShort", "on": "buyBtc:filled" },
+    { "from": "btcShortEthLong", "to": "entry", "on": "closeBtc:done" },
+    { "from": "btcLongEthShort", "to": "entry", "on": "closeBtc:done" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
