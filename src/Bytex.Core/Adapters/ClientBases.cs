@@ -240,8 +240,18 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
             return;
         }
 
-        foreach ((Model.Orders.Order order, SubmitOrderList list) in children)
+        foreach ((Model.Orders.Order held, SubmitOrderList list) in children)
         {
+            // The cached order is the one the engine has applied events to while this one waited, an amendment
+            // among them; it is the same object unless something replaced it.
+            Model.Orders.Order order = Services.Cache.Order(held.ClientOrderId) ?? held;
+            if (order.IsClosed)
+            {
+                // Closed while it waited - cancelled by its owner once an amendment had made it the engine's own to
+                // cancel. Sending it now would put an order nobody wants at the venue.
+                continue;
+            }
+
             Log.LogInformation("Releasing {ClientOrderId} at {Venue}: {Parent} has filled", order.ClientOrderId, Venue, parent);
             Services.MessageBus.Send(
                 Endpoints.OrderCoordinatorExecute,
@@ -261,6 +271,41 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
     }
 
     public abstract Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct);
+
+    /// <summary>
+    /// An amendment to an order this client is still holding for its parent is made here: the venue has never been
+    /// sent that order, so asking it to amend one gets a refusal at best, and the order would later go out at the
+    /// price the strategy had moved it away from. The held order is the cached one, so the update the engine applies
+    /// is what goes to the venue when the parent fills. Anything else goes to the adapter as before.
+    /// </summary>
+    Task IExecutionClient.ModifyOrderAsync(ModifyOrder command, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (Held(command.ClientOrderId) is not { } held)
+        {
+            return ModifyOrderAsync(command, ct);
+        }
+
+        Log.LogInformation("Amending {ClientOrderId} here: it is held at {Venue} until its parent fills", held.ClientOrderId, Venue);
+        GenerateOrderUpdated(held.StrategyId, held.MarketKey, held.ClientOrderId, null, command.Quantity ?? held.Quantity, command.Price, command.TriggerPrice, Clock.Timestamp);
+        return Task.CompletedTask;
+    }
+
+    private Model.Orders.Order? Held(ClientOrderId clientOrderId)
+    {
+        foreach (List<(Model.Orders.Order Order, SubmitOrderList List)> children in _heldChildren.Values)
+        {
+            foreach ((Model.Orders.Order order, _) in children)
+            {
+                if (order.ClientOrderId == clientOrderId)
+                {
+                    return order;
+                }
+            }
+        }
+
+        return null;
+    }
 
     public abstract Task CancelOrderAsync(CancelOrder command, CancellationToken ct);
 

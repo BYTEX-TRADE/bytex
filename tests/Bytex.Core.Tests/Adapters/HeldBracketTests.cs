@@ -235,6 +235,69 @@ public sealed class HeldBracketTests
     }
 
     [Fact]
+    public void An_exit_amended_while_it_waits_for_its_entry_goes_out_at_the_amended_price()
+    {
+        // A strategy moving its stop before the entry has filled is ordinary: a resting limit entry, a stop tightened
+        // as the market moves. The stop is held by the client, so the venue has never heard of it and cannot amend
+        // it. The amendment has to land on the held order, or the stop goes out at the level the strategy moved it
+        // away from. Driven through the real execution engine, which is what applies events to the cached order.
+        ExecHarness harness = new();
+        ClientOrderId parent = new("A-ENTRY");
+        LimitOrder entry = LimitOrder.Create(
+            TestOrders.Params("A-ENTRY", TestIds.BtcUsdt, OrderSide.Buy, "1.000", contingency: ContingencyType.Oto),
+            Price.Parse("50000.00"));
+        StopMarketOrder stopLoss = StopMarketOrder.Create(
+            TestOrders.Params("A-SL", TestIds.BtcUsdt, OrderSide.Sell, "1.000", contingency: ContingencyType.Ouo, parent: parent),
+            Price.Parse("45000.00"));
+        LimitOrder takeProfit = LimitOrder.Create(
+            TestOrders.Params("A-TP", TestIds.BtcUsdt, OrderSide.Sell, "1.000", contingency: ContingencyType.Ouo, parent: parent),
+            Price.Parse("55000.00"));
+        harness.Bus.Send(Endpoints.OrderCoordinatorExecute, Submit(List(entry, stopLoss, takeProfit)));
+        harness.Client.EmitSubmitted(entry);
+        harness.Client.EmitAccepted(entry, "V-ENTRY");
+
+        harness.Bus.Send(
+            Endpoints.OrderCoordinatorExecute,
+            new ModifyOrder(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, stopLoss.ClientOrderId, null, null, null, Price.Parse("47000.00"), null, Guid.NewGuid(), TestOrders.T0));
+        harness.Client.EmitFilled(entry, "T-1", "1.000", "50000.00");
+
+        SubmitOrder sentStop = Assert.Single(harness.Client.Received<SubmitOrder>(), s => s.Order.ClientOrderId == stopLoss.ClientOrderId);
+        Assert.Equal(Price.Parse("47000.00"), sentStop.Order.TriggerPrice);
+
+        // And the venue was never asked to amend an order it does not hold.
+        Assert.Empty(harness.Client.Received<ModifyOrder>());
+    }
+
+    [Fact]
+    public void An_exit_amended_and_then_cancelled_while_it_waits_is_not_sent_when_the_entry_fills()
+    {
+        // Once amended here the exit has heard from its client, so the engine cancels it on its own. The client must
+        // not then send it anyway when the entry fills.
+        ExecHarness harness = new();
+        ClientOrderId parent = new("C-ENTRY");
+        LimitOrder entry = LimitOrder.Create(
+            TestOrders.Params("C-ENTRY", TestIds.BtcUsdt, OrderSide.Buy, "1.000", contingency: ContingencyType.Oto),
+            Price.Parse("50000.00"));
+        StopMarketOrder stopLoss = StopMarketOrder.Create(
+            TestOrders.Params("C-SL", TestIds.BtcUsdt, OrderSide.Sell, "1.000", contingency: ContingencyType.Ouo, parent: parent),
+            Price.Parse("45000.00"));
+        harness.Bus.Send(Endpoints.OrderCoordinatorExecute, Submit(List(entry, stopLoss)));
+        harness.Client.EmitSubmitted(entry);
+        harness.Client.EmitAccepted(entry, "V-ENTRY");
+        harness.Bus.Send(
+            Endpoints.OrderCoordinatorExecute,
+            new ModifyOrder(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, stopLoss.ClientOrderId, null, null, null, Price.Parse("47000.00"), null, Guid.NewGuid(), TestOrders.T0));
+
+        harness.Bus.Send(
+            Endpoints.OrderCoordinatorExecute,
+            new CancelOrder(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, stopLoss.ClientOrderId, null, null, Guid.NewGuid(), TestOrders.T0));
+        harness.Client.EmitFilled(entry, "T-1", "1.000", "50000.00");
+
+        Assert.Equal(OrderStatus.Canceled, stopLoss.Status);
+        Assert.DoesNotContain(harness.Client.Received<SubmitOrder>(), s => s.Order.ClientOrderId == stopLoss.ClientOrderId);
+    }
+
+    [Fact]
     public async Task One_entry_filling_releases_only_its_own_exits()
     {
         // Two brackets at once is the ordinary case for a strategy that runs more than one instrument, and the hold
