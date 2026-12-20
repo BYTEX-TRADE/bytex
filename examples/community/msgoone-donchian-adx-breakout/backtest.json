@@ -1,16 +1,34 @@
 {
-  "engine": { "runId": "msgoone-donchian-adx-breakout", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "engine": {
+    "runId": "msgoone-donchian-adx-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
   "venues": [
-    { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
   ],
   "data": [
-    { "catalogPath": "../catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/4/last/provider" }
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/4/last/provider"
+    }
   ],
   "strategies": [
     {
       "providerId": "bytex.document",
       "name": "Donchian ADX breakout",
-      "payload": { "documentPath": "./strategy.json", "strategyId": "DonchianAdx-001" }
+      "payload": {
+        "documentPath": "examples/community/msgoone-donchian-adx-breakout/strategy.json",
+        "strategyId": "DonchianAdx-001"
+      }
     }
   ],
   "outputDirectory": "./reports"
