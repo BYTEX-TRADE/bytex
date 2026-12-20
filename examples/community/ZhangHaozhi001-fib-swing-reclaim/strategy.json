@@ -1,0 +1,357 @@
+{
+  "schemaVersion": "2.0",
+  "id": "zhanghaozhi001-fib-swing-reclaim",
+  "name": "Fibonacci swing reclaim in an uptrend",
+  "description": "Pullback entry, not a breakout: the last confirmed swing high and low define Fibonacci retracement levels of the up-move. The strategy buys only when the close reclaims the 61.8% retracement from below (the pullback has stopped falling and turned back up through the golden pocket), the EMA trend filter is still up, and RSI is not already stretched. The stop sits half an ATR below the 78.6% level, the target is the swing high the move is retracing from, and a time stop closes the trade if neither is reached within 120 bars. A 240-bar cooldown after every close keeps the strategy from re-entering the same pullback repeatedly and paying the spread and fees on churn.",
+  "metadata": {
+    "tags": [
+      "fibonacci",
+      "pullback",
+      "swing",
+      "community"
+    ],
+    "difficulty": "simple",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "swingStrength",
+      "type": "int",
+      "label": "Swing pivot strength (bars each side)",
+      "value": "10",
+      "min": "2",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "emaFast",
+      "type": "int",
+      "label": "Trend EMA fast period",
+      "value": "50",
+      "min": "2",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "emaSlow",
+      "type": "int",
+      "label": "Trend EMA slow period",
+      "value": "200",
+      "min": "5",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "rsiCap",
+      "type": "decimal",
+      "label": "RSI cap",
+      "value": "60",
+      "min": "30",
+      "max": "90",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance below 78.6% level (ATR)",
+      "value": "1",
+      "min": "0",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.25",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "swing",
+      "type": "level.swing",
+      "params": {
+        "strength": {
+          "$param": "swingStrength"
+        }
+      }
+    },
+    {
+      "id": "fib",
+      "type": "level.fib",
+      "params": {
+        "direction": "up"
+      }
+    },
+    {
+      "id": "emaFast",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "emaFast"
+        }
+      }
+    },
+    {
+      "id": "emaSlow",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "emaSlow"
+        }
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "reclaim",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "trendUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "notStretched",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiCap"
+        }
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "10"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "level",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 120
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 240,
+        "afterAnyClose": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "swing:bars"
+    },
+    {
+      "from": "swing:high",
+      "to": "fib:high"
+    },
+    {
+      "from": "swing:low",
+      "to": "fib:low"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaFast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaSlow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "fib:r618",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "emaSlow:value",
+      "to": "trendUp:b"
+    },
+    {
+      "from": "rsi:value",
+      "to": "notStretched:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "notStretched:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "fib:r786",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "fib:r786",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "swing:high",
+      "to": "protect:targetLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:d"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "reclaim",
+        "trendUp",
+        "notStretched",
+        "entry",
+        "cooldown"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
