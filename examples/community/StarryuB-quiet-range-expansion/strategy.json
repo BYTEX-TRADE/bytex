@@ -1,0 +1,85 @@
+{
+  "schemaVersion": "2.0",
+  "id": "community-quiet-range-expansion",
+  "name": "Quiet range expansion",
+  "description": "Buys a compressed range while it is still quiet: the last bars must fit inside a narrow band, money flow must be weak enough to say nobody is excited yet, and on-balance volume must have turned up, which is the accumulation the price has not shown. The trade is the expansion that follows, with an ATR stop and a 3R target.",
+  "metadata": {
+    "tags": ["order-flow", "obv", "mfi", "compression", "breakout"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "range"
+  },
+  "instruments": [{ "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "rangeLookback", "type": "int", "label": "Range lookback (bars)", "value": "20", "min": "5", "max": "120", "step": "1" },
+    { "name": "maxWidthPct", "type": "decimal", "label": "Range width ceiling (% of price)", "value": "0.6", "min": "0.1", "max": "3", "step": "0.1" },
+    { "name": "mfiPeriod", "type": "int", "label": "MFI period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "mfiCeiling", "type": "decimal", "label": "MFI ceiling (quiet money flow)", "value": "45", "min": "20", "max": "60", "step": "1" },
+    { "name": "obvLookback", "type": "int", "label": "OBV slope lookback (bars)", "value": "10", "min": "3", "max": "60", "step": "1" },
+    { "name": "atrMult", "type": "decimal", "label": "Stop distance (ATR)", "value": "2", "min": "0.5", "max": "5", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Target (R)", "value": "3", "min": "1", "max": "6", "step": "0.5" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1", "min": "0.1", "max": "5", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "range", "type": "level.range", "params": { "lookback": { "$param": "rangeLookback" }, "excludeCurrent": true } },
+    { "id": "width", "type": "ind.distance", "params": { "unit": "percent" } },
+    { "id": "narrow", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "maxWidthPct" } } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": { "$param": "mfiPeriod" } } },
+    { "id": "quiet", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "mfiCeiling" } } },
+    { "id": "obv", "type": "ind.obv", "params": {} },
+    { "id": "obvSlope", "type": "ind.slope", "params": { "lookback": { "$param": "obvLookback" } } },
+    { "id": "turningUp", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "atrSpan", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "atrMult" } } },
+    { "id": "stopPrice", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "buy", "type": "act.order", "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "50" },
+        "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": "0" } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": false, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": 0 } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "range:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "obv:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "range:high", "to": "width:value" },
+    { "from": "range:low", "to": "width:reference" },
+    { "from": "width:value", "to": "narrow:a" },
+    { "from": "mfi:value", "to": "quiet:a" },
+    { "from": "obv:value", "to": "obvSlope:value" },
+    { "from": "obvSlope:value", "to": "turningUp:a" },
+    { "from": "narrow:out", "to": "entry:a" },
+    { "from": "quiet:out", "to": "entry:b" },
+    { "from": "turningUp:out", "to": "entry:c" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "atr:value", "to": "atrSpan:a" },
+    { "from": "bars:close", "to": "stopPrice:a" },
+    { "from": "atrSpan:value", "to": "stopPrice:b" },
+    { "from": "stopPrice:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "stopPrice:value", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["narrow", "quiet", "turningUp", "entry"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
