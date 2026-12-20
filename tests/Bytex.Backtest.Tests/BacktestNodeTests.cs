@@ -174,6 +174,30 @@ public sealed class BacktestNodeTests : IDisposable
         Assert.Single(report.RootElement.GetProperty("positions").EnumerateArray(), p => p.GetProperty("exitReason").GetString() == "shutdown");
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(5)]
+    public async Task Terminal_close_on_a_venue_with_latency_carries_out_the_close_when_its_latency_elapses(int? chunk)
+    {
+        await WriteGoldenCatalogAsync();
+        // The second entry fills at 00:09:00.1 and the run ends at 00:09:30 with that position open.
+        UnixNanos end = GoldenEmaCrossBacktestTests.Bars(_spot)[8].CreatedTime.Add(TimeSpan.FromSeconds(30));
+        var golden = GoldenRun("terminal-latency", end: end);
+        var run = golden with
+        {
+            ChunkSize = chunk,
+            ClosePositionsAtEnd = true,
+            Venues = [golden.Venues.Single() with { Latency = TimeSpan.FromMilliseconds(100) }],
+        };
+
+        var result = await NodeWithEmaProvider().RunAsync(run);
+
+        Assert.True(result.ClosePositionsAtEnd);
+        Assert.All(result.Positions, p => Assert.NotNull(p.TsClosed));
+        var shutdown = Assert.Single(result.Positions, p => p.ExitReason == "shutdown");
+        Assert.Equal(end.Add(TimeSpan.FromMilliseconds(100)), shutdown.TsClosed);
+    }
+
     [Fact]
     public async Task Run_from_configuration_reproduces_the_hand_derived_golden_backtest()
     {

@@ -419,6 +419,13 @@ public sealed class BacktestEngine : IDisposable
             {
                 PaperShutdown.Flatten(strategy, _tradingRuntime, cancelOrders: true, closePositions: true);
             }
+
+            // A venue with latency holds the cancels and closes until it elapses, as Paper does.
+            while (!StoppedOnFault && _exchanges.Values.Select(x => x.NextDueTime).Where(t => t is not null).Min() is { } due)
+            {
+                Advance(due);
+            }
+
             if (Cache.PositionsOpen().Count != 0 || Cache.OrdersOpen().Count != 0)
             {
                 throw new InvalidOperationException("Stop and close could not finish with the available prices and liquidity.");
