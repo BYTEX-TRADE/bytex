@@ -1,0 +1,481 @@
+{
+  "schemaVersion": "2.0",
+  "id": "dodamyofficial-bb-squeeze-bandwalk",
+  "name": "BB squeeze latch band-walk",
+  "description": "A flow latch arms when Bollinger bandwidth falls into a squeeze; the first close above the upper band while the middle band is rising enters, sized by the ATR stop (close - 1.5 ATR), with a 3R target, an ATR trail from 1R, a cooldown after a loss and a daily loss limit.",
+  "metadata": {
+    "tags": [
+      "volatility",
+      "squeeze",
+      "bollinger",
+      "breakout",
+      "band-walk"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "bbPeriod",
+      "type": "int",
+      "label": "Bollinger period",
+      "value": "20",
+      "min": "5",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "bbK",
+      "type": "decimal",
+      "label": "Band width (sigma)",
+      "value": "2",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "zPeriod",
+      "type": "int",
+      "label": "Bandwidth z-score lookback (bars)",
+      "value": "240",
+      "min": "20",
+      "max": "2000",
+      "step": "10"
+    },
+    {
+      "name": "squeezeZ",
+      "type": "decimal",
+      "label": "Squeeze threshold (z of bandwidth)",
+      "value": "-1.5",
+      "min": "-3",
+      "max": "0",
+      "step": "0.05"
+    },
+    {
+      "name": "slopeBars",
+      "type": "int",
+      "label": "Middle-band slope window (bars)",
+      "value": "20",
+      "min": "2",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "2",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of balance)",
+      "value": "1",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "maxNotional",
+      "type": "decimal",
+      "label": "Estimated order value ceiling (USDT)",
+      "value": "100000",
+      "min": "100",
+      "max": "10000000",
+      "step": "1000"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Take-profit target (R)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.5"
+    },
+    {
+      "name": "trailAfterR",
+      "type": "decimal",
+      "label": "Trail starts after (R)",
+      "value": "1",
+      "min": "0",
+      "max": "10",
+      "step": "0.25"
+    },
+    {
+      "name": "trailAtr",
+      "type": "decimal",
+      "label": "Trail distance behind the close (ATR)",
+      "value": "2",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "720",
+      "min": "0",
+      "max": "100000",
+      "step": "1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a loss (bars)",
+      "value": "240",
+      "min": "0",
+      "max": "5000",
+      "step": "1"
+    },
+    {
+      "name": "dailyLossPct",
+      "type": "decimal",
+      "label": "Daily loss limit (% of free balance)",
+      "value": "2",
+      "min": "0.1",
+      "max": "50",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "bb",
+      "type": "ind.bbands",
+      "params": {
+        "period": {
+          "$param": "bbPeriod"
+        },
+        "k": {
+          "$param": "bbK"
+        }
+      }
+    },
+    {
+      "id": "bwz",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      }
+    },
+    {
+      "id": "squeeze",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "squeezeZ"
+        }
+      }
+    },
+    {
+      "id": "armed",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "slope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": {
+          "$param": "slopeBars"
+        },
+        "percent": false
+      }
+    },
+    {
+      "id": "rising",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "breakout",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      }
+    },
+    {
+      "id": "daily",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": {
+          "$param": "dailyLossPct"
+        },
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "setupA",
+      "type": "cond.all"
+    },
+    {
+      "id": "setupB",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "stopOffset",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "atrMult"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxNotional": {
+            "$param": "maxNotional"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level"
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": {
+            "$param": "trailAfterR"
+          },
+          "to": "atr",
+          "value": {
+            "$param": "trailAtr"
+          }
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bb:width",
+      "to": "bwz:value"
+    },
+    {
+      "from": "bwz:value",
+      "to": "squeeze:a"
+    },
+    {
+      "from": "squeeze:out",
+      "to": "armed:set"
+    },
+    {
+      "from": "bb:middle",
+      "to": "slope:value"
+    },
+    {
+      "from": "slope:value",
+      "to": "rising:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "bb:upper",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "breakout:out",
+      "to": "setupA:a"
+    },
+    {
+      "from": "armed:out",
+      "to": "setupA:b"
+    },
+    {
+      "from": "rising:out",
+      "to": "setupB:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "setupB:b"
+    },
+    {
+      "from": "daily:ok",
+      "to": "setupB:c"
+    },
+    {
+      "from": "setupA:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "setupB:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopOffset:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "stopOffset:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "squeeze",
+        "armed",
+        "rising",
+        "breakout",
+        "setupA",
+        "setupB",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
