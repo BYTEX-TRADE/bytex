@@ -682,6 +682,13 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     ["price"] = Json.Fmt(price.Value),
                     ["newClientOrderId"] = VenueOid(order.ClientOrderId),
                 };
+
+                // The replacement is a new order, so an iceberg stays one only if it is asked for again.
+                if (order.DisplayQuantity is { } display)
+                {
+                    q["icebergQty"] = Json.Fmt(display.Value);
+                }
+
                 using JsonDocument doc = await _http.PostSignedAsync("/api/v3/order/cancelReplace", q, 1, ct).ConfigureAwait(false);
                 GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, quantity, price, null, Clock.Timestamp);
             }
