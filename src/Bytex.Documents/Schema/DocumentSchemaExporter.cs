@@ -25,7 +25,7 @@ public static class DocumentSchemaExporter
             ["additionalProperties"] = false,
             ["properties"] = new JsonObject
             {
-                ["schemaVersion"] = new JsonObject { ["type"] = "string", ["pattern"] = "^1\\.[0-9]+$" },
+                ["schemaVersion"] = new JsonObject { ["type"] = "string", ["pattern"] = "^2\\.[0-9]+$" },
                 ["id"] = new JsonObject { ["type"] = "string" },
                 ["name"] = new JsonObject { ["type"] = "string", ["minLength"] = 1 },
                 ["description"] = new JsonObject { ["type"] = "string" },
