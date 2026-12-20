@@ -1,0 +1,26 @@
+{
+  "engine": { "runId": "range-midpoint-reclaim-btcusdt-1h-2023-2025", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "OhlcPath",
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillModelSeed": 20261220,
+      "fees": { "mode": "custom", "maker": 0.001, "taker": 0.001 }
+    }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/60/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Range midpoint reclaim",
+      "payload": { "documentPath": "examples/community/jin0502-range-midpoint-reclaim/strategy.json", "strategyId": "RangeMidpointReclaim-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

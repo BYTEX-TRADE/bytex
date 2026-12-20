@@ -1,0 +1,33 @@
+{
+  "id": "range-compression-ratio",
+  "name": "Range Compression Ratio",
+  "kind": "indicator",
+  "engineFormat": "Bytex.Indicators custom indicator (derive from Indicator, Update(Bar)); factory name RANGE_COMPRESSION",
+  "formula": "RCR(period) = (highest high - lowest low over period) / (period * mean true range over period)",
+  "inputs": [
+    "bar.high",
+    "bar.low",
+    "bar.close"
+  ],
+  "parameters": [
+    {
+      "name": "period",
+      "type": "int",
+      "default": 30,
+      "min": 2,
+      "max": 200
+    }
+  ],
+  "outputs": [
+    {
+      "name": "value",
+      "kind": "series",
+      "range": "(0, period]",
+      "interpretation": "near 1 = range is one average bar wide (compressed); near period = one-directional expansion"
+    }
+  ],
+  "warmup": "period bars; IsInitialized false before that",
+  "reset": "clears rolling window",
+  "rationale": "Separates a quiet base (reclaim entries) from an already-expanded move using only range geometry; no volume or book input needed.",
+  "referenceImplementation": "indicator.cs"
+}

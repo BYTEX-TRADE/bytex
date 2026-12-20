@@ -1,0 +1,183 @@
+{
+  "schemaVersion": "2.0",
+  "id": "range-midpoint-reclaim",
+  "name": "Range midpoint reclaim",
+  "description": "Long when EMA(8) crosses above the midpoint of the prior 30-bar Donchian range; 1.5% stop, 4.5% target, 120-bar time stop, 25% of balance per position, long only, one position at a time.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "community",
+      "donchian",
+      "ema",
+      "reclaim"
+    ],
+    "difficulty": "simple",
+    "runMode": "constant"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 60,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "emaPeriod",
+      "type": "int",
+      "label": "EMA period",
+      "value": "8",
+      "min": "2",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "donchianPeriod",
+      "type": "int",
+      "label": "Donchian period",
+      "value": "30",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "stopPercent",
+      "type": "decimal",
+      "label": "Stop (% of fill)",
+      "value": "1.5",
+      "min": "0.1",
+      "max": "50",
+      "step": "0.1"
+    },
+    {
+      "name": "targetPercent",
+      "type": "decimal",
+      "label": "Target (% from entry)",
+      "value": "4.5",
+      "min": "0.1",
+      "max": "100",
+      "step": "0.1"
+    },
+    {
+      "name": "sizePercent",
+      "type": "decimal",
+      "label": "Size (% of balance)",
+      "value": "25",
+      "min": "1",
+      "max": "100",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "ema",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      }
+    },
+    {
+      "id": "range",
+      "type": "ind.donchian",
+      "params": {
+        "period": {
+          "$param": "donchianPeriod"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "reclaim",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "sizePercent"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "percent",
+          "offset": {
+            "value": {
+              "$param": "stopPercent"
+            }
+          }
+        },
+        "target": {
+          "unit": "percent",
+          "value": {
+            "$param": "targetPercent"
+          }
+        },
+        "trail": {
+          "enabled": false
+        },
+        "timeStopBars": 120
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "ema:value",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "range:middle",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
