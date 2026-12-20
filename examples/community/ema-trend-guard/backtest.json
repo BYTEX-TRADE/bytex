@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "strategy": "ema-trend-guard",
+  "strategyId": "community-ema-trend-guard-jin0502",
+  "author": "jin0502",
+  "engine": "bytex/0.11.0",
+  "status": "pinned_not_run",
+  "data": {
+    "source": "provider candles via Bytex simulator",
+    "marketKey": "bx-market:v2/SIM/BTCUSDT",
+    "symbol": "BTCUSDT",
+    "intervalMinutes": 15,
+    "warmupBars": 288,
+    "range": "to be pinned with the first executed run; do not change after seeing results"
+  },
+  "execution": {
+    "initialCapital": 10000,
+    "currency": "USDT",
+    "feeBps": 5,
+    "slippageBps": 2,
+    "latencyBars": 1,
+    "fillModel": "next-bar-open",
+    "positionSizeBtc": 0.01,
+    "longOnly": true
+  },
+  "parameters": { "fast": 12, "slow": 48, "size": 0.01 },
+  "reproducibility": {
+    "seed": 42,
+    "deterministic": true,
+    "notes": "Record the exact command, commit SHA, data range and bar count in result.json when executed."
+  }
+}
