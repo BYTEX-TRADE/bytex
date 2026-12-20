@@ -30,6 +30,14 @@ public class IndicatorContractTests
         ["spanB"] = "4",
         ["displacement"] = "2",
         ["levels"] = "1",
+        ["roc1"] = "2",
+        ["roc2"] = "3",
+        ["roc3"] = "4",
+        ["roc4"] = "5",
+        ["sma1"] = "2",
+        ["sma2"] = "2",
+        ["sma3"] = "2",
+        ["sma4"] = "3",
     };
 
     /// <summary>

@@ -27,6 +27,7 @@ internal static class Check
         RelativeStrengthIndex rsi => [rsi.Value],
         MovingAverageConvergenceDivergence macd => [macd.Value, macd.Signal, macd.Histogram],
         RateOfChange roc => [roc.Value],
+        KnowSureThing kst => [kst.Value, kst.Signal, kst.Histogram],
         Stochastics stoch => [stoch.ValueK, stoch.ValueD],
         OnBalanceVolume obv => [obv.Value],
         AverageTrueRange atr => [atr.Value],

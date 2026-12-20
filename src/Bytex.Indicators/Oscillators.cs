@@ -295,3 +295,114 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Know Sure Thing (KST): Martin Pring's weighted sum of four SMA-smoothed Rate-of-Change series,
+/// paired with an SMA signal line and histogram.
+/// </summary>
+public sealed class KnowSureThing : Indicator
+{
+    public const int DefaultRoc1Period = 10;
+    public const int DefaultRoc2Period = 15;
+    public const int DefaultRoc3Period = 20;
+    public const int DefaultRoc4Period = 30;
+    public const int DefaultSma1Period = 10;
+    public const int DefaultSma2Period = 10;
+    public const int DefaultSma3Period = 10;
+    public const int DefaultSma4Period = 15;
+    public const int DefaultSignalPeriod = 9;
+
+    private readonly RateOfChange _roc1;
+    private readonly RateOfChange _roc2;
+    private readonly RateOfChange _roc3;
+    private readonly RateOfChange _roc4;
+    private readonly SimpleMovingAverage _sma1;
+    private readonly SimpleMovingAverage _sma2;
+    private readonly SimpleMovingAverage _sma3;
+    private readonly SimpleMovingAverage _sma4;
+    private readonly SimpleMovingAverage _signal;
+
+    public KnowSureThing(
+        int roc1 = DefaultRoc1Period,
+        int roc2 = DefaultRoc2Period,
+        int roc3 = DefaultRoc3Period,
+        int roc4 = DefaultRoc4Period,
+        int sma1 = DefaultSma1Period,
+        int sma2 = DefaultSma2Period,
+        int sma3 = DefaultSma3Period,
+        int sma4 = DefaultSma4Period,
+        int signalPeriod = DefaultSignalPeriod,
+        PriceType priceType = PriceType.Last)
+        : base($"KST({roc1},{roc2},{roc3},{roc4},{sma1},{sma2},{sma3},{sma4},{signalPeriod})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(roc1, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(roc2, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(roc3, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(roc4, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(sma1, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(sma2, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(sma3, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(sma4, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(signalPeriod, 1);
+
+        _roc1 = new RateOfChange(roc1, priceType);
+        _roc2 = new RateOfChange(roc2, priceType);
+        _roc3 = new RateOfChange(roc3, priceType);
+        _roc4 = new RateOfChange(roc4, priceType);
+        _sma1 = new SimpleMovingAverage(sma1);
+        _sma2 = new SimpleMovingAverage(sma2);
+        _sma3 = new SimpleMovingAverage(sma3);
+        _sma4 = new SimpleMovingAverage(sma4);
+        _signal = new SimpleMovingAverage(signalPeriod);
+    }
+
+    /// <summary>Weighted sum: 1*RCMA1 + 2*RCMA2 + 3*RCMA3 + 4*RCMA4.</summary>
+    public decimal Value { get; private set; }
+
+    /// <summary>SMA signal line of <see cref="Value"/>.</summary>
+    public decimal Signal { get; private set; }
+
+    /// <summary>Histogram: <see cref="Value"/> - <see cref="Signal"/>.</summary>
+    public decimal Histogram => Value - Signal;
+
+    public override void UpdateRaw(decimal value)
+    {
+        HasInputs = true;
+
+        _roc1.UpdateRaw(value);
+        _roc2.UpdateRaw(value);
+        _roc3.UpdateRaw(value);
+        _roc4.UpdateRaw(value);
+
+        if (_roc1.IsInitialized) _sma1.UpdateRaw(_roc1.Value);
+        if (_roc2.IsInitialized) _sma2.UpdateRaw(_roc2.Value);
+        if (_roc3.IsInitialized) _sma3.UpdateRaw(_roc3.Value);
+        if (_roc4.IsInitialized) _sma4.UpdateRaw(_roc4.Value);
+
+        if (!_sma1.IsInitialized || !_sma2.IsInitialized || !_sma3.IsInitialized || !_sma4.IsInitialized)
+        {
+            return;
+        }
+
+        Value = _sma1.Value + (2m * _sma2.Value) + (3m * _sma3.Value) + (4m * _sma4.Value);
+        _signal.UpdateRaw(Value);
+        Signal = _signal.Value;
+        IsInitialized = _signal.IsInitialized;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _roc1.Reset();
+        _roc2.Reset();
+        _roc3.Reset();
+        _roc4.Reset();
+        _sma1.Reset();
+        _sma2.Reset();
+        _sma3.Reset();
+        _sma4.Reset();
+        _signal.Reset();
+        Value = 0m;
+        Signal = 0m;
+    }
+}

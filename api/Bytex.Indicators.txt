@@ -138,6 +138,22 @@ class Bytex.Indicators.KeltnerChannel : Bytex.Indicators.Indicator, Bytex.Core.I
     Update(Bytex.Core.Model.Data.Bar bar) -> System.Void
     UpdateRaw(System.Decimal value) -> System.Void
     Upper : System.Decimal { get; }
+class Bytex.Indicators.KnowSureThing : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
+    .ctor(System.Int32 roc1 = 10, System.Int32 roc2 = 15, System.Int32 roc3 = 20, System.Int32 roc4 = 30, System.Int32 sma1 = 10, System.Int32 sma2 = 10, System.Int32 sma3 = 10, System.Int32 sma4 = 15, System.Int32 signalPeriod = 9, Bytex.Core.Model.PriceType priceType = 4)
+    DefaultRoc1Period = 10 : System.Int32
+    DefaultRoc2Period = 15 : System.Int32
+    DefaultRoc3Period = 20 : System.Int32
+    DefaultRoc4Period = 30 : System.Int32
+    DefaultSignalPeriod = 9 : System.Int32
+    DefaultSma1Period = 10 : System.Int32
+    DefaultSma2Period = 10 : System.Int32
+    DefaultSma3Period = 10 : System.Int32
+    DefaultSma4Period = 15 : System.Int32
+    Histogram : System.Decimal { get; }
+    Reset() -> System.Void
+    Signal : System.Decimal { get; }
+    UpdateRaw(System.Decimal value) -> System.Void
+    Value : System.Decimal { get; }
 class Bytex.Indicators.LinearRegression : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
     .ctor(System.Int32 period = 20, Bytex.Core.Model.PriceType priceType = 4)
     DefaultPeriod = 20 : System.Int32
