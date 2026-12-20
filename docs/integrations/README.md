@@ -45,6 +45,19 @@ candles. Nothing in it places, amends or cancels an order - what needs a key and
 a live order is a rehearsal against each venue, which is a checklist rather than
 a test.
 
+Expect longer when some venues cannot be reached from where you run it: a
+run from a cloud VM whose egress IP several venues refuse on geographic
+grounds took nine and a half minutes, most of it waiting on those venues
+(#425). Geographic refusal can also differ per endpoint of the same venue -
+in that run KuCoin's spot listing calls passed while its candle-history
+endpoint returned error 400302 ("Your IP is from restricted area") - so a
+partial pass with venue refusals in the log is a statement about the
+runner's location, not about the adapters. One environment caveat: on a VM
+whose egress proxy intercepts loopback connections, `dotnet test` may abort
+before any test runs ("vstest.console process failed to connect to testhost
+process"); that is the proxy answering the testhost's loopback socket, not a
+venue or engine failure.
+
 What it asserts is what a parse cannot fake: that a listing has markets in it,
 that every market carries the increments and precisions each order is built from,
 that a derivative family still publishes what it requires and the ceiling it
