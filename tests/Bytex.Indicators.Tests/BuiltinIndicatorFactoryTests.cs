@@ -15,7 +15,7 @@ public class BuiltinIndicatorFactoryTests
     {
         string[] documented =
         [
-            "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
+            "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON", "MD",
             "ICHIMOKU", "SUPERTREND", "PSAR", "CCI", "MFI", "CMO", "LINREG", "BOOKIMB",
         ];
 
@@ -38,6 +38,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("SMA", typeof(SimpleMovingAverage), "SMA(20)")]
     [InlineData("EMA", typeof(ExponentialMovingAverage), "EMA(20)")]
     [InlineData("WMA", typeof(WeightedMovingAverage), "WMA(20)")]
+    [InlineData("MD", typeof(McGinleyDynamic), "MD(20)")]
     [InlineData("DEMA", typeof(DoubleExponentialMovingAverage), "DEMA(20)")]
     [InlineData("HMA", typeof(HullMovingAverage), "HMA(20)")]
     [InlineData("VWAP", typeof(VolumeWeightedAveragePrice), "VWAP")]
@@ -66,6 +67,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("SMA", "period=7", "SMA(7)")]
     [InlineData("EMA", "period=9", "EMA(9)")]
     [InlineData("WMA", "period=3", "WMA(3)")]
+    [InlineData("MD", "period=12", "MD(12)")]
     [InlineData("DEMA", "period=30", "DEMA(30)")]
     [InlineData("HMA", "period=16", "HMA(16)")]
     [InlineData("RSI", "period=2", "RSI(2)")]
