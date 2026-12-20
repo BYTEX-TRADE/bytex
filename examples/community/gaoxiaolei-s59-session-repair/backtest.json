@@ -1,0 +1,13 @@
+{
+  "engine": { "runId": "session-repair", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [{ "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT"] }],
+  "data": [{
+    "catalogPath": "./session-catalog", "dataKind": "bars",
+    "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+  }],
+  "strategies": [{
+    "providerId": "bytex.document", "name": "Session repair",
+    "payload": { "documentPath": "./examples/community/gaoxiaolei-s59-session-repair/strategy.json", "strategyId": "SessionRepair-001" }
+  }],
+  "outputDirectory": "./session-reports"
+}
