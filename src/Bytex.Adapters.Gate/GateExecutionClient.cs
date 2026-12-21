@@ -568,13 +568,7 @@ public sealed class GateExecutionClient : ExecutionClientBase
                 ["status"] = openOnly ? "open" : "finished",
             };
 
-            JsonElement data = await _http.GetSignedAsync("/spot/orders", query, ct).ConfigureAwait(false);
-            if (data.ValueKind != JsonValueKind.Array)
-            {
-                continue;
-            }
-
-            foreach (JsonElement o in data.EnumerateArray())
+            await foreach (JsonElement o in _http.PagesAsync("/spot/orders", query, ct).ConfigureAwait(false))
             {
                 if (ParseOrder(o) is { } report
                     && (openOnly || ((start is not { } from || report.TsLast >= from)

@@ -135,6 +135,40 @@ public sealed class GateRecordedExecutionTests
         Assert.Equal(OrderStatus.Canceled, Assert.Single(await f.Client.GenerateOrderStatusReportsAsync(_btc, null, null, false, CancellationToken.None)).OrderStatus);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Spot_order_status_reports_include_orders_beyond_the_first_hundred(bool openOnly)
+    {
+        using Fixture f = new(GateProductType.Spot);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        string Page(int first, int count) => JsonSerializer.Serialize(Enumerable.Range(first, count).Select(i => new
+        {
+            id = i.ToString(), text = "t-O-" + i, currency_pair = "BTC_USDT", type = "limit", side = "buy",
+            status = openOnly ? "open" : "closed", finish_as = openOnly ? "open" : "filled",
+            amount = "1", left = openOnly ? "1" : "0", price = "83000", time_in_force = "gtc",
+            create_time_ms = 1790350000123L, update_time_ms = 1790350100456L,
+        }));
+        List<string> queries = [];
+        f.Reply = uri =>
+        {
+            queries.Add(uri.Query);
+            return uri.Query.Contains("page=2", StringComparison.Ordinal) ? Page(100, 2) : Page(1, 100);
+        };
+
+        var reports = await f.Client.GenerateOrderStatusReportsAsync(_btc, null, null, openOnly, CancellationToken.None);
+
+        Assert.Equal(101, reports.Count);
+        Assert.Equal(101, reports.Select(r => r.VenueOrderId).Distinct().Count());
+        Assert.Contains(reports, r => r.VenueOrderId.Value == "101");
+        Assert.Equal(2, queries.Count);
+        Assert.All(queries, q =>
+        {
+            Assert.Contains("currency_pair=BTC_USDT", q);
+            Assert.Contains(openOnly ? "status=open" : "status=finished", q);
+        });
+    }
+
     [Fact]
     public async Task Spot_open_orders_precede_the_window_but_remain_in_the_snapshot()
     {
