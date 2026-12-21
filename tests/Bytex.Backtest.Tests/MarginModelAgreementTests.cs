@@ -42,6 +42,26 @@ public sealed class MarginModelAgreementTests
         .Quote(2000, 50_000.0m, 50_000.0m, size: 100m)
         .Run();
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Margin_keeps_the_between_tick_average_of_valid_fills(bool tiered)
+    {
+        using SimHarness sim = SimHarness.Perp(Options(tiered ? Tiers() : null, bypassRisk: true));
+        sim.Quote(1000, 49_999.9m, 49_999.9m)
+            .At(1200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(0.5m))))
+            .Quote(2000, 50_000m, 50_000m)
+            .At(2200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1.5m))))
+            .Quote(3000, 50_000m, 50_000m).Run();
+
+        // 99,999.95 USDT in fills, just below the 100,000 tier. Only order prices need a tick.
+        Assert.Equal(2m, sim.Exchange.NetPosition(sim.Id));
+        MarginBalance margin = Assert.Single(Assert.IsType<MarginAccount>(sim.Account).Margins.Values);
+        Assert.Equal(4_999.9975m, margin.Initial.Amount);
+        Assert.Equal(2_499.99875m, margin.Maintenance.Amount);
+        Assert.Equal(margin.Initial, sim.Account.BalanceLocked(Currencies.USDT));
+    }
+
     [Fact]
     public void Adding_to_a_position_requires_the_tier_of_the_final_size()
     {
