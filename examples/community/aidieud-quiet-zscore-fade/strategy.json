@@ -1,0 +1,413 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Mean reversion in a quiet market: buys only when price sits far below its rolling mean (z-score), RSI is oversold, and the recent range is narrow, with the setup held for several bars. Exits at a 1.2R target, on a stop under the range low, or on a time stop. Long-only spot, one position at a time, cooldown after a losing close.",
+  "edges": [
+    {
+      "from": "bars:close",
+      "to": "zscore:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "range:high",
+      "to": "rangeWidth:value"
+    },
+    {
+      "from": "range:low",
+      "to": "rangeWidth:reference"
+    },
+    {
+      "from": "zscore:value",
+      "to": "zLow:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiLow:a"
+    },
+    {
+      "from": "rangeWidth:value",
+      "to": "quiet:a"
+    },
+    {
+      "from": "zLow:out",
+      "to": "stretched:a"
+    },
+    {
+      "from": "rsiLow:out",
+      "to": "stretched:b"
+    },
+    {
+      "from": "stretched:out",
+      "to": "held:in"
+    },
+    {
+      "from": "held:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "quiet:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "setup:c"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "range:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "range:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "vunguyet-quiet-zscore-fade",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "medium",
+    "marketRegime": "ranging",
+    "runMode": "constant",
+    "tags": [
+      "mean-reversion",
+      "ranging",
+      "community"
+    ]
+  },
+  "name": "Quiet z-score fade",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "zscore",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      },
+      "type": "ind.zscore"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "range",
+      "params": {
+        "lookback": {
+          "$param": "rangeLookback"
+        }
+      },
+      "type": "level.range"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "rangeWidth",
+      "params": {
+        "unit": "percent"
+      },
+      "type": "ind.distance"
+    },
+    {
+      "id": "zLow",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "zEntry"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rsiLow",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "rsiMax"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "quiet",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "maxRangeWidthPercent"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "stretched",
+      "type": "cond.all"
+    },
+    {
+      "id": "held",
+      "params": {
+        "bars": {
+          "$param": "holdBars"
+        }
+      },
+      "type": "cond.holdFor"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": {
+            "$param": "maxPercentOfBalance"
+          },
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPercent"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "bufferAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "1.2"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        },
+        "trail": {
+          "afterR": "1",
+          "enabled": false,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Z-score period (bars)",
+      "max": "500",
+      "min": "10",
+      "name": "zPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "Enter below z-score",
+      "max": "-0.5",
+      "min": "-4",
+      "name": "zEntry",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "-2"
+    },
+    {
+      "label": "RSI period (bars)",
+      "max": "100",
+      "min": "2",
+      "name": "rsiPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "RSI at or below",
+      "max": "50",
+      "min": "5",
+      "name": "rsiMax",
+      "step": "1",
+      "type": "decimal",
+      "value": "30"
+    },
+    {
+      "label": "Range lookback (bars)",
+      "max": "500",
+      "min": "10",
+      "name": "rangeLookback",
+      "step": "1",
+      "type": "int",
+      "value": "60"
+    },
+    {
+      "label": "Max range width (% of range low)",
+      "max": "10",
+      "min": "0.2",
+      "name": "maxRangeWidthPercent",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.8"
+    },
+    {
+      "label": "Setup holds for (bars)",
+      "max": "50",
+      "min": "1",
+      "name": "holdBars",
+      "step": "1",
+      "type": "int",
+      "value": "3"
+    },
+    {
+      "label": "Stop buffer under range low (ATR)",
+      "max": "3",
+      "min": "0.1",
+      "name": "bufferAtr",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1"
+    },
+    {
+      "label": "Risk per trade (% of balance)",
+      "max": "5",
+      "min": "0.05",
+      "name": "riskPercent",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.05"
+    },
+    {
+      "label": "Position ceiling (% of balance)",
+      "max": "100",
+      "min": "1",
+      "name": "maxPercentOfBalance",
+      "step": "1",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Cooldown after a losing close (bars)",
+      "max": "1000",
+      "min": "1",
+      "name": "cooldownBars",
+      "step": "1",
+      "type": "int",
+      "value": "30"
+    },
+    {
+      "label": "Time stop (bars)",
+      "max": "10000",
+      "min": "0",
+      "name": "timeStopBars",
+      "step": "1",
+      "type": "int",
+      "value": "240"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "zLow",
+        "rsiLow",
+        "quiet",
+        "stretched",
+        "held",
+        "setup"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
