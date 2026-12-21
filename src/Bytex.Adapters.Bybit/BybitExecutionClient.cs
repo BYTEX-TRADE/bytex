@@ -746,9 +746,15 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         decimal price = o.Dec("price");
         decimal trigger = o.Dec("triggerPrice");
         decimal avg = o.Dec("avgPrice");
+        OrderStatus status = MapStatus(o.Str("orderStatus"));
+        Quantity filled = instrument.MakeQuantity(o.Dec("cumExecQty"));
+        // A completed quoteCoin market order has a quote budget in qty and a base size in cumExecQty.
+        Quantity quantity = _config.ProductType == BybitProductType.Spot && o.Str("orderType") == "Market"
+            && o.Str("marketUnit") == "quoteCoin" && status == OrderStatus.Filled && !filled.IsZero
+            ? filled : instrument.MakeQuantity(o.Dec("qty"));
         return new OrderStatusReport(AccountId, marketKey, string.IsNullOrEmpty(linkId) ? null : new ClientOrderId(linkId), new VenueOrderId(o.Str("orderId")),
-            o.Str("side") == "Buy" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(o.Str("orderType"), o.Str("stopOrderType"), o.Str("side"), o.Long("triggerDirection")), MapTif(o.Str("timeInForce")), MapStatus(o.Str("orderStatus")),
-            instrument.MakeQuantity(o.Dec("qty")), instrument.MakeQuantity(o.Dec("cumExecQty")), o.Ms("createdTime"), o.Ms("updatedTime"), Clock.Timestamp, Guid.NewGuid(),
+            o.Str("side") == "Buy" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(o.Str("orderType"), o.Str("stopOrderType"), o.Str("side"), o.Long("triggerDirection")), MapTif(o.Str("timeInForce")), status,
+            quantity, filled, o.Ms("createdTime"), o.Ms("updatedTime"), Clock.Timestamp, Guid.NewGuid(),
             price > 0m ? instrument.MakePrice(price) : null, trigger > 0m ? instrument.MakePrice(trigger) : null,
             o.Str("triggerBy") switch
             {

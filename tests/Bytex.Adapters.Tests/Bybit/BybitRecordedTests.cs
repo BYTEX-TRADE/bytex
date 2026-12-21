@@ -335,6 +335,26 @@ public sealed class BybitRecordedTests
     }
 
     [Fact]
+    public async Task A_filled_quote_sized_spot_market_order_has_no_remaining_base_quantity()
+    {
+        using Fixture f = new(BybitProductType.Spot);
+        f.Reply = _ => Page([new
+        {
+            category = "spot", symbol = "BTCUSDT", orderId = "901", orderLinkId = "client",
+            orderStatus = "Filled", orderType = "Market", timeInForce = "IOC", side = "Buy",
+            marketUnit = "quoteCoin", qty = "100", cumExecQty = "0.002", cumExecValue = "100",
+            avgPrice = "50000", createdTime = "1000", updatedTime = "2000",
+        }]);
+
+        var report = Assert.Single(await f.Exec.GenerateOrderStatusReportsAsync(f.Key, null, null, false, CancellationToken.None));
+
+        Assert.Equal(OrderStatus.Filled, report.OrderStatus);
+        Assert.Equal(0.002m, report.FilledQuantity.Value);
+        Assert.Equal(report.FilledQuantity, report.Quantity);
+        Assert.True(report.LeavesQuantity.IsZero);
+    }
+
+    [Fact]
     public async Task The_order_history_window_is_distinct_from_the_open_order_snapshot()
     {
         using Fixture f = new();
