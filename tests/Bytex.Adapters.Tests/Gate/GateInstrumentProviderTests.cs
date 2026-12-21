@@ -14,6 +14,33 @@ namespace Bytex.Adapters.Tests.Gate;
 // of them as the usual form gives a plausible wrong answer rather than an error.
 public sealed class GateInstrumentProviderTests
 {
+    [Theory]
+    [InlineData("sellable")]
+    [InlineData("untradable")]
+    public async Task Loading_one_symbol_also_requires_two_sided_trading(string status)
+    {
+        await using LoopbackServer server = new(new Routes().On("GET", "/api/v4/spot/currency_pairs/BTC_USDT",
+            GatePayloads.CurrencyPair.Replace("tradable", status, StringComparison.Ordinal)).Handle);
+        using GateHttp http = new(new GateDataClientConfig { BaseUrlHttp = server.HttpBase });
+        var provider = new GateInstrumentProvider(http);
+        await provider.LoadAsync(MarketKey.Parse("bx-market:v2/GATE/BTC_USDT"), CancellationToken.None);
+        Assert.Empty(provider.GetAll());
+    }
+
+    [Fact]
+    public async Task Precision_retains_whole_ticks_and_caps_unsupported_places()
+    {
+        await using LoopbackServer server = new(new Routes().On("GET", "/api/v4/spot/currency_pairs/BTC_USDT", """
+            {"id":"BTC_USDT","base":"BTC","quote":"USDT","trade_status":"tradable","precision":-2,"amount_precision":260}
+            """).Handle);
+        using GateHttp http = new(new GateDataClientConfig { BaseUrlHttp = server.HttpBase });
+        var provider = new GateInstrumentProvider(http);
+        await provider.LoadAsync(MarketKey.Parse("bx-market:v2/GATE/BTC_USDT"), CancellationToken.None);
+        var instrument = Assert.Single(provider.GetAll());
+        Assert.Equal(new Price(100m, 0), instrument.PriceIncrement);
+        Assert.Equal(new Quantity(0.000000000000000001m, 18), instrument.SizeIncrement);
+    }
+
     private static async Task<GateInstrumentProvider> SpotAsync(Routes routes, LoopbackServer server)
     {
         server.Handler = routes.Handle;

@@ -12,6 +12,9 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Logging" />
+    <InternalsVisibleTo Include="bytex" />
+    <InternalsVisibleTo Include="Bytex.Live" />
+    <InternalsVisibleTo Include="Bytex.Backtest.Tests" />
   </ItemGroup>
 
   <ItemGroup>

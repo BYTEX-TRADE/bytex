@@ -66,15 +66,22 @@ public sealed class ShippedExampleTests
 
     [Theory]
     [MemberData(nameof(ConfigFiles))]
-    public void Every_shipped_example_loads_through_the_call_the_cli_makes(string relative)
+    public void Every_shipped_example_loads_through_the_call_the_cli_makes(string relative) =>
+        CheckExample(relative, File.ReadAllText(Path.Combine(Examples().FullName, relative)));
+
+    internal static void CheckExample(string relative, string json)
     {
-        string json = File.ReadAllText(Path.Combine(Examples().FullName, relative));
 
         // The shape decides the reader, the way the CLI decides it: a node configuration names its clients, a run
         // names its venues, a search names a run and the space to vary it in, a batch names the instruments it
-        // sweeps, a reference backtest names what it expects, and anything else in the folder is a strategy document.
+        // sweeps and a reference backtest names what it expects. Community submissions include a saved run as well.
         using JsonDocument doc = JsonDocument.Parse(json);
         JsonElement root = doc.RootElement;
+        if (Path.GetFileName(relative).Equals("result.json", StringComparison.OrdinalIgnoreCase))
+        {
+            ValidateSavedResult(root);
+            return;
+        }
 
         if (root.ValueKind == JsonValueKind.Array)
         {
@@ -137,6 +144,103 @@ public sealed class ShippedExampleTests
 
         Documents.Schema.StrategyDocument document = Documents.Schema.DocumentJson.Deserialize(json);
         Assert.False(string.IsNullOrWhiteSpace(document.Name), $"{relative} is a document with no name");
+    }
+
+    private static void ValidateSavedResult(JsonElement root)
+    {
+        static void Require(bool ok, string field)
+        {
+            if (!ok)
+            {
+                throw new JsonException($"Malformed saved backtest result: {field}.");
+            }
+        }
+
+        static JsonElement Read(JsonElement value, string field, JsonValueKind kind)
+        {
+            if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty(field, out JsonElement entry) || entry.ValueKind != kind)
+            {
+                throw new JsonException($"Expected {field} ({kind}) in the saved backtest result.");
+            }
+
+            return entry;
+        }
+
+        static long Count(JsonElement value, string field)
+        {
+            Require(Read(value, field, JsonValueKind.Number).TryGetInt64(out long count) && count >= 0, field);
+            return count;
+        }
+
+        // Record deserialization validates identifiers, prices, quantities and money. Missing constructor
+        // arguments would otherwise become default values, so first require each non-optional field.
+        static void ValidateRows<T>(JsonElement rows, params string[] fields)
+        {
+            foreach (JsonElement row in rows.EnumerateArray())
+            {
+                Require(row.ValueKind == JsonValueKind.Object, typeof(T).Name);
+                foreach (string field in fields)
+                {
+                    Require(row.TryGetProperty(field, out JsonElement value) && value.ValueKind != JsonValueKind.Null &&
+                        (value.ValueKind != JsonValueKind.String || !string.IsNullOrWhiteSpace(value.GetString())), field);
+                }
+
+                _ = row.Deserialize<T>(BytexJson.Options);
+            }
+        }
+
+        foreach (string field in new[] { "runId", "moduleHostId" })
+        {
+            Require(!string.IsNullOrWhiteSpace(Read(root, field, JsonValueKind.String).GetString()), field);
+        }
+
+        foreach (string field in new[] { "runStarted", "runFinished", "backtestStart", "backtestEnd" })
+        {
+            Require(Read(root, field, JsonValueKind.Number).TryGetInt64(out _), field);
+        }
+
+        Require(Read(root, "elapsedSeconds", JsonValueKind.Number).TryGetDouble(out double seconds)
+            && double.IsFinite(seconds) && seconds >= 0, "elapsedSeconds");
+        Count(root, "iterations");
+        Count(root, "totalEvents");
+        Count(root, "totalOrders");
+
+        JsonElement trades = Read(root, "trades", JsonValueKind.Object);
+        long total = Count(trades, "totalPositions");
+        long closed = Count(trades, "closedPositions");
+        Require(Count(root, "totalPositions") == total && closed <= total && Count(trades, "openPositions") == total - closed,
+            "position counts");
+        Require((decimal)Count(trades, "winners") + Count(trades, "losers") + Count(trades, "breakeven") == closed,
+            "closed trade counts");
+        Require((decimal)Count(trades, "longPositions") + Count(trades, "shortPositions") == total, "direction counts");
+
+        foreach (var currency in Read(root, "currencies", JsonValueKind.Array).EnumerateArray())
+        {
+            Require(!string.IsNullOrWhiteSpace(Read(currency, "currency", JsonValueKind.String).GetString()), "currency");
+            foreach (string field in new[] { "startingBalance", "endingBalance", "totalPnl", "totalCommissions" })
+            {
+                Require(Read(currency, field, JsonValueKind.Number).TryGetDecimal(out _), field);
+            }
+        }
+
+        foreach (var curve in Read(root, "equityCurves", JsonValueKind.Object).EnumerateObject())
+        {
+            Require(curve.Value.ValueKind == JsonValueKind.Array, curve.Name);
+            ValidateRows<EquityPoint>(curve.Value, "timestamp", "equity");
+        }
+
+        Require(Read(root, "faultedStrategies", JsonValueKind.Array).EnumerateArray()
+            .All(row => row.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(row.GetString())), "faultedStrategies");
+        ValidateRows<OrderReportRow>(Read(root, "orders", JsonValueKind.Array),
+            "clientOrderId", "strategyId", "marketKey", "side", "type", "quantity", "filledQuantity", "timeInForce",
+            "status", "slippage", "createdTime", "tsLast");
+        ValidateRows<FillReportRow>(Read(root, "fills", JsonValueKind.Array),
+            "tradeId", "clientOrderId", "strategyId", "marketKey", "side", "lastQty", "lastPx", "commission", "liquiditySide", "eventTime");
+        ValidateRows<PositionReportRow>(Read(root, "positions", JsonValueKind.Array),
+            "positionId", "strategyId", "marketKey", "entrySide", "side", "quantity", "peakQuantity", "avgPxOpen",
+            "realizedPnl", "realizedReturn", "tsOpened");
+        ValidateRows<AccountReportRow>(Read(root, "accounts", JsonValueKind.Array),
+            "accountId", "timestamp", "currency", "total", "locked", "free");
     }
 
     [Fact]

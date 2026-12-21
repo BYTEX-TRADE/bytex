@@ -72,6 +72,21 @@ public class PortfolioTests
     }
 
     [Fact]
+    public void Quote_budgets_lock_cash_once_and_sales_lock_the_corresponding_base()
+    {
+        Fixture f = new();
+        f.Portfolio.UpdateAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 2000m, 0m), (Currencies.BTC, 20m, 0m)));
+        CurrencyPair pair = new(Model.ModelFixtures.BtcUsdtSpec() with { Multiplier = new Quantity(5m, 0) });
+        f.Cache.AddInstrument(pair);
+        f.OpenOrder(TestOrders.Market("Q-M", pair.Id, OrderSide.Buy, "300", quoteQuantity: true));
+        f.OpenOrder(TestOrders.Limit("Q-B", pair.Id, OrderSide.Buy, "1000", "100", quoteQuantity: true));
+        f.OpenOrder(TestOrders.Limit("Q-S", pair.Id, OrderSide.Sell, "500", "100", quoteQuantity: true));
+        var locks = f.Portfolio.BalancesLocked(TestIds.Binance);
+        Assert.Equal(Money.Parse("1300 USDT"), locks[Currencies.USDT]);
+        Assert.Equal(Money.Parse("5 BTC"), locks[Currencies.BTC]);
+    }
+
+    [Fact]
     public void First_account_state_creates_a_cash_or_margin_account_by_type()
     {
         Fixture f = new();
@@ -105,6 +120,16 @@ public class PortfolioTests
         Assert.Equal(Money.Parse("0.01 BTC"), account.BalanceTotal(Currencies.BTC));
         Assert.Equal(2, account.EventCount);
         Assert.Equal(new object[] { first, second }, published.Messages);
+    }
+
+    [Fact]
+    public void An_unpriced_base_sell_locks_even_without_a_quote()
+    {
+        Fixture f = new();
+        f.Portfolio.UpdateAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.BTC, 5m, 0m)));
+        f.OpenOrder(TestOrders.Market("O-S", TestIds.BtcUsdt, OrderSide.Sell, "2.000"));
+        f.OpenOrder(TestOrders.Market("O-B", TestIds.EthUsdt, OrderSide.Buy, "1.000"));
+        Assert.Equal(Money.Parse("2 BTC"), Assert.Single(f.Portfolio.BalancesLocked(TestIds.Binance)).Value);
     }
 
     [Fact]

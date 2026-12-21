@@ -10,6 +10,129 @@ namespace Bytex.Backtest.Tests;
 public sealed class ContingentOrderTests
 {
     [Fact]
+    public void A_reused_entry_id_cannot_activate_a_previous_runs_bracket()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? first = null;
+        sim.Quote(1000, 100m, 100.1m)
+            .At(1500, s =>
+            {
+                if (first is null)
+                {
+                    first = s.SubmitList(s.Orders.BracketOrder(sim.Id, OrderSide.Buy, sim.Qty(1m),
+                        sim.Px(95m), sim.Px(110m), entryPrice: sim.Px(99m), entryType: OrderType.Limit));
+                }
+                else
+                {
+                    var second = s.SubmitList(s.Orders.BracketOrder(sim.Id, OrderSide.Buy, sim.Qty(1m),
+                        sim.Px(94m), sim.Px(112m)));
+                    Assert.Equal(first.First.ClientOrderId, second.First.ClientOrderId);
+                }
+            }).Quote(2000, 100m, 100.1m).Run();
+        sim.Engine.Reset();
+        sim.Quote(2500, 110.5m, 110.6m).Run();
+        Assert.False(sim.Strategy.IsFaulted);
+        Assert.Equal(2, sim.Exchange.OpenOrderCount);
+        Assert.Equal(1m, Assert.Single(sim.Positions).Quantity.Value);
+    }
+
+    [Fact]
+    public void A_move_during_insertion_can_fill_the_entry_and_its_protective_stop_together()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { LatencyModel = LatencyModel.Uniform(TimeSpan.FromMilliseconds(500)) });
+        OrderList? bracket = null;
+        sim.Quote(1000, 100m, 100.1m)
+            .At(1200, s => bracket = s.SubmitList(s.Orders.BracketOrder(sim.Id, OrderSide.Buy, sim.Qty(1m),
+                sim.Px(95m), sim.Px(110m), entryPrice: sim.Px(99m), entryType: OrderType.Limit)))
+            .Quote(1400, 94m, 94.1m)
+            .Quote(2000, 94m, 94.1m)
+            .Run();
+        Assert.Equal(OrderStatus.Filled, bracket!.First.Status);
+        Assert.Equal(sim.Px(94m), sim.SingleFill(bracket.Orders[1]).LastPx);
+        Assert.Equal(OrderStatus.Canceled, bracket.Orders[2].Status);
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+        Assert.True(Assert.Single(sim.Positions).IsClosed);
+    }
+
+    [Fact]
+    public void Canceling_a_partial_entry_activates_exits_only_for_the_filled_quantity()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? bracket = null;
+        sim.Quote(1000, 100m, 100.1m)
+            .At(1500, s => bracket = s.SubmitList(s.Orders.BracketOrder(sim.Id, OrderSide.Buy, sim.Qty(5m),
+                sim.Px(95m), sim.Px(110m), entryPrice: sim.Px(99m), entryType: OrderType.Limit)))
+            .Quote(2000, 98.9m, 99m, size: 2m)
+            .At(2200, s => s.Cancel(bracket!.First))
+            .Quote(2500, 94m, 94.1m)
+            .Run();
+        Assert.Equal(OrderStatus.Canceled, bracket!.First.Status);
+        Assert.Equal(sim.Qty(2m), sim.SingleFill(bracket.Orders[1]).LastQty);
+        Assert.Equal(OrderStatus.Filled, bracket.Orders[1].Status);
+        Assert.Equal(OrderStatus.Canceled, bracket.Orders[2].Status);
+        Assert.True(Assert.Single(sim.Positions).IsClosed);
+    }
+
+    [Fact]
+    public void A_partly_filled_linked_leg_remains_cancelable_when_the_sibling_finishes()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? pair = null;
+        sim.Quote(1000, 100m, 100.1m)
+            .At(1500, s => pair = s.SubmitList(Contingent.SellExitPair(s, sim.Id, sim.Qty(2m), sim.Px(101m), sim.Px(99m))))
+            .Quote(2000, 101.1m, 101.2m, size: 1m)
+            .Quote(3000, 98.9m, 99m, size: 2m)
+            .Run();
+        Assert.Equal(sim.Qty(1m), pair!.Orders[0].FilledQuantity);
+        Assert.Equal(OrderStatus.Canceled, pair.Orders[0].Status);
+        Assert.Equal(OrderStatus.Filled, pair.Orders[1].Status);
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_held_stop_is_already_accepted_when_the_price_crosses_both_levels(bool gap)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? bracket = null;
+        sim.Quote(1000, 100m, 100.1m)
+            .At(1500, s => bracket = s.SubmitList(s.Orders.BracketOrder(sim.Id, OrderSide.Buy, sim.Qty(1m),
+                sim.Px(95m), sim.Px(110m), entryPrice: sim.Px(99m), entryType: OrderType.Limit)));
+        if (gap)
+        {
+            sim.Quote(2000, 94m, 94.1m);
+        }
+        else
+        {
+            sim.Bar(2000, 100m, 100.5m, 94m, 96m);
+        }
+
+        sim.Run();
+        Assert.Equal(OrderStatus.Filled, bracket!.First.Status);
+        Assert.Equal(sim.Px(gap ? 94m : 95m), sim.SingleFill(bracket.Orders[1]).LastPx);
+        Assert.Single(bracket.Orders[1].Events.OfType<OrderAccepted>());
+        Assert.Equal(OrderStatus.Canceled, bracket.Orders[2].Status);
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+        Assert.True(Assert.Single(sim.Positions).IsClosed);
+    }
+
+    [Fact]
+    public void A_partial_entry_stays_working_without_activating_the_exits()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? bracket = null;
+        sim.Quote(1000, 100m, 100.1m)
+            .At(1500, s => bracket = s.SubmitList(s.Orders.BracketOrder(sim.Id, OrderSide.Buy, sim.Qty(5m),
+                sim.Px(95m), sim.Px(110m), entryPrice: sim.Px(99m), entryType: OrderType.Limit)))
+            .Quote(2000, 98.9m, 99m, size: 2m)
+            .Run();
+        Assert.Equal(OrderStatus.PartiallyFilled, bracket!.First.Status);
+        Assert.Equal(1, sim.Exchange.OpenOrderCount);
+        Assert.Equal(sim.Qty(3m), bracket.First.LeavesQuantity);
+    }
+
+    [Fact]
     public void Bracket_with_a_market_entry_fills_the_entry_and_puts_both_exits_to_work()
     {
         using SimHarness sim = SimHarness.Spot();

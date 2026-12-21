@@ -33,6 +33,15 @@ public sealed class PlannedNode
 
     /// <summary>null: always active.</summary>
     public string? PhaseId { get; }
+
+    internal IReadOnlySet<string>? Phases { get; init; }
+
+    internal bool IsActive(string? phase) => Phases is null ? PhaseId is null || PhaseId == phase : phase is not null && Phases.Contains(phase);
+
+    // Samples sourced from slower series remain visible between source closes.
+    internal bool SamplesBars => Node.Type is "ind.slope" or "ind.zscore" or "cond.pattern.divergence" or "cond.holdFor";
+    internal long? LastSample { get; set; }
+    internal Dictionary<string, object?>? Sample { get; set; }
 }
 
 /// <summary>
@@ -95,6 +104,34 @@ public sealed class EvaluationPlan
     public bool NeedsFunding => Nodes.Any(n => n.Node.Type == "data.funding");
 
     public bool NeedsAnnotations => Nodes.Any(n => n.Descriptor.Kind == NodeKind.Event || n.Node.Type == "risk.noEntryNear");
+
+    // The validator and the runtime must agree on which instrument reaches an order through its inputs.
+    internal static Dictionary<string, string?> BarSources(StrategyDocument doc,
+        IReadOnlyDictionary<string, decimal> numbers, IReadOnlyDictionary<string, string> texts)
+    {
+        var nodes = doc.Nodes.Where(n => !n.Disabled).ToDictionary(n => n.Id, StringComparer.Ordinal);
+        var upstream = doc.Edges.ToLookup(e => EdgeDef.Split(e.To).NodeId, e => EdgeDef.Split(e.From).NodeId, StringComparer.Ordinal);
+        Dictionary<string, string?> sources = new(StringComparer.Ordinal);
+        string? Source(string id)
+        {
+            if (sources.TryGetValue(id, out string? known) || !nodes.TryGetValue(id, out NodeDef? node))
+            {
+                return known;
+            }
+
+            sources[id] = null;
+            return sources[id] = node.Type == "data.bars"
+                ? new NodeParams(node.Params, numbers, texts).Str("candleSeries", doc.CandleSeriesDefinitions[0].Ref)
+                : upstream[id].Select(Source).FirstOrDefault(s => s is not null);
+        }
+
+        foreach (string id in nodes.Keys)
+        {
+            Source(id);
+        }
+
+        return sources;
+    }
 
     public static EvaluationPlan Compile(StrategyDocument document, NodeCatalog catalog, IReadOnlyDictionary<string, decimal>? overrides, IStrategyServices services)
     {
@@ -160,16 +197,21 @@ public sealed class EvaluationPlan
             throw new InvalidOperationException("The document graph contains a cycle; validate it before running.");
         }
 
-        Dictionary<string, string> phaseOf = new(StringComparer.Ordinal);
+        Dictionary<string, HashSet<string>> phases = new(StringComparer.Ordinal);
         foreach (PhaseDef phase in document.Phases)
         {
             foreach (string nodeId in phase.Nodes)
             {
-                phaseOf[nodeId] = phase.Id;
+                if (!phases.TryGetValue(nodeId, out HashSet<string>? set))
+                {
+                    phases[nodeId] = set = new(StringComparer.Ordinal);
+                }
+
+                set.Add(phase.Id);
             }
         }
 
-        Dictionary<string, CandleSeries?> sourceCandleSeries = new(StringComparer.Ordinal);
+        var sources = BarSources(document, parameters, textParameters);
         List<PlannedNode> planned = new();
         foreach (string id in order)
         {
@@ -178,32 +220,17 @@ public sealed class EvaluationPlan
             NodeParams nodeParams = new(node.Params, parameters, textParameters);
             Dictionary<string, string> nodeInputs = inputs.GetValueOrDefault(id) ?? new Dictionary<string, string>(StringComparer.Ordinal);
 
-            CandleSeries? source = null;
-            if (node.Type == "data.bars")
-            {
-                string reference = nodeParams.Str("candleSeries", document.CandleSeriesDefinitions[0].Ref);
-                source = candleSeriesDefinitions.TryGetValue(reference, out CandleSeries bt) ? bt : primaryCandleSeries;
-            }
-            else
-            {
-                foreach (string from in nodeInputs.Values)
-                {
-                    (string fromNode, _) = EdgeDef.Split(from);
-                    if (sourceCandleSeries.TryGetValue(fromNode, out CandleSeries? upstream) && upstream is not null)
-                    {
-                        source = upstream;
-                        break;
-                    }
-                }
-            }
-
-            sourceCandleSeries[id] = source;
+            CandleSeries? source = sources[id] is { } reference ? candleSeriesDefinitions[reference] : null;
 
             MarketKey marketKey = nodeParams.StrOrNull("instrument") is { } iref && instrumentRefs.TryGetValue(iref, out MarketKey resolved) ? resolved : source?.MarketKey ?? primaryInstrument;
             Instrument? instrument = services.Cache.Instrument(marketKey);
             NodeBuildContext build = new(document, node, descriptor, nodeParams, instrument, marketKey, source, nodeInputs.Keys.ToHashSet(StringComparer.Ordinal), services);
             INodeEvaluator evaluator = (descriptor.Factory ?? throw new InvalidOperationException($"Node type '{node.Type}' has no runtime."))(build);
-            planned.Add(new PlannedNode(node, descriptor, evaluator, nodeInputs, source, phaseOf.GetValueOrDefault(id)));
+            var membership = phases.GetValueOrDefault(id);
+            planned.Add(new PlannedNode(node, descriptor, evaluator, nodeInputs, source, membership?.Count == 1 ? membership.Single() : null)
+            {
+                Phases = membership,
+            });
         }
 
         string? initialPhase = document.Phases.FirstOrDefault(p => p.Initial)?.Id ?? document.Phases.FirstOrDefault()?.Id;

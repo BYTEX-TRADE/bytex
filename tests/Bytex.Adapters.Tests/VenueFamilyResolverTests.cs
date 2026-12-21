@@ -66,7 +66,7 @@ public sealed class VenueFamilyResolverTests
     /// <summary>What the venue says about a symbol it does not list, on each family's own route.</summary>
     private static Routes WithNotFound(Routes routes) => routes
         .On("GET", "/api/v2/symbols/NOTACOIN-USDT", KucoinPayloads.Error("900001", "Trading pair NOTACOIN-USDT does not exist."))
-        .On("GET", "/api/v1/contracts/NOTACOINM", KucoinPayloads.Error("404000", "The contract information you requested does not exist."));
+        .On("GET", "/api/v1/contracts/NOTACOIN-USDT", KucoinPayloads.Error("404000", "The contract information you requested does not exist."));
 
     [Fact]
     public async Task A_spot_pair_resolves_to_the_spot_family()
@@ -124,6 +124,21 @@ public sealed class VenueFamilyResolverTests
 
         Assert.Null(match);
         Assert.Equal(["spot", "futures"], asked);
+    }
+
+    [Theory]
+    [InlineData("404000")]
+    [InlineData("500000")]
+    public async Task An_incomplete_search_preserves_the_first_failure(string secondCode)
+    {
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", "/api/v2/symbols/NOTACOIN-USDT", KucoinPayloads.Error("429000", "busy"))
+            .On("GET", "/api/v1/contracts/NOTACOIN-USDT", KucoinPayloads.Error(secondCode, "second response"))
+            .Handle);
+        KucoinApiException error = await Assert.ThrowsAsync<KucoinApiException>(() => Resolver(server)
+            .ResolveAsync(MarketKey.Parse("bx-market:v2/KUCOIN/NOTACOIN-USDT")));
+        Assert.Equal("429000", error.Code);
+        Assert.Equal(2, server.Requests.Count);
     }
 
     [Fact]
