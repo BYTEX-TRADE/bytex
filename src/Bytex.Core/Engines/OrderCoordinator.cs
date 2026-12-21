@@ -776,6 +776,10 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         Order replacement = asMarket
             ? MarketOrder.Create(p)
             : LimitOrder.Create(p, held.Price ?? at, held.TimeInForce == TimeInForce.Gtd ? held.ExpireTime : null, held.DisplayQuantity);
+        if (held.InitEvent.SizingReferencePrice is > 0m and { } sizingPrice)
+        {
+            replacement.SetSizingReferencePrice(sizingPrice);
+        }
 
         replacement.Apply(new OrderEmulated(held.ModuleHostId, held.StrategyId, held.MarketKey, held.ClientOrderId, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
         replacement.Apply(released);
