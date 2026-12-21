@@ -67,15 +67,30 @@ public abstract class InformationBarAggregator : BarAggregator
 
     protected sealed override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime)
     {
-        int sign = Sign(price.Value);
+        Builder.Update(price, size, eventTime);
+        Measure(price.Value, size.Value, eventTime);
+    }
+
+    /// <summary>
+    /// A finer bar is one update: it has no aggressor, so its close is signed by the tick rule, and its whole volume
+    /// counts at that close. Like any other update it is never split.
+    /// </summary>
+    internal sealed override void HandleBarCore(Bar bar)
+    {
+        Builder.UpdateBar(bar);
+        Measure(bar.Close.Value, bar.Volume.Value, bar.EventTime);
+    }
+
+    private void Measure(decimal price, decimal size, UnixNanos eventTime)
+    {
+        int sign = Sign(price);
         decimal flow = CandleSeries.Spec.Aggregation.FlowUnit() switch
         {
             SamplingMethod.Tick => 1m,
-            SamplingMethod.Volume => size.Value,
-            _ => size.Value * Math.Abs(price.Value),
+            SamplingMethod.Volume => size,
+            _ => size * Math.Abs(price),
         };
 
-        Builder.Update(price, size, eventTime);
         Accumulate(sign, flow);
 
         if (Crossed())
