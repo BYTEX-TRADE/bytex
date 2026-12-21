@@ -217,6 +217,11 @@ public static class ArchiveSnapshot
 
     internal static IObjectStore OpenIfPresent(IObjectStore store, out string? revision)
     {
+        if (store is ReplayStore replay)
+        {
+            revision = replay.InventoryRevision;
+            return replay;
+        }
         if (store is VaultArchiveStore session)
         {
             session.Lifetime.ThrowIfCancellationRequested();
@@ -242,6 +247,7 @@ public static class ArchiveSnapshot
     private sealed class ReplayStore(IObjectStore source, Entry[] files) : IObjectStore
     {
         private readonly Dictionary<string, Entry> _index = files.ToDictionary(e => e.Key, StringComparer.Ordinal);
+        internal string InventoryRevision => Revision(files);
         public string Location => source.Location;
         public IReadOnlyList<StoredObject> List(string prefix) => [.. files.Where(e => prefix.Length == 0 || e.Key.StartsWith(prefix.TrimEnd('/') + "/", StringComparison.Ordinal)).Select(e => new StoredObject(e.Key, e.Bytes))];
         public bool Exists(string key) => _index.ContainsKey(key);
