@@ -562,7 +562,9 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
     {
         if (_warmup.TryGetValue(bar.CandleSeries, out WarmupProgress? progress))
         {
-            if (progress.Last is { } last && bar.EventTime <= last)
+            // One trade can close several volume or value bars with the same timestamp.
+            if (progress.Last is { } last && (bar.EventTime < last ||
+                (bar.EventTime == last && bar.CandleSeries.Spec.IsTimeAggregated)))
             {
                 return;
             }
@@ -939,7 +941,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             if (node.SamplesBars)
             {
                 var source = node.SourceCandleSeries ?? plan.PrimaryCandleSeries;
-                long? sample = _warmup.GetValueOrDefault(source)?.Last?.Value;
+                long? sample = _warmup.GetValueOrDefault(source) is { Received: > 0 } progress ? progress.Received : null;
                 if (!ctx.IsBarClose || sample is null || sample == node.LastSample)
                 {
                     if (node.Sample is { } cached)

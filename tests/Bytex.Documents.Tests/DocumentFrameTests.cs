@@ -181,6 +181,29 @@ public class DocumentFrameTests
             Wire("bars:close", "div:price"), Wire("bars:open", "div:oscillator")]);
 
     [Fact]
+    public void One_trade_can_close_multiple_volume_bars_at_the_same_instant()
+    {
+        using NodeHarness h = new();
+        StrategyDocument document = Rolling() with
+        {
+            CandleSeriesDefinitions =
+            [
+                Sample.CandleSeriesDefinitions[0] with { Aggregation = "volume", Step = 1, Source = "computed" },
+            ],
+        };
+        UnixNanos time = UnixNanos.FromSeconds(120);
+        TradeTick trade = new(h.Market.Id, h.Market.MakePrice(100m), h.Market.MakeQuantity(3m),
+            AggressorSide.Buyer, new TradeId("split"), time, time);
+
+        DocumentStrategy strategy = Run(document, [trade]).Strategy;
+        Assert.Equal(3, strategy.BarFrames);
+        Assert.Equal(3, Assert.Single(strategy.Warmup).Received);
+        Assert.Equal(3m, strategy.LastValues["hold:count"]);
+        Assert.Equal(true, strategy.LastValues["hold:out"]);
+        Assert.Equal(true, strategy.LastValues["slope:ready"]);
+    }
+
+    [Fact]
     public void Tick_frames_do_not_move_rolling_windows()
     {
         var (_, strategy) = Fixtures.RunWithTicks(Rolling() with { Evaluation = EvaluationModes.Either }, 2);
