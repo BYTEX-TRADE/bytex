@@ -1,11 +1,41 @@
-# V2 Breaking Changes
+# Moving to Engine 1.0.1
 
-This candidate changes source APIs, configuration contracts and storage formats.
-The candidate package version is 0.11.0. Coordinated skills publication and
-explicit owner acceptance remain required before release.
-No compatibility or legal independence claim follows solely from renaming.
+Engine 1.0.1 implements the V2 API. Projects on the 0.11.0 source line
+already use the V2 vocabulary. Rebuild plugins, review the exported
+[API snapshots](../api/) and regenerate reference backtests when upgrading.
+The conversion instructions below apply to older documents and archives.
 
-## Source And Configuration
+## Checking replay results
+
+A candle-close market order uses the close and half of the distance to
+the adverse extreme when slippage applies. A buy moves toward the high
+and a sell toward the low. Paper uses executable quote or book liquidity
+when available. Sizing uses the signal price. Check filled value and
+commission separately from the estimate in reports.
+
+Check partial exits and order reports when comparing runs across versions.
+Version 1.0.1 carries fractional realized amounts through partial closes,
+continues triggered stops across candles when liquidity runs out and
+resets consecutive-close counters on strategy phase changes. Fills at the
+same timestamp follow execution order in reports. The
+[reference backtests](../examples/reference/README.md) show how these
+rules affect the sample strategies.
+
+Keep the exact Engine version and input content for historical comparisons.
+Archive revisions identify a captured view. A logical input hash tracks
+the actual candles consumed, including warm-up. Reacquiring identical
+candles may change the storage revision while retaining the input hash.
+
+## Venue metadata
+
+Binance Spot declares a separate order execution WebSocket origin in
+`VenueFamily.ExecutionWsBase`. Continue to use `WsBase` for market data.
+The `bytex venues --json` output omits `executionWsBase` when the value
+is null. Readers that reject unknown properties must allow this optional
+field. For .NET readers, use `BytexJson.Options` for wire messages and
+reserve `BytexJson.Strict` for hand-authored configuration.
+
+## Source and configuration
 
 MarketArchive replaces ParquetDataCatalog; MarketKey replaces InstrumentId;
 CandleSeries/SamplingRule/SamplingMethod/CandleOrigin replace the old bar identity
@@ -25,27 +55,24 @@ Identities use `bx-market:v2/VENUE/<escaped-symbol>`,
 old option. Archive objects are opaque and manifest-backed; see
 [Archive v2](concepts/archive-v2.md) for conversion, recovery and maintenance.
 
-Rebuild all plugins against the candidate. Passing rebuilt example-plugin tests
-does not establish compatibility of every third-party plugin or old binary. Old
-plugins may load where their API usage is unaffected, or fail on renamed members;
-there is no promise of universal binary compatibility or automatic conversion.
+Rebuild plugins against Engine 1.0.1 and test them before deployment.
+Compatibility depends on which types and members the plugin uses. Changes
+to public names can prevent binaries from earlier versions from loading.
 
-## Preserved Contracts
+## Preserved contracts
 
-Financial semantics, fixed-point amounts, model event ordering and venue-native
-symbols are preserved. Vendor field names such as Databento ts_event and
-instrument_id remain vendor contracts. EXTERNAL remains a historical reconciliation
-strategy identity, not a candle origin. Human audit records retain their persisted
-actor field and historical values while local code uses AuditIdentity/AuditContext
-and AuthoredBy. Framework names such as IsExternalInit are not BYTEX vocabulary.
+Fixed-point monetary types and venue-native symbols are preserved. Databento
+retains vendor field names such as `ts_event` and `instrument_id`. The
+historical reconciliation strategy keeps its `EXTERNAL` identity. Human
+audit records retain their persisted `actor` field and historical values
+while local code uses `AuditIdentity`, `AuditContext` and `AuthoredBy`.
 
-Historical conversion fixtures and change records intentionally show old names.
-They are evidence and migration input, not supported normal-reader aliases.
+Historical conversion fixtures and change records intentionally show old
+names. Use the conversion tools before loading legacy data.
 
-## Release Gate
+## Upgrade checks
 
-Review API snapshots, full regressions, offline skills, read-only venue checks,
-conversion and recovery evidence, source preservation, plugin checks and ordered
-replay parity together. Skipped service tests and owner-only operational workflows
-remain explicit limitations.
-Publication, repository changes and final owner acceptance are separate actions.
+Retain the original catalog and strategy files. Verify the converted
+artifacts separately, then replay fixed inputs and compare order and fill
+sequences, fees, balances and reported profit and loss. Keep both engine
+versions and the corresponding input hashes with the results.

@@ -60,7 +60,7 @@ public sealed class ExponentialMovingAverage : MovingAverage
     public ExponentialMovingAverage(int period, PriceType priceType = PriceType.Last)
         : base("EMA", period, priceType)
     {
-        Alpha = 2m / (period + 1);
+        Alpha = 2m / (period + 1m);
     }
 
     public decimal Alpha { get; }
@@ -72,7 +72,7 @@ public sealed class ExponentialMovingAverage : MovingAverage
             Value = value;
             HasInputs = true;
         }
-        else
+        else if (value != Value)
         {
             Value = Alpha * value + (1m - Alpha) * Value;
         }
@@ -85,28 +85,26 @@ public sealed class ExponentialMovingAverage : MovingAverage
 public sealed class WeightedMovingAverage : MovingAverage
 {
     private readonly RollingWindow _window;
-    private readonly decimal _weightSum;
+    private WindowTotal _weighted;
 
     public WeightedMovingAverage(int period, PriceType priceType = PriceType.Last)
         : base("WMA", period, priceType)
     {
         _window = new RollingWindow(period);
-        _weightSum = period * (period + 1) / 2m;
     }
 
     public override void UpdateRaw(decimal value)
     {
+        // On eviction every old sample loses one weight, including the oldest.
+        int weight = _window.IsFull ? Period : _window.Count + 1;
+        long denominator = weight * (weight + 1L) / 2;
+        WindowTotal next = _weighted.Replace(_window.IsFull ? _window.Total : default, value, weight);
+        decimal average = next.Divide(denominator);
         _window.Add(value);
+        _weighted = next.Compact(average, denominator);
         HasInputs = true;
         Count = _window.Count;
-        decimal weighted = 0m;
-        for (int i = 0; i < _window.Count; i++)
-        {
-            weighted += _window[i] * (i + 1);
-        }
-
-        decimal denominator = _window.IsFull ? _weightSum : _window.Count * (_window.Count + 1) / 2m;
-        Value = weighted / denominator;
+        Value = average;
         IsInitialized = _window.IsFull;
     }
 
@@ -114,6 +112,7 @@ public sealed class WeightedMovingAverage : MovingAverage
     {
         base.Reset();
         _window.Clear();
+        _weighted = default;
     }
 }
 
@@ -133,7 +132,7 @@ public sealed class DoubleExponentialMovingAverage : MovingAverage
     {
         _ema1.UpdateRaw(value);
         _ema2.UpdateRaw(_ema1.Value);
-        Value = 2m * _ema1.Value - _ema2.Value;
+        Value = _ema1.Value + (_ema1.Value - _ema2.Value);
         HasInputs = true;
         Count++;
         IsInitialized = _ema2.IsInitialized;
@@ -234,7 +233,7 @@ public sealed class HullMovingAverage : MovingAverage
     {
         _half = new WeightedMovingAverage(Math.Max(1, period / 2));
         _full = new WeightedMovingAverage(period);
-        _sqrt = new WeightedMovingAverage(Math.Max(1, (int)Math.Round(Math.Sqrt(period))));
+        _sqrt = new WeightedMovingAverage(Math.Max(1, (int)Math.Sqrt(period)));
     }
 
     public override void UpdateRaw(decimal value)
@@ -282,7 +281,14 @@ public sealed class VolumeWeightedAveragePrice : Indicator
     public override void Update(Bar bar)
     {
         decimal typical = (bar.High.Value + bar.Low.Value + bar.Close.Value) / 3m;
-        UpdateRaw(typical, bar.Volume.Value, DateOnly.FromDateTime(bar.EventTime.ToDateTimeUtc()));
+        // A time candle's timestamp is its exclusive close. Tick and volume bars have event timestamps.
+        DateTime time = bar.EventTime.ToDateTimeUtc();
+        if (bar.CandleSeries.Spec.IsTimeAggregated && bar.EventTime.Value % Bytex.Core.Model.Primitives.UnixNanos.NanosPerDay == 0)
+        {
+            time = time.AddDays(-1);
+        }
+
+        UpdateRaw(typical, bar.Volume.Value, DateOnly.FromDateTime(time));
     }
 
     public override void Update(TradeTick tick) => UpdateRaw(tick.Price.Value, tick.Size.Value, DateOnly.FromDateTime(tick.EventTime.ToDateTimeUtc()));
@@ -293,6 +299,7 @@ public sealed class VolumeWeightedAveragePrice : Indicator
 
     public void UpdateRaw(decimal price, decimal volume, DateOnly day)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(volume);
         if (day != _day)
         {
             _day = day;
@@ -312,6 +319,7 @@ public sealed class VolumeWeightedAveragePrice : Indicator
         base.Reset();
         _priceVolume = 0m;
         _volume = 0m;
+        _day = default;
         Value = 0m;
     }
 }

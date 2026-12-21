@@ -1,5 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
+using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Instruments;
+using Bytex.Core.Model.Primitives;
 using Bytex.Live.Network;
 
 namespace Bytex.Adapters.Gate;
@@ -100,4 +104,42 @@ internal static class GateStream
     /// Measured: it pushes roughly ten times a second on a busy contract.
     /// </summary>
     public const string FuturesDepthInterval = "0";
+
+    public static (QuoteTick? Quote, OrderBookDeltas Depth) Snapshot(
+        Instrument instrument, JsonElement frame, UnixNanos received, bool derivative)
+    {
+        ulong sequence = checked((ulong)frame.Long(derivative ? "id" : "lastUpdateId"));
+        UnixNanos time = frame.Ms("t");
+        List<OrderBookDelta> changes =
+        [
+            OrderBookDelta.Clear(instrument.Id, sequence, time, received) with { Flags = RecordFlags.Snapshot },
+        ];
+        BookOrder? Side(string name, OrderSide side)
+        {
+            BookOrder? best = null;
+            foreach (JsonElement row in frame.GetProperty(name).EnumerateArray())
+            {
+                decimal price = derivative ? row.Dec("p") : row[0].DecValue();
+                decimal volume = derivative ? row.Dec("s") : row[1].DecValue();
+                if (price <= 0m || volume <= 0m) { continue; }
+                Quantity size = derivative ? GateFuturesVenue.MarketQuantity(instrument, volume) : instrument.MakeQuantity(volume);
+                if (size.IsZero) { continue; }
+
+                BookOrder level = new(side, instrument.MakePrice(price), size, 0);
+                best ??= level;
+                changes.Add(new(instrument.Id, BookAction.Add, level, RecordFlags.Snapshot, sequence, time, received));
+            }
+
+            return best;
+        }
+
+        BookOrder? bid = Side("bids", OrderSide.Buy);
+        BookOrder? ask = Side("asks", OrderSide.Sell);
+        QuoteTick? quote = bid is { } b && ask is { } a
+            ? new QuoteTick(instrument.Id, b.Price, a.Price, b.Size, a.Size, time, received)
+            : null;
+        const RecordFlags complete = RecordFlags.Snapshot | RecordFlags.Last;
+        changes[^1] = changes[^1] with { Flags = complete };
+        return (quote, new OrderBookDeltas(instrument.Id, changes, complete, sequence, time, received));
+    }
 }

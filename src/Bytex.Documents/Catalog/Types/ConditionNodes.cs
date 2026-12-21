@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bytex.Core.Model.Data;
 using Bytex.Documents.Runtime;
 
@@ -179,9 +180,9 @@ internal static class ConditionNodes
             Type = "cond.time.afterBars",
             Kind = NodeKind.Condition,
             DisplayName = "After N bars",
-            Description = "True once N bars have passed since the last pulse on the input.",
+            Description = "True once N bars have passed since the last true input or pulse.",
             FaceTemplate = "{bars} bars after {since}",
-            Inputs = [new PortSpec("since", ValueKind.Pulse, Required: true)],
+            Inputs = [new PortSpec("since", ValueKind.Bool, Required: true)],
             Outputs = [Out, new PortSpec("elapsed", ValueKind.Series)],
             Params = [P.Int("bars", 12, 1, 100_000)],
             Factory = ctx => new AfterBarsNode(ctx),
@@ -228,10 +229,20 @@ internal static class ConditionNodes
         Factory = ctx => new LogicNode(ctx, combine, identity),
     };
 
-    private sealed class CrossNode : NodeBase
+    private sealed class CrossNode : NodeBase, IStatefulNode
     {
         private int _previousSign;
         private bool _hasPrevious;
+        private bool _above;
+
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new { sign = _previousSign, seen = _hasPrevious, above = _above });
+
+        public void LoadState(JsonElement state)
+        {
+            _previousSign = state.GetProperty("sign").GetInt32();
+            _hasPrevious = state.GetProperty("seen").GetBoolean();
+            _above = state.GetProperty("above").GetBoolean();
+        }
 
         public CrossNode(NodeBuildContext ctx)
             : base(ctx)
@@ -247,7 +258,7 @@ internal static class ConditionNodes
             if (!ctx.IsBarClose && P.Str("confirm", "barClose") != "instant")
             {
                 ctx.Set("out", false);
-                ctx.Set("above", _previousSign > 0);
+                ctx.Set("above", _above);
                 return;
             }
 
@@ -274,7 +285,8 @@ internal static class ConditionNodes
             }
 
             ctx.Set("out", fired);
-            ctx.Set("above", sign > 0);
+            _above = sign > 0;
+            ctx.Set("above", _above);
             if (fired)
             {
                 ctx.Emit("condition", $"crossed {(crossedAbove ? "above" : "below")}", new Dictionary<string, string>(StringComparer.Ordinal) { ["value"] = F(v), ["reference"] = F(r) });
@@ -338,9 +350,17 @@ internal static class ConditionNodes
         }
     }
 
-    private sealed class HoldForNode : NodeBase
+    private sealed class HoldForNode : NodeBase, IStatefulNode, IPhaseAware
     {
         private int _count;
+
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(_count);
+
+        public void LoadState(JsonElement state) => _count = state.GetInt32();
+
+        public void OnPhaseEntered() => _count = 0;
+
+        public void OnPhaseExited() => _count = 0;
 
         public HoldForNode(NodeBuildContext ctx)
             : base(ctx)
@@ -349,7 +369,11 @@ internal static class ConditionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            _count = ctx.Bool("in") ? _count + 1 : 0;
+            if (ctx.IsBarClose)
+            {
+                _count = ctx.Bool("in") ? _count + 1 : 0;
+            }
+
             ctx.Set("count", (decimal)_count);
             ctx.Set("out", _count >= P.Int("bars", 3));
         }
@@ -471,7 +495,7 @@ internal static class ConditionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            DateTimeOffset t = BarMath.Time(ctx.Bar);
+            DateTimeOffset t = ctx.EventTime.ToDateTimeOffset();
             TimeOnly now = TimeOnly.FromDateTime(t.UtcDateTime);
             TimeOnly from = P.Time("from", new TimeOnly(8, 0));
             TimeOnly to = P.Time("to", new TimeOnly(16, 0));
@@ -507,7 +531,7 @@ internal static class ConditionNodes
                 _barsSinceStart = 0;
             }
 
-            if (inside)
+            if (inside && ctx.IsBarClose)
             {
                 _barsSinceStart++;
             }
@@ -520,20 +544,26 @@ internal static class ConditionNodes
                 toEnd += TimeSpan.FromDays(1);
             }
 
-            bool closing = inside && barNanos > 0 && toEnd.Ticks * 100L <= bars * barNanos;
+            TimeSpan sinceStart = now - start;
+            bool opening = barNanos > 0 ? sinceStart.Ticks * 100L < bars * (decimal)barNanos : _barsSinceStart <= bars;
+            bool closing = inside && barNanos > 0 && toEnd.Ticks * 100L < bars * (decimal)barNanos;
             ctx.Set("out", P.Str("phase", "inside") switch
             {
                 "outside" => !inside,
-                "open" => inside && _barsSinceStart <= bars,
+                "open" => inside && opening,
                 "close" => closing,
                 _ => inside,
             });
         }
     }
 
-    private sealed class AfterBarsNode : NodeBase
+    private sealed class AfterBarsNode : NodeBase, IStatefulNode
     {
         private long? _since;
+
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(_since);
+
+        public void LoadState(JsonElement state) => _since = state.Deserialize<long?>();
 
         public AfterBarsNode(NodeBuildContext ctx)
             : base(ctx)

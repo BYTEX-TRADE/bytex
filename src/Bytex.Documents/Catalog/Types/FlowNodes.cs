@@ -74,9 +74,9 @@ internal static class FlowNodes
             Type = "flow.delay",
             Kind = NodeKind.Flow,
             DisplayName = "Delay",
-            Description = "Re-emits a pulse N bars later.",
+            Description = "Emits a pulse N bars after each true input or pulse.",
             FaceTemplate = "{in}, delayed {bars} bars",
-            Inputs = [new PortSpec("in", ValueKind.Pulse, Required: true)],
+            Inputs = [new PortSpec("in", ValueKind.Bool, Required: true)],
             Outputs = [new PortSpec("out", ValueKind.Pulse)],
             Params = [P.Int("bars", 1, 1, 100_000)],
             Factory = ctx => new DelayNode(ctx),
@@ -102,8 +102,12 @@ internal static class FlowNodes
         {
             int every = P.Int("everyBars", 10);
             bool immediate = P.Bool("fireImmediately", false);
-            bool tick = immediate ? _count % every == 0 : _count > 0 && _count % every == 0;
-            _count++;
+            bool tick = ctx.IsBarClose && (immediate ? _count : _count + 1) % every == 0;
+            if (ctx.IsBarClose)
+            {
+                _count++;
+            }
+
             ctx.Set("tick", tick);
             ctx.Set("count", (decimal)_count);
         }
@@ -132,9 +136,13 @@ internal static class FlowNodes
         {
         }
 
-        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new { count = _count });
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new { count = _count, previous = _edge.Previous });
 
-        public void LoadState(JsonElement state) => _count = state.TryGetProperty("count", out JsonElement c) && c.ValueKind == JsonValueKind.Number ? c.GetInt64() : 0;
+        public void LoadState(JsonElement state)
+        {
+            _count = state.TryGetProperty("count", out JsonElement c) && c.ValueKind == JsonValueKind.Number ? c.GetInt64() : 0;
+            _edge.Reset(state.TryGetProperty("previous", out JsonElement previous) && previous.GetBoolean());
+        }
 
         public override void Evaluate(EvalContext ctx)
         {
@@ -143,7 +151,7 @@ internal static class FlowNodes
                 _count = 0;
             }
 
-            if (_edge.Rising(ctx.Bool("increment")))
+            if (_edge.Rising(ctx, "increment"))
             {
                 _count++;
             }
@@ -204,7 +212,7 @@ internal static class FlowNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            bool fire = _edge.Rising(ctx.Bool("trigger"));
+            bool fire = _edge.Rising(ctx, "trigger");
             if (fire)
             {
                 ctx.Emit("complete", "run complete");
@@ -225,9 +233,20 @@ internal static class FlowNodes
         public override void Evaluate(EvalContext ctx) => ctx.Set("out", ctx.Bool("in") && ctx.Bool("enable"));
     }
 
-    private sealed class DelayNode : NodeBase
+    private sealed class DelayNode : NodeBase, IStatefulNode
     {
         private readonly Queue<long> _due = new();
+
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(_due);
+
+        public void LoadState(JsonElement state)
+        {
+            _due.Clear();
+            foreach (JsonElement index in state.EnumerateArray())
+            {
+                _due.Enqueue(index.GetInt64());
+            }
+        }
 
         public DelayNode(NodeBuildContext ctx)
             : base(ctx)

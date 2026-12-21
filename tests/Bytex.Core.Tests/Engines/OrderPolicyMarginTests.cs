@@ -17,11 +17,59 @@ namespace Bytex.Core.Tests.Engines;
 // anything that reduces let through, and the figures named in the denial.
 public class OrderPolicyMarginTests
 {
+    [Fact]
+    public void A_zero_contract_face_cannot_convert_a_quote_budget()
+    {
+        CryptoPerpetual instrument = Perp(0m);
+        RiskHarness h = new();
+        h.Cache.AddInstrument(instrument);
+        h.Submit(TestOrders.Limit("ZERO", instrument.Id, OrderSide.Buy, "1000", "2000.00", quoteQuantity: true));
+        Assert.Empty(h.Forwarded);
+        Assert.StartsWith("INVALID_QUOTE_CONVERSION", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(99, false)]
+    [InlineData(100, true)]
+    public void Quote_margin_uses_the_contract_multiplier(decimal free, bool approved)
+    {
+        CryptoPerpetual instrument = Perp(0.01m);
+        RiskHarness h = new();
+        h.Cache.AddInstrument(instrument);
+        MarginAccount account = new(TestEvents.MarginState(TestIds.BinanceAccount, (Currencies.USDT, free, 0m)));
+        account.SetDefaultLeverage(10m);
+        h.Cache.AddAccount(account);
+        h.Submit(TestOrders.Limit("QUOTE", instrument.Id, OrderSide.Buy, "1000", "2000.00", quoteQuantity: true));
+        Assert.Equal(approved, h.Forwarded.Count == 1);
+        Assert.Equal(!approved, h.Denied.Count == 1);
+    }
+
+    [Theory]
+    [InlineData(3_000, false)]
+    [InlineData(5_000, true)]
+    public void Order_list_reserves_margin_for_all_members(decimal free, bool approved)
+    {
+        RiskHarness h = Harness(total: free, locked: 0m, leverage: 20m);
+        h.SubmitList(Buy("O-ONE", "1.000"), Buy("O-TWO", "1.000"));
+        if (approved)
+        {
+            Assert.Single(h.Forwarded);
+            Assert.Empty(h.Denied);
+        }
+        else
+        {
+            Assert.Empty(h.Forwarded);
+            Assert.Equal(2, h.Denied.Count);
+            Assert.All(h.Denied, d => Assert.StartsWith("INSUFFICIENT_MARGIN", d.Reason, StringComparison.Ordinal));
+        }
+    }
+
     private const decimal Price = 50_000m;
 
     /// <summary>A perpetual on a margin account: 5% initial margin, 2.5% maintenance, leverage as the test says.</summary>
-    private static CryptoPerpetual Perp() => new(new InstrumentSpec
+    private static CryptoPerpetual Perp(decimal multiplier = 1m) => new(new InstrumentSpec
     {
+        Multiplier = new Quantity(multiplier, 2),
         Id = new MarketKey(new Symbol("BTCUSDT-PERP"), TestIds.Binance),
         AssetClass = AssetClass.Crypto,
         InstrumentClass = InstrumentClass.Swap,
@@ -173,5 +221,124 @@ public class OrderPolicyMarginTests
         Assert.Throws<ArgumentOutOfRangeException>(() => account.SetDefaultLeverage(0m));
         Assert.Throws<ArgumentOutOfRangeException>(() => account.SetDefaultLeverage(0.5m));
         Assert.Throws<ArgumentOutOfRangeException>(() => account.SetLeverage(Perp().Id, 0m));
+    }
+
+    [Theory]
+    [InlineData(49999, false)]
+    [InlineData(50000, true)]
+    public void Margin_for_a_reversal_covers_only_the_new_side(decimal free, bool approved)
+    {
+        RiskHarness h = Harness(50000m + free, 50000m);
+        h.AddPosition(Perp(), OrderSide.Buy, "1.000", "50000.00");
+        h.Submit(TestOrders.Limit("B", Perp().Id, OrderSide.Sell, "2.000", "50000.00"));
+        Assert.Equal(approved, h.Forwarded.Count == 1);
+        if (!approved)
+        {
+            Assert.StartsWith("INSUFFICIENT_MARGIN", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("50000.00", 7499, false)]
+    [InlineData("50000.00", 7500, true)]
+    [InlineData("60000.00", 7999, false)]
+    [InlineData("60000.00", 8000, true)]
+    public void Tier_crossing_prices_the_combined_entry_and_credits_the_margin_already_posted(string price, decimal free, bool approved)
+    {
+        decimal locked = Bytex.Core.Model.Primitives.Price.Parse(price).Value / 20m;
+        RiskHarness h = Harness(locked + free, locked, 20m);
+        var account = Assert.IsType<MarginAccount>(h.Cache.AccountForVenue(TestIds.Binance));
+        account.MarginModel = new TieredMarginModel([new MarginTier(0, .05m, .02m), new MarginTier(100000m, .10m, .03m)]);
+        h.AddPosition(Perp(), OrderSide.Buy, "1.000", price);
+        h.Submit(Buy("A", "1.000"));
+        Assert.Equal(approved, h.Forwarded.Count == 1);
+        Assert.Equal(!approved, h.Denied.Count == 1);
+    }
+
+    [Theory]
+    [InlineData("0.030", true)]
+    [InlineData("0.037", false)]
+    public void Exposure_after_a_flip_is_the_remaining_position_at_order_price(string amount, bool approved)
+    {
+        RiskHarness h = Harness(100000, 0, config: new OrderPolicyConfig
+        {
+            Limits = new RiskLimits { MaxExposure = RiskLimit.Of(new Money(1000, Currencies.USDT)) },
+        });
+        h.AddPosition(Perp(), OrderSide.Buy, "0.016", "50000.00");
+        h.Cache.AddQuoteTick(new Bytex.Core.Model.Data.QuoteTick(Perp().Id, Bytex.Core.Model.Primitives.Price.Parse("50000.00"), Bytex.Core.Model.Primitives.Price.Parse("50000.00"),
+            Quantity.Parse("1.000"), Quantity.Parse("1.000"), TestOrders.T0, TestOrders.T0));
+        h.Submit(TestOrders.Limit("A", Perp().Id, OrderSide.Sell, amount, "50000.00"));
+        Assert.Equal(approved, h.Forwarded.Count == 1);
+        if (!approved)
+        {
+            Assert.StartsWith("EXPOSURE_LIMIT", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("1.000", "10000", "50000.00", true)]
+    [InlineData("1000.000", "500", "0.10", false)]
+    [InlineData("1000.000", "500", null, false)]
+    public void Reducing_quote_orders_compare_converted_size_and_keep_the_original_budget(string size, string budget, string? price, bool approved)
+    {
+        RiskHarness h = Harness(100000, 0);
+        h.Engine.SetTradingState(TradingState.Reducing);
+        h.AddPosition(Perp(), OrderSide.Buy, size, price ?? "0.10");
+        Order order = price is null ? TestOrders.Market("A", Perp().Id, OrderSide.Sell, budget, quoteQuantity: true)
+            : TestOrders.Limit("A", Perp().Id, OrderSide.Sell, budget, price, quoteQuantity: true);
+        h.Submit(order);
+        Assert.Equal(approved, h.Forwarded.Count == 1);
+        Assert.Equal(Quantity.Parse(budget), order.Quantity);
+    }
+
+    private static CryptoPerpetual Inverse(bool faceLimits = false) => new(new InstrumentSpec
+    {
+        Id = TestIds.BtcPerp,
+        AssetClass = AssetClass.Crypto,
+        InstrumentClass = InstrumentClass.Swap,
+        QuoteCurrency = Currencies.USD,
+        BaseCurrency = Currencies.BTC,
+        SettlementCurrency = Currencies.BTC,
+        IsInverse = true,
+        Multiplier = new Quantity(100m, 0),
+        PricePrecision = 2,
+        SizePrecision = 0,
+        PriceIncrement = new Price(.01m, 2),
+        SizeIncrement = new Quantity(1m, 0),
+        MinNotional = faceLimits ? new Money(200m, Currencies.USD) : null,
+        MaxNotional = faceLimits ? new Money(500m, Currencies.USD) : null,
+    });
+
+    [Fact]
+    public void Inverse_quote_budget_uses_cost_currency_for_order_and_exposure_caps()
+    {
+        RiskHarness h = new(new OrderPolicyConfig
+        {
+            MaxNotionalPerOrder = new Dictionary<MarketKey, decimal> { [TestIds.BtcPerp] = .02m },
+            Limits = new RiskLimits { MaxExposure = RiskLimit.Of(new Money(.03m, Currencies.BTC)) },
+        });
+        h.Cache.AddInstrument(Inverse());
+        LimitOrder Leg(string id) => TestOrders.Limit(id, TestIds.BtcPerp, OrderSide.Buy, "1000", "50000.00", quoteQuantity: true);
+        h.Submit(Leg("A"));
+        Assert.Single(h.Forwarded);
+        var existing = h.AddAccepted(Leg("B"));
+        h.Modify(existing, "1000");
+        Assert.Empty(h.ModifyRejected);
+        h.SubmitList(Leg("C"), Leg("D"));
+        Assert.Equal(2, h.Denied.Count);
+        Assert.All(h.Denied, denial => Assert.StartsWith("EXPOSURE_LIMIT", denial.Reason, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("1", false)]
+    [InlineData("2", true)]
+    [InlineData("5", true)]
+    [InlineData("6", false)]
+    public void Inverse_contract_face_is_checked_in_the_currency_of_the_venue_bounds(string amount, bool approved)
+    {
+        RiskHarness h = new();
+        h.Cache.AddInstrument(Inverse(true));
+        h.Submit(TestOrders.Limit("A", TestIds.BtcPerp, OrderSide.Buy, amount, "50000.00"));
+        Assert.Equal(approved, h.Forwarded.Count == 1);
     }
 }

@@ -244,6 +244,35 @@ public sealed class WarmupAndSnapshotTests
         Assert.Equal(firstLive.EventTime, strategy.Warmup[0].Last);
     }
 
+    [Theory]
+    [InlineData(SamplingMethod.Tick)]
+    [InlineData(SamplingMethod.Volume)]
+    [InlineData(SamplingMethod.Value)]
+    public void Non_time_bars_can_request_history_and_be_monitored(SamplingMethod method)
+    {
+        CandleSeries series = new(_instrument.Id, new SamplingRule(1, method, PriceType.Last));
+        var bars = Bars(50).Select(b => new Bar(series, b.Open, b.High, b.Low, b.Close, b.Volume, b.EventTime, b.EventTime)).ToArray();
+        string document = AlwaysOnDocument.Replace("minute", method.ToString(), StringComparison.Ordinal);
+        var (result, strategy) = Run(document, bars, c => c with { Environment = TradingEnvironment.Sandbox }, bars[35].EventTime);
+        Assert.Empty(result.FaultedStrategies);
+        var monitor = Assert.IsType<DocumentMonitorView>(strategy.MonitorView());
+        Assert.Equal(0L, monitor.BarIntervalSeconds);
+        Assert.False(monitor.WarmupPending);
+        Assert.True(strategy.Warmup[0].FromHistory > 0);
+        Assert.Equal(15, strategy.Warmup[0].Received - strategy.Warmup[0].FromHistory);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Turning_off_decision_retention_does_not_disable_evaluation(int limit)
+    {
+        var (result, strategy) = Run(AlwaysOnDocument, Bars(30), c => c with { DecisionHistory = limit });
+        Assert.Empty(result.FaultedStrategies);
+        Assert.Empty(strategy.Decisions);
+        Assert.NotEmpty(result.Orders);
+    }
+
     [Fact]
     public void Outside_a_backtest_the_history_comes_from_the_data_client()
     {

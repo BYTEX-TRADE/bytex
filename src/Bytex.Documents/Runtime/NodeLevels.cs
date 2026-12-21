@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Bytex.Core.Caching;
+using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
@@ -171,10 +172,16 @@ public sealed class NodeLevels
     // text where they are not. Parsed invariantly: the sign and the digit shapes of a level id are the engine's, not
     // the machine's, and a saved order that read differently on another host would restore a ladder rearranged.
     private void Sort() => _order.Sort(static (a, b) =>
-        int.TryParse(a, NumberStyles.Integer, CultureInfo.InvariantCulture, out int left)
-        && int.TryParse(b, NumberStyles.Integer, CultureInfo.InvariantCulture, out int right)
-            ? left.CompareTo(right)
-            : string.CompareOrdinal(a, b));
+    {
+        bool numericA = int.TryParse(a, NumberStyles.Integer, CultureInfo.InvariantCulture, out int left);
+        bool numericB = int.TryParse(b, NumberStyles.Integer, CultureInfo.InvariantCulture, out int right);
+        if (numericA != numericB)
+        {
+            return numericA ? -1 : 1;
+        }
+
+        return numericA && left != right ? left.CompareTo(right) : string.CompareOrdinal(a, b);
+    });
 }
 
 /// <summary>
@@ -276,7 +283,13 @@ public sealed class TrackedOrder
         {
             case OrderFilled f:
                 PendingFilled = true;
-                FillPrice = f.LastPx.Value;
+                FilledQuantity += f.LastQty.Value;
+                FilledValue += f.LastQty.Value * f.LastPx.Value;
+                FillPrice = FilledValue / FilledQuantity;
+                if (cache?.Order(id) is { IsClosed: true })
+                {
+                    IsWorking = false;
+                }
                 PositionId = f.PositionId ?? PositionId;
                 break;
             case OrderDenied denied:
@@ -335,6 +348,14 @@ public sealed class TrackedOrder
             Order? order = services.Cache.Order(id);
             if (order is not null && order.IsClosed)
             {
+                if (!IsWorked && order.Status == OrderStatus.Filled && FilledQuantity < order.FilledQuantity.Value)
+                {
+                    PendingFilled = true;
+                    FillPrice = order.AvgPx;
+                    FilledQuantity = order.FilledQuantity.Value;
+                    FilledValue = (FillPrice ?? 0m) * FilledQuantity;
+                }
+
                 IsWorking = false;
             }
         }
@@ -362,6 +383,7 @@ public sealed class TrackedOrder
         id = Id?.Value,
         submittedAt = SubmittedAt,
         working = IsWorking,
+        pendingFilled = PendingFilled,
         position = PositionId?.Value,
         fillPrice = FillPrice,
         worked = IsWorked,
@@ -373,6 +395,12 @@ public sealed class TrackedOrder
 
     public void Load(JsonElement state)
     {
+        Id = null;
+        PositionId = null;
+        FillPrice = null;
+        PendingSubmitted = PendingRejected = false;
+        PendingFilled = state.TryGetProperty("pendingFilled", out JsonElement pending) && pending.ValueKind == JsonValueKind.True;
+        LastReason = null;
         if (state.TryGetProperty("id", out JsonElement id) && id.ValueKind == JsonValueKind.String)
         {
             Id = new ClientOrderId(id.GetString()!);
