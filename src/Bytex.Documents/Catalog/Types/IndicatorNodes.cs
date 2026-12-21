@@ -26,6 +26,7 @@ internal static class IndicatorNodes
         yield return Single("ind.vwap", "VWAP", "Volume-weighted average price, resetting daily", "VWAP (daily)", _ => new VolumeWeightedAveragePrice(), i => ((VolumeWeightedAveragePrice)i).Value);
         yield return Single("ind.rsi", "RSI", "Relative strength index, 0 to 100", "RSI {period}", p => new RelativeStrengthIndex(p.Int("period", 14), PriceTypeOf(p)), i => ((RelativeStrengthIndex)i).Value, P.Int("period", 14));
         yield return Single("ind.roc", "ROC", "Rate of change, percent", "ROC {period}", p => new RateOfChange(p.Int("period", 10), PriceTypeOf(p)), i => ((RateOfChange)i).Value, P.Int("period", 10));
+        yield return Single("ind.trix", "TRIX", "One-bar change of a triple-smoothed EMA, percent", "TRIX {period}", p => new Trix(p.Int("period", Trix.DefaultPeriod), PriceTypeOf(p)), i => ((Trix)i).Value, P.Int("period", Trix.DefaultPeriod));
         yield return Single("ind.obv", "OBV", "On-balance volume", "OBV", _ => new OnBalanceVolume(), i => ((OnBalanceVolume)i).Value);
         yield return Single("ind.atr", "ATR", "Average true range", "ATR {period}", p => new AverageTrueRange(p.Int("period", 14)), i => ((AverageTrueRange)i).Value, P.Int("period", 14));
 
@@ -200,6 +201,7 @@ internal static class IndicatorNodes
         ["ind.vwap:value"] = (PortUnit.Price, null, null),
         ["ind.rsi:value"] = (PortUnit.Percent, 0m, 100m),
         ["ind.roc:value"] = (PortUnit.Percent, null, null),
+        ["ind.trix:value"] = (PortUnit.Percent, null, null),
         ["ind.obv:value"] = (PortUnit.Unbounded, null, null),
         ["ind.atr:value"] = (PortUnit.Unbounded, null, null),
         ["ind.cci:value"] = (PortUnit.Unbounded, null, null),

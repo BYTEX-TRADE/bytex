@@ -6,7 +6,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Indicators
 
-- Add `Trix` (`TRIX` in the built-in factory): the one-input percentage change of a triple EMA, using the engine's first-value EMA seed. The first valid value is on input `period + 1`.
+- Add `Trix` (`TRIX` in the built-in factory): the one-input percentage change of a triple EMA, using the engine's first-value EMA seed. The first valid value is on input `period + 1`. Strategy documents can use it as the `ind.trix` node.
 
 ## [1.0.1]
 
