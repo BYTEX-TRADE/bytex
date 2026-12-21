@@ -891,7 +891,11 @@ public sealed class TradingNode : IAsyncDisposable
             if (runtimeModule.State == ComponentState.Ready) { continue; }
             try
             {
-                collected.Add((runtimeModule.RuntimeModuleId, runtimeModule.Save()));
+                // TradingRuntime.Stop has already saved each module to the cache after its stop hook.
+                var state = _tradingRuntime.ModuleHost.State == ComponentState.Stopped
+                    ? _tradingRuntime.Cache.LoadRuntimeModuleState(runtimeModule.RuntimeModuleId)
+                    : runtimeModule.Save();
+                if (state is not null) { collected.Add((runtimeModule.RuntimeModuleId, state)); }
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
@@ -1052,10 +1056,13 @@ public sealed class TradingNode : IAsyncDisposable
         if (_store is not null)
         {
             SaveClock();
-            await _loop.InvokeAsync(() => SaveStatesAsync(CollectState())).Unwrap().ConfigureAwait(false);
         }
 
         await _loop.InvokeAsync(_tradingRuntime.Stop).ConfigureAwait(false);
+        if (_store is not null)
+        {
+            await _loop.InvokeAsync(() => SaveStatesAsync(CollectState())).Unwrap().ConfigureAwait(false);
+        }
 
         foreach (IExecutionClient client in _executionClients)
         {
