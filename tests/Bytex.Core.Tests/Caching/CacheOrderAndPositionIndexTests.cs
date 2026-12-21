@@ -112,6 +112,24 @@ public class CacheOrderAndPositionIndexTests
     }
 
     [Fact]
+    public void Position_snapshots_value_an_open_position_with_only_a_cached_mark()
+    {
+        Cache cache = new();
+        Position position = OpenPosition(cache, TestInstruments.BtcUsdt(), "P", OrderSide.Buy, "2", "100");
+        Assert.Null(cache.SnapshotPosition(position).UnrealizedPnl);
+
+        UnixNanos time = TestOrders.T0 + TimeSpan.FromMinutes(1);
+        Price mark = Price.Parse("98.50");
+        cache.AddMarkPrice(new(position.MarketKey, mark, time, time));
+        PositionSnapshot snapshot = cache.SnapshotPosition(position);
+
+        Assert.Equal(mark, snapshot.MarkPrice);
+        Assert.Equal(new Money(-3m, Currencies.USDT), snapshot.UnrealizedPnl);
+        Assert.Equal(time, snapshot.TsSnapshot);
+        Assert.Equal(new Money(4m, Currencies.USDT), cache.SnapshotPosition(position, Price.Parse("102.00")).UnrealizedPnl);
+    }
+
+    [Fact]
     public void Snapshot_time_follows_the_market_observation_without_predating_the_fill()
     {
         Cache cache = new();
