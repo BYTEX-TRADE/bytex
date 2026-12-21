@@ -439,6 +439,20 @@ public sealed class KrakenRecordedTests
     }
 
     [Fact]
+    public async Task Spot_single_order_queries_refuse_a_transaction_for_a_different_pair()
+    {
+        using Fixture f = new();
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        var sol = KrakenVenue.ToMarketKey("SOL/USD");
+        var id = new VenueOrderId("OQCLML-BW3P3-BUCMWZ");
+        f.Reply = (_, _) => KrakenPayloads.Envelope($"{{\"{id.Value}\":{SpotOrder("limit", "open", "SOLUSD")}}}");
+
+        var matching = await f.Client.GenerateOrderStatusReportAsync(sol, null, id, CancellationToken.None);
+        Assert.Equal(sol, Assert.IsType<OrderStatusReport>(matching).MarketKey);
+        Assert.Null(await f.Client.GenerateOrderStatusReportAsync(_btc, null, id, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task A_combined_view_reads_unbounded_open_orders_before_history()
     {
         using Fixture f = new();

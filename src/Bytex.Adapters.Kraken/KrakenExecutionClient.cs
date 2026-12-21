@@ -779,7 +779,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
 
             foreach (JsonProperty order in data.EnumerateObject())
             {
-                if (ParseOrder(order.Name, order.Value) is { } report)
+                if (ParseOrder(order.Name, order.Value) is { } report && report.MarketKey == marketKey)
                 {
                     return report;
                 }
