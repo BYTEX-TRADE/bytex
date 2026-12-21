@@ -10,6 +10,31 @@ namespace Bytex.Backtest.Tests;
 // to the people who were there first until they have been served.
 public sealed class QueuePositionTests
 {
+    [Theory]
+    [InlineData(OrderType.StopLimit)]
+    [InlineData(OrderType.LimitIfTouched)]
+    public void A_conditional_limit_joins_behind_the_limit_already_resting_at_activation(OrderType type)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        Order? conditional = null;
+        LimitOrder? resting = null;
+        int? rank = null;
+        decimal trigger = type == OrderType.StopLimit ? 102m : 100m;
+        sim.Quote(1000, 100m, 101m)
+            .At(1100, s => conditional = type == OrderType.StopLimit
+                ? s.Submit(s.Orders.StopLimit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99m), sim.Px(trigger)))
+                : s.Submit(s.Orders.LimitIfTouched(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99m), sim.Px(trigger))))
+            .At(1200, s => resting = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99m))))
+            .Quote(1500, trigger - 1m, trigger)
+            .At(1600, _ => rank = sim.Exchange.QueuePosition(conditional!))
+            .Trade(2000, 99m, 1m, AggressorSide.Seller).Run();
+
+        Assert.Equal(2, rank);
+        Assert.Equal(OrderStatus.Filled, resting!.Status);
+        Assert.Empty(sim.Fills(conditional!));
+        Assert.Equal(1, sim.Exchange.QueuePosition(conditional!));
+    }
+
     [Fact]
     public void A_flattened_snapshot_is_applied_once_before_matching_the_queue()
     {

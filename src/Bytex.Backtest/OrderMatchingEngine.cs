@@ -1631,6 +1631,12 @@ internal sealed class OrderMatchingEngine
     private bool Trigger(Order order)
     {
         _triggered.Add(order.ClientOrderId);
+        // A conditional limit gains time priority when it becomes executable.
+        if (RestingPrice(order) is not null && _orders.Remove(order))
+        {
+            _orders.Add(order);
+        }
+
         _host.OnTriggered(order, _now);
         return !order.IsClosed && _orders.Contains(order);
     }
