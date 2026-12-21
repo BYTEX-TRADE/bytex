@@ -202,8 +202,46 @@ public static class BinanceHistory
         ArgumentNullException.ThrowIfNull(http);
         List<FundingRateUpdate> rates = new();
         if (limit is <= 0) { return rates; }
-        // Missing and zero startTime both request only the latest 500 settlements.
-        // Page forward from the first positive millisecond for complete or larger windows.
+        // Missing and zero startTime both request only the latest 500 settlements, so a tail
+        // larger than that is walked backwards in 500-row pages from the newest settlement:
+        // paging forwards from the first millisecond instead read the symbol's whole funding
+        // history to answer "the latest 501", and the limit capped the answer but not the
+        // fetching. An endTime-only page is the latest rows up to that time, which the
+        // single-page tail below already relies on.
+        if (!startMs.HasValue && limit is > 500)
+        {
+            HashSet<long> tailSeen = [];
+            long? cursor = endMs;
+            while (rates.Count < limit.Value)
+            {
+                int asked = Math.Min(500, limit.Value - rates.Count);
+                Dictionary<string, string> query = new()
+                {
+                    ["symbol"] = BinanceVenue.ToRawSymbol(marketKey),
+                    ["limit"] = asked.ToString(CultureInfo.InvariantCulture),
+                };
+                if (cursor is { } ends) { query["endTime"] = ends.ToString(CultureInfo.InvariantCulture); }
+
+                using JsonDocument doc = await http.GetPublicAsync(http.Prefix + "/fundingRate", query, BinanceVenue.Weights.Trades, ct).ConfigureAwait(false);
+                long oldest = long.MaxValue;
+                foreach (JsonElement r in doc.RootElement.EnumerateArray())
+                {
+                    long ms = r.Long("fundingTime");
+                    oldest = Math.Min(oldest, ms);
+                    if ((endMs.HasValue && ms > endMs.Value) || !tailSeen.Add(ms)) { continue; }
+                    UnixNanos ts = UnixNanos.FromMilliseconds(ms);
+                    rates.Add(new FundingRateUpdate(marketKey, r.Dec("fundingRate"), null, ts, ts));
+                }
+
+                if (doc.RootElement.GetArrayLength() < asked || oldest == long.MaxValue) { break; }
+                cursor = oldest - 1L;
+            }
+
+            rates.Sort((a, b) => a.EventTime.CompareTo(b.EventTime));
+            return [.. rates.TakeLast(limit.Value)];
+        }
+
+        // Page forward from the first positive millisecond for complete or anchored windows.
         bool tailPage = !startMs.HasValue && limit is <= 500;
         long from = Math.Max(1L, startMs ?? 1L);
         HashSet<long> seen = [];

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Bytex.Adapters.Binance;
 using Bytex.Adapters.Tests.Fixtures;
@@ -161,6 +162,40 @@ public sealed class BinanceRecordedTests
             UnixNanos.FromMilliseconds(2).AddNanos(2), 1), default);
         Assert.Empty((await f.Data.NextResponseAsync()).Data);
         Assert.Single(f.Calls);
+    }
+
+    private static long? QueryValue(Uri uri, string name) =>
+        uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(pair => pair.Split('=', 2))
+            .Where(pair => pair[0] == name)
+            .Select(pair => (long?)long.Parse(pair[1], CultureInfo.InvariantCulture))
+            .FirstOrDefault();
+
+    [Fact]
+    public async Task A_funding_tail_larger_than_the_latest_page_is_walked_backwards_not_read_whole()
+    {
+        // The venue holds 2,500 settlements and answers a missing startTime with only the latest 500.
+        // Asking for the latest 501 used to page forwards from the first millisecond - three requests and
+        // all 2,500 rows to keep 501 - so the limit capped the answer but not the fetching.
+        using Fixture f = new(Usd);
+        f.Reply = uri =>
+        {
+            long? start = QueryValue(uri, "startTime");
+            long? end = QueryValue(uri, "endTime");
+            int limit = (int)(QueryValue(uri, "limit") ?? 100);
+            IEnumerable<long> rows = Enumerable.Range(1, 2_500).Select(i => (long)i)
+                .Where(ms => (start is null || ms >= start) && (end is null || ms <= end));
+            rows = start is null ? rows.TakeLast(Math.Min(limit, 500)) : rows.Take(Math.Min(limit, 1_000));
+            return JsonSerializer.Serialize(rows.Select(ms => new { symbol = "BTCUSDT", fundingTime = ms, fundingRate = "0.001" }));
+        };
+        var rates = await f.Funding(null, 501);
+        Assert.Equal(501, rates.Length);
+        Assert.Equal(2_000, rates[0].EventTime.ToMilliseconds());
+        Assert.Equal(2_500, rates[^1].EventTime.ToMilliseconds());
+        Assert.Equal(2, f.Calls.Count);
+        Assert.Contains("limit=500", f.Calls[0].Query);
+        Assert.Contains("limit=1", f.Calls[1].Query);
+        Assert.Contains("endTime=2000", f.Calls[1].Query);
     }
 
     [Theory]
