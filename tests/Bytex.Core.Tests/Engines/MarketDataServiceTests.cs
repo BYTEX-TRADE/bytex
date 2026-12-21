@@ -473,6 +473,47 @@ public class MarketDataServiceTests
         Assert.Equal(2, h.Cache.QuoteTickCount(TestIds.BtcUsdt));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void History_completes_a_cached_forming_time_bar_after_a_missed_close(bool newerBar)
+    {
+        Harness h = new();
+        var series = Minutes(1);
+        h.Execute(new SubscribeBars(series, null, Guid.NewGuid(), TestOrders.T0));
+        h.Engine.Process(Close(series, 1, "1") with { IsRevision = true });
+        if (newerBar)
+        {
+            h.Engine.Process(Close(series, 2, "7"));
+        }
+
+        var final = Close(series, 1, "5");
+        var history = new DataResponse(Guid.NewGuid(), h.Client.ClientId, TestIds.Binance, typeof(Bar),
+            [final], At(3, 0));
+        h.Engine.OnResponse(history);
+        h.Engine.OnResponse(history);
+
+        var bars = h.Cache.Bars(series);
+        Assert.Equal(newerBar ? 2 : 1, bars.Count);
+        Assert.Equal(final, bars[^1]);
+        if (newerBar)
+        {
+            Assert.Equal(Close(series, 2, "7"), bars[0]);
+        }
+    }
+
+    [Fact]
+    public void History_preserves_a_final_live_close_when_history_disagrees()
+    {
+        Harness h = new();
+        var series = Minutes(1);
+        var live = Close(series, 1, "5");
+        h.Engine.Process(live);
+        h.Engine.OnResponse(new DataResponse(Guid.NewGuid(), h.Client.ClientId, TestIds.Binance, typeof(Bar),
+            [Close(series, 1, "2")], At(2, 0)));
+        Assert.Equal(live, Assert.Single(h.Cache.Bars(series)));
+    }
+
     [Fact]
     public void Revised_bar_is_dropped_unless_that_candle_series_is_subscribed()
     {
