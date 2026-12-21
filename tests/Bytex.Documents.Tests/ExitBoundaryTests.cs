@@ -53,6 +53,55 @@ public sealed class ExitBoundaryTests
     }
 
     [Fact]
+    public void An_overdue_time_stop_retries_only_after_its_close_fails()
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(1m, 100m);
+        var exit = h.Create("risk.exit", new { timeStopBars = 2 });
+        var observer = (IOrderEventObserver)exit;
+        h.Eval(exit, 1, new() { ["position"] = position.Id });
+        List<MarketOrder> attempts = [];
+        h.OnClose = () =>
+        {
+            var close = h.OrderFactory.Market(h.Market.Id, OrderSide.Sell, position.Quantity, reduceOnly: true, tags: ["CLOSE"]);
+            attempts.Add(close);
+            h.Store.AddOrder(close, position.Id);
+            observer.OnOrderEvent(close.InitEvent);
+            if (attempts.Count == 1)
+            {
+                close.Apply(new OrderRejected(close.ModuleHostId, close.StrategyId, close.MarketKey,
+                    close.ClientOrderId, position.AccountId, "venue busy", Guid.NewGuid(), default, default));
+                h.Store.UpdateOrder(close);
+                observer.OnOrderEvent(close.LastEvent);
+            }
+            else
+            {
+                Accept(h, close);
+            }
+        };
+
+        h.Eval(exit, 3);
+        h.Eval(exit, 3);
+        Assert.Single(attempts);
+        h.Eval(exit, 4);
+        Assert.Equal(2, attempts.Count);
+
+        // A late notification for the first attempt cannot release the working retry.
+        observer.OnOrderEvent(attempts[0].LastEvent);
+        h.Eval(exit, 5);
+        Assert.Equal(2, attempts.Count);
+        MarketOrder working = attempts[1];
+        working.Apply(new OrderCanceled(working.ModuleHostId, working.StrategyId, working.MarketKey,
+            working.ClientOrderId, working.VenueOrderId, position.AccountId, Guid.NewGuid(), default, default));
+        h.Store.UpdateOrder(working);
+        observer.OnOrderEvent(working.LastEvent);
+        h.Eval(exit, 6);
+        h.Eval(exit, 7);
+        Assert.Equal(3, attempts.Count);
+        Assert.Empty(h.Canceled);
+    }
+
+    [Fact]
     public void A_synchronous_time_stop_releases_both_exits_and_pulses_once()
     {
         using NodeHarness h = Started();

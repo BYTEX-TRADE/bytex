@@ -183,7 +183,7 @@ internal static class RiskNodes
         private long _openedAt;
         private bool _pendingClosed;
         private bool _trailing;
-        private bool _timeStopSent;
+        private (long Bar, ClientOrderId? OrderId)? _timeStop;
         private decimal? _atr;
         private decimal? _stopLevel;
         private decimal? _targetLevel;
@@ -252,6 +252,14 @@ internal static class RiskNodes
         /// </summary>
         public void OnOrderEvent(OrderEvent e)
         {
+            // CloseAllPositions initializes one order per leg before dispatch, even on synchronous denial.
+            if (_timeStop is { OrderId: null } attempt && _managed is { } positionId &&
+                e is OrderInitialized { OrderType: OrderType.Market, ReduceOnly: true } close &&
+                close.Tags.Contains("CLOSE", StringComparer.Ordinal) && Services.Cache.PositionIdFor(close.ClientOrderId) == positionId)
+            {
+                _timeStop = (attempt.Bar, close.ClientOrderId);
+            }
+
             if (e is not OrderModifyRejected rejected)
             {
                 return;
@@ -367,7 +375,7 @@ internal static class RiskNodes
             _targetOrder = s.TryGetProperty("targetOrder", out JsonElement to) && to.ValueKind == JsonValueKind.String ? new ClientOrderId(to.GetString()!) : null;
             _openedAt = s.TryGetProperty("openedAt", out JsonElement oa) && oa.ValueKind == JsonValueKind.Number ? oa.GetInt64() : 0;
             _trailing = s.TryGetProperty("trailing", out JsonElement tr) && tr.ValueKind == JsonValueKind.True;
-            _timeStopSent = false;
+            _timeStop = null;
             _resumed = _managed is not null;
             _resumedAt = Services.Clock.Timestamp;
         }
@@ -523,7 +531,7 @@ internal static class RiskNodes
             _managed = position.Id;
             _entry = position.AvgPxOpen;
             _openedAt = ctx.Index;
-            _timeStopSent = false;
+            _timeStop = null;
             _trailing = false;
             Levels(instrument, position);
 
@@ -684,9 +692,11 @@ internal static class RiskNodes
             int timeStop = P.Int("timeStopBars", 0);
             if (timeStop > 0 && ctx.Index - _openedAt >= timeStop)
             {
-                if (!_timeStopSent)
+                bool retry = _timeStop is { OrderId: { } closeId } attempt && ctx.Index > attempt.Bar &&
+                    Services.Cache.Order(closeId)?.Status is OrderStatus.Denied or OrderStatus.Rejected or OrderStatus.Canceled or OrderStatus.Expired;
+                if (_timeStop is null || retry)
                 {
-                    _timeStopSent = true;
+                    _timeStop = (ctx.Index, null);
                     Services.CloseAllPositions(instrument.Id);
                     ctx.Emit("exit", $"time stop after {timeStop} bars");
                 }
@@ -776,7 +786,7 @@ internal static class RiskNodes
             _stop = null;
             _target = null;
             _trailing = false;
-            _timeStopSent = false;
+            _timeStop = null;
         }
     }
 
