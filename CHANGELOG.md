@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Indicators
+
+- Add `ChoppinessIndex`, registered as `CHOP` with a `period` parameter (default 14). It reads 100 for sideways price action and near 0 for a steady trend. A zero price range reports 50.
+
 ## [1.0.1]
 
 ### Engine and SDK

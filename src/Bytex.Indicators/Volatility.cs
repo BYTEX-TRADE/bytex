@@ -56,6 +56,84 @@ public sealed class AverageTrueRange : Indicator
     }
 }
 
+/// <summary>
+/// Choppiness index: 100 × log10(sum of true range ÷ (highest high − lowest low)) ÷ log10(period).
+/// Values near 100 mean price moved sideways. Values near 0 mean a steady trend.
+/// When the highest high equals the lowest low, there is no range to measure and the value is 50.
+/// Reports 0 until a full period of bars has arrived.
+/// </summary>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly int _period;
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+    private readonly RollingWindow _trueRanges;
+    private decimal _lastClose;
+
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base($"CHOP({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        _period = period;
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+        _trueRanges = new RollingWindow(period);
+    }
+
+    public int Period => _period;
+
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        decimal trueRange = high - low;
+        if (HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+        }
+
+        _lastClose = close;
+        HasInputs = true;
+        _highs.Add(high);
+        _lows.Add(low);
+        _trueRanges.Add(trueRange);
+
+        IsInitialized = _highs.IsFull;
+        if (!IsInitialized)
+        {
+            Value = 0m;
+            return;
+        }
+
+        decimal range = _highs.Max() - _lows.Min();
+        if (range <= 0m)
+        {
+            Value = 50m;
+            return;
+        }
+
+        double ratio = (double)(_trueRanges.Sum / range);
+        Value = 100m * (decimal)(Math.Log10(ratio) / Math.Log10(_period));
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _highs.Clear();
+        _lows.Clear();
+        _trueRanges.Clear();
+        _lastClose = 0m;
+        Value = 0m;
+    }
+}
+
 public sealed class BollingerBands : Indicator
 {
     private readonly RollingWindow _window;
