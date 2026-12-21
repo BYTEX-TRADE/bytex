@@ -44,8 +44,9 @@ public sealed class EmaCross : Strategy<EmaCrossConfig>
         _instrument = Cache.Instrument(Config.MarketKey);
         if (_instrument is null)
         {
-            Log.LogError("Instrument {MarketKey} not found; stopping", Config.MarketKey);
-            Stop();
+            // Stop is only legal once startup has completed. Remain idle and
+            // let the host end the strategy through the normal stop lifecycle.
+            Log.LogError("Instrument {MarketKey} not found. No bars will be subscribed.", Config.MarketKey);
             return;
         }
 
@@ -82,6 +83,11 @@ public sealed class EmaCross : Strategy<EmaCrossConfig>
 
     protected override void OnStop()
     {
+        if (_instrument is null)
+        {
+            return;
+        }
+
         CancelAllOrders(Config.MarketKey);
         CloseAllPositions(Config.MarketKey);
     }

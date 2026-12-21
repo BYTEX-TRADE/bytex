@@ -343,4 +343,15 @@ public class AdapterSdkTests
         cache.UpdateOrder(order);
         return order;
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public void Configured_leverage_must_be_positive_even_without_venue_limits(decimal leverage)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => LeverageGuard.EnsureGranted(leverage, [], "test"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => LeverageGuard.EnsureGranted(leverage, [TestInstruments.BtcUsdt()], "test"));
+        LeverageGuard.EnsureGranted(null, [], "test");
+        LeverageGuard.EnsureGranted(1m, [TestInstruments.BtcUsdt()], "test");
+    }
 }

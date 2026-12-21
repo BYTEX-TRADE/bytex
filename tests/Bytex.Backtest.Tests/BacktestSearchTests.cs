@@ -67,6 +67,80 @@ public sealed class BacktestSearchTests : IDisposable
     /// <summary>What the search is looking for here: the run that made the most of the money it was given.</summary>
     private static decimal Fitness(BacktestBatchRow row) => row.ReturnPercent;
 
+    [Fact]
+    public void Repeated_winners_take_one_elite_slot()
+    {
+        var next = BacktestSearchPlanner.NextGeneration(Search(),
+            [Judged("2", 90m), Judged("2", 90m), Judged("5", 70m), Judged("3", 40m)], new Random(11));
+        Assert.Equal(["2", "5"], next.Take(2).Select(p => p.Values["tradeSize"]));
+    }
+
+    [Fact]
+    public void Ranges_and_rates_require_finite_progress()
+    {
+        foreach (var parameter in new[]
+        {
+            TradeSize() with { Step = 0 }, TradeSize() with { Step = -1 },
+            TradeSize() with { Min = null }, TradeSize() with { Max = 0 },
+            TradeSize() with { Min = decimal.MaxValue - 1, Max = decimal.MaxValue, Step = 0.1m },
+        })
+        {
+            Assert.Throws<InvalidOperationException>(() => parameter.Values());
+        }
+
+        var last = TradeSize() with { Min = decimal.MaxValue - 1m, Max = decimal.MaxValue, Step = 2m };
+        Assert.Single(last.Values());
+        Assert.Throws<InvalidOperationException>(() => BacktestSearchPlanner.Validate(Search() with { MutationRate = double.NaN }));
+        Assert.Throws<InvalidOperationException>(() => BacktestSearchPlanner.Validate(Search() with { CrossoverRate = double.NaN }));
+    }
+
+    [Fact]
+    public void Unmeasurable_sharpe_is_worst_in_both_directions()
+    {
+        BacktestSearchObjective objective = new() { Figure = "sharpeRatio", Currency = "USDT" };
+        foreach (bool minimize in new[] { false, true })
+        {
+            var score = (objective with { Minimize = minimize }).Fitness();
+            Assert.Equal(decimal.MinValue, score(Row(0) with { SharpeRatio = double.NaN }));
+            foreach (double value in new[] { double.PositiveInfinity, double.MaxValue, (double)decimal.MaxValue })
+            {
+                Assert.Equal(minimize ? decimal.MinValue : decimal.MaxValue, score(Row(0) with { SharpeRatio = value }));
+                Assert.Equal(minimize ? decimal.MaxValue : decimal.MinValue, score(Row(0) with { SharpeRatio = -value }));
+            }
+        }
+    }
+
+    private sealed class TimeoutProvider : IStrategyProvider
+    {
+        private readonly EmaCrossProvider _inner = new();
+
+        public string Id => _inner.Id;
+        public IReadOnlyList<StrategyDescriptor> Describe() => _inner.Describe();
+        public ValidationResult Validate(StrategyDefinition definition) => _inner.Validate(definition);
+        public Core.Trading.Strategy Create(StrategyDefinition definition) =>
+            definition.Payload.GetProperty("tradeSize").GetDecimal() == 2m
+                ? throw new TaskCanceledException("provider timeout")
+                : _inner.Create(definition);
+    }
+
+    [Fact]
+    public async Task A_provider_timeout_is_one_failed_row_but_requested_cancellation_stops_the_batch()
+    {
+        await WriteCatalogAsync();
+        BacktestNode node = Node();
+        node.Registry.AddStrategyProvider(new TimeoutProvider());
+        BacktestBatchConfig batch = new()
+        {
+            Run = Run(),
+            Sweeps = [new BacktestSweep { Path = "tradeSize", Values = ["1", "2", "4"] }],
+        };
+        BacktestBatch result = await node.RunBatchAsync(batch);
+        Assert.Equal(2, result.Completed);
+        Assert.Equal(1, result.Failed);
+        Assert.Equal("provider timeout", result.Runs[1].Failure);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => node.RunBatchAsync(batch, new CancellationToken(true)));
+    }
+
     // ----- what it may propose -----
 
     [Fact]
@@ -276,6 +350,82 @@ public sealed class BacktestSearchTests : IDisposable
             () => new BacktestSearchObjective { Figure = "ulcer", Currency = "USDT" }.Fitness());
 
         Assert.Contains("named in Custom", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Missing_custom_values_never_win_when_minimizing()
+    {
+        var objective = new BacktestSearchObjective { Figure = "ulcer", Currency = "USDT", Minimize = true, Custom = ["ulcer"] };
+        var score = objective.Fitness();
+        Assert.Equal(decimal.MinValue, score(Row(3m)));
+        Assert.Equal(decimal.MinValue, score(Row(3m, withUlcer: true)));
+        Assert.Equal(-4m, score(Row(3m, ulcer: 4m)));
+    }
+
+    [Fact]
+    public void A_profit_factor_without_closed_trades_is_not_an_unbeaten_record()
+    {
+        var score = new BacktestSearchObjective { Figure = "profitFactor", Currency = "USDT" }.Fitness();
+        Assert.True(score(Row(0m) with { Trades = 0, ProfitFactor = null }) < score(Row(0m)));
+        Assert.Equal(decimal.MaxValue, score(Row(0m) with { ProfitFactor = null }));
+    }
+
+    [Fact]
+    public void Delimiters_cannot_merge_distinct_parameters_in_the_search_cache()
+    {
+        static BacktestParameterSet Pair(string first, string second) =>
+            new() { Values = new Dictionary<string, string>(StringComparer.Ordinal) { ["source"] = first, ["span"] = second } };
+        string first = BacktestSearchPlanner.Key(Pair("a", "b|span=c"));
+        Assert.NotEqual(first, BacktestSearchPlanner.Key(Pair("a|span=b", "c")));
+        Assert.Equal(first, BacktestSearchPlanner.Key(Pair("a", "b|span=c")));
+    }
+
+    [Fact]
+    public async Task Judging_a_search_in_a_missing_currency_is_refused()
+    {
+        await WriteCatalogAsync();
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Node().RunSearchAsync(Search(), Currencies.USD, Fitness));
+        Assert.Contains("USD", error.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class BrokenProvider(bool duringBuild) : IStrategyProvider
+    {
+        public string Id => EmaCrossProvider.ProviderId;
+        public IReadOnlyList<StrategyDescriptor> Describe() => [];
+        public ValidationResult Validate(StrategyDefinition definition) => ValidationResult.Valid;
+        public Core.Trading.Strategy Create(StrategyDefinition definition)
+        {
+            if (duringBuild)
+            {
+                throw new InvalidOperationException(string.Empty);
+            }
+
+            return new ScriptedStrategy(new ScriptedStrategyConfig
+            {
+                StrategyId = new Core.Model.Identifiers.StrategyId("Broken-001"),
+                BarSubscriptions = [Scripted.MinuteBars(TestInstruments.Spot())],
+            })
+            {
+                BarHandler = (_, _) => throw new InvalidOperationException("bar fault"),
+            };
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_failed_candidate_cannot_be_ranked_or_used_as_a_parent(bool duringBuild)
+    {
+        await WriteCatalogAsync();
+        BacktestNode node = Node();
+        node.Registry.AddStrategyProvider(new BrokenProvider(duringBuild));
+        var batch = await node.RunBatchAsync(new BacktestBatchConfig { Run = Run() });
+        Assert.Equal(1, batch.Failed);
+        Assert.Empty(batch.Best(Currencies.USDT, Fitness));
+        Assert.False(string.IsNullOrWhiteSpace(Assert.Single(batch.Rows(Currencies.USDT)).Failure));
+        var result = await node.RunSearchAsync(Search() with { Generations = 1 }, Currencies.USDT, Fitness);
+        Assert.Null(result.Best);
+        Assert.All(result.Candidates, candidate => Assert.Null(candidate.Fitness));
     }
 
     private static BacktestBatchRow Row(decimal drawdown, decimal? ulcer = null, bool withUlcer = false) =>

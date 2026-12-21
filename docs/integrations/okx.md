@@ -15,7 +15,7 @@ account, it says so.
 |---|---|---|---|---|
 | `spot` | 1,415 | Spot | no | `BTC-USDT` |
 | `swap` | 477 linear | Swap | yes | `BTC-USDT-SWAP` |
-| `futures` | 232 linear | Future | no | `BTC-USD_UM-261030` |
+| `futures` | 232 linear | Future | X-Perps only | `BTC-USD_UM-261030` (delivery) |
 
 ### Markets the venue has and this adapter does not offer
 
@@ -110,6 +110,14 @@ contracts against 34.9864 BTC — exactly a hundredth. An adapter reading field 
 derivative would publish a volume a hundred times too large.
 
 ## Funding
+
+The swap family and linear X-Perps support funding history and subscriptions.
+OKX lists both X-Perps and delivering contracts under `FUTURES`. A host can use
+`PaysFunding` and `FundingHistory` to discover support in this family. For an
+individual futures instrument, check the loaded metadata for `ruleType=xperp`.
+The data client refuses funding for delivering futures and for futures with
+unknown rules. A symbol containing `XPERP` alone does not establish eligibility.
+Spot instruments have no funding.
 
 `/public/funding-rate-history`, newest first, `fundingTime` in milliseconds. Each row
 carries both `fundingRate`, which is predicted, and `realizedRate`, which was charged.

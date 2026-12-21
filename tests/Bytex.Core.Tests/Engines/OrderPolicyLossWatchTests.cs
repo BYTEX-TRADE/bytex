@@ -3,6 +3,7 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
@@ -18,6 +19,95 @@ namespace Bytex.Core.Tests.Engines;
 // where a position can still be got out of, once per period, and until a host resumes it.
 public class OrderPolicyLossWatchTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_quote_buy_is_checked_before_the_first_price(bool withCap)
+    {
+        RiskHarness h = new(new OrderPolicyConfig
+        {
+            MaxNotionalPerOrder = new Dictionary<MarketKey, decimal> { [TestIds.BtcUsdt] = withCap ? 1_000m : 2_000m },
+        });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 1_500m, 500m))));
+        h.Submit(TestOrders.Market("O-OVER", TestIds.BtcUsdt, OrderSide.Buy, "1000.01", quoteQuantity: true));
+        Assert.StartsWith(withCap ? "NOTIONAL_EXCEEDS_MAX_PER_ORDER" : "INSUFFICIENT_BALANCE", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
+        Assert.Empty(h.Forwarded);
+
+        h.Submit(TestOrders.Market("O-EXACT", TestIds.BtcUsdt, OrderSide.Buy, "1000.00", quoteQuantity: true));
+        Assert.Single(h.Forwarded);
+    }
+
+    [Fact]
+    public void A_cash_list_cannot_spend_the_same_quote_balance_twice()
+    {
+        RiskHarness h = Harness(new RiskLimits());
+        h.SubmitList(
+            TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Buy, "7500.00", quoteQuantity: true),
+            TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Buy, "0.100", "50000.00"));
+        Assert.Empty(h.Forwarded);
+        Assert.Equal(2, h.Denied.Count);
+        Assert.All(h.Denied, d => Assert.StartsWith("INSUFFICIENT_BALANCE", d.Reason, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(null, "65000.00")]
+    [InlineData("1.300", null)]
+    [InlineData("1.100", "46000.00")]
+    public void An_amendment_checks_the_resulting_order_against_its_cap(string? quantity, string? price)
+    {
+        RiskHarness h = new(new OrderPolicyConfig
+        {
+            MaxNotionalPerOrder = new Dictionary<MarketKey, decimal> { [TestIds.BtcUsdt] = 50_000m },
+        });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        Order order = h.AddAccepted(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.800", "40000.00"));
+        h.Modify(order, quantity, price);
+        Assert.Empty(h.Forwarded);
+        Assert.StartsWith("NOTIONAL_EXCEEDS_MAX_PER_ORDER", Assert.Single(h.ModifyRejected).Reason, StringComparison.Ordinal);
+        Assert.Equal(Quantity.Parse("0.800"), order.Quantity);
+        Assert.Equal(Price.Parse("40000.00"), order.Price);
+        h.Modify(order, "1.000", "50000.00");
+        Assert.Single(h.Forwarded);
+    }
+
+    [Fact]
+    public void First_observed_equity_remains_the_period_basis_after_late_account_arrival()
+    {
+        RiskHarness h = new(new OrderPolicyConfig
+        {
+            Limits = new RiskLimits { MaxExposure = RiskLimit.PercentOfEquity(10m), MaxLossPerPeriod = RiskLimit.PercentOfEquity(5m) },
+        });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        h.Submit(Adds("O-1"));
+        CashAccount account = new(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 10_000m, 0m)));
+        h.Cache.AddAccount(account);
+        h.Submit(Adds("O-2"));
+        account.Apply(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 20_000m, 0m)));
+        h.Submit(TestOrders.Limit("O-3", TestIds.BtcUsdt, OrderSide.Buy, "0.030", "50000.00"));
+        Assert.StartsWith("EXPOSURE_LIMIT", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
+
+        OpenLong(h);
+        PriceIs(h, "49400.00");
+        Assert.Equal(TradingState.Reducing, h.Engine.TradingState);
+    }
+
+    [Fact]
+    public void A_loss_flatten_cancels_the_locally_emulated_market()
+    {
+        RiskHarness h = Harness(new RiskLimits { MaxLossPerPeriod = RiskLimit.Of(Thousand), OnLossLimit = LossLimitBreach.Flatten });
+        OpenLong(h);
+        Order order = TestOrders.StopMarket("O-LOCAL", TestIds.BtcUsdt, OrderSide.Buy, "0.100", "55000.00");
+        h.Cache.AddOrder(order);
+        order.Apply(new OrderEmulated(order.ModuleHostId, order.StrategyId, order.MarketKey,
+            order.ClientOrderId, Guid.NewGuid(), h.Clock.Timestamp, h.Clock.Timestamp));
+        h.Cache.UpdateOrder(order);
+        PriceIs(h, "48000.00");
+        CancelAllOrders cancel = Assert.Single(h.Forwarded.OfType<CancelAllOrders>());
+        Assert.Equal(order.StrategyId, cancel.StrategyId);
+        Assert.Equal(order.MarketKey, cancel.MarketKey);
+    }
+
     private static readonly Money Thousand = new(1_000m, Currencies.USDT);
 
     private static RiskHarness Harness(RiskLimits limits, decimal equity = 10_000m)
@@ -38,6 +128,18 @@ public class OrderPolicyLossWatchTests
         QuoteTick quote = new(TestIds.BtcUsdt, Price.Parse(price), Price.Parse(price), Quantity.Parse("1.000"), Quantity.Parse("1.000"), h.Clock.Timestamp, h.Clock.Timestamp);
         h.Cache.AddQuoteTick(quote);
         h.Bus.Publish(Topics.Quotes(TestIds.BtcUsdt), quote);
+    }
+
+    [Fact]
+    public void Mark_only_loss_triggers_reducing_without_a_quote_or_trade()
+    {
+        RiskHarness h = Harness(new RiskLimits { MaxLossPerPeriod = RiskLimit.Of(Thousand) });
+        OpenLong(h);
+        MarkPriceUpdate mark = new(TestIds.BtcUsdt, Price.Parse("49000"), h.Clock.Timestamp, h.Clock.Timestamp);
+        h.Cache.AddMarkPrice(mark);
+        h.Bus.Publish(Topics.MarkPrices(TestIds.BtcUsdt), mark);
+        Assert.Equal(TradingState.Reducing, h.Engine.TradingState);
+        Assert.Equal(1, h.Engine.LossLimitStoppedCount);
     }
 
     private static Order Adds(string id) => TestOrders.Limit(id, TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00");
@@ -341,5 +443,80 @@ public class OrderPolicyLossWatchTests
 
         Assert.Empty(h.Denied);
         Assert.Single(h.Forwarded.OfType<SubmitOrder>());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Opening_equity_includes_spot_holdings_or_unrealized_margin_pnl(bool cash)
+    {
+        RiskHarness h = new(new OrderPolicyConfig { Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.PercentOfEquity(2m) } });
+        var instrument = TestInstruments.BtcUsdt();
+        h.Cache.AddInstrument(instrument);
+        if (cash)
+        {
+            h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 10000m, 0m), (Currencies.BTC, 1m, 0m))));
+        }
+        else
+        {
+            h.Cache.AddAccount(new MarginAccount(TestEvents.MarginState(TestIds.BinanceAccount, (Currencies.USDT, 20000m, 0m))));
+        }
+
+        h.Engine.Start();
+        h.AddPosition(instrument, OrderSide.Buy, "1.000", cash ? "90000.00" : "10000.00");
+        h.Clock.SetTime(TestOrders.T0 + TimeSpan.FromDays(1));
+        PriceIs(h, "90000.00");
+        h.Clock.SetTime(h.Clock.Timestamp + TimeSpan.FromMinutes(1));
+        PriceIs(h, "89100.00");
+        Assert.Equal(TradingState.Active, h.Engine.TradingState);
+        h.Clock.SetTime(h.Clock.Timestamp + TimeSpan.FromMinutes(1));
+        PriceIs(h, "88000.00");
+        Assert.Equal(TradingState.Reducing, h.Engine.TradingState);
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(100, true)]
+    public void Emergency_flatten_sends_one_close_per_position_despite_rate_or_policy_cap(int rate, bool capped)
+    {
+        RiskHarness h = new(new OrderPolicyConfig
+        {
+            Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.Of(Thousand), OnLossLimit = LossLimitBreach.Flatten },
+            MaxOrderSubmitRate = rate,
+            MaxNotionalPerOrder = new Dictionary<MarketKey, decimal> { [TestIds.BtcUsdt] = capped ? 100m : 100000m },
+        });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        h.Cache.AddInstrument(TestInstruments.EthUsdt());
+        h.Cache.AddAccount(new MarginAccount(TestEvents.MarginState(TestIds.BinanceAccount, (Currencies.USDT, 10000m, 0m))));
+        OpenLong(h);
+        h.AddPosition(TestInstruments.EthUsdt(), OrderSide.Buy, "1.000", "3000.00", "P-ETH");
+        PriceIs(h, "48000.00");
+        Assert.Equal(2, h.Forwarded.OfType<SubmitOrder>().Count());
+        Assert.Empty(h.Denied);
+        Assert.Equal(2, h.Engine.LossLimitFlattenedCount);
+    }
+
+    [Fact]
+    public void Emergency_flatten_targets_each_hedge_leg_even_when_net_flat()
+    {
+        RiskHarness h = new(new OrderPolicyConfig
+        {
+            Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.Of(Thousand), OnLossLimit = LossLimitBreach.Flatten },
+        });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        h.Cache.AddAccount(new MarginAccount(TestEvents.MarginState(TestIds.BinanceAccount, (Currencies.USDT, 10000m, 0m))));
+        OpenLong(h);
+        h.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Sell, "1.000", "47000.00", "P-SHORT");
+        PriceIs(h, "48000.00");
+        var closes = h.Forwarded.OfType<SubmitOrder>().ToArray();
+        Assert.Equal(2, closes.Length);
+        Assert.Empty(h.Denied);
+        Assert.All(closes, command =>
+        {
+            var held = h.Cache.Position(command.PositionId!.Value)!;
+            Assert.True(held.IsOppositeSide(command.Order.Side));
+            Assert.Equal(held.Quantity, command.Order.Quantity);
+            Assert.True(command.Order.IsReduceOnly);
+        });
     }
 }

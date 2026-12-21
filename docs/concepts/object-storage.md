@@ -109,7 +109,11 @@ the region and a signature.
   `check`, `consolidate` and a streaming read — over object storage, including a
   key holding characters that have to be encoded, a listing over several pages,
   and a move. These tests are **skipped, not silently passed**, where there is no
-  service: set `BYTEX_TEST_S3` with the two credential variables to include them.
+  service. Set `BYTEX_TEST_S3` with the two credential variables to include them.
+  Choose a fresh, disposable `BYTEX_TEST_S3_BUCKET` for each suite run. The suite
+  provisions the bucket once and cleans up each test's objects under its own
+  prefix. It leaves the bucket in place. A service that reports only
+  `BucketAlreadyExists` cannot establish ownership, so setup stops on that response.
 - **Against the wire.** What the store sends, checked without a service: that the
   body's hash is what is signed, that the host is among the signed headers, that a
   move copies inside the service, that an oversized object is refused before

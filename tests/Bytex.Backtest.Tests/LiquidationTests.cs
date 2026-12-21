@@ -33,6 +33,68 @@ public sealed class LiquidationTests
     };
 
     [Fact]
+    public void A_list_position_has_a_liquidation_owner_even_without_individual_orders()
+    {
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());
+        sim.Quote(1000, 50_000m, 50_000m)
+            .At(1400, s => s.SubmitList(s.Orders.BracketOrder(sim.Id, OrderSide.Buy, sim.Qty(1m),
+                sim.Px(40_000m), sim.Px(55_000m))))
+            .Quote(2100, 47_300m, 47_300m).Run();
+        Assert.Single(sim.Exchange.Liquidations);
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
+
+    [Fact]
+    public void A_fresh_quote_after_a_print_revalues_funding_and_liquidation()
+    {
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());
+        sim.Quote(1000, 50_000m, 50_000m)
+            .At(1200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Trade(1500, 50_000m)
+            .Quote(1800, 52_000m, 52_000m).Funding(1900, 0.001m)
+            .Quote(2200, 47_300m, 47_300m).Run();
+        Assert.Equal(sim.Px(52_000m), Assert.Single(sim.Exchange.FundingPayments).Price);
+        Assert.Equal(sim.Px(47_300m), Assert.Single(sim.Exchange.Liquidations).Price);
+    }
+
+
+    [Fact]
+    public void A_liquidation_deficit_is_free_debt_with_no_negative_hold()
+    {
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());
+        sim.Quote(1000, 50_000m, 50_000m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 47_000m, 47_000m).Run();
+        var balance = Assert.Single(sim.Events.OfType<Core.Model.Events.AccountState>().Last().Balances);
+        Assert.Equal(-400m, balance.Total.Amount);
+        Assert.Equal(0m, balance.Locked.Amount);
+        Assert.Equal(-400m, balance.Free.Amount);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_debit_below_maintenance_is_checked_without_another_price_event(bool funding)
+    {
+        var config = Thin() with
+        {
+            Modules = funding ? [] : [new RolloverInterestModule(TimeSpan.FromSeconds(2), 0.04m, 0m)],
+        };
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), config);
+        sim.Quote(1000, 50_000m, 50_000m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))));
+        if (funding)
+        {
+            sim.Funding(2000, 0.04m);
+        }
+
+        sim.Engine.Run(end: Scripted.Ms(2000));
+        Assert.Single(sim.Exchange.Liquidations);
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+    }
+
+    [Fact]
     public void A_position_the_account_can_no_longer_carry_is_closed_by_the_venue()
     {
         using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());
