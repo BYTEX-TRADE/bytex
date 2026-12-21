@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add the Chaikin money flow indicator (`ChaikinMoneyFlow`, factory name `CMF`): where each bar closed inside its range, weighted by volume, averaged over the period from -1 to 1.
+
 ## [1.0.1]
 
 ### Engine and SDK
