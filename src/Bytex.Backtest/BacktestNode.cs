@@ -338,6 +338,7 @@ public sealed record BacktestRunConfig
     /// <summary>
     /// Target number of elements per batch, or null to read the whole period at once. A batch includes
     /// every remaining event at its final timestamp so dispatch order and equity samples stay intact.
+    /// The first batch also includes any history explicitly requested before the run start.
     ///
     /// <para>
     /// Set it and the run pulls from the catalog as it goes, merging its data configs by timestamp and letting go of
@@ -711,7 +712,9 @@ public sealed partial class BacktestNode
 
                 // A book snapshot or several data sources may share one timestamp. Dispatch them together.
                 IData next = sources[earliest].Current;
+                // OnStart can request all pre-start history, and runs only once, on the first batch.
                 if (batch.Count >= chunk && next.CreatedTime > batch[^1].CreatedTime &&
+                    (run.Start is null || batch[^1].CreatedTime >= run.Start.Value) &&
                     (run.End is null || batch[^1].CreatedTime < run.End.Value))
                 {
                     engine.AddData(batch);

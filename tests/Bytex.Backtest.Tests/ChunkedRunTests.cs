@@ -3,6 +3,8 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Plugins;
+using Bytex.Core.Trading;
 using Bytex.Data;
 
 namespace Bytex.Backtest.Tests;
@@ -116,6 +118,57 @@ public sealed class ChunkedRunTests : IDisposable
         Assert.Equal(full.Iterations, pieces.Iterations);
         Assert.Equal(full.BacktestStart, pieces.BacktestStart);
         Assert.Equal(full.BacktestEnd, pieces.BacktestEnd);
+    }
+
+    [Fact]
+    public async Task Chunked_startup_history_includes_the_latest_quotes_before_the_run_start()
+    {
+        await _catalog.Catalog.WriteInstrumentsAsync([TestInstruments.Spot()]);
+        await _catalog.Catalog.WriteQuoteTicksAsync(Enumerable.Range(1, 5).Select(i => Quote(i * 1_000_000_000L, 100m + i)));
+
+        StartupProvider provider = new();
+        PluginRegistry registry = new();
+        registry.AddRuntimeModuleProvider(provider);
+        BacktestNode node = new(registry);
+        BacktestRunConfig run = Run(chunk: null);
+        run = run with
+        {
+            Start = UnixNanos.FromSeconds(4),
+            Data = [run.Data[0] with { Start = UnixNanos.FromSeconds(1) }],
+            RuntimeModules = [new RuntimeModuleDefinition(provider.Id, "startup", System.Text.Json.JsonSerializer.SerializeToElement(new { }))],
+        };
+
+        BacktestResult whole = await node.RunAsync(run);
+        Assert.Equal([102m, 103m], provider.Bids);
+        provider.Bids.Clear();
+
+        BacktestResult pieces = await node.RunAsync(run with { ChunkSize = 1 });
+        Assert.Equal([102m, 103m], provider.Bids);
+        Assert.Equal(2, whole.Iterations);
+        Assert.Equal(whole.Iterations, pieces.Iterations);
+    }
+
+    private sealed class StartupProvider : IRuntimeModuleProvider
+    {
+        public string Id => "startup";
+        public List<decimal> Bids { get; } = [];
+        public IReadOnlyList<StrategyDescriptor> Describe() => [];
+        public ValidationResult Validate(RuntimeModuleDefinition definition) => ValidationResult.Valid;
+        public RuntimeModule Create(RuntimeModuleDefinition definition) => new StartupProbe(Bids);
+    }
+
+    private sealed class StartupProbe(List<decimal> bids) : RuntimeModule(
+        new RuntimeModuleConfig { RuntimeModuleId = new RuntimeModuleId("Startup-001") })
+    {
+        protected override void OnStart() => RequestQuoteTicks(_instrument, limit: 2);
+
+        protected override void OnHistoricalData(IData data)
+        {
+            if (data is QuoteTick quote)
+            {
+                bids.Add(quote.Bid.Value);
+            }
+        }
     }
 
     [Fact]
