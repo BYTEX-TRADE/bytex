@@ -112,6 +112,53 @@ public sealed class ExitBoundaryTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_refused_exit_replacement_keeps_the_original_protection_until_acceptance(bool stop)
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(1m, 100m);
+        var exit = h.Create("risk.exit");
+        var observer = (IOrderEventObserver)exit;
+        h.Eval(exit, 1, new() { ["position"] = position.Id });
+        Order original = h.Orders[stop ? 0 : 1];
+        h.Change(position, 1m, 100m, exit);
+
+        void RefuseResize() => observer.OnOrderEvent(new OrderModifyRejected(original.ModuleHostId,
+            original.StrategyId, original.MarketKey, original.ClientOrderId, original.VenueOrderId,
+            null, "resize refused", Guid.NewGuid(), default, default));
+
+        h.OnSubmit = replacement =>
+        {
+            replacement.Apply(new OrderRejected(replacement.ModuleHostId, replacement.StrategyId, replacement.MarketKey,
+                replacement.ClientOrderId, position.AccountId, "replacement refused", Guid.NewGuid(), default, default));
+            h.Store.UpdateOrder(replacement);
+            observer.OnOrderEvent(replacement.LastEvent);
+        };
+        RefuseResize();
+        Assert.Equal(OrderStatus.Rejected, h.Orders[^1].Status);
+        Assert.Empty(h.Canceled);
+
+        h.OnSubmit = replacement =>
+        {
+            replacement.Apply(new OrderSubmitted(replacement.ModuleHostId, replacement.StrategyId, replacement.MarketKey,
+                replacement.ClientOrderId, position.AccountId, Guid.NewGuid(), default, default));
+            h.Store.UpdateOrder(replacement);
+        };
+        h.Eval(exit, 2);
+        RefuseResize();
+        RefuseResize();
+        Assert.Equal(4, h.Orders.Count);
+        Assert.Empty(h.Canceled);
+        Order pending = h.Orders[^1];
+        Accept(h, pending);
+        observer.OnOrderEvent(pending.LastEvent);
+        observer.OnOrderEvent(pending.LastEvent);
+        Assert.Same(original, Assert.Single(h.Canceled));
+        Assert.Equal(2m, pending.Quantity.Value);
+    }
+
+    [Theory]
     [InlineData("risk.exit", 0)]
     [InlineData("risk.exit", -1)]
     [InlineData("act.trail", 0)]
