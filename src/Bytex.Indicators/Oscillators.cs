@@ -282,6 +282,13 @@ public sealed class OnBalanceVolume : Indicator
         IsInitialized = true;
     }
 
+    // A quote carries no traded volume, so it cannot move OBV. Refusing it matters beyond the missing volume:
+    // the base class would feed the mid price to UpdateRaw, which moves the reference close, so the next bar
+    // would be signed against a quote instead of the previous bar, and a quote-only feed would sit at
+    // HasInputs = true, IsInitialized = false, Value = 0 forever instead of failing where the wiring is wrong.
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("On-balance volume needs traded volume, which a quote does not carry.");
+
     public override void UpdateRaw(decimal value)
     {
         _lastClose = value;
