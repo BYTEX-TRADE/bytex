@@ -27,7 +27,7 @@ public sealed class GridNodeTests
     private static readonly StrategyId Doc = new("Doc-001");
 
     private static string Document(decimal from, decimal to, string enable = """{ "id": "on", "type": "cond.compare", "params": { "op": "gt", "value": "0" } }""",
-        int levels = Levels, decimal size = SizePerLevel, string side = "buy") => $$"""
+        int levels = Levels, decimal size = SizePerLevel, string side = "buy", bool postOnly = false) => $$"""
         {
           "schemaVersion": "2.0",
           "id": "work-the-range",
@@ -45,7 +45,7 @@ public sealed class GridNodeTests
                 "profitPerGrid": "{{ProfitPerGrid}}",
                 "sizePerLevel": "{{size}}",
                 "side": "{{side}}",
-                "postOnly": false
+                "postOnly": {{(postOnly ? "true" : "false")}}
               } }
           ],
           "edges": [
@@ -60,7 +60,7 @@ public sealed class GridNodeTests
 
     private sealed record Run(BacktestResult Result, DocumentStrategy Strategy, ICache Cache, Instrument Instrument);
 
-    private static Run Go(string json, int bars = 400, Instrument? instrument = null)
+    private static Run Go(string json, int bars = 400, Instrument? instrument = null, IReadOnlyList<Bar>? data = null)
     {
         StrategyDocument document = DocumentJson.Deserialize(json);
         ValidationReport report = new DocumentValidator().Validate(document);
@@ -76,7 +76,7 @@ public sealed class GridNodeTests
             AccountType = instrument.IsInverse ? AccountType.Margin : AccountType.Cash,
             StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
         });
-        engine.AddData(Fixtures.RandomWalkBars(instrument, candleSeries, bars).Cast<IData>());
+        engine.AddData((data ?? Fixtures.RandomWalkBars(instrument, candleSeries, bars)).Cast<IData>());
         DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = Doc });
         engine.AddStrategy(strategy);
         engine.Run();
@@ -238,6 +238,44 @@ public sealed class GridNodeTests
 
         // Said once, not once a bar: the range never changed, so there was nothing to say again.
         Assert.Equal(Levels, run.Strategy.Decisions.Count(d => d.Kind == "skip" && d.Message.Contains("below the venue's minimum", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void A_post_only_level_whose_target_the_market_is_already_past_still_takes_the_profit()
+    {
+        // Levels at 49,000 / 49,500 / 50,000 / 50,500 / 51,000 with the market at 50,250: the three below rest. One bar
+        // dips through 50,000 and closes at 50,300, above that level's target of 50,000 x 1.005 = 50,250. A post-only
+        // sell at 50,250 would cross a 50,300 bid, so the target has to be taken rather than left unsent: the level
+        // bought 0.01 BTC and is there to sell it at its profit or better.
+        Instrument instrument = Fixtures.BtcUsdt();
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+        List<Bar> bars = new();
+        UnixNanos ts = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        void Add(decimal open, decimal high, decimal low, decimal close)
+        {
+            ts = ts.AddNanos(series.Spec.IntervalNanos);
+            bars.Add(new Bar(series, instrument.MakePrice(open), instrument.MakePrice(high), instrument.MakePrice(low), instrument.MakePrice(close), instrument.MakeQuantity(5m), ts, ts));
+        }
+
+        for (int i = 0; i < 10; i++)
+        {
+            Add(50_250m, 50_250m, 50_250m, 50_250m);
+        }
+
+        Add(50_250m, 50_300m, 49_900m, 50_300m);
+        for (int i = 0; i < 10; i++)
+        {
+            Add(50_300m, 50_400m, 50_300m, 50_400m);
+        }
+
+        Run run = Go(Document(49_000m, 51_000m, postOnly: true), instrument: instrument, data: bars);
+
+        Order entry = Assert.Single(Rungs(run, "entry"), o => KeyOf(o) == "3" && o.Status == OrderStatus.Filled);
+        Assert.Equal(50_000m, entry.Price!.Value.Value);
+        Order exit = Assert.Single(Rungs(run, "exit"), o => KeyOf(o) == "3");
+        Assert.Equal(OrderStatus.Filled, exit.Status);
+        Assert.Equal(1m, (decimal)run.Strategy.LastValues[Node + ":roundTrips"]!);
+        Assert.DoesNotContain(run.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Doc), p => p.Quantity.Value > 0m);
     }
 
     [Fact]
