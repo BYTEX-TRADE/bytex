@@ -1,0 +1,332 @@
+{
+  "schemaVersion": "2.0",
+  "id": "clean-trend",
+  "name": "Clean trend",
+  "description": "Long-only BTCUSDT 4h. Enters when the close is above its long EMA and the move over the last N bars was efficient (Kaufman efficiency ratio, read from CMO: CMO/100 is exactly the signed ratio). Sizes so a stop-out costs a fixed share of the balance, stops at an ATR multiple below the entry close, trails by the same ATR multiple once 1R in profit, and leaves when the move turns net down.",
+  "metadata": {
+    "tags": [
+      "trend",
+      "efficiency-ratio",
+      "community"
+    ],
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "trendPeriod",
+      "type": "int",
+      "label": "Trend EMA (bars)",
+      "value": "200",
+      "min": "20",
+      "max": "400",
+      "step": "10"
+    },
+    {
+      "name": "erPeriod",
+      "type": "int",
+      "label": "Efficiency window (bars)",
+      "value": "20",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "erEntry",
+      "type": "decimal",
+      "label": "Entry efficiency (CMO units: 30 = ER 0.30; -100 switches the gate off)",
+      "value": "30",
+      "min": "-100",
+      "max": "90",
+      "step": "5"
+    },
+    {
+      "name": "erExit",
+      "type": "decimal",
+      "label": "Exit efficiency (CMO units)",
+      "value": "0",
+      "min": "-50",
+      "max": "30",
+      "step": "5"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop and trail distance (ATR)",
+      "value": "3",
+      "min": "1",
+      "max": "6",
+      "step": "0.5"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of balance)",
+      "value": "1",
+      "min": "0.1",
+      "max": "3",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "trend",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      }
+    },
+    {
+      "id": "er",
+      "type": "ind.cmo",
+      "params": {
+        "period": {
+          "$param": "erPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "stopDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "atrMult"
+        }
+      }
+    },
+    {
+      "id": "stopPx",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "aboveTrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "efficient",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "erEntry"
+        }
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "95"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "0"
+          }
+        },
+        "target": {
+          "unit": "none"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "atr",
+          "value": {
+            "$param": "atrMult"
+          }
+        },
+        "timeStopBars": 0
+      }
+    },
+    {
+      "id": "turnedDown",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "erExit"
+        }
+      }
+    },
+    {
+      "id": "leave",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "er:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopDist:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPx:a"
+    },
+    {
+      "from": "stopDist:value",
+      "to": "stopPx:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveTrend:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "aboveTrend:b"
+    },
+    {
+      "from": "er:value",
+      "to": "efficient:a"
+    },
+    {
+      "from": "aboveTrend:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "efficient:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopPx:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "stopPx:value",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "er:value",
+      "to": "turnedDown:a"
+    },
+    {
+      "from": "turnedDown:out",
+      "to": "leave:trigger"
+    }
+  ],
+  "phases": [
+    {
+      "id": "flat",
+      "name": "Waiting for a clean trend",
+      "nodes": [
+        "aboveTrend",
+        "efficient",
+        "entry",
+        "buy"
+      ],
+      "initial": true
+    },
+    {
+      "id": "long",
+      "name": "In position",
+      "nodes": [
+        "turnedDown",
+        "leave"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "flat",
+      "to": "long",
+      "on": "buy:filled"
+    },
+    {
+      "from": "long",
+      "to": "flat",
+      "on": "protect:closed"
+    },
+    {
+      "from": "long",
+      "to": "flat",
+      "on": "leave:filled"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
