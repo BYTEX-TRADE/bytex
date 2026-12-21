@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "cited-research-x402-rsi2-trend-dip", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT", "1 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "RSI2 trend dip",
+      "payload": { "documentPath": "./strategy.json", "strategyId": "Rsi2TrendDip-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
