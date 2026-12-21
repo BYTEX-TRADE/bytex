@@ -4,11 +4,6 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Added
-
-- Awesome oscillator indicator (`AwesomeOscillator`, factory name `AO`, document
-  node `ind.ao`): SMA(5) minus SMA(34) of the median price (high + low) / 2.
-
 ## [1.0.1]
 
 ### Engine and SDK
@@ -64,6 +59,13 @@ See [V2 breaking changes](docs/migration-v2.md) and
 [Archive v2](docs/concepts/archive-v2.md) for migration instructions and limits.
 This section does not authorize publication or assert universal binary
 compatibility with 0.10.0.
+
+## [Unreleased]
+
+### Added
+
+- Awesome oscillator indicator (`AwesomeOscillator`, factory name `AO`, document
+  node `ind.ao`): SMA(5) minus SMA(34) of the median price (high + low) / 2.
 
 ## [0.10.0] - 2026-09-30
 
