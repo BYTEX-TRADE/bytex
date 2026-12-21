@@ -130,6 +130,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     public async Task WriteTextAsync(string key, string text, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(text);
+        _ = QualifyKey(key);
         EnsureFits(key, Encoding.UTF8.GetByteCount(text));
         byte[] bytes = Encoding.UTF8.GetBytes(text);
         using ByteArrayContent content = new(bytes);
@@ -192,7 +193,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     public async Task WriteAsync(string key, Func<Stream, Task> write, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(write);
-        ValidatePath(key);
+        _ = QualifyKey(key);
         await using Stream buffer = TemporaryFile();
         await write(buffer).ConfigureAwait(false);
         await buffer.FlushAsync(ct).ConfigureAwait(false);
@@ -257,7 +258,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     private async Task<IReadOnlyList<StoredObject>> ListAsync(string prefix, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(prefix);
-        string full = Qualify(prefix);
+        string full = QualifyPrefix(prefix);
         List<StoredObject> found = new();
         string? token = null;
         HashSet<string> seen = new(StringComparer.Ordinal);
@@ -353,8 +354,8 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     /// </summary>
     private async Task MoveAsync(string fromKey, string toKey, CancellationToken ct)
     {
-        string source = Qualify(fromKey);
-        if (source == Qualify(toKey))
+        string source = QualifyKey(fromKey);
+        if (source == QualifyKey(toKey))
         {
             if (!await ExistsAsync(fromKey, ct).ConfigureAwait(false))
             {
@@ -470,10 +471,21 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         }
     }
 
-    private string Qualify(string key)
+    private string QualifyPrefix(string prefix)
+    {
+        ValidatePath(prefix);
+        string relative = prefix.Trim('/');
+        return _prefix.Length == 0 ? relative : relative.Length == 0 ? _prefix : $"{_prefix}/{relative}";
+    }
+
+    private string QualifyKey(string key)
     {
         ValidatePath(key);
         string relative = key.TrimStart('/');
+        if (relative.Length == 0 || relative.EndsWith('/'))
+        {
+            throw new ArgumentException("An object key must name a file below the store root.", nameof(key));
+        }
         return _prefix.Length == 0 ? relative : $"{_prefix}/{relative}";
     }
 
@@ -484,8 +496,8 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     private string BucketPath() => _basePath + (_pathStyle ? SigV4.EncodePath($"/{_config.Bucket}") : "/");
 
     private string KeyPath(string key) => _basePath + (_pathStyle
-        ? SigV4.EncodePath($"/{_config.Bucket}/{Qualify(key)}")
-        : SigV4.EncodePath($"/{Qualify(key)}"));
+        ? SigV4.EncodePath($"/{_config.Bucket}/{QualifyKey(key)}")
+        : SigV4.EncodePath($"/{QualifyKey(key)}"));
 
     private string BucketAddress() => _origin + BucketPath();
 
