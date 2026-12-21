@@ -807,7 +807,10 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     internal void Submit(SubmitOrder command)
     {
         Order order = command.Order;
-        _orders[order.ClientOrderId] = order;
+        // A duplicate client order id is rejected by the matching engine, but it must not first evict the order
+        // already registered under that id: the original is still resting, still reserved, and still cancellable
+        // by that id.
+        _orders.TryAdd(order.ClientOrderId, order);
         Enqueue(_latency.InsertLatency, ts =>
         {
             Client.RaiseSubmitted(order, ts);
@@ -831,7 +834,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     {
         foreach (Order order in command.OrderList.Orders)
         {
-            _orders[order.ClientOrderId] = order;
+            _orders.TryAdd(order.ClientOrderId, order);
         }
 
         Enqueue(_latency.InsertLatency, ts =>
@@ -1081,6 +1084,15 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public void OnRejected(Order order, string reason, UnixNanos ts)
     {
+        // A rejected duplicate shares its client order id with the order still resting under it. Releasing and
+        // deregistering by id here would strip the original of its reservation and make it uncancellable, so a
+        // rejection only touches the registry when the rejected order is the one registered.
+        if (_orders.TryGetValue(order.ClientOrderId, out Order? registered) && !ReferenceEquals(registered, order))
+        {
+            Client.RaiseRejected(order, reason, ts);
+            return;
+        }
+
         bool released = Release(order);
         _orders.Remove(order.ClientOrderId);
         Client.RaiseRejected(order, reason, ts);

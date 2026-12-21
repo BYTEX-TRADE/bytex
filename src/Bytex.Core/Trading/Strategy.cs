@@ -303,7 +303,18 @@ public abstract class Strategy : RuntimeModule
             throw new ArgumentException($"Order {order.ClientOrderId} belongs to {order.StrategyId}, not {StrategyId}.", nameof(order));
         }
 
-        if (!Cache.OrderExists(order.ClientOrderId))
+        if (Cache.Order(order.ClientOrderId) is { } existing)
+        {
+            if (!ReferenceEquals(existing, order))
+            {
+                // Two orders cannot share a client order id: every event is routed by that id, so submitting the
+                // second would land its rejection on the first and leave the venue holding an order its owner
+                // believes is dead. Refuse it here, where nothing has been sent yet.
+                Log.LogWarning("SubmitOrder ignored: client order id {ClientOrderId} already belongs to another order", order.ClientOrderId);
+                return;
+            }
+        }
+        else
         {
             ((Cache)Cache).AddOrder(order, positionId);
         }
@@ -316,6 +327,15 @@ public abstract class Strategy : RuntimeModule
     protected void SubmitOrderList(OrderList list, PositionId? positionId = null, ClientId? clientId = null)
     {
         ArgumentNullException.ThrowIfNull(list);
+        foreach (Order order in list.Orders)
+        {
+            if (Cache.Order(order.ClientOrderId) is { } existing && !ReferenceEquals(existing, order))
+            {
+                Log.LogWarning("SubmitOrderList ignored: client order id {ClientOrderId} already belongs to another order", order.ClientOrderId);
+                return;
+            }
+        }
+
         foreach (Order order in list.Orders)
         {
             if (!Cache.OrderExists(order.ClientOrderId))
