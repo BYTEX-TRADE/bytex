@@ -154,6 +154,30 @@ public sealed class LeverageTests
         Assert.Empty(rig.Server.RequestsTo(BinanceVenue.LeveragePath(BinanceAccountType.UsdMFutures)));
     }
 
+    [Theory]
+    [InlineData(BinanceAccountType.UsdMFutures)]
+    [InlineData(BinanceAccountType.CoinMFutures)]
+    public async Task Binance_selects_only_contracts_from_the_configured_margin_family(BinanceAccountType type)
+    {
+        await using BinanceExecRig rig = new(type, leverage: 3);
+        var cache = rig.TradingRuntime.TradingRuntime.Cache;
+        cache.AddInstrument(BinanceExecRig.Spot());
+        if (type == BinanceAccountType.UsdMFutures)
+        {
+            cache.AddInstrument(BinanceExecRig.CoinMPerpetual(maxLeverage: 2m));
+        }
+        else
+        {
+            cache.AddInstrument(BinanceExecRig.Perpetual());
+            cache.AddInstrument(BinanceExecRig.DatedFuture());
+        }
+
+        await rig.ConnectAsync(type == BinanceAccountType.UsdMFutures ? """{"assets":[],"positions":[]}""" : "[]");
+
+        RecordedRequest call = Assert.Single(rig.Server.RequestsTo(BinanceVenue.LeveragePath(type)));
+        Assert.Equal(rig.Instrument.RawSymbol!.Value, call.Query("symbol"));
+    }
+
     [Fact]
     public void Binance_refuses_a_fractional_leverage_on_the_coin_margined_family_as_well()
     {

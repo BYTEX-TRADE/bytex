@@ -26,8 +26,11 @@ internal sealed class MemoryRedisStore : IRedisStore
     /// <summary>Streams, as the entries appended to each, so a test can read what a publisher wrote.</summary>
     public Dictionary<string, List<IReadOnlyDictionary<string, byte[]>>> Streams { get; } = new(StringComparer.Ordinal);
 
+    public Action? BeforeStreamAdd { get; init; }
+
     public void StreamAdd(string key, IReadOnlyDictionary<string, byte[]> fields, int maxLength)
     {
+        BeforeStreamAdd?.Invoke();
         if (!Streams.TryGetValue(key, out List<IReadOnlyDictionary<string, byte[]>>? entries))
         {
             entries = new List<IReadOnlyDictionary<string, byte[]>>();
@@ -51,9 +54,28 @@ internal sealed class MemoryRedisStore : IRedisStore
 
     public void SetAdd(string key, string member) => (Sets.TryGetValue(key, out HashSet<string>? set) ? set : Sets[key] = new(StringComparer.Ordinal)).Add(member);
 
+    public void SetRemove(string key, string member)
+    {
+        if (Sets.TryGetValue(key, out HashSet<string>? set) && set.Remove(member) && set.Count == 0)
+        {
+            Sets.Remove(key);
+        }
+    }
+
     public IReadOnlyList<string> ListRange(string key) => Lists.TryGetValue(key, out List<string>? list) ? list : [];
 
     public long ListLength(string key) => Lists.TryGetValue(key, out List<string>? list) ? list.Count : 0;
+
+    public string? ListLast(string key) => ListRange(key).LastOrDefault();
+
+    public void ReplaceList(string key, int expectedCount, IReadOnlyList<string> values)
+    {
+        if (ListLength(key) != expectedCount)
+        {
+            throw new InvalidOperationException("Saved event count changed.");
+        }
+        Lists[key] = [.. values];
+    }
 
     public void ListRightPush(string key, string value) => (Lists.TryGetValue(key, out List<string>? list) ? list : Lists[key] = new()).Add(value);
 

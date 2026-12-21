@@ -42,7 +42,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
     private readonly KucoinExecutionClientConfig _config;
     private readonly KucoinHttp _http;
     private readonly KucoinFuturesInstrumentProvider _instruments;
-    private readonly HashSet<string> _seenTrades = new(StringComparer.Ordinal);
+    private readonly HashSet<(VenueOrderId Order, string Trade)> _seenTrades = [];
     private readonly Dictionary<Currency, AccountBalance> _balances = new();
     private readonly Dictionary<string, ClientOrderId> _stopVenueIds = new(StringComparer.Ordinal);
     private readonly object _gate = new();
@@ -95,7 +95,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         // once at connect by the venue, it is quietly lowered on every order that carries it.
         LeverageGuard.EnsureGranted(
             _config.Leverage,
-            Services.Cache.Instruments(Venue).Concat(_instruments.GetAll()).DistinctBy(i => i.Id),
+            _instruments.GetAll().Concat(Services.Cache.Instruments(Venue)).Where(IsContract).DistinctBy(i => i.Id),
             KucoinVenue.Venue.Value);
 
         await PublishAccountStateAsync(ct).ConfigureAwait(false);
@@ -163,7 +163,11 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
 
     private static string Raw(MarketKey id) => KucoinFuturesVenue.ToRawSymbol(id);
 
-    private Instrument? Find(MarketKey id) => _instruments.Find(id) ?? Services.Cache.Instrument(id);
+    private static bool IsContract(Instrument instrument) => instrument.Id.Venue == KucoinVenue.Venue
+        && instrument.InstrumentClass is InstrumentClass.Swap or InstrumentClass.Future;
+
+    private Instrument? Find(MarketKey id) =>
+        (_instruments.Find(id) ?? Services.Cache.Instrument(id)) is { } instrument && IsContract(instrument) ? instrument : null;
 
     private Instrument? FindByRaw(string rawSymbol) => Find(KucoinFuturesVenue.ToMarketKey(rawSymbol));
 
@@ -245,7 +249,11 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         switch (o.Str("type"))
         {
             case "open":
-                GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized)
+                {
+                    GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                }
+
                 break;
 
             case "match":
@@ -281,7 +289,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         {
             lock (_gate)
             {
-                if (!_seenTrades.Add(tradeId))
+                if (!_seenTrades.Add((venueOrderId, tradeId)))
                 {
                     return;
                 }
@@ -291,7 +299,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         Quantity filled = KucoinFuturesVenue.ToQuantity(instrument, o.Dec("matchSize"));
         Price price = instrument.MakePrice(o.Dec("matchPrice"));
         OrderSide side = o.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell;
-        LiquiditySide liquidity = o.Str("liquidity") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker;
+        LiquiditySide liquidity = Json.Liquidity(o);
 
         // The order stream carries no fee on this market either, so the commission comes from the instrument's own
         // rate. A fill report read over REST carries the venue's figure and reconciliation replaces this with it.
@@ -324,33 +332,40 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
             clientOrderId = _stopVenueIds.TryGetValue(venueId, out ClientOrderId held) ? held : null;
         }
 
-        if (clientOrderId is not { } id)
-        {
-            return;
-        }
-
-        Order? order = Services.Cache.Order(id);
-        if (order is null)
+        Order? order = clientOrderId is { } id
+            ? Services.Cache.Order(id)
+            : OrderPlacedHere(o.Str("clientOid"), venueId);
+        if (order is null || !IsContractOrder(order) || venueId.Length == 0)
         {
             return;
         }
 
         UnixNanos ts = o.Has("ts") ? o.Ns("ts") : Clock.Timestamp;
-        if (o.Str("type") == "cancel")
+        if (o.Str("type") is "cancel" or "canceled")
         {
-            GenerateOrderCanceled(order.StrategyId, order.MarketKey, id, new VenueOrderId(venueId), ts);
+            GenerateOrderCanceled(order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId(venueId), ts);
         }
+        else if (o.Str("type") == "triggered" && order.Status is OrderStatus.Initialized or OrderStatus.Submitted or OrderStatus.Accepted or OrderStatus.PendingUpdate)
+        {
+            GenerateOrderTriggered(order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId(venueId), ts);
+        }
+    }
+
+    private bool IsContractOrder(Order order)
+    {
+        return order.Type is OrderType.StopMarket or OrderType.StopLimit or OrderType.MarketIfTouched or OrderType.LimitIfTouched
+            && Find(order.MarketKey) is not null;
     }
 
     private void HandleWallet(string subject, JsonElement w)
     {
-        if (!w.Has("currency"))
+        if (!w.Has("currency") || (!w.Has("walletBalance") && !w.Has("availableBalance")))
         {
             return;
         }
 
         Currency currency = Currency.FromCode(w.Str("currency"));
-        decimal total = w.Has("walletBalance") ? w.Dec("walletBalance") : w.Dec("availableBalance");
+        decimal total = w.Has("walletBalance") ? w.Dec("walletBalance") : w.Dec("availableBalance") + w.Dec("holdBalance");
         decimal available = w.Has("availableBalance") ? w.Dec("availableBalance") : total;
         List<AccountBalance> all;
         lock (_gate)
@@ -521,9 +536,11 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                 case TimeInForce.Ioc:
                     body["timeInForce"] = "IOC";
                     break;
-                default:
+                case TimeInForce.Gtc:
                     body["timeInForce"] = "GTC";
                     break;
+                default:
+                    throw new ArgumentException($"Unsupported KuCoin futures limit duration {order.TimeInForce}.", nameof(order));
             }
 
             if (order.IsPostOnly && order.TimeInForce is not TimeInForce.Ioc)
@@ -545,7 +562,13 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
 
             body["stop"] = waitsForARise ? "up" : "down";
             body["stopPrice"] = Json.Fmt(stopPrice.Value);
-            body["stopPriceType"] = KucoinFuturesVenue.StopPriceType;
+            body["stopPriceType"] = order.TriggerType switch
+            {
+                TriggerType.LastPrice => "TP",
+                TriggerType.IndexPrice => "IP",
+                TriggerType.Default or TriggerType.MarkPrice => KucoinFuturesVenue.StopPriceType,
+                _ => throw new ArgumentException($"Unsupported KuCoin futures trigger {order.TriggerType}.", nameof(order)),
+            };
         }
 
         return body;
@@ -572,21 +595,39 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
     public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
+        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
-            await _http
-                .DeleteSignedAsync("/api/v1/orders/client-order/" + Uri.EscapeDataString(command.ClientOrderId.Value), null, ct)
-                .ConfigureAwait(false);
+            try
+            {
+                await _http.DeleteSignedAsync("/api/v1/orders/client-order/" + Uri.EscapeDataString(command.ClientOrderId.Value),
+                    new Dictionary<string, string> { ["symbol"] = KucoinFuturesVenue.ToRawSymbol(command.MarketKey) }, ct)
+                    .ConfigureAwait(false);
+            }
+            catch (KucoinApiException) when (command.VenueOrderId is { } venue)
+            {
+                // A restored order's local id may never have been sent to the venue.
+                // Retry only on an explicit refusal, never on a transport failure.
+                await _http.DeleteSignedAsync("/api/v1/orders/" + Uri.EscapeDataString(venue.Value), null, ct)
+                    .ConfigureAwait(false);
+            }
         }
-        catch (KucoinApiException e)
+        catch (Exception e) when (e is not OperationCanceledException)
         {
-            Log.LogWarning("KuCoin futures refused a cancel of {ClientOrderId}: {Reason}", command.ClientOrderId, e.Msg);
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                e is KucoinApiException { Msg.Length: > 0 } api ? api.Msg : e.Message, Clock.Timestamp);
         }
     }
 
     public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
+        if (command.OrderSide is not null)
+        {
+            await base.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
+            return;
+        }
+
         Dictionary<string, string> query = new(StringComparer.Ordinal) { ["symbol"] = Raw(command.MarketKey) };
         try
         {
@@ -619,17 +660,26 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
 
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)
     {
-        try
+        if (clientOrderId is { } c)
         {
-            if (clientOrderId is { } c)
+            try
             {
                 JsonElement byClient = await _http
                     .GetSignedAsync("/api/v1/orders/byClientOid", new Dictionary<string, string> { ["clientOid"] = c.Value }, ct)
                     .ConfigureAwait(false);
-
-                return byClient.ValueKind == JsonValueKind.Object ? ParseOrder(byClient) : null;
+                if (byClient.ValueKind == JsonValueKind.Object && ParseOrder(byClient) is { } report)
+                {
+                    return report;
+                }
             }
+            catch (KucoinApiException)
+            {
+                // Adopted orders can still be resolved by their venue id.
+            }
+        }
 
+        try
+        {
             if (venueOrderId is { } v)
             {
                 JsonElement byId = await _http
@@ -650,37 +700,48 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
     public override async Task<IReadOnlyList<OrderStatusReport>> GenerateOrderStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, bool openOnly, CancellationToken ct)
     {
         Dictionary<string, string> query = new(StringComparer.Ordinal) { ["pageSize"] = "200" };
-        if (openOnly)
-        {
-            query["status"] = "active";
-        }
 
         if (marketKey is { } id)
         {
             query["symbol"] = Raw(id);
         }
 
-        if (start is { } s)
+        if (!openOnly && start is { } s)
         {
             query["startAt"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
         }
 
-        if (end is { } e)
+        if (!openOnly && end is { } e)
         {
             query["endAt"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
         }
 
-        List<OrderStatusReport> reports = new();
-        JsonElement data = await _http.GetSignedAsync("/api/v1/orders", query, ct).ConfigureAwait(false);
-        foreach (JsonElement o in Items(data))
+        Dictionary<VenueOrderId, OrderStatusReport> reports = [];
+        async Task ReadOrders(string path, string? status)
         {
-            if (ParseOrder(o) is { } report)
+            var parameters = new Dictionary<string, string>(query, StringComparer.Ordinal);
+            if (status is not null)
             {
-                reports.Add(report);
+                parameters["status"] = status;
+            }
+
+            await foreach (var row in Pages(path, parameters, ct).ConfigureAwait(false))
+            {
+                if (ParseOrder(row) is { } report)
+                {
+                    reports.TryAdd(report.VenueOrderId, report);
+                }
             }
         }
 
-        return reports;
+        await ReadOrders("/api/v1/orders", "active").ConfigureAwait(false);
+        if (!openOnly)
+        {
+            await ReadOrders("/api/v1/orders", "done").ConfigureAwait(false);
+        }
+
+        await ReadOrders("/api/v1/stopOrders", null).ConfigureAwait(false);
+        return [.. reports.Values];
     }
 
     public override async Task<IReadOnlyList<FillReport>> GenerateFillReportsAsync(MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, CancellationToken ct)
@@ -707,11 +768,11 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         }
 
         List<FillReport> fills = new();
-        JsonElement data = await _http.GetSignedAsync("/api/v1/fills", query, ct).ConfigureAwait(false);
-        foreach (JsonElement x in Items(data))
+        HashSet<(string Order, string Trade)> seen = [];
+        await foreach (JsonElement x in Pages("/api/v1/fills", query, ct).ConfigureAwait(false))
         {
             Instrument? instrument = FindByRaw(x.Str("symbol"));
-            if (instrument is null)
+            if (instrument is null || !seen.Add((x.Str("orderId"), x.Str("tradeId"))))
             {
                 continue;
             }
@@ -789,6 +850,34 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
     }
 
     /// <summary>The venue pages some answers in an <c>items</c> array and returns others bare.</summary>
+    private async IAsyncEnumerable<JsonElement> Pages(
+        string path, Dictionary<string, string> parameters,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        const int maxPages = 10_000;
+        for (int page = 1; page <= maxPages; page++)
+        {
+            parameters["currentPage"] = page.ToString(CultureInfo.InvariantCulture);
+            JsonElement data = await _http.GetSignedAsync(path, parameters, ct).ConfigureAwait(false);
+            if (data.ValueKind == JsonValueKind.Object && data.Has("currentPage") && data.Long("currentPage") != page)
+            {
+                throw new InvalidOperationException("KuCoin returned an unexpected reconciliation page.");
+            }
+
+            foreach (var item in Items(data))
+            {
+                yield return item;
+            }
+
+            if (data.ValueKind != JsonValueKind.Object || page >= data.Long("totalPage"))
+            {
+                yield break;
+            }
+        }
+
+        throw new InvalidOperationException("KuCoin reconciliation exceeded the page safety limit.");
+    }
+
     private static IEnumerable<JsonElement> Items(JsonElement data)
     {
         if (data.ValueKind == JsonValueKind.Array)
@@ -826,8 +915,11 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         Quantity filled = KucoinFuturesVenue.ToQuantity(instrument, o.Dec("dealSize"));
         decimal dealValue = o.Dec("dealValue");
 
+        bool touched = (o.Str("side"), o.Str("stop")) is ("sell", "up") or ("buy", "down");
         OrderType type = (trigger > 0m, limit) switch
         {
+            (true, true) when touched => OrderType.LimitIfTouched,
+            (true, false) when touched => OrderType.MarketIfTouched,
             (true, true) => OrderType.StopLimit,
             (true, false) => OrderType.StopMarket,
             (false, true) => OrderType.Limit,
@@ -860,7 +952,13 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
             Guid.NewGuid(),
             limit && price > 0m ? instrument.MakePrice(price) : null,
             trigger > 0m ? instrument.MakePrice(trigger) : null,
-            TriggerType.Default,
+            o.Str("stopPriceType") switch
+            {
+                "IP" => TriggerType.IndexPrice,
+                "TP" => TriggerType.LastPrice,
+                "MP" => TriggerType.MarkPrice,
+                _ => TriggerType.Default,
+            },
             null,
             TrailingOffsetType.Price,
             null,

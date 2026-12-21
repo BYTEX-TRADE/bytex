@@ -169,12 +169,14 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
     /// <param name="venueOrderId">The venue's own id for the order, if the message carries one.</param>
     protected Order? OrderPlacedHere(string? clientOrderId, string? venueOrderId)
     {
-        if (clientOrderId is { Length: > 0 } clientOid && Services.Cache.Order(new ClientOrderId(clientOid)) is { } byClientId)
+        if (!string.IsNullOrWhiteSpace(clientOrderId) && Services.Cache.Order(new ClientOrderId(clientOrderId)) is { } own &&
+            own.MarketKey.Venue == Venue)
         {
-            return byClientId;
+            return own;
         }
 
-        return venueOrderId is { Length: > 0 } venueOid ? Services.Cache.OrderForVenueId(new VenueOrderId(venueOid)) : null;
+        return !string.IsNullOrWhiteSpace(venueOrderId) && Services.Cache.OrderForVenueId(new VenueOrderId(venueOrderId)) is { } matched &&
+            matched.MarketKey.Venue == Venue ? matched : null;
     }
 
     protected IExecutionClientSink Sink => _sink ?? throw new InvalidOperationException($"Execution client {ClientId} has no sink attached.");
@@ -202,7 +204,22 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
     /// an entry and the exits that only make sense once it is on: sending the exits with the entry puts working
     /// orders at the venue against a position that does not exist yet.
     /// </summary>
-    private readonly Dictionary<ClientOrderId, List<(Model.Orders.Order Order, SubmitOrderList List)>> _heldChildren = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ClientOrderId, SubmitOrderList> _heldChildren = new();
+
+    // A live sink may post messages to the runtime loop. In that case the coordinator owns
+    // the release decision once the fill is applied, not the thread that queued the message.
+    internal bool CoordinatedFills { get; set; }
+
+    internal bool HasHeldChildren(ClientOrderId parent) => _heldChildren.ContainsKey(parent);
+
+    internal void RestoreHeldChildren(Order entry, OrderList list, PositionId? positionId)
+    {
+        if (entry.ModuleHostId == ModuleHostId && list.Orders.Any(o => o.ParentOrderId == entry.ClientOrderId && o.Status == OrderStatus.Initialized))
+        {
+            _heldChildren.TryAdd(entry.ClientOrderId, new SubmitOrderList(entry.ModuleHostId, entry.StrategyId, list,
+                positionId, entry.OrderScheduleId, ClientId, Guid.NewGuid(), Clock.Timestamp));
+        }
+    }
 
     public virtual async Task SubmitOrderListAsync(SubmitOrderList command, CancellationToken ct)
     {
@@ -211,20 +228,26 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
         // One-triggers-other: the parents go now, the children wait for the fill that triggers them. Any other
         // contingency - one-cancels-other, one-updates-other - is a set of orders that belong at the venue together.
         bool oto = command.OrderList.Orders.Any(o => o.Contingency == ContingencyType.Oto);
-        foreach (Model.Orders.Order order in command.OrderList.Orders)
+        if (oto)
         {
-            if (oto && order.ParentOrderId is { } parent)
+            // Register every leg before the first call out. The stream may beat the REST reply.
+            foreach (Order child in command.OrderList.Orders)
             {
-                (_heldChildren.TryGetValue(parent, out List<(Model.Orders.Order, SubmitOrderList)>? held)
-                    ? held
-                    : _heldChildren[parent] = new List<(Model.Orders.Order, SubmitOrderList)>()).Add((order, command));
-                Log.LogInformation(
-                    "Holding {ClientOrderId} at {Venue} until {Parent} fills: a one-triggers-other child is not sent with its parent",
-                    order.ClientOrderId, Venue, parent);
+                if (child.ParentOrderId is { } parent)
+                {
+                    _heldChildren.TryAdd(parent, command);
+                }
+            }
+        }
+
+        foreach (Order order in command.OrderList.Orders)
+        {
+            if (oto && order.ParentOrderId is not null)
+            {
                 continue;
             }
 
-            await SubmitOrderAsync(new SubmitOrder(command.ModuleHostId, command.StrategyId, order, command.PositionId, command.OrderScheduleId, command.ClientId, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
+            await SubmitOrderAsync(new SubmitOrder(command.ModuleHostId, command.StrategyId, order, command.PositionId, order.OrderScheduleId, command.ClientId, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
         }
     }
 
@@ -233,32 +256,44 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
     /// engine rather than straight at the venue, so they are judged by the same rules as any other order the strategy
     /// sends - a child released into an account that can no longer carry it is refused, not quietly worked.
     /// </summary>
-    private void ReleaseHeldChildren(ClientOrderId parent, UnixNanos ts)
+    internal void ReleaseHeldChildren(ClientOrderId parent, UnixNanos ts, PositionId? position = null)
     {
-        if (!_heldChildren.Remove(parent, out List<(Model.Orders.Order Order, SubmitOrderList List)>? children))
+        if (!_heldChildren.TryRemove(parent, out SubmitOrderList? list))
         {
             return;
         }
 
-        foreach ((Model.Orders.Order order, SubmitOrderList list) in children)
+        foreach (Order order in list.OrderList.Orders)
         {
+            if (order.ParentOrderId != parent || order.Status != OrderStatus.Initialized ||
+                order.StrategyId != list.StrategyId || order.MarketKey != list.MarketKey)
+            {
+                continue;
+            }
+
             Log.LogInformation("Releasing {ClientOrderId} at {Venue}: {Parent} has filled", order.ClientOrderId, Venue, parent);
             Services.MessageBus.Send(
                 Endpoints.OrderCoordinatorExecute,
-                new SubmitOrder(list.ModuleHostId, list.StrategyId, order, list.PositionId, list.OrderScheduleId, list.ClientId, Guid.NewGuid(), ts));
+                new SubmitOrder(list.ModuleHostId, list.StrategyId, order, position ?? list.PositionId, order.OrderScheduleId, list.ClientId, Guid.NewGuid(), ts));
         }
     }
 
-    /// <summary>Forgets what was waiting on an order that will never fill.</summary>
-    private void DropHeldChildren(ClientOrderId parent)
+    private void DropHeldChildren(ClientOrderId parent, UnixNanos ts)
     {
-        if (_heldChildren.Remove(parent, out List<(Model.Orders.Order Order, SubmitOrderList List)>? children))
+        if (!CoordinatedFills)
         {
-            Log.LogInformation(
-                "Dropping {Count} held child order(s) of {Parent} at {Venue}: the order that would have triggered them is closed",
-                children.Count, parent, Venue);
+            foreach (Order child in TakeHeldChildren(parent))
+            {
+                Sink.OnOrderEvent(new OrderCanceled(child.ModuleHostId, child.StrategyId, child.MarketKey,
+                    child.ClientOrderId, null, null, Guid.NewGuid(), ts, Clock.Timestamp));
+            }
         }
     }
+
+    internal IEnumerable<Order> TakeHeldChildren(ClientOrderId parent) =>
+        _heldChildren.TryRemove(parent, out SubmitOrderList? list)
+            ? list.OrderList.Orders.Where(o => o.ParentOrderId == parent && o.Status == OrderStatus.Initialized)
+            : [];
 
     public abstract Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct);
 
@@ -266,8 +301,15 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
 
     public virtual async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
     {
-        foreach (Model.Orders.Order order in Services.Cache.OrdersOpen(Venue, command.MarketKey, command.StrategyId, command.OrderSide))
+        foreach (Order order in Services.Cache.Orders(Venue, command.MarketKey, command.StrategyId, command.OrderSide))
         {
+            // A submitted order can already be working at the venue before its
+            // acknowledgement arrives. Cancel it by client order ID.
+            if (!order.IsOpen && order.Status != OrderStatus.Submitted)
+            {
+                continue;
+            }
+
             await CancelOrderAsync(new CancelOrder(command.ModuleHostId, command.StrategyId, command.MarketKey, order.ClientOrderId, order.VenueOrderId, command.ClientId, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
         }
     }
@@ -335,8 +377,8 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
 
     protected void GenerateOrderRejected(StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, string reason, UnixNanos eventTime, bool reconciliation = false)
     {
-        DropHeldChildren(clientOrderId);
         SinkRejected(strategyId, marketKey, clientOrderId, reason, eventTime, reconciliation);
+        DropHeldChildren(clientOrderId, eventTime);
     }
 
     private void SinkRejected(StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, string reason, UnixNanos eventTime, bool reconciliation) =>
@@ -344,8 +386,8 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
 
     protected void GenerateOrderCanceled(StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId? venueOrderId, UnixNanos eventTime, bool reconciliation = false)
     {
-        DropHeldChildren(clientOrderId);
         SinkCanceled(strategyId, marketKey, clientOrderId, venueOrderId, eventTime, reconciliation);
+        DropHeldChildren(clientOrderId, eventTime);
     }
 
     private void SinkCanceled(StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId? venueOrderId, UnixNanos eventTime, bool reconciliation) =>
@@ -353,8 +395,8 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
 
     protected void GenerateOrderExpired(StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId? venueOrderId, UnixNanos eventTime, bool reconciliation = false)
     {
-        DropHeldChildren(clientOrderId);
         SinkExpired(strategyId, marketKey, clientOrderId, venueOrderId, eventTime, reconciliation);
+        DropHeldChildren(clientOrderId, eventTime);
     }
 
     private void SinkExpired(StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId? venueOrderId, UnixNanos eventTime, bool reconciliation) =>
@@ -380,16 +422,22 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
 
     protected void GenerateOrderFilled(StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId venueOrderId, PositionId? venuePositionId,
         TradeId tradeId, OrderSide orderSide, OrderType orderType, Quantity lastQty, Price lastPx, Currency quoteCurrency, Money commission, LiquiditySide liquiditySide, UnixNanos eventTime, bool reconciliation = false) =>
-        SinkFilled(strategyId, marketKey, clientOrderId, venueOrderId, venuePositionId, tradeId, orderSide, orderType, lastQty, lastPx, quoteCurrency, commission, liquiditySide, eventTime, reconciliation);
+        GenerateOrderFilled(strategyId, marketKey, clientOrderId, venueOrderId, venuePositionId, tradeId, orderSide, orderType, lastQty, lastPx, quoteCurrency, commission, liquiditySide, eventTime, reconciliation, null);
 
-    private void SinkFilled(StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId venueOrderId, PositionId? venuePositionId,
-        TradeId tradeId, OrderSide orderSide, OrderType orderType, Quantity lastQty, Price lastPx, Currency quoteCurrency, Money commission, LiquiditySide liquiditySide, UnixNanos eventTime, bool reconciliation)
+    protected void GenerateOrderFilled(StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId venueOrderId, PositionId? venuePositionId,
+        TradeId tradeId, OrderSide orderSide, OrderType orderType, Quantity lastQty, Price lastPx, Currency quoteCurrency, Money commission, LiquiditySide liquiditySide, UnixNanos eventTime, bool reconciliation, decimal? fillReferencePrice)
     {
-        Sink.OnOrderEvent(new OrderFilled(ModuleHostId, strategyId, marketKey, clientOrderId, venueOrderId, AccountId, tradeId, venuePositionId, orderSide, orderType, lastQty, lastPx, quoteCurrency, commission, liquiditySide, Guid.NewGuid(), eventTime, Clock.Timestamp, reconciliation));
+        Sink.OnOrderEvent(new OrderFilled(ModuleHostId, strategyId, marketKey, clientOrderId, venueOrderId, AccountId, tradeId, venuePositionId, orderSide, orderType, lastQty, lastPx, quoteCurrency, commission, liquiditySide, Guid.NewGuid(), eventTime, Clock.Timestamp, reconciliation)
+        {
+            FillReferencePrice = fillReferencePrice,
+        });
 
         // The fill is reported before the children go out, so whoever is listening sees the entry on before it sees
         // the exits that protect it.
-        ReleaseHeldChildren(clientOrderId, eventTime);
+        if (!CoordinatedFills)
+        {
+            ReleaseHeldChildren(clientOrderId, eventTime, venuePositionId);
+        }
     }
 
     protected void GenerateAccountState(
