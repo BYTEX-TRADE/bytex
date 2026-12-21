@@ -27,6 +27,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
 | ADX | `AverageDirectionalIndex(period)` | `Value`, `PlusDi`, `MinusDi` |
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
+| VORTEX | `VortexIndicator(period)` | `PlusVi`, `MinusVi`, `Value` |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
@@ -40,6 +41,14 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+`VortexIndicator(period)` (factory key `"VORTEX"`, default `period = 14`) sums
+`+VM = |high - previousLow|`, `-VM = |low - previousHigh|`, and true range over
+`period` bar-to-bar transitions, so `IsInitialized` becomes `true` on bar
+`period + 1`. `PlusVi` is `sum(+VM) / sum(TR)`, `MinusVi` is
+`sum(-VM) / sum(TR)`, and `Value` is `PlusVi - MinusVi`. When the summed true
+range across the window is zero, both `PlusVi` and `MinusVi` (and `Value`) are
+reported as `0`.
 
 ### Ichimoku: which cloud
 
@@ -61,11 +70,11 @@ strategy waiting on the flag would otherwise be answered from zeroes.
 
 ### Indicators that refuse what they cannot measure
 
-Most indicators take a price from anything. Four of these do not, and say so
+Most indicators take a price from anything. Several do not, and say so
 rather than measuring nothing:
 
-- **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
-  single value, a quote or a trade is refused.
+- **Ichimoku, Supertrend, the parabolic SAR and the Vortex indicator** need a
+  bar's high and low, so a single value, a quote or a trade is refused.
 - **The money flow index** needs volume, which a quote does not carry.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
