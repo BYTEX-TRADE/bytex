@@ -788,6 +788,35 @@ public class MarketDataServiceTests
         Assert.Equal(Price.Parse("49990.00"), Assert.IsType<OrderBook>(snapshots.Messages[0]).BestBidPrice);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Queued_snapshot_from_an_old_timer_cannot_publish_to_a_new_subscription(bool restartService)
+    {
+        Harness h = new();
+        h.Engine.Start();
+        var key = TestIds.BtcUsdt;
+        h.Execute(new SubscribeOrderBookSnapshots(key, BookType.L2, 10, TimeSpan.FromSeconds(1), null, Guid.NewGuid(), TestOrders.T0));
+        // The clock has dispatched the callback, but the runtime has not run it yet.
+        var queued = Assert.Single(h.Clock.AdvanceTime(At(0, 1)));
+        if (restartService)
+        {
+            h.Engine.Stop();
+            h.Engine.Start();
+        }
+        else
+        {
+            h.Execute(new UnsubscribeOrderBookSnapshots(key, null, Guid.NewGuid(), h.Clock.Timestamp));
+            h.Execute(new SubscribeOrderBookSnapshots(key, BookType.L2, 10, TimeSpan.FromSeconds(5), null, Guid.NewGuid(), h.Clock.Timestamp));
+        }
+
+        var snapshots = h.Record(Topics.BookSnapshots(key));
+        queued.Handle();
+        Assert.Empty(snapshots.Messages);
+        h.Clock.AdvanceAndRun(At(0, restartService ? 2 : 6));
+        Assert.Single(snapshots.Messages);
+    }
+
     [Fact]
     public void Unsubscribing_snapshots_stops_the_timer_and_the_delta_feed()
     {

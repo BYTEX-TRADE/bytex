@@ -46,7 +46,8 @@ public sealed class MarketDataService : Component, IDataClientSink
     // when it changes so each input is dispatched once to the original series.
     private BarAggregator[] _activeAggregators = [];
     private readonly Dictionary<MarketKey, BookType> _bookTypes = new();
-    private readonly Dictionary<MarketKey, string> _snapshotTimers = new();
+    private readonly Dictionary<MarketKey, (string Name, long Generation)> _snapshotTimers = new();
+    private long _snapshotGeneration;
     private readonly Dictionary<string, UnixNanos> _lastTimestamps = new(StringComparer.Ordinal);
     private IDataClient? _defaultClient;
 
@@ -184,9 +185,9 @@ public sealed class MarketDataService : Component, IDataClientSink
 
     private void StopTimers()
     {
-        foreach (string timer in _snapshotTimers.Values)
+        foreach (var timer in _snapshotTimers.Values)
         {
-            Clock.CancelTimer(timer);
+            Clock.CancelTimer(timer.Name);
         }
 
         _snapshotTimers.Clear();
@@ -470,23 +471,31 @@ public sealed class MarketDataService : Component, IDataClientSink
     private void StartSnapshotTimer(SubscribeOrderBookSnapshots command)
     {
         string name = $"book-snapshot-{command.MarketKey}";
-        _snapshotTimers[command.MarketKey] = name;
         MarketKey marketKey = command.MarketKey;
+        long generation = ++_snapshotGeneration;
         Clock.SetTimer(name, command.Interval, null, null, _ =>
         {
+            // The clock may already have queued this callback when the timer was
+            // cancelled. A replacement for the same market reuses its name.
+            if (!_snapshotTimers.TryGetValue(marketKey, out var current) || current.Generation != generation)
+            {
+                return;
+            }
+
             OrderBook? book = _cache.OrderBook(marketKey);
             if (book is not null)
             {
                 _bus.Publish(Topics.BookSnapshots(marketKey), book);
             }
         });
+        _snapshotTimers[marketKey] = (name, generation);
     }
 
     private void StopSnapshotTimer(MarketKey marketKey)
     {
-        if (_snapshotTimers.Remove(marketKey, out string? name))
+        if (_snapshotTimers.Remove(marketKey, out var timer))
         {
-            Clock.CancelTimer(name);
+            Clock.CancelTimer(timer.Name);
         }
     }
 
