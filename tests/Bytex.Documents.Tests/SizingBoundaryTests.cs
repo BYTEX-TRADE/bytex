@@ -51,6 +51,26 @@ public sealed class SizingBoundaryTests
     }
 
     [Fact]
+    public void Percentage_daily_loss_never_uses_a_quote_amount_when_the_balance_is_missing()
+    {
+        using NodeHarness h = new();
+        CashAccount account = new(State(AccountType.Cash, (Currencies.BTC, 2m)));
+        h.Store.AddAccount(account);
+        var gate = h.Create("risk.dailyLoss", new { unit = "percentOfBalance", limit = 2m });
+        var position = h.Open(1m, 100m);
+        h.Change(position, -1m, 99m, gate);
+
+        var missing = h.Eval(gate, 2);
+        Assert.Equal(-1m, missing["todayPnl"]);
+        Assert.Equal(false, missing["ok"]);
+
+        account.Apply(State(AccountType.Cash, (Currencies.USDT, 100m)));
+        Assert.Equal(true, h.Eval(gate, 3)["ok"]);
+        account.Apply(State(AccountType.Cash, (Currencies.USDT, 50m)));
+        Assert.Equal(false, h.Eval(gate, 4)["ok"]);
+    }
+
+    [Fact]
     public void Spot_sell_uses_free_base_units()
     {
         using NodeHarness h = new();
