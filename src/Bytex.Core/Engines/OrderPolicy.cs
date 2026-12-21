@@ -523,7 +523,7 @@ public sealed class OrderPolicy : Component
             string? reason = instrument is null ? $"Instrument {order.MarketKey} not found in cache"
                 : CheckReduction(instrument, order, command.PositionId);
             reason ??= instrument is null ? null
-                : TrimToMaxPosition(instrument, order) ?? CheckOrder(instrument, order, pending, command.PositionId) ?? CheckLimits(instrument, order, pending) ?? CheckCaps(instrument, order, pending);
+                : TrimToMaxPosition(instrument, order, pending) ?? CheckOrder(instrument, order, pending, command.PositionId) ?? CheckLimits(instrument, order, pending) ?? CheckCaps(instrument, order, pending);
             if (reason is null && instrument is not null && !order.IsReduceOnly && !WouldReduce(order))
             {
                 pending.Add(instrument.Id, ExposureChange(instrument, order, pending), _cache.PositionsOpenCount(marketKey: instrument.Id) == 0);
@@ -978,6 +978,7 @@ public sealed class OrderPolicy : Component
 
         public int Count { get; private set; }
         public HashSet<MarketKey> NewMarkets { get; } = new();
+        internal Dictionary<(MarketKey, OrderSide), decimal> OpeningSizes { get; } = new();
         public Dictionary<(MarketKey, OrderSide), (decimal Quantity, decimal Basis)> MarginBasis { get; } = new();
 
         public Money Reserve(Venue venue, Money required)
@@ -1473,7 +1474,7 @@ public sealed class OrderPolicy : Component
     /// <summary>
     /// Denies an adding order that would pass the launch limit for this instrument. Reducing orders are left alone.
     /// </summary>
-    private string? TrimToMaxPosition(Instrument instrument, Order order)
+    private string? TrimToMaxPosition(Instrument instrument, Order order, Pending? pending = null)
     {
         if (_limits.MaxPositionBase is null || order.IsQuoteQuantity || order.IsReduceOnly)
         {
@@ -1498,8 +1499,17 @@ public sealed class OrderPolicy : Component
             return $"MAX_POSITION: position {held} is already at the cap of {cap} {instrument.BaseCurrency?.Code ?? "base"}";
         }
 
+        // Opposite orders in the list need not fill before this side does.
+        var key = (order.MarketKey, order.Side);
+        decimal earlier = pending?.OpeningSizes.GetValueOrDefault(key) ?? 0m;
+        room -= earlier;
         if (order.Quantity.Value <= room)
         {
+            if (pending is not null)
+            {
+                pending.OpeningSizes[key] = earlier + order.Quantity.Value;
+            }
+
             return null;
         }
 
