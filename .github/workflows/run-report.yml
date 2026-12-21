@@ -9,10 +9,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Inspect Built-in Examples
+      - name: Validate & Run Backtest
         run: |
           dotnet build -c Release
-          dotnet run --project src/Bytex.Cli -- documents examples --out ./documents
-          cat ./documents/breakout-retest.json
-          echo "=== SUPPORT BOUNCE ==="
-          cat ./documents/support-bounce.json
+          dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 5000
+          dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/pawarvinod1967-ema-rsi-trend-pullback/strategy.json --catalog ./catalog
+          dotnet run --project src/Bytex.Cli -- backtest --config examples/community/pawarvinod1967-ema-rsi-trend-pullback/backtest.json --output ./reports
+          cat ./reports/pawarvinod1967-ema-rsi-trend-pullback/result.json
