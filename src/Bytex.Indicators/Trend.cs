@@ -226,13 +226,23 @@ public sealed class Supertrend : Indicator
             _upper = basicUpper < _upper || _previousClose > _upper ? basicUpper : _upper;
             _lower = basicLower > _lower || _previousClose < _lower ? basicLower : _lower;
 
+            // A wide bar can push the active band past the inactive one. On reversal,
+            // discard an old stop that the current close has already crossed.
             if (Direction == 1 && bar.Close.Value < _lower)
             {
                 Direction = -1;
+                if (bar.Close.Value > _upper)
+                {
+                    _upper = basicUpper;
+                }
             }
             else if (Direction == -1 && bar.Close.Value > _upper)
             {
                 Direction = 1;
+                if (bar.Close.Value < _lower)
+                {
+                    _lower = basicLower;
+                }
             }
         }
 
