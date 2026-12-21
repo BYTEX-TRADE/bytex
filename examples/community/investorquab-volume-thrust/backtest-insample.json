@@ -1,0 +1,38 @@
+{
+  "engine": {
+    "runId": "volume-thrust-is",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/volume-thrust/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider",
+      "start": "2019-01-01T00:00:00Z",
+      "end": "2023-01-01T00:00:00Z"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Volume thrust",
+      "payload": {
+        "documentPath": "./examples/community/investorquab-volume-thrust/strategy.json",
+        "strategyId": "VolumeThrust-001"
+      }
+    }
+  ],
+  "outputDirectory": "./data/volume-thrust/reports"
+}
