@@ -1,0 +1,37 @@
+{
+  "environment": "sandbox",
+  "dataClients": [
+    {
+      "clientId": "OKX",
+      "factory": "OKX",
+      "loadIds": ["bx-market:v2/OKX/BTC-USDT"]
+    }
+  ],
+  "executionClients": [
+    {
+      "clientId": "OKX-SANDBOX",
+      "factory": "SANDBOX",
+      "options": {
+        "venue": "OKX",
+        "marketKey": "bx-market:v2/OKX/BTC-USDT",
+        "balances": [
+          { "asset": "USDT", "amount": 100000 },
+          { "asset": "BTC", "amount": 1 }
+        ]
+      }
+    }
+  ],
+  "strategies": [
+    {
+      "id": "ema-cross",
+      "type": "EmaCross",
+      "config": {
+        "marketKey": "bx-market:v2/OKX/BTC-USDT",
+        "candleSeries": "bx-candle:v2/OKX/BTC-USDT/minute/1/last/computed",
+        "fastPeriod": 5,
+        "slowPeriod": 13,
+        "tradeSize": 0.01
+      }
+    }
+  ]
+}
