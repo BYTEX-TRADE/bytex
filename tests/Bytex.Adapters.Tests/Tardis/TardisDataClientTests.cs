@@ -316,6 +316,33 @@ public sealed class TardisDataClientTests : IDisposable
     }
 
     [Fact]
+    public async Task A_bad_gzip_checksum_cannot_poison_the_next_trade_download()
+    {
+        byte[] damaged = Gzip(TradesCsv);
+        damaged[^8] ^= 1; // Corrupt the CRC while retaining the gzip header.
+        int calls = 0;
+        await using LoopbackServer server = new(_ =>
+            StubResponse.Binary(Interlocked.Increment(ref calls) == 1 ? damaged : Gzip(TradesCsv)));
+        var (runtime, client, _) = Client(server, _cacheDirectory);
+        using var owner = runtime;
+        Task<IReadOnlyList<IData>> Load() => client.LoadTradesAsync(
+            _perpId, _dayStart, _dayStart.Add(TimeSpan.FromHours(1)), null, CancellationToken.None);
+
+        try
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(Load);
+            var recovered = await Load();
+            Assert.Equal(3, recovered.Count);
+            Assert.Equal(recovered.Cast<TradeTick>(), (await Load()).Cast<TradeTick>());
+            Assert.Equal(2, calls);
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task Downloaded_files_are_kept_in_the_cache_directory_and_reused_without_a_second_download()
     {
         await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(TradesCsv)));

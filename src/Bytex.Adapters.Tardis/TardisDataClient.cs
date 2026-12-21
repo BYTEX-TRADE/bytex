@@ -538,16 +538,23 @@ public sealed class TardisDataClient : DataClientBase
             await using MemoryStream memory = new(payload);
             await using GZipStream gzip = new(memory, CompressionMode.Decompress);
             using StreamReader reader = new(gzip);
-            string? header = await reader.ReadLineAsync(ct).ConfigureAwait(false);
-            if (header is null)
-            {
-                continue;
-            }
-
+            bool header = true;
             int rowNumber = 0;
-            string? line;
-            while ((line = await reader.ReadLineAsync(ct).ConfigureAwait(false)) is not null)
+            while (true)
             {
+                string? line;
+                try
+                {
+                    line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
+                }
+                catch (InvalidDataException) when (CacheFile(path) is { } cacheFile)
+                {
+                    // A valid gzip marker does not guarantee a readable member. Allow a fresh download on retry.
+                    File.Delete(cacheFile);
+                    throw;
+                }
+                if (line is null) { break; }
+                if (header) { header = false; continue; }
                 if (line.Length == 0)
                 {
                     continue;
@@ -566,9 +573,12 @@ public sealed class TardisDataClient : DataClientBase
         }
     }
 
+    private string? CacheFile(string path) => _config.CacheDirectory is null
+        ? null : Path.Combine(_config.CacheDirectory, path.Replace('/', Path.DirectorySeparatorChar));
+
     private async Task<byte[]?> DownloadAsync(string path, CancellationToken ct)
     {
-        string? cacheFile = _config.CacheDirectory is null ? null : Path.Combine(_config.CacheDirectory, path.Replace('/', Path.DirectorySeparatorChar));
+        string? cacheFile = CacheFile(path);
         if (cacheFile is not null && File.Exists(cacheFile))
         {
             return await File.ReadAllBytesAsync(cacheFile, ct).ConfigureAwait(false);
