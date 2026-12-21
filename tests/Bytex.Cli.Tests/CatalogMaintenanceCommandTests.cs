@@ -114,6 +114,40 @@ public sealed class CatalogMaintenanceCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Consolidate_does_not_rewrite_a_different_market_that_only_differs_in_case()
+    {
+        string root = await CatalogWithOverlapAsync();
+        MarketArchive catalog = new(root);
+        var original = catalog.Segments("quotes", _instrument.Value);
+        var other = MarketKey.Parse("bx-market:v2/BINANCE/BtcUsdt");
+        Assert.NotEqual(_instrument, other);
+
+        var result = await CliRunner.RunAsync(["catalog", "consolidate", "--path", root, "--kind", "quotes", "--key", other.Value]);
+
+        Assert.Equal(original, catalog.Segments("quotes", _instrument.Value));
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("No data set matches", result.StdErr, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Consolidate_preserves_equivalent_candle_sampling_names()
+    {
+        string root = _temp.Combine("bars");
+        MarketArchive catalog = new(root);
+        var series = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider");
+        Price price = new(100m, 2);
+        Bar bar = new(series, price, price, price, price, new Quantity(1m, 3), new UnixNanos(1000), new UnixNanos(1000));
+        await catalog.WriteBarsAsync([bar]);
+        await catalog.WriteBarsAsync([bar]);
+
+        var result = await CliRunner.RunAsync(["catalog", "consolidate", "--path", root, "--kind", "BARS",
+            "--key", "bx-candle:v2/BINANCE/BTCUSDT/MINUTE/1/LAST/PROVIDER"]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Single(catalog.Segments("bars", series.ToString()));
+    }
+
+    [Fact]
     public async Task Consolidating_something_the_catalog_does_not_hold_says_so_rather_than_succeeding_quietly()
     {
         CliResult result = await CliRunner.RunAsync(["catalog", "consolidate", "--path", await CatalogWithOverlapAsync(), "--kind", "bars"]);
