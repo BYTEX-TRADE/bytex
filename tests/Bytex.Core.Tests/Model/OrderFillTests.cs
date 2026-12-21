@@ -309,4 +309,34 @@ public class OrderFillTests
 
         Assert.Throws<ArgumentOutOfRangeException>(() => OrderUnpacker.FromInitialized(init));
     }
+
+    [Fact]
+    public void Average_price_preserves_tiny_fill_products_that_underflow_decimal()
+    {
+        LimitOrder tiny = AcceptedLimit(quantity: "0.000000000000001", price: "0.00000000000001");
+        tiny.Apply(Fill(tiny, "0.000000000000001", "0.00000000000001", "T-TINY"));
+        Assert.Equal(1e-14m, tiny.AvgPx);
+        Assert.Equal(0m, tiny.Slippage);
+    }
+
+    [Fact]
+    public void Average_price_preserves_large_fill_products_that_overflow_decimal()
+    {
+        LimitOrder large = AcceptedLimit(quantity: "1000000000000000", price: "1000000000000000");
+        large.Apply(Fill(large, "1000000000000000", "1000000000000000", "T-LARGE"));
+        Assert.Equal(1e15m, large.AvgPx);
+        Assert.Equal(0m, large.Slippage);
+    }
+
+    [Fact]
+    public void Average_price_retains_exact_weighted_sum_across_mixed_magnitude_fills()
+    {
+        LimitOrder order = AcceptedLimit(quantity: "2.000000000000001", price: "1000000000000000");
+        order.Apply(Fill(order, "1", "1000000000000000", "T-1"));
+        order.Apply(Fill(order, "0.000000000000001", "0.00000000000001", "T-2"));
+        order.Apply(Fill(order, "1", "1000000000000000", "T-3"));
+
+        // Exact: (2e15 + 1e-29) / 2.000000000000001 ~= 999999999999999.5000000000000
+        Assert.Equal(999999999999999.5000000000000m, order.AvgPx);
+    }
 }

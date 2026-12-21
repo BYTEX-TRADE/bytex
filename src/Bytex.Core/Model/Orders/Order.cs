@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Primitives;
@@ -29,6 +30,10 @@ public abstract class Order
     private readonly Dictionary<Currency, Money> _commissions = new();
     private OrderStatus _previousStatus;
     private decimal? _fillReferencePrice;
+    private decimal _filledNotional;
+    private bool _exactAverage;
+    private BigInteger _exactNotional;
+    private BigInteger _exactQuantity;
 
     protected Order(OrderInitialized init)
     {
@@ -407,8 +412,7 @@ public abstract class Order
 
         decimal previousFilled = FilledQuantity.Value;
         decimal newFilled = previousFilled + fill.LastQty.Value;
-        decimal previousAvg = AvgPx ?? 0m;
-        AvgPx = newFilled == 0m ? null : ((previousAvg * previousFilled) + (fill.LastPx.Value * fill.LastQty.Value)) / newFilled;
+        AvgPx = NextAveragePrice(fill, newFilled);
 
         byte precision = Math.Max(FilledQuantity.Precision, fill.LastQty.Precision);
         FilledQuantity = new Quantity(newFilled, precision);
@@ -429,6 +433,79 @@ public abstract class Order
         {
             Slippage = IsBuy ? avg - refPx : refPx - avg;
         }
+    }
+
+    private decimal? NextAveragePrice(OrderFilled fill, decimal newFilled)
+    {
+        if (newFilled == 0m)
+        {
+            return null;
+        }
+
+        if (!_exactAverage)
+        {
+            try
+            {
+                decimal product = fill.LastPx.Value * fill.LastQty.Value;
+                decimal notional = _filledNotional + product;
+                if (product.Scale >= fill.LastPx.Value.Scale + fill.LastQty.Value.Scale
+                    && notional.Scale >= Math.Max(_filledNotional.Scale, product.Scale))
+                {
+                    _filledNotional = notional;
+                    return _filledNotional / newFilled;
+                }
+            }
+            catch (OverflowException)
+            {
+                // Promote to exact scaled integer arithmetic when the decimal product or sum overflows.
+            }
+
+            _exactAverage = true;
+            _exactNotional = 0;
+            _exactQuantity = 0;
+            foreach (OrderFilled prior in _events.OfType<OrderFilled>())
+            {
+                _exactNotional += Units(prior.LastPx.Value) * Units(prior.LastQty.Value);
+                _exactQuantity += Units(prior.LastQty.Value);
+            }
+        }
+
+        _exactNotional += Units(fill.LastPx.Value) * Units(fill.LastQty.Value);
+        _exactQuantity += Units(fill.LastQty.Value);
+        return DivideExact(_exactNotional, _exactQuantity);
+    }
+
+    private static BigInteger Units(decimal value)
+    {
+        decimal whole = decimal.Truncate(value);
+        return (BigInteger)whole * (BigInteger)1e28m + (BigInteger)((value - whole) * 1e28m);
+    }
+
+    private static decimal DivideExact(BigInteger numerator, BigInteger divisor)
+    {
+        BigInteger amount = BigInteger.Abs(numerator);
+        BigInteger denominator = divisor;
+        for (int scale = 28; scale >= 0; scale--, denominator *= 10)
+        {
+            BigInteger n = BigInteger.DivRem(amount, denominator, out BigInteger rest);
+            int half = (2 * rest).CompareTo(denominator);
+            if (half > 0 || (half == 0 && !n.IsEven))
+            {
+                n++;
+            }
+
+            if (n <= (BigInteger)decimal.MaxValue)
+            {
+                return new decimal(
+                    unchecked((int)(uint)(n & uint.MaxValue)),
+                    unchecked((int)(uint)((n >> 32) & uint.MaxValue)),
+                    unchecked((int)(uint)(n >> 64)),
+                    numerator.Sign < 0,
+                    (byte)scale);
+            }
+        }
+
+        throw new OverflowException("The average fill price cannot be represented as a decimal.");
     }
 
     /// <summary>
