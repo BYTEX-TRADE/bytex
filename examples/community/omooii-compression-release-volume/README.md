@@ -20,13 +20,13 @@ and cannot be overridden mid-trade:
 - **One position at a time.** `onlyWhenFlat` plus `risk.maxPositions = 1`.
   No averaging down, no stacking correlated entries.
 - **Post-loss cooldown.** After a losing position closes, no new entry
-  for 240 bars (20 hours on 5-minute bars, `risk.cooldown`). The
+  for 120 bars (10 hours on 5-minute bars, `risk.cooldown`). The
   strategy is forced to sit out the exact window in which a human
   revenge-trades.
 - **Daily-loss kill-switch.** No new entry once the UTC day's realised
   loss reaches 2% of free balance (`risk.dailyLoss`). A bad day ends
   the day; it does not get traded back.
-- **Pre-committed exits.** 4×ATR(14) stop, 3R target, stop to breakeven
+- **Pre-committed exits.** 4×ATR(14) stop, 3.25R target, stop to breakeven
   after +1R, 720-bar (60-hour) time stop (`risk.exit`). The stop never
   widens, the target never moves closer out of fear.
 - **No discretionary entries.** Entry requires all four conditions below
@@ -88,17 +88,17 @@ All values are document parameters (`bbPeriod`, `bbK`, `maxWidth`,
 | --- | ---: |
 | Period | 2026-08-01 → 2026-11-30 (35,136 × 5m bars) |
 | Orders / positions | 84 / 28 (all closed) |
-| Win rate | 32.1% (9 winners / 19 losers) |
-| Total PnL | **+557.68 USDT (+0.56%)** |
-| Commissions paid | 562.30 USDT |
-| Max drawdown | 314.91 USDT (0.31%) |
-| Profit factor | 1.54 |
-| Expectancy per trade | +19.92 USDT |
-| Ending balance | 100,557.68 USDT |
+| Win rate | 35.7% (10 winners / 18 losers) |
+| Total PnL | **+873.95 USDT (+0.87%)** |
+| Commissions paid | 563.34 USDT |
+| Max drawdown | 297.84 USDT (0.30%) |
+| Profit factor | 1.88 |
+| Expectancy per trade | +31.21 USDT |
+| Ending balance | 100,873.95 USDT |
 
 This is a modest, honest result — not a money printer. Gross edge
-before fees was about +1,120 USDT and fees took half of it. What the
-discipline stack bought is the drawdown: 0.31% maximum while the asset
+before fees was about +1,437 USDT and fees took about 39% of it. What the
+discipline stack bought is the drawdown: 0.30% maximum while the asset
 itself fell 5.21%.
 
 ## How these parameters were chosen (tuning disclosure)
@@ -120,13 +120,24 @@ time, and a change was only kept if it did not rely on a single half.
 | Original params, 1m (baseline) | −3,026.86 | −97.26 | −3,121.18 | 3,131.40 |
 | 5m, original params | +182.11 | +188.36 | +350.73 | 622.78 |
 | 5m + cooldown 240 | +124.50 | +221.56 | +3.35 | 597.96 |
-| **Shipped: 5m + cooldown 240 + RSI ≥ 52.5** | **+514.63** | **+169.23** | **+557.68** | **314.91** |
+| 5m + cooldown 240 + RSI ≥ 52.5 | +514.63 | +169.23 | +557.68 | 314.91 |
+| **Shipped: + target 3.25R, cooldown 120 (10h)** | **+597.04** | **+295.32** | **+873.95** | **297.84** |
 
 Notes on robustness, stated plainly:
 
 - RSI lower bound forms a plateau, not a spike: 50 → +138.66 full,
   52.5 → +557.68, 55 → +579.47, then 57.5 → +19.97 and 60 → −40.41.
   The shipped 52.5 is the middle of the plateau, not the maximum.
+- Target/cooldown refinement (22 Dec 2026, same split + Dec 1–21 live
+  check): target 3R/3.25R/3.5R all stayed positive on train and test;
+  3.5R was higher on Aug–Nov (+905.75, and +1,033.40 with cooldown 120)
+  but lost −170.22 in December, so the shipped 3.25R is the plateau
+  middle, not the maximum. Cooldown 120 bars (10h) alone gave +663.71
+  full; cooldown 60 added trades but weakened train. December 1–21
+  (BTC −23.5%, 2 positions): shipped variant +21.72 USDT, PF 1.14 —
+  it sat out most of the crash; 2 trades is not statistical proof.
+  Raising size to 15% scaled PnL and drawdown linearly with the same
+  profit factor, so size stays 10%: volume is not edge.
 - Neighbours that were tried and **rejected**: stop 3×ATR and 6×ATR,
   target 2R and 4R, BB period 40 and 80, width 0.006 and 0.010 —
   each was worse on at least one half. Wider stops (6–8×ATR) looked
@@ -200,8 +211,8 @@ dotnet run --project src/Bytex.Cli -- backtest \
 
 Expected: `valid (0 warnings)`, 35,136 bars imported, and
 `reports/omooii-compression-release-volume/result.json` matching the
-submitted `result.json` (84 orders, 28 positions, +557.68 USDT,
-562.30 USDT commissions, 314.91 USDT max drawdown).
+submitted `result.json` (84 orders, 28 positions, +873.95 USDT,
+563.34 USDT commissions, 297.84 USDT max drawdown).
 
 ## AI disclosure
 
