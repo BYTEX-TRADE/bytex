@@ -168,7 +168,7 @@ public sealed class HullMovingAverage : MovingAverage
         {
             // The composite 2 * WMA(N/2) - WMA(N) is only itself once both of those averages are over full windows;
             // smoothing the partial ones gave a value that read as initialized while it was still settling.
-            _sqrt.UpdateRaw(2m * _half.Value - _full.Value);
+            _sqrt.UpdateRaw(_half.Value + (_half.Value - _full.Value));
             Value = _sqrt.Value;
         }
 

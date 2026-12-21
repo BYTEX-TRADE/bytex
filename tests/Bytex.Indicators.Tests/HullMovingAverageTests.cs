@@ -150,4 +150,22 @@ public class HullMovingAverageTests
 
         Check.Close(5m, hma.Value);
     }
+
+    [Fact]
+    public void Large_inputs_of_both_signs_do_not_overflow_when_doubling_the_half_average()
+    {
+        foreach (decimal sign in new[] { -1m, 1m })
+        {
+            HullMovingAverage hma1 = new(1);
+            hma1.UpdateRaw(sign * 4e28m);
+            Assert.True(hma1.IsInitialized);
+            Assert.Equal(sign * 4e28m, hma1.Value);
+
+            HullMovingAverage hma2 = new(2);
+            hma2.UpdateRaw(sign * 3e28m);
+            hma2.UpdateRaw(sign * 4.5e28m);
+            Assert.True(hma2.IsInitialized);
+            Check.Close(sign * 5e28m, hma2.Value);
+        }
+    }
 }
