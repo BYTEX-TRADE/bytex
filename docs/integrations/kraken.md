@@ -98,7 +98,8 @@ rights or its address restrictions, so those facts come back null and a check
 says so rather than claiming a key is safe that nothing checked.
 
 Use the sandbox execution client with either Kraken data client for paper
-trading.
+trading; see `examples/configs/sandbox-kraken-ema-cross.json` for a ready-to-run
+spot sandbox configuration on `BTC-USD`.
 
 ## Spot
 
