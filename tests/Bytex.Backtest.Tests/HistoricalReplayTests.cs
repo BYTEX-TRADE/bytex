@@ -117,4 +117,21 @@ public sealed class HistoricalReplayTests : IDisposable
             await Assert.ThrowsAsync<InvalidOperationException>(() => new BacktestNode().RunHistoricalAsync(run with { Data = streams }));
         }
     }
+
+    [Fact]
+    public async Task Primary_dispatch_observes_the_same_candles_when_non_candle_streams_precede_bars()
+    {
+        var run = await SnapshotAsync("primary-order");
+        List<UnixNanos> forwardBars = [];
+        var forwardNode = new BacktestNode { PrimaryDispatch = bar => forwardBars.Add(bar.EventTime) };
+        var forward = await forwardNode.RunHistoricalAsync(run);
+
+        List<UnixNanos> reversedBars = [];
+        var reversedNode = new BacktestNode { PrimaryDispatch = bar => reversedBars.Add(bar.EventTime) };
+        var reversed = await reversedNode.RunHistoricalAsync(run with { Data = run.Data.Reverse().ToArray() });
+
+        Assert.Equal(forward.DataSha256, reversed.DataSha256);
+        Assert.NotEmpty(forwardBars);
+        Assert.Equal(forwardBars, reversedBars);
+    }
 }
