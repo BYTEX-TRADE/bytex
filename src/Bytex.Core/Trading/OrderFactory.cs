@@ -269,11 +269,29 @@ public sealed class OrderFactory
             };
 
             OrderParams slParams = Params(marketKey, exitSide, quantity, exitTime, false, true, quoteQuantity, emulationTrigger, null, ContingencyType.Ouo, listId, [tpId], entryId, null, null, null, stopLossTags, slId);
+            decimal? trailingOffset = null;
+            if (stopLossType == OrderType.TrailingStopMarket)
+            {
+                Price referencePrice = entryPrice
+                    ?? (entryType == OrderType.MarketIfTouched ? entryTriggerPrice : null)
+                    ?? throw new ArgumentException("Trailing stop-loss in a bracket order requires an entry price to determine the trailing distance.", nameof(entryPrice));
+
+                decimal distance = side == OrderSide.Buy
+                    ? referencePrice.Value - stopLossTrigger.Value
+                    : stopLossTrigger.Value - referencePrice.Value;
+                if (distance <= 0m)
+                {
+                    throw new ArgumentException("Trailing stop-loss trigger must lie on the protective side of the entry price.", nameof(stopLossTrigger));
+                }
+
+                trailingOffset = distance;
+            }
+
             Order stopLoss = stopLossType switch
             {
                 OrderType.StopMarket => StopMarketOrder.Create(slParams, stopLossTrigger, TriggerType.Default, expireTime),
                 OrderType.StopLimit => StopLimitOrder.Create(slParams, stopLossTrigger, stopLossTrigger, TriggerType.Default, expireTime),
-                OrderType.TrailingStopMarket => TrailingStopMarketOrder.Create(slParams, 0m, TrailingOffsetType.Price, stopLossTrigger, null, TriggerType.Default, expireTime),
+                OrderType.TrailingStopMarket => TrailingStopMarketOrder.Create(slParams, trailingOffset!.Value, TrailingOffsetType.Price, stopLossTrigger, null, TriggerType.Default, expireTime),
                 _ => throw new ArgumentException($"Stop-loss order type {stopLossType} is not supported for bracket orders.", nameof(stopLossType)),
             };
 

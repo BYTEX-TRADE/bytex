@@ -217,4 +217,39 @@ public sealed class TrailingStopOrderTests
         Assert.Equal(OrderStatus.Accepted, order!.Status);
         Assert.Empty(sim.Fills(order));
     }
+
+    [Fact]
+    public void Bracket_with_trailing_stop_loss_trails_behind_favourable_move_instead_of_closing_immediately()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? bracket = null;
+        string? statusAtRally = null;
+        string? triggerAtRally = null;
+        sim.Quote(1000, 101.00m, 101.10m)
+            .At(1500, s => bracket = s.SubmitList(s.Orders.BracketOrder(
+                sim.Id,
+                OrderSide.Buy,
+                sim.Qty(1m),
+                sim.Px(95.00m),
+                sim.Px(110.00m),
+                entryPrice: sim.Px(100.00m),
+                entryType: OrderType.Limit,
+                stopLossType: OrderType.TrailingStopMarket)))
+            .Quote(2000, 99.90m, 100.00m) // limit entry fills at 100.00; SL released at 95.00
+            .Quote(3000, 102.00m, 102.10m) // favorable rally: SL should trail 5.00 below bid -> 97.00
+            .At(3500, _ =>
+            {
+                statusAtRally = bracket!.Orders[1].Status.ToString();
+                triggerAtRally = bracket.Orders[1].TriggerPrice?.ToString();
+            })
+            .Quote(4000, 96.90m, 97.00m) // pulls back through trailed stop 97.00
+            .Run();
+
+        TrailingStopMarketOrder stopLoss = Assert.IsType<TrailingStopMarketOrder>(bracket!.Orders[1]);
+        Assert.Equal("Accepted", statusAtRally);
+        Assert.Equal("97.00", triggerAtRally);
+        OrderFilled fill = sim.SingleFill(stopLoss);
+        Assert.Equal(Scripted.Ms(4000), fill.EventTime);
+        Assert.Equal(sim.Px(96.90m), fill.LastPx);
+    }
 }
