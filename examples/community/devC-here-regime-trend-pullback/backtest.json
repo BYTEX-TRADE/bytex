@@ -1,0 +1,40 @@
+{
+  "engine": {
+    "runId": "devc-here-regime-trend-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath",
+      "feeModel": { "kind": "percent", "rate": 0.001 }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Market Regime Trend Pullback",
+      "payload": {
+        "documentPath": "examples/community/devC-here-regime-trend-pullback/strategy.json",
+        "strategyId": "RegimePullback-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
