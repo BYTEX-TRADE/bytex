@@ -1315,11 +1315,14 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
     }
 
+    private static bool MatchesOrder(Order order, MarketKey market, OrderSide side, AccountId account, VenueOrderId venueOrderId) =>
+        order.MarketKey == market && order.Side == side &&
+        (order.AccountId is null || order.AccountId == account) &&
+        (order.VenueOrderId is null || order.VenueOrderId == venueOrderId);
+
     private void ReconcileTrade(Order order, FillReport fill)
     {
-        if (fill.MarketKey != order.MarketKey || fill.OrderSide != order.Side ||
-            (order.AccountId is { } account && account != fill.AccountId) ||
-            (order.VenueOrderId is { } venue && venue != fill.VenueOrderId) ||
+        if (!MatchesOrder(order, fill.MarketKey, fill.OrderSide, fill.AccountId, fill.VenueOrderId) ||
             AlreadyApplied(order, fill.TradeId))
         {
             return;
@@ -1340,6 +1343,10 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         ArgumentNullException.ThrowIfNull(report);
         Order? order = report.ClientOrderId is { } clientOrderId ? _cache.Order(clientOrderId) : null;
         order ??= _cache.OrderForVenueId(report.VenueOrderId);
+        if (order is not null && !MatchesOrder(order, report.MarketKey, report.OrderSide, report.AccountId, report.VenueOrderId))
+        {
+            return;
+        }
 
         bool adopted = order is null;
         if (order is null)
