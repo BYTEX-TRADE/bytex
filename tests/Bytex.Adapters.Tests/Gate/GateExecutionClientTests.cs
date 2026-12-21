@@ -257,6 +257,21 @@ public sealed class GateExecutionClientTests
     }
 
     [Fact]
+    public async Task Gate_spot_limit_sends_the_visible_iceberg_slice_separately_from_the_total()
+    {
+        await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
+        var order = rig.Track(rig.Orders.Limit(rig.Traded.Id, OrderSide.Sell, rig.Qty(0.05m), rig.Px(83_000m),
+            displayQuantity: rig.Qty(0.01m)));
+
+        await rig.SubmitAsync(order);
+
+        JsonElement body = rig.Body("/api/v4/spot/orders");
+        Assert.Equal("0.050000", body.GetProperty("amount").GetString());
+        Assert.True(body.TryGetProperty("iceberg", out var shown));
+        Assert.Equal("0.010000", shown.GetString());
+    }
+
+    [Fact]
     public async Task A_spot_orders_side_is_a_field_and_its_amount_is_base_currency()
     {
         // Spot is the other way round on both counts: a side field, and an amount in base currency rather than a
@@ -269,6 +284,7 @@ public sealed class GateExecutionClientTests
         // The amount carries the pair's own size precision - six places on BTC_USDT - because that is what the
         // venue accepts: a quantity with more places than the pair allows is refused.
         Assert.Equal("0.010000", body.GetProperty("amount").GetString());
+        Assert.False(body.TryGetProperty("iceberg", out _));
     }
 
     [Fact]
