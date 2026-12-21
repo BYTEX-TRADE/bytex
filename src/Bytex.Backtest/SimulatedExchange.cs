@@ -1085,6 +1085,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         _orders.Remove(order.ClientOrderId);
         Client.RaiseRejected(order, reason, ts);
         PublishHolds(released, ts);
+        RefreshHolds(order.MarketKey, ts);
     }
 
     public void OnCanceled(Order order, UnixNanos ts)
@@ -1095,6 +1096,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         Client.RaiseCanceled(order, ts);
         PublishHolds(released, ts);
         HandleContingencyOnClose(order, ts);
+        RefreshHolds(order.MarketKey, ts);
     }
 
     public void OnExpired(Order order, UnixNanos ts)
@@ -1105,6 +1107,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         Client.RaiseExpired(order, ts);
         PublishHolds(released, ts);
         HandleContingencyOnClose(order, ts);
+        RefreshHolds(order.MarketKey, ts);
     }
 
     public void OnTriggered(Order order, UnixNanos ts) => Client.RaiseTriggered(order, ts);
@@ -1171,6 +1174,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         {
             HandleContingencyOnFill(order, ts);
         }
+
+        RefreshHolds(order.MarketKey, ts);
     }
 
     // ----- Contingencies -----
@@ -1383,12 +1388,17 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             if ((current.SignedQuantity > 0m) != order.IsBuy)
             {
                 // A reversal must pay for its opening portion. A pure reduction remains possible even in a deficit.
-                if (quantity.Value <= held)
+                // The closing credit is the position itself, and it can only be spent once: another working order
+                // on the same side has already claimed part of it, so what is left to close for this order is what
+                // that claim leaves behind. Judging every closing order against the whole position let two of them
+                // each close it on paper, and the second fill opened the other side with no margin held for it.
+                decimal unclaimed = Math.Max(0m, held - ClosingClaimedByOthers(order));
+                if (quantity.Value <= unclaimed)
                 {
                     return null;
                 }
 
-                margin = Initial(new Quantity(quantity.Value - held, quantity.Precision), price);
+                margin = Initial(new Quantity(quantity.Value - unclaimed, quantity.Precision), price);
             }
             else if (_config.MarginModel is TieredMarginModel)
             {
@@ -1410,6 +1420,103 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         }
 
         return margin.Amount <= 0m ? null : new Dictionary<Currency, decimal> { [margin.Currency] = margin.Amount };
+    }
+
+    /// <summary>
+    /// How much of the open position other working orders on the same side as <paramref name="order"/> have already
+    /// claimed to close. Linked exits are not a claim against each other: an OCO/OUO pair is one exit with two
+    /// triggers, and whichever fills cancels the other, so the pair between them closes the position once.
+    /// </summary>
+    private decimal ClosingClaimedByOthers(Order order)
+    {
+        decimal claimed = 0m;
+        foreach (Order other in WorkingOrders(order.MarketKey))
+        {
+            if (other.ClientOrderId == order.ClientOrderId || other.IsClosed || other.Side != order.Side
+                || order.LinkedOrderIds.Contains(other.ClientOrderId)
+                || other.LinkedOrderIds.Contains(order.ClientOrderId))
+            {
+                continue;
+            }
+
+            claimed += ClaimSize(other);
+        }
+
+        return claimed;
+    }
+
+    /// <summary>What a working order would close if it filled: its leaves, in contracts.</summary>
+    private decimal ClaimSize(Order order)
+    {
+        if (!order.IsQuoteQuantity || !order.FilledQuantity.IsZero)
+        {
+            return order.LeavesQuantity.Value;
+        }
+
+        // A quote-quantity order states its size in currency until it converts on its first fill. Judge the claim
+        // at the price the order itself names, or the side of the market it would take.
+        decimal? px = (order.Price ?? order.TriggerPrice)?.Value
+            ?? (_engines.TryGetValue(order.MarketKey, out OrderMatchingEngine? engine)
+                ? (order.IsBuy ? engine.BestAsk : engine.BestBid) ?? engine.LastPrice
+                : null);
+        return px is > 0m && _engines.TryGetValue(order.MarketKey, out OrderMatchingEngine? matching)
+            ? matching.ContractsForQuote(order.LeavesQuantity.Value, px.Value).Value
+            : 0m;
+    }
+
+    /// <summary>Every order the venue is working on one instrument, resting or held for its parent.</summary>
+    private IEnumerable<Order> WorkingOrders(MarketKey marketKey)
+    {
+        if (_engines.TryGetValue(marketKey, out OrderMatchingEngine? engine))
+        {
+            foreach (Order order in engine.OpenOrders)
+            {
+                yield return order;
+            }
+        }
+
+        foreach (Order child in _pendingChildren)
+        {
+            if (child.MarketKey == marketKey)
+            {
+                yield return child;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Re-judges the holds of the working orders on one instrument after another order has left or filled. A hold
+    /// taken because a sibling had claimed the closing credit is only owed while that claim stands; leaving it in
+    /// place after the sibling cancels would keep margin locked for an opening the order can no longer make.
+    /// </summary>
+    private void RefreshHolds(MarketKey marketKey, UnixNanos ts)
+    {
+        if (_config.AccountType != AccountType.Margin)
+        {
+            return;
+        }
+
+        decimal net = NetPosition(marketKey);
+        foreach (Order order in WorkingOrders(marketKey).ToList())
+        {
+            // Only a closing or flipping order's hold depends on the position and on who else has claimed it. An
+            // order adding to the position holds what it was judged at when it was worked, and re-pricing it here
+            // would move its hold on every unrelated fill.
+            bool closing = net == 0m || (net > 0m) != order.IsBuy;
+            if (!closing || order.IsClosed || !_reserved.TryGetValue(order.ClientOrderId, out Dictionary<Currency, decimal>? held))
+            {
+                continue;
+            }
+
+            Dictionary<Currency, decimal>? required = Requirement(
+                order, order.LeavesQuantity, null, null, converted: !order.FilledQuantity.IsZero);
+            bool same = required is not null && required.Count == held.Count
+                && required.All(kv => held.TryGetValue(kv.Key, out decimal amount) && amount == kv.Value);
+            if (!same && Reserve(order, order.LeavesQuantity, converted: !order.FilledQuantity.IsZero))
+            {
+                PublishHolds(true, ts);
+            }
+        }
     }
 
     /// <summary>Why the account cannot carry the order, or null when it can.</summary>
