@@ -75,7 +75,10 @@ public sealed class EventSerializerTests
     public void Nanosecond_timestamps_and_decimal_precision_are_not_rounded()
     {
         OrderFilled fill = new(_moduleHost, _strategy, _instrument, _clientOrderId, _venueOrderId, _account, new TradeId("T-1"), null, OrderSide.Buy, OrderType.Market,
-            new Quantity(0.00000001m, 8), new Price(0.00001234m, 8), Currencies.USDT, new Money(0.00000001m, Currencies.USDT), LiquiditySide.Taker, Guid.NewGuid(), _eventTime, _createdTime);
+            new Quantity(0.00000001m, 8), new Price(0.00001234m, 8), Currencies.USDT, new Money(0.00000001m, Currencies.USDT), LiquiditySide.Taker, Guid.NewGuid(), _eventTime, _createdTime)
+        {
+            FillReferencePrice = 0.00001230m,
+        };
 
         OrderFilled restored = Assert.IsType<OrderFilled>(EventSerializer.DeserializeOrderEvent(EventSerializer.Serialize(fill)));
 
@@ -83,6 +86,7 @@ public sealed class EventSerializerTests
         Assert.Equal(0.00000001m, restored.LastQty.Value);
         Assert.Equal(8, restored.LastQty.Precision);
         Assert.Equal(0.00001234m, restored.LastPx.Value);
+        Assert.Equal(0.00001230m, restored.FillReferencePrice);
         Assert.Equal(0.00000001m, restored.Commission.Amount);
     }
 

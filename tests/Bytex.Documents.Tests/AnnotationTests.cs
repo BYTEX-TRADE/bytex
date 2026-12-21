@@ -91,7 +91,7 @@ public class AnnotationTests
         IReadOnlyList<AnnotationScope> scopes = ScopeResolver.For(BtcUsdt());
 
         Assert.Equal(
-            ["global", "assetclass:Crypto", "venue:BINANCE", "instrument:bx-market:v2/BINANCE/BTCUSDT", "currency:USDT:quote", "currency:BTC:base"],
+            ["global", "assetclass:Crypto", "venue:BINANCE", "instrument:bx-market:v2/BINANCE/BTCUSDT", "currency:USDT:quote", "currency:BTC:base", "currency:USDT:any", "currency:BTC:any"],
             scopes.Select(s => s.ToString()));
         Assert.All(scopes, s => Assert.True(s.Matches(BtcUsdt())));
     }

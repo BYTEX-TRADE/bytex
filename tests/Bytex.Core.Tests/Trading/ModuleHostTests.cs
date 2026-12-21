@@ -372,4 +372,138 @@ public class ModuleHostTests
         Assert.Equal(new byte[] { 42 }, saving.LoadedState!["k"]);
         Assert.Null(failing.LoadedState);
     }
+
+    [Fact]
+    public void Shared_schedule_lasts_until_the_last_consumer_without_recreating_dependencies()
+    {
+        using TradingRuntimeHarness h = new();
+        ModuleHost host = h.TradingRuntime.ModuleHost;
+        NeedyStrategy first = new("S-001", NewTwap);
+        NeedyStrategy second = new("S-002", NewTwap);
+        host.AddStrategy(first);
+        host.AddStrategy(second);
+        OrderSchedule schedule = Assert.Single(host.OrderSchedules);
+        host.RemoveStrategy(first.StrategyId);
+        Assert.Same(schedule, Assert.Single(host.OrderSchedules));
+        host.RemoveStrategy(second.StrategyId);
+        Assert.Empty(host.OrderSchedules);
+        Assert.True(schedule.IsDisposed);
+        Assert.Equal(1, first.Asked);
+        Assert.Equal(1, second.Asked);
+    }
+
+    [Fact]
+    public void Hot_added_and_replacement_schedules_are_running()
+    {
+        using TradingRuntimeHarness h = new();
+        ModuleHost host = h.TradingRuntime.ModuleHost;
+        host.Start();
+        host.AddStrategy(new NeedyStrategy("S-001", NewTwap));
+        OrderSchedule automatic = Assert.Single(host.OrderSchedules);
+        Assert.True(automatic.IsRunning);
+        TwapSchedule replacement = NewTwap();
+        host.AddOrderSchedule(replacement);
+        Assert.True(automatic.IsDisposed);
+        Assert.True(replacement.IsRunning);
+    }
+
+    [Fact]
+    public void Clearing_the_host_releases_existing_claims()
+    {
+        using TradingRuntimeHarness h = new();
+        ModuleHost host = h.TradingRuntime.ModuleHost;
+        host.AddStrategy(NewStrategy("S-001", OmsType.Netting, TestIds.BtcUsdt));
+        host.Clear();
+        host.AddStrategy(NewStrategy("S-002", OmsType.Hedging, TestIds.BtcUsdt));
+        Assert.Single(host.Strategies);
+    }
+
+    [Fact]
+    public void Claims_are_atomic_if_a_later_instrument_is_owned()
+    {
+        using TradingRuntimeHarness h = new();
+        var engine = h.TradingRuntime.OrderCoordinator;
+        engine.RegisterExternalOrderClaims(new StrategyId("S-001"), [TestIds.BtcUsdt]);
+        Assert.Throws<InvalidOperationException>(() =>
+            engine.RegisterExternalOrderClaims(new StrategyId("S-002"), [TestIds.EthUsdt, TestIds.BtcUsdt]));
+        engine.RegisterExternalOrderClaims(new StrategyId("S-003"), [TestIds.EthUsdt]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Disposing_a_strategy_or_schedule_restores_the_original_bus_topics(bool schedule)
+    {
+        using TradingRuntimeHarness h = new();
+        ModuleHost host = h.TradingRuntime.ModuleHost;
+        var bus = h.TradingRuntime.MessageBus;
+        var before = bus.Topics.Order().ToArray();
+        if (schedule)
+        {
+            host.AddOrderSchedule(NewTwap());
+        }
+        else
+        {
+            host.AddStrategy(NewStrategy("S-001"));
+        }
+
+        Assert.True(bus.Topics.Count > before.Length);
+        host.Clear();
+        Assert.Equal(before, bus.Topics.Order().ToArray());
+    }
+
+    private sealed class QuoteSubscriber : ProbeStrategy
+    {
+        protected override void OnStart() => SubscribeQuoteTicks(TestIds.BtcUsdt);
+    }
+
+    [Fact]
+    public void Removing_stopped_modules_releases_only_their_own_market_interests()
+    {
+        using TradingRuntimeHarness h = new();
+        var host = h.TradingRuntime.ModuleHost;
+        ProbeRuntimeModule monitor = NewRuntimeModule("Monitor-001");
+        monitor.StartAction = () => monitor.DoSubscribeQuotes(TestIds.BtcUsdt);
+        QuoteSubscriber strategy = new();
+        host.AddRuntimeModule(monitor);
+        host.AddStrategy(strategy);
+        host.Start();
+        monitor.Stop();
+        Assert.True(host.RemoveRuntimeModule(monitor.RuntimeModuleId));
+        Assert.Single(h.TradingRuntime.MarketDataService.SubscribedTopics);
+        strategy.Stop();
+        Assert.True(host.RemoveStrategy(strategy.StrategyId));
+        Assert.Empty(h.TradingRuntime.MarketDataService.SubscribedTopics);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Missing_instruments_leave_no_module_interest_and_allow_a_retry(bool retry)
+    {
+        using TradingRuntimeHarness h = new();
+        var host = h.TradingRuntime.ModuleHost;
+        var monitor = NewRuntimeModule("Early-001");
+        var other = NewRuntimeModule("Late-001");
+        host.AddRuntimeModule(monitor);
+        host.AddRuntimeModule(other);
+        host.Start();
+        var series = Bytex.Core.Model.Data.CandleSeries.Parse("bx-candle:v2/BYBIT/BTCUSDT/tick/2/last/computed");
+        monitor.DoSubscribeBars(series);
+        Assert.Empty(h.TradingRuntime.MarketDataService.SubscribedTopics);
+        h.Cache.AddInstrument(TestInstruments.BtcUsdtOnBybit());
+        if (retry)
+        {
+            monitor.DoSubscribeBars(series);
+            Assert.Equal(2, h.TradingRuntime.MarketDataService.SubscribedTopics.Count);
+        }
+
+        other.DoSubscribeBars(series);
+        monitor.Stop();
+        host.RemoveRuntimeModule(monitor.RuntimeModuleId);
+        Assert.Equal(2, h.TradingRuntime.MarketDataService.SubscribedTopics.Count);
+        other.Stop();
+        host.RemoveRuntimeModule(other.RuntimeModuleId);
+        Assert.Empty(h.TradingRuntime.MarketDataService.SubscribedTopics);
+    }
 }
