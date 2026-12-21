@@ -31,6 +31,25 @@ public sealed class LegacyArchiveMigrationTests : IDisposable
     }
 
     [Fact]
+    public async Task Competing_empty_spans_cannot_overwrite_one_candle_series_on_migration_or_resume()
+    {
+        IObjectStore source = new MemoryObjectStore();
+        IObjectStore target = new MemoryObjectStore();
+        const string legacy = "bars/BTCUSDT.BINANCE-1-MINUTE-LAST-EXTERNAL/empty-spans.json";
+        const string canonical = "bars/bx-candle%3Av2%2FBINANCE%2FBTCUSDT%2Fminute%2F1%2Flast%2Fprovider/empty-spans.json";
+        const string first = """[{"start":0,"end":60000000000}]""";
+        await source.WriteTextAsync(legacy, first);
+        await source.WriteTextAsync(canonical, """[{"start":120000000000,"end":180000000000}]""");
+
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => LegacyArchiveMigration.ConvertAsync(source, target));
+            Assert.False(target.Exists("migration/completed.json"));
+            Assert.Equal(first, target.ReadText(canonical));
+        }
+    }
+
+    [Fact]
     public async Task Legacy_timestamps_decimals_and_written_order_survive_and_resume_does_not_duplicate()
     {
         LocalObjectStore source = new(_source.Root);
