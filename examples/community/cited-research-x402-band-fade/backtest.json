@@ -1,0 +1,58 @@
+{
+  "engine": {
+    "runId": "community-band-fade",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "StarryuB.BandFade.BandFade",
+      "payload": {
+        "strategyId": "BandFade-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "bandPeriod": 20,
+        "bandWidth": 2.5,
+        "adxPeriod": 14,
+        "maxAdx": 20,
+        "rsiPeriod": 3,
+        "rsiEntryLow": 10,
+        "rsiEntryHigh": 90,
+        "atrPeriod": 14,
+        "stopAtrMultiple": 2,
+        "maxHoldBars": 120,
+        "tradeSize": 0.25,
+        "targetAtrMultiple": 2,
+        "allowShorts": false
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
