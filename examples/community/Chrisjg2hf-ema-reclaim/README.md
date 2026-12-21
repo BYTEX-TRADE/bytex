@@ -46,13 +46,31 @@ dotnet run --project src/Bytex.Cli -- backtest --config examples/community/Chris
 
 `backtest.json` expects a local catalog at `./catalog` containing 15-minute
 BTCUSDT bars (`bx-candle:v2/SIM/BTCUSDT/minute/15/last/provider`), a SIM cash
-account starting with 100,000 USDT, and no parameter overrides. Record the
-catalog source, period and checksum here before submitting, together with
-the Engine commit used.
+account starting with 100,000 USDT, and no parameter overrides.
+
+Data used for the result below: synthetic 15-minute BTCUSDT, 20,000 bars,
+2025-01-01 to 2025-07-28, seeded random walk with regime drift
+(seed 20261222, generator in `gen_bars.py`, CSV sha256
+`57239b81a0a4cbe97c67fb5d17321553430cfda415775235d58b1e6143628b42`),
+imported with `catalog add-instrument` (see `instrument.json`) and
+`catalog import-csv`. Engine commit `9a6856b11a0cf7aad80eb03e0866953200437563`,
+.NET SDK 10.0.100, Ubuntu 24.04.5.
 
 ## Result
 
-TODO before submitting: run the backtest above, copy
-`reports/<run-id>/result.json` next to this README as `result.json`, and
-quote the checkable figures here (fills, final account value in USDT,
-maximum drawdown). Rerun once to confirm the figures reproduce exactly.
+Validation: `documents validate` with the catalog returned
+`"valid": true, "findings": []`.
+
+Backtest (20,000 bars, 2.47s, 100,000 USDT start, 0.1% maker/taker):
+837 orders, 255 positions, 518 fills, win rate 32.9%, final balance
+**64,564.01 USDT (-35.44%)**, max drawdown 40.43%, total commissions
+43,674.75 USDT. Rerunning reproduced every figure exactly.
+
+This is a poor result and I am reporting it as-is: on synthetic
+random-walk data the reclaim signal has no edge, and risk-percent sizing
+produced ~0.86 BTC positions, so 0.1% fees on ~64k USDT notional across
+518 fills consumed the account. The fee breakdown in the engine report
+made that diagnosis immediate. Treat this submission as a worked example
+of the document workflow and its risk controls, not as a profitable
+strategy; on real data the position sizing and fee drag need revisiting
+first.
