@@ -127,6 +127,22 @@ public sealed class SandboxCheckpointTests
     }
 
     [Fact]
+    public async Task Building_without_starting_does_not_prevent_the_first_durable_start()
+    {
+        using TestDirectory dir = new();
+        await using (Rig preview = new(dir.Path))
+        {
+            preview.Node.Build();
+            Assert.False(preview.Venue.IsConnected);
+        }
+
+        await using Rig first = new(dir.Path, halted: false);
+        await first.Start();
+        Assert.True(first.Venue.IsConnected);
+        Assert.True(File.Exists(dir.Checkpoint));
+    }
+
+    [Fact]
     public async Task Recovery_close_cannot_start_without_an_owned_checkpoint()
     {
         using TestDirectory dir = new();
