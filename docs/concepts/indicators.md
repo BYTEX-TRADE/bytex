@@ -19,6 +19,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
+| TRIX | `Trix(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
@@ -69,6 +70,10 @@ rather than measuring nothing:
 - **The money flow index** needs volume, which a quote does not carry.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
+
+### TRIX: the first valid observation
+
+`Trix(period)` is `100 × (EMA3_t / EMA3_{t-1} − 1)`, where `EMA3` is three EMAs of the same period chained, each seeded with its first input like the engine's `EMA`. The first value the third EMA produces is only the seed the next one is compared with, so the first valid observation is the bar on which that EMA has seen `period` inputs and a previous third-stage value exists: bar `period` on a series that starts non-zero. If the previous third-stage value is zero the ratio is undefined, and the indicator reports zero and stays uninitialized - the same convention `ROC` uses for a zero base.
 
 ### Book imbalance
 
