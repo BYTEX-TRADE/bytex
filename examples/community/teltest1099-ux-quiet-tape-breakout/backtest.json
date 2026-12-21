@@ -1,0 +1,40 @@
+{
+  "engine": {
+    "runId": "quiet-tape-breakout-1d",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Quiet tape breakout",
+      "payload": {
+        "documentPath": "./examples/community/teltest1099-ux-quiet-tape-breakout/strategy.json",
+        "strategyId": "QTB-001",
+        "parameterOverrides": {
+          "lookback": 20,
+          "atrMult": 1.5,
+          "calmCap": 0.035
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
