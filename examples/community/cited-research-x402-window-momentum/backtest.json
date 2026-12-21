@@ -1,0 +1,53 @@
+{
+  "engine": {
+    "runId": "community-window-momentum",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Zgb2o0.WindowMomentum.WindowMomentum",
+      "payload": {
+        "strategyId": "WindowMomentum-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "lookbackBars": 240,
+        "moveAtrMultiple": 3,
+        "atrPeriod": 14,
+        "stopAtrMultiple": 2,
+        "targetAtrMultiple": 2,
+        "holdBars": 240,
+        "tradeSize": 0.25,
+        "allowShorts": true
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
