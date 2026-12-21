@@ -391,4 +391,51 @@ public class ExtendedIndicatorTests
         imbalance.Update(Make.Book([], [(101m, 7m)]));
         Assert.Equal(-1m, imbalance.Value);
     }
+
+    [Fact]
+    public void Linear_regression_handles_large_values_without_intermediate_overflow()
+    {
+        LinearRegression rising = new(5);
+        foreach (decimal value in new[] { 1e28m, 2e28m, 3e28m, 4e28m, 5e28m })
+        {
+            rising.UpdateRaw(value);
+        }
+
+        Assert.True(rising.IsInitialized);
+        Check.Close(1e28m, rising.Slope);
+        Check.Close(1e28m, rising.Intercept);
+        Check.Close(5e28m, rising.Value);
+        Check.Close(1m, rising.RSquared);
+
+        LinearRegression spanning = new(4);
+        foreach (decimal value in new[] { -4e28m, -2e28m, 2e28m, 4e28m })
+        {
+            spanning.UpdateRaw(value);
+        }
+
+        Assert.True(spanning.IsInitialized);
+        Check.Close(2.8e28m, spanning.Slope);
+        Check.Close(-4.2e28m, spanning.Intercept);
+        Check.Close(4.2e28m, spanning.Value);
+        Check.Close(0.98m, spanning.RSquared);
+
+        LinearRegression flat = new(3);
+        foreach (decimal value in new[] { decimal.MaxValue, decimal.MaxValue, decimal.MaxValue })
+        {
+            flat.UpdateRaw(value);
+        }
+
+        Assert.True(flat.IsInitialized);
+        Assert.Equal(0m, flat.Slope);
+        Assert.Equal(decimal.MaxValue, flat.Intercept);
+        Assert.Equal(decimal.MaxValue, flat.Value);
+        Assert.Equal(1m, flat.RSquared);
+
+        rising.Reset();
+        Assert.False(rising.IsInitialized);
+        Assert.Equal(0m, rising.Slope);
+        Assert.Equal(0m, rising.Intercept);
+        Assert.Equal(0m, rising.Value);
+        Assert.Equal(0m, rising.RSquared);
+    }
 }
