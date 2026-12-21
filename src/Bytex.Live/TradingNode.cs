@@ -994,6 +994,12 @@ public sealed class TradingNode : IAsyncDisposable
     private void RestoreSavedState()
     {
         RestoreClock();
+        // The twin of CollectState honouring SaveState: loadState false starts every strategy fresh.
+        if (!_config.TradingRuntime.LoadState)
+        {
+            return;
+        }
+
         foreach (RuntimeModule runtimeModule in _tradingRuntime.ModuleHost.Strategies.Cast<RuntimeModule>().Concat(_tradingRuntime.ModuleHost.RuntimeModules))
         {
             if (_store!.LoadState(runtimeModule.RuntimeModuleId) is not { } state)
