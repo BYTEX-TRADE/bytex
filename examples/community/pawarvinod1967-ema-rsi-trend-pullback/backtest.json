@@ -1,0 +1,28 @@
+{
+  "engine": {
+    "runId": "pawarvinod1967-ema-rsi-trend-pullback",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "EMA Cross with RSI Momentum Gate and ATR Breakeven Exit",
+      "payload": {
+        "documentPath": "examples/community/pawarvinod1967-ema-rsi-trend-pullback/strategy.json",
+        "strategyId": "EmaRsiTrendPullback-001",
+        "parameterOverrides": {
+          "fastPeriod": 12,
+          "slowPeriod": 34,
+          "rsiMin": 52
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
