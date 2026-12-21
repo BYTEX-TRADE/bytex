@@ -35,6 +35,23 @@ public sealed class DatabentoDataClientTests
         "1704067200000000000,34,1,42,4750000000000,4752000000000,4749000000000,4751000000000,1234\n";
 
     [Fact]
+    public async Task An_explicit_start_with_a_nonpositive_bar_limit_never_requests_a_paid_range()
+    {
+        await using LoopbackServer server = new(new Routes().On("POST", "/v0/timeseries.get_range", BarsCsv).Handle);
+        var series = new CandleSeries(_instrument, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+        var start = UnixNanos.FromSeconds(1_704_067_200);
+        var end = start.Add(TimeSpan.FromDays(30));
+
+        foreach (int limit in new[] { 0, -1 })
+        {
+            var bars = await DatabentoHistory.FetchBarsAsync(Future(), series, "ESZ4", "GLBX.MDP3",
+                start, end, limit, apiKey: "test-key", baseUrl: server.HttpBase);
+            Assert.Empty(bars);
+        }
+        Assert.Empty(server.Requests.Select(request => request.Body));
+    }
+
+    [Fact]
     public async Task History_includes_the_close_at_start_and_excludes_a_forming_bar()
     {
         const long start = 1_704_067_260_000_000_000;
