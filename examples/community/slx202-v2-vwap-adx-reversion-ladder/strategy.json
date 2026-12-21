@@ -1,0 +1,131 @@
+{
+  "schemaVersion": "2.0",
+  "id": "slx202-v2-vwap-adx-reversion-ladder",
+  "name": "VWAP and ADX Reversion Ladder",
+  "description": "Fade a Keltner undercut only when price recovers inside the envelope but remains below the session VWAP band. Freeze two profit levels and retire both brackets by the UTC cutoff.",
+  "metadata": { "author": "slx202", "tags": ["spot", "session VWAP", "ADX", "brackets"] },
+  "evaluation": "barClose",
+  "instruments": [
+    { "ref": "spot", "marketKey": "bx-market:v2/BINANCE/LINKUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "hourly", "instrument": "spot", "step": 1, "aggregation": "hour", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "adxCeiling", "type": "decimal", "value": "24", "min": "12", "max": "35" },
+    { "name": "bandRms", "type": "decimal", "value": "1", "min": "0.5", "max": "2" },
+    { "name": "discountRatio", "type": "decimal", "value": "1.012", "min": "1.006", "max": "1.03" },
+    { "name": "stopFactor", "type": "decimal", "value": "0.982", "min": "0.96", "max": "0.993" },
+    { "name": "nearNotional", "type": "decimal", "value": "4000", "min": "100", "max": "15000" },
+    { "name": "farNotional", "type": "decimal", "value": "6000", "min": "100", "max": "15000" }
+  ],
+  "nodes": [
+    { "id": "hour", "type": "data.bars", "params": { "candleSeries": "hourly" } },
+    { "id": "day", "type": "level.session", "params": { "boundary": "00:00" } },
+    { "id": "auction", "type": "level.vwapBands", "params": { "period": 8, "k": { "$param": "bandRms" } } },
+    { "id": "channel", "type": "ind.keltner", "params": { "period": 20, "atrPeriod": 14, "k": 1.25 } },
+    { "id": "strength", "type": "ind.adx", "params": { "period": 14 } },
+    { "id": "inventory", "type": "data.position" },
+    { "id": "flat", "type": "cond.not" },
+    { "id": "entryHours", "type": "cond.time.window", "params": { "from": "06:00", "to": "20:00" } },
+    { "id": "cutoff", "type": "cond.time.window", "params": { "from": "23:00", "to": "06:00" } },
+    { "id": "rangeMarket", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "adxCeiling" } } },
+    { "id": "undercut", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "backInside", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "stretched", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "minimumMean", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "discountRatio" } } },
+    { "id": "room", "type": "cond.compare", "params": { "op": "gte" } },
+    { "id": "gap", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "halfGap", "type": "ind.math", "params": { "op": "multiply", "value": 0.5 } },
+    { "id": "midpoint", "type": "ind.math", "params": { "op": "add" } },
+    { "id": "unvisited", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "stop", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopFactor" } } },
+    { "id": "rejection", "type": "cond.all" },
+    { "id": "eligible", "type": "cond.all" },
+    { "id": "opportunity", "type": "cond.all" },
+    { "id": "oneAttempt", "type": "cond.once" },
+    {
+      "id": "near",
+      "type": "act.bracket",
+      "params": {
+        "side": "buy",
+        "onlyWhenFlat": true,
+        "tif": "gtc",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "nearNotional"
+          },
+          "maxPercentOfBalance": 4
+        }
+      }
+    },
+    {
+      "id": "far",
+      "type": "act.bracket",
+      "params": {
+        "side": "buy",
+        "onlyWhenFlat": false,
+        "tif": "gtc",
+        "sizing": {
+          "mode": "notional",
+          "value": {
+            "$param": "farNotional"
+          },
+          "maxPercentOfBalance": 6
+        }
+      }
+    },
+    { "id": "outOfTime", "type": "cond.all" },
+    { "id": "retire", "type": "act.cancel", "params": { "scope": "exits" } },
+    { "id": "flatten", "type": "act.close" }
+  ],
+  "edges": [
+    { "from": "hour:bars", "to": "day:bars" },
+    { "from": "hour:bars", "to": "auction:bars" },
+    { "from": "hour:bars", "to": "channel:bars" },
+    { "from": "hour:bars", "to": "strength:bars" },
+    { "from": "inventory:open", "to": "flat:in" },
+    { "from": "strength:value", "to": "rangeMarket:a" },
+    { "from": "hour:low", "to": "undercut:a" },
+    { "from": "channel:lower", "to": "undercut:b" },
+    { "from": "hour:close", "to": "backInside:a" },
+    { "from": "channel:lower", "to": "backInside:b" },
+    { "from": "hour:close", "to": "stretched:a" },
+    { "from": "auction:lower", "to": "stretched:b" },
+    { "from": "hour:close", "to": "minimumMean:a" },
+    { "from": "auction:vwap", "to": "room:a" },
+    { "from": "minimumMean:value", "to": "room:b" },
+    { "from": "auction:vwap", "to": "gap:a" },
+    { "from": "hour:close", "to": "gap:b" },
+    { "from": "gap:value", "to": "halfGap:a" },
+    { "from": "hour:close", "to": "midpoint:a" },
+    { "from": "halfGap:value", "to": "midpoint:b" },
+    { "from": "hour:high", "to": "unvisited:a" },
+    { "from": "midpoint:value", "to": "unvisited:b" },
+    { "from": "hour:close", "to": "stop:a" },
+    { "from": "undercut:out", "to": "rejection:a" },
+    { "from": "backInside:out", "to": "rejection:b" },
+    { "from": "stretched:out", "to": "rejection:c" },
+    { "from": "rangeMarket:out", "to": "rejection:d" },
+    { "from": "flat:out", "to": "eligible:a" },
+    { "from": "entryHours:out", "to": "eligible:b" },
+    { "from": "room:out", "to": "eligible:c" },
+    { "from": "unvisited:out", "to": "eligible:d" },
+    { "from": "eligible:out", "to": "opportunity:a" },
+    { "from": "rejection:out", "to": "opportunity:b" },
+    { "from": "opportunity:out", "to": "oneAttempt:in" },
+    { "from": "day:sessionStart", "to": "oneAttempt:reset" },
+    { "from": "oneAttempt:out", "to": "near:trigger" },
+    { "from": "stop:value", "to": "near:stop" },
+    { "from": "midpoint:value", "to": "near:target" },
+    { "from": "oneAttempt:out", "to": "far:trigger" },
+    { "from": "stop:value", "to": "far:stop" },
+    { "from": "auction:vwap", "to": "far:target" },
+    { "from": "inventory:open", "to": "outOfTime:a" },
+    { "from": "cutoff:out", "to": "outOfTime:b" },
+    { "from": "outOfTime:out", "to": "retire:trigger" },
+    { "from": "retire:done", "to": "flatten:trigger" }
+  ],
+  "repeat": { "enabled": true }
+}
