@@ -313,7 +313,7 @@ public class GateFuturesDataClient : DataClientBase
     private async Task<IReadOnlyList<IData>> FetchFundingAsync(RequestFundingRates request, CancellationToken ct)
     {
         IReadOnlyList<FundingRateUpdate> rates = await GateHistory
-            .FetchFundingRatesAsync(_http, request.MarketKey, request.Start, request.End, Clock.Timestamp, ct)
+            .FetchFundingRatesAsync(_http, request.MarketKey, request.Start, request.End, Clock.Timestamp, request.Start is null ? request.Limit : null, ct)
             .ConfigureAwait(false);
 
         int limit = request.Limit ?? rates.Count;

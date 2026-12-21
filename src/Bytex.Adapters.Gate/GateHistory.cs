@@ -263,12 +263,27 @@ public static class GateHistory
     /// than sent to be refused there.
     /// </para>
     /// </summary>
-    public static async Task<IReadOnlyList<FundingRateUpdate>> FetchFundingRatesAsync(
+    public static Task<IReadOnlyList<FundingRateUpdate>> FetchFundingRatesAsync(
         GateHttp http,
         MarketKey marketKey,
         UnixNanos? start,
         UnixNanos? end,
         UnixNanos now,
+        CancellationToken ct = default) =>
+        FetchFundingRatesAsync(http, marketKey, start, end, now, null, ct);
+
+    /// <summary>
+    /// As above, with the caller's limit: a tail asked for without a start walks backwards a
+    /// window at a time and stops once it holds that many settlements, instead of reading the
+    /// whole 180 days to answer for the latest one.
+    /// </summary>
+    internal static async Task<IReadOnlyList<FundingRateUpdate>> FetchFundingRatesAsync(
+        GateHttp http,
+        MarketKey marketKey,
+        UnixNanos? start,
+        UnixNanos? end,
+        UnixNanos now,
+        int? limit,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(http);
@@ -283,9 +298,9 @@ public static class GateHistory
         long windowSeconds = (long)GateVenue.FundingWindow.TotalSeconds;
         long earliest = (now.Value / UnixNanos.NanosPerSecond) - (long)GateVenue.FundingHistoryReach.TotalSeconds;
         long last = Math.Min((end ?? now).Value, now.Value) / UnixNanos.NanosPerSecond;
-        long first = start is { } from ? from.Value / UnixNanos.NanosPerSecond : Math.Max(earliest, last - windowSeconds);
+        long first = start is { } from ? from.Value / UnixNanos.NanosPerSecond : earliest;
 
-        if (first < earliest)
+        if (start is not null && first < earliest)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(start),
@@ -296,8 +311,30 @@ public static class GateHistory
         }
 
         List<FundingRateUpdate> rates = new();
-        long cursor = first;
-        while (cursor <= last)
+        // With a start, the window is walked forward from it. Without one, the tail is walked
+        // backwards from the end: beginning a single window back, as this once did, silently
+        // cut a tail longer than thirty days down to thirty, though the venue keeps 180.
+        List<long> cursors = new();
+        if (start is not null)
+        {
+            for (long cursor = first; cursor <= last; cursor += windowSeconds)
+            {
+                cursors.Add(cursor);
+            }
+        }
+        else if (last >= earliest)
+        {
+            for (long cursor = Math.Max(earliest, last - windowSeconds); ; cursor = Math.Max(earliest, cursor - windowSeconds))
+            {
+                cursors.Add(cursor);
+                if (cursor == earliest)
+                {
+                    break;
+                }
+            }
+        }
+
+        foreach (long cursor in cursors)
         {
             Dictionary<string, string> query = new(StringComparer.Ordinal)
             {
@@ -328,7 +365,10 @@ public static class GateHistory
                 rates.Add(new FundingRateUpdate(marketKey, row.Dec("r"), null, at, at));
             }
 
-            cursor += windowSeconds;
+            if (start is null && limit is { } wanted && rates.DistinctBy(r => r.EventTime).Count() >= wanted)
+            {
+                break;
+            }
         }
 
         return [.. rates.DistinctBy(r => r.EventTime).OrderBy(r => r.EventTime.Value)];
