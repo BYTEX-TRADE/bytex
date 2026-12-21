@@ -656,12 +656,10 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                 q["openOnly"] = "0";
             }
 
-            if (!openOnly)
-            {
-                if (start is { } s) { q["startTime"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture); }
-                if (end is { } e) { q["endTime"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture); }
-            }
-            await foreach (var o in RowsAsync(path, q, ct).ConfigureAwait(false))
+            // The history read takes at most seven days per request, as the execution list does, so a longer
+            // period is read a week at a time. The open-order snapshot has no window.
+            IAsyncEnumerable<JsonElement> rows = openOnly ? RowsAsync(path, q, ct) : WindowedRowsAsync(path, q, start, end, ct);
+            await foreach (var o in rows.ConfigureAwait(false))
             {
                 if (ParseOrder(o) is { } report) { reports.Add(report); }
             }
@@ -777,7 +775,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         }
     }
 
-    private async IAsyncEnumerable<JsonElement> ExecutionsAsync(Dictionary<string, string> query, UnixNanos? start, UnixNanos? end,
+    private async IAsyncEnumerable<JsonElement> WindowedRowsAsync(string path, Dictionary<string, string> query, UnixNanos? start, UnixNanos? end,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         const long weekMs = 7L * 24 * 60 * 60 * 1000;
@@ -792,7 +790,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                 query["startTime"] = from.ToString(CultureInfo.InvariantCulture);
             }
             if (start.HasValue || end.HasValue) { query["endTime"] = until.ToString(CultureInfo.InvariantCulture); }
-            await foreach (var row in RowsAsync("/v5/execution/list", query, ct).ConfigureAwait(false))
+            await foreach (var row in RowsAsync(path, query, ct).ConfigureAwait(false))
             {
                 yield return row;
             }
@@ -816,7 +814,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
 
         List<FillReport> fills = new();
         HashSet<string> ids = new(StringComparer.Ordinal);
-        await foreach (var x in ExecutionsAsync(q, start, end, ct).ConfigureAwait(false))
+        await foreach (var x in WindowedRowsAsync("/v5/execution/list", q, start, end, ct).ConfigureAwait(false))
         {
             if (!BybitVenue.IsTradeExecution(x.Str("execType")))
             {
