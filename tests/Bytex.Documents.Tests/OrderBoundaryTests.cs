@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Documents.Runtime;
@@ -8,6 +9,24 @@ namespace Bytex.Documents.Tests;
 
 public class OrderBoundaryTests
 {
+    [Fact]
+    public void A_denial_between_frames_survives_restart_for_exactly_one_evaluation()
+    {
+        using NodeHarness h = new();
+        var node = h.Create("act.order");
+        h.Eval(node, 1, new() { ["trigger"] = true, ["quantity"] = 1m });
+        Order order = Assert.Single(h.Orders);
+        OrderDenied denial = new(order.ModuleHostId, h.StrategyId, h.Market.Id, order.ClientOrderId,
+            "risk limit", Guid.NewGuid(), h.Clock.Timestamp, h.Clock.Timestamp);
+        order.Apply(denial);
+        h.Store.UpdateOrder(order);
+        ((IOrderEventObserver)node).OnOrderEvent(denial);
+
+        node = h.Restart(node, "act.order");
+        Assert.Equal(true, h.Eval(node, 2)["rejected"]);
+        Assert.Equal(false, h.Eval(h.Restart(node, "act.order"), 3)["rejected"]);
+    }
+
     [Theory]
     [InlineData("act.order", "quantity")]
     [InlineData("act.bracket", "quantity")]
