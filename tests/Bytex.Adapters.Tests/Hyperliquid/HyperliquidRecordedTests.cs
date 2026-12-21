@@ -197,6 +197,31 @@ public sealed class HyperliquidRecordedTests
     }
 
     [Fact]
+    public async Task Submitted_order_without_a_numeric_id_can_be_queried_by_its_wire_cloid()
+    {
+        using Fixture f = new();
+        var order = await f.OrderAsync();
+        var now = TestTradingRuntime.Now;
+        order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+            f.Exec.AccountId, Guid.NewGuid(), now, now));
+        Assert.Null(order.VenueOrderId);
+        string cloid = HyperliquidVenue.CloidFor(order.ClientOrderId);
+        f.Read = request =>
+        {
+            Assert.Equal("orderStatus", request.GetProperty("type").GetString());
+            Assert.Equal(cloid, request.GetProperty("oid").GetString());
+            return $$"""{"order":{"order":{{Row(cloid: cloid)}},"status":"open"},"status":"order"}""";
+        };
+
+        var report = await f.Exec.GenerateOrderStatusReportAsync(_btc, order.ClientOrderId, null, CancellationToken.None);
+
+        Assert.NotNull(report);
+        Assert.Equal(order.ClientOrderId, report.ClientOrderId);
+        Assert.Equal(new VenueOrderId("101"), report.VenueOrderId);
+        Assert.Equal(OrderStatus.Accepted, report.OrderStatus);
+    }
+
+    [Fact]
     public async Task A_restored_closed_order_resolves_both_the_numeric_id_and_original_client_id()
     {
         using Fixture f = new();
