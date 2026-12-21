@@ -262,7 +262,7 @@ public sealed class KaufmanAdaptiveMovingAverage : MovingAverage
     /// <param name="slowPeriod">Period of the slow smoothing constant.</param>
     /// <param name="priceType">Price extracted from each bar.</param>
     public KaufmanAdaptiveMovingAverage(int period = DefaultPeriod, int fastPeriod = DefaultFastPeriod,
-        int slowPeriod = DefaultSlowPeriod, PriceType priceType = PriceType.Close)
+        int slowPeriod = DefaultSlowPeriod, PriceType priceType = PriceType.Last)
         : base("KAMA", period, priceType)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
