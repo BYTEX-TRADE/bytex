@@ -165,6 +165,33 @@ public sealed class ArchiveRecoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task Windows_snapshot_reads_a_published_commit_while_its_rename_handle_is_open()
+    {
+        if (!OperatingSystem.IsWindows()) { return; }
+        string source = _temp.Combine("source");
+        string snapshot = _temp.Combine("snapshot");
+        MarketArchive archive = new(source);
+        await archive.WriteQuoteTicksAsync([Sample.Quote(0)]);
+        string path = Path.Combine(source, Assert.Single(ManifestKeys(archive.Store)));
+        const FileShare shared = FileShare.ReadWrite | FileShare.Delete;
+
+        using (File.Open(path, FileMode.Open, FileAccess.Write, shared))
+        {
+            await Assert.ThrowsAsync<IOException>(() => ArchiveSnapshot.CreateAsync(source, snapshot));
+        }
+        using (FileSystemAclExtensions.Create(new FileInfo(path), FileMode.Open,
+            System.Security.AccessControl.FileSystemRights.Read | System.Security.AccessControl.FileSystemRights.Delete,
+            shared, 4096, FileOptions.None, null))
+        {
+            Assert.Single(archive.Segments("quotes", Sample.Btc.Value));
+            string revision = await ArchiveSnapshot.CreateAsync(source, snapshot);
+            MarketArchive replay = new(snapshot);
+            Assert.Equal(revision, replay.SnapshotRevision);
+            Assert.Equal([Sample.Quote(0)], await replay.QuoteTicksAsync(Sample.Btc));
+        }
+    }
+
+    [Fact]
     public async Task Staging_is_invisible_and_a_malformed_final_commit_is_refused()
     {
         MarketArchive archive = new(_temp.Root);
