@@ -283,6 +283,26 @@ public class OrderScheduleTests
     }
 
     [Fact]
+    public void Twap_limit_children_respect_the_parents_visible_size()
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(2), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        LimitOrder parent = strategy.Factory.Limit(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.001"),
+            Price.Parse("49000.00"), displayQuantity: Quantity.Parse("0.500"), orderScheduleId: schedule.OrderScheduleId);
+
+        strategy.DoSubmit(parent);
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(2));
+
+        // The extra lot in the first slice must stay hidden. The second fits entirely under the cap.
+        var slices = h.Client.Received<SubmitOrder>().Select(c => Assert.IsType<LimitOrder>(c.Order)).ToArray();
+        Assert.Equal([0.501m, 0.500m], slices.Select(o => o.Quantity.Value));
+        Assert.Equal(parent.DisplayQuantity, slices[0].DisplayQuantity);
+        Assert.Null(slices[1].DisplayQuantity);
+    }
+
+    [Fact]
     public void Scheduled_bracket_works_only_the_entry_in_slices_and_releases_each_exit_once()
     {
         using TradingRuntimeHarness h = new();
