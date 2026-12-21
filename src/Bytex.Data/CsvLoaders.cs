@@ -177,6 +177,11 @@ public static class CsvLoader
                 continue;
             }
 
+            if (names is not null && values.Length > names.Length)
+            {
+                throw new FormatException($"CSV row has {values.Length} fields but its header has only {names.Length}. Check for an unquoted separator.");
+            }
+
             // With no header the columns are their own positions, so a caller names them "0", "1" and so on. The
             // names are built per row rather than once, because a headerless file may have ragged rows and a column
             // that is not there must be absent rather than holding a previous row's value.
