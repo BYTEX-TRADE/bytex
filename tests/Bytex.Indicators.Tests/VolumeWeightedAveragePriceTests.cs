@@ -150,4 +150,73 @@ public class VolumeWeightedAveragePriceTests
             Check.Close(priceVolume / volume, vwap.Value, because: $"index {i}");
         }
     }
+
+    [Fact]
+    public void Tiny_price_and_volume_whose_product_underflows_decimal_keep_exact_vwap()
+    {
+        VolumeWeightedAveragePrice vwap = new();
+        DateOnly day = new(2024, 1, 1);
+
+        vwap.UpdateRaw(1e-14m, 1e-15m, day);
+        Assert.Equal(1e-14m, vwap.Value);
+
+        vwap.UpdateRaw(3e-14m, 1e-15m, day);
+        Assert.Equal(2e-14m, vwap.Value);
+
+        vwap.UpdateRaw(9999m, 0m, day);
+        Assert.Equal(2e-14m, vwap.Value);
+
+        vwap.UpdateRaw(1e-14m, 1e-15m, day.AddDays(1));
+        Assert.Equal(1e-14m, vwap.Value);
+    }
+
+    [Fact]
+    public void Mixed_magnitude_updates_retain_precision_across_promotion_and_reset()
+    {
+        VolumeWeightedAveragePrice vwap = new();
+        DateOnly day = new(2024, 1, 1);
+
+        vwap.UpdateRaw(100m, 1m, day);
+        vwap.UpdateRaw(1e-14m, 1e-15m, day);
+        Assert.Equal(100m, Math.Round(vwap.Value, 12));
+        Assert.True(vwap.Value < 100m);
+
+        vwap.Reset();
+        vwap.UpdateRaw(-1e-14m, 1e-15m, day);
+        Assert.Equal(-1e-14m, vwap.Value);
+
+        vwap.UpdateRaw(-3e-14m, 1e-15m, day);
+        Assert.Equal(-2e-14m, vwap.Value);
+    }
+
+    [Fact]
+    public void Switching_to_exact_totals_preserves_previous_trades_and_unequal_weights()
+    {
+        VolumeWeightedAveragePrice vwap = new();
+        DateOnly day = new(2024, 1, 1);
+
+        // Each product fits, but their sum exceeds decimal.MaxValue.
+        vwap.UpdateRaw(1m, 3e28m, day);
+        vwap.UpdateRaw(3m, 2e28m, day);
+        Assert.Equal(1.8m, vwap.Value);
+
+        // The volume total now exceeds decimal.MaxValue too.
+        vwap.UpdateRaw(-1m, 3e28m, day);
+        Assert.Equal(0.75m, vwap.Value);
+        vwap.UpdateRaw(42m, 0m, day.AddDays(1));
+        Assert.Equal(42m, vwap.Value);
+    }
+
+    [Fact]
+    public void Large_price_and_volume_whose_product_overflows_decimal_keep_exact_vwap()
+    {
+        VolumeWeightedAveragePrice vwap = new();
+        DateOnly day = new(2024, 1, 1);
+
+        vwap.UpdateRaw(1e20m, 1e15m, day);
+        Assert.Equal(1e20m, vwap.Value);
+
+        vwap.UpdateRaw(3e20m, 1e15m, day);
+        Assert.Equal(2e20m, vwap.Value);
+    }
 }
