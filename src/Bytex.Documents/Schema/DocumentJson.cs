@@ -52,17 +52,31 @@ public static class DocumentJson
     public static StrategyDocument Deserialize(JsonElement element) =>
         element.Deserialize<StrategyDocument>(Options) ?? throw new JsonException("The document is empty.");
 
+    internal static bool TryNumber(string? text, out decimal value)
+    {
+        value = 0m;
+        if (string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+
+        ReadOnlySpan<char> digits = text.AsSpan(text[0] == '-' ? 1 : 0);
+        return !digits.IsEmpty && char.IsAsciiDigit(digits[0]) && char.IsAsciiDigit(digits[^1])
+            && decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value);
+    }
+
     /// <summary>Reads a numeric parameter value, accepting numbers, numeric strings, or {"$param": name}.</summary>
     public static ParamValue? ReadParamValue(JsonElement element)
     {
         switch (element.ValueKind)
         {
             case JsonValueKind.Number:
-                return new ParamValue(element.GetDecimal());
+                return element.TryGetDecimal(out decimal number) ? new ParamValue(number) : null;
             case JsonValueKind.String:
-                return decimal.TryParse(element.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out decimal d) ? new ParamValue(d) : null;
+                return TryNumber(element.GetString(), out decimal d) ? new ParamValue(d) : null;
             case JsonValueKind.Object:
-                return element.TryGetProperty("$param", out JsonElement p) && p.ValueKind == JsonValueKind.String ? new ParamValue(p.GetString()!) : null;
+                return element.TryGetProperty("$param", out JsonElement p) && p.ValueKind == JsonValueKind.String
+                    && !string.IsNullOrWhiteSpace(p.GetString()) ? new ParamValue(p.GetString()!) : null;
             default:
                 return null;
         }
