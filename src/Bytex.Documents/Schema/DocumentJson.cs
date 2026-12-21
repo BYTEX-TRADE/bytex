@@ -65,6 +65,30 @@ public static class DocumentJson
             && decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value);
     }
 
+    internal static bool TryReadParamReference(JsonElement element, out string? name)
+    {
+        name = null;
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        int count = 0;
+        foreach (JsonProperty property in element.EnumerateObject())
+        {
+            count++;
+            if (count > 1 || property.Name != "$param" || property.Value.ValueKind != JsonValueKind.String)
+            {
+                name = null;
+                return false;
+            }
+
+            name = property.Value.GetString();
+        }
+
+        return count == 1;
+    }
+
     /// <summary>Reads a numeric parameter value, accepting numbers, numeric strings, or {"$param": name}.</summary>
     public static ParamValue? ReadParamValue(JsonElement element)
     {
@@ -75,8 +99,8 @@ public static class DocumentJson
             case JsonValueKind.String:
                 return TryNumber(element.GetString(), out decimal d) ? new ParamValue(d) : null;
             case JsonValueKind.Object:
-                return element.TryGetProperty("$param", out JsonElement p) && p.ValueKind == JsonValueKind.String
-                    && !string.IsNullOrWhiteSpace(p.GetString()) ? new ParamValue(p.GetString()!) : null;
+                return TryReadParamReference(element, out string? name) && !string.IsNullOrWhiteSpace(name)
+                    ? new ParamValue(name) : null;
             default:
                 return null;
         }
