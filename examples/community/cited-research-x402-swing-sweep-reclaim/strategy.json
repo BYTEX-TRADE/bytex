@@ -1,0 +1,341 @@
+{
+  "schemaVersion": "2.0",
+  "id": "swing-sweep-reclaim",
+  "name": "Swing sweep reclaim",
+  "description": "Buys a close back above the last confirmed swing low after price traded under it, only while price is above the 200-bar EMA and money flow is still under 25. Stop sits 2 ATR under the sweep low, half the position comes off at 1R, the rest runs to 6R with the stop trailed to breakeven.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "reversal",
+      "community"
+    ],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "medium",
+    "runMode": "constant",
+    "marketRegime": "range"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "swingStrength",
+      "type": "int",
+      "label": "Swing strength (bars each side)",
+      "value": "7",
+      "min": "1",
+      "max": "20",
+      "step": "1"
+    },
+    {
+      "name": "mfiMax",
+      "type": "decimal",
+      "label": "Money flow cap",
+      "value": "25",
+      "min": "10",
+      "max": "70",
+      "step": "1"
+    },
+    {
+      "name": "atrStop",
+      "type": "decimal",
+      "label": "Stop below sweep low (ATR)",
+      "value": "2",
+      "min": "0",
+      "max": "3",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "6",
+      "min": "1",
+      "max": "6",
+      "step": "0.5"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "2",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "swing",
+      "type": "level.swing",
+      "params": {
+        "strength": {
+          "$param": "swingStrength"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "trend",
+      "type": "ind.ema",
+      "params": {
+        "period": 200
+      }
+    },
+    {
+      "id": "aboveTrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "mfi",
+      "type": "ind.mfi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "reclaim",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "washout",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "mfiMax"
+        }
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 20
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrStop"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 0
+      }
+    },
+    {
+      "id": "atOneR",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": "1"
+      }
+    },
+    {
+      "id": "halfOff",
+      "type": "act.scaleOut",
+      "params": {
+        "fraction": "50"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "swing:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "mfi:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "swing:low",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "mfi:value",
+      "to": "washout:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "washout:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "swing:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "swing:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "protect:rMultiple",
+      "to": "atOneR:a"
+    },
+    {
+      "from": "atOneR:out",
+      "to": "halfOff:trigger"
+    },
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveTrend:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "aboveTrend:b"
+    },
+    {
+      "from": "aboveTrend:out",
+      "to": "entry:d"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Waiting for the sweep to reclaim",
+      "nodes": [
+        "reclaim",
+        "washout",
+        "cooldown",
+        "entry",
+        "aboveTrend"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": [
+        "atOneR",
+        "halfOff"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
