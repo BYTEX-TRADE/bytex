@@ -267,6 +267,25 @@ public sealed class HyperliquidRecordedTests
         Assert.IsType(expected, Assert.Single(f.Events.AllOrderEvents));
     }
 
+    [Fact]
+    public async Task A_market_order_whose_book_read_fails_is_rejected_rather_than_left_unsent()
+    {
+        using Fixture f = new();
+        await f.Exec.Instruments.LoadAllAsync(CancellationToken.None);
+        f.Read = info => info.GetProperty("type").GetString() == "l2Book"
+            ? throw new IOException("synthetic transport loss")
+            : "[]";
+        var order = f.Orders.Market(_btc, OrderSide.Buy, new Quantity(.1m, 5));
+        f.Runtime.TradingRuntime.Cache.AddOrder(order);
+
+        await f.Exec.SubmitOrderAsync(new SubmitOrder(order.ModuleHostId, _strategy, order, null, null, null,
+            Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+
+        Assert.Empty(f.Writes);
+        Assert.Contains("synthetic transport loss",
+            Assert.IsType<OrderRejected>(Assert.Single(f.Events.AllOrderEvents)).Reason, StringComparison.Ordinal);
+    }
+
     private static string Fill(int tid, int oid = 101, long time = 1700000000000L) =>
         JsonSerializer.Serialize(new { coin = "BTC", oid, tid, side = "B", sz = ".01", px = "82000", fee = ".25", time });
 
