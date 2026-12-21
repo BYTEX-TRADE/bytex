@@ -1,0 +1,33 @@
+{
+  "engine": {
+    "runId": "donchian-trend-sample",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "BytexAgent.DonchianTrend.DonchianTrend",
+      "payload": {
+        "strategyId": "DonchianTrend-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "tradeSize": 0.5,
+        "entryLookback": 100,
+        "exitLookback": 30,
+        "atrPeriod": 14,
+        "atrStopMultiple": 4
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
