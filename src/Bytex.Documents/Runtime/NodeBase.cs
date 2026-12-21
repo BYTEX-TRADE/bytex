@@ -38,25 +38,51 @@ internal abstract class NodeBase : INodeEvaluator
 
         decimal? price = null;
         UnixNanos time = default;
-        if (Services.Cache.TradeTick(key) is { } trade && trade.EventTime <= ctx.EventTime)
+        // Each cache window is newest first. Skip updates unavailable to this frame.
+        for (int i = 0; Services.Cache.TradeTick(key, i) is { } trade; i++)
         {
+            if (trade.EventTime > ctx.EventTime)
+            {
+                continue;
+            }
+
             price = trade.Price.Value;
             time = trade.EventTime;
+            break;
         }
 
-        if (Services.Cache.QuoteTick(key) is { } quote && quote.EventTime <= ctx.EventTime && (price is null || quote.EventTime > time))
+        for (int i = 0; Services.Cache.QuoteTick(key, i) is { } quote; i++)
         {
-            price = (quote.Bid.Value + quote.Ask.Value) / 2m;
-            time = quote.EventTime;
+            if (quote.EventTime > ctx.EventTime)
+            {
+                continue;
+            }
+
+            if (price is null || quote.EventTime > time)
+            {
+                price = (quote.Bid.Value + quote.Ask.Value) / 2m;
+                time = quote.EventTime;
+            }
+
+            break;
         }
 
         foreach (var series in Services.Cache.CandleSeriesDefinitions(key))
         {
-            if (Services.Cache.Bar(series) is { IsRevision: false } bar && bar.EventTime <= ctx.EventTime &&
-                (price is null || bar.EventTime > time))
+            for (int i = 0; Services.Cache.Bar(series, i) is { } bar; i++)
             {
-                price = bar.Close.Value;
-                time = bar.EventTime;
+                if (bar.IsRevision || bar.EventTime > ctx.EventTime)
+                {
+                    continue;
+                }
+
+                if (price is null || bar.EventTime > time)
+                {
+                    price = bar.Close.Value;
+                    time = bar.EventTime;
+                }
+
+                break;
             }
         }
 
