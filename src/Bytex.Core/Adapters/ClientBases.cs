@@ -206,8 +206,67 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
     /// Orders held back until the order that triggers them fills, keyed by that order. A one-triggers-other list is
     /// an entry and the exits that only make sense once it is on: sending the exits with the entry puts working
     /// orders at the venue against a position that does not exist yet.
+    ///
+    /// <para>
+    /// A child is released sized to what the parent has filled so far, in proportion to the size it was built at -
+    /// a bracket's exits are built at the entry's full quantity, so an entry of 10 that has filled 1 releases exits
+    /// of 1, not 10. Releasing at full size on the first partial fill puts exits at the venue for a position nine
+    /// times larger than the one held: a reduce-only venue rejects or clamps them unpredictably, and one that does
+    /// not enforce it fills them into a position nobody asked for. As the parent fills further, a released child is
+    /// resized up to match through the execution engine; if a venue refuses that resize the child stays at the
+    /// smaller size, which under-protects rather than over-sells.
+    /// </para>
     /// </summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ClientOrderId, SubmitOrderList> _heldChildren = new();
+
+    /// <summary>How much of each held parent has filled, and how much of each child has gone out at that size.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ClientOrderId, HeldSizing> _heldSizing = new();
+
+    private sealed class HeldSizing(decimal parentQuantity)
+    {
+        public object Gate { get; } = new();
+
+        public decimal ParentQuantity { get; set; } = parentQuantity;
+
+        public decimal FilledQuantity { get; set; }
+
+        public HashSet<TradeId> SeenTrades { get; } = new();
+
+        public Dictionary<ClientOrderId, HeldChildSizing> Children { get; } = new();
+    }
+
+    private sealed class HeldChildSizing(Quantity originalQuantity)
+    {
+        public Quantity OriginalQuantity { get; } = originalQuantity;
+
+        /// <summary>The size last sent to the venue, or zero while the child is still held.</summary>
+        public Quantity ReleasedQuantity { get; set; } = Quantity.Zero(originalQuantity.Precision);
+
+        public bool Released { get; set; }
+    }
+
+    private HeldSizing SizingFor(ClientOrderId parent, SubmitOrderList list)
+    {
+        return _heldSizing.GetOrAdd(parent, _ =>
+        {
+            // The parent's own quantity is what a child's size is proportioned against. It is in the same list in
+            // every bracket the factory builds; a child whose parent is not listed is proportioned against its own
+            // size, which is the bracket shape anyway. A quote-quantity parent's quantity is in currency while its
+            // fills are in base units, so no proportion can be derived: sizing is left at the full child size,
+            // exactly as before this tracking existed.
+            Order? entry = list.OrderList.Orders.FirstOrDefault(o => o.ClientOrderId == parent);
+            HeldSizing sizing = new(entry is { IsQuoteQuantity: false } ? entry.Quantity.Value : 0m);
+            foreach (Order child in list.OrderList.Orders)
+            {
+                if (child.ParentOrderId == parent)
+                {
+                    sizing.Children[child.ClientOrderId] = new HeldChildSizing(child.Quantity);
+                }
+            }
+
+            return sizing;
+        });
+    }
 
     // A live sink may post messages to the runtime loop. In that case the coordinator owns
     // the release decision once the fill is applied, not the thread that queued the message.
@@ -219,8 +278,12 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
     {
         if (entry.ModuleHostId == ModuleHostId && list.Orders.Any(o => o.ParentOrderId == entry.ClientOrderId && o.Status == OrderStatus.Initialized))
         {
-            _heldChildren.TryAdd(entry.ClientOrderId, new SubmitOrderList(entry.ModuleHostId, entry.StrategyId, list,
-                positionId, entry.OrderScheduleId, ClientId, Guid.NewGuid(), Clock.Timestamp));
+            SubmitOrderList restored = new(entry.ModuleHostId, entry.StrategyId, list,
+                positionId, entry.OrderScheduleId, ClientId, Guid.NewGuid(), Clock.Timestamp);
+            if (_heldChildren.TryAdd(entry.ClientOrderId, restored))
+            {
+                SizingFor(entry.ClientOrderId, restored);
+            }
         }
     }
 
@@ -231,11 +294,24 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
         // One-triggers-other: the parents go now, the children wait for the fill that triggers them. Any other
         // contingency - one-cancels-other, one-updates-other - is a set of orders that belong at the venue together.
         bool oto = command.OrderList.Orders.Any(o => o.Contingency == ContingencyType.Oto);
+        HashSet<ClientOrderId> registeredParents = new();
+        if (oto)
+        {
+            // Register every leg before the first call out. The stream may beat the REST reply.
+            foreach (Order child in command.OrderList.Orders)
+            {
+                if (child.ParentOrderId is { } parent && _heldChildren.TryAdd(parent, command))
+                {
+                    registeredParents.Add(parent);
+                    SizingFor(parent, command);
+                }
+            }
+        }
+
         foreach (Order order in command.OrderList.Orders)
         {
             if (oto && order.ParentOrderId is not null) { continue; }
-            bool registered = oto && command.OrderList.Orders.Any(child => child.ParentOrderId == order.ClientOrderId) &&
-                _heldChildren.TryAdd(order.ClientOrderId, command);
+            bool registered = registeredParents.Contains(order.ClientOrderId);
             try
             {
                 await SubmitOrderAsync(new SubmitOrder(command.ModuleHostId, command.StrategyId, order, command.PositionId,
@@ -243,44 +319,131 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
             }
             catch
             {
-                if (registered) { _heldChildren.TryRemove(new KeyValuePair<ClientOrderId, SubmitOrderList>(order.ClientOrderId, command)); }
+                if (registered)
+                {
+                    _heldChildren.TryRemove(new KeyValuePair<ClientOrderId, SubmitOrderList>(order.ClientOrderId, command));
+                    _heldSizing.TryRemove(order.ClientOrderId, out _);
+                }
                 throw;
             }
         }
     }
 
     /// <summary>
-    /// Releases what was waiting on an order, once that order has filled. The children go back through the execution
-    /// engine rather than straight at the venue, so they are judged by the same rules as any other order the strategy
-    /// sends - a child released into an account that can no longer carry it is refused, not quietly worked.
+    /// Releases what was waiting on an order, sized to what that order has filled, and resizes what was already
+    /// released as it fills further. The children go back through the execution engine rather than straight at the
+    /// venue, so they are judged by the same rules as any other order the strategy sends - a child released into an
+    /// account that can no longer carry it is refused, not quietly worked. Callers that know the parent's
+    /// cumulative filled quantity pass it; the direct fill path accumulates it trade by trade instead.
     /// </summary>
-    internal void ReleaseHeldChildren(ClientOrderId parent, UnixNanos ts, PositionId? position = null)
+    internal void ReleaseHeldChildren(ClientOrderId parent, UnixNanos ts, PositionId? position = null,
+        Quantity? filledQuantity = null, Quantity? parentQuantity = null)
     {
-        if (!_heldChildren.TryRemove(parent, out SubmitOrderList? list))
+        if (!_heldChildren.TryGetValue(parent, out SubmitOrderList? list))
         {
             return;
         }
 
-        foreach (Order order in list.OrderList.Orders)
+        HeldSizing sizing = SizingFor(parent, list);
+        lock (sizing.Gate)
         {
-            if (order.ParentOrderId != parent || order.Status != OrderStatus.Initialized ||
-                order.StrategyId != list.StrategyId || order.MarketKey != list.MarketKey)
+            if (parentQuantity is { } knownParent && knownParent.IsPositive)
             {
-                continue;
+                sizing.ParentQuantity = knownParent.Value;
             }
 
-            Log.LogInformation("Releasing {ClientOrderId} at {Venue}: {Parent} has filled", order.ClientOrderId, Venue, parent);
-            SubmitOrder submit = new(list.ModuleHostId, list.StrategyId, order, position ?? list.PositionId,
-                order.OrderScheduleId, ClientId, Guid.NewGuid(), ts);
-            if (Services.MessageBus.IsRegistered(Endpoints.OrderPolicyExecute))
+            if (filledQuantity is { } cumulative)
             {
-                Services.MessageBus.Send(Endpoints.OrderPolicyExecute, new ReleaseHeldOrder(submit));
+                sizing.FilledQuantity = Math.Max(sizing.FilledQuantity, cumulative.Value);
             }
-            else
+
+            decimal fraction = sizing.ParentQuantity <= 0m
+                ? 1m
+                : Math.Min(1m, sizing.FilledQuantity / sizing.ParentQuantity);
+
+            foreach (Order order in list.OrderList.Orders)
             {
-                Services.MessageBus.Send(Endpoints.OrderCoordinatorExecute, submit);
+                if (order.ParentOrderId != parent || order.StrategyId != list.StrategyId || order.MarketKey != list.MarketKey)
+                {
+                    continue;
+                }
+
+                if (!sizing.Children.TryGetValue(order.ClientOrderId, out HeldChildSizing? child))
+                {
+                    child = sizing.Children[order.ClientOrderId] = new HeldChildSizing(order.Quantity);
+                }
+
+                if (!child.Released && order.Status != OrderStatus.Initialized)
+                {
+                    continue;
+                }
+
+                // Rounded down, never up: a child a fraction larger than the filled proportion is the oversizing
+                // this exists to prevent, in miniature.
+                Quantity target = FloorToPrecision(child.OriginalQuantity.Value * fraction, child.OriginalQuantity.Precision);
+                if (target <= child.ReleasedQuantity)
+                {
+                    continue;
+                }
+
+                if (!child.Released)
+                {
+                    if (target != order.Quantity)
+                    {
+                        order.ResizeUnsubmitted(target);
+                        GenerateOrderUpdated(list.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId,
+                            target, order.Price, order.TriggerPrice, ts);
+                    }
+
+                    Log.LogInformation(
+                        "Releasing {ClientOrderId} at {Venue} sized {Quantity}: {Parent} has filled {Filled} of {ParentQuantity}",
+                        order.ClientOrderId, Venue, target, parent, sizing.FilledQuantity, sizing.ParentQuantity);
+                    SubmitOrder submit = new(list.ModuleHostId, list.StrategyId, order, position ?? list.PositionId,
+                        order.OrderScheduleId, ClientId, Guid.NewGuid(), ts);
+                    if (Services.MessageBus.IsRegistered(Endpoints.OrderPolicyExecute))
+                    {
+                        Services.MessageBus.Send(Endpoints.OrderPolicyExecute, new ReleaseHeldOrder(submit));
+                    }
+                    else
+                    {
+                        Services.MessageBus.Send(Endpoints.OrderCoordinatorExecute, submit);
+                    }
+                    child.Released = true;
+                }
+                else
+                {
+                    Log.LogInformation(
+                        "Resizing {ClientOrderId} at {Venue} to {Quantity}: {Parent} has filled {Filled} of {ParentQuantity}",
+                        order.ClientOrderId, Venue, target, parent, sizing.FilledQuantity, sizing.ParentQuantity);
+                    ModifyOrder modify = new(list.ModuleHostId, list.StrategyId, order.MarketKey, order.ClientOrderId,
+                        order.VenueOrderId, target, null, null, ClientId, Guid.NewGuid(), ts);
+                    Services.MessageBus.Send(
+                        Services.MessageBus.IsRegistered(Endpoints.OrderPolicyExecute)
+                            ? Endpoints.OrderPolicyExecute
+                            : Endpoints.OrderCoordinatorExecute,
+                        modify);
+                }
+
+                child.ReleasedQuantity = target;
+            }
+
+            if (fraction >= 1m)
+            {
+                _heldChildren.TryRemove(parent, out _);
+                _heldSizing.TryRemove(parent, out _);
             }
         }
+    }
+
+    private static Quantity FloorToPrecision(decimal value, byte precision)
+    {
+        decimal scale = 1m;
+        for (int i = 0; i < precision; i++)
+        {
+            scale *= 10m;
+        }
+
+        return new Quantity(Math.Floor(value * scale) / scale, precision);
     }
 
     private void DropHeldChildren(ClientOrderId parent, UnixNanos ts)
@@ -295,10 +458,13 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
         }
     }
 
-    internal IEnumerable<Order> TakeHeldChildren(ClientOrderId parent) =>
-        _heldChildren.TryRemove(parent, out SubmitOrderList? list)
+    internal IEnumerable<Order> TakeHeldChildren(ClientOrderId parent)
+    {
+        _heldSizing.TryRemove(parent, out _);
+        return _heldChildren.TryRemove(parent, out SubmitOrderList? list)
             ? list.OrderList.Orders.Where(o => o.ParentOrderId == parent && o.Status == OrderStatus.Initialized)
             : [];
+    }
 
     public abstract Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct);
 
@@ -442,6 +608,20 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
         // the exits that protect it.
         if (!CoordinatedFills)
         {
+            // Accumulate the parent's filled quantity trade by trade, so a fill reported twice (reconnect,
+            // reconciliation) does not grow the exits twice.
+            if (_heldChildren.TryGetValue(clientOrderId, out SubmitOrderList? held))
+            {
+                HeldSizing sizing = SizingFor(clientOrderId, held);
+                lock (sizing.Gate)
+                {
+                    if (sizing.SeenTrades.Add(tradeId))
+                    {
+                        sizing.FilledQuantity += lastQty.Value;
+                    }
+                }
+            }
+
             ReleaseHeldChildren(clientOrderId, eventTime, venuePositionId);
         }
     }
