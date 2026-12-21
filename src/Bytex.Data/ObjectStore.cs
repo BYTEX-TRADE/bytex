@@ -106,7 +106,15 @@ public sealed class LocalObjectStore : IObjectStore
         List<StoredObject> found = new();
         foreach (string file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
         {
-            if (file.EndsWith(".writing", StringComparison.Ordinal)) { continue; }
+            // Only a working file is hidden, and a working file is named for the write that made it - a Guid in "N"
+            // form, as WriteAsync names it below. A committed object whose key merely ends in ".writing" is an
+            // object like any other: Exists and ReadText answer for it, so List must too, or the catalog would hold
+            // data no listing can see.
+            if (file.EndsWith(".writing", StringComparison.Ordinal)
+                && Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "N", out _))
+            {
+                continue;
+            }
             try
             {
                 found.Add(new StoredObject(KeyOf(file), new FileInfo(file).Length));
