@@ -1,0 +1,309 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "hour",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only BTCUSDT hourly strategy. Buys the bar where the close reclaims the top of the Ichimoku cloud while the conversion line is above the base line and ADX says a trend is present. The stop sits under the cloud bottom, the target is 2R, and the stop moves to breakeven after 1R.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "cloud:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "cloud:cloudTop",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "cloud:conversion",
+      "to": "linesOk:a"
+    },
+    {
+      "from": "cloud:base",
+      "to": "linesOk:b"
+    },
+    {
+      "from": "adx:value",
+      "to": "trendOk:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "linesOk:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "trendOk:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "cloud:cloudBottom",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "arumannn-cloud-edge-reclaim",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "trend",
+      "ichimoku",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Cloud edge reclaim",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "cloud",
+      "params": {
+        "base": {
+          "$param": "base"
+        },
+        "conversion": {
+          "$param": "conversion"
+        },
+        "spanB": {
+          "$param": "spanB"
+        }
+      },
+      "type": "ind.ichimoku"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "reclaim",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "linesOk",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "trendOk",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxFloor"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": true,
+        "bars": 24
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "20",
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "sizePct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "bufferAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 240,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Conversion period (bars)",
+      "max": "100",
+      "min": "2",
+      "name": "conversion",
+      "step": "1",
+      "type": "int",
+      "value": "24"
+    },
+    {
+      "label": "Base period (bars)",
+      "max": "200",
+      "min": "5",
+      "name": "base",
+      "step": "1",
+      "type": "int",
+      "value": "72"
+    },
+    {
+      "label": "Span B period (bars)",
+      "max": "300",
+      "min": "10",
+      "name": "spanB",
+      "step": "1",
+      "type": "int",
+      "value": "144"
+    },
+    {
+      "label": "Minimum ADX(14)",
+      "max": "60",
+      "min": "5",
+      "name": "adxFloor",
+      "step": "1",
+      "type": "decimal",
+      "value": "20"
+    },
+    {
+      "label": "Stop buffer under cloud bottom (ATR)",
+      "max": "3",
+      "min": "0.1",
+      "name": "bufferAtr",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    },
+    {
+      "label": "Position size (% of balance)",
+      "max": "100",
+      "min": "1",
+      "name": "sizePct",
+      "step": "1",
+      "type": "decimal",
+      "value": "20"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "reclaim",
+        "linesOk",
+        "trendOk",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
