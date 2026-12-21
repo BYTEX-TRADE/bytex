@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "trend-dip-reversion-seed7", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Trend dip reversion",
+      "payload": { "documentPath": "examples/community/scut-chika-trend-dip-reversion/strategy.json", "strategyId": "TrendDipReversion-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
