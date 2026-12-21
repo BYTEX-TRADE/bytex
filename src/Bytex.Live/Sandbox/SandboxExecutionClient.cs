@@ -150,7 +150,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
     private readonly Dictionary<MarketKey, QuoteTick> _freshQuotes = new();
     private readonly Dictionary<MarketKey, int> _seenBookUpdates = new();
     private readonly HashSet<MarketKey> _freshBars = new();
-    private readonly Dictionary<MarketKey, (bool Book, long Revision)> _recoveryTouches = new();
+    private readonly Dictionary<MarketKey, (int BookRevision, QuoteTick? Quote)> _recoveryTouches = new();
 
     // Indicators retain their history. Only the executable venue loses its previous prices.
     internal void RequireFreshMarket()
@@ -668,14 +668,18 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             // can use the remainder but must wait for new liquidity to replenish it.
             if (_config.MatchAgainstBook && CurrentBook(market) is { UpdateCount: > 0 } book)
             {
-                if (NewRecoveryTouch(market, (true, book.UpdateCount)))
+                if (NewRecoveryTouch(market, (book.UpdateCount, null)))
                 {
                     _exchange.ProcessOrderBook(book, Services.Clock.Timestamp);
                 }
             }
             else if (CurrentQuote(market) is { } quote)
             {
-                if (NewRecoveryTouch(market, (false, quote.EventTime.Value))) { _exchange.ProcessQuoteTick(quote); }
+                // Distinct bids and asks can share an exchange timestamp. A later receipt alone is a replay.
+                if (NewRecoveryTouch(market, (0, quote with { CreatedTime = default })))
+                {
+                    _exchange.ProcessQuoteTick(quote);
+                }
             }
             else
             {
@@ -688,7 +692,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         SaveCheckpoint();
     }
 
-    private bool NewRecoveryTouch(MarketKey id, (bool Book, long Revision) touch)
+    private bool NewRecoveryTouch(MarketKey id, (int BookRevision, QuoteTick? Quote) touch)
     {
         if (_recoveryTouches.TryGetValue(id, out var previous) && previous == touch) { return false; }
         _recoveryTouches[id] = touch;
