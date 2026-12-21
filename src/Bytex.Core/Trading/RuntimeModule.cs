@@ -37,7 +37,9 @@ public abstract class RuntimeModule : Component
     private readonly List<IIndicator> _indicators = new();
     private readonly HashSet<Guid> _pendingRequests = new();
     private readonly Queue<DataResponse> _startupResponses = new();
-    private readonly HashSet<string> _ownedTimers = new(StringComparer.Ordinal);
+    // One lease per registration. The clock hands out due events before any of them run, so an event can still be
+    // waiting when an earlier handler cancels or re-sets its timer; the lease is how that event knows it is stale.
+    private readonly Dictionary<string, TimerLease> _ownedTimers = new(StringComparer.Ordinal);
     private ICache? _cache;
     private IMessageBus? _bus;
     private IPortfolio? _portfolio;
@@ -161,9 +163,10 @@ public abstract class RuntimeModule : Component
         // A module may override OnDispose without calling base. Stream counts,
         // handlers and timers are framework resources, independent of user hooks.
         ReleaseStreams();
-        foreach (string timer in _ownedTimers)
+        foreach ((string timer, TimerLease lease) in _ownedTimers)
         {
             Clock.CancelTimer(timer);
+            lease.Cancelled = true;
         }
 
         _ownedTimers.Clear();
@@ -772,27 +775,32 @@ public abstract class RuntimeModule : Component
     protected void SetTimeAlert(string name, UnixNanos alertTime, Action<TimeEvent>? callback = null)
     {
         string key = Scoped(name);
-        Clock.SetTimeAlert(key, alertTime, e => HandleTimer(key, e, callback));
-        _ownedTimers.Add(key);
+        TimerLease lease = new();
+        Clock.SetTimeAlert(key, alertTime, e => HandleTimer(key, lease, e, callback));
+        ReleaseTimer(key);
+        _ownedTimers[key] = lease;
     }
 
     protected void SetTimer(string name, TimeSpan interval, UnixNanos? start = null, UnixNanos? stop = null, Action<TimeEvent>? callback = null, bool fireImmediately = false)
     {
         string key = Scoped(name);
-        Clock.SetTimer(key, interval, start, stop, e => HandleTimer(key, e, callback), fireImmediately);
+        TimerLease lease = new();
+        Clock.SetTimer(key, interval, start, stop, e => HandleTimer(key, lease, e, callback), fireImmediately);
+        ReleaseTimer(key);
         if (Clock.NextTime(key) is not null)
         {
-            _ownedTimers.Add(key);
-        }
-        else
-        {
-            _ownedTimers.Remove(key);
+            _ownedTimers[key] = lease;
         }
     }
 
-    private void HandleTimer(string key, TimeEvent e, Action<TimeEvent>? callback)
+    private void HandleTimer(string key, TimerLease lease, TimeEvent e, Action<TimeEvent>? callback)
     {
-        if (Clock.NextTime(key) is null)
+        if (lease.Cancelled)
+        {
+            return;
+        }
+
+        if (Clock.NextTime(key) is null && _ownedTimers.TryGetValue(key, out TimerLease? current) && ReferenceEquals(current, lease))
         {
             _ownedTimers.Remove(key);
         }
@@ -811,7 +819,20 @@ public abstract class RuntimeModule : Component
     {
         string key = Scoped(name);
         Clock.CancelTimer(key);
-        _ownedTimers.Remove(key);
+        ReleaseTimer(key);
+    }
+
+    private void ReleaseTimer(string key)
+    {
+        if (_ownedTimers.Remove(key, out TimerLease? lease))
+        {
+            lease.Cancelled = true;
+        }
+    }
+
+    private sealed class TimerLease
+    {
+        public bool Cancelled { get; set; }
     }
 
     private string Scoped(string name) => $"{RuntimeModuleId}:{name}";
