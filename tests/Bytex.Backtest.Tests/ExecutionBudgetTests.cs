@@ -72,6 +72,32 @@ public sealed class ExecutionBudgetTests
             .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1000m), quoteQuantity: true)))
             .Quote(2000, price, price).Run();
         Assert.Equal(expected, Assert.Single(sim.Events.OfType<OrderFilled>()).LastQty.Value);
+        Assert.Equal(new Money(1000m, Currencies.USDT), Assert.Single(sim.Engine.GetResult().Orders).ExecutedQuoteNotional);
+    }
+
+    [Fact]
+    public void Executed_quote_notional_rounds_once_after_summing_all_fills()
+    {
+        CurrencyPair spot = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSD"), TestInstruments.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot,
+            BaseCurrency = Currencies.BTC,
+            QuoteCurrency = Currencies.USD,
+            PricePrecision = 2,
+            SizePrecision = 3,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(0.001m, 3),
+        });
+        using SimHarness sim = SimHarness.For(spot, new SimOptions { StartingBalances = [new Money(1000m, Currencies.USD)] });
+        sim.BookDepth(1000, 50003.99m, 50004m, size: 0.001m, levels: 3)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(0.003m))))
+            .BookSnapshot(2000, 50003.99m, 50004m, 0.001m, 3).Run();
+
+        Assert.Equal(3, sim.Events.OfType<OrderFilled>().Count());
+        Assert.Equal(150.01203m, 1000m - sim.Balance(Currencies.USD));
+        Assert.Equal(new Money(150.01m, Currencies.USD), Assert.Single(sim.Engine.GetResult().Orders).ExecutedQuoteNotional);
     }
 
     [Fact]

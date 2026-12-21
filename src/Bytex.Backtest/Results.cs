@@ -646,8 +646,9 @@ public sealed record OrderReportRow(
         Money? estimate = reference is > 0m
             ? instrument.NotionalValue(o.InitEvent.Quantity, new Price(reference.Value, Core.Model.Primitives.Price.MaxPrecision), useQuoteForInverse: true)
             : null;
+        // Round once for the whole order. Inverse contracts already have a face value in quote.
         decimal executed = o.Events.OfType<OrderFilled>().Sum(f =>
-            instrument.NotionalValue(f.LastQty, f.LastPx, useQuoteForInverse: true).Amount);
+            f.LastQty.Value * instrument.Multiplier.Value * (instrument.IsInverse ? 1m : f.LastPx.Value));
         Currency quote = instrument.QuoteCurrency;
         return row with
         {
