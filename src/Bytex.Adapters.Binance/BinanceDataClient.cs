@@ -21,6 +21,17 @@ public sealed class BinanceDataClient : DataClientBase
     private readonly BinanceDataClientConfig _config;
     private readonly BinanceHttp _http;
     private readonly BinanceInstrumentProvider _instruments;
+    private sealed class DepthStream(int depth)
+    {
+        public int Depth { get; } = depth;
+        public ulong? Sequence { get; set; }
+        public List<OrderBookDeltas> Pending { get; } = [];
+        public bool Overflow { get; set; }
+    }
+
+    private readonly object _subscriptions = new();
+    private readonly Dictionary<MarketKey, DepthStream> _books = new();
+    private readonly HashSet<(MarketKey Id, Type Kind)> _markConsumers = [];
     private readonly HashSet<string> _streams = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CandleSeries> _klineStreams = new(StringComparer.Ordinal);
     private WebSocketClient? _ws;
@@ -70,12 +81,38 @@ public sealed class BinanceDataClient : DataClientBase
     private WebSocketClient CreateSocket(string url, bool market) => new(new WebSocketClientConfig { Url = new Uri(url) }, Log)
     {
         OnText = HandleMessageAsync,
-        OnConnected = isReconnect =>
+        OnConnected = async isReconnect =>
         {
-            List<string> streams = _streams.Where(s => IsMarketStream(s) == market).ToList();
-            if (isReconnect && streams.Count > 0)
+            if (isReconnect)
             {
-                SendSubscribe(streams);
+                List<(MarketKey Id, DepthStream Book)> refresh = [];
+                lock (_subscriptions)
+                {
+                    List<string> streams = _streams.Where(s => IsMarketStream(s) == market).ToList();
+                    if (!market)
+                    {
+                        foreach (var (id, prior) in _books.ToArray())
+                        {
+                            var next = new DepthStream(prior.Depth);
+                            _books[id] = next;
+                            refresh.Add((id, next));
+                        }
+                    }
+                    if (streams.Count > 0) { SendSubscribe(streams); }
+                }
+
+                foreach (var (id, book) in refresh)
+                {
+                    try
+                    {
+                        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                        await SendBookSnapshotAsync(id, book, timeout.Token).ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.LogWarning(ex, "Binance book {Market} remains paused until a fresh snapshot is available", id);
+                    }
+                }
             }
 
             // A drop marks the client disconnected; the socket then reconnects by itself, and without this the client would
@@ -84,8 +121,6 @@ public sealed class BinanceDataClient : DataClientBase
             {
                 NotifyConnected();
             }
-
-            return Task.CompletedTask;
         },
         OnDisconnected = reason =>
         {
@@ -152,29 +187,38 @@ public sealed class BinanceDataClient : DataClientBase
             case SubscribeTradeTicks t:
                 AddStream($"{Lower(t.MarketKey)}@trade");
                 break;
-            case SubscribeBars b when b.CandleSeries.IsProvider:
+            case SubscribeBars seconds when BinanceVenue.IsFutures(_config.AccountType)
+                && seconds.CandleSeries.Spec.Aggregation == SamplingMethod.Second:
+                Sink.OnSubscriptionFailed(ClientId, command, "Binance one-second candles are available on spot only.");
+                break;
+            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last:
                 {
                     string stream = $"{Lower(b.CandleSeries.MarketKey)}@kline_{BinanceVenue.Interval(b.CandleSeries.Spec)}";
-                    _klineStreams[stream] = b.CandleSeries;
+                    lock (_subscriptions) { _klineStreams[stream] = b.CandleSeries; }
                     AddStream(stream);
                     break;
                 }
 
             case SubscribeOrderBookDeltas d:
-                AddStream($"{Lower(d.MarketKey)}@depth@{BinanceVenue.BookStreamInterval}");
-                await SendBookSnapshotAsync(d.MarketKey, d.Depth, ct).ConfigureAwait(false);
+                DepthStream book = new(d.Depth);
+                lock (_subscriptions)
+                {
+                    _books[d.MarketKey] = book;
+                    AddStream($"{Lower(d.MarketKey)}@depth@{BinanceVenue.BookStreamInterval}");
+                }
+                await SendBookSnapshotAsync(d.MarketKey, book, ct).ConfigureAwait(false);
                 break;
             // One stream carries all three on either futures family: measured on the coin-margined host, a
             // markPriceUpdate frame arrives each second with the mark price in p, the index price in i and the
             // funding rate in r, exactly as on the USD-margined one. Spot has none of the three to subscribe to.
             case SubscribeMarkPrices m when BinanceVenue.IsFutures(_config.AccountType):
-                AddStream($"{Lower(m.MarketKey)}@markPrice@1s");
+                AddMarkConsumer(m.MarketKey, command.GetType());
                 break;
             case SubscribeIndexPrices i when BinanceVenue.IsFutures(_config.AccountType):
-                AddStream($"{Lower(i.MarketKey)}@markPrice@1s");
+                AddMarkConsumer(i.MarketKey, command.GetType());
                 break;
             case SubscribeFundingRates f when BinanceVenue.IsFutures(_config.AccountType):
-                AddStream($"{Lower(f.MarketKey)}@markPrice@1s");
+                AddMarkConsumer(f.MarketKey, command.GetType());
                 break;
             default:
                 Sink.OnSubscriptionFailed(ClientId, command, $"{command.GetType().Name} is not supported by the Binance {_config.AccountType} data client");
@@ -182,22 +226,41 @@ public sealed class BinanceDataClient : DataClientBase
         }
     }
 
+    private void AddMarkConsumer(MarketKey id, Type kind)
+    {
+        lock (_subscriptions)
+        {
+            _markConsumers.Add((id, kind));
+            AddStream($"{Lower(id)}@markPrice@1s");
+        }
+    }
+
+    private string? ReleaseMarkConsumer(MarketKey id, Type kind) =>
+        _markConsumers.Remove((id, kind)) && !_markConsumers.Any(x => x.Id == id)
+            ? $"{Lower(id)}@markPrice@1s" : null;
+
     public override Task UnsubscribeAsync(UnsubscribeCommand command, CancellationToken ct)
     {
-        string? stream = command switch
+        lock (_subscriptions)
         {
-            UnsubscribeQuoteTicks q => $"{Lower(q.MarketKey)}@bookTicker",
-            UnsubscribeTradeTicks t => $"{Lower(t.MarketKey)}@trade",
-            UnsubscribeBars b => $"{Lower(b.CandleSeries.MarketKey)}@kline_{BinanceVenue.Interval(b.CandleSeries.Spec)}",
-            UnsubscribeOrderBookDeltas d => $"{Lower(d.MarketKey)}@depth@{BinanceVenue.BookStreamInterval}",
-            UnsubscribeMarkPrices m => $"{Lower(m.MarketKey)}@markPrice@1s",
-            _ => null,
-        };
+            string? stream = command switch
+            {
+                UnsubscribeQuoteTicks q => $"{Lower(q.MarketKey)}@bookTicker",
+                UnsubscribeTradeTicks t => $"{Lower(t.MarketKey)}@trade",
+                UnsubscribeBars b when b.CandleSeries.Spec.PriceType == PriceType.Last => $"{Lower(b.CandleSeries.MarketKey)}@kline_{BinanceVenue.Interval(b.CandleSeries.Spec)}",
+                UnsubscribeOrderBookDeltas d => $"{Lower(d.MarketKey)}@depth@{BinanceVenue.BookStreamInterval}",
+                UnsubscribeMarkPrices m => ReleaseMarkConsumer(m.MarketKey, typeof(SubscribeMarkPrices)),
+                UnsubscribeIndexPrices i => ReleaseMarkConsumer(i.MarketKey, typeof(SubscribeIndexPrices)),
+                UnsubscribeFundingRates f => ReleaseMarkConsumer(f.MarketKey, typeof(SubscribeFundingRates)),
+                _ => null,
+            };
 
-        if (stream is not null && _streams.Remove(stream))
-        {
-            _klineStreams.Remove(stream);
-            Send(IsMarketStream(stream), new { method = "UNSUBSCRIBE", @params = new[] { stream }, id = Interlocked.Increment(ref _requestId) });
+            if (stream is not null && _streams.Remove(stream))
+            {
+                if (command is UnsubscribeOrderBookDeltas book) { _books.Remove(book.MarketKey); }
+                _klineStreams.Remove(stream);
+                Send(IsMarketStream(stream), new { method = "UNSUBSCRIBE", @params = new[] { stream }, id = Interlocked.Increment(ref _requestId) });
+            }
         }
 
         return Task.CompletedTask;
@@ -205,9 +268,9 @@ public sealed class BinanceDataClient : DataClientBase
 
     private void AddStream(string stream)
     {
-        if (_streams.Add(stream))
+        lock (_subscriptions)
         {
-            SendSubscribe([stream]);
+            if (_streams.Add(stream)) { SendSubscribe([stream]); }
         }
     }
 
@@ -312,9 +375,10 @@ public sealed class BinanceDataClient : DataClientBase
 
     private void HandleKline(string stream, JsonElement d)
     {
-        if (!_klineStreams.TryGetValue(stream, out CandleSeries candleSeries))
+        CandleSeries candleSeries;
+        lock (_subscriptions)
         {
-            return;
+            if (!_klineStreams.TryGetValue(stream, out candleSeries)) { return; }
         }
 
         JsonElement k = d.GetProperty("k");
@@ -358,7 +422,25 @@ public sealed class BinanceDataClient : DataClientBase
 
         if (deltas.Count > 0)
         {
-            HandleData(new OrderBookDeltas(instrument.Id, deltas, RecordFlags.Last, sequence, eventTime, Clock.Timestamp));
+            var update = new OrderBookDeltas(instrument.Id, deltas, RecordFlags.Last, sequence, eventTime, Clock.Timestamp);
+            lock (_subscriptions)
+            {
+                if (!_books.TryGetValue(instrument.Id, out var book) || book.Overflow) { return; }
+                if (!book.Sequence.HasValue)
+                {
+                    // A snapshot request may race stream delivery. Only the portion newer
+                    // than the snapshot can be applied, and only to this subscription.
+                    if (book.Pending.Count >= 4096)
+                    {
+                        book.Pending.Clear();
+                        book.Overflow = true;
+                        Log.LogWarning("Binance book {Market} exceeded the pending depth limit", instrument.Id);
+                    }
+                    else { book.Pending.Add(update); }
+                    return;
+                }
+                ApplyIfNewer(book, update);
+            }
         }
     }
 
@@ -386,14 +468,27 @@ public sealed class BinanceDataClient : DataClientBase
             HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("i")), eventTime, now));
         }
 
-        if (d.Has("r"))
+        if (instrument.InstrumentClass == InstrumentClass.Swap && d.Has("r") && d.Has("T") && d.Long("T") > 0)
         {
             HandleData(new FundingRateUpdate(instrument.Id, d.Dec("r"), d.Has("T") ? d.Ms("T") : null, eventTime, now));
         }
     }
 
-    private async Task SendBookSnapshotAsync(MarketKey marketKey, int depth, CancellationToken ct)
+    private void ApplyIfNewer(DepthStream book, OrderBookDeltas update)
     {
+        if (update.Sequence <= book.Sequence) { return; }
+        book.Sequence = update.Sequence;
+        HandleData(update);
+    }
+
+    private async Task SendBookSnapshotAsync(MarketKey marketKey, DepthStream book, CancellationToken ct)
+    {
+        int depth = book.Depth <= 0 ? BinanceVenue.DefaultBookDepth : Math.Min(book.Depth, BinanceVenue.MaxBookDepth);
+        if (BinanceVenue.IsFutures(_config.AccountType))
+        {
+            depth = depth switch { <= 5 => 5, <= 10 => 10, <= 20 => 20, <= 50 => 50, <= 100 => 100, <= 500 => 500, _ => 1000 };
+        }
+
         Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
         if (instrument is null)
         {
@@ -403,7 +498,7 @@ public sealed class BinanceDataClient : DataClientBase
         Dictionary<string, string> query = new()
         {
             ["symbol"] = BinanceVenue.ToRawSymbol(marketKey),
-            ["limit"] = (depth <= 0 ? BinanceVenue.DefaultBookDepth : Math.Min(depth, BinanceVenue.MaxBookDepth)).ToString(CultureInfo.InvariantCulture),
+            ["limit"] = depth.ToString(CultureInfo.InvariantCulture),
         };
         using JsonDocument doc = await _http.GetPublicAsync(_http.Prefix + "/depth", query, BinanceVenue.Weights.BookSnapshot, ct).ConfigureAwait(false);
         JsonElement root = doc.RootElement;
@@ -421,7 +516,14 @@ public sealed class BinanceDataClient : DataClientBase
             deltas.Add(new OrderBookDelta(marketKey, BookAction.Add, new BookOrder(OrderSide.Sell, instrument.MakePrice(level[0].DecValue()), instrument.MakeQuantity(level[1].DecValue()), ++orderId), RecordFlags.None, sequence, now, now));
         }
 
-        HandleData(new OrderBookDeltas(marketKey, deltas, RecordFlags.Snapshot | RecordFlags.Last, sequence, now, now));
+        lock (_subscriptions)
+        {
+            if (book.Overflow || !_books.TryGetValue(marketKey, out var active) || active != book) { return; }
+            book.Sequence = sequence;
+            HandleData(new OrderBookDeltas(marketKey, deltas, RecordFlags.Snapshot | RecordFlags.Last, sequence, now, now));
+            foreach (var queued in book.Pending) { ApplyIfNewer(book, queued); }
+            book.Pending.Clear();
+        }
     }
 
     // ----- Historical requests -----
@@ -494,28 +596,35 @@ public sealed class BinanceDataClient : DataClientBase
         IReadOnlyList<FundingRateUpdate> rates = await BinanceHistory.FetchFundingRatesAsync(
             _http,
             request.MarketKey,
-            request.Start?.ToMilliseconds(),
+            request.Start is { } start ? CeilingMilliseconds(start) : null,
             request.End?.ToMilliseconds(),
             request.Limit,
             ct).ConfigureAwait(false);
         return rates.Cast<IData>().ToList();
     }
 
+    private static long CeilingMilliseconds(UnixNanos time) =>
+        (long)decimal.Ceiling(time.Value / (decimal)UnixNanos.NanosPerMillisecond);
+
     private async Task<IReadOnlyList<IData>> FetchTradesAsync(RequestTradeTicks request, CancellationToken ct)
     {
         Instrument instrument = RequireLoaded(_instruments.Find(request.MarketKey) ?? Services.Cache.Instrument(request.MarketKey), request.MarketKey);
 
+        if (request.Limit is <= 0 || (request.Start is { } lower && request.End is { } upper
+            && CeilingMilliseconds(lower) > upper.ToMilliseconds())) { return []; }
+        // Recent trades do not accept time bounds. Read their full page before trimming.
+        bool recentWindow = !_config.UseAggTrades && (request.Start.HasValue || request.End.HasValue);
         string path = _http.Prefix + (_config.UseAggTrades ? "/aggTrades" : "/trades");
         Dictionary<string, string> query = new()
         {
             ["symbol"] = BinanceVenue.ToRawSymbol(request.MarketKey),
-            ["limit"] = Math.Min(BinanceVenue.TradePage, request.Limit ?? BinanceVenue.TradePage).ToString(CultureInfo.InvariantCulture),
+            ["limit"] = Math.Min(BinanceVenue.TradePage, recentWindow ? BinanceVenue.TradePage : request.Limit ?? BinanceVenue.TradePage).ToString(CultureInfo.InvariantCulture),
         };
         if (_config.UseAggTrades)
         {
             if (request.Start is { } s)
             {
-                query["startTime"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
+                query["startTime"] = CeilingMilliseconds(s).ToString(CultureInfo.InvariantCulture);
             }
 
             if (request.End is { } e)
@@ -531,11 +640,13 @@ public sealed class BinanceDataClient : DataClientBase
             bool buyerIsMaker = t.Bool("m") || t.Bool("isBuyerMaker");
             string id = t.Has("a") ? t.Long("a").ToString(CultureInfo.InvariantCulture) : t.Long("id").ToString(CultureInfo.InvariantCulture);
             UnixNanos ts = t.Has("T") ? t.Ms("T") : t.Ms("time");
+            if ((request.Start.HasValue && ts < request.Start.Value) || (request.End.HasValue && ts > request.End.Value)) { continue; }
             trades.Add(new TradeTick(instrument.Id, instrument.MakePrice(t.Has("p") ? t.Dec("p") : t.Dec("price")), instrument.MakeQuantity(t.Has("q") ? t.Dec("q") : t.Dec("qty")),
                 buyerIsMaker ? AggressorSide.Seller : AggressorSide.Buyer, new TradeId(id), ts, ts));
         }
 
-        return trades;
+        if (request.Limit is not { } cap) { return trades; }
+        return request.Start is null ? [.. trades.TakeLast(cap)] : [.. trades.Take(cap)];
     }
 }
 
