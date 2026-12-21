@@ -913,6 +913,25 @@ public sealed class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task A_futures_bid_cancellation_does_not_cancel_the_resting_offer()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        foreach (OrderSide side in new[] { OrderSide.Buy, OrderSide.Sell })
+        {
+            LimitOrder order = rig.Orders.Limit(_perp, side, rig.Instrument.MakeQuantity(0.001m), rig.Instrument.MakePrice(50000m));
+            TrackedOrders.Accept(order, rig.Client.AccountId, side == OrderSide.Buy ? "901" : "902");
+            rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        }
+
+        await rig.Client.CancelAllOrdersAsync(
+            new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, _strategy, _perp, OrderSide.Buy, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Empty(rig.Server.RequestsTo("/derivatives/api/v3/cancelallorders"));
+        Assert.Equal("901", Form(Assert.Single(rig.Server.RequestsTo("/derivatives/api/v3/cancelorder")))["order_id"]);
+    }
+
+    [Fact]
     public async Task A_futures_cancel_all_names_the_contract_because_this_platform_takes_one()
     {
         // Unlike its spot sibling, which has no symbol on its cancel-all and therefore cannot honour a scoped
@@ -1080,5 +1099,46 @@ public sealed class KrakenExecutionClientTests
             futures.Except(spot, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray());
 
         Assert.Empty(spot.Except(futures, StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("XXBTZUSD", "BTC-USD")]
+    [InlineData("XBTUSD", "BTC-USD")]
+    [InlineData("xbt/usd", "BTC-USD")]
+    [InlineData("SOLUSD", "SOL-USD")]
+    [InlineData("XETHXXBT", "ETH-BTC")]
+    public async Task The_catalog_identifies_orders_and_fills_by_rest_alias(string alias, string symbol)
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        rig.Routes.On("POST", "/0/private/OpenOrders", KrakenPayloads.Envelope("""
+            {"open":{"A1":{"status":"open","opentm":1790359841.1382287,"descr":{"pair":"PAIR","type":"buy","ordertype":"limit","price":"50000.0"},"vol":"0.5","vol_exec":"0.2","price":"50000.0"}}}
+            """.Replace("PAIR", alias, StringComparison.Ordinal)));
+        rig.Routes.On("POST", "/0/private/TradesHistory", KrakenPayloads.Envelope("""
+            {"trades":{"TRADE-1":{"ordertxid":"A1","pair":"PAIR","time":1790359841.1382287,"type":"buy","ordertype":"limit","price":"50000.0","cost":"25000.0","fee":"40.0","vol":"0.5"}},"count":1}
+            """.Replace("PAIR", alias, StringComparison.Ordinal)));
+        MarketKey id = MarketKey.Parse("bx-market:v2/KRAKEN/" + symbol);
+        Assert.Equal(id, Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, true, CancellationToken.None)).MarketKey);
+        Assert.Equal(id, Assert.Single(await rig.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None)).MarketKey);
+    }
+
+    [Fact]
+    public async Task A_missing_venue_id_cancels_by_client_id()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        ClientOrderId clientId = new("LOCAL-1");
+        await rig.Client.CancelOrderAsync(new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy,
+            _btc, clientId, null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        var form = Form(Assert.Single(rig.Server.RequestsTo("/0/private/CancelOrder")));
+        Assert.Equal(clientId.Value, form["cl_ord_id"]);
+        Assert.False(form.ContainsKey("txid"));
+    }
+
+    [Theory]
+    [InlineData("wss://proxy.example:8443", "wss://proxy.example:8443/v2")]
+    [InlineData("ws://recorder:9000", "ws://recorder:9000/v2")]
+    [InlineData("wss://ws.kraken.com", "wss://ws-auth.kraken.com/v2")]
+    public void The_private_socket_respects_the_configured_origin(string url, string expected)
+    {
+        Assert.Equal(new Uri(expected), KrakenVenue.PrivateWsAddress(new KrakenExecutionClientConfig { BaseUrlWs = url }));
     }
 }
