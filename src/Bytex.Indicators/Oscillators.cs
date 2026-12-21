@@ -156,7 +156,8 @@ public sealed class RateOfChange : Indicator
         _window.Add(value);
         HasInputs = true;
         IsInitialized = _window.IsFull && _window.Oldest != 0m;
-        Value = IsInitialized ? (value - _window.Oldest) / _window.Oldest * Scales.Percent : 0m;
+        // A share of the older price's size: dividing by the price itself turns the sign over below zero.
+        Value = IsInitialized ? (value - _window.Oldest) / Math.Abs(_window.Oldest) * Scales.Percent : 0m;
     }
 
     public override void Reset()
