@@ -100,6 +100,43 @@ public sealed class BinanceDataClientStreamTests
         }
     }
 
+    [Fact]
+    public async Task Failed_market_handshake_closes_the_public_stream_before_retry()
+    {
+        Routes routes = new Routes().On("GET", "/fapi/v1/exchangeInfo", BinancePayloads.FuturesExchangeInfo);
+        await using LoopbackServer server = new(routes.Handle) { RefusedWebSocketPath = "/market/stream" };
+        using TestTradingRuntime runtime = new();
+        BinanceDataClient client = new(new ClientId("BINANCE"), new BinanceDataClientConfig
+        {
+            AccountType = BinanceAccountType.UsdMFutures,
+            BaseUrlHttp = server.HttpBase,
+            BaseUrlWs = server.WsBase,
+            InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
+        }, runtime.Services);
+        client.AttachSink(new RecordingDataSink());
+
+        try
+        {
+            await Assert.ThrowsAsync<System.Net.WebSockets.WebSocketException>(() =>
+                client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout));
+            WsSession first = await server.NextSessionAsync();
+            Assert.Equal("/public/stream", first.Path);
+            // A live orphan would still carry this SUBSCRIBE even though ConnectAsync failed.
+            await client.SubscribeAsync(Commands.Quotes(_perpBtc), CancellationToken.None);
+            await Assert.ThrowsAsync<System.Threading.Channels.ChannelClosedException>(() => first.ReceiveTextAsync());
+            await client.UnsubscribeAsync(new UnsubscribeQuoteTicks(_perpBtc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+
+            server.RefusedWebSocketPath = null;
+            await client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+            string[] paths = [(await server.NextSessionAsync()).Path, (await server.NextSessionAsync()).Path];
+            Assert.Equal(["/market/stream", "/public/stream"], paths.Order(StringComparer.Ordinal));
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
     [Theory]
     [InlineData(BinanceAccountType.Spot, 2, "/stream", null, "/api/v3/exchangeInfo")]
     [InlineData(BinanceAccountType.UsdMFutures, 2, "/public/stream", "/market/stream", "/fapi/v1/exchangeInfo")]
