@@ -130,6 +130,22 @@ public sealed class LiquidationTests
     }
 
     [Fact]
+    public void The_position_report_names_a_liquidation_as_its_exit()
+    {
+        // The venue tags its closing order so a report can tell it from the account's own market close.
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 47_400.0m, 47_400.0m)
+            .Quote(3000, 47_400.0m, 47_400.0m)
+            .Run();
+
+        PositionReportRow row = Assert.Single(sim.Engine.GetResult().Positions);
+        Assert.NotNull(row.TsClosed);
+        Assert.Equal("liquidation", row.ExitReason);
+    }
+
+    [Fact]
     public void A_short_is_liquidated_when_the_market_goes_up()
     {
         using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());

@@ -672,7 +672,7 @@ public sealed record PositionReportRow(
     PositionId PositionId, StrategyId StrategyId, MarketKey MarketKey, PositionSide EntrySide, PositionSide Side, Quantity Quantity, Quantity PeakQuantity,
     decimal AvgPxOpen, decimal? AvgPxClose, Money RealizedPnl, Money? UnrealizedPnl, decimal RealizedReturn, UnixNanos TsOpened, UnixNanos? TsClosed, TimeSpan? Duration)
 {
-    /// <summary>Closing order reason, including shutdown for a requested Paper close. Null while open.</summary>
+    /// <summary>Closing order reason, including shutdown for a requested Paper close and liquidation for a venue close. Null while open.</summary>
     public string? ExitReason { get; init; }
 
     public static PositionReportRow From(Position p, Cache cache)
@@ -700,6 +700,10 @@ public sealed record PositionReportRow(
             if (order.IsReduceOnly && tag == "SHUTDOWN")
             {
                 return "shutdown";
+            }
+            if (order.IsReduceOnly && tag == SimulatedExchange.LiquidationTag)
+            {
+                return "liquidation";
             }
             if (tag.StartsWith("exit:", StringComparison.OrdinalIgnoreCase) && tag.Length > 5)
             {
