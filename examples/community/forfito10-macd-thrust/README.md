@@ -6,13 +6,11 @@ to reduce entries in sideways markets.
 
 ## Idea
 
-A MACD signal-line cross on its own fires constantly in sideways markets and
-the fees eat the account. This document requires three things at once:
+A standalone MACD crossover can generate repeated entries in sideways markets. This strategy combines the crossover with trend and strength filters designed to reduce such entries. This document requires three things at once:
 
 - **Thrust:** the MACD line (12/26/9) crosses above its signal line — the
   histogram turns positive.
-- **Trend:** EMA(20) is above EMA(50), so the cross happens inside an uptrend,
-  not against one.
+- **Trend:** The strategy defines an uptrend as EMA(20) > EMA(50).
 - **Strength:** ADX(14) is above 25, so entries require the trend-strength
   reading to clear that threshold.
 
@@ -99,7 +97,7 @@ varying `adxMin` / `stopAtr` / `targetR`:
 | adxMin | stopAtr | targetR | PnL % | Win % |
 |---|---|---|---|---|
 | 20 | 1.5 | 2.5 | −7.08 | 22.9 |
-| 25 | 1.5 | 2.5 | −6.12 | — |
+| 25 | 1.5 | 2.5 | −6.12 | 21.3 |
 | 22 | 2.0 | 2.5 | −2.40 | 21.9 |
 | 25 | 2.0 | 2.0 | +2.87 | 34.5 |
 | 25 | 2.0 | 2.5 | +2.47 | 25.9 |
@@ -188,5 +186,4 @@ It writes the four parameter variants and their reports under
 `ablation-runs/` and prints the table from the four `result.json` files.
 
 AI disclosure: AI tools were used to draft the document and this README;
-validation, catalog build and backtest were run for real, and every number
-above is engine output checked against the run logs.
+validation, catalog build and backtest were run for real. The reported strategy metrics were checked against the engine output.
