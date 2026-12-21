@@ -203,6 +203,28 @@ public sealed class NodeStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Module_names_with_different_punctuation_keep_separate_state_after_restart()
+    {
+        NodeStoreConfig config = new() { Directory = _directory };
+        RuntimeModuleId plain = new("Momentum_BTC-001");
+        RuntimeModuleId colon = new("Momentum:BTC-001");
+        RuntimeModuleId slash = new("Momentum/BTC-001");
+        await using (NodeStore store = new(config))
+        {
+            store.SaveState(plain, new Dictionary<string, byte[]> { ["size"] = [1] });
+            store.SaveState(colon, new Dictionary<string, byte[]> { ["size"] = [2] });
+            store.SaveState(slash, new Dictionary<string, byte[]> { ["size"] = [3] });
+        }
+
+        await using NodeStore restored = new(config);
+        Assert.Equal(new byte[] { 1 }, restored.LoadState(plain)!["size"]);
+        Assert.Equal(new byte[] { 2 }, restored.LoadState(colon)!["size"]);
+        Assert.Equal(new byte[] { 3 }, restored.LoadState(slash)!["size"]);
+        Assert.Null(restored.LoadState(new RuntimeModuleId("Momentum+BTC-001")));
+        Assert.True(File.Exists(Path.Combine(restored.StateDirectory, "Momentum_BTC-001.json")));
+    }
+
+    [Fact]
     public async Task A_module_cannot_read_the_reserved_legacy_component_path()
     {
         await using NodeStore store = new(new NodeStoreConfig { Directory = _directory });

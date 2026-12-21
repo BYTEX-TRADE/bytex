@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -334,9 +335,15 @@ public sealed class NodeStore : IAsyncDisposable
 
     private string StatePath(RuntimeModuleId runtimeModuleId)
     {
-        // Keep existing module and component paths. The old node.* names
-        // belong to the node, even on a case-insensitive filesystem.
         string name = Sanitize(runtimeModuleId.Value);
+        if (name != runtimeModuleId.Value)
+        {
+            // The old lossy name may belong to a different module with a literal underscore.
+            string id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(runtimeModuleId.Value)));
+            return Path.Combine(StateDirectory, "modules", $"id-{id}.json");
+        }
+
+        // The old node.* names belong to the node, even on a case-insensitive filesystem.
         string file = name + ".json";
         return name.StartsWith("node.", StringComparison.OrdinalIgnoreCase)
             ? Path.Combine(StateDirectory, "modules", file)
