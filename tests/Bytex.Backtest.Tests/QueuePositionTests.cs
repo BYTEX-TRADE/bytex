@@ -1,6 +1,7 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 
 namespace Bytex.Backtest.Tests;
 
@@ -145,6 +146,24 @@ public sealed class QueuePositionTests
             .Run();
 
         Assert.Equal(4m, sim.Exchange.SizeAhead(order!));
+    }
+
+    [Fact]
+    public void Changing_only_the_price_precision_preserves_the_next_maker_fill()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? first = null;
+        LimitOrder? second = null;
+        sim.Quote(1000, bid: 99.99m, ask: 100.01m)
+            .At(1500, s => first = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), Price.Parse("100.00"))))
+            .At(1600, s => second = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), Price.Parse("100.00"))))
+            .At(1700, s => s.Modify(first!, price: Price.Parse("100")))
+            .Trade(2000, 100m, size: 1m, aggressor: AggressorSide.Seller)
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, first!.Status);
+        Assert.Equal(LiquiditySide.Maker, sim.SingleFill(first).LiquiditySide);
+        Assert.Empty(sim.Fills(second!));
     }
 
     [Fact]
