@@ -662,7 +662,10 @@ public sealed class NodeControlServer : IAsyncDisposable
 
             case ControlProtocol.CmdResume:
                 _log.LogWarning("Control channel: release requested");
-                _node.Resume();
+                if (!_node.TryResume())
+                {
+                    _log.LogWarning("Control channel: cannot release a recovery-only venue");
+                }
                 SendFromLoop(ControlProtocol.Status, StatusPayload);
                 break;
             case ControlProtocol.CmdLimits:

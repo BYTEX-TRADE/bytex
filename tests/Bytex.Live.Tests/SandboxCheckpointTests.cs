@@ -8,6 +8,7 @@ using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Plugins;
+using Bytex.Live.Control;
 using Bytex.Live.Persistence;
 using Bytex.Live.Sandbox;
 using Bytex.Live.Tests.Support;
@@ -134,6 +135,38 @@ public sealed class SandboxCheckpointTests
         rig.Node.Build();
         rig.Venue.RequireRecoveryCloseOnly();
         await Assert.ThrowsAsync<InvalidDataException>(() => rig.Start());
+    }
+
+    [Fact]
+    public async Task Recovery_only_resume_over_control_keeps_the_session_usable()
+    {
+        using TestDirectory dir = new();
+        await using (Rig first = new(dir.Path, halted: false)) { await first.Start(); }
+        await using Rig restored = new(dir.Path);
+        restored.Node.Build();
+        restored.Venue.RequireRecoveryCloseOnly();
+        await restored.Start();
+        Assert.True(restored.Venue.RecoveryReady);
+
+        string channel = "ctl-" + Guid.NewGuid().ToString("N")[..12];
+        await using NodeControlServer server = new(channel, restored.Node, TimeSpan.Zero);
+        server.Start();
+        await using var client = await NodeControlClient.ConnectAsync(channel, Timeout);
+        using CancellationTokenSource deadline = new(Timeout);
+        await using var messages = client.ReadAsync(deadline.Token).GetAsyncEnumerator();
+        Assert.True(await messages.MoveNextAsync());
+        Assert.Equal(ControlProtocol.Hello, messages.Current.Type);
+
+        await client.ResumeAsync();
+        Assert.True(await messages.MoveNextAsync());
+        Assert.Equal(ControlProtocol.Status, messages.Current.Type);
+        Assert.True(messages.Current.Payload!.Value.GetProperty("halted").GetBoolean());
+
+        await client.RequestStatusAsync();
+        Assert.True(await messages.MoveNextAsync());
+        Assert.Equal(ControlProtocol.Status, messages.Current.Type);
+        Assert.True(messages.Current.Payload!.Value.GetProperty("halted").GetBoolean());
+        Assert.Throws<InvalidOperationException>(restored.Node.Resume);
     }
 
     [Fact]
