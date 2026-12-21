@@ -566,7 +566,8 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 _freshBars.Add(series.MarketKey);
             }
         }
-        if (data is Bar close && close.CandleSeries.IsProvider)
+        // Forming updates share the close timestamp and must not reserve it for recovery.
+        if (data is Bar { IsRevision: false } close && close.CandleSeries.IsProvider)
         {
             MarketKey market = close.CandleSeries.MarketKey;
             if (!_cleanupBars.TryGetValue(market, out var previous) || close.EventTime > previous.EventTime)
