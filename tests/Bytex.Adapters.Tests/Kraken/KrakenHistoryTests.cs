@@ -494,4 +494,27 @@ public sealed class KrakenHistoryTests
         Assert.NotEmpty(spot.RequestsTo("/0/public/OHLC"));
         Assert.NotEmpty(futures.RequestsTo(CandlesPath));
     }
+
+    [Fact]
+    public async Task Unanchored_futures_walk_beyond_the_first_page_and_reject_non_time_bars()
+    {
+        const long end = 1_800_000_000;
+        await using LoopbackServer server = new(request =>
+        {
+            long from = long.Parse(request.Query("from")!, CultureInfo.InvariantCulture);
+            int count = (int)Math.Min(2000, (end - from) / 3600);
+            string rows = string.Join(",", Enumerable.Range(0, count).Select(i =>
+                FormattableString.Invariant($"{{\"time\":{(from + i * 3600) * 1000},\"open\":1,\"high\":1,\"low\":1,\"close\":1,\"volume\":1}}")));
+            return StubResponse.Json("{\"candles\":[" + rows + "],\"more_candles\":" + (count == 2000 ? "true" : "false") + "}");
+        });
+        using KrakenHttp http = FuturesHttp(server);
+        var now = UnixNanos.FromSeconds(end);
+        var bars = await KrakenHistory.FetchBarsAsync(http, Futures(), _futuresBars, null, null, 2500, now);
+        Assert.Equal(2500, bars.Count);
+        Assert.Equal(now, bars[^1].EventTime);
+        Assert.Equal(2, server.Requests.Count);
+        CandleSeries ticks = new(_futuresBars.MarketKey, new SamplingRule(1, SamplingMethod.Tick, PriceType.Last));
+        await Assert.ThrowsAsync<ArgumentException>(() => KrakenHistory.FetchBarsAsync(http, Futures(), ticks, null, null, 1, now));
+        Assert.Equal(2, server.Requests.Count);
+    }
 }

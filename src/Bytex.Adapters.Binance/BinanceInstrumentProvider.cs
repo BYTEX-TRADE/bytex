@@ -404,7 +404,7 @@ public sealed class BinanceInstrumentProvider : InstrumentProviderBase
         // From the venue's own contractType field and never from the symbol. The coin-margined family is why that
         // matters here: its perpetuals are spelled BTCUSD_PERP and its quarterlies BTCUSD_261225, so a reader
         // splitting on the underscore would have called every one of them dated.
-        if (contractType == BinanceVenue.PerpetualContractType)
+        if (BinanceVenue.IsPerpetual(contractType))
         {
             return new CryptoPerpetual(spec);
         }

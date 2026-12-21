@@ -18,6 +18,27 @@ CreatedTime range, row count, byte count, SHA-256 digest, and ordinal. A segment
 holds at most 100,000 rows. Reads verify committed object size and digest before
 deserialization. Range pruning consults manifest metadata, not filenames.
 
+## Pin a dataset for replay
+
+Pause recording and maintenance before taking a multi-stream snapshot. Use a fresh
+destination outside the source tree, with enough space for its active segments.
+
+```sh
+bytex catalog snapshot --path ./catalog --destination ./revisions/experiment-42
+```
+
+Record the printed SHA-256 revision with the experiment. For each backtest data
+entry, set `catalogPath` to the snapshot directory and `catalogRevision` to that
+digest. Both buffered and chunked replay check the expected revision. Keep the
+strategy bytes, Engine build, simulation settings and any RNG seeds with it.
+
+The local snapshot contains the instrument definitions, empty-history metadata,
+commit manifests and checksum-verified active segments. The Engine publishes the
+directory after validation and serves it as read-only when opened as a MarketArchive.
+The source can then be extended or consolidated independently. The digest identifies
+the captured inventory, including object keys and hashes. A replay specifying the
+expected digest rejects a substituted revision. Store that digest outside the archive.
+
 ## Publication And Recovery
 
 All chunks of one stream batch are staged under unique names, verified, and then

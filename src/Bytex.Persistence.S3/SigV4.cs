@@ -47,6 +47,10 @@ internal static class SigV4
         string amzDate = now.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
         string dateStamp = now.UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
 
+        request.Headers.Authorization = null;
+        request.Headers.Remove("x-amz-date");
+        request.Headers.Remove("x-amz-content-sha256");
+        request.Headers.Remove("x-amz-security-token");
         request.Headers.TryAddWithoutValidation("x-amz-date", amzDate);
         request.Headers.TryAddWithoutValidation("x-amz-content-sha256", payloadHash);
         if (!string.IsNullOrEmpty(credentials.SessionToken))
@@ -60,7 +64,8 @@ internal static class SigV4
         SortedDictionary<string, string> headers = new(StringComparer.Ordinal) { ["host"] = host };
         foreach ((string name, IEnumerable<string> values) in Enumerate(request))
         {
-            headers[name.ToLowerInvariant()] = string.Join(",", values.Select(v => v.Trim()));
+            headers[name.ToLowerInvariant()] = string.Join(",", values.Select(v =>
+                string.Join(' ', v.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries))));
         }
 
         string canonicalHeaders = string.Concat(headers.Select(h => $"{h.Key}:{h.Value}\n"));
@@ -130,15 +135,15 @@ internal static class SigV4
         foreach (string part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
         {
             int equals = part.IndexOf('=', StringComparison.Ordinal);
-            pairs.Add(equals < 0
-                ? (Uri.UnescapeDataString(part), string.Empty)
-                : (Uri.UnescapeDataString(part[..equals]), Uri.UnescapeDataString(part[(equals + 1)..])));
+            string key = equals < 0 ? part : part[..equals];
+            string value = equals < 0 ? string.Empty : part[(equals + 1)..];
+            pairs.Add((Encode(Uri.UnescapeDataString(key)), Encode(Uri.UnescapeDataString(value))));
         }
 
         return string.Join('&', pairs
             .OrderBy(p => p.Key, StringComparer.Ordinal)
             .ThenBy(p => p.Value, StringComparer.Ordinal)
-            .Select(p => $"{Encode(p.Key)}={Encode(p.Value)}"));
+            .Select(p => $"{p.Key}={p.Value}"));
     }
 
     /// <summary>

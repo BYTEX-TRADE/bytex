@@ -4,7 +4,7 @@ using StackExchange.Redis;
 namespace Bytex.Persistence.Redis;
 
 /// <summary>
-/// What Redis serves this engine: the ten key operations every backing store provides, plus the one that is Redis's
+/// What Redis serves this engine: the key operations every backing store provides, plus the one that is Redis's
 /// own. The store above talks to <see cref="IKeyValueStore"/> and knows nothing about this; the bus needs a stream,
 /// which not every store has, so it asks for this instead.
 /// </summary>
@@ -39,11 +39,31 @@ internal sealed class RedisStore : IRedisStore
 
     public void SetAdd(string key, string member) => _db.SetAdd(key, member);
 
+    public void SetRemove(string key, string member) => _db.SetRemove(key, member);
+
     public IReadOnlyList<string> ListRange(string key) => _db.ListRange(key).Select(v => (string)v!).ToList();
 
     public long ListLength(string key) => _db.ListLength(key);
 
     public void ListRightPush(string key, string value) => _db.ListRightPush(key, value);
+
+    public string? ListLast(string key) => (string?)_db.ListGetByIndex(key, -1);
+
+    public void ReplaceList(string key, int expectedCount, IReadOnlyList<string> values)
+    {
+        RedisValue[] entries = [.. values.Select(value => (RedisValue)value)];
+        ITransaction transaction = _db.CreateTransaction();
+        transaction.AddCondition(Condition.ListLengthEqual(key, expectedCount));
+        Task<bool> removed = transaction.KeyDeleteAsync(key);
+        Task<long> appended = transaction.ListRightPushAsync(key, entries);
+        if (!transaction.Execute())
+        {
+            throw new InvalidOperationException("The saved event stream changed during repair.");
+        }
+
+        _ = removed.GetAwaiter().GetResult();
+        _ = appended.GetAwaiter().GetResult();
+    }
 
     public void KeyDelete(string key) => _db.KeyDelete(key);
 

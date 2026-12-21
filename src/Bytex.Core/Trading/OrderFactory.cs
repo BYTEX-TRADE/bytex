@@ -1,4 +1,5 @@
 using System.Globalization;
+using Bytex.Core.Caching;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
@@ -78,6 +79,8 @@ public sealed class OrderListIdGenerator
 /// </summary>
 public sealed class OrderFactory
 {
+    internal ICache? OwnershipCache { get; set; }
+    private readonly string _tag;
     private readonly ClientOrderIdGenerator _orderIds;
     private readonly OrderListIdGenerator _listIds;
     private readonly IClock _clock;
@@ -94,6 +97,7 @@ public sealed class OrderFactory
         StrategyId = strategyId;
         _clock = clock;
         StrategyId forIds = idOwner ?? strategyId;
+        _tag = forIds.Tag;
         _orderIds = new ClientOrderIdGenerator(moduleHostId, forIds, clock, initialOrderCount, useHyphens);
         _listIds = new OrderListIdGenerator(moduleHostId, forIds, clock, initialListCount);
     }
@@ -116,9 +120,37 @@ public sealed class OrderFactory
         _listIds.Reset();
     }
 
-    public ClientOrderId GenerateClientOrderId() => _orderIds.Generate();
+    public ClientOrderId GenerateClientOrderId()
+    {
+        ClientOrderId candidate;
+        do
+        {
+            if (OwnershipCache is Cache cache)
+            {
+                _orderIds.SetCount(cache.ReserveOrderSequence(ModuleHostId.Tag, _tag, false, _orderIds.Count));
+            }
 
-    public OrderListId GenerateOrderListId() => _listIds.Generate();
+            candidate = _orderIds.Generate();
+        }
+        while (OwnershipCache?.OrderExists(candidate) == true);
+        return candidate;
+    }
+
+    public OrderListId GenerateOrderListId()
+    {
+        OrderListId candidate;
+        do
+        {
+            if (OwnershipCache is Cache cache)
+            {
+                _listIds.SetCount(cache.ReserveOrderSequence(ModuleHostId.Tag, _tag, true, _listIds.Count));
+            }
+
+            candidate = _listIds.Generate();
+        }
+        while (OwnershipCache?.OrderList(candidate) is not null);
+        return candidate;
+    }
 
     private OrderParams Params(MarketKey marketKey, OrderSide side, Quantity quantity, TimeInForce tif, bool postOnly, bool reduceOnly, bool quoteQuantity,
         TriggerType emulationTrigger, MarketKey? triggerMarketKey, ContingencyType contingency, OrderListId? listId, IReadOnlyList<ClientOrderId>? linked,
@@ -127,7 +159,7 @@ public sealed class OrderFactory
         ModuleHostId = ModuleHostId,
         StrategyId = StrategyId,
         MarketKey = marketKey,
-        ClientOrderId = clientOrderId ?? _orderIds.Generate(),
+        ClientOrderId = clientOrderId ?? GenerateClientOrderId(),
         Side = side,
         Quantity = quantity,
         TimeInForce = tif,
@@ -151,54 +183,54 @@ public sealed class OrderFactory
     public MarketOrder Market(MarketKey marketKey, OrderSide side, Quantity quantity, TimeInForce timeInForce = TimeInForce.Gtc, bool reduceOnly = false,
         bool quoteQuantity = false, OrderScheduleId? orderScheduleId = null, IReadOnlyDictionary<string, string>? orderScheduleParams = null, IReadOnlyList<string>? tags = null,
         ClientOrderId? clientOrderId = null) =>
-        MarketOrder.Create(Params(marketKey, side, quantity, timeInForce, false, reduceOnly, quoteQuantity, TriggerType.Default, null, ContingencyType.None, null, null, null, orderScheduleId, orderScheduleParams, null, tags, clientOrderId));
+        Construct(() => MarketOrder.Create(Params(marketKey, side, quantity, timeInForce, false, reduceOnly, quoteQuantity, TriggerType.Default, null, ContingencyType.None, null, null, null, orderScheduleId, orderScheduleParams, null, tags, clientOrderId)));
 
     public LimitOrder Limit(MarketKey marketKey, OrderSide side, Quantity quantity, Price price, TimeInForce timeInForce = TimeInForce.Gtc, UnixNanos? expireTime = null,
         bool postOnly = false, bool reduceOnly = false, bool quoteQuantity = false, Quantity? displayQuantity = null, TriggerType emulationTrigger = TriggerType.Default,
         MarketKey? triggerMarketKey = null, OrderScheduleId? orderScheduleId = null, IReadOnlyDictionary<string, string>? orderScheduleParams = null, IReadOnlyList<string>? tags = null,
         ClientOrderId? clientOrderId = null) =>
-        LimitOrder.Create(Params(marketKey, side, quantity, timeInForce, postOnly, reduceOnly, quoteQuantity, emulationTrigger, triggerMarketKey, ContingencyType.None, null, null, null, orderScheduleId, orderScheduleParams, null, tags, clientOrderId), price, expireTime, displayQuantity);
+        Construct(() => LimitOrder.Create(Params(marketKey, side, quantity, timeInForce, postOnly, reduceOnly, quoteQuantity, emulationTrigger, triggerMarketKey, ContingencyType.None, null, null, null, orderScheduleId, orderScheduleParams, null, tags, clientOrderId), price, expireTime, displayQuantity));
 
     public StopMarketOrder StopMarket(MarketKey marketKey, OrderSide side, Quantity quantity, Price triggerPrice, TriggerType triggerType = TriggerType.Default,
         TimeInForce timeInForce = TimeInForce.Gtc, UnixNanos? expireTime = null, bool reduceOnly = false, bool quoteQuantity = false, TriggerType emulationTrigger = TriggerType.Default,
         MarketKey? triggerMarketKey = null, OrderScheduleId? orderScheduleId = null, IReadOnlyDictionary<string, string>? orderScheduleParams = null, IReadOnlyList<string>? tags = null,
         ClientOrderId? clientOrderId = null) =>
-        StopMarketOrder.Create(Params(marketKey, side, quantity, timeInForce, false, reduceOnly, quoteQuantity, emulationTrigger, triggerMarketKey, ContingencyType.None, null, null, null, orderScheduleId, orderScheduleParams, null, tags, clientOrderId), triggerPrice, triggerType, expireTime);
+        Construct(() => StopMarketOrder.Create(Params(marketKey, side, quantity, timeInForce, false, reduceOnly, quoteQuantity, emulationTrigger, triggerMarketKey, ContingencyType.None, null, null, null, orderScheduleId, orderScheduleParams, null, tags, clientOrderId), triggerPrice, triggerType, expireTime));
 
     public StopLimitOrder StopLimit(MarketKey marketKey, OrderSide side, Quantity quantity, Price price, Price triggerPrice, TriggerType triggerType = TriggerType.Default,
         TimeInForce timeInForce = TimeInForce.Gtc, UnixNanos? expireTime = null, bool postOnly = false, bool reduceOnly = false, bool quoteQuantity = false, Quantity? displayQuantity = null,
         TriggerType emulationTrigger = TriggerType.Default, MarketKey? triggerMarketKey = null, OrderScheduleId? orderScheduleId = null, IReadOnlyDictionary<string, string>? orderScheduleParams = null,
         IReadOnlyList<string>? tags = null, ClientOrderId? clientOrderId = null) =>
-        StopLimitOrder.Create(Params(marketKey, side, quantity, timeInForce, postOnly, reduceOnly, quoteQuantity, emulationTrigger, triggerMarketKey, ContingencyType.None, null, null, null, orderScheduleId, orderScheduleParams, null, tags, clientOrderId), price, triggerPrice, triggerType, expireTime, displayQuantity);
+        Construct(() => StopLimitOrder.Create(Params(marketKey, side, quantity, timeInForce, postOnly, reduceOnly, quoteQuantity, emulationTrigger, triggerMarketKey, ContingencyType.None, null, null, null, orderScheduleId, orderScheduleParams, null, tags, clientOrderId), price, triggerPrice, triggerType, expireTime, displayQuantity));
 
     public MarketIfTouchedOrder MarketIfTouched(MarketKey marketKey, OrderSide side, Quantity quantity, Price triggerPrice, TriggerType triggerType = TriggerType.Default,
         TimeInForce timeInForce = TimeInForce.Gtc, UnixNanos? expireTime = null, bool reduceOnly = false, bool quoteQuantity = false, TriggerType emulationTrigger = TriggerType.Default,
         MarketKey? triggerMarketKey = null, OrderScheduleId? orderScheduleId = null, IReadOnlyDictionary<string, string>? orderScheduleParams = null, IReadOnlyList<string>? tags = null,
         ClientOrderId? clientOrderId = null) =>
-        MarketIfTouchedOrder.Create(Params(marketKey, side, quantity, timeInForce, false, reduceOnly, quoteQuantity, emulationTrigger, triggerMarketKey, ContingencyType.None, null, null, null, orderScheduleId, orderScheduleParams, null, tags, clientOrderId), triggerPrice, triggerType, expireTime);
+        Construct(() => MarketIfTouchedOrder.Create(Params(marketKey, side, quantity, timeInForce, false, reduceOnly, quoteQuantity, emulationTrigger, triggerMarketKey, ContingencyType.None, null, null, null, orderScheduleId, orderScheduleParams, null, tags, clientOrderId), triggerPrice, triggerType, expireTime));
 
     public LimitIfTouchedOrder LimitIfTouched(MarketKey marketKey, OrderSide side, Quantity quantity, Price price, Price triggerPrice, TriggerType triggerType = TriggerType.Default,
         TimeInForce timeInForce = TimeInForce.Gtc, UnixNanos? expireTime = null, bool postOnly = false, bool reduceOnly = false, bool quoteQuantity = false, Quantity? displayQuantity = null,
         TriggerType emulationTrigger = TriggerType.Default, MarketKey? triggerMarketKey = null, OrderScheduleId? orderScheduleId = null, IReadOnlyDictionary<string, string>? orderScheduleParams = null,
         IReadOnlyList<string>? tags = null, ClientOrderId? clientOrderId = null) =>
-        LimitIfTouchedOrder.Create(Params(marketKey, side, quantity, timeInForce, postOnly, reduceOnly, quoteQuantity, emulationTrigger, triggerMarketKey, ContingencyType.None, null, null, null, orderScheduleId, orderScheduleParams, null, tags, clientOrderId), price, triggerPrice, triggerType, expireTime, displayQuantity);
+        Construct(() => LimitIfTouchedOrder.Create(Params(marketKey, side, quantity, timeInForce, postOnly, reduceOnly, quoteQuantity, emulationTrigger, triggerMarketKey, ContingencyType.None, null, null, null, orderScheduleId, orderScheduleParams, null, tags, clientOrderId), price, triggerPrice, triggerType, expireTime, displayQuantity));
 
     public TrailingStopMarketOrder TrailingStopMarket(MarketKey marketKey, OrderSide side, Quantity quantity, decimal trailingOffset, TrailingOffsetType offsetType = TrailingOffsetType.Price,
         Price? triggerPrice = null, Price? activationPrice = null, TriggerType triggerType = TriggerType.Default, TimeInForce timeInForce = TimeInForce.Gtc, UnixNanos? expireTime = null,
         bool reduceOnly = false, bool quoteQuantity = false, TriggerType emulationTrigger = TriggerType.Default, MarketKey? triggerMarketKey = null, OrderScheduleId? orderScheduleId = null,
         IReadOnlyDictionary<string, string>? orderScheduleParams = null, IReadOnlyList<string>? tags = null, ClientOrderId? clientOrderId = null) =>
-        TrailingStopMarketOrder.Create(Params(marketKey, side, quantity, timeInForce, false, reduceOnly, quoteQuantity, emulationTrigger, triggerMarketKey, ContingencyType.None, null, null, null, orderScheduleId, orderScheduleParams, null, tags, clientOrderId), trailingOffset, offsetType, triggerPrice, activationPrice, triggerType, expireTime);
+        Construct(() => TrailingStopMarketOrder.Create(Params(marketKey, side, quantity, timeInForce, false, reduceOnly, quoteQuantity, emulationTrigger, triggerMarketKey, ContingencyType.None, null, null, null, orderScheduleId, orderScheduleParams, null, tags, clientOrderId), trailingOffset, offsetType, triggerPrice, activationPrice, triggerType, expireTime));
 
     public TrailingStopLimitOrder TrailingStopLimit(MarketKey marketKey, OrderSide side, Quantity quantity, decimal trailingOffset, decimal limitOffset, TrailingOffsetType offsetType = TrailingOffsetType.Price,
         Price? price = null, Price? triggerPrice = null, Price? activationPrice = null, TriggerType triggerType = TriggerType.Default, TimeInForce timeInForce = TimeInForce.Gtc, UnixNanos? expireTime = null,
         bool postOnly = false, bool reduceOnly = false, bool quoteQuantity = false, TriggerType emulationTrigger = TriggerType.Default, MarketKey? triggerMarketKey = null,
         OrderScheduleId? orderScheduleId = null, IReadOnlyDictionary<string, string>? orderScheduleParams = null, IReadOnlyList<string>? tags = null, ClientOrderId? clientOrderId = null) =>
-        TrailingStopLimitOrder.Create(Params(marketKey, side, quantity, timeInForce, postOnly, reduceOnly, quoteQuantity, emulationTrigger, triggerMarketKey, ContingencyType.None, null, null, null, orderScheduleId, orderScheduleParams, null, tags, clientOrderId), trailingOffset, limitOffset, offsetType, price, triggerPrice, activationPrice, triggerType, expireTime);
+        Construct(() => TrailingStopLimitOrder.Create(Params(marketKey, side, quantity, timeInForce, postOnly, reduceOnly, quoteQuantity, emulationTrigger, triggerMarketKey, ContingencyType.None, null, null, null, orderScheduleId, orderScheduleParams, null, tags, clientOrderId), trailingOffset, limitOffset, offsetType, price, triggerPrice, activationPrice, triggerType, expireTime));
 
     public MarketToLimitOrder MarketToLimit(MarketKey marketKey, OrderSide side, Quantity quantity, TimeInForce timeInForce = TimeInForce.Gtc, UnixNanos? expireTime = null,
         bool reduceOnly = false, bool quoteQuantity = false, Quantity? displayQuantity = null, OrderScheduleId? orderScheduleId = null, IReadOnlyDictionary<string, string>? orderScheduleParams = null,
         IReadOnlyList<string>? tags = null, ClientOrderId? clientOrderId = null) =>
-        MarketToLimitOrder.Create(Params(marketKey, side, quantity, timeInForce, false, reduceOnly, quoteQuantity, TriggerType.Default, null, ContingencyType.None, null, null, null, orderScheduleId, orderScheduleParams, null, tags, clientOrderId), expireTime, displayQuantity);
+        Construct(() => MarketToLimitOrder.Create(Params(marketKey, side, quantity, timeInForce, false, reduceOnly, quoteQuantity, TriggerType.Default, null, ContingencyType.None, null, null, null, orderScheduleId, orderScheduleParams, null, tags, clientOrderId), expireTime, displayQuantity));
 
     /// <summary>
     /// Creates an entry order with a linked stop-loss and take-profit (OTO entry, OCO exits).
@@ -209,42 +241,53 @@ public sealed class OrderFactory
         TriggerType emulationTrigger = TriggerType.Default, OrderScheduleId? entryOrderScheduleId = null, IReadOnlyDictionary<string, string>? entryOrderScheduleParams = null,
         IReadOnlyList<string>? entryTags = null, IReadOnlyList<string>? stopLossTags = null, IReadOnlyList<string>? takeProfitTags = null)
     {
-        OrderListId listId = _listIds.Generate();
-        ClientOrderId entryId = _orderIds.Generate();
-        ClientOrderId slId = _orderIds.Generate();
-        ClientOrderId tpId = _orderIds.Generate();
-        OrderSide exitSide = side.Opposite();
+        return Construct(Build);
 
-        OrderParams entryParams = Params(marketKey, side, quantity, timeInForce, entryPostOnly, false, quoteQuantity, emulationTrigger, null, ContingencyType.Oto, listId, [slId, tpId], null, entryOrderScheduleId, entryOrderScheduleParams, null, entryTags, entryId);
-        Order entry = entryType switch
+        OrderList Build()
         {
-            OrderType.Market => MarketOrder.Create(entryParams with { TimeInForce = timeInForce == TimeInForce.Gtd ? TimeInForce.Gtc : timeInForce }),
-            OrderType.Limit => LimitOrder.Create(entryParams, entryPrice ?? throw new ArgumentException("Limit entry requires a price.", nameof(entryPrice)), expireTime),
-            OrderType.StopLimit => StopLimitOrder.Create(entryParams, entryPrice ?? throw new ArgumentException("Stop-limit entry requires a price.", nameof(entryPrice)), entryTriggerPrice ?? throw new ArgumentException("Stop-limit entry requires a trigger price.", nameof(entryTriggerPrice)), TriggerType.Default, expireTime),
-            OrderType.LimitIfTouched => LimitIfTouchedOrder.Create(entryParams, entryPrice ?? throw new ArgumentException("LIT entry requires a price.", nameof(entryPrice)), entryTriggerPrice ?? throw new ArgumentException("LIT entry requires a trigger price.", nameof(entryTriggerPrice)), TriggerType.Default, expireTime),
-            OrderType.MarketIfTouched => MarketIfTouchedOrder.Create(entryParams, entryTriggerPrice ?? throw new ArgumentException("MIT entry requires a trigger price.", nameof(entryTriggerPrice)), TriggerType.Default, expireTime),
-            _ => throw new ArgumentException($"Entry order type {entryType} is not supported for bracket orders.", nameof(entryType)),
-        };
+            OrderListId listId = GenerateOrderListId();
+            ClientOrderId entryId = GenerateClientOrderId();
+            ClientOrderId slId = GenerateClientOrderId();
+            ClientOrderId tpId = GenerateClientOrderId();
+            OrderSide exitSide = side.Opposite();
+            TimeInForce exitTime = timeInForce is TimeInForce.Ioc or TimeInForce.Fok or TimeInForce.AtTheOpen or TimeInForce.AtTheClose
+                ? TimeInForce.Gtc : timeInForce;
+            if (timeInForce != TimeInForce.Gtd)
+            {
+                expireTime = null;
+            }
 
-        OrderParams slParams = Params(marketKey, exitSide, quantity, timeInForce, false, true, quoteQuantity, emulationTrigger, null, ContingencyType.Ouo, listId, [tpId], entryId, null, null, null, stopLossTags, slId);
-        Order stopLoss = stopLossType switch
-        {
-            OrderType.StopMarket => StopMarketOrder.Create(slParams, stopLossTrigger, TriggerType.Default, expireTime),
-            OrderType.StopLimit => StopLimitOrder.Create(slParams, stopLossTrigger, stopLossTrigger, TriggerType.Default, expireTime),
-            OrderType.TrailingStopMarket => TrailingStopMarketOrder.Create(slParams, 0m, TrailingOffsetType.Price, stopLossTrigger, null, TriggerType.Default, expireTime),
-            _ => throw new ArgumentException($"Stop-loss order type {stopLossType} is not supported for bracket orders.", nameof(stopLossType)),
-        };
+            OrderParams entryParams = Params(marketKey, side, quantity, timeInForce, entryPostOnly, false, quoteQuantity, emulationTrigger, null, ContingencyType.Oto, listId, [slId, tpId], null, entryOrderScheduleId, entryOrderScheduleParams, null, entryTags, entryId);
+            Order entry = entryType switch
+            {
+                OrderType.Market => MarketOrder.Create(entryParams with { TimeInForce = timeInForce is TimeInForce.Gtd or TimeInForce.AtTheOpen or TimeInForce.AtTheClose ? TimeInForce.Gtc : timeInForce }),
+                OrderType.Limit => LimitOrder.Create(entryParams, entryPrice ?? throw new ArgumentException("Limit entry requires a price.", nameof(entryPrice)), expireTime),
+                OrderType.StopLimit => StopLimitOrder.Create(entryParams, entryPrice ?? throw new ArgumentException("Stop-limit entry requires a price.", nameof(entryPrice)), entryTriggerPrice ?? throw new ArgumentException("Stop-limit entry requires a trigger price.", nameof(entryTriggerPrice)), TriggerType.Default, expireTime),
+                OrderType.LimitIfTouched => LimitIfTouchedOrder.Create(entryParams, entryPrice ?? throw new ArgumentException("LIT entry requires a price.", nameof(entryPrice)), entryTriggerPrice ?? throw new ArgumentException("LIT entry requires a trigger price.", nameof(entryTriggerPrice)), TriggerType.Default, expireTime),
+                OrderType.MarketIfTouched => MarketIfTouchedOrder.Create(entryParams, entryTriggerPrice ?? throw new ArgumentException("MIT entry requires a trigger price.", nameof(entryTriggerPrice)), TriggerType.Default, expireTime),
+                _ => throw new ArgumentException($"Entry order type {entryType} is not supported for bracket orders.", nameof(entryType)),
+            };
 
-        OrderParams tpParams = Params(marketKey, exitSide, quantity, timeInForce, takeProfitPostOnly, true, quoteQuantity, emulationTrigger, null, ContingencyType.Ouo, listId, [slId], entryId, null, null, null, takeProfitTags, tpId);
-        Order takeProfit = takeProfitType switch
-        {
-            OrderType.Limit => LimitOrder.Create(tpParams, takeProfitPrice, expireTime),
-            OrderType.LimitIfTouched => LimitIfTouchedOrder.Create(tpParams, takeProfitPrice, takeProfitPrice, TriggerType.Default, expireTime),
-            OrderType.MarketIfTouched => MarketIfTouchedOrder.Create(tpParams, takeProfitPrice, TriggerType.Default, expireTime),
-            _ => throw new ArgumentException($"Take-profit order type {takeProfitType} is not supported for bracket orders.", nameof(takeProfitType)),
-        };
+            OrderParams slParams = Params(marketKey, exitSide, quantity, exitTime, false, true, quoteQuantity, emulationTrigger, null, ContingencyType.Ouo, listId, [tpId], entryId, null, null, null, stopLossTags, slId);
+            Order stopLoss = stopLossType switch
+            {
+                OrderType.StopMarket => StopMarketOrder.Create(slParams, stopLossTrigger, TriggerType.Default, expireTime),
+                OrderType.StopLimit => StopLimitOrder.Create(slParams, stopLossTrigger, stopLossTrigger, TriggerType.Default, expireTime),
+                OrderType.TrailingStopMarket => TrailingStopMarketOrder.Create(slParams, 0m, TrailingOffsetType.Price, stopLossTrigger, null, TriggerType.Default, expireTime),
+                _ => throw new ArgumentException($"Stop-loss order type {stopLossType} is not supported for bracket orders.", nameof(stopLossType)),
+            };
 
-        return new OrderList(listId, [entry, stopLoss, takeProfit]);
+            OrderParams tpParams = Params(marketKey, exitSide, quantity, exitTime, takeProfitPostOnly, true, quoteQuantity, emulationTrigger, null, ContingencyType.Ouo, listId, [slId], entryId, null, null, null, takeProfitTags, tpId);
+            Order takeProfit = takeProfitType switch
+            {
+                OrderType.Limit => LimitOrder.Create(tpParams, takeProfitPrice, expireTime),
+                OrderType.LimitIfTouched => LimitIfTouchedOrder.Create(tpParams, takeProfitPrice, takeProfitPrice, TriggerType.Default, expireTime),
+                OrderType.MarketIfTouched => MarketIfTouchedOrder.Create(tpParams, takeProfitPrice, TriggerType.Default, expireTime),
+                _ => throw new ArgumentException($"Take-profit order type {takeProfitType} is not supported for bracket orders.", nameof(takeProfitType)),
+            };
+
+            return new OrderList(listId, [entry, stopLoss, takeProfit]);
+        }
     }
 
     /// <summary>
@@ -253,6 +296,28 @@ public sealed class OrderFactory
     public OrderList CreateList(IReadOnlyList<Order> orders)
     {
         ArgumentNullException.ThrowIfNull(orders);
-        return new OrderList(_listIds.Generate(), orders);
+        return Construct(() => new OrderList(GenerateOrderListId(), orders));
+    }
+
+    private T Construct<T>(Func<T> build)
+    {
+        int orders = _orderIds.Count;
+        int lists = _listIds.Count;
+        Cache? cache = OwnershipCache as Cache;
+        var before = cache?.OrderSequences(ModuleHostId.Tag, _tag) ?? default;
+        try
+        {
+            return build();
+        }
+        catch
+        {
+            // No order was returned. Rewind only reservations still owned by this
+            // construction; a later reservation by another factory must survive.
+            cache?.ReleaseOrderSequence(ModuleHostId.Tag, _tag, false, before.Orders, _orderIds.Count);
+            cache?.ReleaseOrderSequence(ModuleHostId.Tag, _tag, true, before.Lists, _listIds.Count);
+            _orderIds.SetCount(orders);
+            _listIds.SetCount(lists);
+            throw;
+        }
     }
 }
