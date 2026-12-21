@@ -109,6 +109,10 @@ public sealed record VenueFamily
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public required string? WsBase { get; init; }
 
+    /// <summary>A separate default WebSocket origin for execution when the family uses a different endpoint.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExecutionWsBase { get; init; }
+
     /// <summary>What a key for this family is made of, and the variables it is read from.</summary>
     public required VenueKey Key { get; init; }
 

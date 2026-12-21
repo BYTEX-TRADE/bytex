@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Bytex.Cli.Tests.Support;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
@@ -195,6 +196,70 @@ public sealed class CatalogAndBacktestCommandTests
         Assert.Empty(new MarketArchive(catalog).CandleSeriesDefinitions());
     }
 
+    [Fact]
+    public async Task SnapshotKeepsTheOriginalDataThroughAppendAndConsolidation()
+    {
+        using TempDirectory temp = new();
+        string catalog = await PreparedCatalogAsync(temp);
+        string pinned = temp.Combine("research-revision");
+        CliResult created = await CliRunner.RunAsync(["catalog", "snapshot", "--path", catalog, "--destination", pinned]);
+        Assert.True(created.ExitCode == 0, created.AllOutput);
+        MarketArchive snapshot = new(pinned);
+        string revision = Assert.IsType<string>(snapshot.SnapshotRevision);
+        Assert.Contains(revision, created.StdOut);
+        Assert.Equal(64, revision.Length);
+
+        const string laterBar = "timestamp,open,high,low,close,volume\n1700000220000,30030,30050,30020,30031,1\n";
+        CliResult append = await CliRunner.RunAsync(["catalog", "import-csv", "-p", catalog, "-f", temp.File("later.csv", laterBar),
+            "-k", "bars", "-i", "bx-market:v2/SIM/BTCUSDT", "--candle-series", CandleSeries, "--timestamp-format", "unix_ms"]);
+        Assert.True(append.ExitCode == 0, append.AllOutput);
+        CliResult compact = await CliRunner.RunAsync(["catalog", "consolidate", "--path", catalog, "--kind", "bars", "--key", CandleSeries]);
+        Assert.True(compact.ExitCode == 0, compact.AllOutput);
+        Assert.Equal(4L, Assert.Single(new MarketArchive(catalog).Entries(rows: true)).Rows);
+
+        foreach (int? chunk in new int?[] { null, 2 })
+        {
+            var config = JsonNode.Parse(BacktestConfig(pinned, "replay", null))!.AsObject();
+            config["data"]![0]!["catalogRevision"] = revision;
+            config["chunkSize"] = chunk;
+            var result = await CliRunner.RunAsync(["--log-level", "Warning", "backtest", "--config",
+                temp.File($"pinned-{chunk}.json", config.ToJsonString())], temp.Path);
+            Assert.True(result.ExitCode == 0, result.AllOutput);
+            Assert.Contains("Iterations:  3", result.StdOut);
+        }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => snapshot.WriteInstrumentsAsync(snapshot.Instruments()));
+        Assert.NotEqual(0, (await CliRunner.RunAsync(["catalog", "snapshot", "--path", catalog, "--destination", pinned])).ExitCode);
+        string instrument = Directory.GetFiles(Path.Combine(pinned, "instruments"), "*.json").Single();
+        await File.AppendAllTextAsync(instrument, " ");
+        Assert.Throws<InvalidDataException>(() => new MarketArchive(pinned).Instruments());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SnapshotRefusesCorruptOrMissingActiveSegmentWithoutPublishing(bool missing)
+    {
+        using TempDirectory temp = new();
+        string catalog = await PreparedCatalogAsync(temp);
+        string source = Directory.GetFiles(catalog, "*.parquet", SearchOption.AllDirectories).Single();
+        if (missing)
+        {
+            File.Delete(source);
+        }
+        else
+        {
+            byte[] data = await File.ReadAllBytesAsync(source);
+            data[0] ^= 1;
+            await File.WriteAllBytesAsync(source, data);
+        }
+        string target = temp.Combine("snapshot");
+        var result = await CliRunner.RunAsync(["catalog", "snapshot", "--path", catalog, "--destination", target]);
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.False(Directory.Exists(target));
+        Assert.Empty(Directory.GetDirectories(temp.Path, ".bytex-snapshot-*"));
+    }
+
     // ----- backtest -----
 
     private static string BacktestConfig(string catalog, string runId, string? output) => JsonSerializer.Serialize(new
@@ -248,6 +313,14 @@ public sealed class CatalogAndBacktestCommandTests
     }
 
     [Fact]
+    public void Batch_diagnostics_exclude_stopped_strategies_even_when_a_report_exists()
+    {
+        Assert.Null(DocumentDiagnostics.MemberFailure(null, []));
+        Assert.Equal("missing data", DocumentDiagnostics.MemberFailure("missing data", null));
+        Assert.Contains("cross-2", DocumentDiagnostics.MemberFailure(null, ["cross-2"]));
+    }
+
+    [Fact]
     public async Task A_configuration_that_names_a_run_and_what_to_vary_in_it_is_run_as_a_batch()
     {
         // The batch form: one run, two periods, and a table that sets them beside each other. There is no strategy in
@@ -265,9 +338,12 @@ public sealed class CatalogAndBacktestCommandTests
             },
         });
 
-        CliResult result = await CliRunner.RunAsync(["--log-level", "Warning", "backtest", "--config", temp.File("batch.json", batch)], temp.Path);
+        CliResult result = await CliRunner.RunAsync(["--log-level", "Warning", "backtest", "--config", temp.File("batch.json", batch), "--document-diagnostics"], temp.Path);
 
         Assert.True(result.ExitCode == 0, result.AllOutput);
+        using var members = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(reports, "members.json")));
+        Assert.Equal(2, members.RootElement.GetArrayLength());
+        Assert.All(members.RootElement.EnumerateArray(), row => Assert.Equal(JsonValueKind.Null, row.GetProperty("failure").ValueKind));
         Assert.Contains("Batch: 2 run(s), 2 finished, 0 failed (USDT)", result.StdOut);
         Assert.Contains("everything", result.StdOut);
         Assert.Contains("again", result.StdOut);

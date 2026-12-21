@@ -192,4 +192,31 @@ public class OrderPolicyCapsTests
         Assert.Single(h.Forwarded);
         Assert.Empty(h.Denied);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Distinct_new_markets_in_the_list_count_towards_the_position_cap(bool same)
+    {
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = new RiskLimits { MaxOpenPositions = 1 } });
+        h.SubmitList(Buy("A", TestInstruments.BtcUsdt()), Buy("B", same ? TestInstruments.BtcUsdt() : TestInstruments.EthUsdt()));
+        Assert.Equal(same, h.Forwarded.Count == 1);
+        Assert.Equal(same ? 0 : 2, h.Denied.Count);
+        Assert.All(h.Denied, d => Assert.StartsWith("POSITION_CAP", d.Reason, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Orders_waiting_for_acknowledgement_already_use_working_capacity(bool account)
+    {
+        RiskLimits limits = account ? new() { MaxWorkingOrders = 1 } : new() { MaxWorkingOrdersPerInstrument = 1 };
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = limits });
+        var open = Buy("A", TestInstruments.BtcUsdt());
+        h.Cache.AddOrder(open);
+        open.Apply(TestEvents.Submitted(open));
+        h.Cache.UpdateOrder(open);
+        h.Submit(Buy("B", account ? TestInstruments.EthUsdt() : TestInstruments.BtcUsdt()));
+        AssertDenied(h, "ORDER_CAP");
+    }
 }

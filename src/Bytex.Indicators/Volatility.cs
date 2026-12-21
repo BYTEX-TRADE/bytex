@@ -42,14 +42,7 @@ public sealed class AverageTrueRange : Indicator
         _lastClose = close;
         HasInputs = true;
         _count++;
-        if (_count <= _period)
-        {
-            Value += (trueRange - Value) / _count;
-        }
-        else
-        {
-            Value = (Value * (_period - 1) + trueRange) / _period;
-        }
+        Value += (trueRange - Value) / Math.Min(_count, _period);
 
         IsInitialized = _count >= _period;
     }
@@ -75,8 +68,9 @@ public sealed class BollingerBands : Indicator
     public const decimal DefaultBandWidth = 2m;
 
     public BollingerBands(int period = DefaultPeriod, decimal k = DefaultBandWidth, PriceType priceType = PriceType.Last)
-        : base($"BB({period},{k})", priceType)
+        : base(FormattableString.Invariant($"BB({period},{k})"), priceType)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(k, 0m);
         _window = new RollingWindow(period);
         _k = k;
     }
@@ -126,8 +120,9 @@ public sealed class KeltnerChannel : Indicator
     public const int DefaultAtrPeriod = 10;
 
     public KeltnerChannel(int period = DefaultPeriod, decimal k = DefaultBandWidth, int atrPeriod = DefaultAtrPeriod)
-        : base($"KC({period},{k},{atrPeriod})")
+        : base(FormattableString.Invariant($"KC({period},{k},{atrPeriod})"))
     {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(k, 0m);
         _ema = new ExponentialMovingAverage(period);
         _atr = new AverageTrueRange(atrPeriod);
         _k = k;
@@ -318,13 +313,14 @@ public sealed class AverageDirectionalIndex : Indicator
             _smoothedMinusDm = _smoothedMinusDm - _smoothedMinusDm / _period + minusDm;
         }
 
-        if (_smoothedTr == 0m)
+        // A flat bar leaves both ratios unchanged while Wilder weights decay. The period-one
+        // case forgets the preceding bar entirely. Zero range contributes a zero DX to the seed.
+        if (tr != 0m || _period == 1 || _count <= _period)
         {
-            return;
+            PlusDi = _smoothedTr == 0m ? 0m : _smoothedPlusDm / _smoothedTr * Scales.Percent;
+            MinusDi = _smoothedTr == 0m ? 0m : _smoothedMinusDm / _smoothedTr * Scales.Percent;
         }
 
-        PlusDi = _smoothedPlusDm / _smoothedTr * Scales.Percent;
-        MinusDi = _smoothedMinusDm / _smoothedTr * Scales.Percent;
         if (_count < _period)
         {
             // The directional movement sums are still filling, so the DI pair they give is not the real one yet and

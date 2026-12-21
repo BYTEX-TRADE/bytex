@@ -6,8 +6,11 @@ namespace Bytex.Cli;
 /// </summary>
 internal static class EnvFile
 {
-    public static int Load(string path)
+    public static int Load(string path) => Load(path, out _);
+
+    internal static int Load(string path, out HashSet<string> supplied)
     {
+        supplied = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         if (!File.Exists(path))
         {
             throw new FileNotFoundException($"Environment file not found: {path}", path);
@@ -22,7 +25,7 @@ internal static class EnvFile
                 continue;
             }
 
-            if (line.StartsWith("export ", StringComparison.Ordinal))
+            if (line.Length > 6 && line.StartsWith("export", StringComparison.Ordinal) && char.IsWhiteSpace(line[6]))
             {
                 line = line[7..].TrimStart();
             }
@@ -34,6 +37,11 @@ internal static class EnvFile
             }
 
             string key = line[..eq].Trim();
+            if (key.Length == 0)
+            {
+                continue;
+            }
+
             string value = line[(eq + 1)..].Trim();
             if (value.Length >= 2 && ((value[0] == '"' && value[^1] == '"') || (value[0] == '\'' && value[^1] == '\'')))
             {
@@ -41,6 +49,7 @@ internal static class EnvFile
             }
 
             Environment.SetEnvironmentVariable(key, value);
+            supplied.Add(key);
             count++;
         }
 

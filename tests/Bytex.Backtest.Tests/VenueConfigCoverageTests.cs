@@ -80,6 +80,7 @@ public sealed class VenueConfigCoverageTests
             FillSizing = FillSizing.WholeFills,
             BarVolumeShare = 0.25m,
             BookType = BookType.L2,
+            LiveBook = true,
             RefusesOrderAmends = true,
             SupportContingentOrders = false,
             FeeModel = new FeeModelConfig { Kind = FeeModelConfig.Percent, Rate = 0.001m },
@@ -109,6 +110,7 @@ public sealed class VenueConfigCoverageTests
         Assert.Equal(FillSizing.WholeFills, venue.FillSizing);
         Assert.Equal(0.25m, venue.BarVolumeShare);
         Assert.Equal(BookType.L2, venue.BookType);
+        Assert.True(venue.LiveBook);
         Assert.True(venue.RefusesOrderAmends);
         Assert.False(venue.SupportContingentOrders);
         Assert.IsType<PercentFeeModel>(venue.FeeModel);
