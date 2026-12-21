@@ -47,6 +47,10 @@ public sealed class BitgetDataClient : DataClientBase
     private readonly Dictionary<Subscription, HashSet<Type>> _tickerUsers = [];
     private readonly Dictionary<Subscription, CandleSeries> _candleSubscriptions = [];
     private readonly Dictionary<CandleSeries, Candle> _forming = [];
+
+    // Candles held across a dropped socket. Trades missed meanwhile can change every field, so only the venue's own
+    // row for that open, sent again on resubscription, may close one - never the clock.
+    private readonly HashSet<CandleSeries> _unconfirmed = [];
     private readonly Dictionary<MarketKey, Dictionary<decimal, decimal>> _bids = [];
     private readonly Dictionary<MarketKey, Dictionary<decimal, decimal>> _asks = [];
     private readonly object _gate = new();
@@ -119,6 +123,11 @@ public sealed class BitgetDataClient : DataClientBase
             },
             OnDisconnected = reason =>
             {
+                lock (_gate)
+                {
+                    _unconfirmed.UnionWith(_forming.Keys);
+                }
+
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
@@ -291,6 +300,7 @@ public sealed class BitgetDataClient : DataClientBase
             if (_candleSubscriptions.Remove(subscription, out CandleSeries candleSeries))
             {
                 _forming.Remove(candleSeries);
+                _unconfirmed.Remove(candleSeries);
             }
         }
 
@@ -711,11 +721,12 @@ public sealed class BitgetDataClient : DataClientBase
                         return;
                     }
 
+                    bool unconfirmed = _unconfirmed.Remove(candleSeries);
                     if (seed.OpenMs > current.OpenMs)
                     {
                         // Only finalize the subscribed candle. Earlier rows in a fresh snapshot
                         // are history and must not be replayed as new market data.
-                        completed = current;
+                        completed = unconfirmed ? null : current;
                         foreach (JsonElement row in data.EnumerateArray())
                         {
                             if (row[0].LongValue() == current.OpenMs)
@@ -752,7 +763,9 @@ public sealed class BitgetDataClient : DataClientBase
                         continue;
                     }
 
-                    if (update.OpenMs > current.OpenMs)
+                    // A candle held across a dropped socket is replaced by the venue's row, or dropped if none came.
+                    bool unconfirmed = _unconfirmed.Remove(candleSeries);
+                    if (update.OpenMs > current.OpenMs && !unconfirmed)
                     {
                         closed = current;
                     }
@@ -825,6 +838,11 @@ public sealed class BitgetDataClient : DataClientBase
                 {
                     foreach ((CandleSeries candleSeries, Candle candle) in _forming.ToList())
                     {
+                        if (_unconfirmed.Contains(candleSeries))
+                        {
+                            continue;
+                        }
+
                         long interval = candleSeries.Spec.IntervalNanos;
                         long end = (candle.OpenMs * UnixNanos.NanosPerMillisecond) + interval;
                         if (candle.OpenMs > 0 && now >= end + (_closeGrace.Ticks * UnixNanos.NanosPerTick))

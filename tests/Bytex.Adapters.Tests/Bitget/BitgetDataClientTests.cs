@@ -485,6 +485,49 @@ public sealed class BitgetDataClientTests
     }
 
     [Fact]
+    public async Task A_candle_held_across_a_dropped_socket_is_not_closed_by_the_clock()
+    {
+        // Trades missed while the socket was down can change every field of the candle in hand, so the clock cannot
+        // confirm it. Its final state comes from the row the venue sends again when the channel is resubscribed.
+        CandleSeries threeMinutes = CandleSeries.Parse("bx-candle:v2/BITGET/BTCUSDT/minute/3/last/provider");
+        await using Rig rig = await new Rig(handleRevisedBars: true).ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Bars(_spotBars), CancellationToken.None);
+        await rig.NextControlMessageAsync();
+
+        await rig.Session.SendTextAsync(BitgetPayloads.CandleUpdate("1790358780000", "83720.0", "1"));
+        Assert.True(Assert.IsType<Bar>(await rig.Sink.NextDataAsync()).IsRevision);
+
+        rig.Session.Drop();
+        WsSession second = await rig.Server.NextSessionAsync();
+        Assert.Equal("subscribe SPOT/candle1m/BTCUSDT", await rig.NextControlMessageAsync(second));
+
+        // A candle seen after the reconnect, closed by the same clock tick: proof that the tick has run.
+        await rig.Client.SubscribeAsync(Commands.Bars(threeMinutes), CancellationToken.None);
+        Assert.Equal("subscribe SPOT/candle3m/BTCUSDT", await rig.NextControlMessageAsync(second));
+        await second.SendTextAsync("""{"action":"update","arg":{"instType":"SPOT","channel":"candle3m","instId":"BTCUSDT"},"data":[["1790358660000","83700.0","83730.0","83690.0","83710.0","4","0","0"]],"ts":1790358780653}""");
+        Assert.True(Assert.IsType<Bar>(await rig.Sink.NextDataAsync()).IsRevision);
+
+        rig.TradingRuntime.Clock.SetTime(UnixNanos.FromMilliseconds(1_790_358_840_000 + 5_000));
+
+        List<Bar> closed = [];
+        while (!closed.Any(b => b.CandleSeries == threeMinutes))
+        {
+            if (await rig.Sink.NextDataAsync() is Bar { IsRevision: false } bar) { closed.Add(bar); }
+        }
+
+        await second.SendTextAsync("""{"action":"snapshot","arg":{"instType":"SPOT","channel":"candle1m","instId":"BTCUSDT"},"data":[["1790358780000","83715.7","83726.0","83710.49","83725.0","3","0","0"],["1790358840000","83725.0","83725.0","83725.0","83725.0","0.5","0","0"]]}""");
+        while (!closed.Any(b => b.CandleSeries == _spotBars))
+        {
+            if (await rig.Sink.NextDataAsync() is Bar { IsRevision: false } bar) { closed.Add(bar); }
+        }
+
+        Bar minute = closed.First(b => b.CandleSeries == _spotBars);
+        Assert.Equal(UnixNanos.FromMilliseconds(1_790_358_840_000), minute.EventTime);
+        Assert.Equal(83725.0m, minute.Close.Value);
+        Assert.Equal(3m, minute.Volume.Value);
+    }
+
+    [Fact]
     public async Task The_candle_being_built_is_published_as_a_revision_only_when_that_is_asked_for()
     {
         await using Rig rig = await new Rig(handleRevisedBars: true).ConnectAsync();
