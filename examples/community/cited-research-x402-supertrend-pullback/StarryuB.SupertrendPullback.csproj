@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <AssemblyName>StarryuB.SupertrendPullback</AssemblyName>
+    <RootNamespace>StarryuB.SupertrendPullback</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Bytex.Core/Bytex.Core.csproj" />
+    <ProjectReference Include="../../../src/Bytex.Indicators/Bytex.Indicators.csproj" />
+  </ItemGroup>
+
+</Project>
