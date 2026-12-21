@@ -95,6 +95,16 @@ public sealed class WarmupValuesTests
     /// A line drawn from this and continued from the live values is one continuous line, with no overlap.
     /// </summary>
     [Fact]
+    public void The_monitor_hands_over_every_decimal_digit_of_the_output()
+    {
+        DocumentStrategy strategy = Run(120, 5);
+        var frame = Assert.IsType<DocumentMonitorFrame>(Assert.IsType<DocumentMonitorView>(strategy.MonitorView()).Frame);
+        decimal value = Assert.IsType<decimal>(strategy.LastValues["fast:value"]);
+        Assert.NotEqual(decimal.Round(value, 8), value);
+        Assert.Equal(value, decimal.Parse(frame.Values["fast:value"], System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
     public void The_series_ends_where_the_live_run_begins()
     {
         DocumentStrategy strategy = Run(warmupBars: 120, liveBars: 20);

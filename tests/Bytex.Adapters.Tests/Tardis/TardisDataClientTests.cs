@@ -36,6 +36,118 @@ public sealed class TardisDataClientTests : IDisposable
     private static readonly UnixNanos _dayStart = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2020, 4, 1, 0, 0, 0, TimeSpan.Zero));
     private static readonly MarketKey _perpId = MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT-PERP");
 
+    [Fact]
+    public async Task Incremental_files_start_at_a_snapshot_and_clear_on_reconnect_or_next_day()
+    {
+        const string rows = """
+            exchange,symbol,timestamp,local_timestamp,is_snapshot,side,price,amount
+            x,s,1585699200200000,1585699200200000,false,bid,105,1
+            x,s,1585699200300000,1585699200300000,true,bid,100,2
+            x,s,1585699200300000,1585699200300000,true,ask,101,2
+            x,s,1585699200400000,1585699200400000,false,bid,100,3
+            x,s,1585699200500000,1585699200500000,true,bid,97,5
+            """;
+        const string next = """
+            exchange,symbol,timestamp,local_timestamp,is_snapshot,side,price,amount
+            x,s,1585785600010000,1585785600010000,false,bid,115,3
+            x,s,1585785600020000,1585785600020000,true,bid,98,1
+            """;
+        await using LoopbackServer server = new(r => StubResponse.Binary(Gzip(r.Path.Contains("/01/", StringComparison.Ordinal) ? rows : next)));
+        var (runtime, client, _) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            var data = await client.LoadBookDeltasAsync(_perpId, _dayStart, _dayStart.Add(TimeSpan.FromHours(25)), CancellationToken.None);
+            var deltas = data.Cast<OrderBookDelta>().ToList();
+            Assert.Equal([BookAction.Add, BookAction.Add, BookAction.Update, BookAction.Clear, BookAction.Add, BookAction.Clear, BookAction.Add],
+                deltas.Select(d => d.Action));
+            Assert.Equal([100m, 101m, 100m, 97m, 98m], deltas.Where(d => d.Action != BookAction.Clear).Select(d => d.Order.Price.Value));
+            Assert.Equal(Enumerable.Range(1, 7).Select(i => (ulong)i), deltas.Select(d => d.Sequence));
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task Partial_day_rebuilds_surviving_levels_before_the_first_update()
+    {
+        string rows = BookCsv + "x,s,1585699200600000,1585699200600000,false,bid,6409.7,2\n";
+        await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(rows)));
+        var (runtime, client, _) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            var start = _dayStart.Add(TimeSpan.FromMilliseconds(500));
+            var data = await client.LoadBookDeltasAsync(_perpId, start, _dayStart.Add(TimeSpan.FromMinutes(1)), CancellationToken.None);
+            var deltas = data.Cast<OrderBookDelta>().ToList();
+            Assert.Equal([BookAction.Add, BookAction.Update], deltas.Select(d => d.Action));
+            Assert.Equal(OrderSide.Sell, deltas[0].Order.Side);
+            Assert.Equal(3.75m, deltas[0].Order.Size.Value);
+            Assert.All(deltas, d => Assert.True(d.EventTime >= start));
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
+    [Theory]
+    [InlineData("OKX", "contractValue", "0.01")]
+    [InlineData("GATE", "contractMultiplier", "0.0001")]
+    [InlineData("KUCOIN", "contractMultiplier", "0.001")]
+    public async Task Every_loader_respects_contract_units_and_nonmonotonic_exchange_time(string venue, string property, string value)
+    {
+        await using LoopbackServer server = new(r =>
+        {
+            string fields = r.Path switch
+            {
+                var p when p.Contains("/trades/", StringComparison.Ordinal) => "91,buy,36,3",
+                var p when p.Contains("/quotes/", StringComparison.Ordinal) => "4,37,36,3",
+                var p when p.Contains("/book_snapshot_25/", StringComparison.Ordinal) => "37,4,36,3",
+                _ => "true,bid,36,3",
+            };
+            return StubResponse.Binary(Gzip("header\nx,s,1585699200510000,1585699200520000," + fields
+                + "\nx,s,1585699200410000,1585699200530000," + fields + "\n"));
+        });
+        var (runtime, client, _) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            var id = MarketKey.Parse("bx-market:v2/" + venue + "/BTCUSDT-PERP");
+            runtime.TradingRuntime.Cache.AddInstrument(new CryptoPerpetual(new InstrumentSpec
+            {
+                Id = id,
+                RawSymbol = new Symbol("BTCUSDT"),
+                AssetClass = AssetClass.Crypto,
+                InstrumentClass = InstrumentClass.Swap,
+                QuoteCurrency = Currencies.USDT,
+                BaseCurrency = Currencies.BTC,
+                SettlementCurrency = Currencies.USDT,
+                PricePrecision = 2,
+                SizePrecision = 4,
+                PriceIncrement = new Price(0.01m, 2),
+                SizeIncrement = new Quantity(0.0001m, 4),
+                Info = new Dictionary<string, string>(StringComparer.Ordinal) { [property] = value },
+            }));
+            var end = _dayStart.Add(TimeSpan.FromMilliseconds(500));
+            var trade = Assert.IsType<TradeTick>(Assert.Single(await client.LoadTradesAsync(id, _dayStart, end, null, CancellationToken.None)));
+            var quote = Assert.IsType<QuoteTick>(Assert.Single(await client.LoadQuotesAsync(id, _dayStart, end, null, CancellationToken.None)));
+            var depth = Assert.IsType<OrderBookDepth>(Assert.Single(await client.LoadBookSnapshotsAsync(id, _dayStart, end, null, CancellationToken.None)));
+            var delta = Assert.IsType<OrderBookDelta>(Assert.Single(await client.LoadBookDeltasAsync(id, _dayStart, end, CancellationToken.None)));
+            decimal step = decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Equal(step * 3, trade.Size.Value);
+            Assert.Equal((step * 3, step * 4), (quote.BidSize.Value, quote.AskSize.Value));
+            Assert.Equal((step * 3, step * 4), (depth.Bids[0].Size.Value, depth.Asks[0].Size.Value));
+            Assert.Equal(step * 3, delta.Order.Size.Value);
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
     private readonly string _cacheDirectory = Path.Combine(Path.GetTempPath(), "bytex-tardis-tests-" + Guid.NewGuid().ToString("N"));
 
     public void Dispose()
@@ -57,10 +169,10 @@ public sealed class TardisDataClientTests : IDisposable
         return buffer.ToArray();
     }
 
-    private static CryptoPerpetual Perpetual() => new(new InstrumentSpec
+    private static CryptoPerpetual Perpetual(string raw = "BTCUSDT") => new(new InstrumentSpec
     {
         Id = _perpId,
-        RawSymbol = new Symbol("BTCUSDT"),
+        RawSymbol = new Symbol(raw),
         AssetClass = AssetClass.Crypto,
         InstrumentClass = InstrumentClass.Swap,
         QuoteCurrency = Currencies.USDT,
@@ -267,5 +379,76 @@ public sealed class TardisDataClientTests : IDisposable
         Assert.Contains("historical", Assert.Single(sink.SubscriptionFailures).Reason);
         Assert.Empty(server.Requests);
         client.Dispose();
+    }
+
+    [Theory]
+    [InlineData("kraken", "BTC/USD", "XBT-USD", "BTC-USD")]
+    [InlineData("kraken", "DOGE:USD", "XDG-USD", "DOGE-USD")]
+    [InlineData("kraken", "ETH/BTC", "ETH-XBT", "ETH-BTC")]
+    [InlineData("hyperliquid", "kPEPE", "KPEPE", "KPEPE")]
+    public async Task Dataset_ids_follow_the_venue_and_each_utc_day(string exchange, string raw, string before, string after)
+    {
+        await using LoopbackServer server = new();
+        using TestTradingRuntime runtime = new();
+        var instrument = Perpetual(raw);
+        runtime.TradingRuntime.Cache.AddInstrument(instrument);
+        TardisDataClient client = new(new ClientId("TARDIS"), new TardisDataClientConfig
+        {
+            ApiKey = "test-key", BaseUrl = server.HttpBase + "/v1",
+            ExchangeMap = new Dictionary<string, string> { ["BINANCE:Swap"] = exchange },
+        }, runtime.Services);
+        try
+        {
+            var end = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2026, 7, 10, 12, 0, 0, TimeSpan.Zero));
+            await client.LoadTradesAsync(instrument.Id, null, end, 3, CancellationToken.None);
+            Assert.Equal(new[] { $"/v1/{exchange}/trades/2026/07/09/{before}.csv.gz", $"/v1/{exchange}/trades/2026/07/10/{after}.csv.gz" },
+                server.Requests.Select(r => r.Path));
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task Optional_ids_and_one_sided_quotes_do_not_drop_a_whole_day()
+    {
+        string trades = TradesCsv.Replace("356714548", "", StringComparison.Ordinal).Replace("356714549", "", StringComparison.Ordinal);
+        string quotes = QuotesCsv + "binance-futures,BTCUSDT,1585699200245000,1585699200355684,,,6409.8,1.25\n";
+        await using LoopbackServer server = new(r => StubResponse.Binary(Gzip(r.Path.Contains("/quotes/", StringComparison.Ordinal) ? quotes : trades)));
+        var (runtime, client, _) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            var end = _dayStart.Add(TimeSpan.FromHours(1));
+            var ticks = await client.LoadTradesAsync(_perpId, _dayStart, end, null, CancellationToken.None);
+            Assert.Equal(3, ticks.Cast<TradeTick>().Select(t => t.TradeId).Distinct().Count());
+            Assert.Single(await client.LoadQuotesAsync(_perpId, _dayStart, end, null, CancellationToken.None));
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task Empty_limits_never_fetch_a_day(int limit)
+    {
+        await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(TradesCsv)));
+        var (runtime, client, _) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            Assert.Empty(await client.LoadTradesAsync(_perpId, _dayStart, null, limit, CancellationToken.None));
+            Assert.Empty(await client.LoadQuotesAsync(_perpId, _dayStart, null, limit, CancellationToken.None));
+            Assert.Empty(await client.LoadBookSnapshotsAsync(_perpId, _dayStart, null, limit, CancellationToken.None));
+            Assert.Empty(server.Requests);
+        }
+        finally
+        {
+            client.Dispose();
+        }
     }
 }

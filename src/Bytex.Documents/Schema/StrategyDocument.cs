@@ -120,7 +120,7 @@ public sealed record InstrumentRef
 public sealed record RequirementDef(string Prefix, string? Package = null, string? MinVersion = null)
 {
     public override string ToString() =>
-        Package is null ? Prefix : $"{Package} ({Prefix})" + (MinVersion is null ? string.Empty : $" {MinVersion} or later");
+        (Package is null ? Prefix : $"{Package} ({Prefix})") + (MinVersion is null ? string.Empty : $" {MinVersion} or later");
 }
 
 /// <summary>The values <see cref="StrategyDocument.Evaluation"/> takes (R13.7).</summary>
@@ -169,7 +169,7 @@ public sealed record ParameterDef
 {
     public required string Name { get; init; }
 
-    /// <summary>decimal | int | bool | enum</summary>
+    /// <summary>decimal | int | bool | enum | string</summary>
     public string Type { get; init; } = "decimal";
 
     public string? Label { get; init; }
@@ -322,7 +322,8 @@ public sealed class ParamValueJsonConverter : JsonConverter<ParamValue>
             case JsonTokenType.Number:
                 return new ParamValue(reader.GetDecimal());
             case JsonTokenType.String:
-                return new ParamValue(decimal.Parse(reader.GetString()!, System.Globalization.CultureInfo.InvariantCulture));
+                return DocumentJson.TryNumber(reader.GetString(), out decimal literal)
+                    ? new ParamValue(literal) : throw new JsonException("Invalid numeric parameter.");
             case JsonTokenType.StartObject:
                 {
                     using JsonDocument doc = JsonDocument.ParseValue(ref reader);

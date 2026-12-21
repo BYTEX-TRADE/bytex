@@ -1,4 +1,6 @@
+using System.Text;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
@@ -220,6 +222,10 @@ public sealed class Cache : ICache
         foreach (Order order in _database.LoadOrders())
         {
             AddOrderInternal(order, persist: false);
+            if (order.PositionId is null && !order.IsClosed && _database.Get(IntentKey(order)) is { } intent)
+            {
+                IndexOrderPosition(order.ClientOrderId, new PositionId(Encoding.UTF8.GetString(intent)));
+            }
             UpdateOrderIndexes(order);
         }
 
@@ -239,12 +245,38 @@ public sealed class Cache : ICache
             _instruments.Count, _accounts.Count, _orders.Count, _positions.Count, _orderLists.Count);
     }
 
+    // Factories sharing an identifier tag can both create orders before either one submits.
+    // Keep only the highest reserved sequence per tag and id kind, scoped to this runtime.
+    private readonly Dictionary<(string Host, string Tag, bool List), int> _sequences = new();
+
+    internal (int Orders, int Lists) OrderSequences(string host, string tag) =>
+        (_sequences.GetValueOrDefault((host, tag, false)), _sequences.GetValueOrDefault((host, tag, true)));
+
+    internal void ReleaseOrderSequence(string host, string tag, bool list, int previous, int reserved)
+    {
+        var key = (host, tag, list);
+        if (previous < reserved && _sequences.GetValueOrDefault(key) == reserved)
+        {
+            _sequences[key] = previous;
+        }
+    }
+
+    internal int ReserveOrderSequence(string host, string tag, bool list, int current)
+    {
+        var key = (host, tag, list);
+        int next = Math.Max(current, _sequences.GetValueOrDefault(key));
+        _sequences[key] = checked(next + 1);
+        return next;
+    }
+
     public void Reset()
     {
+        _sequences.Clear();
         _quotes.Clear();
         _trades.Clear();
         _bars.Clear();
         _books.Clear();
+        OwnOrders.Clear();
         _markPrices.Clear();
         _indexPrices.Clear();
         _fundingRates.Clear();
@@ -430,6 +462,11 @@ public sealed class Cache : ICache
         {
             OwnOrders.Joined(order, resting, OrderBook(order.MarketKey), order.TsLast);
         }
+
+        if (order.LastEvent is OrderFilled { LiquiditySide: LiquiditySide.Maker } fill && fill.LastPx.Value == resting)
+        {
+            OwnOrders.ReachedFront(order.ClientOrderId);
+        }
     }
 
     /// <summary>
@@ -442,7 +479,8 @@ public sealed class Cache : ICache
         : order.Type switch
         {
             OrderType.Limit or OrderType.MarketToLimit => price.Value,
-            OrderType.StopLimit or OrderType.LimitIfTouched or OrderType.TrailingStopLimit => order.Status == OrderStatus.Triggered ? price.Value : null,
+            OrderType.StopLimit or OrderType.LimitIfTouched or OrderType.TrailingStopLimit =>
+                order.Events.Any(e => e is OrderTriggered) ? price.Value : null,
             _ => null,
         };
 
@@ -474,7 +512,7 @@ public sealed class Cache : ICache
             _bars[bar.CandleSeries] = window;
         }
 
-        if (bar.IsRevision && window.Count > 0 && window[0].EventTime == bar.EventTime)
+        if (window.Count > 0 && window[0].EventTime == bar.EventTime && (bar.IsRevision || window[0].IsRevision))
         {
             // Replace the most recent bar in place by rebuilding the window.
             List<Bar> existing = window.ToList();
@@ -496,6 +534,46 @@ public sealed class Cache : ICache
         foreach (Bar bar in bars)
         {
             AddBar(bar);
+        }
+    }
+
+    internal void MergeHistory(IReadOnlyList<IData> data)
+    {
+        // Merge each stream once. Historical prints are observations, never new queue executions.
+        Merge(_quotes, data.OfType<QuoteTick>(), q => q.MarketKey, q => q, _config.TickCapacity);
+        Merge(_trades, data.OfType<TradeTick>(), t => t.MarketKey, t => (t.EventTime, t.TradeId), _config.TickCapacity);
+        Merge(_bars, data.OfType<Bar>(), b => b.CandleSeries,
+            b => b.CandleSeries.Spec.IsTimeAggregated ? (b.EventTime, (Bar?)null) : (b.EventTime, b), _config.BarCapacity);
+        foreach (FundingRateUpdate funding in data.OfType<FundingRateUpdate>())
+        {
+            if (FundingRate(funding.MarketKey) is not { } latest || latest.EventTime < funding.EventTime)
+            {
+                AddFundingRate(funding);
+            }
+        }
+    }
+
+    private static void Merge<TKey, T, TIdentity>(Dictionary<TKey, Window<T>> streams, IEnumerable<T> items,
+        Func<T, TKey> stream, Func<T, TIdentity> identity, int capacity) where TKey : notnull where T : IData
+    {
+        foreach (var group in items.GroupBy(stream))
+        {
+            if (!streams.TryGetValue(group.Key, out var window))
+            {
+                window = new Window<T>(capacity);
+                streams.Add(group.Key, window);
+            }
+
+            var newest = window.ToList().Concat(group.Reverse())
+                .OrderByDescending(item => item.EventTime.Value)
+                .DistinctBy(identity)
+                .Take(Math.Max(1, capacity))
+                .ToArray();
+            window.Clear();
+            for (int i = newest.Length - 1; i >= 0; i--)
+            {
+                window.Add(newest[i]);
+            }
         }
     }
 
@@ -588,12 +666,22 @@ public sealed class Cache : ICache
         }
 
         // Fall back to the most recent bar close for any price type.
+        Bar? newest = null;
         foreach (CandleSeries candleSeries in _bars.Keys)
         {
             if (candleSeries.MarketKey == id && _bars[candleSeries].Count > 0)
             {
-                return _bars[candleSeries][0].Close;
+                Bar bar = _bars[candleSeries][0];
+                if (newest is null || bar.EventTime > newest.Value.EventTime)
+                {
+                    newest = bar;
+                }
             }
+        }
+
+        if (newest is { } current)
+        {
+            return current.Close;
         }
 
         if (priceType != PriceType.Last && TradeTick(id) is { } lastTrade)
@@ -611,10 +699,17 @@ public sealed class Cache : ICache
             return 1m;
         }
 
+        PriceType inverseType = priceType switch
+        {
+            PriceType.Bid => PriceType.Ask,
+            PriceType.Ask => PriceType.Bid,
+            _ => priceType,
+        };
+
         // Direct or inverse pair on any venue.
         foreach (Instrument instrument in _instruments.Values)
         {
-            if (instrument.BaseCurrency is null)
+            if (instrument.BaseCurrency is null || instrument.InstrumentClass == InstrumentClass.Option)
             {
                 continue;
             }
@@ -624,7 +719,7 @@ public sealed class Cache : ICache
                 return direct.Value;
             }
 
-            if (instrument.BaseCurrency.Equals(to) && instrument.QuoteCurrency.Equals(from) && Price(instrument.Id, priceType) is { } inverse && inverse.Value != 0m)
+            if (instrument.BaseCurrency.Equals(to) && instrument.QuoteCurrency.Equals(from) && Price(instrument.Id, inverseType) is { } inverse && inverse.Value != 0m)
             {
                 return 1m / inverse.Value;
             }
@@ -633,20 +728,20 @@ public sealed class Cache : ICache
         // One hop via a common quote currency.
         foreach (Instrument a in _instruments.Values)
         {
-            if (a.BaseCurrency is null || !a.BaseCurrency.Equals(from))
+            if (a.InstrumentClass == InstrumentClass.Option || a.BaseCurrency is null || !a.BaseCurrency.Equals(from))
             {
                 continue;
             }
 
             foreach (Instrument b in _instruments.Values)
             {
-                if (b.BaseCurrency is null || !b.BaseCurrency.Equals(to) || !b.QuoteCurrency.Equals(a.QuoteCurrency))
+                if (b.InstrumentClass == InstrumentClass.Option || b.BaseCurrency is null || !b.BaseCurrency.Equals(to) || !b.QuoteCurrency.Equals(a.QuoteCurrency))
                 {
                     continue;
                 }
 
                 Price? pa = Price(a.Id, priceType);
-                Price? pb = Price(b.Id, priceType);
+                Price? pb = Price(b.Id, inverseType);
                 if (pa is { } ra && pb is { } rb && rb.Value != 0m)
                 {
                     return ra.Value / rb.Value;
@@ -667,11 +762,12 @@ public sealed class Cache : ICache
             throw new InvalidOperationException($"Order {order.ClientOrderId} already exists in the cache.");
         }
 
-        AddOrderInternal(order, persist: _config.Persist);
-        if (positionId is { } pid)
+        if (order.PositionId is null && positionId is { } pid)
         {
-            IndexOrderPosition(order.ClientOrderId, pid);
+            BindPosition(order, pid);
         }
+
+        AddOrderInternal(order, persist: _config.Persist);
 
         UpdateOrderIndexes(order);
     }
@@ -695,8 +791,56 @@ public sealed class Cache : ICache
             order.SetPosition(positionId);
         }
 
+        ClientOrderId id = order.ClientOrderId;
+        if (order.PositionId is null && _orderPosition.TryGetValue(id, out PositionId intended))
+        {
+            RememberIntent(order, intended);
+        }
+
+        if (existing.OrderScheduleId is { } schedule)
+        {
+            _orderScheduleOrders.GetValueOrDefault(schedule)?.Remove(id);
+        }
+
+        if (existing.ExecSpawnId is { } spawn)
+        {
+            _execSpawnOrders.GetValueOrDefault(spawn)?.Remove(id);
+        }
+
+        foreach (VenueOrderId old in existing.VenueOrderIds)
+        {
+            if (_venueOrderIndex.TryGetValue(old, out ClientOrderId owner) && owner == id)
+            {
+                _venueOrderIndex.Remove(old);
+            }
+        }
+
+        foreach (OrderList list in _orderLists.Values.Where(l => l.Orders.Any(o => o.ClientOrderId == id)).ToList())
+        {
+            _orderLists[list.Id] = new OrderList(list.Id, [.. list.Orders.Select(o => o.ClientOrderId == id ? order : o)]);
+        }
+
+        OwnOrders.Left(id);
         AddOrderInternal(order, persist: _config.Persist);
         UpdateOrderIndexes(order);
+    }
+
+    // An intention belongs to this submission even if a later order reuses the client id.
+    // Write it first so a crash cannot leave a durable unfilled order without its intended leg.
+    private static string IntentKey(Order order) => $"order-position/{order.InitId:N}/{order.ClientOrderId.Value}";
+
+    internal void BindPosition(Order order, PositionId positionId)
+    {
+        RememberIntent(order, positionId);
+        IndexOrderPosition(order.ClientOrderId, positionId);
+    }
+
+    private void RememberIntent(Order order, PositionId intended)
+    {
+        if (_config.Persist)
+        {
+            _database?.Add(IntentKey(order), Encoding.UTF8.GetBytes(intended.Value));
+        }
     }
 
     private void AddOrderInternal(Order order, bool persist)
@@ -746,9 +890,18 @@ public sealed class Cache : ICache
         }
     }
 
-    public void UpdateOrder(Order order)
+    private void RequireTracked(Order order)
     {
         ArgumentNullException.ThrowIfNull(order);
+        if (!ReferenceEquals(_orders.GetValueOrDefault(order.ClientOrderId), order))
+        {
+            throw new InvalidOperationException($"Order {order.ClientOrderId} is not the cached order.");
+        }
+    }
+
+    public void UpdateOrder(Order order)
+    {
+        RequireTracked(order);
         if (order.VenueOrderId is { } venueOrderId)
         {
             _venueOrderIndex[venueOrderId] = order.ClientOrderId;
@@ -768,7 +921,7 @@ public sealed class Cache : ICache
 
     public void UpdateOrderPendingCancelLocal(Order order)
     {
-        ArgumentNullException.ThrowIfNull(order);
+        RequireTracked(order);
         _ordersPendingCancel.Add(order.ClientOrderId);
     }
 
@@ -815,7 +968,7 @@ public sealed class Cache : ICache
             _ordersClosed.Remove(id);
         }
 
-        if (!order.IsPending)
+        if (order.LastEvent is OrderCancelRejected)
         {
             _ordersPendingCancel.Remove(id);
         }
@@ -825,7 +978,21 @@ public sealed class Cache : ICache
 
     private void IndexOrderPosition(ClientOrderId orderId, PositionId positionId)
     {
-        _orderPosition[orderId] = positionId;
+        // Only a real execution belongs in both histories. A split fill may close one
+        // position and open another, regardless of the database's position enumeration order.
+        Order? order = _orders.GetValueOrDefault(orderId);
+        if (order?.PositionId is not { } current || current == positionId)
+        {
+            if (_orderPosition.TryGetValue(orderId, out PositionId old) && old != positionId
+                && _positions.GetValueOrDefault(old)?.ClientOrderIds.Contains(orderId) != true
+                && order?.Events.OfType<OrderFilled>().Any(f => f.PositionId == old) != true)
+            {
+                _positionOrders.GetValueOrDefault(old)?.Remove(orderId);
+            }
+
+            _orderPosition[orderId] = positionId;
+        }
+
         if (!_positionOrders.TryGetValue(positionId, out HashSet<ClientOrderId>? set))
         {
             set = new HashSet<ClientOrderId>();
@@ -906,7 +1073,31 @@ public sealed class Cache : ICache
             ?? Price(position.MarketKey, position.IsLong ? PriceType.Bid : PriceType.Ask)
             ?? Price(position.MarketKey, PriceType.Last);
 
-        PositionSnapshot snapshot = PositionSnapshot.Of(position, position.TsLast, mark);
+        UnixNanos time = position.TsLast;
+        if (position.IsOpen)
+        {
+            MarketKey market = position.MarketKey;
+            Observe(QuoteTick(market)?.EventTime);
+            Observe(TradeTick(market)?.EventTime);
+            Observe(MarkPrice(market)?.EventTime);
+            foreach (var (series, window) in _bars)
+            {
+                if (series.MarketKey == market && window.Count > 0)
+                {
+                    Observe(window[0].EventTime);
+                }
+            }
+        }
+
+        void Observe(UnixNanos? at)
+        {
+            if (at is { } observed && observed > time)
+            {
+                time = observed;
+            }
+        }
+
+        PositionSnapshot snapshot = PositionSnapshot.Of(position, time, mark);
         _positionSnapshots.Add(snapshot);
         return snapshot;
     }
@@ -991,6 +1182,11 @@ public sealed class Cache : ICache
     public void UpdatePosition(Position position)
     {
         ArgumentNullException.ThrowIfNull(position);
+        if (!ReferenceEquals(_positions.GetValueOrDefault(position.Id), position))
+        {
+            throw new InvalidOperationException($"Position {position.Id} is not the cached position.");
+        }
+
         foreach (ClientOrderId orderId in position.ClientOrderIds)
         {
             IndexOrderPosition(orderId, position.Id);
@@ -1205,6 +1401,34 @@ public sealed class Cache : ICache
             if (!_positions.TryGetValue(id, out Position? position) || !position.IsOpen)
             {
                 _log.LogError("Integrity: open index contains position {Position} which is not open", id);
+                ok = false;
+            }
+        }
+
+        foreach (PositionId id in _positionsClosed)
+        {
+            if (!_positions.TryGetValue(id, out Position? position) || !position.IsClosed)
+            {
+                _log.LogError("Integrity: closed index contains position {Position} which is not closed", id);
+                ok = false;
+            }
+        }
+
+        foreach (var (id, order) in _orders)
+        {
+            if (order.IsOpen != _ordersOpen.Contains(id) || order.IsClosed != _ordersClosed.Contains(id)
+                || order.IsInflight != _ordersInflight.Contains(id) || order.IsEmulated != _ordersEmulated.Contains(id))
+            {
+                _log.LogError("Integrity: order {Order} has stale status indexes", id);
+                ok = false;
+            }
+        }
+
+        foreach (var (id, position) in _positions)
+        {
+            if (position.IsOpen != _positionsOpen.Contains(id) || position.IsClosed != _positionsClosed.Contains(id))
+            {
+                _log.LogError("Integrity: position {Position} has stale status indexes", id);
                 ok = false;
             }
         }

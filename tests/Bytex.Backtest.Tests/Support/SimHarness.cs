@@ -36,6 +36,8 @@ public sealed record SimOptions
 
     public FillSizing FillSizing { get; init; } = FillSizing.AvailableSize;
 
+    public bool LiveBook { get; init; }
+
     public decimal? BarVolumeShare { get; init; } = SimulatedVenueConfig.DefaultBarVolumeShare;
 
     public bool Liquidate { get; init; } = true;
@@ -119,6 +121,7 @@ public sealed class SimHarness : IDisposable
             MaxBarWalkSteps = options.MaxBarWalkSteps,
             Session = options.Session,
             FillSizing = options.FillSizing,
+            LiveBook = options.LiveBook,
             BarVolumeShare = options.BarVolumeShare,
             Liquidate = options.Liquidate,
             RejectStopOrdersAtMarket = options.RejectStopOrdersAtMarket,

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Bytex.Adapters.Binance;
 using Bytex.Adapters.Tests.Support;
 using Bytex.Core.Model;
@@ -280,5 +281,22 @@ public sealed class BinanceExecutionReportTests
         IReadOnlyList<OrderStatusReport> reports = await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, CancellationToken.None).WaitAsync(Wait.Timeout);
 
         Assert.Equal(MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT_250926"), Assert.Single(reports).MarketKey);
+    }
+
+    [Theory]
+    [InlineData("GTD", "1700003600123", 1700003600123000000L)]
+    [InlineData("GTD", "\"1700003600123\"", 1700003600123000000L)]
+    [InlineData("GTD", "0", null)]
+    [InlineData("GTD", "null", null)]
+    [InlineData("GTD", "9223372036854775807", null)]
+    [InlineData("GTC", "1700003600123", null)]
+    public async Task Futures_expiry_uses_only_a_valid_absolute_GTD_millisecond(string tif, string value, long? expected)
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        JsonObject row = JsonNode.Parse(OrderRow(tif: tif))!.AsObject();
+        row["goodTillDate"] = JsonNode.Parse(value);
+        OrderStatusReport report = await SingleReportAsync(rig, row.ToJsonString());
+        Assert.Equal(expected, report.ExpireTime?.Value);
+        Assert.Equal(tif == "GTD" ? TimeInForce.Gtd : TimeInForce.Gtc, report.TimeInForce);
     }
 }

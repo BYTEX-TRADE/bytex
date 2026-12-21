@@ -34,6 +34,12 @@ public sealed class ReportsAndSerializationTests
 
         foreach (string field in typeof(BacktestResult).GetProperties().Select(p => p.Name).Except(renamed, StringComparer.Ordinal))
         {
+            if (field == nameof(BacktestResult.ClosePositionsAtEnd))
+            {
+                Assert.Null(result.ClosePositionsAtEnd);
+                Assert.DoesNotContain(field, present, StringComparer.OrdinalIgnoreCase);
+                continue;
+            }
             Assert.Contains(field, present, StringComparer.OrdinalIgnoreCase);
         }
 
@@ -175,6 +181,7 @@ public sealed class ReportsAndSerializationTests
         Assert.Equal(sim.Qty(1m), first.PeakQuantity);
         Assert.Equal(100m, first.AvgPxOpen);
         Assert.Equal(110m, first.AvgPxClose);
+        Assert.Equal("market", first.ExitReason);
         Assert.Equal(new Money(8m, Currencies.USDT), first.RealizedPnl);
         Assert.Null(first.UnrealizedPnl);
         Assert.Equal(0.08m, first.RealizedReturn);
@@ -192,6 +199,7 @@ public sealed class ReportsAndSerializationTests
         Assert.Equal(new Money(-1m, Currencies.USDT), open.RealizedPnl);
         Assert.Equal(new Money(3m, Currencies.USDT), open.UnrealizedPnl);
         Assert.Null(open.TsClosed);
+        Assert.Null(open.ExitReason);
         Assert.Null(open.Duration);
     }
 
@@ -362,6 +370,52 @@ public sealed class ReportsAndSerializationTests
                 Directory.Delete(directory, recursive: true);
             }
         }
+    }
+
+    [Theory]
+    [InlineData("one\ntwo")]
+    [InlineData("one\rtwo")]
+    public void A_line_break_does_not_split_a_report_row(string field)
+    {
+        Assert.Contains("\"" + field + "\"", ReportWriter.ToCsv([new CsvProbe(field, "x", null, 2m)]), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Rewriting_a_report_removes_only_the_optional_tables_that_were_not_populated()
+    {
+        string path = Directory.CreateTempSubdirectory("bytex-report").FullName;
+        try
+        {
+            string[] optional = ["funding.csv", "liquidations.csv", "module_charges.csv"];
+            foreach (string file in optional.Append("unrelated.csv"))
+            {
+                File.WriteAllText(Path.Combine(path, file), "old data");
+            }
+            using SimHarness sim = StatisticsScenario.Run();
+            ReportWriter.WriteAll(sim.Engine.GetResult(), path);
+            Assert.All(optional, file => Assert.False(File.Exists(Path.Combine(path, file))));
+            Assert.True(File.Exists(Path.Combine(path, "unrelated.csv")));
+        }
+        finally
+        {
+            Directory.Delete(path, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(BarExecutionMode.HighFirst, OrderSide.Sell)]
+    [InlineData(BarExecutionMode.LowFirst, OrderSide.Buy)]
+    public void Fills_sharing_a_candle_time_are_listed_in_execution_order(BarExecutionMode mode, OrderSide first)
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions { BarExecution = mode });
+        sim.Quote(1000, 100, 100).At(1500, s =>
+        {
+            s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95m)));
+            s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(105m)));
+        }).Bar(2000, 100, 110, 90, 100).Run();
+        var result = sim.Engine.GetResult();
+        Assert.Equal(2, result.Fills.Count);
+        Assert.Equal(first, result.Fills[0].Side);
     }
 
     private sealed record CsvProbe(string WithComma, string WithQuote, string? Missing, decimal Number);

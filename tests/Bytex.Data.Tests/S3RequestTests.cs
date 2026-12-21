@@ -21,11 +21,13 @@ public sealed class S3RequestTests
 
         public string Response { get; set; } = string.Empty;
 
+        public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Requests.Add(request);
             Bodies.Add(request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken));
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Response) };
+            return new HttpResponseMessage(Status) { Content = new StringContent(Response) };
         }
     }
 
@@ -125,6 +127,7 @@ public sealed class S3RequestTests
     {
         // The point of the copy header: a consolidated file put in place must not be downloaded and uploaded again.
         (S3ObjectStore store, Recorder wire) = Store();
+        wire.Response = "\r\n <?xml version='1.0'?><CopyObjectResult xmlns='http://s3.amazonaws.com/doc/2006-03-01/'><ETag>copied</ETag></CopyObjectResult>";
 
         using (store)
         {
@@ -136,6 +139,70 @@ public sealed class S3RequestTests
         Assert.Equal("/bucket/catalog/bars/A/1.consolidating", HeaderOf(wire.Requests[0], "x-amz-copy-source"));
         Assert.Contains("x-amz-copy-source", SignedHeaders(wire.Requests[0]), StringComparison.Ordinal);
         Assert.Equal(HttpMethod.Delete, wire.Requests[1].Method);
+    }
+
+    [Theory]
+    [InlineData("<Error xmlns='urn:s3'><Code>SlowDown</Code></Error>")]
+    [InlineData("<CopyObjectResult><Error><Code>SlowDown</Code></Error></CopyObjectResult>")]
+    [InlineData("<CopyObjectResult>")]
+    [InlineData("<CopyObjectResult/>")]
+    [InlineData("")]
+    public void No_delete_until_the_copy_result_is_confirmed(string response)
+    {
+        (S3ObjectStore store, Recorder wire) = Store();
+        wire.Response = response;
+        using (store)
+        {
+            InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => store.Move("old", "new"));
+            if (response.Contains("SlowDown", StringComparison.Ordinal))
+            {
+                Assert.Contains("SlowDown", error.Message, StringComparison.Ordinal);
+            }
+        }
+        Assert.Equal(HttpMethod.Put, Assert.Single(wire.Requests).Method);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public void Moving_to_the_same_qualified_object_only_checks_existence(HttpStatusCode status)
+    {
+        (S3ObjectStore store, Recorder wire) = Store();
+        wire.Status = status;
+        using (store)
+        {
+            if (status == HttpStatusCode.NotFound)
+            {
+                Assert.Throws<FileNotFoundException>(() => store.Move("path", "/path"));
+            }
+            else
+            {
+                store.Move("path", "/path");
+            }
+        }
+        Assert.Equal(HttpMethod.Head, Assert.Single(wire.Requests).Method);
+    }
+
+    [Theory]
+    [InlineData("bars/../A")]
+    [InlineData("bars/./A")]
+    [InlineData("..")]
+    [InlineData(".")]
+    public async Task Keys_and_prefixes_with_dot_segments_are_never_sent(string key)
+    {
+        (S3ObjectStore store, Recorder wire) = Store();
+        using (store)
+        {
+            Assert.Throws<ArgumentException>(() => store.Move(key, "b"));
+            Assert.Throws<ArgumentException>(() => store.Move("a", key));
+            Assert.Throws<ArgumentException>(() => store.Delete(key));
+            Assert.Throws<ArgumentException>(() => store.List(key));
+            await Assert.ThrowsAsync<ArgumentException>(() => store.WriteTextAsync(key, "x"));
+            Assert.Throws<ArgumentException>(() => Store(key));
+            Assert.Empty(wire.Requests);
+            Assert.True(store.Exists("a.b/.archive/.../x"));
+            Assert.Equal("/bucket/catalog/a.b/.archive/.../x", Assert.Single(wire.Requests).RequestUri!.AbsolutePath);
+        }
     }
 
     [Fact]
@@ -164,5 +231,83 @@ public sealed class S3RequestTests
         }
 
         Assert.Empty(wire.Requests);
+    }
+
+    [Theory]
+    [InlineData("<Error><Code>BucketAlreadyExists</Code></Error>")]
+    [InlineData("<Error><Code>OperationAborted</Code></Error>")]
+    [InlineData("<Error><Code>BucketAlreadyOwnedByYou</Code><Code>OperationAborted</Code></Error>")]
+    [InlineData("<Error><Detail><Code>BucketAlreadyOwnedByYou</Code></Detail></Error>")]
+    [InlineData("<Error>")]
+    [InlineData("")]
+    public async Task Foreign_or_ambiguous_bucket_conflicts_are_refused(string body)
+    {
+        (S3ObjectStore store, Recorder wire) = Store();
+        using (store)
+        {
+            wire.Status = HttpStatusCode.Conflict;
+            wire.Response = body;
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => store.CreateBucketIfMissingAsync());
+            Assert.Contains("409", error.Message, StringComparison.Ordinal);
+            Assert.Contains(body, error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task Confirmed_ownership_is_idempotent()
+    {
+        (S3ObjectStore store, Recorder wire) = Store();
+        using (store)
+        {
+            wire.Status = HttpStatusCode.Conflict;
+            wire.Response = "<Error xmlns='urn:s3'><Code>BucketAlreadyOwnedByYou</Code></Error>";
+            await store.CreateBucketIfMissingAsync();
+            Assert.Single(wire.Requests);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Partial_content_cannot_satisfy_a_whole_object_read(bool text)
+    {
+        (S3ObjectStore store, Recorder wire) = Store();
+        using (store)
+        {
+            wire.Status = HttpStatusCode.PartialContent;
+            wire.Response = "fragment";
+            var error = text
+                ? Assert.Throws<InvalidOperationException>(() => store.ReadText("meta"))
+                : await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                {
+                    await using Stream unused = await store.OpenReadAsync("meta");
+                });
+            Assert.Contains("206", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("<Size>11</Size>")]
+    [InlineData("<Key></Key><Size>1</Size>")]
+    [InlineData("<Key>catalog/b</Key>")]
+    [InlineData("<Key>catalog/b</Key><Size>abc</Size>")]
+    [InlineData("<Key>catalog/b</Key><Size>-1</Size>")]
+    [InlineData("<Key>catalog/b</Key><Size>9223372036854775808</Size>")]
+    [InlineData("<Key>catalog/b</Key><Size>10</Size><Size>4</Size>")]
+    [InlineData("<Key>catalog/b</Key><Key>catalog/c</Key><Size>0</Size>")]
+    public void A_bad_entry_invalidates_the_entire_listing(string malformed)
+    {
+        (S3ObjectStore store, Recorder wire) = Store();
+        using (store)
+        {
+            const string first = "<ListBucketResult><Contents><Key>catalog/a</Key><Size>0</Size></Contents>";
+            wire.Response = first + "</ListBucketResult>";
+            var empty = Assert.Single(store.List(""));
+            Assert.Equal("a", empty.Key);
+            Assert.Equal(0, empty.Size);
+
+            wire.Response = first + "<Contents>" + malformed + "</Contents></ListBucketResult>";
+            Assert.Throws<InvalidDataException>(() => store.List(""));
+        }
     }
 }

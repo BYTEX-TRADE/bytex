@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Bytex.Live.Hosting" />
+    <InternalsVisibleTo Include="Bytex.Live.Tests" />
+  </ItemGroup>
+
   <PropertyGroup>
     <Description>Live trading node, live clock, network infrastructure, and sandbox execution for the BYTEX trading engine.</Description>
     <IsPackable>true</IsPackable>
