@@ -51,8 +51,8 @@ public sealed partial class SandboxExecutionClient
         {
             throw new InvalidOperationException("The sandbox cannot close this position.");
         }
-        var factory = new OrderFactory(runtime.ModuleHostId, position.StrategyId, runtime.Clock,
-            runtime.Cache.Orders(strategyId: position.StrategyId).Count + 1000);
+        StrategyConfig? config = runtime.ModuleHost.Strategy(position.StrategyId)?.Config;
+        OrderFactory factory = PaperShutdown.CreateFactory(runtime, position.StrategyId, config);
         return PaperShutdown.ClosePosition(runtime, factory, position, RecoveryCloseOnly ? SendRecoveryReduction : null);
     }
 }

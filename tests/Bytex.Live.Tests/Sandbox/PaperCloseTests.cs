@@ -149,4 +149,76 @@ public sealed class PaperCloseTests : IDisposable
             if (e is OrderFilled fill) { Fills.Add(fill); }
         }
     }
+
+    [Fact]
+    public async Task Shutdown_flattens_multiple_strategies_sharing_a_tag_without_client_order_id_collision_and_preserves_compact_ids()
+    {
+        var clock = new TestClock(Start);
+        using var runtime = new TradingRuntime(new TradingRuntimeConfig { Environment = TradingEnvironment.Sandbox }, clock);
+        foreach (var market in _markets) { runtime.Cache.AddInstrument(market); }
+        var client = new SandboxExecutionClient(new ClientId("BINANCE-SANDBOX"),
+            new() { Venue = "BINANCE", StartingBalances = ["10000 USDT"], Fees = Fees }, runtime.Services);
+        runtime.OrderCoordinator.RegisterClient(client);
+
+        // Alpha-001 and Beta-001 share StrategyId.Tag == "001" and each submit 1 entry order;
+        // Gamma-002 uses compact client order IDs (OrderIdTag = "CPT", UseHyphensInClientOrderIds = false).
+        var alpha = new SingleMarketHold("Alpha-001", _markets[0]);
+        var beta = new SingleMarketHold("Beta-001", _markets[1]);
+        var gammaMarket = TestInstruments.Spot("BINANCE", "SOLUSDT");
+        runtime.Cache.AddInstrument(gammaMarket);
+        var gamma = new SingleMarketHold("Gamma-002", gammaMarket, orderIdTag: "CPT", useHyphens: false);
+
+        runtime.ModuleHost.AddStrategy(alpha);
+        runtime.ModuleHost.AddStrategy(beta);
+        runtime.ModuleHost.AddStrategy(gamma);
+        client.AttachDurableStore(Path.Combine(_root, "durable"), startHalted: false, () => { }, () => false);
+        await client.ConnectAsync(default);
+        client.OnHostReconciled();
+        runtime.Start();
+
+        foreach (var market in new[] { _markets[0], _markets[1], gammaMarket })
+        {
+            runtime.MarketDataService.OnData(TestInstruments.Quote(market, 99m, 100m, Start));
+        }
+        Assert.Equal(3, runtime.Cache.PositionsOpen().Count);
+
+        clock.SetTime(Stop);
+        foreach (var market in new[] { _markets[0], _markets[1], gammaMarket })
+        {
+            runtime.MarketDataService.OnData(TestInstruments.Quote(market, 104m, 105m, Stop));
+        }
+
+        runtime.OrderPolicy.SetTradingState(TradingState.Reducing);
+        ShutdownHelper.Flatten(alpha, runtime, cancelOrders: true, closePositions: true);
+        ShutdownHelper.Flatten(beta, runtime, cancelOrders: true, closePositions: true);
+
+        var gammaPos = Assert.Single(runtime.Cache.PositionsOpen(strategyId: gamma.StrategyId));
+        var gammaClose = client.CloseSandboxPosition(runtime, gammaPos);
+
+        Assert.Empty(runtime.Cache.PositionsOpen());
+        Assert.DoesNotContain("-", gammaClose.ClientOrderId.Value);
+        Assert.Contains("CPT", gammaClose.ClientOrderId.Value, StringComparison.Ordinal);
+
+        var alphaClose = Assert.Single(runtime.Cache.Orders(strategyId: alpha.StrategyId), o => o.IsReduceOnly);
+        var betaClose = Assert.Single(runtime.Cache.Orders(strategyId: beta.StrategyId), o => o.IsReduceOnly);
+        Assert.NotEqual(alphaClose.ClientOrderId, betaClose.ClientOrderId);
+        Assert.Equal(OrderStatus.Filled, alphaClose.Status);
+        Assert.Equal(OrderStatus.Filled, betaClose.Status);
+        Assert.Equal(OrderStatus.Filled, gammaClose.Status);
+
+        runtime.Stop();
+        client.Dispose();
+    }
+
+    private sealed class SingleMarketHold(string id, CurrencyPair market, string? orderIdTag = null, bool useHyphens = true)
+        : Strategy(new StrategyConfig { StrategyId = new StrategyId(id), OrderIdTag = orderIdTag, UseHyphensInClientOrderIds = useHyphens })
+    {
+        protected override void OnStart() => SubscribeQuoteTicks(market.Id);
+
+        protected override void OnQuoteTick(QuoteTick tick)
+        {
+            if (tick.EventTime != PaperCloseTests.Start) { return; }
+            SubmitOrder(OrderFactory.Market(market.Id, OrderSide.Buy, market.MakeQuantity(1)));
+        }
+    }
 }
