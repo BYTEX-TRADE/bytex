@@ -133,16 +133,6 @@ public sealed class ShippedExampleTests
             return;
         }
 
-        if (root.TryGetProperty("runId", out _) && root.TryGetProperty("trades", out JsonElement trades))
-        {
-            // A community backtest result is engine output, not a file the CLI reads back: all that is asked
-            // here is that it carries the figures its README reports.
-            Assert.True(
-                trades.TryGetProperty("totalPositions", out _),
-                $"{relative} is a backtest result with no position count");
-            return;
-        }
-
         Documents.Schema.StrategyDocument document = Documents.Schema.DocumentJson.Deserialize(json);
         Assert.False(string.IsNullOrWhiteSpace(document.Name), $"{relative} is a document with no name");
     }
