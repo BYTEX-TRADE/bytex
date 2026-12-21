@@ -282,10 +282,21 @@ public sealed class TradingNode : IAsyncDisposable
             if (cancelOrders || closePositions)
             {
                 _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Reducing);
-                foreach (Strategy strategy in _tradingRuntime.ModuleHost.Strategies)
+                var recovery = _executionClients.OfType<Sandbox.SandboxExecutionClient>().SingleOrDefault(client => client.RecoveryCloseOnly);
+                var strategies = _tradingRuntime.ModuleHost.Strategies;
+                // A recovery reduction requires the entire venue to be free of retained orders.
+                bool cancelFirst = recovery is not null && cancelOrders && closePositions;
+                if (cancelFirst)
                 {
-                    var recovery = _executionClients.OfType<Sandbox.SandboxExecutionClient>().SingleOrDefault(client => client.RecoveryCloseOnly);
-                    ShutdownHelper.Flatten(strategy, _tradingRuntime, cancelOrders, closePositions, recovery);
+                    foreach (Strategy strategy in strategies)
+                    {
+                        ShutdownHelper.Flatten(strategy, _tradingRuntime, cancelOrders: true, closePositions: false);
+                    }
+                }
+
+                foreach (Strategy strategy in strategies)
+                {
+                    ShutdownHelper.Flatten(strategy, _tradingRuntime, cancelOrders && !cancelFirst, closePositions, recovery);
                 }
             }
 
