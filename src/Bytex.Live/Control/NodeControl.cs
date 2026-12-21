@@ -363,7 +363,9 @@ public sealed class NodeControlServer : IAsyncDisposable
             strategies = _node.TradingRuntime.ModuleHost.Strategies.Select(s =>
             {
                 IReadOnlyList<Position> positions = cache.PositionsOpen(strategyId: s.StrategyId);
-                IReadOnlyList<Order> orders = cache.OrdersOpen(strategyId: s.StrategyId);
+                // Every order the strategy still holds, as the controller counts them: one on its way to the venue and
+                // a stop the node keeps for its trigger are working orders too, though neither is open at a venue yet.
+                List<Order> orders = cache.Orders(strategyId: s.StrategyId).Where(o => !o.IsClosed).ToList();
                 object? document = (s as IStrategyMonitorView)?.MonitorView();
                 List<MarketKey> instruments = positions.Select(p => p.MarketKey).Concat(orders.Select(o => o.MarketKey)).ToList();
                 if (document is not null && document.GetType().GetProperty("MarketKey")?.GetValue(document) is string own && MarketKey.TryParse(own, out MarketKey ownId))
