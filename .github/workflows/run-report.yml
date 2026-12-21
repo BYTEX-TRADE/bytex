@@ -1,19 +1,18 @@
-name: Bytex Track 1 Run Report
+name: Bytex Track 2 Strategy Backtest
 on:
   workflow_dispatch:
 jobs:
-  run-report:
+  backtest-strategy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Run All Checks
-        env:
-          BYTEX_LIVE_VENUE_TESTS: "1"
+      - name: Inspect Built-in Examples
         run: |
-          dotnet --version
           dotnet build -c Release
-          dotnet run --project examples/Bytex.Examples -- backtest-ema-cross
-          dotnet test tests/Bytex.Adapters.Tests --filter "FullyQualifiedName~Live" --logger "console;verbosity=normal"
+          dotnet run --project src/Bytex.Cli -- documents examples --out ./documents
+          cat ./documents/breakout-retest.json
+          echo "=== SUPPORT BOUNCE ==="
+          cat ./documents/support-bounce.json
