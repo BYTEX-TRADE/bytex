@@ -4,12 +4,6 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Added
-
-- Pivot points indicator (`PivotPoints`, factory name `PIVOT`, document node
-  `ind.pivot`): classic floor pivots from the previous bar - the pivot with
-  R1-R3 above and S1-S3 below, fixed for the bar in hand.
-
 ## [1.0.1]
 
 ### Engine and SDK
@@ -65,6 +59,14 @@ See [V2 breaking changes](docs/migration-v2.md) and
 [Archive v2](docs/concepts/archive-v2.md) for migration instructions and limits.
 This section does not authorize publication or assert universal binary
 compatibility with 0.10.0.
+
+## [Unreleased]
+
+### Added
+
+- Pivot points indicator (`PivotPoints`, factory name `PIVOT`, document node
+  `ind.pivot`): classic floor pivots from the previous bar - the pivot with
+  R1-R3 above and S1-S3 below, fixed for the bar in hand.
 
 ## [0.10.0] - 2026-09-30
 
