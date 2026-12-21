@@ -6,6 +6,7 @@ using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Trading;
 
 namespace Bytex.Adapters.Tests.Binance;
 
@@ -283,6 +284,37 @@ public sealed class BinanceExecutionCommandTests
 
         Assert.Equal([typeof(OrderPendingCancel), typeof(OrderCancelRejected)], rig.Sink.AllOrderEvents.Select(e => e.GetType()));
         Assert.Equal("Unknown order sent.", ((OrderCancelRejected)rig.Sink.AllOrderEvents[1]).Reason);
+    }
+
+    [Theory]
+    [InlineData(BinanceAccountType.Spot, "/api/v3/order", "/api/v3/openOrders", true)]
+    [InlineData(BinanceAccountType.UsdMFutures, "/fapi/v1/order", "/fapi/v1/allOpenOrders", false)]
+    public async Task Cancel_all_spares_another_strategy_on_the_same_symbol(
+        BinanceAccountType type, string single, string bulk, bool accepted)
+    {
+        await using BinanceExecRig rig = new(type);
+        rig.Routes.On("DELETE", single, AckJson);
+        rig.Routes.On("DELETE", bulk, "[]");
+        Order own = Build(rig, "limit-gtc");
+        TrackedOrders.Accept(own, rig.Client.AccountId, "28");
+        OrderFactory other = new(own.ModuleHostId, new StrategyId("Other-002"), rig.TradingRuntime.Clock);
+        Order peer = other.Limit(own.MarketKey, OrderSide.Sell, rig.Qty(1m), rig.Px(30000m));
+        if (accepted) { TrackedOrders.Accept(peer, rig.Client.AccountId, "29"); }
+        else
+        {
+            peer.Apply(new OrderSubmitted(peer.ModuleHostId, peer.StrategyId, peer.MarketKey, peer.ClientOrderId,
+                rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        }
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(own);
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(peer);
+
+        CancelAllOrders command = new(own.ModuleHostId, own.StrategyId, own.MarketKey, null, null, Guid.NewGuid(), TestTradingRuntime.Now);
+        await rig.Client.CancelAllOrdersAsync(command, CancellationToken.None);
+
+        RecordedRequest request = Assert.Single(rig.Server.Requests);
+        Assert.Equal(single, request.Path);
+        Assert.Equal(own.ClientOrderId.Value, request.Query("origClientOrderId"));
+        Assert.Equal(own.ClientOrderId, Assert.IsType<OrderPendingCancel>(Assert.Single(rig.Sink.AllOrderEvents)).ClientOrderId);
     }
 
     [Theory]

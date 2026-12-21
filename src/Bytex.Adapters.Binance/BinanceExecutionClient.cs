@@ -901,7 +901,9 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
     public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
     {
-        if (command.OrderSide is not null)
+        // Binance's bulk endpoint cancels every order on the symbol, including other strategies' orders.
+        if (command.OrderSide is not null || Services.Cache.Orders(Venue, command.MarketKey)
+            .Any(order => order.StrategyId != command.StrategyId && (order.IsOpen || order.IsInflight)))
         {
             await base.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
             return;
