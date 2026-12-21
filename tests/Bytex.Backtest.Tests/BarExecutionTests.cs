@@ -207,6 +207,35 @@ public sealed class BarExecutionTests
         Assert.Equal(sim.Px(99.50m), sim.SingleFill(order!).LastPx);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void If_touched_order_placed_inside_a_bar_past_its_trigger_fills_at_the_market_not_at_the_trigger(bool limit)
+    {
+        // The entry fills on the way down to the bar's low of 98.00. Placed there, a buy-if-touched at 99.50 is
+        // touched on arrival: the market never traded through 99.50 after the order existed, so it buys at 98.00,
+        // as the same order does when it arrives on a quote past its trigger.
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? entry = null;
+        Order? add = null;
+        sim.Engine.TradingRuntime.MessageBus.Subscribe("events.*", e =>
+        {
+            if (add is null && entry is not null && e is OrderFilled filled && filled.ClientOrderId == entry.ClientOrderId)
+            {
+                add = limit
+                    ? sim.Strategy.Submit(sim.Strategy.Orders.LimitIfTouched(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99.80m), sim.Px(99.50m)))
+                    : sim.Strategy.Submit(sim.Strategy.Orders.MarketIfTouched(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99.50m)));
+            }
+        });
+        sim.Bar(60_000, 100.00m, 100.00m, 100.00m, 100.00m)
+            .At(90_000, s => entry = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99.00m))))
+            .Bar(120_000, 100.00m, 100.20m, 98.00m, 99.00m)
+            .Run();
+
+        Assert.Equal(sim.Px(99.00m), sim.SingleFill(entry!).LastPx);
+        Assert.Equal(sim.Px(98.00m), sim.SingleFill(add!).LastPx);
+    }
+
     /// <summary>
     /// Opens a long at 100.00, places a linked take-profit (100.80) and stop-loss (96.00), replays one bar and
     /// reports which exit was filled.
