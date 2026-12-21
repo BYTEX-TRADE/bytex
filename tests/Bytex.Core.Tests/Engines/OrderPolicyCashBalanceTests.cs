@@ -4,6 +4,8 @@ using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
+using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Tests.Support;
@@ -152,6 +154,62 @@ public class OrderPolicyCashBalanceTests
         SubmitOrder command = h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
 
         Assert.Same(command, Assert.Single(h.Forwarded));
+    }
+
+    [Fact]
+    public void Equity_sales_respect_reported_free_shares_after_an_empty_snapshot()
+    {
+        var (h, key, state) = EquityAccount();
+        h.Portfolio.UpdateAccount(state with { Securities = [] });
+
+        h.Submit(TestOrders.Market("O-1", key, OrderSide.Sell, "1"));
+
+        AssertInsufficient(h);
+    }
+
+    [Theory]
+    [InlineData(false, "4")]
+    [InlineData(true, "400")]
+    public void Equity_sales_respect_reported_free_shares_across_cash_only_updates(bool quote, string size)
+    {
+        var (h, key, state) = EquityAccount();
+        h.Portfolio.UpdateAccount(state with { Securities = null });
+
+        h.Submit(TestOrders.Limit("O-1", key, OrderSide.Sell, size, "100.00", quoteQuantity: quote));
+        AssertInsufficient(h);
+
+        SubmitOrder covered = h.Submit(TestOrders.Limit("O-2", key, OrderSide.Sell, "3", "100.00"));
+        Assert.Same(covered, Assert.Single(h.Forwarded));
+    }
+
+    [Fact]
+    public void Equity_sales_respect_reported_free_shares_across_an_order_list()
+    {
+        var (h, key, _) = EquityAccount();
+        h.SubmitList(TestOrders.Limit("O-1", key, OrderSide.Sell, "2", "100.00"),
+            TestOrders.Limit("O-2", key, OrderSide.Sell, "2", "101.00"));
+
+        Assert.Empty(h.Forwarded);
+        Assert.Equal(2, h.Denied.Count);
+        Assert.All(h.Denied, d => Assert.StartsWith("INSUFFICIENT_BALANCE", d.Reason, StringComparison.Ordinal));
+    }
+
+    private static (RiskHarness Harness, MarketKey Key, AccountState State) EquityAccount()
+    {
+        RiskHarness h = new();
+        MarketKey key = new(new Symbol("ACME"), TestIds.Binance);
+        h.Cache.AddInstrument(new Equity(new InstrumentSpec
+        {
+            Id = key, AssetClass = AssetClass.Equity, InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USD, PricePrecision = 2, SizePrecision = 0,
+            PriceIncrement = Price.Parse("0.01"), SizeIncrement = Quantity.Parse("1"),
+        }));
+        AccountState state = TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USD, 10_000m, 0m)) with
+        {
+            Securities = [new SecurityBalance(key, 5m, 2m)],
+        };
+        h.Portfolio.UpdateAccount(state);
+        return (h, key, state);
     }
 
     [Fact]
