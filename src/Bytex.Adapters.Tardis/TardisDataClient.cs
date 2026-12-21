@@ -298,8 +298,11 @@ public sealed class TardisDataClient : DataClientBase
         Instrument instrument = RequireInstrument(marketKey);
         if (limit is <= 0) { return []; }
         List<IData> result = new();
-        await foreach (var (_, row) in RowsAsync(instrument, BookSnapshotDataType, start, end, ct).ConfigureAwait(false))
+        ulong rowInDay = 0;
+        await foreach (var (first, row) in RowsAsync(instrument, BookSnapshotDataType, start, end, ct).ConfigureAwait(false))
         {
+            // Count source rows before filtering so overlapping downloads identify the same snapshot.
+            rowInDay = first ? 1UL : rowInDay + 1;
             // exchange,symbol,timestamp,local_timestamp, then FOUR columns per level, interleaved:
             // asks[L].price,asks[L].amount,bids[L].price,bids[L].amount - 104 columns for twenty-five levels.
             if (row.Length < FixedColumns + 4)
@@ -329,7 +332,7 @@ public sealed class TardisDataClient : DataClientBase
             // A snapshot IS the book, not a change to it, so it carries the snapshot flag: anything applying it
             // replaces what it held rather than merging into it. The sequence is the row's position in the day,
             // because the file gives no sequence of its own and a consumer needs them to increase.
-            result.Add(new OrderBookDepth(instrument.Id, bids, asks, RecordFlags.Snapshot, (ulong)result.Count + 1, ts, local));
+            result.Add(new OrderBookDepth(instrument.Id, bids, asks, RecordFlags.Snapshot, rowInDay, ts, local));
             if (limit is { } l && result.Count >= l)
             {
                 break;
