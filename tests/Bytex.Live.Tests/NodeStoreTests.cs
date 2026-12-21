@@ -164,6 +164,22 @@ public sealed class NodeStoreTests : IDisposable
         Assert.Empty(store.Read(from: DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1)));
     }
 
+    [Theory]
+    [InlineData("invalid-time")]
+    [InlineData("")]
+    public async Task An_unreadable_timestamp_does_not_hide_later_journal_events(string damaged)
+    {
+        await using NodeStore store = new(new NodeStoreConfig { Directory = _directory, JournalDays = 0 });
+        await File.WriteAllLinesAsync(Path.Combine(store.JournalDirectory, "2026-01-02.jsonl"),
+        [
+            """{"ts":1000,"kind":"orderEvent","source":"OrderAccepted"}""",
+            $$"""{"ts":"{{damaged}}","kind":"log"}""",
+            """{"ts":2000,"kind":"orderEvent","source":"OrderFilled"}""",
+        ]);
+
+        Assert.Equal(["OrderAccepted", "OrderFilled"], store.Read().Select(record => record.Source));
+    }
+
     [Fact]
     public async Task A_node_without_a_store_keeps_nothing_and_writes_nowhere()
     {
