@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "obv-pressure-lead",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "OBV pressure lead",
+      "payload": {
+        "documentPath": "examples/community/hoanganhdepzai1566-jpg-obv-pressure-lead/strategy.json",
+        "strategyId": "ObvPressureLead-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
