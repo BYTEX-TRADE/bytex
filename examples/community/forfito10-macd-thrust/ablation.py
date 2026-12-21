@@ -16,6 +16,7 @@ Requires the catalog at ./catalog and the CLI built (dotnet build src/Bytex.Cli)
 import json
 import subprocess
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -56,10 +57,17 @@ def main() -> int:
             cwd=ROOT, check=True, capture_output=True, text=True,
         )
 
-        result = json.loads((WORK / "reports" / run_id / "result.json").read_text())
+        result = json.loads(
+            (WORK / "reports" / run_id / "result.json").read_text(),
+            parse_float=Decimal,
+        )
         usdt = next(c for c in result["currencies"] if c["currency"] == "USDT")
         positions = result["positions"]
-        wins = sum(1 for p in positions if float(str(p["realizedPnl"]).split()[0]) > 0)
+        wins = sum(
+            1
+            for p in positions
+            if Decimal(str(p["realizedPnl"]).split()[0]) > 0
+        )
         rows.append(
             (adx, stop, usdt["returnPercent"], len(positions),
              100 * wins / len(positions), usdt["profitFactor"], usdt["maxDrawdownPercent"])

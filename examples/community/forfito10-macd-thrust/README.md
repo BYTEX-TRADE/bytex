@@ -1,8 +1,8 @@
 # MACD thrust with trend and strength filters
 
-A long-only trend-momentum strategy for BTCUSDT on hourly bars. It buys only
-when momentum turns up inside an established uptrend, and it stands aside in
-chop: the two filters are the strategy, the MACD cross is just the trigger.
+A long-only trend-momentum strategy for BTCUSDT on hourly bars. The MACD
+cross is the entry trigger; the EMA and ADX conditions are filters designed
+to reduce entries in sideways markets.
 
 ## Idea
 
@@ -13,7 +13,8 @@ the fees eat the account. This document requires three things at once:
   histogram turns positive.
 - **Trend:** EMA(20) is above EMA(50), so the cross happens inside an uptrend,
   not against one.
-- **Strength:** ADX(14) is above 25, so the market is actually trending.
+- **Strength:** ADX(14) is above 25, so entries require the trend-strength
+  reading to clear that threshold.
 
 ## Rules
 
@@ -77,12 +78,13 @@ generates the four document/config variants and prints the table from their
 | 25 | 1.5 | −6.12 | 89 | 21.3 | 0.63 | 8.06 |
 | **25** | **2.5** | **+10.26** | **79** | **39.2** | **1.54** | **4.40** |
 
-Reading it honestly: the stop width is the dominant factor (widening
-1.5 → 2.5 ATR adds roughly +14 to +16 points at either ADX level), and the
-ADX filter's contribution at the wide stop is smaller (+3.4 points) but
-comes with far fewer, better positions (131 → 79) and a lower drawdown.
-Neither filter alone is profitable at the tight stop. The shipped cell
-reproduces the headline result exactly, as it should — it is the same run.
+Reading it honestly: both tested ADX thresholds produced negative returns
+at 1.5 ATR and positive returns at 2.5 ATR. At 2.5 ATR, ADX 25 returned
++10.26% against +6.85% for ADX 20 in this in-sample run, with fewer
+positions (79 vs 131) and a lower reported drawdown. That is a description
+of these four runs, not proof that the ADX threshold improves results in
+general. The shipped cell reproduces the headline result exactly, as it
+should — it is the same run.
 
 This is an in-sample sensitivity analysis, not evidence of robustness: the
 same three years were used to choose and to evaluate these parameters, so
@@ -108,11 +110,11 @@ varying `adxMin` / `stopAtr` / `targetR`:
 | 25 | 3.0 | 2.5 | +12.60 | 39.0 |
 | 30 | 2.5 | 2.5 | +11.59 | 44.6 |
 
-The strategy only works with the strength filter on and a stop wide enough
-(≥2 ATR) to survive hourly noise; below that, churn and fees dominate. The
-shipped defaults sit inside that positive region rather than on its edge,
-but this remains sensitivity around an in-sample choice, not a robustness
-proof. Past performance on one symbol and window is not a claim about live
+In this in-sample table, the two 1.5 ATR cells are negative and the
+positive cells all have `stopAtr` at or above 2.0; one 2.0 ATR cell is
+still negative (−2.40% at adxMin 22). That describes these runs on this
+symbol and window. It is sensitivity around an in-sample choice, not a
+robustness proof, and past performance here is not a claim about live
 trading.
 
 ## How this differs from the other MACD community entry
@@ -125,9 +127,9 @@ with a 168-bar time stop, and evidences itself on 20,000 deterministic
 synthetic bars (+2.98%). This document instead gates on trend *strength*
 (ADX(14) > 25) plus EMA(20) > EMA(50), sizes a flat 25% of balance, targets
 2.5R with a 120-bar time stop and a 12-bar post-loss cooldown, and is
-evidenced on three years of real Binance hourly data. The ablation above is
-the claim to judge: it isolates what the ADX gate and the stop width each
-contribute, which a single headline PnL cannot.
+backtested on three years of real Binance hourly data. The ablation above
+reports how the four tested configurations differed in-sample; it does not
+by itself prove what either parameter contributes out of sample.
 
 ## Reproduce
 
@@ -135,16 +137,24 @@ From the repository root:
 
 ```sh
 # 1. Download the 36 monthly archives (2023-01 .. 2025-12)
+mkdir -p data-downloads && cd data-downloads
 for y in 2023 2024 2025; do for m in 01 02 03 04 05 06 07 08 09 10 11 12; do
   curl -O https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/1h/BTCUSDT-1h-$y-$m.zip
 done; done
-sha256sum BTCUSDT-1h-*.zip   # compare with data-checksums.txt
+cd ..
 
-# 2. Merge into one CSV: timestamp(ms),open,high,low,close,volume
-#    (newer archives use microsecond timestamps; divide those by 1000)
+# 2. Verify the 36 SHA-256 checksums and merge into one CSV
+#    (timestamp(ms),open,high,low,close,volume). The script normalizes
+#    the microsecond timestamps in the 2025 archives to milliseconds,
+#    asserts 26,303 bars, and verifies the single source gap at
+#    2023-03-24T13:00Z.
+python3 examples/community/forfito10-macd-thrust/build-data.py \
+  --zip-dir ./data-downloads --output ./btcusdt-1h.csv
 
-# 3. Build the catalog
-dotnet run --project src/Bytex.Cli -- catalog add-instrument --path ./catalog --file btcusdt-instrument.json
+# 3. Build the catalog, using the instrument definition shipped with
+#    this strategy (the exact file the reported run used)
+dotnet run --project src/Bytex.Cli -- catalog add-instrument --path ./catalog \
+  --file examples/community/forfito10-macd-thrust/btcusdt-instrument.json
 dotnet run --project src/Bytex.Cli -- catalog import-csv --path ./catalog --file btcusdt-1h.csv \
   --kind bars --instrument bx-market:v2/BINANCE/BTCUSDT \
   --candle-series bx-candle:v2/BINANCE/BTCUSDT/minute/60/last/provider \
@@ -158,10 +168,11 @@ dotnet run --project src/Bytex.Cli -- backtest \
   --config examples/community/forfito10-macd-thrust/backtest.json --output ./reports
 ```
 
-`btcusdt-instrument.json` is the standard CurrencyPair definition for
-BINANCE/BTCUSDT (price precision 2, size precision 5, 0.1% maker/taker
-fees). `fetch-instruments` can generate it where Binance is reachable; the
-author's sandbox got HTTP 451 from Binance, hence the manual file.
+`btcusdt-instrument.json` in this directory is the exact CurrencyPair
+definition the reported run used for BINANCE/BTCUSDT (price precision 2,
+size precision 5, 0.1% maker/taker fees). `fetch-instruments` can
+generate an equivalent file where Binance is reachable; the author's
+sandbox got HTTP 451 from Binance, hence the manual file.
 
 The run writes `reports/macd-thrust-btcusdt-1h/result.json`; the figures
 above are that file's. Rerunning reproduces them exactly (the engine is
