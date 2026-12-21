@@ -789,7 +789,7 @@ public sealed class BitgetDataClient : DataClientBase
             return;
         }
 
-        UnixNanos close = UnixNanos.FromMilliseconds(candle.OpenMs).AddNanos(candleSeries.Spec.IntervalNanos);
+        UnixNanos close = UnixNanos.FromMilliseconds(BitgetHistory.CloseMs(candle.OpenMs, candleSeries.Spec));
         Bar bar = new(
             candleSeries,
             instrument.MakePrice(candle.Open),
@@ -825,15 +825,14 @@ public sealed class BitgetDataClient : DataClientBase
                 {
                     foreach ((CandleSeries candleSeries, Candle candle) in _forming.ToList())
                     {
-                        long interval = candleSeries.Spec.IntervalNanos;
-                        long end = (candle.OpenMs * UnixNanos.NanosPerMillisecond) + interval;
+                        long next = BitgetHistory.CloseMs(candle.OpenMs, candleSeries.Spec);
+                        long end = next * UnixNanos.NanosPerMillisecond;
                         if (candle.OpenMs > 0 && now >= end + (_closeGrace.Ticks * UnixNanos.NanosPerTick))
                         {
                             due.Add((candleSeries, candle));
 
                             // The next interval starts flat at the close that has just been published, so a quiet
                             // stretch produces the flat bars it really was rather than a gap.
-                            long next = candle.OpenMs + (interval / UnixNanos.NanosPerMillisecond);
                             _forming[candleSeries] = new Candle(next, candle.Close, candle.Close, candle.Close, candle.Close, 0m);
                         }
                     }

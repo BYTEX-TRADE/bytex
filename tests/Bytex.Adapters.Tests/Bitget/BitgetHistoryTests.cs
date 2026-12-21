@@ -268,6 +268,31 @@ public sealed class BitgetHistoryTests
         Assert.Equal(UnixNanos.FromMilliseconds(OpenOf(49) + MinuteMs), bars[^1].EventTime);
     }
 
+    [Theory]
+    [InlineData("2024-01-01T00:00:00Z", "2024-02-01T00:00:00Z")]
+    [InlineData("2024-02-01T00:00:00Z", "2024-03-01T00:00:00Z")]
+    public async Task Bitget_utc_months_close_at_the_next_calendar_boundary(string opening, string closing)
+    {
+        var months = CandleSeries.Parse("bx-candle:v2/BITGET/BTCUSDT-PERP/month/1/last/provider");
+        var open = UnixNanos.Parse(opening);
+        var close = UnixNanos.Parse(closing);
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", BitgetHistory.FuturesHistoryCandlesPath, request =>
+            {
+                long end = long.Parse(request.Query("endTime")!, CultureInfo.InvariantCulture);
+                string rows = end >= close.ToMilliseconds()
+                    ? FormattableString.Invariant($"[[{open.ToMilliseconds()},100,101,97,99,2,198]]") : "[]";
+                return StubResponse.Json(BitgetPayloads.Envelope(rows));
+            }).Handle);
+        using BitgetHttp http = Http(server);
+
+        var bars = await BitgetHistory.FetchBarsAsync(http, Contract(), months, open, open, 1, close);
+
+        var bar = Assert.Single(bars);
+        Assert.Equal(close, bar.EventTime);
+        Assert.Equal(close, bar.CreatedTime);
+    }
+
     /// <summary>
     /// A window with both ends given holds every bar that opens in it, which is the rule
     /// <see cref="BarWindow.Closed"/> states for every venue: a bar belongs to a window when it opens at or before
