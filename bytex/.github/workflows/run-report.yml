@@ -1,0 +1,23 @@
+name: Bytex Track 1 Run Report
+on:
+  workflow_dispatch:
+jobs:
+  run-report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: System Info & Build
+        run: |
+          uname -a
+          cat /etc/os-release | head -n 4
+          dotnet --version
+          dotnet build -c Release
+      - name: Run EMA Cross Backtest
+        run: dotnet run --project examples/Bytex.Examples -- backtest-ema-cross
+      - name: Run Live Exchange Check
+        env:
+          BYTEX_LIVE_VENUE_TESTS: "1"
+        run: dotnet test tests/Bytex.Adapters.Tests --filter "FullyQualifiedName~Live" --logger "console;verbosity=normal"
