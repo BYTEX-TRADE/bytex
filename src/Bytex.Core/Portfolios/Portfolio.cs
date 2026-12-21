@@ -295,7 +295,7 @@ public sealed class Portfolio : Component, IPortfolio
             return null;
         }
 
-        Quantity quantity = new(Math.Abs(net), instrument.SizePrecision);
+        Quantity quantity = Quantity.FromDecimal(Math.Abs(net));
         return instrument.NotionalValue(quantity, last.Value);
     }
 
