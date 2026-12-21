@@ -645,6 +645,43 @@ public sealed class SandboxExecutionClientTests
     }
 
     [Fact]
+    public async Task Funding_is_charged_once_per_funding_time_not_for_every_streamed_prediction()
+    {
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", AccountType = AccountType.Margin, StartingBalances = ["10000 USDT"],
+        });
+        var swap = new CryptoPerpetual(new InstrumentSpec
+        {
+            Id = MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT-PERP"),
+            AssetClass = AssetClass.Crypto, InstrumentClass = InstrumentClass.Swap,
+            BaseCurrency = Currencies.BTC, QuoteCurrency = Currencies.USDT, SettlementCurrency = Currencies.USDT,
+            PricePrecision = 2, PriceIncrement = new Price(.01m, 2), SizePrecision = 3, SizeIncrement = new Quantity(.001m, 3),
+            MakerFee = 0m, TakerFee = 0m,
+        });
+        h.TradingRuntime.Cache.AddInstrument(swap);
+        await h.ConnectAsync();
+        h.Client.Exchange.RestorePosition(swap.Id, 1m, 100m);
+        // markPrice@1s: the rate for the coming funding time, streamed every second until that time passes.
+        var settlement = _t0.Add(TimeSpan.FromSeconds(10));
+        var next = settlement.Add(TimeSpan.FromHours(8));
+        void Publish(int seconds, decimal rate, UnixNanos due)
+        {
+            var when = _t0.Add(TimeSpan.FromSeconds(seconds));
+            h.Clock.SetTime(when);
+            h.TradingRuntime.MarketDataService.OnData(TestInstruments.Quote(swap, 99m, 101m, when));
+            h.TradingRuntime.MarketDataService.OnData(new FundingRateUpdate(swap.Id, rate, due, when, when));
+        }
+        for (int second = 1; second <= 9; second++) { Publish(second, .01m, settlement); }
+        Assert.Empty(h.Client.Exchange.FundingPayments);
+        Publish(11, .02m, next);
+        Publish(12, .02m, next);
+        // One settlement at the rate quoted for it: 1 contract x 99 (bid) x 1%.
+        Assert.Single(h.Client.Exchange.FundingPayments);
+        Assert.Equal(10000m - (99m * .01m), h.Total(Currencies.USDT));
+    }
+
+    [Fact]
     public async Task A_failed_restore_is_unpublished_and_retry_recovers_the_whole_venue_once()
     {
         var btc = TestInstruments.BtcUsdt();
