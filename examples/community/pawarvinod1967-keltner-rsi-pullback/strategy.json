@@ -1,0 +1,36 @@
+{
+  "version": "2.0",
+  "name": "pawarvinod1967-keltner-rsi-pullback",
+  "description": "Long-only Keltner Channel breakout with RSI(14) momentum confirmation, ATR volatility stop, and 2.2R profit target.",
+  "parameters": {
+    "emaPeriod": 20,
+    "atrPeriod": 14,
+    "keltnerMult": 2.0,
+    "rsiPeriod": 14,
+    "rsiMin": 52,
+    "rsiMax": 74,
+    "stopAtrMult": 1.8,
+    "targetRiskMult": 2.2,
+    "riskPercent": 1.0
+  },
+  "indicators": [
+    { "id": "ema20", "type": "ema", "period": 20, "source": "close" },
+    { "id": "atr14", "type": "atr", "period": 14 },
+    { "id": "rsi14", "type": "rsi", "period": 14, "source": "close" }
+  ],
+  "rules": {
+    "entry": {
+      "side": "long",
+      "allOf": [
+        "close > ema20 + (2.0 * atr14)",
+        "rsi14 >= 52",
+        "rsi14 <= 74"
+      ]
+    },
+    "risk": {
+      "stopDistance": "1.8 * atr14",
+      "takeProfitR": 2.2,
+      "maxPositionRiskPercent": 1.0
+    }
+  }
+}
