@@ -226,6 +226,71 @@ public sealed class MarginHoldTests
         Assert.Equal(10m, account.Leverage(new MarketKey(new Symbol("ETHUSDT-PERP"), sim.Id.Venue)));
     }
 
+    [Fact]
+    public void Reversal_hold_preserves_fractional_excess_when_order_precision_is_coarser()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            AccountType = AccountType.Margin,
+            StartingBalances = [new Money(10_000m, Currencies.USDT)],
+            DefaultLeverage = 20m,
+            BypassRisk = true,
+        });
+        sim.Quote(1000, 50_000m, 50_000m)
+            .At(1200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1.6m))))
+            .At(1400, s => s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, new Quantity(2m, 0), sim.Px(51_000m))))
+            .Quote(2000, 50_000m, 50_000m).Run();
+
+        // Position holds 1.6 * 50,000 * 5% = 4,000; excess 0.4 at 51,000 holds 0.4 * 51,000 * 5% = 1,020.
+        Assert.Equal(new Money(5_020m, Currencies.USDT), Locked(sim));
+    }
+
+    [Fact]
+    public void Tiered_scale_in_hold_preserves_fractional_position_when_order_precision_is_coarser()
+    {
+        TieredMarginModel tiers = new([
+            new MarginTier(0m, 0.05m, 0.025m),
+            new MarginTier(100_000m, 0.10m, 0.05m),
+        ]);
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            AccountType = AccountType.Margin,
+            StartingBalances = [new Money(20_000m, Currencies.USDT)],
+            DefaultLeverage = 20m,
+            MarginModel = tiers,
+            BypassRisk = true,
+        });
+        sim.Quote(1000, 50_000m, 50_000m)
+            .At(1200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1.5m))))
+            .At(1400, s => s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, new Quantity(1m, 0), sim.Px(49_000m))))
+            .Quote(2000, 50_000m, 50_000m).Run();
+
+        // Projected 2.5 at avg (1.5 * 50,000 + 1 * 49,000) / 2.5 = 49,600 => notional 124,000 => tier 2 (10% = 12,400).
+        Assert.Equal(new Money(12_400m, Currencies.USDT), Locked(sim));
+    }
+
+    [Fact]
+    public void Modify_affordability_preserves_fractional_remaining_when_amended_precision_is_coarser()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            AccountType = AccountType.Margin,
+            StartingBalances = [new Money(4_500m, Currencies.USDT)],
+            DefaultLeverage = 20m,
+            BypassRisk = true,
+        });
+        Core.Model.Orders.LimitOrder? order = null;
+        sim.Quote(1000, 50_000m, 50_100m, size: 1.6m)
+            .At(1200, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1.8m), sim.Px(50_000m))))
+            .Quote(1400, 49_900m, 50_000m, size: 1.6m)
+            .At(1600, s => s.Modify(order!, quantity: new Quantity(2m, 0)))
+            .Quote(2000, 50_100m, 50_200m, size: 1.6m).Run();
+
+        Assert.Equal(1.6m, order!.FilledQuantity.Value);
+        Assert.Equal(1.8m, order.Quantity.Value);
+        Assert.Single(sim.Events.OfType<OrderModifyRejected>());
+    }
+
     private static Money Locked(SimHarness sim) =>
         sim.Engine.TradingRuntime.Cache.AccountForVenue(sim.Id.Venue)!.BalanceLocked(Currencies.USDT)!.Value;
 }
