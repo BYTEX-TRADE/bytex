@@ -1,0 +1,59 @@
+{
+  "engine": {
+    "runId": "community-pairs-zscore",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "margin",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC",
+        "100 ETH"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/ETHUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "StarryuB.PairsZScore.PairsZScore",
+      "payload": {
+        "strategyId": "PairsZScore-001",
+        "legAMarketKey": "bx-market:v2/SIM/BTCUSDT",
+        "legACandleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "legBMarketKey": "bx-market:v2/SIM/ETHUSDT",
+        "legBCandleSeries": "bx-candle:v2/SIM/ETHUSDT/minute/1/last/provider",
+        "lookback": 360,
+        "entryZ": 2.5,
+        "exitZ": 0.2,
+        "maxHoldBars": 480,
+        "tradeSize": 0.05,
+        "allowShorts": true
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
