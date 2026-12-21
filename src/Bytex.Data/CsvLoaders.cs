@@ -71,6 +71,14 @@ public static class CsvLoader
             Price low = instrument.MakePrice(Dec(Get(row, columns.Low)));
             Price close = instrument.MakePrice(Dec(Get(row, columns.Close)));
             Quantity volume = new(Dec(GetOptional(row, columns.Volume, Defaults.Volume) ?? "0"), instrument.SizePrecision);
+            // A high below the open or close, or a low above either, is a corrupt row rather than
+            // a market view: loaded as-is it would poison every range, band and fill downstream.
+            if (high.Value < Math.Max(open.Value, close.Value) || low.Value > Math.Min(open.Value, close.Value))
+            {
+                throw new FormatException(FormattableString.Invariant(
+                    $"CSV bar at {ts} has open {open.Value}, high {high.Value}, low {low.Value}, close {close.Value}: the high and low must bracket the open and close."));
+            }
+
             bars.Add(new Bar(candleSeries, open, high, low, close, volume, ts, ts));
         }
 
