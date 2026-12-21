@@ -1,0 +1,179 @@
+{
+  "schemaVersion": "2.0",
+  "id": "slx202-v2-perp-donchian-vol-sizing",
+  "name": "Perpetual Donchian Volatility Sizing",
+  "description": "Trade a fresh two-day escape only after the previous half-day held the same side of the channel. Bound ATR risk at the signal and protect the residual after one partial exit.",
+  "metadata": { "author": "slx202", "tags": ["perpetual", "Donchian", "risk sizing", "funding"] },
+  "evaluation": "barClose",
+  "instruments": [
+    { "ref": "perp", "marketKey": "bx-market:v2/BINANCE/XRPUSDT-PERP" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "hourly", "instrument": "perp", "step": 1, "aggregation": "hour", "priceType": "last", "source": "provider" }
+  ],
+  "account": { "leverage": 2 },
+  "parameters": [
+    { "name": "riskPct", "type": "decimal", "value": "0.4", "min": "0.1", "max": "1" },
+    { "name": "stopAtr", "type": "decimal", "value": "2.25", "min": "1", "max": "4" },
+    { "name": "maxNotional", "type": "decimal", "value": "18000", "min": "1000", "max": "50000" },
+    { "name": "balanceCap", "type": "decimal", "value": "18", "min": "5", "max": "40" },
+    { "name": "takeAtPct", "type": "decimal", "value": "2", "min": "1", "max": "4" },
+    { "name": "takeSizePct", "type": "decimal", "value": "40", "min": "20", "max": "70" },
+    { "name": "trailAtr", "type": "decimal", "value": "2", "min": "1", "max": "4" },
+    { "name": "timeout", "type": "int", "value": "72", "min": "24", "max": "144" }
+  ],
+  "nodes": [
+    { "id": "hour", "type": "data.bars", "params": { "candleSeries": "hourly" } },
+    { "id": "outer", "type": "ind.donchian", "params": { "period": 48, "excludeCurrent": true } },
+    { "id": "inner", "type": "ind.donchian", "params": { "period": 12, "excludeCurrent": true } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 24 } },
+    { "id": "inventory", "type": "data.position" },
+    { "id": "flat", "type": "cond.not" },
+    { "id": "cool", "type": "risk.cooldown", "params": { "bars": 12, "afterAnyClose": true } },
+    { "id": "clear", "type": "risk.maxOrders", "params": { "max": 1 } },
+    { "id": "ready", "type": "cond.all" },
+    { "id": "riskDistance", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtr" } } },
+    { "id": "profitDistance", "type": "ind.math", "params": { "op": "multiply", "value": 6 } },
+    { "id": "maxExtension", "type": "ind.math", "params": { "op": "multiply", "value": 0.75 } },
+    { "id": "longBase", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "longBreak", "type": "cond.cross", "params": { "direction": "above" } },
+    { "id": "longBound", "type": "ind.math", "params": { "op": "add" } },
+    { "id": "longNear", "type": "cond.compare", "params": { "op": "lte" } },
+    { "id": "longSignal", "type": "cond.all" },
+    { "id": "longStop", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "longLimit", "type": "ind.math", "params": { "op": "add" } },
+    {
+      "id": "longEntry",
+      "type": "act.bracket",
+      "params": {
+        "side": "buy",
+        "onlyWhenFlat": true,
+        "tif": "gtc",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxNotional": {
+            "$param": "maxNotional"
+          },
+          "maxPercentOfBalance": {
+            "$param": "balanceCap"
+          }
+        }
+      }
+    },
+    { "id": "shortBase", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "shortBreak", "type": "cond.cross", "params": { "direction": "below" } },
+    { "id": "shortBound", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "shortNear", "type": "cond.compare", "params": { "op": "gte" } },
+    { "id": "shortSignal", "type": "cond.all" },
+    { "id": "shortStop", "type": "ind.math", "params": { "op": "add" } },
+    { "id": "shortLimit", "type": "ind.math", "params": { "op": "subtract" } },
+    {
+      "id": "shortEntry",
+      "type": "act.bracket",
+      "params": {
+        "side": "sell",
+        "onlyWhenFlat": true,
+        "tif": "gtc",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxNotional": {
+            "$param": "maxNotional"
+          },
+          "maxPercentOfBalance": {
+            "$param": "balanceCap"
+          }
+        }
+      }
+    },
+    { "id": "timeUp", "type": "cond.holdFor", "params": { "bars": { "$param": "timeout" } } },
+    { "id": "hasTime", "type": "cond.not" },
+    { "id": "inProfit", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "takeAtPct" } } },
+    { "id": "takeProfit", "type": "cond.all" },
+    { "id": "banked", "type": "flow.latch" },
+    { "id": "breakeven", "type": "act.moveStop", "params": { "onlyImprove": true } },
+    { "id": "trim", "type": "act.scaleOut", "params": { "fraction": { "$param": "takeSizePct" } } },
+    { "id": "afterTrim", "type": "cond.holdFor", "params": { "bars": 2 } },
+    { "id": "runner", "type": "cond.all" },
+    { "id": "trail", "type": "act.trail", "params": { "distance": { "unit": "atr", "value": { "$param": "trailAtr" } } } },
+    { "id": "retire", "type": "act.cancel", "params": { "scope": "exits" } },
+    { "id": "flatten", "type": "act.close" }
+  ],
+  "edges": [
+    { "from": "hour:bars", "to": "outer:bars" },
+    { "from": "hour:bars", "to": "inner:bars" },
+    { "from": "hour:bars", "to": "atr:bars" },
+    { "from": "inventory:open", "to": "flat:in" },
+    { "from": "flat:out", "to": "ready:a" },
+    { "from": "cool:ok", "to": "ready:b" },
+    { "from": "clear:ok", "to": "ready:c" },
+    { "from": "atr:ready", "to": "ready:d" },
+    { "from": "atr:value", "to": "riskDistance:a" },
+    { "from": "atr:value", "to": "profitDistance:a" },
+    { "from": "atr:value", "to": "maxExtension:a" },
+    { "from": "inner:lower", "to": "longBase:a" },
+    { "from": "outer:middle", "to": "longBase:b" },
+    { "from": "hour:close", "to": "longBreak:value" },
+    { "from": "outer:upper", "to": "longBreak:reference" },
+    { "from": "outer:upper", "to": "longBound:a" },
+    { "from": "maxExtension:value", "to": "longBound:b" },
+    { "from": "hour:close", "to": "longNear:a" },
+    { "from": "longBound:value", "to": "longNear:b" },
+    { "from": "ready:out", "to": "longSignal:a" },
+    { "from": "longBase:out", "to": "longSignal:b" },
+    { "from": "longBreak:out", "to": "longSignal:c" },
+    { "from": "longNear:out", "to": "longSignal:d" },
+    { "from": "hour:close", "to": "longStop:a" },
+    { "from": "riskDistance:value", "to": "longStop:b" },
+    { "from": "hour:close", "to": "longLimit:a" },
+    { "from": "profitDistance:value", "to": "longLimit:b" },
+    { "from": "longSignal:out", "to": "longEntry:trigger" },
+    { "from": "longStop:value", "to": "longEntry:stop" },
+    { "from": "longLimit:value", "to": "longEntry:target" },
+    { "from": "inner:upper", "to": "shortBase:a" },
+    { "from": "outer:middle", "to": "shortBase:b" },
+    { "from": "hour:close", "to": "shortBreak:value" },
+    { "from": "outer:lower", "to": "shortBreak:reference" },
+    { "from": "outer:lower", "to": "shortBound:a" },
+    { "from": "maxExtension:value", "to": "shortBound:b" },
+    { "from": "hour:close", "to": "shortNear:a" },
+    { "from": "shortBound:value", "to": "shortNear:b" },
+    { "from": "ready:out", "to": "shortSignal:a" },
+    { "from": "shortBase:out", "to": "shortSignal:b" },
+    { "from": "shortBreak:out", "to": "shortSignal:c" },
+    { "from": "shortNear:out", "to": "shortSignal:d" },
+    { "from": "hour:close", "to": "shortStop:a" },
+    { "from": "riskDistance:value", "to": "shortStop:b" },
+    { "from": "hour:close", "to": "shortLimit:a" },
+    { "from": "profitDistance:value", "to": "shortLimit:b" },
+    { "from": "shortSignal:out", "to": "shortEntry:trigger" },
+    { "from": "shortStop:value", "to": "shortEntry:stop" },
+    { "from": "shortLimit:value", "to": "shortEntry:target" },
+    { "from": "inventory:open", "to": "timeUp:in" },
+    { "from": "timeUp:out", "to": "hasTime:in" },
+    { "from": "inventory:unrealizedPct", "to": "inProfit:a" },
+    { "from": "inProfit:out", "to": "takeProfit:a" },
+    { "from": "inventory:open", "to": "takeProfit:b" },
+    { "from": "hasTime:out", "to": "takeProfit:c" },
+    { "from": "takeProfit:out", "to": "banked:set" },
+    { "from": "flat:out", "to": "banked:reset" },
+    { "from": "banked:out", "to": "breakeven:trigger" },
+    { "from": "inventory:avgEntry", "to": "breakeven:price" },
+    { "from": "breakeven:done", "to": "trim:trigger" },
+    { "from": "banked:out", "to": "afterTrim:in" },
+    { "from": "afterTrim:out", "to": "runner:a" },
+    { "from": "hasTime:out", "to": "runner:b" },
+    { "from": "inventory:open", "to": "runner:c" },
+    { "from": "runner:out", "to": "trail:enable" },
+    { "from": "hour:close", "to": "trail:reference" },
+    { "from": "atr:value", "to": "trail:atr" },
+    { "from": "timeUp:out", "to": "retire:trigger" },
+    { "from": "retire:done", "to": "flatten:trigger" }
+  ],
+  "repeat": { "enabled": true }
+}
