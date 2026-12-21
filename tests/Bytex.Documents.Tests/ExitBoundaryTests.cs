@@ -194,4 +194,32 @@ public sealed class ExitBoundaryTests
         Assert.Equal(99m, amend.Trigger?.Value);
         Assert.Equal(97m, amend.Price?.Value);
     }
+
+    [Fact]
+    public void Oversized_atr_fallback_on_long_keeps_stop_positive()
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(1m, 100m);
+        var exit = h.Create("risk.exit", new { stop = new { anchor = "level", offset = new { unit = "atr", value = 0m } } });
+        var result = h.Eval(exit, 1, new() { ["position"] = position.Id, ["stopLevel"] = 105m, ["atr"] = 120m });
+        decimal stop = Assert.IsType<decimal>(result["stop"]);
+        Assert.InRange(stop, 0.01m, 99.99m);
+        Assert.True(h.Orders[0].TriggerPrice!.Value.Value > 0m);
+    }
+
+    [Fact]
+    public void Short_breakeven_trail_never_submits_a_nonpositive_stop()
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(-1m, 100m);
+        var exit = h.Create("risk.exit", new
+        {
+            stop = new { anchor = "percent", offset = new { value = 5m } },
+            trail = new { to = "breakeven", afterR = 0m, value = 100m },
+        });
+        h.Eval(exit, 1, new() { ["position"] = position.Id });
+        var result = h.Eval(exit, 2, bar: h.Candle(2, 95m));
+        Assert.Empty(h.Modified);
+        Assert.True(Assert.IsType<decimal>(result["stop"]) > 0m);
+    }
 }
