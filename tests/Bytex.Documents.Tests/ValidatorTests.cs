@@ -29,7 +29,10 @@ public class ValidatorTests
 
         public Instrument? Instrument(MarketKey id) => id == _instrument.Id ? _instrument : null;
 
-        public (UnixNanos Start, UnixNanos End)? DataRange(CandleSeries candleSeries) => null;
+        public int? Minutes { get; init; }
+
+        public (UnixNanos Start, UnixNanos End)? DataRange(CandleSeries candleSeries) =>
+            Minutes is { } minutes ? (UnixNanos.FromSeconds(60), UnixNanos.FromSeconds(60L * (minutes + 1))) : null;
 
         public static CurrencyPair Spot() => new(new InstrumentSpec
         {
@@ -89,6 +92,163 @@ public class ValidatorTests
     private static StrategyDocument With(StrategyDocument document, params NodeDef[] nodes) =>
         document with { Nodes = [.. document.Nodes, .. nodes] };
 
+    [Theory]
+    [InlineData("bool", "true")]
+    [InlineData("enum", "buy")]
+    [InlineData("string", "20")]
+    public void Numeric_inputs_refuse_non_numeric_parameter_types(string type, string value)
+    {
+        StrategyDocument doc = Sound();
+        StrategyDocument updated = doc with
+        {
+            Parameters = [new ParameterDef { Type = type, Name = "x", Value = value }],
+            Nodes = [.. doc.Nodes.Select(n => n.Id switch
+            {
+                "avg" => n with { Params = Json("""{"period":{"$param":"x"}}""") },
+                "buy" => n with { Params = Json("""{"sizing":{"mode":"fixed","value":{"$param":"x"}}}""") },
+                _ => n,
+            })],
+        };
+        var findings = Check(updated).Blocks.Where(f => f.Code == Codes.ParamInvalid);
+        Assert.Equal(["avg", "buy"], findings.Select(f => f.NodeId));
+    }
+
+    [Fact]
+    public void Malformed_numeric_fields_produce_a_local_finding()
+    {
+        foreach (string json in new[] { """{"period":1e100}""", """{"period":{"$param":" "}}""" })
+        {
+            var doc = Sound();
+            var malformed = doc with { Nodes = [.. doc.Nodes.Select(n => n.Id == "avg" ? n with { Params = Json(json) } : n)] };
+            Assert.Equal("avg", Block(malformed, Codes.ParamInvalid).NodeId);
+        }
+    }
+
+    [Fact]
+    public void A_disabled_output_cannot_drive_an_order()
+    {
+        var doc = Sound();
+        var missing = Block(doc with { Nodes = [.. doc.Nodes.Select(n => n.Id == "above" ? n with { Disabled = true } : n)] },
+            Codes.InputRequired);
+        Assert.Equal("buy", missing.NodeId);
+        Assert.Equal("trigger", missing.Port);
+    }
+
+    [Fact]
+    public void A_disconnected_phase_cycle_is_unreachable_until_linked()
+    {
+        StrategyDocument doc = Sound() with
+        {
+            Phases = [new PhaseDef { Id = "A", Initial = true }, new PhaseDef { Id = "B" }, new PhaseDef { Id = "C" }],
+            Transitions =
+            [
+                new TransitionDef { From = "B", To = "C", On = "above:out" },
+                new TransitionDef { From = "C", To = "B", On = "buy:filled" },
+            ],
+        };
+        Assert.Equal(2, Check(doc).Warnings.Count(w => w.Code == Codes.UnreachablePhase));
+        var linked = doc with { Transitions = [.. doc.Transitions, new TransitionDef { From = "A", To = "B", On = "above:out" }] };
+        Assert.DoesNotContain(Check(linked).Warnings, w => w.Code == Codes.UnreachablePhase);
+    }
+
+    [Fact]
+    public void Warmup_plus_one_bar_spans_exactly_the_warmup_intervals()
+    {
+        var enough = Validator.Validate(Sound(), new Catalogued { Minutes = 10 });
+        var shortRange = Validator.Validate(Sound(), new Catalogued { Minutes = 9 });
+        Assert.True(enough.IsValid);
+        Assert.DoesNotContain(enough.Warnings, w => w.Code == Codes.DataRangeInsufficient);
+        Assert.Contains(shortRange.Warnings, w => w.Code == Codes.DataRangeInsufficient);
+    }
+
+    [Theory]
+    [InlineData("ind.linreg", """{"period":1}""", """{"period":2}""")]
+    [InlineData("ind.psar", """{"maximum":0.01}""", """{"maximum":0.02}""")]
+    [InlineData("ind.psar", """{"step":1}""", """{"step":1,"maximum":1}""")]
+    public void Indicator_bounds_match_the_factory(string type, string invalid, string valid)
+    {
+        StrategyDocument doc = Sound();
+        StrategyDocument Set(string json) => doc with
+        {
+            Nodes = [.. doc.Nodes.Select(n => n.Id == "avg" ? n with { Type = type, Params = Json(json) } : n)],
+        };
+        Assert.Equal("avg", Block(Set(invalid), Codes.ParamOutOfRange).NodeId);
+        Assert.True(Check(Set(valid)).IsValid);
+        Assert.Empty(Fixtures.RunBacktest(Set(valid), 10).Result.FaultedStrategies);
+    }
+
+    [Fact]
+    public void Both_time_boxes_accept_condition_outputs_and_pulses()
+    {
+        foreach (string from in new[] { "above:out", "buy:filled" })
+        {
+            var doc = With(Sound(), new NodeDef { Id = "later", Type = "flow.delay" },
+                new NodeDef { Id = "since", Type = "cond.time.afterBars" });
+            Assert.True(Check(doc with
+            {
+                Edges = [.. doc.Edges, new EdgeDef { From = from, To = "later:in" }, new EdgeDef { From = from, To = "since:since" }],
+            }).IsValid);
+        }
+    }
+
+    [Fact]
+    public void A_provider_requirement_includes_the_minimum_version()
+    {
+        var doc = With(Sound(), new NodeDef { Id = "other", Type = "acme.squeeze" }) with
+        {
+            Requires = [new RequirementDef("acme", MinVersion: "1.2")],
+        };
+        Assert.Contains("acme 1.2 or later", Block(doc, Codes.NodeProviderMissing).Message, StringComparison.Ordinal);
+        Assert.Equal("Tools (acme) 1.2 or later", new RequirementDef("acme", "Tools", "1.2").ToString());
+    }
+
+    [Fact]
+    public void Invalid_leverage_is_quoted_in_document_format()
+    {
+        using CommaDecimalCulture comma = new();
+        var doc = Sound() with { Account = new AccountSettings { Leverage = 0.5m } };
+        Assert.Contains("0.5", Block(doc, Codes.LeverageInvalid).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Only_inclusive_equal_bounds_can_both_match()
+    {
+        var doc = With(Sound(),
+            new NodeDef { Id = "below", Type = "cond.compare", Params = Json("""{"op":"lte","value":100}""") },
+            new NodeDef { Id = "both", Type = "cond.all" });
+        doc = doc with
+        {
+            Edges = [.. doc.Edges, new EdgeDef { From = "avg:value", To = "below:a" },
+                new EdgeDef { From = "above:out", To = "both:a" }, new EdgeDef { From = "below:out", To = "both:b" }],
+        };
+        Block(doc, Codes.Contradiction);
+        var inclusive = doc with
+        {
+            Nodes = [.. doc.Nodes.Select(n => n.Id == "above" ? n with { Params = Json("""{"op":"gte","value":100}""") } : n)],
+        };
+        Assert.True(Check(inclusive).IsValid);
+    }
+
+    [Fact]
+    public void A_wired_quantity_overrides_local_sizing_and_a_buy_does_not_authorize_a_short_grid()
+    {
+        var doc = With(Sound(), new NodeDef { Id = "size", Type = "risk.sizing",
+            Params = Json("""{"sizing":{"mode":"fixed","value":1}}""") });
+        doc = doc with
+        {
+            Nodes = [.. doc.Nodes.Select(n => n.Id == "buy" ? n with
+            {
+                Params = Json("""{"side":"buy","orderType":"market","sizing":{"mode":"fixed","value":0.0001}}"""),
+            } : n)],
+        };
+        Block(doc, Codes.MinQuantity);
+        var wired = doc with { Edges = [.. doc.Edges, new EdgeDef { From = "size:quantity", To = "buy:quantity" }] };
+        Assert.True(Check(wired).IsValid);
+        Block(wired with { Nodes = [.. wired.Nodes.Select(n => n.Id == "size" ? n with { Disabled = true } : n)] }, Codes.MinQuantity);
+        var grid = With(Grid("sell"), Sound().Nodes[3]);
+        Assert.Equal("grid", Block(grid with { Edges = [.. grid.Edges, Sound().Edges[2]] }, Codes.ShortOnSpot).NodeId);
+    }
+
     [Fact]
     public void Fees_on_the_document_are_validated()
     {
@@ -126,7 +286,11 @@ public class ValidatorTests
     {
         Assert.Equal(Codes.SchemaVersion, Block(Sound() with { SchemaVersion = "3.0" }, Codes.SchemaVersion).Code);
 
-        // Within 1.x a reader may meet members it does not know, so the version alone is no reason to stop.
+        Finding legacy = Block(Sound() with { SchemaVersion = "1.0" }, Codes.SchemaVersion);
+        Assert.Contains("2.x", legacy.Message);
+        Assert.Contains("bytex migrate document", legacy.Fix);
+
+        // A later minor version alone does not invalidate a document.
         Assert.True(Check(Sound() with { SchemaVersion = "2.7" }).IsValid);
     }
 

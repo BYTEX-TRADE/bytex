@@ -487,4 +487,84 @@ public class RuntimeModuleTests
     }
 
     private sealed record Headline(string Text, UnixNanos EventTime, UnixNanos CreatedTime) : CustomData(EventTime, CreatedTime);
+
+    [Fact]
+    public void Reset_clears_all_owned_indicators_even_when_the_module_overrides_its_hook()
+    {
+        Fixture f = new();
+        var module = f.Running();
+        CountingIndicator bars = new("bar", module.Calls);
+        CountingIndicator ticks = new("quotes", module.Calls);
+        module.DoRegisterForBars(MinuteBars, bars);
+        module.DoRegisterForQuotes(TestIds.BtcUsdt, ticks);
+        module.HandleBar(MinuteBar());
+        module.HandleQuoteTick(Quote());
+        Assert.Equal(1, bars.Count);
+        Assert.Equal(1, ticks.Count);
+        module.Stop();
+        module.Reset();
+        Assert.Equal(0, bars.Count);
+        Assert.Equal(0, ticks.Count);
+        module.Start();
+        module.HandleBar(MinuteBar());
+        Assert.Equal(1, bars.Count);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Forming_bars_reach_handlers_without_advancing_indicators(bool historical)
+    {
+        Fixture f = new();
+        var module = f.Running();
+        CountingIndicator bars = new("bar", module.Calls);
+        module.DoRegisterForBars(MinuteBars, bars);
+        Bar forming = MinuteBar() with { IsRevision = true };
+        if (historical)
+        {
+            module.HandleDataResponse(new DataResponse(Guid.NewGuid(), new ClientId("BINANCE"), TestIds.Binance, typeof(Bar),
+                [forming, MinuteBar()], TestOrders.T0, module.RuntimeModuleId));
+        }
+        else
+        {
+            module.HandleBar(forming);
+            module.HandleBar(MinuteBar());
+        }
+
+        Assert.Equal(1, bars.Count);
+        Assert.Equal(2, module.Calls.Count(call => call == (historical ? "OnHistoricalData" : "OnBar")));
+    }
+
+    [Fact]
+    public void A_module_cannot_release_another_modules_market_data()
+    {
+        Fixture f = new();
+        var owner = f.Running("Owner");
+        var other = f.Running("Other");
+        owner.DoSubscribeQuotes(TestIds.BtcUsdt);
+        other.DoUnsubscribeQuotes(TestIds.BtcUsdt);
+        Assert.IsType<SubscribeQuoteTicks>(Assert.Single(f.DataCommands));
+        owner.DoUnsubscribeQuotes(TestIds.BtcUsdt);
+        owner.DoUnsubscribeQuotes(TestIds.BtcUsdt);
+        Assert.Equal(2, f.DataCommands.Count);
+        Assert.IsType<UnsubscribeQuoteTicks>(f.DataCommands[^1]);
+    }
+
+    [Fact]
+    public void Disposal_cancels_only_exact_timer_registrations()
+    {
+        Fixture f = new();
+        var a = f.Running("alpha");
+        var b = f.Running("alpha:beta");
+        int count = 0;
+        a.DoSetTimer("pulse", TimeSpan.FromSeconds(1));
+        a.DoSetTimeAlert("once", TestOrders.T0 + TimeSpan.FromSeconds(2));
+        b.DoSetTimer("pulse", TimeSpan.FromSeconds(1), _ => count++);
+        a.Dispose();
+        Assert.Equal("alpha:beta:pulse", Assert.Single(f.Clock.TimerNames));
+        f.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(3));
+        Assert.Equal(3, count);
+        b.Dispose();
+        Assert.Empty(f.Clock.TimerNames);
+    }
 }

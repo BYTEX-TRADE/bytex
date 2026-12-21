@@ -26,6 +26,10 @@ internal sealed class RecordingExecutionClient : ExecutionClientBase
 
     public bool ThrowOnSubmit { get; set; }
 
+    public Func<SubmitOrder, Task>? OnSubmit { get; set; }
+
+    public Action<CancelOrder>? OnCancel { get; set; }
+
     public IEnumerable<T> Received<T>() where T : TradingCommand => Commands.OfType<T>();
 
     /// <summary>The base's rule about whose order a venue message is about, so a test can ask it directly.</summary>
@@ -39,7 +43,7 @@ internal sealed class RecordingExecutionClient : ExecutionClientBase
         }
 
         Commands.Add(command);
-        return Task.CompletedTask;
+        return OnSubmit?.Invoke(command) ?? Task.CompletedTask;
     }
 
     public override Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct)
@@ -51,6 +55,7 @@ internal sealed class RecordingExecutionClient : ExecutionClientBase
     public override Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
         Commands.Add(command);
+        OnCancel?.Invoke(command);
         return Task.CompletedTask;
     }
 
