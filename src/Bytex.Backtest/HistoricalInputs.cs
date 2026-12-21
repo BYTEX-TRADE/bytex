@@ -98,6 +98,11 @@ internal sealed class HistoricalInputs(IReadOnlyDictionary<MarketKey, Instrument
         return checked(rule.Step * unit);
     }
 
+    // Match TimeBarAggregator.Start: weekly candles align to Monday 00:00 UTC, three days short
+    // of the Thursday-based epoch grid. Both ends of a weekly slot carry this residue modulo step.
+    internal static long SlotOffset(CandleSeries series, long step) =>
+        series.Spec.Aggregation == SamplingMethod.Week ? step - 3L * UnixNanos.NanosPerDay : 0L;
+
     internal static long OpenTime(Bar bar)
     {
         if (bar.IsRevision)
@@ -107,7 +112,7 @@ internal sealed class HistoricalInputs(IReadOnlyDictionary<MarketKey, Instrument
 
         long step = Interval(bar.CandleSeries);
         long close = bar.EventTime.Value;
-        if (close < step || close % step != 0)
+        if (close < step || close % step != SlotOffset(bar.CandleSeries, step))
         {
             throw new InvalidDataException("Historical candle open is outside the nonnegative UTC interval grid.");
         }

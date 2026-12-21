@@ -189,8 +189,9 @@ public sealed partial class BacktestNode
     private static void CheckCoverage(CandleSeries series, UnixNanos? from, UnixNanos? through, IReadOnlyList<IData> rows)
     {
         long step = HistoricalInputs.Interval(series);
-        long? expected = from is { } first ? first.Value / step + (first.Value % step == 0 ? 0 : 1) : null;
-        long? limit = through?.Value / step;
+        long offset = HistoricalInputs.SlotOffset(series, step);
+        long? expected = from is { } first ? first.Value / step + (first.Value % step > offset ? 1 : 0) : null;
+        long? limit = through is { } last ? (last.Value < offset ? 0 : (last.Value - offset) / step) : null;
         int eligible = 0;
         foreach (Bar row in rows.Cast<Bar>())
         {
@@ -200,7 +201,7 @@ public sealed partial class BacktestNode
             long index = open / step;
             if (expected is { } required && index != required)
             {
-                throw new InvalidDataException($"Missing or duplicate historical slot for {series} at {required * step}.");
+                throw new InvalidDataException($"Missing or duplicate historical slot for {series} at {required * step + offset}.");
             }
             expected = index + 1;
         }

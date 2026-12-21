@@ -107,6 +107,40 @@ public sealed class HistoricalReplayTests : IDisposable
     }
 
     [Fact]
+    public async Task Weekly_archive_replay_uses_monday_slots_for_bounds_and_coverage()
+    {
+        string source = Path.Combine(_root.FullName, "weekly-monday", "source");
+        string snapshot = Path.Combine(_root.FullName, "weekly-monday", "snapshot");
+        var instrument = TestInstruments.Perp();
+        var series = new CandleSeries(instrument.Id, new SamplingRule(1, SamplingMethod.Week, PriceType.Last));
+        var monday = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        UnixNanos Day(int days) => monday.AddNanos(days * UnixNanos.NanosPerDay);
+        Price price = instrument.MakePrice(100m);
+        Quantity size = instrument.MakeQuantity(5m);
+        Bar Closing(int day) => new(series, price, price, price, price, size, Day(day), Day(day));
+        var archive = new MarketArchive(source);
+        await archive.WriteInstrumentsAsync([instrument]);
+        await archive.WriteBarsAsync([Closing(7), Closing(14)]);
+        string pin = await ArchiveSnapshot.CreateAsync(source, snapshot);
+        var run = new BacktestRunConfig
+        {
+            Start = monday, End = Day(14),
+            Venues = [new BacktestVenueConfig { Venue = "SIM", AccountType = AccountType.Margin, StartingBalances = ["10000 USDT"] }],
+            Data = [new BacktestDataConfig { CatalogPath = snapshot, CatalogRevision = pin, DataKind = "bars", CandleSeries = series }],
+        };
+
+        var node = new BacktestNode();
+        var replay = await node.RunHistoricalAsync(run);
+
+        Assert.Equal(2L, replay.Count);
+        Assert.Equal(0L, replay.WarmupCount);
+        Assert.Equal(Day(0), HistoricalInputs.OpenTime(Closing(7)));
+        Assert.Equal(Day(7), HistoricalInputs.OpenTime(Closing(14)));
+        Assert.Throws<InvalidDataException>(() => HistoricalInputs.OpenTime(Closing(10)));
+        await Assert.ThrowsAsync<InvalidDataException>(() => node.RunHistoricalAsync(run with { End = Day(21) }));
+    }
+
+    [Fact]
     public async Task Every_stream_requires_the_correct_pin_even_when_siblings_are_pinned()
     {
         var run = await SnapshotAsync("pins");
