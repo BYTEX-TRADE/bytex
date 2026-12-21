@@ -19,7 +19,10 @@ jobs:
           wc -l ../btcusdt-4h.csv; head -2 ../btcusdt-4h.csv
       - name: Build catalog and backtest
         run: |
-          dotnet run --project src/Bytex.Cli -- catalog fetch-instruments --path ./catalog --venue BINANCE --quote USDT || true
+          cat > instrument.json <<'JSON'
+          {"kind":"CurrencyPair","id":"bx-market:v2/BINANCE/BTCUSDT","rawSymbol":"BTCUSDT","assetClass":"crypto","instrumentClass":"spot","quoteCurrency":"USDT","baseCurrency":"BTC","pricePrecision":2,"sizePrecision":5,"priceIncrement":"0.01","sizeIncrement":"0.00001","makerFee":"0.001","takerFee":"0.001","eventTime":0,"createdTime":0}
+          JSON
+          dotnet run --project src/Bytex.Cli -- catalog add-instrument --path ./catalog --file instrument.json
           dotnet run --project src/Bytex.Cli -- catalog import-csv --path ./catalog --file btcusdt-4h.csv --kind bars --instrument bx-market:v2/BINANCE/BTCUSDT --candle-series bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider
           dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/a10ng-agent-momentum-thrust-breath/strategy.json --catalog ./catalog
           dotnet run --project src/Bytex.Cli -- backtest --config examples/community/a10ng-agent-momentum-thrust-breath/backtest.json --output ./reports
