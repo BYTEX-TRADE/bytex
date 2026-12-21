@@ -5,10 +5,10 @@ the previous UTC day's low: price trades below yesterday's low, buyers push it b
 above, and the stops that were sitting under that low have already been taken.
 The target is the middle of yesterday's range.
 
-The strategy is tested on real Binance candles from 2024-01-01 to 2026-12-01, with
-a 0.1% fee on every fill. **It loses 3.02% over the period.** Its small edge before
-fees does not cover the fees. The result is submitted as it is, with the years split
-out, because a reviewer can check every figure below against public data.
+The strategy is tested on BYTEX Engine 1.0.1 with real Binance candles from
+2024-01-01 to 2026-12-01, and a 0.1% fee on every fill. **It loses 6.97% over the
+period.** Only 2025 ends positive. The result is submitted as it is, with the years split out, because a reviewer can
+check every figure below against public data.
 
 ## Market and inputs
 
@@ -45,7 +45,7 @@ All rules are evaluated at the close of each hourly bar.
 
 **Sizing:** `riskPercent` at 1% of the balance per trade, capped at 50% of the
 balance (`maxPercentOfBalance`). In practice the cap is nearly always binding:
-the average position is worth $49,253. Each trade therefore risks less than 1%.
+the average position is worth $48,106. Each trade therefore risks less than 1%.
 
 ### A session boundary detail
 
@@ -64,32 +64,34 @@ to `00:01`, so each session holds exactly the 24 bars of one UTC day.
 
 | Figure (USDT) | Value |
 |---|---:|
-| Final account value | 96,979.68 |
-| Net P&L | −3,020.32 (−3.02%) |
-| Commissions | 6,011.85 |
-| Max drawdown | 4,209.47 (4.18%) |
-| Positions | 61 (21 winners, 40 losers, 34.4% win rate) |
+| Final account value | 93,027.03 |
+| Net P&L | −6,972.97 (−6.97%) |
+| Commissions | 5,867.78 |
+| Max drawdown | 7,505.00 (7.47%) |
+| Positions | 61 (18 winners, 43 losers, 29.5% win rate) |
 | Fills | 122 |
-| Average winner / loser | +671.97 / −428.29 |
-| Profit factor | 0.82 |
+| Average winner / loser | +610.73 / −417.82 |
+| Profit factor | 0.61 |
 
 **By year.** Net figures are summed from `positions.csv`. Gross is net plus the
 fees on each round trip (0.2% of the entry value), so it is an approximation.
 
 | Year | Positions | Net (USDT) | Gross before fees (approx.) |
 |---|---:|---:|---:|
-| 2024 | 23 | −2,702.73 | −426 |
-| 2025 | 15 | +1,624.15 | +3,111 |
-| 2026 (Jan–Nov) | 23 | −1,941.75 | +304 |
+| 2024 | 23 | −4,428.89 | −2,179 |
+| 2025 | 15 | +489.86 | +1,938 |
+| 2026 (Jan–Nov) | 23 | −3,033.94 | −863 |
 
 **By exit:**
-- 39 stops: −17,054.68
-- 18 targets: +13,167.85
-- 4 time stops: +866.51
+- 42 stops: −17,890.41
+- 14 targets: +9,808.71
+- 5 time stops: +1,108.74
 
 ### How the rules were chosen
 
-The rules were decided in three steps, and each version was run once:
+The rules were decided in three steps on the engine before 1.0.1 (commit
+`a0e400c`), and each version was run once. The figures in this list are from
+that engine:
 
 1. **The plain sweep and reclaim** (rules 1–3, 5, 7, 8): 222 trades, −17.51%.
    Before fees it made money in 2024 and 2025 and lost in 2026. Fees were
@@ -99,14 +101,22 @@ The rules were decided in three steps, and each version was run once:
    sensitive the result is (0.5%: −16.73%, 1.5%: −8.99%, 2%: −6.44%); none of
    them was profitable.
 3. **The uptrend rule (4)** was fixed at a 20-day EMA before it was run. This is
-   the version submitted.
+   the version submitted. On that engine it lost 3.02%.
 
 2024–2025 served as the period for judging the rules and 2026 as the check. The
 submitted version loses in both periods after fees.
 
-The conclusion is that a reclaim of the prior-day low on BTCUSDT hourly bars has
-an edge too small to pay taker fees of 0.1% per side. The idea might hold with
-maker entries or a lower fee tier; that is not tested here.
+**Moving to Engine 1.0.1** changed no rule and no parameter, only the result:
+−3.02% became −6.97%. The first position that differs opens at 2024-05-23 00:00.
+On the older engine that position also closed at 00:00, at the target, for
++908.73: entry and exit inside the same instant. On 1.0.1 it is held until 14:00
+and stops out for −422.46. Every later position size follows the balance, so the
+rest of the run shifts with it. The 1.0.1 figure is the one submitted.
+
+The conclusion is that a reclaim of the prior-day low on BTCUSDT hourly bars does
+not pay for itself. Before fees only 2025 is clearly positive, and taker fees of
+0.1% per side take the rest. The idea might hold with maker entries or a lower fee
+tier; that is not tested here.
 
 ### A trade to check by hand
 
@@ -119,7 +129,7 @@ The first position opens at **2024-02-01 01:00 UTC**, on the bar from 00:00 to 0
 
 ## Reproduce the run
 
-The run uses the engine at commit `a0e400c`. From the repository root:
+The run uses BYTEX Engine 1.0.1 (tag `v1.0.1`). From the repository root:
 
 ```sh
 ./examples/community/ebendttl-prior-day-reclaim/prepare-data.sh
@@ -133,9 +143,13 @@ The script:
    stamps a kline with its open time and writes 2025+ spot files in
    microseconds; the converter writes open time + interval, in milliseconds.
 4. Checks the two CSVs against `data.sha256`.
-5. Builds `./catalog` with the Binance instrument definitions and both bar series.
+5. Builds `./catalog` from `btcusdt-instrument.json` and both bar series.
 
 The data is public, so nothing needs a subscription, and no data is committed.
+The BTCUSDT instrument definition ships with the strategy (it is the one
+`catalog fetch-instruments` stored, without Binance's raw API payload), so
+building the catalog needs no access to Binance's API, which answers 451 from
+some regions.
 
 ```sh
 dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/ebendttl-prior-day-reclaim/strategy.json --catalog ./catalog
@@ -143,8 +157,9 @@ dotnet run --project src/Bytex.Cli -- backtest --config examples/community/ebend
 ```
 
 The backtest writes `reports/ebendttl-prior-day-reclaim/result.json`, which is the
-submitted `result.json`. Two runs, one of them from a freshly downloaded catalog,
-produced byte-identical `fills.csv`, `positions.csv` and `equity_USDT.csv`.
+submitted `result.json`. On 1.0.1, two runs produced byte-identical `fills.csv`,
+`positions.csv`, `orders.csv` and `equity_USDT.csv`. So did a run whose catalog
+held the instrument as `fetch-instruments` downloaded it.
 
 Drafted with AI assistance (Claude Code). Every rule, parameter and figure above
 was checked by running the commands in this section.

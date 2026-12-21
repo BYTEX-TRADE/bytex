@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds ./catalog for this strategy from Binance's public kline archive (data.binance.vision).
-# Run from the repository root. Needs curl, sha256sum, python3 and the .NET SDK.
+# Run from the repository root. Needs curl, sha256sum, python3 and the .NET SDK; no exchange API access.
 set -euo pipefail
 
 here="examples/community/ebendttl-prior-day-reclaim"
@@ -23,7 +23,9 @@ python3 -I "$here/binance_to_csv.py" "$raw" "$csv"
 sha256sum -c "$here/data.sha256"
 
 bytex() { dotnet run --project src/Bytex.Cli -- "$@"; }
-bytex catalog fetch-instruments --path ./catalog --venue BINANCE --quote USDT
+# The instrument definition ships with the strategy, so building the catalog needs no exchange API access
+# (Binance's API answers 451 from some regions). It is the BTCUSDT spot definition fetch-instruments stored.
+bytex catalog add-instrument --path ./catalog --file "$here/btcusdt-instrument.json"
 bytex catalog import-csv --path ./catalog --file "$csv/BTCUSDT-1h.csv" --kind bars \
   --instrument bx-market:v2/BINANCE/BTCUSDT --candle-series bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider --timestamp-format unix_ms
 bytex catalog import-csv --path ./catalog --file "$csv/BTCUSDT-1d.csv" --kind bars \
