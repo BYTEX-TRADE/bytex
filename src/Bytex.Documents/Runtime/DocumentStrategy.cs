@@ -1094,7 +1094,10 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             }
         }
 
-        var payload = new { phase = _phase, index = _index, hadPosition = _hadPosition, nodes };
+        // Keep action edges separate from each node's existing order state. Pulse
+        // inputs bypass the edge detector and are never latched here.
+        string[] highTriggers = [.. _plan.Nodes.Where(n => n.Evaluator is TriggeredNode { TriggerHigh: true }).Select(n => n.Node.Id)];
+        var payload = new { phase = _phase, index = _index, hadPosition = _hadPosition, nodes, highTriggers };
         state["document"] = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
         return state;
     }
@@ -1128,8 +1131,15 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         _phase = phase;
         if (root.TryGetProperty("nodes", out JsonElement nodes) && nodes.ValueKind == JsonValueKind.Object)
         {
+            HashSet<string>? highTriggers = root.TryGetProperty("highTriggers", out JsonElement triggers)
+                ? triggers.Deserialize<HashSet<string>>() : null;
             foreach (PlannedNode node in plan.Nodes)
             {
+                if (node.Evaluator is TriggeredNode action)
+                {
+                    action.TriggerHigh = highTriggers?.Contains(node.Node.Id) == true;
+                }
+
                 if (node.Evaluator is IStatefulNode stateful && nodes.TryGetProperty(node.Node.Id, out JsonElement s))
                 {
                     stateful.LoadState(s);
