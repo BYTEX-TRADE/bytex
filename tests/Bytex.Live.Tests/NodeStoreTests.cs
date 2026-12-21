@@ -107,6 +107,18 @@ public sealed class NodeStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task A_null_checkpoint_field_does_not_abort_node_startup()
+    {
+        string state = Directory.CreateDirectory(Path.Combine(_directory, "state")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(state, "Counter-001.json"), """{"seen":"BwAAAA==","extra":null}""");
+
+        await using Rig rig = await StartAsync();
+
+        Assert.True(rig.Node.IsRunning);
+        Assert.Equal(0, rig.Strategy.Seen);
+    }
+
+    [Fact]
     public async Task A_node_started_again_over_the_same_directory_reads_its_strategys_state_back()
     {
         await using (Rig first = await StartAsync())
