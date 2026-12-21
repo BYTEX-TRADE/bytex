@@ -129,7 +129,12 @@ public sealed class HyperliquidDataClientTests
         JsonElement sent = await rig.NextSubscriptionAsync();
 
         Assert.Equal("candle", sent.GetProperty("subscription").GetProperty("type").GetString());
-        Assert.Equal("1m", sent.GetProperty("subscription").GetProperty("i").GetString());
+        Assert.Equal("1m", sent.GetProperty("subscription").GetProperty("interval").GetString());
+        Assert.False(sent.GetProperty("subscription").TryGetProperty("i", out _));
+        await rig.Client.UnsubscribeAsync(new UnsubscribeBars(new CandleSeries(rig.Btc, _minute), null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        JsonElement released = await rig.NextSubscriptionAsync();
+        Assert.Equal("unsubscribe", released.GetProperty("method").GetString());
+        Assert.Equal("1m", released.GetProperty("subscription").GetProperty("interval").GetString());
     }
 
     [Fact]
@@ -238,11 +243,10 @@ public sealed class HyperliquidDataClientTests
     }
 
     [Fact]
-    public async Task A_candle_is_published_when_the_next_one_arrives_rather_than_on_a_timer()
+    public async Task A_successor_can_close_the_held_candle_before_the_timer()
     {
         // The venue republishes a forming candle and never says one is closed, so the arrival of its successor is
-        // what closes it. That is why this client needs no closing loop and cannot publish a bar the venue never
-        // sent - and why the FIRST message publishes nothing.
+        // enough to close it even before the quiet-market grace period expires.
         await using Rig rig = await new Rig().ConnectAsync();
         await rig.Client.SubscribeAsync(Commands.Bars(new CandleSeries(rig.Btc, _minute)), CancellationToken.None);
         await rig.NextSubscriptionAsync();
@@ -343,11 +347,11 @@ public sealed class HyperliquidDataClientTests
     {
         await using Rig rig = await new Rig().ConnectAsync();
 
-        SubscribeCommand deltas = new SubscribeIndexPrices(rig.Btc, null, Guid.NewGuid(), TestTradingRuntime.Now);
-        await rig.Client.SubscribeAsync(deltas, CancellationToken.None);
+        SubscribeCommand status = new SubscribeInstrumentStatus(rig.Btc, null, Guid.NewGuid(), TestTradingRuntime.Now);
+        await rig.Client.SubscribeAsync(status, CancellationToken.None);
 
         (SubscribeCommand command, string reason) = Assert.Single(rig.Sink.SubscriptionFailures);
-        Assert.Equal(deltas, command);
+        Assert.Equal(status, command);
         Assert.Contains("Hyperliquid data client", reason, StringComparison.Ordinal);
     }
 
@@ -406,5 +410,104 @@ public sealed class HyperliquidDataClientTests
 
         await client.DisconnectAsync(CancellationToken.None);
         client.Dispose();
+    }
+
+    [Fact]
+    public async Task Index_interest_holds_the_asset_context_until_released()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(new SubscribeIndexPrices(rig.Btc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("activeAssetCtx", (await rig.NextSubscriptionAsync()).GetProperty("subscription").GetProperty("type").GetString());
+        await rig.Session.SendTextAsync(HyperliquidPayloads.ActiveAssetCtxChannel);
+        Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(83778.1m, Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync()).Value.Value);
+        await rig.Client.SubscribeAsync(Commands.Mark(rig.Btc), CancellationToken.None);
+        await rig.Client.UnsubscribeAsync(new UnsubscribeMarkPrices(rig.Btc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Trades(rig.Btc), CancellationToken.None);
+        Assert.Equal("trades", (await rig.NextSubscriptionAsync()).GetProperty("subscription").GetProperty("type").GetString());
+        await rig.Client.UnsubscribeAsync(new UnsubscribeIndexPrices(rig.Btc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("unsubscribe", (await rig.NextSubscriptionAsync()).GetProperty("method").GetString());
+    }
+
+    [Fact]
+    public async Task A_quiet_market_closes_only_the_received_candle_once()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Bars(new CandleSeries(rig.Btc, _minute)), CancellationToken.None);
+        await rig.NextSubscriptionAsync();
+        await rig.Session.SendTextAsync(HyperliquidPayloads.CandleChannel);
+        rig.TradingRuntime.Clock.SetTime(UnixNanos.FromMilliseconds(1790358665000L));
+        Bar close = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.Equal(UnixNanos.FromMilliseconds(1790358660000L), close.EventTime);
+        Assert.False(close.IsRevision);
+        await rig.Session.SendTextAsync(HyperliquidPayloads.CandleChannel);
+        await rig.Session.SendTextAsync(HyperliquidPayloads.CandleChannelNext);
+        await rig.Session.SendTextAsync(HyperliquidPayloads.BboChannel);
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_candle_interrupted_by_disconnect_requires_a_fresh_snapshot(bool refreshed)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        Assert.Equal("connected", await rig.Sink.NextConnectionEventAsync());
+        await rig.Client.SubscribeAsync(Commands.Bars(new CandleSeries(rig.Btc, _minute)), CancellationToken.None);
+        await rig.NextSubscriptionAsync();
+        rig.TradingRuntime.Clock.SetTime(UnixNanos.FromMilliseconds(1790358630000L));
+        await rig.Session.SendTextAsync(HyperliquidPayloads.CandleChannel);
+        // This frame proves the socket consumed the partial candle before it was dropped.
+        await rig.Session.SendTextAsync(HyperliquidPayloads.BboChannel);
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        rig.Session.Drop();
+        Assert.StartsWith("disconnected", await rig.Sink.NextConnectionEventAsync(), StringComparison.Ordinal);
+
+        rig.TradingRuntime.Clock.SetTime(UnixNanos.FromMilliseconds(1790358665000L));
+        WsSession second = await rig.Server.NextSessionAsync();
+        Assert.Equal("connected", await rig.Sink.NextConnectionEventAsync());
+        using JsonDocument subscription = JsonDocument.Parse(await second.ReceiveTextAsync());
+        Assert.Equal("candle", subscription.RootElement.GetProperty("subscription").GetProperty("type").GetString());
+
+        if (refreshed)
+        {
+            await second.SendTextAsync(HyperliquidPayloads.CandleChannel.Replace("0.3317", "0.5317", StringComparison.Ordinal));
+            Bar recovered = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+            Assert.Equal(UnixNanos.FromMilliseconds(1790358660000L), recovered.EventTime);
+            Assert.Equal(0.5317m, recovered.Volume.Value);
+        }
+
+        // Without a fresh snapshot, even the next candle cannot close the interrupted one.
+        await second.SendTextAsync(HyperliquidPayloads.CandleChannelNext);
+        rig.TradingRuntime.Clock.SetTime(UnixNanos.FromMilliseconds(1790358725000L));
+        Bar next = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.Equal(UnixNanos.FromMilliseconds(1790358720000L), next.EventTime);
+        Assert.Equal(1.2044m, next.Volume.Value);
+        Assert.False(next.IsRevision);
+    }
+
+    [Fact]
+    public async Task Each_book_frame_replaces_all_depth_and_ignores_zero_sizes()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Book(rig.Btc), CancellationToken.None);
+        await rig.NextSubscriptionAsync();
+        const string frame = """
+            {"channel":"l2Book","data":{"coin":"BTC","time":1790358575700,"levels":[
+            [{"px":"100","sz":"1"},{"px":"99","sz":"2"},{"px":"98","sz":"0"}],
+            [{"px":"101","sz":"3"},{"px":"102","sz":"4"}]]}}
+            """;
+        for (ulong sequence = 1; sequence <= 2; sequence++)
+        {
+            await rig.Session.SendTextAsync(frame);
+            var quote = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+            Assert.Equal((100m, 101m), (quote.Bid.Value, quote.Ask.Value));
+            var depth = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+            Assert.Equal(sequence, depth.Sequence);
+            Assert.Equal(RecordFlags.Snapshot | RecordFlags.Last, depth.Flags);
+            Assert.Equal(BookAction.Clear, depth.Deltas[0].Action);
+            Assert.Equal(new[] { 1m, 2m, 3m, 4m }, depth.Deltas.Skip(1).Select(d => d.Order.Size.Value));
+            Assert.All(depth.Deltas.Skip(1), d => Assert.Equal(BookAction.Add, d.Action));
+        }
     }
 }

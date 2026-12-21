@@ -44,7 +44,7 @@ public sealed class OkxDataClientTests
 
     private sealed class Rig : IAsyncDisposable
     {
-        public Rig(OkxInstrumentType type = OkxInstrumentType.Spot, bool handleRevisedBars = false)
+        public Rig(OkxInstrumentType type = OkxInstrumentType.Spot, bool handleRevisedBars = false, bool load = true)
         {
             Routes = new Routes()
                 .On("GET", InstrumentsPath, r => StubResponse.Json(r.Query("instType") switch
@@ -66,7 +66,7 @@ public sealed class OkxDataClientTests
                 BaseUrlHttp = Server.HttpBase,
                 BaseUrlWs = Server.WsBase,
                 HandleRevisedBars = handleRevisedBars,
-                InstrumentProvider = new InstrumentProviderConfig { LoadAll = true },
+                InstrumentProvider = new InstrumentProviderConfig { LoadAll = load },
             }, TradingRuntime.Services);
 
             Client.AttachSink(Sink);
@@ -105,6 +105,23 @@ public sealed class OkxDataClientTests
             await Server.DisposeAsync();
             TradingRuntime.Dispose();
         }
+    }
+
+    [Fact]
+    public async Task A_refused_business_socket_closes_the_public_connection_before_retry()
+    {
+        await using Rig rig = new();
+        rig.Server.RefusedWebSocketPath = OkxVenue.WsBusinessPath;
+        await Assert.ThrowsAsync<System.Net.WebSockets.WebSocketException>(() =>
+            rig.Client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout));
+        WsSession first = await rig.Server.NextSessionAsync();
+        Assert.Equal(OkxVenue.WsPublicPath, first.Path);
+        await Assert.ThrowsAsync<System.Threading.Channels.ChannelClosedException>(() => first.ReceiveTextAsync());
+
+        rig.Server.RefusedWebSocketPath = null;
+        await rig.ConnectAsync();
+        Assert.Equal(OkxVenue.WsPublicPath, rig.Public.Path);
+        Assert.Equal(OkxVenue.WsBusinessPath, rig.Business.Path);
     }
 
     /// <summary>The channel and instrument a subscription message names.</summary>
@@ -294,9 +311,10 @@ public sealed class OkxDataClientTests
         OrderBookDeltas deltas = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
 
         Assert.True(deltas.IsSnapshot);
-        Assert.Equal(10, deltas.Deltas.Count);
+        Assert.Equal(11, deltas.Deltas.Count);
+        Assert.Equal(BookAction.Clear, deltas.Deltas[0].Action);
         Assert.Equal(81_625_379_489UL, deltas.Sequence);
-        Assert.All(deltas.Deltas, d => Assert.Equal(BookAction.Add, d.Action));
+        Assert.All(deltas.Deltas.Skip(1), d => Assert.Equal(BookAction.Add, d.Action));
     }
 
     [Fact]
@@ -600,5 +618,55 @@ public sealed class OkxDataClientTests
 
         Assert.NotNull(response.Error);
         Assert.Contains("RequestQuoteTicks", response.Error!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Index_updates_reach_a_cache_only_contract()
+    {
+        await using Rig supplier = new(OkxInstrumentType.Swap);
+        await supplier.Client.Instruments.LoadAllAsync(CancellationToken.None);
+        await using Rig rig = new(OkxInstrumentType.Swap, load: false);
+        rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(supplier.Client.Instruments.Find(_perpetual)!);
+        await rig.ConnectAsync();
+        Assert.Null(rig.Client.Instruments.Find(_perpetual));
+        await rig.Client.SubscribeAsync(new SubscribeIndexPrices(_perpetual, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal(("index-tickers", "BTC-USDT"), Subscription(await rig.Public.ReceiveTextAsync()));
+        await rig.Public.SendTextAsync(OkxPayloads.IndexTick);
+        var index = Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal((_perpetual, 83700.1m), (index.MarketKey, index.Value.Value));
+    }
+
+    [Theory]
+    [InlineData("xperp", true)]
+    [InlineData("normal", false)]
+    [InlineData("", false)]
+    public async Task The_instrument_rule_controls_funding_on_futures(string rule, bool funded)
+    {
+        var family = new OkxPlugin().Describe().Families.Single(f => f.Name == "futures");
+        Assert.True(family.PaysFunding && family.Capabilities.FundingHistory);
+        await using Rig rig = new(OkxInstrumentType.Futures);
+        const string symbol = "BTC-USD_UM_XPERP-310404";
+        var id = MarketKey.Parse("bx-market:v2/OKX/" + symbol);
+        rig.Routes.On("GET", InstrumentsPath, OkxPayloads.FuturesInstruments
+            .Replace("BTC-USD_UM-261030", symbol, StringComparison.Ordinal)
+            .Replace("\"ruleType\":\"normal\"", "\"ruleType\":\"" + rule + "\"", StringComparison.Ordinal));
+        await rig.ConnectAsync();
+        Assert.NotNull(rig.Client.Instruments.Find(id));
+        await rig.Client.RequestAsync(Commands.RequestFundingRates(id, null, null, null), CancellationToken.None);
+        DataResponse response = await rig.Sink.NextResponseAsync();
+        await rig.Client.SubscribeAsync(new SubscribeFundingRates(id, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        if (funded)
+        {
+            Assert.Null(response.Error);
+            Assert.Equal(3, response.Data.Count);
+            Assert.Equal(symbol, Assert.Single(rig.Server.RequestsTo(FundingPath)).Query("instId"));
+            Assert.Equal(("funding-rate", symbol), Subscription(await rig.Public.ReceiveTextAsync()));
+        }
+        else
+        {
+            Assert.NotNull(response.Error);
+            Assert.Empty(rig.Server.RequestsTo(FundingPath));
+            Assert.Single(rig.Sink.SubscriptionFailures);
+        }
     }
 }
