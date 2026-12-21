@@ -30,6 +30,16 @@ namespace Bytex.Adapters.Gate;
 /// </summary>
 public static class GateFuturesVenue
 {
+    internal static IReadOnlyDictionary<string, string> DecimalSizes { get; } =
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["X-Gate-Size-Decimal"] = "1" };
+
+    // The market can publish trades finer than a customer's minimum order size.
+    internal static Quantity MarketQuantity(Instrument instrument, decimal contracts)
+    {
+        decimal volume = contracts * Multiplier(instrument);
+        return new Quantity(volume, Math.Max(instrument.SizePrecision, Math.Min(Quantity.MaxPrecision, Json.Precision(volume))));
+    }
+
     /// <summary>
     /// Where the derivatives answer when nothing is configured. The general host serves them too, but this one
     /// serves ONLY them - it answers 404 for <c>/spot/currency_pairs</c> - which is what makes it the honest default
