@@ -344,7 +344,9 @@ public sealed class BinanceDataClientRequestTests
         RecordedRequest request = Assert.Single(rig.Server.RequestsTo("/api/v3/aggTrades"));
         Assert.Equal("1000", request.Query("limit")); // venue maximum
         Assert.Equal("1498793700000", request.Query("startTime"));
-        Assert.Equal("1498793800000", request.Query("endTime"));
+        // No endTime beside the startTime: the venue refuses a pair an hour or more apart, and a window
+        // longer than one page is paged by aggregate id with the end filtered client-side instead.
+        Assert.Null(request.Query("endTime"));
         TradeTick first = Assert.IsType<TradeTick>(response.Data[0]);
         TradeTick second = Assert.IsType<TradeTick>(response.Data[1]);
         Assert.Equal(new TradeId("26129"), first.TradeId);

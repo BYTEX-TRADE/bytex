@@ -612,37 +612,142 @@ public sealed class BinanceDataClient : DataClientBase
 
         if (request.Limit is <= 0 || (request.Start is { } lower && request.End is { } upper
             && CeilingMilliseconds(lower) > upper.ToMilliseconds())) { return []; }
-        // Recent trades do not accept time bounds. Read their full page before trimming.
-        bool recentWindow = !_config.UseAggTrades && (request.Start.HasValue || request.End.HasValue);
-        string path = _http.Prefix + (_config.UseAggTrades ? "/aggTrades" : "/trades");
+        return _config.UseAggTrades
+            ? await FetchAggTradesAsync(instrument, request, ct).ConfigureAwait(false)
+            : await FetchRecentTradesAsync(instrument, request, ct).ConfigureAwait(false);
+    }
+
+    private static (TradeTick Trade, long Id) ParseTrade(Instrument instrument, JsonElement t)
+    {
+        bool buyerIsMaker = t.Bool("m") || t.Bool("isBuyerMaker");
+        long id = t.Has("a") ? t.Long("a") : t.Long("id");
+        UnixNanos ts = t.Has("T") ? t.Ms("T") : t.Ms("time");
+        return (new TradeTick(instrument.Id, instrument.MakePrice(t.Has("p") ? t.Dec("p") : t.Dec("price")), instrument.MakeQuantity(t.Has("q") ? t.Dec("q") : t.Dec("qty")),
+            buyerIsMaker ? AggressorSide.Seller : AggressorSide.Buyer, new TradeId(id.ToString(CultureInfo.InvariantCulture)), ts, ts), id);
+    }
+
+    /// <summary>
+    /// Aggregated trades, paged. One page is a thousand rows, and a window or a limit larger than that used to
+    /// come back as its first (or last) thousand with nothing saying the rest was missing - the silent truncation
+    /// the bar and funding histories page to avoid. A start-anchored window is walked forwards by aggregate id;
+    /// <c>endTime</c> is not sent with it, because the venue refuses a start/end pair an hour or more apart and
+    /// the end is filtered here instead. A tail larger than a page is walked backwards by end time, inclusive of
+    /// the oldest millisecond already held and deduplicated by id, so trades sharing that millisecond are not
+    /// skipped.
+    /// </summary>
+    private async Task<IReadOnlyList<IData>> FetchAggTradesAsync(Instrument instrument, RequestTradeTicks request, CancellationToken ct)
+    {
+        string path = _http.Prefix + "/aggTrades";
+        List<(TradeTick Trade, long Id)> trades = new();
+        HashSet<long> seen = [];
+
+        if (request.Start is { } start)
+        {
+            long? fromId = null;
+            while (request.Limit is not { } cap || trades.Count < cap)
+            {
+                int asked = Math.Min(BinanceVenue.TradePage, request.Limit is { } limit ? limit - trades.Count : BinanceVenue.TradePage);
+                Dictionary<string, string> query = new()
+                {
+                    ["symbol"] = BinanceVenue.ToRawSymbol(request.MarketKey),
+                    ["limit"] = asked.ToString(CultureInfo.InvariantCulture),
+                };
+                if (fromId is { } id) { query["fromId"] = id.ToString(CultureInfo.InvariantCulture); }
+                else { query["startTime"] = CeilingMilliseconds(start).ToString(CultureInfo.InvariantCulture); }
+
+                using JsonDocument doc = await _http.GetPublicAsync(path, query, BinanceVenue.Weights.Trades, ct).ConfigureAwait(false);
+                long lastId = long.MinValue;
+                bool beyondEnd = false;
+                foreach (JsonElement t in doc.RootElement.EnumerateArray())
+                {
+                    (TradeTick trade, long tradeId) = ParseTrade(instrument, t);
+                    lastId = Math.Max(lastId, tradeId);
+                    if (request.End is { } end && trade.EventTime > end) { beyondEnd = true; continue; }
+                    if (trade.EventTime < start || !seen.Add(tradeId)) { continue; }
+                    trades.Add((trade, tradeId));
+                }
+
+                if (beyondEnd || doc.RootElement.GetArrayLength() < asked || lastId == long.MinValue) { break; }
+                if (fromId is { } previous && lastId + 1 <= previous) { break; }
+                fromId = lastId + 1;
+            }
+
+            IEnumerable<TradeTick> ordered = trades.OrderBy(t => t.Trade.EventTime.Value).ThenBy(t => t.Id).Select(t => t.Trade);
+            return request.Limit is { } take ? [.. ordered.Take(take).Cast<IData>()] : [.. ordered.Cast<IData>()];
+        }
+
+        int wanted = request.Limit ?? BinanceVenue.TradePage;
+        long? cursor = request.End?.ToMilliseconds();
+        bool firstPage = true;
+        while (trades.Count < wanted)
+        {
+            int asked = firstPage ? Math.Min(BinanceVenue.TradePage, wanted) : BinanceVenue.TradePage;
+            firstPage = false;
+            Dictionary<string, string> query = new()
+            {
+                ["symbol"] = BinanceVenue.ToRawSymbol(request.MarketKey),
+                ["limit"] = asked.ToString(CultureInfo.InvariantCulture),
+            };
+            if (cursor is { } ends) { query["endTime"] = ends.ToString(CultureInfo.InvariantCulture); }
+
+            using JsonDocument doc = await _http.GetPublicAsync(path, query, BinanceVenue.Weights.Trades, ct).ConfigureAwait(false);
+            long oldestMs = long.MaxValue;
+            int added = 0;
+            foreach (JsonElement t in doc.RootElement.EnumerateArray())
+            {
+                (TradeTick trade, long tradeId) = ParseTrade(instrument, t);
+                oldestMs = Math.Min(oldestMs, trade.EventTime.ToMilliseconds());
+                if (request.End is { } end && trade.EventTime > end) { continue; }
+                if (!seen.Add(tradeId)) { continue; }
+                trades.Add((trade, tradeId));
+                added++;
+            }
+
+            if (doc.RootElement.GetArrayLength() < asked || oldestMs == long.MaxValue) { break; }
+            if (added == 0)
+            {
+                throw new InvalidOperationException(
+                    "Binance aggregated trades cannot page past the oldest millisecond already held, so the requested limit cannot be served whole.");
+            }
+
+            cursor = oldestMs;
+        }
+
+        return [.. trades.OrderBy(t => t.Trade.EventTime.Value).ThenBy(t => t.Id).Select(t => t.Trade).TakeLast(wanted).Cast<IData>()];
+    }
+
+    /// <summary>
+    /// Recent trades with aggregation off. The endpoint accepts no time bounds and keeps only the most recent
+    /// page, so the full page is read and the window trimmed from it. A window that starts before that page -
+    /// or a limit larger than it - cannot be served by this endpoint at all: answering with the part that
+    /// happens to overlap presented a partial history as a whole one, so it is an error instead, and the
+    /// aggregated source (the default) is the one that can page to it.
+    /// </summary>
+    private async Task<IReadOnlyList<IData>> FetchRecentTradesAsync(Instrument instrument, RequestTradeTicks request, CancellationToken ct)
+    {
+        bool window = request.Start.HasValue || request.End.HasValue;
         Dictionary<string, string> query = new()
         {
             ["symbol"] = BinanceVenue.ToRawSymbol(request.MarketKey),
-            ["limit"] = Math.Min(BinanceVenue.TradePage, recentWindow ? BinanceVenue.TradePage : request.Limit ?? BinanceVenue.TradePage).ToString(CultureInfo.InvariantCulture),
+            ["limit"] = Math.Min(BinanceVenue.TradePage, window ? BinanceVenue.TradePage : request.Limit ?? BinanceVenue.TradePage).ToString(CultureInfo.InvariantCulture),
         };
-        if (_config.UseAggTrades)
-        {
-            if (request.Start is { } s)
-            {
-                query["startTime"] = CeilingMilliseconds(s).ToString(CultureInfo.InvariantCulture);
-            }
-
-            if (request.End is { } e)
-            {
-                query["endTime"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
-            }
-        }
-
-        using JsonDocument doc = await _http.GetPublicAsync(path, query, BinanceVenue.Weights.Trades, ct).ConfigureAwait(false);
+        using JsonDocument doc = await _http.GetPublicAsync(_http.Prefix + "/trades", query, BinanceVenue.Weights.Trades, ct).ConfigureAwait(false);
         List<IData> trades = new();
+        UnixNanos oldest = UnixNanos.MaxValue;
         foreach (JsonElement t in doc.RootElement.EnumerateArray())
         {
-            bool buyerIsMaker = t.Bool("m") || t.Bool("isBuyerMaker");
-            string id = t.Has("a") ? t.Long("a").ToString(CultureInfo.InvariantCulture) : t.Long("id").ToString(CultureInfo.InvariantCulture);
-            UnixNanos ts = t.Has("T") ? t.Ms("T") : t.Ms("time");
-            if ((request.Start.HasValue && ts < request.Start.Value) || (request.End.HasValue && ts > request.End.Value)) { continue; }
-            trades.Add(new TradeTick(instrument.Id, instrument.MakePrice(t.Has("p") ? t.Dec("p") : t.Dec("price")), instrument.MakeQuantity(t.Has("q") ? t.Dec("q") : t.Dec("qty")),
-                buyerIsMaker ? AggressorSide.Seller : AggressorSide.Buyer, new TradeId(id), ts, ts));
+            (TradeTick trade, _) = ParseTrade(instrument, t);
+            oldest = trade.EventTime < oldest ? trade.EventTime : oldest;
+            if ((request.Start.HasValue && trade.EventTime < request.Start.Value) || (request.End.HasValue && trade.EventTime > request.End.Value)) { continue; }
+            trades.Add(trade);
+        }
+
+        if (doc.RootElement.GetArrayLength() >= BinanceVenue.TradePage
+            && ((request.Start is { } start && start < oldest)
+                || (request.Start is null && request.Limit is { } limit && limit > doc.RootElement.GetArrayLength())))
+        {
+            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                $"Binance recent trades reach back only to {oldest.ToMilliseconds()} ms, so this request cannot be served whole with UseAggTrades off; enable aggregated trades for older or larger trade history."));
         }
 
         if (request.Limit is not { } cap) { return trades; }
