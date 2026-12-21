@@ -36,7 +36,7 @@ public abstract class RuntimeModule : Component
     private readonly Dictionary<MarketKey, List<IOrderBookIndicator>> _bookIndicators = new();
     private readonly List<IIndicator> _indicators = new();
     private readonly HashSet<Guid> _pendingRequests = new();
-    private readonly Queue<DataResponse> _startupResponses = new();
+    private readonly Queue<(DataResponse Response, bool FromBus)> _startupResponses = new();
     private readonly HashSet<string> _ownedTimers = new(StringComparer.Ordinal);
     private ICache? _cache;
     private IMessageBus? _bus;
@@ -388,25 +388,35 @@ public abstract class RuntimeModule : Component
         OnEvent(e);
     });
 
-    public void HandleDataResponse(DataResponse response)
+    public void HandleDataResponse(DataResponse response) => ReceiveHistory(response, fromBus: false);
+
+    private void ReceiveHistory(DataResponse response, bool fromBus)
     {
         // In-memory clients can reply before OnStart has returned its request ID.
         // Deliver only after the user hook has completed and the module is running.
         if (State is ComponentState.Starting or ComponentState.Resuming)
         {
-            _startupResponses.Enqueue(response);
+            _startupResponses.Enqueue((response, fromBus));
             return;
         }
 
-        _pendingRequests.Remove(response.CorrelationId);
+        // The bus topic survives reset and can receive a late or repeated reply.
+        // Check at delivery so two replies queued during startup complete only once.
+        // Direct calls to HandleDataResponse can supply history without a request.
+        bool pending = _pendingRequests.Remove(response.CorrelationId);
+        if (fromBus && !pending)
+        {
+            return;
+        }
+
         Guarded(() => DeliverHistory(response));
     }
 
     internal override void OnRunning()
     {
-        while (_startupResponses.TryDequeue(out DataResponse? response))
+        while (_startupResponses.TryDequeue(out var queued))
         {
-            HandleDataResponse(response);
+            ReceiveHistory(queued.Response, queued.FromBus);
         }
     }
 
@@ -663,7 +673,7 @@ public abstract class RuntimeModule : Component
             return;
         }
 
-        SubscribeTopic(Topics.DataResponses(RuntimeModuleId), m => HandleDataResponse((DataResponse)m));
+        SubscribeTopic(Topics.DataResponses(RuntimeModuleId), m => ReceiveHistory((DataResponse)m, fromBus: true));
         _responseSubscribed = true;
     }
 

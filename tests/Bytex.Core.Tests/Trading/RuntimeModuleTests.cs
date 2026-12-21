@@ -315,6 +315,71 @@ public class RuntimeModuleTests
     }
 
     [Fact]
+    public void A_history_reply_from_before_reset_cannot_warm_the_next_run()
+    {
+        Fixture f = new();
+        var module = f.Running();
+        CountingIndicator indicator = new();
+        module.DoRegisterForBars(MinuteBars, indicator);
+        var old = module.DoRequestBars(MinuteBars);
+        module.Stop();
+        module.Reset();
+        module.Start();
+        var current = module.DoRequestBars(MinuteBars);
+        var topic = Topics.DataResponses(module.RuntimeModuleId);
+        DataResponse stale = new(old, new ClientId("BINANCE"), TestIds.Binance, typeof(Bar),
+            [MinuteBar()], TestOrders.T0, module.RuntimeModuleId);
+
+        f.Bus.Publish(topic, stale);
+
+        Assert.Equal(0, indicator.Count);
+        Assert.DoesNotContain("OnHistoricalData", module.Calls);
+        Assert.DoesNotContain("OnDataResponse", module.Calls);
+        Assert.True(module.IsPending(current));
+        f.Bus.Publish(topic, stale with { CorrelationId = current });
+        Assert.Equal(1, indicator.Count);
+        Assert.False(module.AnyPendingRequests);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_repeated_history_reply_advances_indicators_only_once(bool duringStart)
+    {
+        Fixture f = new();
+        var module = f.Running();
+        CountingIndicator indicator = new(initializedAfter: 2);
+        module.DoRegisterForBars(MinuteBars, indicator);
+        f.Bus.Deregister(Endpoints.MarketDataServiceRequest);
+        f.Bus.Register(Endpoints.MarketDataServiceRequest, message =>
+        {
+            var request = (RequestBars)message;
+            DataResponse reply = new(request.CommandId, new ClientId("BINANCE"), TestIds.Binance,
+                typeof(Bar), [MinuteBar()], TestOrders.T0, module.RuntimeModuleId);
+            var topic = Topics.DataResponses(module.RuntimeModuleId);
+            f.Bus.Publish(topic, reply);
+            f.Bus.Publish(topic, reply);
+        });
+
+        if (duringStart)
+        {
+            module.Stop();
+            module.StartAction = () => module.DoRequestBars(MinuteBars);
+            module.Start();
+        }
+        else
+        {
+            module.DoRequestBars(MinuteBars);
+        }
+
+        Assert.Equal(1, indicator.Count);
+        Assert.False(indicator.IsInitialized);
+        Assert.Single(module.Calls, call => call == "OnHistoricalData");
+        Assert.Single(module.Calls, call => call == "OnDataResponse");
+        Assert.False(module.AnyPendingRequests);
+    }
+
+    [Fact]
     public void Timer_without_a_callback_arrives_in_on_time_event_under_an_runtimeModule_scoped_name()
     {
         Fixture f = new();
