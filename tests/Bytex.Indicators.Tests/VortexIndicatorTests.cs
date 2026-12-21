@@ -130,6 +130,20 @@ public class VortexIndicatorTests
     }
 
     [Fact]
+    public void The_vector_in_the_starter_issue_comes_out_as_the_issue_says()
+    {
+        // The starter issue gives three bars: (10, 8, 9), (12, 9, 11), (13, 10, 12).
+        // Two moves: plus 4 + 4 = 8, minus 1 + 2 = 3, true ranges 3 + 3 = 6. So 8/6 and 3/6.
+        VortexIndicator vi = new(2);
+        vi.Update(Make.Bar(high: 10m, low: 8m, close: 9m));
+        vi.Update(Make.Bar(high: 12m, low: 9m, close: 11m));
+        vi.Update(Make.Bar(high: 13m, low: 10m, close: 12m));
+
+        Check.Close(8m / 6m, vi.Plus);
+        Check.Close(3m / 6m, vi.Minus);
+    }
+
+    [Fact]
     public void A_period_below_one_is_refused()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new VortexIndicator(0));
