@@ -1367,7 +1367,7 @@ internal static class ActionNodes
         public override void Evaluate(EvalContext ctx)
         {
             _order.Refresh(Services);
-            bool fire = Triggered(ctx);
+            bool fire = Triggered(ctx) && !_order.IsWorking;
             if (fire)
             {
                 decimal net = Services.Cache.PositionsOpen(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId).Sum(p => p.SignedQuantity);
