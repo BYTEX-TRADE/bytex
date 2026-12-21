@@ -1,0 +1,44 @@
+{
+  "engine": {
+    "runId": "slx202-v2-phased-squeeze-breakout",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-101"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillModelSeed": 2025,
+      "latency": "00:00:00"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/1/last/provider"
+    }
+  ],
+  "start": 1735693200000000000,
+  "end": 1767225600000000000,
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Phased Squeeze Breakout",
+      "payload": {
+        "documentPath": "examples/community/slx202-v2-phased-squeeze-breakout/strategy.json",
+        "strategyId": "SolSqueeze-101"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
