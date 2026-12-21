@@ -757,19 +757,9 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
             query["orderId"] = v.Value;
         }
 
-        if (start is { } s)
-        {
-            query["startAt"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
-        }
-
-        if (end is { } e)
-        {
-            query["endAt"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
-        }
-
         List<FillReport> fills = new();
         HashSet<(string Order, string Trade)> seen = [];
-        await foreach (JsonElement x in Pages("/api/v1/fills", query, ct).ConfigureAwait(false))
+        await foreach (JsonElement x in FillPages(query, start, end, ct).ConfigureAwait(false))
         {
             Instrument? instrument = FindByRaw(x.Str("symbol"));
             if (instrument is null || !seen.Add((x.Str("orderId"), x.Str("tradeId"))))
@@ -795,6 +785,29 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         }
 
         return fills;
+    }
+
+    private async IAsyncEnumerable<JsonElement> FillPages(Dictionary<string, string> query, UnixNanos? start, UnixNanos? end,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        // KuCoin infers only 24 hours from startAt alone and caps an explicit range at seven days.
+        const long week = 7L * 24 * 60 * 60 * 1000;
+        long from = start?.ToMilliseconds() ?? 0;
+        long through = (end ?? Clock.Timestamp).ToMilliseconds();
+        while (true)
+        {
+            long until = through;
+            if (start.HasValue)
+            {
+                if (from > through) { yield break; }
+                until = Math.Min(through, from + week - 1);
+                query["startAt"] = from.ToString(CultureInfo.InvariantCulture);
+            }
+            if (start.HasValue || end.HasValue) { query["endAt"] = until.ToString(CultureInfo.InvariantCulture); }
+            await foreach (var row in Pages("/api/v1/fills", query, ct).ConfigureAwait(false)) { yield return row; }
+            if (until == through) { yield break; }
+            from = until + 1;
+        }
     }
 
     /// <summary>
