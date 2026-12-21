@@ -265,6 +265,29 @@ public class OrderPolicyLimitsTests
     }
 
     [Fact]
+    public void Spot_position_cap_counts_the_wallet_after_a_strategy_opens_a_smaller_position()
+    {
+        RiskHarness h = new(new OrderPolicyConfig
+        {
+            Limits = new RiskLimits { MaxPositionBase = new Dictionary<string, decimal> { [TestIds.BtcUsdt.Value] = 1m } }
+        });
+        var instrument = TestInstruments.BtcUsdt();
+        h.Cache.AddInstrument(instrument);
+        // The wallet includes 0.700 BTC held before the strategy bought another 0.200 BTC.
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount,
+            (Currencies.USDT, 50_000m, 0m), (Currencies.BTC, 0.900m, 0m))));
+        h.AddPosition(instrument, OrderSide.Buy, "0.200", "50000.00");
+
+        h.Submit(TestOrders.Limit("over", instrument.Id, OrderSide.Buy, "0.101", "50000.00"));
+        AssertDenied(h, "MAX_POSITION");
+
+        h.Submit(TestOrders.Limit("exact", instrument.Id, OrderSide.Buy, "0.100", "50000.00"));
+        h.Submit(TestOrders.Limit("reduce", instrument.Id, OrderSide.Sell, "0.200", "50000.00"));
+        Assert.Equal(2, h.Forwarded.Count);
+        Assert.Single(h.Denied);
+    }
+
+    [Fact]
     public void An_order_above_max_position_is_denied()
     {
         RiskHarness h = new(new OrderPolicyConfig

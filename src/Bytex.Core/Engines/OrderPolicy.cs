@@ -1485,7 +1485,10 @@ public sealed class OrderPolicy : Component
             return null;
         }
 
-        decimal held = Holding(instrument);
+        // A spot buy adds to the whole wallet, including coins acquired before this strategy started.
+        decimal held = order.IsBuy && instrument is CurrencyPair && CashBase(instrument) is > 0m and { } wallet
+            ? wallet
+            : Holding(instrument);
         bool reducingSide = (held > 0m && order.IsSell) || (held < 0m && order.IsBuy);
         if (reducingSide || WouldReduce(order))
         {
