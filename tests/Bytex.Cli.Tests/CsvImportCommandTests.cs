@@ -30,6 +30,35 @@ public sealed class CsvImportCommandTests
         }
         """;
 
+    [Theory]
+    [InlineData("volume=-1")]
+    [InlineData("volume=+5")]
+    [InlineData(", ,")]
+    public void Headerless_columns_require_at_least_one_unsigned_index(string mapping)
+    {
+        Assert.Throws<ArgumentException>(() => CsvImport.Columns("unix_ms", true, mapping, ","));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_position_in_a_named_file_and_a_padded_headerless_position_preserve_the_volume(bool header)
+    {
+        using TempDirectory temp = new();
+        string catalog = await CatalogWithInstrumentAsync(temp);
+        string file = temp.File("bars.csv", (header ? "time,o,h,l,last,vol\n" : "") + "1700000040000,100.00,110.00,90.00,105.00,12.5\n");
+        string[] options = header ? [] : ["--no-header"];
+        CliResult imported = await CliRunner.RunAsync([
+            "catalog", "import-csv", "-p", catalog, "-f", file, "-k", "bars", "-i", "bx-market:v2/SIM/BTCUSDT",
+            "--candle-series", CandleSeries, "--timestamp-format", "unix_ms", .. options,
+            "--columns", "timestamp=0,open=1,high=2,low=3,close=4,volume=" + (header ? "5" : "05"),
+        ]);
+        Assert.True(imported.ExitCode == 0, imported.AllOutput);
+        var series = Bytex.Core.Model.Data.CandleSeries.Parse(CandleSeries);
+        var bar = Assert.Single(await new Bytex.Data.MarketArchive(catalog).BarsAsync(series));
+        Assert.Equal((105m, 12.5m), (bar.Close.Value, bar.Volume.Value));
+    }
+
     private const string CandleSeries = "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider";
 
     private static async Task<string> CatalogWithInstrumentAsync(TempDirectory temp)

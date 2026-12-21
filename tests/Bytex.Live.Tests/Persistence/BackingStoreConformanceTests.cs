@@ -138,8 +138,23 @@ public sealed class BackingStoreConformanceTests
             db.Value.UpdateOrder(order);
             Assert.Single(db.Value.LoadOrders());
 
-            // ACTOR STATE IS A MAP, AND WRITING SOME OF IT LEAVES THE REST. A strategy's memory is written a key at
-            // a time; a store that replaced the whole map would forget everything it was not told again.
+            // A repeated event from an earlier writer must never mask a new event
+            // when the stored length happens to equal the replayed length.
+            AccountState first = new(account, AccountType.Margin, Currencies.USDT, true,
+                [AccountBalance.Of(new Money(200m, Currencies.USDT), Money.Zero(Currencies.USDT))],
+                [], new Dictionary<string, string>(), Guid.NewGuid(), UnixNanos.Zero, UnixNanos.Zero, DefaultLeverage: 4m);
+            MarginAccount duplicated = new(first);
+            duplicated.Apply(first);
+            db.Value.AddAccount(duplicated);
+            MarginAccount corrected = new(first);
+            corrected.Apply(first with { EventId = Guid.NewGuid(), EventTime = UnixNanos.FromMilliseconds(1), DefaultLeverage = null });
+            db.Value.UpdateAccount(corrected);
+            db.Value.UpdateAccount(corrected);
+            var recovered = Assert.IsType<MarginAccount>(Assert.Single(db.Value.LoadAccounts()));
+            Assert.Equal(4m, recovered.DefaultLeverage);
+            Assert.Equal(corrected.Events.Select(e => e.EventId), recovered.Events.Select(e => e.EventId));
+
+            // A complete snapshot replaces the previous one only after all of its entries are valid.
             RuntimeModuleId runtimeModule = new("Conformance-RuntimeModule");
             Assert.Null(db.Value.LoadRuntimeModuleState(runtimeModule));
             db.Value.SaveRuntimeModuleState(runtimeModule, new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["phase"] = [1], ["anchor"] = [2] });
@@ -147,10 +162,18 @@ public sealed class BackingStoreConformanceTests
             Assert.Equal(2, state.Count);
             Assert.Equal<byte[]>([1], state["phase"]);
             Assert.Equal<byte[]>([2], state["anchor"]);
+            Assert.Throws<ArgumentNullException>(() => db.Value.SaveRuntimeModuleState(runtimeModule,
+                new Dictionary<string, byte[]> { ["phase"] = [5], ["anchor"] = null! }));
+            Assert.Equal<byte[]>([1], db.Value.LoadRuntimeModuleState(runtimeModule)!["phase"]);
+            db.Value.SaveRuntimeModuleState(runtimeModule, new Dictionary<string, byte[]>());
+            Assert.Null(db.Value.LoadRuntimeModuleState(runtimeModule));
+            db.Value.SaveRuntimeModuleState(runtimeModule, state);
+            Assert.Equal<byte[]>([2], db.Value.LoadRuntimeModuleState(runtimeModule)!["anchor"]);
 
             // A GENERAL ENTRY ROUND-TRIPS, and a key nobody wrote is absent rather than empty.
             Assert.Null(db.Value.Get("nothing-here"));
             db.Value.Add("something", [3, 4]);
+            Assert.Throws<ArgumentNullException>(() => db.Value.Add("something", null!));
             Assert.Equal<byte[]>([3, 4], db.Value.Get("something")!);
 
             // TWO TRADERS SHARE A DATABASE WITHOUT SHARING STATE. Every key carries the moduleHost, so a second node
@@ -158,6 +181,7 @@ public sealed class BackingStoreConformanceTests
             // hand one node the other's orders, which is the shape of a real defect in a comparable engine.
             using Disposing other = new(open(theirs));
             Assert.Empty(other.Value.LoadOrders());
+            Assert.Empty(other.Value.LoadAccounts());
             Assert.Empty(other.Value.LoadInstruments());
             other.Value.Flush();
             Assert.Single(db.Value.LoadOrders());
@@ -166,6 +190,7 @@ public sealed class BackingStoreConformanceTests
             // AND A FLUSH TAKES EVERYTHING OF ITS OWN. Of every kind: orders, instruments, currencies, runtimeModule state
             // and general entries, which on a store holding a table per shape is four deletes per key.
             db.Value.Flush();
+            Assert.Empty(db.Value.LoadAccounts());
             Assert.Empty(db.Value.LoadOrders());
             Assert.Empty(db.Value.LoadInstruments());
             Assert.Empty(db.Value.LoadCurrencies());

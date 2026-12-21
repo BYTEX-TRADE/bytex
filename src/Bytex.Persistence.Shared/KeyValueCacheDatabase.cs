@@ -19,14 +19,14 @@ using Order = Bytex.Core.Model.Orders.Order;
 namespace Bytex.Persistence.Shared;
 
 /// <summary>
-/// Engine state in a key/value store: orders and positions as event streams, accounts as their latest state,
+/// Engine state in a key/value store: orders and positions as event streams, accounts as ordered state changes,
 /// instruments and currencies as JSON, plus runtimeModule state and general key/value entries.
 ///
 /// <para>
 /// <b>This is the whole store, and none of it is a database.</b> It reads and writes through
-/// <see cref="IKeyValueStore"/> - ten operations - so what decides whether a resumed node is the node that
+/// <see cref="IKeyValueStore"/> so what decides whether a resumed node is the node that
 /// stopped lives here once: the key layout, the indexes that make a reload possible at all, and the rebuilding of
-/// orders from their events and of order lists from ids. A backend supplies the ten operations and nothing else.
+/// orders from their events and of order lists from ids. A backend supplies the key operations and nothing else.
 /// </para>
 ///
 /// <para>
@@ -48,7 +48,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     private readonly ILogger _log;
     private readonly string _prefix;
 
-    /// <param name="store">The ten operations, on whatever holds them.</param>
+    /// <param name="store">The backing key/value store.</param>
     /// <param name="prefix">Everything this node writes lives under it, and it carries the moduleHost id.</param>
     /// <param name="log">The backend's own logger, so a message says which store answered.</param>
     public KeyValueCacheDatabase(IKeyValueStore store, string prefix, ILogger log)
@@ -127,21 +127,35 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
 
     // ----- Accounts -----
 
-    public IReadOnlyList<Account> LoadAccounts()
+    // Never return a partially replayed entity or hide a database outage. Only decoding and
+    // applying a single stored history can fail independently of the rest of the index.
+    private IReadOnlyList<T> Recover<T>(string kind, Func<IReadOnlyList<string>, T?> replay) where T : class
     {
-        List<Account> result = new();
-        foreach (string id in _db.SetMembers(IndexKey("accounts")))
+        List<T> result = [];
+        foreach (string id in _db.SetMembers(IndexKey(kind)))
         {
-            IReadOnlyList<string> events = _db.ListRange(Key("accounts", id));
+            var events = _db.ListRange(Key(kind, id));
+            try
+            {
+                if (replay(events) is { } entity) { result.Add(entity); }
+            }
+            catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
+            {
+                _log.LogError(e, "Failed to rebuild {Kind} entry {EntryId} from the store", kind, id);
+            }
+        }
+
+        return result;
+    }
+
+    public IReadOnlyList<Account> LoadAccounts() =>
+        Recover<Account>("accounts", events =>
+        {
             Account? account = null;
             foreach (string json in events)
             {
-                AccountState? state = EventSerializer.DeserializeAccountState(json);
-                if (state is null)
-                {
-                    continue;
-                }
-
+                AccountState state = EventSerializer.DeserializeAccountState(json)
+                    ?? throw new InvalidDataException("Missing or invalid account state.");
                 if (account is null)
                 {
                     account = state.AccountType == AccountType.Margin ? new MarginAccount(state) : new CashAccount(state);
@@ -152,14 +166,8 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
                 }
             }
 
-            if (account is not null)
-            {
-                result.Add(account);
-            }
-        }
-
-        return result;
-    }
+            return account;
+        });
 
     public void AddAccount(Account account)
     {
@@ -177,43 +185,23 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     public void UpdateAccount(Account account)
     {
         ArgumentNullException.ThrowIfNull(account);
-        _db.ListRightPush(Key("accounts", account.Id.Value), EventSerializer.Serialize(account.LastEvent));
+        AppendChanges(Key("accounts", account.Id.Value), account.Events);
         _db.SetAdd(IndexKey("accounts"), account.Id.Value);
     }
 
     // ----- Orders -----
 
-    public IReadOnlyList<Order> LoadOrders()
-    {
-        List<Order> result = new();
-        foreach (string id in _db.SetMembers(IndexKey("orders")))
+    public IReadOnlyList<Order> LoadOrders() =>
+        Recover<Order>("orders", events =>
         {
-            IReadOnlyList<string> events = _db.ListRange(Key("orders", id));
-            List<OrderEvent> list = new();
+            List<OrderEvent> list = [];
             foreach (string json in events)
             {
-                OrderEvent? e = EventSerializer.DeserializeOrderEvent(json);
-                if (e is not null)
-                {
-                    list.Add(e);
-                }
+                list.Add(EventSerializer.DeserializeOrderEvent(json)
+                    ?? throw new InvalidDataException("Missing or invalid order event."));
             }
-
-            if (list.Count > 0 && list[0] is OrderInitialized)
-            {
-                try
-                {
-                    result.Add(OrderUnpacker.FromEvents(list));
-                }
-                catch (Exception e)
-                {
-                    _log.LogError(e, "Failed to rebuild order {OrderId} from the store", id);
-                }
-            }
-        }
-
-        return result;
-    }
+            return list.Count > 0 && list[0] is OrderInitialized ? OrderUnpacker.FromEvents(list) : null;
+        });
 
     public void AddOrder(Order order)
     {
@@ -231,13 +219,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     public void UpdateOrder(Order order)
     {
         ArgumentNullException.ThrowIfNull(order);
-        string key = Key("orders", order.ClientOrderId.Value);
-        long stored = _db.ListLength(key);
-        for (int i = (int)stored; i < order.EventCount; i++)
-        {
-            _db.ListRightPush(key, EventSerializer.Serialize(order.Events[i]));
-        }
-
+        AppendChanges(Key("orders", order.ClientOrderId.Value), order.Events);
         _db.SetAdd(IndexKey("orders"), order.ClientOrderId.Value);
     }
 
@@ -246,26 +228,22 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     public IReadOnlyList<Position> LoadPositions(IReadOnlyDictionary<MarketKey, Instrument> instruments)
     {
         ArgumentNullException.ThrowIfNull(instruments);
-        List<Position> result = new();
-        foreach (string id in _db.SetMembers(IndexKey("positions")))
+        return Recover<Position>("positions", events =>
         {
-            IReadOnlyList<string> events = _db.ListRange(Key("positions", id));
             Position? position = null;
             foreach (string json in events)
             {
                 if (EventSerializer.DeserializeOrderEvent(json) is not OrderFilled fill)
                 {
-                    continue;
+                    throw new InvalidDataException("Missing or invalid position fill.");
                 }
 
                 if (position is null)
                 {
                     if (!instruments.TryGetValue(fill.MarketKey, out Instrument? instrument))
                     {
-                        _log.LogWarning("Cannot rebuild position {PositionId}: instrument {MarketKey} missing", id, fill.MarketKey);
-                        break;
+                        throw new InvalidDataException($"Missing instrument {fill.MarketKey}.");
                     }
-
                     position = new Position(instrument, fill);
                 }
                 else
@@ -274,13 +252,8 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
                 }
             }
 
-            if (position is not null)
-            {
-                result.Add(position);
-            }
-        }
-
-        return result;
+            return position;
+        });
     }
 
     public void AddPosition(Position position)
@@ -299,14 +272,43 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     public void UpdatePosition(Position position)
     {
         ArgumentNullException.ThrowIfNull(position);
-        string key = Key("positions", position.Id.Value);
-        long stored = _db.ListLength(key);
-        for (int i = (int)stored; i < position.EventCount; i++)
+        AppendChanges(Key("positions", position.Id.Value), position.Events);
+        _db.SetAdd(IndexKey("positions"), position.Id.Value);
+    }
+
+    private void AppendChanges(string key, IReadOnlyList<Event> events)
+    {
+        long count = _db.ListLength(key);
+        if (count > 0 && (count > events.Count || _db.ListLast(key) != EventSerializer.Serialize(events[(int)count - 1])))
         {
-            _db.ListRightPush(key, EventSerializer.Serialize(position.Events[i]));
+            // A second copy of a fill can put the physical tail ahead of
+            // replay, even when the next event makes the two counts equal.
+            // Never replace a different or longer history with a stale one.
+            IReadOnlyList<string> stored = _db.ListRange(key);
+            string[] canonical = [.. events.Select(EventSerializer.Serialize)];
+            HashSet<string> seen = new(StringComparer.Ordinal);
+            int next = 0;
+            foreach (string item in stored)
+            {
+                if (next < canonical.Length && item == canonical[next])
+                {
+                    seen.Add(item);
+                    next++;
+                }
+                else if (!seen.Contains(item))
+                {
+                    throw new InvalidDataException($"Saved events disagree with the replay for '{key}'.");
+                }
+            }
+
+            _db.ReplaceList(key, stored.Count, canonical);
+            return;
         }
 
-        _db.SetAdd(IndexKey("positions"), position.Id.Value);
+        for (int i = (int)count; i < events.Count; i++)
+        {
+            _db.ListRightPush(key, EventSerializer.Serialize(events[i]));
+        }
     }
 
     // ----- Order lists -----
@@ -368,23 +370,39 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     public void SaveRuntimeModuleState(RuntimeModuleId runtimeModuleId, IDictionary<string, byte[]> state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        string key = Key("runtimeModules", runtimeModuleId.Value);
-        _db.KeyDelete(key);
-        if (state.Count > 0)
+        Dictionary<string, byte[]> snapshot = new(StringComparer.Ordinal);
+        foreach ((string name, byte[] value) in state)
         {
-            _db.HashSet(key, new Dictionary<string, byte[]>(state, StringComparer.Ordinal));
+            ArgumentException.ThrowIfNullOrWhiteSpace(name);
+            ArgumentNullException.ThrowIfNull(value);
+            snapshot.Add(name, value.ToArray());
         }
 
+        string key = Key("runtimeModules", runtimeModuleId.Value);
+        _db.KeyDelete(key);
+        if (snapshot.Count == 0)
+        {
+            _db.SetRemove(IndexKey("runtimeModules"), runtimeModuleId.Value);
+            return;
+        }
+
+        _db.HashSet(key, snapshot);
         _db.SetAdd(IndexKey("runtimeModules"), runtimeModuleId.Value);
     }
 
     public void Add(string key, byte[] value)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentNullException.ThrowIfNull(value);
         _db.StringSet(Key("general", key), value);
         _db.SetAdd(IndexKey("general"), key);
     }
 
-    public byte[]? Get(string key) => _db.StringGet(Key("general", key));
+    public byte[]? Get(string key)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        return _db.StringGet(Key("general", key));
+    }
 
     private void Write(string key, string json) => _db.StringSet(key, Encoding.UTF8.GetBytes(json));
 

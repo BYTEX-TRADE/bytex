@@ -47,16 +47,22 @@ public sealed class RelativeStrengthIndex : Indicator
 
         if (_count <= _period)
         {
-            _avgGain += gain / _period;
-            _avgLoss += loss / _period;
+            // Store Wilder sums, avoiding the loss of sub-unit fractions on each seed input.
+            _avgGain += gain;
+            _avgLoss += loss;
         }
         else
         {
-            _avgGain = (_avgGain * (_period - 1) + gain) / _period;
-            _avgLoss = (_avgLoss * (_period - 1) + loss) / _period;
+            _avgGain += gain - _avgGain / _period;
+            _avgLoss += loss - _avgLoss / _period;
         }
 
-        Value = _avgLoss == 0m ? Scales.Percent : Scales.Percent - (Scales.Percent / (1m + (_avgGain / _avgLoss)));
+        // Without a move both weights decay by the same factor. Re-dividing rounded tails introduces drift.
+        if (change != 0m || _count == 1 || _period == 1)
+        {
+            Value = _avgLoss == 0m ? Scales.Percent : _avgGain / (_avgGain + _avgLoss) * Scales.Percent;
+        }
+
         IsInitialized = _count >= _period;
     }
 
@@ -111,7 +117,7 @@ public sealed class MovingAverageConvergenceDivergence : Indicator
         _signal.UpdateRaw(Value);
         Signal = _signal.Value;
         HasInputs = true;
-        IsInitialized = _slow.IsInitialized && _signal.IsInitialized;
+        IsInitialized = _fast.IsInitialized && _slow.IsInitialized && _signal.IsInitialized;
     }
 
     public override void Reset()
@@ -221,11 +227,8 @@ public sealed class RateOfChange : Indicator
     {
         _window.Add(value);
         HasInputs = true;
-        if (_window.IsFull && _window.Oldest != 0m)
-        {
-            Value = (value - _window.Oldest) / _window.Oldest * Scales.Percent;
-            IsInitialized = true;
-        }
+        IsInitialized = _window.IsFull && _window.Oldest != 0m;
+        Value = IsInitialized ? (value - _window.Oldest) / _window.Oldest * Scales.Percent : 0m;
     }
 
     public override void Reset()

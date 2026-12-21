@@ -129,7 +129,7 @@ public sealed record SandboxRestoredOrder
 /// Executes orders against a simulated venue fed by the live market data flowing through the tradingRuntime.
 /// Data clients for the same venue provide the prices; this client provides the fills.
 /// </summary>
-public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingReport
+public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatchingReport
 {
     private readonly SimulatedExchange _exchange;
     private readonly BacktestExecutionClient _inner;
@@ -142,6 +142,41 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
     private readonly List<(OrderStatusReport Order, FillReport Fill)> _openingFills = new();
     private bool _accountInitialized;
     private bool _restored;
+    private readonly string _dueTimer = $"sandbox-commands-{Guid.NewGuid():N}";
+    private UnixNanos? _scheduled;
+    private long _timerGeneration;
+    private UnixNanos? _marketAfter;
+    private readonly Dictionary<MarketKey, OrderBook> _freshBooks = new();
+    private readonly Dictionary<MarketKey, QuoteTick> _freshQuotes = new();
+    private readonly Dictionary<MarketKey, int> _seenBookUpdates = new();
+    private readonly HashSet<MarketKey> _freshBars = new();
+    private readonly Dictionary<MarketKey, (bool Book, long Revision)> _recoveryTouches = new();
+
+    // Indicators retain their history. Only the executable venue loses its previous prices.
+    internal void RequireFreshMarket()
+    {
+        _marketAfter = Services.Clock.Timestamp;
+        _freshBooks.Clear();
+        _freshQuotes.Clear();
+        _freshBars.Clear();
+        _cleanupBars.Clear();
+        _cleanupTouches.Clear();
+        _recoveryBarTimes.Clear();
+        _recoveryReduction = null;
+        _seenBookUpdates.Clear();
+        _recoveryTouches.Clear();
+        foreach (MarketKey id in _exchange.Instruments.Keys)
+        {
+            if (Services.Cache.OrderBook(id) is { } book) { _seenBookUpdates[id] = book.UpdateCount; }
+        }
+        _exchange.ForgetMarket();
+    }
+
+    private OrderBook? CurrentBook(MarketKey id) =>
+        _marketAfter is null ? Services.Cache.OrderBook(id) : _freshBooks.GetValueOrDefault(id);
+
+    private QuoteTick? CurrentQuote(MarketKey id) =>
+        _marketAfter is null ? Services.Cache.QuoteTick(id) : _freshQuotes.TryGetValue(id, out var quote) ? quote : null;
 
     public SandboxExecutionClient(ClientId clientId, SandboxExecutionClientConfig config, TradingRuntimeServices services)
         : base(clientId, new Venue(config.Venue), new AccountId($"{config.Venue}-SANDBOX"), config.AccountType,
@@ -155,8 +190,9 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
             AccountType = config.AccountType,
             BaseCurrency = config.BaseCurrency is null ? null : Currency.FromCode(config.BaseCurrency),
             StartingBalances = config.StartingBalances.Select(Money.Parse).ToList(),
-            DefaultLeverage = config.DefaultLeverage,
+            DefaultLeverage = config.Leverage ?? config.DefaultLeverage,
             BarExecution = config.BarExecution,
+            LiveBook = config.MatchAgainstBook,
             FillModel = new FillModel(config.ProbFillOnLimit, 1m, config.ProbSlippage),
             FeeModel = FeeModel.From(config.Fees),
             LatencyModel = config.Latency == TimeSpan.Zero ? LatencyModel.Zero : LatencyModel.Uniform(config.Latency),
@@ -188,38 +224,50 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
     /// </summary>
     private string Against(MarketKey marketKey)
     {
-        if (_config.MatchAgainstBook && Services.Cache.OrderBook(marketKey) is { } book && book.UpdateCount > 0)
+        if (_config.MatchAgainstBook && CurrentBook(marketKey) is { } book && book.UpdateCount > 0)
         {
             return MatchingAgainst.Book;
         }
 
-        if (Services.Cache.QuoteTick(marketKey) is not null)
+        if (CurrentQuote(marketKey) is not null)
         {
             return MatchingAgainst.Quotes;
         }
 
-        return Services.Cache.CandleSeriesDefinitions().Any(b => b.MarketKey == marketKey) ? MatchingAgainst.Bars : MatchingAgainst.Nothing;
+        bool bars = _marketAfter is null ? Services.Cache.CandleSeriesDefinitions().Any(b => b.MarketKey == marketKey) : _freshBars.Contains(marketKey);
+        return bars ? MatchingAgainst.Bars : MatchingAgainst.Nothing;
     }
 
     public override Task ConnectAsync(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
+        if (IsConnected) { return Task.CompletedTask; }
+
         // Relay the inner client's events through this client's sink.
         _inner.AttachSink(new RelaySink(this));
 
         foreach (Instrument instrument in Services.Cache.Instruments(Venue))
         {
-            _exchange.AddInstrument(instrument);
-            AskForTheBook(instrument.Id);
+            RegisterInstrument(instrument);
         }
 
+        RestoreCheckpoint();
+        RestoreVenueState();
+        if (_restored) { RequireFreshMarket(); }
+
+        Subscribe($"data.funding.{Venue}.*", m => OnMarketData((IData)m));
         Subscribe($"data.quotes.{Venue}.*", m => OnMarketData((IData)m));
         Subscribe($"data.trades.{Venue}.*", m => OnMarketData((IData)m));
-        Subscribe($"data.bars.*.{Venue}-*", m => OnMarketData((IData)m));
+        Subscribe(Topics.AllBars, m =>
+        {
+            if (m is Bar bar && bar.CandleSeries.MarketKey.Venue == Venue)
+            {
+                OnMarketData(bar);
+            }
+        });
         Subscribe($"data.instrument.{Venue}.*", m =>
         {
-            Instrument instrument = (Instrument)m;
-            _exchange.AddInstrument(instrument);
-            AskForTheBook(instrument.Id);
+            AddInstrument((Instrument)m);
         });
 
         if (_config.MatchAgainstBook)
@@ -227,16 +275,14 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
             // The book arrives as deltas and snapshots; what a venue matches against is the book they were applied
             // to, which the cache keeps. The backtest engine takes the same route, so a paper fill and a backtest
             // fill come out of the same matching against the same thing.
-            Subscribe($"data.book.deltas.{Venue}.*", m => OnBook(m switch
-            {
-                OrderBookDeltas deltas => deltas.MarketKey,
-                OrderBookDelta delta => delta.MarketKey,
-                _ => null,
-            }));
-            Subscribe($"data.book.snapshots.{Venue}.*", m => OnBook((m as OrderBook)?.MarketKey));
+            Subscribe($"data.book.deltas.{Venue}.*", OnBook);
+            Subscribe($"data.book.snapshots.{Venue}.*", OnBook);
         }
 
-        RestoreVenueState();
+        foreach (Instrument instrument in Services.Cache.Instruments(Venue))
+        {
+            ActivateMarket(instrument);
+        }
 
         if (!_accountInitialized)
         {
@@ -245,6 +291,7 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
         }
 
         NotifyConnected();
+        ScheduleCommands();
         return Task.CompletedTask;
     }
 
@@ -258,7 +305,12 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
             return;
         }
 
-        _restored = true;
+        // Stage the whole restore before exposing a position, allocating
+        // venue IDs or subscribing to market data. A retry starts cleanly.
+        List<(OrderStatusReport Order, FillReport Fill)> fills = [];
+        List<RestoredOrder> orders = [];
+        HashSet<MarketKey> markets = [];
+        HashSet<ClientOrderId> ids = [];
         UnixNanos now = Services.Clock.Timestamp;
         foreach (SandboxRestoredPosition p in _restore.Positions)
         {
@@ -268,16 +320,25 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
                 throw new InvalidOperationException($"Restored position on {p.MarketKey} needs side Long or Short and a quantity above zero.");
             }
 
-            _exchange.RestorePosition(instrument.Id, p.Side == PositionSide.Long ? p.Quantity : -p.Quantity, p.AvgPx);
-
             OrderSide side = p.Side == PositionSide.Long ? OrderSide.Buy : OrderSide.Sell;
             Quantity quantity = instrument.MakeQuantity(p.Quantity);
+            Price price = instrument.MakePrice(p.AvgPx);
+            if (_config.AccountType == AccountType.Cash)
+            {
+                throw new InvalidOperationException($"Venue {Venue} has a cash account. Restore the base currency through the starting balances.");
+            }
+            if (quantity.IsZero || price.Value <= 0m
+                || !markets.Add(instrument.Id) || _exchange.NetPosition(instrument.Id) != 0m)
+            {
+                throw new InvalidOperationException($"Cannot restore a unique margin position with positive price and size on {instrument.Id}.");
+            }
+
             VenueOrderId venueOrderId = new($"V-RESTORED-{instrument.Id.Symbol}");
             OrderStatusReport order = new(AccountId, instrument.Id, new ClientOrderId($"RESTORED-{instrument.Id.Symbol}"), venueOrderId, side, OrderType.Market, TimeInForce.Gtc,
-                OrderStatus.Filled, quantity, quantity, now, now, now, Guid.NewGuid(), AvgPx: p.AvgPx);
-            FillReport fill = new(AccountId, instrument.Id, venueOrderId, new TradeId($"T-RESTORED-{instrument.Id.Symbol}"), side, quantity, instrument.MakePrice(p.AvgPx),
+                OrderStatus.Filled, quantity, quantity, now, now, now, Guid.NewGuid(), AvgPx: price.Value);
+            FillReport fill = new(AccountId, instrument.Id, venueOrderId, new TradeId($"T-RESTORED-{instrument.Id.Symbol}"), side, quantity, price,
                 Money.Zero(instrument.QuoteCurrency), LiquiditySide.None, now, now, Guid.NewGuid(), order.ClientOrderId);
-            _openingFills.Add((order, fill));
+            fills.Add((order, fill));
         }
 
         foreach (SandboxRestoredOrder o in _restore.Orders)
@@ -303,13 +364,30 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
             }
 
             Quantity quantity = instrument.MakeQuantity(o.Quantity);
-            OrderStatusReport report = new(AccountId, instrument.Id, new ClientOrderId(o.ClientOrderId), _exchange.NextVenueOrderId(), o.Side, o.Type, o.TimeInForce,
+            ClientOrderId clientId = new(o.ClientOrderId);
+            if (quantity.IsZero || !ids.Add(clientId) || o.Side is not (OrderSide.Buy or OrderSide.Sell))
+            {
+                throw new InvalidOperationException($"Invalid restored size, side or duplicate order {clientId}.");
+            }
+            OrderStatusReport report = new(AccountId, instrument.Id, clientId, default, o.Side, o.Type, o.TimeInForce,
                 OrderStatus.Accepted, quantity, instrument.MakeQuantity(0m), now, now, now, Guid.NewGuid(),
                 Price: needsPrice ? instrument.MakePrice(o.Price!.Value) : null, TriggerPrice: needsTrigger ? instrument.MakePrice(o.TriggerPrice!.Value) : null,
                 TrailingOffset: o.TrailingOffset, TrailingOffsetType: o.TrailingOffsetType,
                 PostOnly: o.PostOnly, ReduceOnly: o.ReduceOnly, Tags: o.Tags);
-            _awaitingOwner.Add(new RestoredOrder(report, o.LinkedOrderIds.Select(id => new ClientOrderId(id)).ToList()));
+            orders.Add(new RestoredOrder(report, o.LinkedOrderIds.Select(id => new ClientOrderId(id)).ToList()));
         }
+
+        foreach (var (_, fill) in fills)
+        {
+            decimal size = fill.OrderSide == OrderSide.Buy ? fill.LastQty.Value : -fill.LastQty.Value;
+            _exchange.RestorePosition(fill.MarketKey, size, fill.LastPx.Value);
+        }
+        _openingFills.AddRange(fills);
+        foreach (RestoredOrder order in orders)
+        {
+            _awaitingOwner.Add(order with { Report = order.Report with { VenueOrderId = _exchange.NextVenueOrderId() } });
+        }
+        _restored = true;
 
         Log.LogInformation("Restored {Positions} positions and {Orders} resting orders at simulated venue {Venue}", _restore.Positions.Count, _restore.Orders.Count, Venue);
     }
@@ -365,18 +443,86 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
         _subscriptions.Add((topic, handler));
     }
 
+    private void AddInstrument(Instrument instrument)
+    {
+        if (RegisterInstrument(instrument)) { ActivateMarket(instrument); }
+    }
+
+    private bool RegisterInstrument(Instrument instrument)
+    {
+        if (_exchange.Instruments.ContainsKey(instrument.Id)) { return false; }
+        _exchange.AddInstrument(instrument);
+        return true;
+    }
+
+    private void ActivateMarket(Instrument instrument)
+    {
+        AskForTheBook(instrument.Id);
+        if (_config.MatchAgainstBook && !RecoveryCloseOnly)
+        {
+            // Market data may already be cached when this venue connects or registers the instrument.
+            if (CurrentBook(instrument.Id) is { UpdateCount: > 0 } book
+                && (book.BestBidPrice is not null || book.BestAskPrice is not null))
+            {
+                _exchange.ProcessOrderBook(book, Services.Clock.Timestamp);
+            }
+            else if (CurrentQuote(instrument.Id) is { } quote)
+            {
+                _exchange.ProcessQuoteTick(quote);
+            }
+        }
+    }
+
     /// <summary>
     /// Matches the venue against the book the cache has maintained for an instrument. Called for every book event the
     /// node receives; nothing happens when the cache has no book for it yet, which is the moment before the first
     /// snapshot arrives.
     /// </summary>
-    private void OnBook(MarketKey? marketKey)
+    private void OnBook(object message)
     {
-        HandOverRestoredOrders();
-        if (marketKey is { } id && Services.Cache.OrderBook(id) is { } book)
+        if (message is OrderBookDelta delta)
         {
-            _exchange.ProcessOrderBook(book, Services.Clock.Timestamp);
+            message = new OrderBookDeltas(delta.MarketKey, [delta], delta.Flags, delta.Sequence, delta.EventTime, delta.CreatedTime);
         }
+        MarketKey? market = message switch
+        {
+            OrderBookDeltas changes => changes.MarketKey,
+            OrderBook snapshot => snapshot.MarketKey,
+            _ => null,
+        };
+        if (market is not { } id || Services.Cache.OrderBook(id) is not { } book) { return; }
+        if (_marketAfter is { } cutoff)
+        {
+            // Periodic snapshots republish the shared book. A new bid delta alone does not
+            // make the opposite side fresh. Only accept snapshots from an actual depth update.
+            int previous = _seenBookUpdates.GetValueOrDefault(id);
+            _seenBookUpdates[id] = book.UpdateCount;
+            if (_durable != null && !_durableReady) { return; }
+            if (!_freshBooks.TryGetValue(id, out var fresh)) { fresh = new(id, book.BookType); }
+            if (message is OrderBookDeltas deltas)
+            {
+                if (deltas.Deltas.Count == 0 || deltas.EventTime <= cutoff || deltas.EventTime < fresh.TsLast ||
+                    deltas.Deltas.Any(d => d.MarketKey != id || d.EventTime <= cutoff || d.EventTime < fresh.TsLast))
+                {
+                    return;
+                }
+                fresh.Apply(deltas);
+            }
+            else
+            {
+                if (!ReferenceEquals(book, message) || book.UpdateCount == previous || book.TsLast <= cutoff || book.TsLast < fresh.TsLast)
+                {
+                    return;
+                }
+                fresh.Apply(new OrderBookDepth(id, book.Bids().ToArray(), book.Asks().ToArray(),
+                    RecordFlags.Snapshot, book.Sequence, book.TsLast, book.TsLast));
+            }
+            _freshBooks[id] = book = fresh;
+        }
+        if (RecoveryCloseOnly || _durable != null && !_durableReady) { return; }
+        HandOverRestoredOrders();
+        _exchange.ProcessOrderBook(book, Services.Clock.Timestamp);
+        SaveChangedCheckpoint();
     }
 
     /// <summary>
@@ -398,6 +544,43 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
 
     private void OnMarketData(IData data)
     {
+        if (_durable != null && !_durableReady) { return; }
+        if (_marketAfter is { } cutoff)
+        {
+            if (data.EventTime <= cutoff) { return; }
+            if (data is QuoteTick touch)
+            {
+                if (_freshQuotes.TryGetValue(touch.MarketKey, out var previous) && touch.EventTime < previous.EventTime) { return; }
+                _freshQuotes[touch.MarketKey] = touch;
+            }
+            if (data is Bar candle)
+            {
+                // A timer can publish a pre-pause trade after the cutoff, then carry its close
+                // through empty intervals. Keep those bars for indicators, never for fills.
+                var series = candle.CandleSeries;
+                if (series.IsComputed && series.Spec.IsTimeAggregated &&
+                    (candle.Volume.IsZero || candle.EventTime.AddNanos(-series.Spec.IntervalNanos) < cutoff))
+                {
+                    return;
+                }
+                _freshBars.Add(series.MarketKey);
+            }
+        }
+        if (data is Bar close && close.CandleSeries.IsProvider)
+        {
+            MarketKey market = close.CandleSeries.MarketKey;
+            if (!_cleanupBars.TryGetValue(market, out var previous) || close.EventTime > previous.EventTime)
+            {
+                _cleanupBars[market] = close;
+                if (RecoveryCloseOnly && _recoveryReduction is { IsOpen: true } reduction &&
+                    reduction.MarketKey == market && Services.Cache.OrdersOpen(Venue).All(o => ReferenceEquals(o, reduction)))
+                {
+                    ApplyRecoveryBar(market);
+                    SaveChangedCheckpoint();
+                }
+            }
+        }
+        if (RecoveryCloseOnly) { return; }
         HandOverRestoredOrders();
         if (data.MarketKey is { } from)
         {
@@ -409,20 +592,51 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
 
         switch (data)
         {
+            case FundingRateUpdate funding:
+                _exchange.ProcessFundingRate(funding);
+                break;
             case QuoteTick quote:
                 _exchange.ProcessQuoteTick(quote);
+                _cleanupTouches[quote.MarketKey] = ("quote", quote.EventTime.Value);
                 break;
             case TradeTick trade:
                 _exchange.ProcessTradeTick(trade);
+                _cleanupTouches[trade.MarketKey] = ("trade", trade.EventTime.Value);
                 break;
             case Bar bar:
                 _exchange.ProcessBar(bar);
+                _cleanupTouches[bar.CandleSeries.MarketKey] = ("bar", bar.EventTime.Value);
                 break;
         }
+        SaveChangedCheckpoint();
+    }
+
+    private void ScheduleCommands()
+    {
+        if (_config.Latency == TimeSpan.Zero || !IsConnected || _exchange.NextDueTime is not { } due || _scheduled == due)
+        {
+            return;
+        }
+
+        _scheduled = due;
+        long generation = ++_timerGeneration;
+        Services.Clock.SetTimeAlert(_dueTimer, due, _ =>
+        {
+            if (generation != _timerGeneration || !IsConnected) { return; }
+            _scheduled = null;
+            _exchange.ProcessDueCommands(Services.Clock.Timestamp);
+            ScheduleCommands();
+        });
     }
 
     public override Task DisconnectAsync(CancellationToken ct)
     {
+        _timerGeneration++;
+        if (_scheduled is not null)
+        {
+            Services.Clock.CancelTimer(_dueTimer);
+            _scheduled = null;
+        }
         foreach ((string topic, Action<object> handler) in _subscriptions)
         {
             Services.MessageBus.Unsubscribe(topic, handler);
@@ -433,34 +647,97 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
         return Task.CompletedTask;
     }
 
-    public override Task SubmitOrderAsync(SubmitOrder command, CancellationToken ct)
+    public override async Task SubmitOrderAsync(SubmitOrder command, CancellationToken ct)
     {
+        CheckDurableAdmission();
         HandOverRestoredOrders();
-        return _inner.SubmitOrderAsync(command, ct);
+        if (RecoveryCloseOnly)
+        {
+            if (!RecoveryReady || !ReferenceEquals(_approvedReduction, command))
+            {
+                throw new InvalidOperationException("Only a recovery close can submit on this venue.");
+            }
+            _approvedReduction = null;
+            // Do not match the retained orders on fresh market data before the authorized cancellation.
+            if (Services.Cache.OrdersOpen(Venue).Any(order => order.ClientOrderId != command.Order.ClientOrderId))
+            {
+                throw new InvalidOperationException("Cancel outstanding orders before a recovery close.");
+            }
+            MarketKey market = command.Order.MarketKey;
+            // Processing the same touch twice resets the matcher's consumed quantity. A retry
+            // can use the remainder but must wait for new liquidity to replenish it.
+            if (_config.MatchAgainstBook && CurrentBook(market) is { UpdateCount: > 0 } book)
+            {
+                if (NewRecoveryTouch(market, (true, book.UpdateCount)))
+                {
+                    _exchange.ProcessOrderBook(book, Services.Clock.Timestamp);
+                }
+            }
+            else if (CurrentQuote(market) is { } quote)
+            {
+                if (NewRecoveryTouch(market, (false, quote.EventTime.Value))) { _exchange.ProcessQuoteTick(quote); }
+            }
+            else
+            {
+                ApplyRecoveryBar(market);
+            }
+            _recoveryReduction = command.Order;
+        }
+        await _inner.SubmitOrderAsync(command, ct).ConfigureAwait(false);
+        ScheduleCommands();
+        SaveCheckpoint();
     }
 
-    public override Task SubmitOrderListAsync(SubmitOrderList command, CancellationToken ct)
+    private bool NewRecoveryTouch(MarketKey id, (bool Book, long Revision) touch)
     {
-        HandOverRestoredOrders();
-        return _inner.SubmitOrderListAsync(command, ct);
+        if (_recoveryTouches.TryGetValue(id, out var previous) && previous == touch) { return false; }
+        _recoveryTouches[id] = touch;
+        return true;
     }
 
-    public override Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct)
+    public override async Task SubmitOrderListAsync(SubmitOrderList command, CancellationToken ct)
     {
+        if (RecoveryCloseOnly) { throw new InvalidOperationException("A recovery close cannot modify or create orders."); }
+        CheckDurableAdmission();
         HandOverRestoredOrders();
-        return _inner.ModifyOrderAsync(command, ct);
+        await _inner.SubmitOrderListAsync(command, ct).ConfigureAwait(false);
+        ScheduleCommands();
+        SaveCheckpoint();
     }
 
-    public override Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
+    public override async Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct)
     {
+        if (RecoveryCloseOnly) { throw new InvalidOperationException("A recovery close cannot modify or create orders."); }
+        CheckDurableAdmission();
         HandOverRestoredOrders();
-        return _inner.CancelOrderAsync(command, ct);
+        if (_durableIsHalted?.Invoke() == true)
+        {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                "TRADING_HALTED", Services.Clock.Timestamp);
+            SaveCheckpoint();
+            return;
+        }
+        await _inner.ModifyOrderAsync(command, ct).ConfigureAwait(false);
+        ScheduleCommands();
+        SaveCheckpoint();
     }
 
-    public override Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
+    public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
+        CheckDurableAdmission();
         HandOverRestoredOrders();
-        return _inner.CancelAllOrdersAsync(command, ct);
+        await _inner.CancelOrderAsync(command, ct).ConfigureAwait(false);
+        ScheduleCommands();
+        SaveCheckpoint();
+    }
+
+    public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
+    {
+        CheckDurableAdmission();
+        HandOverRestoredOrders();
+        await _inner.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
+        ScheduleCommands();
+        SaveCheckpoint();
     }
 
     // Everything is reported under this client's account, the one its order events carry. The fill that opened a restored
@@ -498,9 +775,17 @@ public sealed class SandboxExecutionClient : ExecutionClientBase, IMatchingRepor
 
         public RelaySink(SandboxExecutionClient owner) => _owner = owner;
 
-        public void OnOrderEvent(Core.Model.Events.OrderEvent e) => _owner.Sink.OnOrderEvent(e with { AccountId = _owner.AccountId });
+        public void OnOrderEvent(Core.Model.Events.OrderEvent e)
+        {
+            _owner.Sink.OnOrderEvent(e with { AccountId = _owner.AccountId });
+            _owner._checkpointRevision++;
+        }
 
-        public void OnAccountState(Core.Model.Events.AccountState state) => _owner.Sink.OnAccountState(state with { AccountId = _owner.AccountId });
+        public void OnAccountState(Core.Model.Events.AccountState state)
+        {
+            _owner.Sink.OnAccountState(state with { AccountId = _owner.AccountId });
+            _owner._checkpointRevision++;
+        }
 
         public void OnConnected(ClientId clientId)
         {

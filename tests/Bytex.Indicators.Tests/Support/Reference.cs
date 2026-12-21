@@ -67,7 +67,7 @@ internal static class Reference
     public static decimal?[] Hma(IReadOnlyList<decimal> x, int period)
     {
         int half = Math.Max(1, period / 2);
-        int root = Math.Max(1, (int)Math.Round(Math.Sqrt(period)));
+        int root = Math.Max(1, (int)Math.Sqrt(period));
         decimal?[] fast = Wma(x, half);
         decimal?[] slow = Wma(x, period);
         List<decimal> raw = [];

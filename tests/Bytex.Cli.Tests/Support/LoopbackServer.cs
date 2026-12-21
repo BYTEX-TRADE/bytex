@@ -47,12 +47,14 @@ internal sealed class WsSession
         Headers = headers;
         _tcp = tcp;
         _socket = socket;
-        _ = Task.Run(ReceiveLoopAsync);
+        Completion = Task.Run(ReceiveLoopAsync);
     }
 
     public string Path { get; }
 
     public IReadOnlyDictionary<string, string> Headers { get; }
+
+    public Task Completion { get; }
 
     public Task SendTextAsync(string text) =>
         _socket.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, endOfMessage: true, CancellationToken.None);
