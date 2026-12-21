@@ -452,6 +452,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
     {
         if (_exchange.Instruments.ContainsKey(instrument.Id)) { return false; }
         _exchange.AddInstrument(instrument);
+        _durableMetadata = null;
         return true;
     }
 

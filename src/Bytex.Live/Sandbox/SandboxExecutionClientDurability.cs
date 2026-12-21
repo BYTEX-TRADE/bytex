@@ -3,6 +3,7 @@ using System.Text.Json;
 using Bytex.Backtest;
 using Bytex.Core.Caching;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Positions;
 using Bytex.Core.Serialization;
@@ -57,10 +58,9 @@ public sealed partial class SandboxExecutionClient
         string scope = JsonSerializer.Serialize(new { trader = Services.ModuleHostId, client = ClientId, account = AccountId, Venue }, BytexJson.Options);
         _durable = new(Path.Combine(directory, "sandbox"), scope, AccountId.Value); _durableStartHalted = startHalted; _durableHalt = halt; _durableIsHalted = isHalted;
     }
-    private void RestoreCheckpoint()
+    private string CheckpointMetadata(IEnumerable<Instrument> registered)
     {
-        if (_durable == null) { return; }
-        var instruments = Services.Cache.Instruments(Venue).OrderBy(instrument => instrument.Id.Value, StringComparer.Ordinal).Select(instrument => new
+        var instruments = registered.OrderBy(instrument => instrument.Id.Value, StringComparer.Ordinal).Select(instrument => new
         {
             kind = instrument.GetType().Name, instrument.Id, instrument.RawSymbol, instrument.AssetClass, instrument.InstrumentClass,
             instrument.BaseCurrency, instrument.QuoteCurrency, instrument.SettlementCurrency, instrument.Multiplier, instrument.IsInverse,
@@ -68,7 +68,13 @@ public sealed partial class SandboxExecutionClient
             instrument.LotSize, instrument.MinQuantity, instrument.MaxQuantity, instrument.MinNotional, instrument.MaxNotional,
             instrument.MinPrice, instrument.MaxPrice, instrument.MarginInit, instrument.MarginMaint, instrument.MarginSource, instrument.MaxLeverage
         });
-        _durableMetadata = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { config = _config, instruments }, BytexJson.Options)));
+        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { config = _config, instruments }, BytexJson.Options)));
+    }
+
+    private void RestoreCheckpoint()
+    {
+        if (_durable == null) { return; }
+        _durableMetadata = CheckpointMetadata(Services.Cache.Instruments(Venue));
         var document = _durable.Read();
         if (document is null)
         {
@@ -155,7 +161,8 @@ public sealed partial class SandboxExecutionClient
                 new SimulatedEventSnapshot(e.GetType().Name, JsonSerializer.SerializeToElement(e, e.GetType(), BytexJson.Options))).ToArray()).ToArray();
             var positions = Services.Cache.Positions(Venue).Where(position => position.AccountId == AccountId)
                 .Select(position => (IReadOnlyList<Bytex.Core.Model.Events.OrderFilled>)position.Events.ToArray()).ToArray();
-            _durable.Save(new(1, _durable.Scope, _durableMetadata!, _exchange.CaptureDurableState(), orders, positions));
+            _durableMetadata ??= CheckpointMetadata(_exchange.Instruments.Values);
+            _durable.Save(new(1, _durable.Scope, _durableMetadata, _exchange.CaptureDurableState(), orders, positions));
             _savedCheckpointRevision = revision;
         }
         catch { _durabilityFailed = true; _durableReady = false; _durableHalt?.Invoke(); NotifyDisconnected("SANDBOX_DURABILITY_RECOVERY_REQUIRED"); throw; }

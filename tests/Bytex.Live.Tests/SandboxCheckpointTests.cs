@@ -127,6 +127,40 @@ public sealed class SandboxCheckpointTests
     }
 
     [Fact]
+    public async Task Checkpoint_restores_a_working_order_on_a_market_registered_after_connect()
+    {
+        using TestDirectory dir = new();
+        CurrencyPair eth = TestInstruments.Spot("FAKE", "ETHUSDT");
+        ClientOrderId id;
+        await using (Rig first = new(dir.Path, halted: false))
+        {
+            await first.Start();
+            id = await first.Read(() =>
+            {
+                var runtime = first.Node.TradingRuntime;
+                runtime.MarketDataService.ProcessInstrument(eth);
+                runtime.MarketDataService.Process(TestInstruments.Quote(eth, 99m, 100m, runtime.Clock.Timestamp));
+                var order = first.Strategy.Orders.Limit(eth.Id, OrderSide.Buy, eth.MakeQuantity(1m), eth.MakePrice(90m));
+                first.Strategy.Submit(order);
+                Assert.Equal(OrderStatus.Accepted, order.Status);
+                return order.ClientOrderId;
+            });
+        }
+
+        await using Rig restored = new(dir.Path);
+        restored.Node.AddInstrument(eth);
+        await restored.Start();
+        await restored.Read(() =>
+        {
+            var order = Assert.Single(restored.Node.TradingRuntime.Cache.OrdersOpen());
+            Assert.Equal(id, order.ClientOrderId);
+            Assert.Equal(eth.Id, order.MarketKey);
+            Assert.Equal(OrderStatus.Accepted, order.Status);
+            return true;
+        });
+    }
+
+    [Fact]
     public async Task Recovery_close_cannot_start_without_an_owned_checkpoint()
     {
         using TestDirectory dir = new();
