@@ -2,6 +2,7 @@ using System.CommandLine;
 using System.Globalization;
 using System.Text.Json;
 using Bytex.Core.Migration;
+using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Primitives;
@@ -116,15 +117,22 @@ internal static class SnapshotCommands
 
     private static IEnumerable<Span> Spans(MarketArchive archive, CatalogEntry entry)
     {
-        long tolerance = 0;
-        if (entry.Kind == "bars" && CandleSeries.Parse(entry.Key).Spec is { IsTimeAggregated: true } spec)
+        decimal tolerance = 0;
+        int months = 0;
+        if (entry.Kind == "bars" && CandleSeries.Parse(entry.Key) is { Spec.IsTimeAggregated: true } series)
         {
-            tolerance = spec.IntervalNanos;
+            if (series.IsProvider && series.Spec.Aggregation == SamplingMethod.Month) { months = series.Spec.Step; }
+            else { tolerance = series.Spec.IntervalNanos; }
         }
         long? first = null;
         long last = 0;
         foreach (var segment in archive.Segments(entry.Kind, entry.Key).OrderBy(s => s.Start))
         {
+            if (first.HasValue && months > 0)
+            {
+                var previous = new UnixNanos(last).ToDateTimeOffset();
+                tolerance = (decimal)(previous.AddMonths(months) - previous).Ticks * UnixNanos.NanosPerTick;
+            }
             if (first.HasValue && (decimal)segment.Start - last > tolerance)
             {
                 yield return new(new UnixNanos(first.Value).ToDateTimeOffset(), new UnixNanos(last).ToDateTimeOffset());
