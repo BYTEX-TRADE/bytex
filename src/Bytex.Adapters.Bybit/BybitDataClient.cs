@@ -609,25 +609,41 @@ public sealed class BybitDataClient : DataClientBase
     private async Task<IReadOnlyList<IData>> FetchTradesAsync(RequestTradeTicks request, CancellationToken ct)
     {
         Instrument instrument = RequireLoaded(_instruments.Find(request.MarketKey) ?? Services.Cache.Instrument(request.MarketKey), request.MarketKey);
+        if (request.Limit is <= 0 || (request.Start is { } lower && request.End is { } upper && lower > upper))
+        {
+            return [];
+        }
 
+        // Recent trades do not accept time bounds. Read their full page before trimming when a window is specified.
         int page = _config.ProductType == BybitProductType.Spot ? 60 : BybitVenue.TradePage;
+        int fetchLimit = request.Start is null && request.End is null && request.Limit is { } unanchored
+            ? Math.Min(page, unanchored)
+            : page;
         Dictionary<string, string> query = new()
         {
             ["category"] = _http.Category,
             ["symbol"] = BybitVenue.ToRawSymbol(request.MarketKey),
-            ["limit"] = Math.Min(page, request.Limit ?? page).ToString(CultureInfo.InvariantCulture),
+            ["limit"] = fetchLimit.ToString(CultureInfo.InvariantCulture),
         };
         JsonElement result = await _http.GetPublicAsync("/v5/market/recent-trade", query, ct).ConfigureAwait(false);
-        List<IData> trades = new();
+        List<TradeTick> trades = new();
         foreach (JsonElement t in result.GetProperty("list").EnumerateArray())
         {
             UnixNanos ts = t.Ms("time");
+            if ((request.Start is { } from && ts < from) || (request.End is { } to && ts > to))
+            {
+                continue;
+            }
+
             trades.Add(new TradeTick(instrument.Id, instrument.MakePrice(t.Dec("price")), instrument.MakeQuantity(t.Dec("size")),
                 t.Str("side") == "Buy" ? AggressorSide.Buyer : AggressorSide.Seller, new TradeId(t.Str("execId")), ts, ts));
         }
 
+        // The venue answers newest-first, including ties within one millisecond.
         trades.Reverse();
-        return trades;
+        int wanted = request.Limit ?? trades.Count;
+        IOrderedEnumerable<TradeTick> ordered = trades.OrderBy(t => t.EventTime.Value);
+        return [.. (request.Start is null ? ordered.TakeLast(wanted) : ordered.Take(wanted)).Cast<IData>()];
     }
 }
 
