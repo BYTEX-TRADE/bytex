@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "ichimoku-aroon-cloud",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Ichimoku Cloud Breakout with Aroon Filter",
+      "payload": {
+        "documentPath": "./examples/community/craddy89-ichimoku-aroon-cloud/strategy.json",
+        "strategyId": "IchimokuAroonCloud-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
