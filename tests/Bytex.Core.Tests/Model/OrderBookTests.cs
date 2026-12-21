@@ -83,6 +83,36 @@ public class OrderBookTests
     }
 
     [Fact]
+    public void Simulated_average_price_preserves_exact_fractional_prices_beyond_level_precision()
+    {
+        OrderBook integerAsks = new(_btc, BookType.L2);
+        integerAsks.Apply(Delta(BookAction.Add, OrderSide.Sell, "100", "1"));
+        integerAsks.Apply(Delta(BookAction.Add, OrderSide.Sell, "101", "1"));
+        Assert.Equal(Price.Parse("100.5"), integerAsks.SimulateAveragePrice(OrderSide.Buy, Quantity.Parse("2")));
+
+        OrderBook fractionalSizes = new(_btc, BookType.L2);
+        fractionalSizes.Apply(Delta(BookAction.Add, OrderSide.Sell, "100.00", "0.125"));
+        fractionalSizes.Apply(Delta(BookAction.Add, OrderSide.Sell, "101.00", "0.875"));
+        Assert.Equal(Price.Parse("100.875"), fractionalSizes.SimulateAveragePrice(OrderSide.Buy, Quantity.Parse("1")));
+
+        OrderBook bids = new(_btc, BookType.L2);
+        bids.Apply(Delta(BookAction.Add, OrderSide.Buy, "100.00", "1"));
+        bids.Apply(Delta(BookAction.Add, OrderSide.Buy, "99.99", "3"));
+        Assert.Equal(Price.Parse("99.9925"), bids.SimulateAveragePrice(OrderSide.Sell, Quantity.Parse("4")));
+    }
+
+    [Fact]
+    public void Simulated_average_price_keeps_repeating_decimals_up_to_max_price_precision()
+    {
+        OrderBook book = new(_btc, BookType.L2);
+        book.Apply(Delta(BookAction.Add, OrderSide.Sell, "100", "1"));
+        book.Apply(Delta(BookAction.Add, OrderSide.Sell, "101", "2"));
+
+        Price? average = book.SimulateAveragePrice(OrderSide.Buy, Quantity.Parse("3"));
+        Assert.Equal(new Price(302m / 3m, Price.MaxPrecision), average);
+    }
+
+    [Fact]
     public void Wrong_market_input_cannot_even_partially_replace_depth()
     {
         OrderBook book = TwoLevelBook();
