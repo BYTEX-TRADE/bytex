@@ -258,13 +258,22 @@ public static class KucoinHistory
                 bars.Add(ToFuturesBar(k, candleSeries, instrument, close));
             }
 
-            // Nothing there, or a page that did not fill and so reached the end of what the venue holds.
-            if (count < KucoinFuturesVenue.CandlePage)
+            // Nothing there, or a page that did not fill and so reached the end of what the venue holds. A full
+            // page that does not move the cursor past where the walk already is - a stale or repeated page -
+            // ends it too, as the spot and funding walks in this file end, rather than asking the same
+            // question for ever.
+            if (count < KucoinFuturesVenue.CandlePage || newest == long.MinValue)
             {
                 break;
             }
 
-            cursor = newest + intervalMs;
+            long next = checked(newest + intervalMs);
+            if (next <= cursor)
+            {
+                break;
+            }
+
+            cursor = next;
         }
 
         List<Bar> ordered = bars.DistinctBy(b => b.EventTime).OrderBy(b => b.EventTime).ToList();
