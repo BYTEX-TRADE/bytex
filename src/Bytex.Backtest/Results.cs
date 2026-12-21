@@ -84,6 +84,9 @@ public sealed class BacktestResult
 
     public UnixNanos? BacktestEnd { get; init; }
 
+    /// <summary>True when the run explicitly completed a Paper stop and close before the final equity mark.</summary>
+    public bool? ClosePositionsAtEnd { get; init; }
+
     public TimeSpan Elapsed { get; init; }
 
     public long Iterations { get; init; }
@@ -213,6 +216,15 @@ public sealed class BacktestResult
     /// </summary>
     public required ParticipationSummary Participation { get; init; }
 
+    internal static Price? Mark(Position position, Cache cache)
+    {
+        var book = cache.OrderBook(position.MarketKey);
+        return cache.Price(position.MarketKey, position.IsLong ? PriceType.Bid : PriceType.Ask)
+            ?? (position.IsLong ? book?.BestBidPrice : book?.BestAskPrice)
+            ?? cache.Price(position.MarketKey, PriceType.Last)
+            ?? cache.Price(position.MarketKey, PriceType.Mark);
+    }
+
     public static BacktestResult From(BacktestEngine engine)
     {
         ArgumentNullException.ThrowIfNull(engine);
@@ -249,11 +261,12 @@ public sealed class BacktestResult
         foreach (Currency currency in touched)
         {
             List<Position> byCurrency = positions.Where(p => p.SettlementCurrency.Equals(currency)).ToList();
-            decimal realized = byCurrency.Sum(p => p.RealizedPnl.Amount);
+            decimal realized = byCurrency.Sum(p => p.RealizedPnl.Amount)
+                + engine.Exchanges.Values.Sum(exchange => exchange.Adjustments.GetValueOrDefault(currency));
             decimal unrealized = 0m;
             foreach (Position open in byCurrency.Where(p => p.IsOpen))
             {
-                Price? last = cache.Price(open.MarketKey, open.IsLong ? PriceType.Bid : PriceType.Ask) ?? cache.Price(open.MarketKey, PriceType.Last);
+                Price? last = Mark(open, cache);
                 if (last is { } px)
                 {
                     unrealized += open.UnrealizedPnl(px).Amount;
@@ -278,9 +291,12 @@ public sealed class BacktestResult
             double sharpe = Sharpe(dailyReturns);
             double sortino = Sortino(dailyReturns);
             decimal total = realized + unrealized;
-            decimal endBalance = ending.TryGetValue(currency, out decimal e) ? e : start + realized;
+            decimal endBalance = ending.TryGetValue(currency, out decimal e) ? e : start + realized - commissions;
+            decimal marked = curve.Count > 0 ? curve[^1].Equity : start + total;
+            decimal basis = byCurrency.Any(p => p.IsOpen) ? marked : endBalance;
+            decimal returnPercent = start == 0m ? 0m : (basis - start) / start * Scales.Percent;
             CurrencyStatistics built = new(currency, start, endBalance, realized, unrealized, total, commissions,
-                start == 0m ? 0m : total / start * Scales.Percent, maxDd, maxDdPct, sharpe, sortino, profitFactor, expectancy);
+                returnPercent, maxDd, maxDdPct, sharpe, sortino, profitFactor, expectancy);
 
             // The run's own figures first, then whatever it was asked for, which may read them.
             currencyStats.Add(built with
@@ -294,6 +310,9 @@ public sealed class BacktestResult
 
         List<Position> closed = positions.Where(p => p.IsClosed).ToList();
         List<decimal> pnls = closed.Select(p => p.RealizedPnl.Amount).ToList();
+        // Currency amounts cannot be pooled without an exchange rate. The four non-nullable
+        // scalar fields use their empty-series value when a single unit cannot describe the run.
+        bool mixed = closed.Select(p => p.SettlementCurrency).Distinct().Skip(1).Any();
         int winners = pnls.Count(x => x > 0m);
         int losers = pnls.Count(x => x < 0m);
         TradeStatistics trades = new(
@@ -304,10 +323,10 @@ public sealed class BacktestResult
             losers,
             pnls.Count - winners - losers,
             pnls.Count == 0 ? 0m : (decimal)winners / pnls.Count,
-            winners == 0 ? 0m : pnls.Where(x => x > 0m).Average(),
-            losers == 0 ? 0m : pnls.Where(x => x < 0m).Average(),
-            pnls.Count == 0 ? 0m : pnls.Max(),
-            pnls.Count == 0 ? 0m : pnls.Min(),
+            mixed || winners == 0 ? 0m : pnls.Where(x => x > 0m).Average(),
+            mixed || losers == 0 ? 0m : pnls.Where(x => x < 0m).Average(),
+            mixed || winners == 0 ? 0m : pnls.Max(),
+            mixed || losers == 0 ? 0m : pnls.Min(),
             closed.Count == 0 ? 0m : closed.Average(p => p.RealizedReturn),
             closed.Count == 0 ? TimeSpan.Zero : TimeSpan.FromTicks((long)closed.Average(p => (p.Duration ?? TimeSpan.Zero).Ticks)),
             positions.Count(p => p.EntrySide == PositionSide.Long),
@@ -321,6 +340,7 @@ public sealed class BacktestResult
             RunFinished = engine.RunFinished,
             BacktestStart = engine.BacktestStart,
             BacktestEnd = engine.BacktestEnd,
+            ClosePositionsAtEnd = engine.ClosedAtEnd ? true : null,
             Elapsed = engine.Elapsed,
             Iterations = engine.Iteration,
             TotalEvents = (int)engine.TradingRuntime.OrderCoordinator.EventCount,
@@ -330,8 +350,8 @@ public sealed class BacktestResult
             Currencies = currencyStats,
             Trades = trades,
             EquityCurves = curves,
-            Orders = orders.Select(OrderReportRow.From).ToList(),
-            Fills = orders.SelectMany(o => o.Events.OfType<OrderFilled>()).OrderBy(f => f.EventTime).Select(FillReportRow.From).ToList(),
+            Orders = orders.Select(o => OrderReportRow.From(o, cache.Instrument(o.MarketKey))).ToList(),
+            Fills = engine.Fills.OrderBy(f => f.EventTime).Select(FillReportRow.From).ToList(),
             Positions = positions.Select(p => PositionReportRow.From(p, cache)).ToList(),
             Accounts = accounts.SelectMany(a => a.Events.SelectMany(e => e.Balances.Select(b => new AccountReportRow(a.Id, e.EventTime, b.Currency, b.Total.Amount, b.Locked.Amount, b.Free.Amount)))).OrderBy(r => r.Timestamp).ToList(),
             Funding = engine.Exchanges.Values
@@ -381,7 +401,8 @@ public sealed class BacktestResult
                 .OrderBy(row => row.MarketKey.Value, StringComparer.Ordinal)
                 .ToList(),
             Participation = new ParticipationSummary(
-                engine.Exchanges.Values.Select(x => x.Config.BarVolumeShare).FirstOrDefault(s => s is not null),
+                engine.Exchanges.Values.Where(x => x.Config.FillSizing == FillSizing.AvailableSize)
+                    .Select(x => x.Config.BarVolumeShare).FirstOrDefault(s => s is not null),
                 engine.Exchanges.Values.Sum(x => x.Bounded.Fills),
                 engine.Exchanges.Values.Sum(x => x.Bounded.Quantity)),
         };
@@ -450,10 +471,10 @@ public sealed class BacktestResult
             }
 
             decimal dd = peak - point.Equity;
-            if (dd > maxDd)
+            maxDd = Math.Max(maxDd, dd);
+            if (peak != 0m)
             {
-                maxDd = dd;
-                maxDdPct = peak == 0m ? 0m : dd / peak * Scales.Percent;
+                maxDdPct = Math.Max(maxDdPct, dd / Math.Abs(peak) * Scales.Percent);
             }
         }
 
@@ -481,7 +502,7 @@ public sealed class BacktestResult
             decimal close = day.Last().Equity;
             if (previous != 0m)
             {
-                returns.Add((double)((close - previous) / previous));
+                returns.Add((double)((close - previous) / Math.Abs(previous)));
             }
 
             previous = close;
@@ -526,6 +547,11 @@ public sealed class BacktestResult
             return 0d;
         }
 
+        if (returns.All(value => value == returns[0]))
+        {
+            return 0d;
+        }
+
         double mean = returns.Average();
         double std = Math.Sqrt(returns.Sum(r => (r - mean) * (r - mean)) / (returns.Count - 1));
         return std == 0d ? 0d : mean / std * Math.Sqrt(Scales.TradingDaysPerYear);
@@ -543,6 +569,27 @@ public sealed class BacktestResult
         return downside == 0d ? 0d : mean / downside * Math.Sqrt(Scales.TradingDaysPerYear);
     }
 
+    internal sealed record TradeAmounts(decimal AverageWinner, decimal AverageLoser, decimal LargestWinner, decimal LargestLoser);
+
+    internal IReadOnlyDictionary<string, TradeAmounts>? MixedTradeAmounts()
+    {
+        var groups = Positions.Where(p => p.TsClosed is not null).GroupBy(p => p.RealizedPnl.Currency.Code, StringComparer.Ordinal).ToList();
+        if (groups.Count < 2)
+        {
+            return null;
+        }
+
+        return groups.ToDictionary(g => g.Key, g =>
+        {
+            var wins = g.Select(p => p.RealizedPnl.Amount).Where(x => x > 0m).DefaultIfEmpty().ToArray();
+            var losses = g.Select(p => p.RealizedPnl.Amount).Where(x => x < 0m).DefaultIfEmpty().ToArray();
+            return new TradeAmounts(wins.Average(), losses.Average(), wins.Max(), losses.Min());
+        }, StringComparer.Ordinal);
+    }
+
+    internal static string Amount(decimal value) =>
+        value.ToString("#,0.00##########################", CultureInfo.InvariantCulture);
+
     public string Summary()
     {
         StringBuilder sb = new();
@@ -557,10 +604,14 @@ public sealed class BacktestResult
         sb.AppendLine(CultureInfo.InvariantCulture, $"  Iterations:  {Iterations} in {Elapsed.TotalSeconds:F3}s");
         sb.AppendLine(CultureInfo.InvariantCulture, $"  Orders:      {TotalOrders}   Positions: {TotalPositions} (closed {Trades.ClosedPositions}, open {Trades.OpenPositions})");
         sb.AppendLine(CultureInfo.InvariantCulture, $"  Win rate:    {Trades.WinRate:P1}   Winners: {Trades.Winners}   Losers: {Trades.Losers}   Avg duration: {Trades.AverageDuration}");
+        if (MixedTradeAmounts() is not null)
+        {
+            sb.AppendLine("  Mixed settlement currencies. Aggregate trade amounts are unavailable.");
+        }
         foreach (CurrencyStatistics c in Currencies)
         {
-            sb.AppendLine(CultureInfo.InvariantCulture, $"  [{c.Currency}] start {c.StartingBalance:N2}  end {c.EndingBalance:N2}  pnl {c.TotalPnl:N2} ({c.ReturnPercent:F2}%)  realized {c.RealizedPnl:N2}  unrealized {c.UnrealizedPnl:N2}  fees {c.TotalCommissions:N2}");
-            sb.AppendLine(CultureInfo.InvariantCulture, $"           max drawdown {c.MaxDrawdown:N2} ({c.MaxDrawdownPercent:F2}%)  sharpe {c.SharpeRatio:F2}  sortino {c.SortinoRatio:F2}  profit factor {(c.ProfitFactor is null ? "inf" : c.ProfitFactor.Value.ToString("F2", CultureInfo.InvariantCulture))}  expectancy {c.Expectancy:N2}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"  [{c.Currency}] start {Amount(c.StartingBalance)}  end {Amount(c.EndingBalance)}  pnl {Amount(c.TotalPnl)} ({c.ReturnPercent:F2}%)  realized {Amount(c.RealizedPnl)}  unrealized {Amount(c.UnrealizedPnl)}  fees {Amount(c.TotalCommissions)}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"           max drawdown {Amount(c.MaxDrawdown)} ({c.MaxDrawdownPercent:F2}%)  sharpe {c.SharpeRatio:F2}  sortino {c.SortinoRatio:F2}  profit factor {(c.ProfitFactor is null ? "inf" : c.ProfitFactor.Value.ToString("F2", CultureInfo.InvariantCulture))}  expectancy {c.Expectancy:N2}");
             if (c.Custom.Count > 0)
             {
                 // A figure a run was asked for and does not print is a figure nobody reads. One that could not be worked
@@ -578,8 +629,36 @@ public sealed record OrderReportRow(
     Quantity Quantity, Quantity FilledQuantity, Price? Price, Price? TriggerPrice, TimeInForce TimeInForce, OrderStatus Status, decimal? AvgPx, decimal Slippage,
     UnixNanos CreatedTime, UnixNanos TsLast)
 {
+    public decimal? SizingReferencePrice { get; init; }
+    public Money? EstimatedQuoteNotional { get; init; }
+    public Money? ExecutedQuoteNotional { get; init; }
+    public Money? QuoteCommission { get; init; }
+
+    internal static OrderReportRow From(Order o, Instrument? instrument)
+    {
+        OrderReportRow row = From(o);
+        if (instrument is null)
+        {
+            return row;
+        }
+
+        decimal? reference = o.InitEvent.SizingReferencePrice;
+        Money? estimate = reference is > 0m
+            ? instrument.NotionalValue(o.InitEvent.Quantity, new Price(reference.Value, Core.Model.Primitives.Price.MaxPrecision), useQuoteForInverse: true)
+            : null;
+        decimal executed = o.Events.OfType<OrderFilled>().Sum(f =>
+            instrument.NotionalValue(f.LastQty, f.LastPx, useQuoteForInverse: true).Amount);
+        Currency quote = instrument.QuoteCurrency;
+        return row with
+        {
+            EstimatedQuoteNotional = estimate,
+            ExecutedQuoteNotional = new Money(executed, quote),
+            QuoteCommission = o.Commissions.GetValueOrDefault(quote, Money.Zero(quote)),
+        };
+    }
+
     public static OrderReportRow From(Order o) => new(o.ClientOrderId, o.VenueOrderId, o.StrategyId, o.MarketKey, o.Side, o.Type, o.Quantity, o.FilledQuantity,
-        o.Price, o.TriggerPrice, o.TimeInForce, o.Status, o.AvgPx, o.Slippage, o.CreatedTime, o.TsLast);
+        o.Price, o.TriggerPrice, o.TimeInForce, o.Status, o.AvgPx, o.Slippage, o.CreatedTime, o.TsLast) { SizingReferencePrice = o.InitEvent.SizingReferencePrice };
 }
 
 public sealed record FillReportRow(
@@ -593,19 +672,48 @@ public sealed record PositionReportRow(
     PositionId PositionId, StrategyId StrategyId, MarketKey MarketKey, PositionSide EntrySide, PositionSide Side, Quantity Quantity, Quantity PeakQuantity,
     decimal AvgPxOpen, decimal? AvgPxClose, Money RealizedPnl, Money? UnrealizedPnl, decimal RealizedReturn, UnixNanos TsOpened, UnixNanos? TsClosed, TimeSpan? Duration)
 {
+    /// <summary>Closing order reason, including shutdown for a requested Paper close. Null while open.</summary>
+    public string? ExitReason { get; init; }
+
     public static PositionReportRow From(Position p, Cache cache)
     {
         Money? unrealized = null;
         if (p.IsOpen)
         {
-            Price? last = cache.Price(p.MarketKey, p.IsLong ? PriceType.Bid : PriceType.Ask) ?? cache.Price(p.MarketKey, PriceType.Last);
+            Price? last = BacktestResult.Mark(p, cache);
             if (last is { } px)
             {
                 unrealized = p.UnrealizedPnl(px);
             }
         }
 
-        return new PositionReportRow(p.Id, p.StrategyId, p.MarketKey, p.EntrySide, p.Side, p.Quantity, p.PeakQuantity, p.AvgPxOpen, p.AvgPxClose, p.RealizedPnl, unrealized, p.RealizedReturn, p.TsOpened, p.TsClosed, p.Duration);
+        return new PositionReportRow(p.Id, p.StrategyId, p.MarketKey, p.EntrySide, p.Side, p.Quantity, p.PeakQuantity, p.AvgPxOpen, p.AvgPxClose, p.RealizedPnl, unrealized, p.RealizedReturn, p.TsOpened, p.TsClosed, p.Duration)
+        {
+            ExitReason = p.IsClosed && p.ClosingOrderId is { } id && cache.Order(id) is { } order ? ExitReasonOf(order) : null,
+        };
+    }
+
+    private static string ExitReasonOf(Order order)
+    {
+        foreach (string tag in order.Tags)
+        {
+            if (order.IsReduceOnly && tag == "SHUTDOWN")
+            {
+                return "shutdown";
+            }
+            if (tag.StartsWith("exit:", StringComparison.OrdinalIgnoreCase) && tag.Length > 5)
+            {
+                return tag[5..].Trim().ToLowerInvariant();
+            }
+        }
+
+        return order.Type switch
+        {
+            OrderType.StopMarket or OrderType.StopLimit => "stop",
+            OrderType.Limit or OrderType.LimitIfTouched => "limit",
+            OrderType.Market => "market",
+            _ => order.Type.ToString().ToLowerInvariant(),
+        };
     }
 }
 
@@ -660,19 +768,32 @@ public sealed record LeverageReportRow(
             return null;
         }
 
-        // The rate at the smallest size the instrument can trade, which is the least margin - and so the most leverage -
-        // this run could have had. For the flat model that is the rate for any size; for a tiered one it is the first
-        // tier, and the row says which model it was so nobody reads it as the whole truth.
+        // Use the published floor before currency rounding. A smallest-lot
+        // cash probe can round to zero even with a non-zero margin rate.
         model ??= RateMarginModel.Default;
-        Money notional = instrument.NotionalValue(instrument.SizeIncrement, instrument.MakePrice(1m));
-        decimal rate = notional.Amount == 0m
-            ? instrument.InitialMarginRate(requested)
-            : model.Initial(new MarginRequest(instrument, instrument.SizeIncrement, instrument.MakePrice(1m), requested)).Amount / notional.Amount;
+        decimal floor;
+        if (model is RateMarginModel)
+        {
+            floor = instrument.MarginInit;
+        }
+        else if (model is TieredMarginModel tiered)
+        {
+            floor = tiered.Tiers[0].InitialRate;
+        }
+        else
+        {
+            MarginRequest probe = new(instrument, instrument.SizeIncrement,
+                instrument.MakePrice(Math.Max(1m, instrument.PriceIncrement.Value)), requested);
+            decimal notional = Math.Abs(probe.Notional.Amount);
+            floor = notional == 0m ? instrument.MarginInit : model.Initial(probe).Amount / notional;
+        }
+
+        decimal leverage = requested > 0m ? requested : 1m;
 
         return new LeverageReportRow(
             instrument.Id,
             requested,
-            rate <= 0m ? requested : 1m / rate,
+            floor > 1m / leverage ? 1m / floor : leverage,
             instrument.MarginInit,
             instrument.MarginSource,
             model.Name);
@@ -757,11 +878,11 @@ public static class ReportWriter
         null => string.Empty,
         decimal d => d.ToString(CultureInfo.InvariantCulture),
         double d => d.ToString(CultureInfo.InvariantCulture),
-        IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
+        IFormattable f => Quote(f.ToString(null, CultureInfo.InvariantCulture)),
         _ => Quote(value.ToString() ?? string.Empty),
     };
 
-    private static string Quote(string text) => text.Contains(',') || text.Contains('"') ? "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"" : text;
+    private static string Quote(string text) => text.AsSpan().ContainsAny(",\"\r\n") ? "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"" : text;
 
     /// <summary>
     /// Serialises the full result (statistics, curves, and tables) as JSON.
@@ -770,6 +891,7 @@ public static class ReportWriter
     {
         ArgumentNullException.ThrowIfNull(result);
         System.Text.Json.JsonSerializerOptions options = Core.Serialization.BytexJson.Create(indented);
+        var byCurrency = result.MixedTradeAmounts();
         return System.Text.Json.JsonSerializer.Serialize(new
         {
             result.RunId,
@@ -778,6 +900,7 @@ public static class ReportWriter
             result.RunFinished,
             result.BacktestStart,
             result.BacktestEnd,
+            result.ClosePositionsAtEnd,
             ElapsedSeconds = result.Elapsed.TotalSeconds,
             result.Iterations,
             result.TotalEvents,
@@ -821,10 +944,12 @@ public static class ReportWriter
                 result.Trades.Losers,
                 result.Trades.Breakeven,
                 result.Trades.WinRate,
-                result.Trades.AverageWinner,
-                result.Trades.AverageLoser,
-                result.Trades.LargestWinner,
-                result.Trades.LargestLoser,
+                AverageWinner = byCurrency is null ? result.Trades.AverageWinner : (decimal?)null,
+                AverageLoser = byCurrency is null ? result.Trades.AverageLoser : (decimal?)null,
+                LargestWinner = byCurrency is null ? result.Trades.LargestWinner : (decimal?)null,
+                LargestLoser = byCurrency is null ? result.Trades.LargestLoser : (decimal?)null,
+                MixedSettlementCurrencies = byCurrency is null ? (bool?)null : true,
+                ByCurrency = byCurrency,
                 result.Trades.AverageReturn,
                 AverageDurationSeconds = result.Trades.AverageDuration.TotalSeconds,
                 result.Trades.LongPositions,
@@ -939,19 +1064,20 @@ public static class ReportWriter
         File.WriteAllText(Path.Combine(directory, "fills.csv"), ToCsv(result.Fills));
         File.WriteAllText(Path.Combine(directory, "positions.csv"), ToCsv(result.Positions));
         File.WriteAllText(Path.Combine(directory, "accounts.csv"), ToCsv(result.Accounts));
-        if (result.Funding.Count > 0)
-        {
-            File.WriteAllText(Path.Combine(directory, "funding.csv"), ToCsv(result.Funding));
-        }
+        WriteOptional("funding.csv", result.Funding);
+        WriteOptional("module_charges.csv", result.ModuleCharges);
+        WriteOptional("liquidations.csv", result.Liquidations);
 
-        if (result.ModuleCharges.Count > 0)
+        void WriteOptional<T>(string name, IReadOnlyList<T> rows)
         {
-            File.WriteAllText(Path.Combine(directory, "module_charges.csv"), ToCsv(result.ModuleCharges));
-        }
+            string path = Path.Combine(directory, name);
+            if (rows.Count == 0)
+            {
+                File.Delete(path);
+                return;
+            }
 
-        if (result.Liquidations.Count > 0)
-        {
-            File.WriteAllText(Path.Combine(directory, "liquidations.csv"), ToCsv(result.Liquidations));
+            File.WriteAllText(path, ToCsv(rows));
         }
 
         foreach ((Currency currency, IReadOnlyList<EquityPoint> curve) in result.EquityCurves)
