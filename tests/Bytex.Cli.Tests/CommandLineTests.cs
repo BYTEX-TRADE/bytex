@@ -94,6 +94,26 @@ public sealed class CommandLineTests
         Assert.Contains("soon", result.StdErr);
     }
 
+    [Theory]
+    [InlineData("Warnnig")] // a typo used to fall back to Information without a word
+    [InlineData("99")] // Enum.TryParse accepts numbers as levels nobody defined
+    public async Task An_invalid_log_level_is_rejected_before_anything_runs(string level)
+    {
+        CliResult result = await CliRunner.RunAsync(["--log-level", level, "version"]);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains(level, result.StdErr);
+        Assert.Contains("Warning", result.StdErr);
+    }
+
+    [Fact]
+    public async Task A_lowercase_log_level_is_still_accepted()
+    {
+        CliResult result = await CliRunner.RunAsync(["--log-level", "warning", "version"]);
+
+        Assert.Equal(0, result.ExitCode);
+    }
+
     [Fact]
     public async Task The_short_alias_c_is_accepted_for_config()
     {
