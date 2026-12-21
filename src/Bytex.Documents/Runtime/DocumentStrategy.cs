@@ -755,7 +755,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         EvaluationPlan plan = _plan!;
         UnixNanos now = Clock.Timestamp;
         List<Bar> history = _warmupBars
-            .Where(b => _warmup.ContainsKey(b.CandleSeries) && b.EventTime <= now && !b.IsRevision)
+            .Where(b => _warmup.ContainsKey(b.CandleSeries) && b.EventTime <= now && b.CreatedTime <= now && !b.IsRevision)
             .GroupBy(b => b.CandleSeries)
             .SelectMany(g => g.OrderBy(b => b.EventTime).TakeLast(WarmupPlan.RequestSize(Math.Max(1, _warmup[g.Key].Needed))))
             .OrderBy(b => b.EventTime).ThenBy(b => b.CandleSeries == plan.PrimaryCandleSeries ? 1 : 0)

@@ -232,6 +232,25 @@ public sealed class WarmupAndSnapshotTests
     }
 
     [Fact]
+    public void A_late_candle_cannot_warm_the_ema_before_its_creation_time()
+    {
+        IReadOnlyList<Bar> bars = Bars(6);
+        Bar firstLive = bars[4];
+        Bar delayed = bars[3] with { CreatedTime = bars[5].CreatedTime };
+
+        // Four available history bars make the five-bar EMA ready on the first live close.
+        (BacktestResult onTime, _) = Run(AlwaysOnDocument, [firstLive],
+            c => c with { WarmupHistory = [.. bars.Take(4)] });
+        Assert.Single(onTime.Orders);
+
+        // The same fourth candle closed earlier but only becomes available after this run.
+        (BacktestResult result, DocumentStrategy strategy) = Run(AlwaysOnDocument, [firstLive],
+            c => c with { WarmupHistory = [.. bars.Take(3), delayed] });
+        Assert.Empty(result.Orders);
+        Assert.Equal(3, Assert.Single(strategy.Warmup).FromHistory);
+    }
+
+    [Fact]
     public void Bars_that_are_not_closed_yet_or_come_twice_are_left_out_of_the_warm_up()
     {
         IReadOnlyList<Bar> bars = Bars(60);
