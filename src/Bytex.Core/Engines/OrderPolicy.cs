@@ -162,7 +162,7 @@ public sealed record RiskLimit
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         string trimmed = text.Trim();
         return trimmed.EndsWith('%')
-            ? PercentOfEquity(decimal.Parse(trimmed[..^1].Trim(), NumberStyles.Number, CultureInfo.InvariantCulture))
+            ? PercentOfEquity(decimal.Parse(trimmed[..^1].Trim(), NumberStyles.Number & ~NumberStyles.AllowThousands, CultureInfo.InvariantCulture))
             : Of(Money.Parse(trimmed));
     }
 
