@@ -203,8 +203,9 @@ public sealed class RedisBusStream : IAsyncDisposable
                 JsonEncoding,
                 JsonSerializer.SerializeToUtf8Bytes(message, message.GetType(), BytexJson.Options));
         }
-        catch (Exception e) when (e is JsonException or NotSupportedException)
+        catch (Exception e) when (e is JsonException or NotSupportedException or ArgumentException or InvalidOperationException)
         {
+            // The JSON writer also rejects non-finite numbers and undefined JsonElement values.
             // A message that cannot be written is one message, not a reason to stop publishing the rest.
             Interlocked.Increment(ref _dropped);
             _log.LogError(e, "A {Type} on {Topic} could not be serialised and was not published", message.GetType().Name, topic);
