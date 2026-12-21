@@ -884,16 +884,35 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     // ----- Commands (called by the execution client) -----
 
+    // Whether this order is the one registered under its client order id. A duplicate submitted under an id
+    // already in use is not, and nothing keyed by that id alone - the registry, the reservation, the
+    // inserting/withdrawn marks - may be touched on its behalf, or the original still resting under the id
+    // is stripped of its hold and made uncancellable.
+    private bool IsRegistered(Order order) =>
+        _orders.TryGetValue(order.ClientOrderId, out Order? registered) && ReferenceEquals(registered, order);
+
     internal void Submit(SubmitOrder command)
     {
         Order order = command.Order;
-        _inserting.Add(order.ClientOrderId);
-        _orders[order.ClientOrderId] = order;
+        // A duplicate client order id is rejected by the matching engine, but it must not first evict the order
+        // already registered under that id: the original is still resting, still reserved, and still cancellable
+        // by that id. Nor may it be marked inserting under that id, or a cancel-all aimed at the resting
+        // original would withdraw the duplicate instead and cancel it in the original's place.
+        if (_orders.TryAdd(order.ClientOrderId, order))
+        {
+            _inserting.Add(order.ClientOrderId);
+        }
+
         Enqueue(_latency.InsertLatency, ts =>
         {
-            _inserting.Remove(order.ClientOrderId);
+            bool registered = IsRegistered(order);
+            if (registered)
+            {
+                _inserting.Remove(order.ClientOrderId);
+            }
+
             Client.RaiseSubmitted(order, ts);
-            if (_withdrawn.Remove(order.ClientOrderId))
+            if (registered && _withdrawn.Remove(order.ClientOrderId))
             {
                 OnCanceled(order, ts);
                 return;
@@ -918,8 +937,10 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     {
         foreach (Order order in command.OrderList.Orders)
         {
-            _inserting.Add(order.ClientOrderId);
-            _orders[order.ClientOrderId] = order;
+            if (_orders.TryAdd(order.ClientOrderId, order))
+            {
+                _inserting.Add(order.ClientOrderId);
+            }
         }
 
         Enqueue(_latency.InsertLatency, ts =>
@@ -927,13 +948,17 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             Order first = command.OrderList.First;
             foreach (Order order in command.OrderList.Orders)
             {
-                _inserting.Remove(order.ClientOrderId);
+                if (IsRegistered(order))
+                {
+                    _inserting.Remove(order.ClientOrderId);
+                }
+
                 Client.RaiseSubmitted(order, ts);
             }
-            bool withdrawList = first.Contingency == ContingencyType.Oto && _withdrawn.Contains(first.ClientOrderId);
+            bool withdrawList = first.Contingency == ContingencyType.Oto && IsRegistered(first) && _withdrawn.Contains(first.ClientOrderId);
             foreach (Order order in command.OrderList.Orders)
             {
-                if (_withdrawn.Remove(order.ClientOrderId) || withdrawList) { OnCanceled(order, ts); }
+                if ((IsRegistered(order) && _withdrawn.Remove(order.ClientOrderId)) || withdrawList) { OnCanceled(order, ts); }
             }
             if (withdrawList) { return; }
 
@@ -1202,6 +1227,15 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public void OnRejected(Order order, string reason, UnixNanos ts)
     {
+        // A rejected duplicate shares its client order id with the order still resting under it. Releasing and
+        // deregistering by id here would strip the original of its reservation and make it uncancellable, so a
+        // rejection only touches the registry when the rejected order is the one registered.
+        if (_orders.TryGetValue(order.ClientOrderId, out Order? registered) && !ReferenceEquals(registered, order))
+        {
+            Client.RaiseRejected(order, reason, ts);
+            return;
+        }
+
         bool released = Release(order);
         _orders.Remove(order.ClientOrderId);
         Client.RaiseRejected(order, reason, ts);
@@ -1210,6 +1244,14 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public void OnCanceled(Order order, UnixNanos ts)
     {
+        // As in OnRejected: a duplicate cancelled with a withdrawn list shares its id with the order still
+        // resting under it, and releasing/deregistering by id would strip that original.
+        if (_orders.TryGetValue(order.ClientOrderId, out Order? registered) && !ReferenceEquals(registered, order))
+        {
+            Client.RaiseCanceled(order, ts);
+            return;
+        }
+
         bool released = Release(order);
         _orders.Remove(order.ClientOrderId);
         _announcedChildren.Remove(order.ClientOrderId);
@@ -1220,6 +1262,14 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public void OnExpired(Order order, UnixNanos ts)
     {
+        // As in OnRejected: a duplicate held child expiring under a resting order's id must not release or
+        // deregister that original.
+        if (_orders.TryGetValue(order.ClientOrderId, out Order? registered) && !ReferenceEquals(registered, order))
+        {
+            Client.RaiseExpired(order, ts);
+            return;
+        }
+
         bool released = Release(order);
         _orders.Remove(order.ClientOrderId);
         _announcedChildren.Remove(order.ClientOrderId);
