@@ -880,6 +880,32 @@ public class OrderCoordinatorReconciliationTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Reconciliation_adopts_the_first_trailing_prices_once(bool limit)
+    {
+        ExecHarness h = new();
+        OrderParams parameters = TestOrders.Params("T", TestIds.BtcUsdt, OrderSide.Sell, "1.000");
+        Order order = limit
+            ? TrailingStopLimitOrder.Create(parameters, 100m, 50m, triggerPrice: Price.Parse("49900.00"))
+            : TrailingStopMarketOrder.Create(parameters, 100m);
+        h.SubmitAndAccept(order);
+        var report = Report("V-T", OrderStatus.Accepted, "1.000", "0.000", "T", OrderSide.Sell, order.Type,
+            price: limit ? "49850.00" : null, trigger: "49900.00");
+
+        h.Engine.ReconcileOrderReport(report, []);
+        h.Engine.ReconcileOrderReport(report, []);
+
+        Assert.Equal(report.TriggerPrice, order.TriggerPrice);
+        Assert.Equal(report.Price, order.Price);
+        Assert.True(Assert.Single(order.Events.OfType<OrderUpdated>()).Reconciliation);
+        Assert.Equal(1, h.Engine.ReconciledDifferences);
+        Order replayed = OrderUnpacker.FromEvents(order.Events);
+        Assert.Equal(report.TriggerPrice, replayed.TriggerPrice);
+        Assert.Equal(report.Price, replayed.Price);
+    }
+
+    [Theory]
     [InlineData(TrailingOffsetType.Price, 100)]
     [InlineData(TrailingOffsetType.Ticks, 10000)]
     [InlineData(TrailingOffsetType.BasisPoints, 20)]
