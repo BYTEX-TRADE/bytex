@@ -97,6 +97,22 @@ public sealed class SnapshotCommandTests
     }
 
     [Fact]
+    public async Task Bar_summary_preserves_nanosecond_creation_bounds()
+    {
+        using TempDirectory temp = new();
+        var (snapshot, revision) = await PinAsync(temp);
+        var result = await CliRunner.RunAsync(["catalog", "bars", "--path", snapshot, "--revision", revision,
+            "--series", Series, "--summary", "--start", "1970-01-01T00:01:01.000000001Z",
+            "--end", "1970-01-01T00:03:00.999999999Z"]);
+
+        Assert.True(result.ExitCode == 0, result.AllOutput);
+        using var summary = JsonDocument.Parse(result.StdOut);
+        Assert.Equal(1, summary.RootElement.GetProperty("count").GetInt64());
+        Assert.Equal(Candle(2).CreatedTime.Value, summary.RootElement.GetProperty("firstCreatedTime").GetInt64());
+        Assert.Equal(Candle(2).CreatedTime.Value, summary.RootElement.GetProperty("lastCreatedTime").GetInt64());
+    }
+
+    [Fact]
     public async Task Reads_reject_unpinned_catalogs_wrong_revisions_and_changed_data()
     {
         using TempDirectory temp = new();
