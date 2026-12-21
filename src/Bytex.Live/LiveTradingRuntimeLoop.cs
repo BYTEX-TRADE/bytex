@@ -56,6 +56,11 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
     public void Post(Action action)
     {
         ArgumentNullException.ThrowIfNull(action);
+        if (_aborted)
+        {
+            return;
+        }
+
         if (IsOnLoopThread)
         {
             action();
@@ -65,7 +70,14 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
         Work work = new(action, null);
         if (!_queue.Writer.TryWrite(work))
         {
-            _queue.Writer.WriteAsync(work).AsTask().GetAwaiter().GetResult();
+            try
+            {
+                _queue.Writer.WriteAsync(work).AsTask().GetAwaiter().GetResult();
+            }
+            catch (ChannelClosedException)
+            {
+                // Loop stopped or disposed before or while waiting for space; drop late fire-and-forget work.
+            }
         }
     }
 
