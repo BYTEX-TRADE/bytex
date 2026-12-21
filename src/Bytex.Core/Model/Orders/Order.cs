@@ -108,6 +108,8 @@ public abstract class Order
             return false;
         }
 
+        // No amendment event is emitted before submission. Replay starts from this quantity.
+        _events[0] = InitEvent with { Quantity = next };
         Quantity = next;
         LeavesQuantity = new Quantity(Math.Max(0m, next.Value - FilledQuantity.Value), Quantity.Precision);
         return true;

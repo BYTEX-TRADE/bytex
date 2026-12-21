@@ -157,6 +157,28 @@ public class OrderPolicyTradingStateTests
     }
 
     [Fact]
+    public void Replaying_a_trimmed_reducing_order_keeps_the_completed_close_filled()
+    {
+        RiskHarness h = Harness();
+        h.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Buy, "1.000", "50000.00");
+        h.Engine.SetTradingState(TradingState.Reducing);
+        MarketOrder order = TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Sell, "1.001");
+        order.SetSizingReferencePrice(50000m);
+
+        h.Submit(order);
+        Assert.Equal(1.000m, order.Quantity.Value);
+        h.AddAccepted(order);
+        order.Apply(TestEvents.Filled(order, "T-1", "1.000", "50000.00"));
+        Assert.Equal(OrderStatus.Filled, order.Status);
+
+        Order replayed = OrderUnpacker.FromEvents(order.Events);
+        Assert.Equal(OrderStatus.Filled, replayed.Status);
+        Assert.Equal(order.Quantity, replayed.Quantity);
+        Assert.True(replayed.LeavesQuantity.IsZero);
+        Assert.Equal(50000m, replayed.InitEvent.SizingReferencePrice);
+    }
+
+    [Fact]
     public void Reducing_nets_hedged_positions_before_deciding()
     {
         // Long 1.000 and short 0.400 on the same instrument: net long 0.600.
