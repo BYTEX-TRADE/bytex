@@ -465,6 +465,21 @@ public class ValidatorTests
     }
 
     [Fact]
+    public void A_transition_cannot_fire_on_a_disabled_node()
+    {
+        StrategyDocument doc = Sound() with
+        {
+            Nodes = [.. Sound().Nodes, new NodeDef { Id = "off", Type = "cond.once", Disabled = true }],
+            Phases = [new PhaseDef { Id = "hunting", Initial = true, Nodes = ["above"] }, new PhaseDef { Id = "holding", Nodes = ["buy"] }],
+            Transitions = [new TransitionDef { From = "hunting", To = "holding", On = "off:out" }],
+        };
+
+        Finding blocked = Block(doc, Codes.TransitionInvalid);
+        Assert.Equal("off", blocked.NodeId);
+        Assert.Equal("out", blocked.Port);
+    }
+
+    [Fact]
     public void A_phase_nothing_leads_into_is_a_warning_not_a_refusal()
     {
         StrategyDocument doc = Sound() with
