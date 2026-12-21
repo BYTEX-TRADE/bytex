@@ -1,0 +1,305 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Buys the bar where the close crosses back above its 100-bar least-squares regression line, but only when that line is already sloping up, the fit is decent (R-squared at least 0.6), and the close is above EMA(200). A reclaim of a flat, badly fitting line is just noise crossing noise; the slope and R-squared checks are what say there is a trend worth rejoining.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "linreg:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "linreg:value",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "linreg:slope",
+      "to": "slopeUp:a"
+    },
+    {
+      "from": "linreg:rSquared",
+      "to": "fitOk:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "uptrend:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "uptrend:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "signal:a"
+    },
+    {
+      "from": "slopeUp:out",
+      "to": "signal:b"
+    },
+    {
+      "from": "fitOk:out",
+      "to": "signal:c"
+    },
+    {
+      "from": "signal:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "uptrend:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "setup:c"
+    }
+  ],
+  "id": "sobarkemat-linreg-reclaim-slope",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "moderate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "linear-regression",
+      "slope",
+      "r-squared",
+      "trend-following",
+      "community"
+    ]
+  },
+  "name": "Regression line reclaim with slope and fit filter",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "linreg",
+      "params": {
+        "period": {
+          "$param": "linregPeriod"
+        }
+      },
+      "type": "ind.linreg"
+    },
+    {
+      "id": "ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "reclaim",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "slopeUp",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "fitOk",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "r2Floor"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "uptrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": true,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "signal",
+      "type": "cond.all"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": 480,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Regression period (bars)",
+      "max": "200",
+      "min": "10",
+      "name": "linregPeriod",
+      "step": "5",
+      "type": "int",
+      "value": "100"
+    },
+    {
+      "label": "Minimum R-squared (fit quality)",
+      "max": "0.95",
+      "min": "0",
+      "name": "r2Floor",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.6"
+    },
+    {
+      "label": "Trend EMA period (bars)",
+      "max": "1000",
+      "min": "20",
+      "name": "emaPeriod",
+      "step": "10",
+      "type": "int",
+      "value": "200"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "6",
+      "min": "0.5",
+      "name": "stopAtr",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Target (multiples of risk)",
+      "max": "10",
+      "min": "0.5",
+      "name": "targetR",
+      "step": "0.5",
+      "type": "decimal",
+      "value": "2.5"
+    },
+    {
+      "label": "Cooldown after a close (bars)",
+      "max": "500",
+      "min": "0",
+      "name": "cooldownBars",
+      "step": "10",
+      "type": "int",
+      "value": "240"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "10",
+      "min": "0.001",
+      "name": "size",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.25"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0"
+}
