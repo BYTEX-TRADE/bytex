@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "macd-thrust",
   "name": "MACD thrust with trend and strength filters",
-  "description": "Long-only BTCUSDT 1h: enter when the MACD line crosses above its signal line while EMA(20) is above EMA(50) and ADX(14) is above 20. ATR-based stop, 2.5R target, breakeven trail after 1R, 120-bar time stop, 12-bar cooldown after a loss.",
+  "description": "Long-only BTCUSDT 1h: enter when the MACD line crosses above its signal line while EMA(20) is above EMA(50) and ADX(14) is above the adxMin parameter (25 as shipped). ATR-based stop, 2.5R target, breakeven trail after 1R, 120-bar time stop, 12-bar cooldown after a loss.",
   "metadata": {
     "tags": [
       "trend",

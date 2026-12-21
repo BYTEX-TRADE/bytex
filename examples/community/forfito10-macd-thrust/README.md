@@ -34,8 +34,19 @@ Real Binance spot BTCUSDT hourly klines, 2023-01-01 to 2025-12-31
 (26,303 bars), from the Binance public archive
 (`data.binance.vision/data/spot/monthly/klines/BTCUSDT/1h/`). The 36 monthly
 zip files are identified by SHA-256 in `data-checksums.txt`; the data itself
-is not redistributed. Starting balance 100,000 USDT, venue fees 0.1%
-maker/taker from the instrument definition.
+is not redistributed. One archive candle is missing at the source: the
+2023-03 file has 743 rows, not 744 — there is no 2023-03-24 13:00 UTC bar
+(the series jumps 12:00 → 14:00). 26,304 hourly slots minus that one gap is
+the 26,303 bars imported; nothing was interpolated. Starting balance
+100,000 USDT, venue fees 0.1% maker/taker from the instrument definition.
+
+Execution model: this is a bar-driven backtest, so intrabar order is an
+assumption, not data. The engine's default `BarExecutionMode.OhlcPath`
+presents each bar as open → nearer extreme → farther extreme → close, and
+resting stop/target orders match along that path before the strategy reacts
+to the bar. A bar whose stop and target both lie inside its range therefore
+resolves in path order; the engine offers `HighFirst`/`LowFirst` modes to
+bound that assumption, which this run does not vary.
 
 Engine commit `1aa9c57` (Release BYTEX Engine 1.0.1), .NET SDK 10.0.405,
 Linux x86_64. Result (`result.json`, run `macd-thrust-btcusdt-1h`):
@@ -51,10 +62,37 @@ Linux x86_64. Result (`result.json`, run `macd-thrust-btcusdt-1h`):
 | Sharpe / Sortino | 0.79 / 1.51 |
 | Expectancy | +129.93 USDT per position |
 
+## Ablation: which filter earns its keep?
+
+A 2×2 ablation over the two headline parameters, everything else locked at
+the shipped values (`targetR` 2.5, `sizePct` 25, same data, fees and
+window). Each cell is a full engine run; `ablation.py` in this directory
+generates the four document/config variants and prints the table from their
+`result.json` files.
+
+| adxMin | stopAtr | PnL % | Positions | Win % | Profit factor | Max DD % |
+|---|---|---|---|---|---|---|
+| 20 | 1.5 | −7.08 | 153 | 22.9 | 0.74 | 9.46 |
+| 20 | 2.5 | +6.85 | 131 | 32.8 | 1.21 | 5.80 |
+| 25 | 1.5 | −6.12 | 89 | 21.3 | 0.63 | 8.06 |
+| **25** | **2.5** | **+10.26** | **79** | **39.2** | **1.54** | **4.40** |
+
+Reading it honestly: the stop width is the dominant factor (widening
+1.5 → 2.5 ATR adds roughly +14 to +16 points at either ADX level), and the
+ADX filter's contribution at the wide stop is smaller (+3.4 points) but
+comes with far fewer, better positions (131 → 79) and a lower drawdown.
+Neither filter alone is profitable at the tight stop. The shipped cell
+reproduces the headline result exactly, as it should — it is the same run.
+
+This is an in-sample sensitivity analysis, not evidence of robustness: the
+same three years were used to choose and to evaluate these parameters, so
+the table shows how the result moves, not that it would survive unseen
+data. No parameters were re-optimized for this table.
+
 ## Parameter neighbourhood (honest sweep)
 
-The shipped defaults sit in the middle of a plateau, not on a spike. Same
-data and window, varying `adxMin` / `stopAtr` / `targetR`:
+The wider neighbourhood around the shipped defaults, same data and window,
+varying `adxMin` / `stopAtr` / `targetR`:
 
 | adxMin | stopAtr | targetR | PnL % | Win % |
 |---|---|---|---|---|
@@ -71,8 +109,25 @@ data and window, varying `adxMin` / `stopAtr` / `targetR`:
 | 30 | 2.5 | 2.5 | +11.59 | 44.6 |
 
 The strategy only works with the strength filter on and a stop wide enough
-(≥2 ATR) to survive hourly noise; below that, churn and fees dominate. Past
-performance on one symbol and window is not a claim about live trading.
+(≥2 ATR) to survive hourly noise; below that, churn and fees dominate. The
+shipped defaults sit inside that positive region rather than on its edge,
+but this remains sensitivity around an in-sample choice, not a robustness
+proof. Past performance on one symbol and window is not a claim about live
+trading.
+
+## How this differs from the other MACD community entry
+
+PR #2822 (`jiuninnai-macd-trend-rsi-band`) also buys a MACD turn in an
+uptrend, so the overlap is worth stating plainly. The entries differ in the
+filter that does the work: #2822 requires price above EMA(100) with RSI(14)
+inside a 50–60 band, sizes at 1% risk capped to 25% notional, targets 2R
+with a 168-bar time stop, and evidences itself on 20,000 deterministic
+synthetic bars (+2.98%). This document instead gates on trend *strength*
+(ADX(14) > 25) plus EMA(20) > EMA(50), sizes a flat 25% of balance, targets
+2.5R with a 120-bar time stop and a 12-bar post-loss cooldown, and is
+evidenced on three years of real Binance hourly data. The ablation above is
+the claim to judge: it isolates what the ADX gate and the stop width each
+contribute, which a single headline PnL cannot.
 
 ## Reproduce
 
@@ -111,6 +166,15 @@ author's sandbox got HTTP 451 from Binance, hence the manual file.
 The run writes `reports/macd-thrust-btcusdt-1h/result.json`; the figures
 above are that file's. Rerunning reproduces them exactly (the engine is
 deterministic).
+
+To reproduce the ablation table instead:
+
+```sh
+python3 examples/community/forfito10-macd-thrust/ablation.py
+```
+
+It writes the four parameter variants and their reports under
+`ablation-runs/` and prints the table from the four `result.json` files.
 
 AI disclosure: AI tools were used to draft the document and this README;
 validation, catalog build and backtest were run for real, and every number
