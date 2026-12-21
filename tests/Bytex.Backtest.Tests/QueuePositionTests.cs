@@ -10,6 +10,27 @@ namespace Bytex.Backtest.Tests;
 // to the people who were there first until they have been served.
 public sealed class QueuePositionTests
 {
+    [Theory]
+    [InlineData(OrderSide.Buy, 99, 98, 98.5)]
+    [InlineData(OrderSide.Sell, 101, 101.5, 102)]
+    public void Resting_limits_compete_by_price_before_time(OrderSide side, decimal worse, decimal bid, decimal ask)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? older = null;
+        LimitOrder? best = null;
+        LimitOrder? tied = null;
+        sim.Quote(1000, 97m, 103m)
+            .At(1500, s => older = s.Submit(s.Orders.Limit(sim.Id, side, sim.Qty(1m), sim.Px(worse))))
+            .At(1600, s => best = s.Submit(s.Orders.Limit(sim.Id, side, sim.Qty(1m), sim.Px(100m))))
+            .At(1700, s => tied = s.Submit(s.Orders.Limit(sim.Id, side, sim.Qty(1m), sim.Px(100m))))
+            .Quote(2000, bid, ask, size: 1m)
+            .Run();
+
+        Assert.Equal(1m, best!.FilledQuantity.Value);
+        Assert.Empty(sim.Fills(older!));
+        Assert.Empty(sim.Fills(tied!));
+    }
+
     [Fact]
     public void A_flattened_snapshot_is_applied_once_before_matching_the_queue()
     {

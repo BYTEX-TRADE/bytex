@@ -941,6 +941,48 @@ internal sealed class OrderMatchingEngine
     /// <inheritdoc cref="OwnOrderBook.QueuePosition"/>
     public int? QueuePosition(ClientOrderId clientOrderId) => _queue.QueuePosition(clientOrderId);
 
+    private void PrioritizeRestingLimits(Order[] snapshot)
+    {
+        // A gap can reach several prices at once. Sort only competing limits on the same
+        // side, keeping their FIFO order at a price and leaving other orders in their slots.
+        List<(int Index, decimal Rank)>? bids = null;
+        List<(int Index, decimal Rank)>? asks = null;
+        for (int i = 0; i < snapshot.Length; i++)
+        {
+            Order order = snapshot[i];
+            if (RestingPrice(order) is not { } price)
+            {
+                continue;
+            }
+
+            if (order.IsBuy && (_print ?? _ask) <= price)
+            {
+                (bids ??= []).Add((i, -price));
+            }
+            else if (order.IsSell && (_print ?? _bid) >= price)
+            {
+                (asks ??= []).Add((i, price));
+            }
+        }
+
+        Sort(bids);
+        Sort(asks);
+
+        void Sort(List<(int Index, decimal Rank)>? slots)
+        {
+            if (slots is not { Count: > 1 })
+            {
+                return;
+            }
+
+            Order[] ranked = [.. slots.OrderBy(s => s.Rank).Select(s => snapshot[s.Index])];
+            for (int i = 0; i < ranked.Length; i++)
+            {
+                snapshot[slots[i].Index] = ranked[i];
+            }
+        }
+    }
+
     private void IterateOrders(bool isBarOpen, bool isBarClose, TriggerType? reference)
     {
         if (_orders.Count == 0)
@@ -948,7 +990,13 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        foreach (Order order in _orders.ToList())
+        Order[] snapshot = _orders.ToArray();
+        if (reference is null && snapshot.Length > 1)
+        {
+            PrioritizeRestingLimits(snapshot);
+        }
+
+        foreach (Order order in snapshot)
         {
             if (!_orders.Contains(order))
             {
