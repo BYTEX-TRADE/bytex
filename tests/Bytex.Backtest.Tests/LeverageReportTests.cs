@@ -48,6 +48,34 @@ public sealed class LeverageReportTests
             MarginSource = source,
         });
 
+    [Fact]
+    public void Currency_rounding_and_coarse_ticks_do_not_change_the_margin_floor()
+    {
+        foreach (bool inverse in new[] { false, true })
+        {
+            CryptoPerpetual instrument = new(new InstrumentSpec
+            {
+                Id = new MarketKey(new Symbol("BTCUSD-PERP"), TestInstruments.Sim),
+                AssetClass = AssetClass.Crypto,
+                InstrumentClass = InstrumentClass.Swap,
+                QuoteCurrency = Currencies.USD,
+                BaseCurrency = Currencies.BTC,
+                SettlementCurrency = inverse ? Currencies.BTC : Currencies.USD,
+                IsInverse = inverse,
+                PricePrecision = 0,
+                SizePrecision = 3,
+                PriceIncrement = new Price(5m, 0),
+                SizeIncrement = new Quantity(0.001m, 3),
+                MarginInit = 0.05m,
+                MarginMaint = 0.025m,
+            });
+            Assert.Equal(20m, LeverageReportRow.For(instrument, 50m)!.Applied);
+            Assert.Equal(15m, LeverageReportRow.For(instrument, 15m)!.Applied);
+            TieredMarginModel tiers = new([new MarginTier(0m, 0.1m, 0.05m)]);
+            Assert.Equal(10m, LeverageReportRow.For(instrument, 50m, tiers)!.Applied);
+        }
+    }
+
     private static BacktestResult Run(Instrument instrument, decimal leverage)
     {
         using SimHarness sim = SimHarness.For(instrument, new SimOptions
