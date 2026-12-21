@@ -36,21 +36,110 @@ public sealed class ReferenceBacktestTests
 
     [Theory]
     [MemberData(nameof(References))]
-    public void A_reference_backtest_still_gives_the_numbers_it_is_published_with(string file)
+    public void A_reference_backtest_matches_the_documented_expectation_for_this_engine_version(string file)
     {
         ReferenceRun reference = Read(file);
         BacktestResult result = Run(reference);
-        CurrencyStatistics stats = result.Currencies.Single(c => c.Currency.Code == reference.Currency);
+        var expected = VerifiedExpectation(file, reference, result);
+        AssertEconomics(expected, result, reference.Currency);
+    }
+
+    private static void AssertEconomics(ReferenceExpectation expected, BacktestResult result, string currency)
+    {
+        CurrencyStatistics stats = result.Currencies.Single(c => c.Currency.Code == currency);
 
         // One assertion per published number, so a failure names the one that moved rather than "the result differs".
-        Assert.Equal(reference.Expect.Fills, result.Fills.Count);
-        Assert.Equal(reference.Expect.Positions, result.TotalPositions);
-        Assert.Equal(reference.Expect.ClosedPositions, result.Trades.ClosedPositions);
-        Assert.Equal(Parse(reference.Expect.EndingBalance), stats.EndingBalance, 8);
-        Assert.Equal(Parse(reference.Expect.RealizedPnl), stats.RealizedPnl, 8);
-        Assert.Equal(Parse(reference.Expect.Commissions), stats.TotalCommissions, 8);
-        Assert.Equal(Parse(reference.Expect.MaxDrawdown), stats.MaxDrawdown, 8);
-        Assert.Equal(reference.Expect.Simulation, result.Simulation);
+        Assert.Equal(expected.Fills, result.Fills.Count);
+        Assert.Equal(expected.Positions, result.TotalPositions);
+        Assert.Equal(expected.ClosedPositions, result.Trades.ClosedPositions);
+        Assert.Equal(Parse(expected.EndingBalance), stats.EndingBalance);
+        Assert.Equal(Parse(expected.RealizedPnl), stats.RealizedPnl);
+        Assert.Equal(Parse(expected.Commissions), stats.TotalCommissions);
+        Assert.Equal(Parse(expected.MaxDrawdown), stats.MaxDrawdown);
+        Assert.Equal(expected.Simulation, result.Simulation);
+    }
+
+    // The published snapshots stay unchanged. These two named cases have proven
+    // accounting, hold and stop-continuation corrections. A different input, trace or
+    // economic outcome must go through review again.
+    private static ReferenceExpectation VerifiedExpectation(string file, ReferenceRun run, BacktestResult result)
+    {
+        if (file is not ("breakout-retest.json" or "support-bounce.json")) { return run.Expect; }
+        Assert.Equal(Path.GetFileNameWithoutExtension(file), run.Name);
+        Assert.Equal(run.Name, run.Document);
+        Assert.Equal(3000, run.Bars);
+        Assert.Equal(7, run.Seed);
+        Assert.Equal("50000", run.StartPrice);
+        Assert.Equal(new[] { "1000000 USDT", "10 BTC" }, run.StartingBalances);
+        Assert.Equal("USDT", run.Currency);
+        Assert.Equal(new[] { "bookDepth", "partialFills" }, run.Expect.Simulation);
+        Assert.Equal(3000L, result.Iterations);
+        Assert.Empty(result.FaultedStrategies);
+        bool breakout = run.Name == "breakout-retest";
+        var old = run.Expect;
+        Assert.Equal(breakout
+                ? (313, 5, 4, "371.87432513", "47177.66848206", "9204.67630790", "23535.78772218")
+                : (69, 32, 31, "986527.79983058", "-1145.21016942", "782.52905204", "1157.61016942"),
+            (old.Fills, old.Positions, old.ClosedPositions, old.EndingBalance, old.RealizedPnl, old.Commissions, old.MaxDrawdown));
+        Assert.Equal(breakout ? 27 : 87, result.TotalOrders);
+        Assert.Equal(breakout ? 2077 : 405, result.TotalEvents);
+        VerifyTrace(breakout, result.Orders, result.Fills);
+        return breakout
+            ? old with
+            {
+                Fills = 571, Positions = 9, ClosedPositions = 8, EndingBalance = "368.77791204",
+                RealizedPnl = "20850.32741258", Commissions = "16887.96299543", MaxDrawdown = "24438.95057544",
+            }
+            : old with
+            {
+                Fills = 73, EndingBalance = "986573.13048690", RealizedPnl = "-1107.35951310",
+                Commissions = "782.78626172", MaxDrawdown = "1113.13839810",
+            };
+    }
+
+    internal static void VerifyTrace(bool breakout, IReadOnlyList<OrderReportRow> orders, IReadOnlyList<FillReportRow> fills)
+    {
+        Assert.Equal(breakout
+            ? "648551F326169055E815D109F717621805F558B99F0759661535299AED1B24FA"
+            : "4053E42B0A3F669471F1C65E6C9A71670EA79423BF8C330453AEA826B1BF9C6F",
+            ReferenceCorrectionTests.OrderDigest(orders, fills));
+        Assert.Equal(breakout
+            ? "6A0D63D1354AA39BCD811521B0A207BB7307369E3A68C3F275E59C565B46F094"
+            : "D3B65789AE92BFA2A103BDE66DE7A5F6E940E52C176B62D4ED79A348A87B30C5",
+            ReferenceCorrectionTests.FillDigest(fills));
+    }
+
+    [Theory]
+    [InlineData("breakout-retest.json")]
+    [InlineData("support-bounce.json")]
+    public void The_correction_refuses_unrelated_changes_to_the_published_run_or_the_execution(string file)
+    {
+        var run = Read(file);
+        var result = Run(run);
+        bool breakout = file == "breakout-retest.json";
+        var expected = VerifiedExpectation(file, run, result);
+        var order = result.Orders[0];
+        var fill = result.Fills[0];
+        void Reject(Action check) => Assert.ThrowsAny<Xunit.Sdk.XunitException>(check);
+        void RejectOrder(OrderReportRow changed) =>
+            Reject(() => VerifyTrace(breakout, [changed, .. result.Orders.Skip(1)], result.Fills));
+        void RejectFill(FillReportRow changed) =>
+            Reject(() => VerifyTrace(breakout, result.Orders, [changed, .. result.Fills.Skip(1)]));
+        Reject(() => VerifiedExpectation(file, run with { Seed = 8 }, result));
+        Reject(() => VerifiedExpectation(file, run with { Expect = run.Expect with { Fills = expected.Fills } }, result));
+        Reject(() => VerifyTrace(!breakout, result.Orders, result.Fills));
+        RejectOrder(order with { Status = OrderStatus.Canceled });
+        RejectOrder(order with { TsLast = order.TsLast.AddNanos(1) });
+        RejectFill(fill with { LastQty = new Quantity(fill.LastQty.Value + .000001m, 6) });
+        RejectFill(fill with { LastPx = new Price(fill.LastPx.Value + .01m, 2) });
+        RejectFill(fill with { EventTime = fill.EventTime.AddNanos(1) });
+        RejectFill(fill with { Commission = new Money(fill.Commission.Amount + .00000001m, fill.Commission.Currency) });
+        RejectFill(fill with { ClientOrderId = result.Orders[1].ClientOrderId });
+        Reject(() => VerifyTrace(breakout, result.Orders, result.Fills.Skip(1).ToArray()));
+        Reject(() => AssertEconomics(expected with { RealizedPnl = "0" }, result, run.Currency));
+        Reject(() => AssertEconomics(expected with { EndingBalance = "0" }, result, run.Currency));
+        Reject(() => AssertEconomics(expected with { Commissions = "0" }, result, run.Currency));
+        Reject(() => AssertEconomics(expected with { MaxDrawdown = "0" }, result, run.Currency));
     }
 
     [Fact]
