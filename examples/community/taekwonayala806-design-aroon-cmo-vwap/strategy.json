@@ -1,0 +1,302 @@
+{
+  "schemaVersion": "2.0",
+  "id": "aroon-cmo-vwap-reclaim",
+  "name": "Aroon/CMO/VWAP reclaim",
+  "description": "Long-only trend reclaim: enters when Aroon Up crosses above Aroon Down while Chande Momentum Oscillator is positive and the close is above VWAP. The position is protected by a stop anchored to the Supertrend line, a 2R target, a breakeven trail after 1R and a 240-bar time stop.",
+  "metadata": {
+    "tags": [
+      "trend",
+      "momentum",
+      "vwap",
+      "community"
+    ],
+    "difficulty": "medium",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "aroonPeriod",
+      "type": "int",
+      "label": "Aroon period",
+      "value": "25",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "cmoPeriod",
+      "type": "int",
+      "label": "CMO period",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "cmoFloor",
+      "type": "decimal",
+      "label": "CMO floor",
+      "value": "0",
+      "min": "-50",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.05",
+      "min": "0.001",
+      "max": "1",
+      "step": "0.01"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "aroon",
+      "type": "ind.aroon",
+      "params": {
+        "period": {
+          "$param": "aroonPeriod"
+        }
+      }
+    },
+    {
+      "id": "cmo",
+      "type": "ind.cmo",
+      "params": {
+        "period": {
+          "$param": "cmoPeriod"
+        }
+      }
+    },
+    {
+      "id": "vwap",
+      "type": "ind.vwap"
+    },
+    {
+      "id": "supertrend",
+      "type": "ind.supertrend",
+      "params": {
+        "period": 10,
+        "multiplier": 3
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "aroonCross",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "cmoOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "cmoFloor"
+        }
+      }
+    },
+    {
+      "id": "aboveVwap",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": 0
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "0.5"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 240
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "aroon:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "cmo:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "vwap:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "supertrend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "aroon:up",
+      "to": "aroonCross:value"
+    },
+    {
+      "from": "aroon:down",
+      "to": "aroonCross:reference"
+    },
+    {
+      "from": "cmo:value",
+      "to": "cmoOk:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveVwap:a"
+    },
+    {
+      "from": "vwap:value",
+      "to": "aboveVwap:b"
+    },
+    {
+      "from": "aroonCross:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "cmoOk:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "aboveVwap:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "supertrend:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "supertrend:value",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "aroonCross",
+        "cmoOk",
+        "aboveVwap",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}

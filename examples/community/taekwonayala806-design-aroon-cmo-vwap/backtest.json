@@ -1,0 +1,42 @@
+{
+  "engine": {
+    "runId": "aroon-cmo-vwap-reclaim",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Aroon/CMO/VWAP reclaim",
+      "payload": {
+        "documentPath": "./examples/community/taekwonayala806-design-aroon-cmo-vwap/strategy.json",
+        "strategyId": "AroonCmoVwap-001",
+        "parameterOverrides": {
+          "aroonPeriod": 25,
+          "cmoPeriod": 14,
+          "cmoFloor": 0,
+          "size": 0.05
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
