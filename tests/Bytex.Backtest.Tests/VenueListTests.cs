@@ -199,6 +199,34 @@ public sealed class VenueListTests
     }
 
     [Theory]
+    [InlineData(ContingencyType.Oco)]
+    [InlineData(ContingencyType.Ouo)]
+    public void Native_exit_sibling_keeps_the_fractional_remainder_of_a_whole_unit_order(ContingencyType kind)
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            StartingBalances = [new Money(1m, Currencies.BTC), new Money(1000m, Currencies.USDT)],
+        });
+        OrderList? pair = null;
+        decimal? locked = null;
+        sim.Quote(1000, 100m, 100.1m)
+            .At(1300, s => pair = s.SubmitList(Contingent.SellExitPair(
+                s, sim.Id, new Quantity(1m, 0), sim.Px(101m), sim.Px(99m), kind)))
+            .Quote(1500, 101.1m, 101.2m, 0.25m)
+            .At(1600, _ => locked = sim.Account.BalanceLocked(Currencies.BTC)?.Amount)
+            .Quote(2000, 98.9m, 99m)
+            .Run();
+
+        Assert.Equal(0.25m, pair!.First.FilledQuantity.Value);
+        Assert.Equal(0.75m, pair.Orders[1].FilledQuantity.Value);
+        Assert.Equal(0.75m, locked);
+        Assert.Equal(OrderStatus.Canceled, pair.First.Status);
+        Assert.Equal(OrderStatus.Filled, pair.Orders[1].Status);
+        Assert.Equal(0m, sim.Balance(Currencies.BTC));
+        Assert.Equal(0m, sim.Account.BalanceLocked(Currencies.BTC)!.Value.Amount);
+    }
+
+    [Theory]
     [InlineData(ContingencyType.Oco, 1)]
     [InlineData(ContingencyType.Ouo, 1)]
     [InlineData(ContingencyType.Oco, 2)]
