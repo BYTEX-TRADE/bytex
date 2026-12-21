@@ -4,12 +4,6 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Added
-
-- Elder Ray indicator (`ElderRay`, factory name `ELDERRAY`, document node
-  `ind.elderray`): bull power (high minus the EMA of the close) and bear power
-  (low minus the same EMA), default period 13.
-
 ## [1.0.1]
 
 ### Engine and SDK
@@ -65,6 +59,14 @@ See [V2 breaking changes](docs/migration-v2.md) and
 [Archive v2](docs/concepts/archive-v2.md) for migration instructions and limits.
 This section does not authorize publication or assert universal binary
 compatibility with 0.10.0.
+
+## [Unreleased]
+
+### Added
+
+- Elder Ray indicator (`ElderRay`, factory name `ELDERRAY`, document node
+  `ind.elderray`): bull power (high minus the EMA of the close) and bear power
+  (low minus the same EMA), default period 13.
 
 ## [0.10.0] - 2026-09-30
 
