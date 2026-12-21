@@ -6,7 +6,8 @@
 | --- | --- |
 | `hackathon` | Mark all DoraHacks submissions and starter issues. |
 | `run-report` | Identify participant quick-start and live venue reports. |
-| `bounty-accepted` | A maintainer has accepted the submission for payment. |
+| `shortlisted` | The submission passed the team's technical check. Final acceptance follows the eligibility check after the deadline. |
+| `bounty-accepted` | The submission passed review and the participant is eligible. It counts toward the Volume bonus; paid places in each track go to the strongest accepted submissions. |
 | `spam` | The submission is spam and does not qualify for payment. |
 
 Reuse the existing `good first issue` label. The [Run report form](../ISSUE_TEMPLATE/run-report.yml) applies `run-report` and `hackathon`. Apply `good first issue` and `hackathon` to every starter issue below.
@@ -41,7 +42,7 @@ Each file contains the issue title, its two labels and the body for the maintain
 
 ## Awards
 
-| Track | Funded submissions | Per accepted submission |
+| Track | Funded submissions | Per paid place |
 | --- | ---: | ---: |
 | Run report | 40 | $5 |
 | Community strategy | 15 | $50 |
