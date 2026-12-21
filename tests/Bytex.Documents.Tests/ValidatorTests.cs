@@ -319,6 +319,25 @@ public class ValidatorTests
     }
 
     [Fact]
+    public void An_integer_parameter_cannot_supply_a_fractional_default_to_fixed_order_sizing()
+    {
+        StrategyDocument doc = Sound();
+        ParameterDef lots = new() { Name = "lots", Type = "int", Value = "1.5", Min = "1", Max = "5" };
+        doc = doc with
+        {
+            Parameters = [lots],
+            Nodes = [.. doc.Nodes.Select(n => n.Id == "buy"
+                ? n with { Params = Json("""{"sizing":{"mode":"fixed","value":{"$param":"lots"}}}""") }
+                : n)],
+        };
+
+        Assert.True(Check(doc with { Parameters = [lots with { Type = "decimal" }] }).IsValid);
+        Assert.True(Check(doc with { Parameters = [lots with { Value = "2.0" }] }).IsValid);
+        Finding invalid = Block(doc, Codes.ParameterInvalid);
+        Assert.Contains("lots", invalid.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_node_has_its_own_id_and_a_type_the_catalog_knows()
     {
         StrategyDocument twice = Sound();

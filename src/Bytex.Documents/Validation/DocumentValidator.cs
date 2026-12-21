@@ -322,6 +322,11 @@ public sealed class DocumentValidator
                 }
                 else
                 {
+                    if (p.Type == "int" && v != decimal.Truncate(v))
+                    {
+                        f.Add(new Finding(FindingLevel.Block, Codes.ParameterInvalid, $"Parameter '{p.Name}' value {p.Value} must be a whole number."));
+                    }
+
                     if (p.Min is not null && TryDec(p.Min, out decimal min) && v < min)
                     {
                         f.Add(new Finding(FindingLevel.Block, Codes.ParameterInvalid, $"Parameter '{p.Name}' value {p.Value} is below its minimum {p.Min}."));
