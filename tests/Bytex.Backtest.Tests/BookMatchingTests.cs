@@ -183,6 +183,24 @@ public sealed class BookMatchingTests
     }
 
     [Fact]
+    public void A_signal_candle_does_not_replenish_a_consumed_live_book()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { LiveBook = true });
+        MarketOrder? between = null;
+        sim.Quote(1000, bid: 100.40m, ask: 100.50m, size: 1m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Bar(2000, 100m, 102m, 99m, 100m, volume: 0m)
+            .At(2500, s => between = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(3000, bid: 100.40m, ask: 100.50m, size: 1m)
+            .At(3500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Bar(4000, 100m, 102m, 99m, 100m, volume: 0m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Canceled, between!.Status);
+        Assert.Equal([Scripted.Ms(1500), Scripted.Ms(3500)], sim.Events.OfType<OrderFilled>().Select(f => f.EventTime));
+    }
+
+    [Fact]
     public void A_paper_venue_fills_a_bar_close_market_order_from_its_live_book()
     {
         // The book ask is 100.50. The candle would charge 101: the close, plus half the way up to the high.

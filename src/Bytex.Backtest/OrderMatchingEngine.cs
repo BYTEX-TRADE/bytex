@@ -481,8 +481,13 @@ internal sealed class OrderMatchingEngine
         _takenBid = 0m;
         _takenAsk = 0m;
         _takenPrint = 0m;
-        _bookRevision++;
-        _takenAtLevel.Clear();
+
+        // A synthetic candle touch leaves the executable book and its consumed depth unchanged.
+        if (!_fromBar)
+        {
+            _bookRevision++;
+            _takenAtLevel.Clear();
+        }
     }
 
     /// <summary>
