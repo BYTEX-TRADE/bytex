@@ -358,6 +358,28 @@ public sealed class SandboxExecutionClientTests
     }
 
     [Fact]
+    public async Task Disconnect_releases_only_the_paper_venues_own_book_subscription()
+    {
+        using Harness h = new();
+        await h.ConnectAsync();
+        var data = h.TradingRuntime.MarketDataService;
+        var shared = new SubscribeOrderBookDeltas(h.Instrument.Id, BookType.L2, 10, null, Guid.NewGuid(), h.Clock.Timestamp);
+        Assert.Contains(shared.Topic, data.SubscribedTopics);
+        data.Execute(shared);
+
+        await h.Client.DisconnectAsync(CancellationToken.None);
+        await h.Client.DisconnectAsync(CancellationToken.None);
+        Assert.Contains(shared.Topic, data.SubscribedTopics);
+        data.Execute(new UnsubscribeOrderBookDeltas(h.Instrument.Id, null, Guid.NewGuid(), h.Clock.Timestamp));
+        Assert.DoesNotContain(shared.Topic, data.SubscribedTopics);
+
+        await h.ConnectAsync();
+        Assert.Contains(shared.Topic, data.SubscribedTopics);
+        await h.Client.DisconnectAsync(CancellationToken.None);
+        Assert.DoesNotContain(shared.Topic, data.SubscribedTopics);
+    }
+
+    [Fact]
     public async Task A_venue_told_not_to_match_against_the_book_neither_asks_for_it_nor_uses_it()
     {
         using Harness h = new(new SandboxExecutionClientConfig
