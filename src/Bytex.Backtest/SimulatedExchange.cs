@@ -1382,13 +1382,23 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             decimal held = Math.Abs(current.SignedQuantity);
             if ((current.SignedQuantity > 0m) != order.IsBuy)
             {
+                // Working opposite orders have already claimed part of the closing credit: the same held
+                // quantity cannot make every separate order a pure reduction. Reciprocal contingent exits
+                // in one list share a hold, because only one of them can fill.
+                decimal claimed = _orders.Values
+                    .Where(o => o.ClientOrderId != order.ClientOrderId && !o.IsClosed
+                        && o.MarketKey == order.MarketKey && o.Side == order.Side
+                        && !(order.OrderListId is not null && o.OrderListId == order.OrderListId
+                            && o.Contingency is ContingencyType.Oco or ContingencyType.Ouo))
+                    .Sum(o => o.LeavesQuantity.Value);
+                decimal available = Math.Max(0m, held - claimed);
                 // A reversal must pay for its opening portion. A pure reduction remains possible even in a deficit.
-                if (quantity.Value <= held)
+                if (quantity.Value <= available)
                 {
                     return null;
                 }
 
-                margin = Initial(new Quantity(quantity.Value - held, quantity.Precision), price);
+                margin = Initial(new Quantity(quantity.Value - available, quantity.Precision), price);
             }
             else if (_config.MarginModel is TieredMarginModel)
             {

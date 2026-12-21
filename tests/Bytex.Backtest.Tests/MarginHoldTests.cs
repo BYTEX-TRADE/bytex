@@ -172,6 +172,28 @@ public sealed class MarginHoldTests
     }
 
     [Fact]
+    public void Two_opposite_orders_cannot_both_spend_the_same_closing_credit()
+    {
+        // Long 1 BTC on a tight balance. The first resting sell 1 closes it and asks for nothing; the second
+        // identical sell would flip the account short, so it must post margin the balance cannot carry.
+        using SimHarness sim = SimHarness.Perp(Tight(bypassRisk: true));
+        sim.Quote(1000, 50_000m, 50_000m, size: 100m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 50_000m, 50_000m, size: 100m)
+            .At(2500, s =>
+            {
+                s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(51_000m)));
+                s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(51_000m)));
+            })
+            .Quote(3000, 50_000m, 50_000m, size: 100m)
+            .Run();
+
+        Assert.Equal(1, sim.Exchange.OpenOrderCount);
+        OrderRejected rejected = Assert.Single(sim.Events.OfType<OrderRejected>());
+        Assert.Contains("insufficient margin", rejected.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Cancelling_an_order_gives_its_margin_back()
     {
         using SimHarness sim = SimHarness.Perp(Tight());
