@@ -414,6 +414,18 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 }
                 GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 break;
+            case "TRADE_PREVENTION" when status is "NEW" or "PARTIALLY_FILLED":
+                {
+                    // DECREMENT and TRANSFER expire only the smaller order. This one keeps working, less the prevented quantity.
+                    Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
+                    if (instrument is not null && o.Has("q") && o.Has("A"))
+                    {
+                        GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, instrument.MakeQuantity(o.Dec("q") - o.Dec("A")), null, null, ts);
+                    }
+
+                    break;
+                }
+
             case "TRADE_PREVENTION":
                 GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 break;
