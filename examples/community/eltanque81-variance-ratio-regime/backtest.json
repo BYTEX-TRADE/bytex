@@ -1,0 +1,58 @@
+{
+  "engine": {
+    "runId": "eltanque81-variance-ratio-regime",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "0 BTC"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-vr",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.VarianceRatioRegime.VarianceRatioRegime",
+      "payload": {
+        "strategyId": "VarianceRatioRegime-001",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider",
+        "ratioWindow": 180,
+        "ratioHorizon": 6,
+        "regimeZ": 1.0,
+        "neutralRiskScale": 0.5,
+        "meanRevertingRiskScale": 0.0,
+        "breakoutBars": 6,
+        "trendEmaPeriod": 100,
+        "atrPeriod": 14,
+        "stopAtr": 3.0,
+        "riskFraction": 0.01,
+        "maxNotionalFraction": 0.9,
+        "halveRiskDrawdown": 0.1,
+        "haltDrawdown": 0.2
+      }
+    }
+  ],
+  "outputDirectory": "./reports-vr"
+}
