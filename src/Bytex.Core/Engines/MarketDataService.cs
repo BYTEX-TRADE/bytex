@@ -260,6 +260,11 @@ public sealed class MarketDataService : Component, IDataClientSink
 
     private void HandleSubscribe(SubscribeCommand command)
     {
+        if (command is SubscribeOrderBookSnapshots book)
+        {
+            book.ValidateInterval(Clock.Timestamp);
+        }
+
         string key = command.Topic;
         if (command is SubscribeBars { CandleSeries.IsComputed: true } barsToStart
             && !_subscriptionCounts.ContainsKey(key) && _cache.Instrument(barsToStart.CandleSeries.MarketKey) is null)

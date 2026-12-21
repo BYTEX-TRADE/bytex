@@ -175,7 +175,7 @@ internal class ProbeRuntimeModule : RuntimeModule
 
     public void DoSubscribeBookDeltas(MarketKey id) => SubscribeOrderBookDeltas(id);
 
-    public void DoSubscribeBook(MarketKey id) => SubscribeOrderBook(id);
+    public void DoSubscribeBook(MarketKey id, TimeSpan? interval = null) => SubscribeOrderBook(id, interval: interval);
 
     public void DoSubscribeStatus(MarketKey id) => SubscribeInstrumentStatus(id);
 
