@@ -14,6 +14,57 @@ namespace Bytex.Backtest.Tests;
 // pinned to hand-computed amounts, the right currency, and the right maker/taker rate.
 public sealed class FeeModelTests
 {
+    [Fact]
+    public void Configuration_cannot_bypass_fee_range_checks()
+    {
+        FeeSettings valid = new() { Mode = FeeSettings.CustomMode, Maker = 0m, Taker = FeeSettings.MaxRate };
+        Assert.IsType<RateFeeModel>(FeeModel.From(valid));
+        Assert.Throws<ArgumentException>(() => FeeModel.From(valid with { Maker = -0.01m }));
+        Assert.Throws<ArgumentException>(() => FeeModel.From(valid with { Taker = 0.051m }));
+        Assert.Throws<ArgumentException>(() => FeeModel.From(new FeeSettings { Mode = FeeSettings.FixedMode, PerFill = -1m }));
+    }
+
+    [Fact]
+    public void A_linear_swap_uses_its_settlement_currency_for_collateral_and_fees()
+    {
+        var swap = new CryptoPerpetual(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTC-USD"), TestInstruments.Sim),
+            AssetClass = AssetClass.Crypto, InstrumentClass = InstrumentClass.Swap,
+            BaseCurrency = Currencies.BTC, QuoteCurrency = Currencies.USD, SettlementCurrency = Currencies.USDC,
+            PricePrecision = 1, PriceIncrement = new Price(0.1m, 1),
+            SizePrecision = 0, SizeIncrement = new Quantity(1m, 0), TakerFee = 0.0005m,
+        });
+        using SimHarness sim = SimHarness.For(swap, new SimOptions
+        {
+            AccountType = AccountType.Margin,
+            DefaultLeverage = 10m,
+            StartingBalances = [new Money(100_000m, Currencies.USDC)],
+            BypassRisk = true,
+        });
+        sim.Quote(1000, 50_000m, 50_000m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 50_000m, 50_000m).Run();
+        Assert.Equal(99_975m, sim.Balance(Currencies.USDC));
+        Assert.Equal(new Money(5000m, Currencies.USDC), sim.Account.BalanceLocked(Currencies.USDC));
+        foreach (FeeModel fee in new FeeModel[] { new RateFeeModel(0, 0.0005m), new PercentFeeModel(0.0005m), new FixedQuoteFeeModel(25m) })
+        {
+            Assert.Equal(new Money(25m, Currencies.USDC), fee.Commission(swap, AnyOrder(swap), sim.Qty(1m), sim.Px(50_000m), LiquiditySide.Taker));
+        }
+    }
+
+    [Fact]
+    public void A_negative_trade_price_does_not_reverse_fees_or_rebates()
+    {
+        var spot = TestInstruments.Spot();
+        var rate = new RateFeeModel(-0.001m, 0.002m);
+        var order = AnyOrder(spot);
+        var price = new Price(-20m, 2);
+        Assert.Equal(0.04m, rate.Commission(spot, order, order.Quantity, price, LiquiditySide.Taker).Amount);
+        Assert.Equal(-0.02m, rate.Commission(spot, order, order.Quantity, price, LiquiditySide.Maker).Amount);
+        Assert.Equal(0.04m, new PercentFeeModel(0.002m).Commission(spot, order, order.Quantity, price, LiquiditySide.Taker).Amount);
+    }
+
     private static MarketOrder AnyOrder(Instrument instrument) =>
         new OrderFactory(new ModuleHostId("TRADER-001"), new StrategyId("Fees-001"), new TestClock(Scripted.Epoch))
             .Market(instrument.Id, OrderSide.Buy, instrument.MakeQuantity(1m));
