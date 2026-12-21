@@ -70,6 +70,8 @@ internal sealed class OrderMatchingEngine
     private readonly Dictionary<ClientOrderId, decimal> _pendingFillReferences = new();
     private decimal? _bid;
     private decimal? _ask;
+    private decimal? _valuationBid;
+    private decimal? _valuationAsk;
     private decimal? _last;
     private decimal? _mark;
     private decimal? _index;
@@ -166,6 +168,25 @@ internal sealed class OrderMatchingEngine
     // Latest valuation is distinct from the last trade used by last-price triggers.
     internal decimal? LatestPrice { get; private set; }
 
+    /// <summary>
+    /// The price a position could be closed at on the latest valuation: a long sells at the bid and a short buys
+    /// back at the ask. Valuing both at the bid flatters a short by the whole spread - it looks in profit on a
+    /// quote whose ask has already carried it through its maintenance margin, so the venue liquidates late or
+    /// never. A print or a bar is a single price and values both sides at it.
+    /// </summary>
+    internal decimal? ExitPrice(bool isLong) => isLong
+        ? _valuationBid ?? _valuationAsk
+        : _valuationAsk ?? _valuationBid;
+
+    /// <summary>
+    /// The middle of the latest valuation, which is what a payment on the position's notional is charged on:
+    /// funding is neither a sale nor a purchase, so charging it at the bid understates every long's payment and
+    /// every short's receipt by half the spread.
+    /// </summary>
+    internal decimal? MidPrice => _valuationBid is { } bid && _valuationAsk is { } ask
+        ? (bid + ask) / 2m
+        : _valuationBid ?? _valuationAsk;
+
     public IReadOnlyList<Order> OpenOrders => _orders;
 
     public int OpenOrderCount => _orders.Count;
@@ -177,7 +198,7 @@ internal sealed class OrderMatchingEngine
     // Pausing preserves orders and balances, never the liquidity that could execute them.
     internal void ForgetMarket()
     {
-        LatestPrice = _bid = _ask = _last = _print = _mark = _index = null;
+        LatestPrice = _bid = _ask = _valuationBid = _valuationAsk = _last = _print = _mark = _index = null;
         _bidSize = _askSize = _printSize = _barBudget = null;
         _quoted = _fromBar = _continuousMove = _bookFromQuote = false;
         _barInterior = null;
@@ -209,6 +230,8 @@ internal sealed class OrderMatchingEngine
         _now = quote.EventTime;
         LatestPrice = _bid = quote.Bid.Value;
         _ask = quote.Ask.Value;
+        _valuationBid = _bid;
+        _valuationAsk = _ask;
         _bidSize = quote.BidSize.Value;
         _askSize = quote.AskSize.Value;
         _barBudget = null;
@@ -238,6 +261,7 @@ internal sealed class OrderMatchingEngine
     {
         _now = trade.EventTime;
         LatestPrice = _last = trade.Price.Value;
+        _valuationBid = _valuationAsk = _last;
         _printSize = trade.Size.Value;
         _takenPrint = 0m;
         _barBudget = null;
@@ -445,6 +469,8 @@ internal sealed class OrderMatchingEngine
         _now = ts;
         _bid = book.BestBidPrice?.Value;
         _ask = book.BestAskPrice?.Value;
+        _valuationBid = _bid;
+        _valuationAsk = _ask;
         LatestPrice = _bid ?? _ask;
         _bidSize = book.BestBidSize?.Value;
         _askSize = book.BestAskSize?.Value;
@@ -463,6 +489,7 @@ internal sealed class OrderMatchingEngine
     {
         _bid = price;
         _ask = price;
+        _valuationBid = _valuationAsk = price;
         LatestPrice = _last = price;
 
         // A bar says what traded over its whole length rather than what was on offer at this price, so what it offers

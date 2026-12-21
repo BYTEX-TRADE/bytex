@@ -525,13 +525,20 @@ venue. Read results with them in mind.
   them knows about volume tiers, rebates or a venue's promotions.
 - **Liquidation is modelled at the touch.** A margin account is checked against
   its maintenance margin on every price the venue sees, at that price rather
-  than at a mark price of the venue's own, and a position it can no longer carry
+  than at a mark price of the venue's own - a long at the bid it would sell at,
+  a short at the ask it would buy back at, so a wide spread cannot flatter a
+  short past the point a venue would have closed it. The check also follows
+  every funding payment and venue-behaviour charge, whichever way the money
+  went: a credit too small to restore maintenance margin leaves a position the
+  venue closes there, not at the next price. A position it can no longer carry
   is closed with a market order tagged `LIQUIDATION` after its working orders
   are cancelled. A real venue has an insurance fund, a liquidation fee, partial
   liquidations and a mark price that lags the last trade; this has none of
   those, so treat a liquidation here as "the account would have been closed out
   about here" rather than as the price it would have got.
-- **Funding needs funding data.** A perpetual position is charged only for the
+- **Funding needs funding data.** It is charged on the middle of the last
+  quote or book the venue saw - funding is neither a sale nor a purchase, so
+  neither side of the spread is its price. A perpetual position is charged only for the
   rates a run was given. With no funding data in the catalog the position is
   held for nothing, which flatters anything that holds one for long - so read a
   perpetual backtest with `funding.csv` beside it, and an empty one as a run

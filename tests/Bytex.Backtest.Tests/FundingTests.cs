@@ -80,6 +80,24 @@ public sealed class FundingTests
     }
 
     [Fact]
+    public void Funding_is_charged_at_the_middle_of_the_quote_not_the_bid()
+    {
+        // Funding is neither a sale nor a purchase, so it is charged on the middle of the market. At a quote of
+        // 49 000/51 000 that is the 50 000 the position was opened at: 50 at a rate of 0.1 %, not the 49 the bid
+        // alone would give - a difference that always ran in the account's favour, on both sides.
+        using SimHarness sim = SimHarness.Perp(NoFees);
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 49_000.0m, 51_000.0m)
+            .Funding(2500, 0.001m)
+            .Run();
+
+        FundingPayment payment = Assert.Single(sim.Exchange.FundingPayments);
+        Assert.Equal(sim.Px(50_000.0m), payment.Price);
+        Assert.Equal(new Money(-50m, Currencies.USDT), payment.Amount);
+    }
+
+    [Fact]
     public void Every_funding_time_charges_again()
     {
         using SimHarness sim = SimHarness.Perp(NoFees);
