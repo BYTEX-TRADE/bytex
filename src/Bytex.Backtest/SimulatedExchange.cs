@@ -1435,9 +1435,15 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     private decimal SharedHold(Order order, Currency currency) =>
         SharedExit(order) is { } other ? _reserved.GetValueOrDefault(other.ClientOrderId)?.GetValueOrDefault(currency) ?? 0m : 0m;
 
-    private string? Unaffordable(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null)
+    bool IMatchingEngineHost.CanAffordCashBuy(Order order, Quantity quantity, Price price) =>
+        _config.AccountType != AccountType.Cash ||
+        CheckFunds(order, Requirement(order, quantity, price, null, converted: true)) is null;
+
+    private string? Unaffordable(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null) =>
+        CheckFunds(order, Requirement(order, quantity, price, triggerPrice, converted: !order.FilledQuantity.IsZero));
+
+    private string? CheckFunds(Order order, Dictionary<Currency, decimal>? required)
     {
-        Dictionary<Currency, decimal>? required = Requirement(order, quantity, price, triggerPrice, converted: !order.FilledQuantity.IsZero);
         if (required is null)
         {
             return null;
