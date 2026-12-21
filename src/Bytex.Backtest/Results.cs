@@ -642,13 +642,18 @@ public sealed record OrderReportRow(
             return row;
         }
 
+        Currency quote = instrument.QuoteCurrency;
         decimal? reference = o.InitEvent.SizingReferencePrice;
-        Money? estimate = reference is > 0m
-            ? instrument.NotionalValue(o.InitEvent.Quantity, new Price(reference.Value, Core.Model.Primitives.Price.MaxPrecision), useQuoteForInverse: true)
-            : null;
+        Money? estimate = null;
+        if (reference is > 0m)
+        {
+            estimate = o.IsQuoteQuantity
+                ? new Money(o.InitEvent.Quantity.Value, quote)
+                : instrument.NotionalValue(o.InitEvent.Quantity, new Price(reference.Value, Core.Model.Primitives.Price.MaxPrecision), useQuoteForInverse: true);
+        }
+
         decimal executed = o.Events.OfType<OrderFilled>().Sum(f =>
             instrument.NotionalValue(f.LastQty, f.LastPx, useQuoteForInverse: true).Amount);
-        Currency quote = instrument.QuoteCurrency;
         return row with
         {
             EstimatedQuoteNotional = estimate,
