@@ -154,6 +154,25 @@ internal static class Reference
     }
 
     /// <summary>
+    /// TRIX: percentage change of the third of three first-value-seeded EMAs with the same period, defined once both
+    /// compared values have seen <paramref name="period"/> inputs and the earlier one is not zero.
+    /// </summary>
+    public static decimal?[] Trix(IReadOnlyList<decimal> x, int period)
+    {
+        decimal[] e3 = EmaSeededWithFirstValue(EmaSeededWithFirstValue(EmaSeededWithFirstValue(x, period), period), period);
+        decimal?[] result = new decimal?[x.Count];
+        for (int i = period; i < x.Count; i++)
+        {
+            if (e3[i - 1] != 0m)
+            {
+                result[i] = (e3[i] - e3[i - 1]) / e3[i - 1] * 100m;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Lane's stochastic: %K = (close - lowest low) / (highest high - lowest low) * 100 over kPeriod bars,
     /// %D = SMA(dPeriod) of %K. A zero range is reported as the 50 midpoint.
     /// </summary>

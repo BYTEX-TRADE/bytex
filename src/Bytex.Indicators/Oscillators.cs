@@ -168,6 +168,70 @@ public sealed class RateOfChange : Indicator
 }
 
 /// <summary>
+/// TRIX: the one-period rate of change, in percent, of a triple-smoothed exponential moving average.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The three stages share one period and the engine's EMA convention, seeded with the first value, so the third stage
+/// exists from the first input. A change compares two consecutive third-stage values, and the value is the textbook one
+/// only once both of them have seen <c>period</c> inputs: the first valid observation is input <c>period + 1</c>, the
+/// same warm-up as <see cref="RateOfChange"/>. With a period of one every stage is the input itself and TRIX is ROC(1).
+/// </para>
+/// <para>
+/// A previous third-stage value of zero leaves the change undefined. Like <see cref="RateOfChange"/> on a zero base the
+/// indicator then reads zero and is not initialized until the next input has a non-zero reference.
+/// </para>
+/// </remarks>
+public sealed class Trix : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 15;
+
+    private readonly ExponentialMovingAverage _ema1;
+    private readonly ExponentialMovingAverage _ema2;
+    private readonly ExponentialMovingAverage _ema3;
+
+    public Trix(int period, PriceType priceType = PriceType.Last)
+        : base($"TRIX({period})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _ema1 = new ExponentialMovingAverage(period);
+        _ema2 = new ExponentialMovingAverage(period);
+        _ema3 = new ExponentialMovingAverage(period);
+    }
+
+    public int Period { get; }
+
+    /// <summary>Percentage change of the third EMA stage since the previous input.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        // The reference is the third stage as it stood before this input, and it only counts once it has warmed up.
+        decimal previous = _ema3.Value;
+        bool previousReady = _ema3.IsInitialized;
+
+        _ema1.UpdateRaw(value);
+        _ema2.UpdateRaw(_ema1.Value);
+        _ema3.UpdateRaw(_ema2.Value);
+        HasInputs = true;
+
+        IsInitialized = previousReady && previous != 0m;
+        Value = IsInitialized ? (_ema3.Value - previous) / previous * Scales.Percent : 0m;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema1.Reset();
+        _ema2.Reset();
+        _ema3.Reset();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// Stochastic oscillator (%K and %D).
 /// </summary>
 public sealed class Stochastics : Indicator
