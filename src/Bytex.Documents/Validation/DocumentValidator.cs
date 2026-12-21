@@ -333,6 +333,19 @@ public sealed class DocumentValidator
                     }
                 }
             }
+            else if (p.Type == "bool")
+            {
+                if (!string.Equals(p.Value, "true", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(p.Value, "false", StringComparison.OrdinalIgnoreCase)
+                    && p.Value is not ("0" or "1"))
+                {
+                    f.Add(new Finding(FindingLevel.Block, Codes.ParameterInvalid, $"Parameter '{p.Name}' value '{p.Value}' must be 'true' or 'false'."));
+                }
+            }
+            else if (p.Type == "enum" && p.Choices is { Count: > 0 } && !p.Choices.Contains(p.Value, StringComparer.Ordinal))
+            {
+                f.Add(new Finding(FindingLevel.Block, Codes.ParameterInvalid, $"Parameter '{p.Name}' value '{p.Value}' is not one of: {string.Join(", ", p.Choices)}."));
+            }
         }
 
         if (doc.Parameters.Count > _options.MaxParameters)
