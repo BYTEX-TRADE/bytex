@@ -551,6 +551,24 @@ public class RuntimeModuleTests
     }
 
     [Fact]
+    public void Reset_cancels_the_timers_the_module_set_in_its_previous_run()
+    {
+        Fixture f = new();
+        var module = f.Running();
+        module.DoSetTimer("pulse", TimeSpan.FromSeconds(1));
+        module.DoSetTimeAlert("exit", TestOrders.T0 + TimeSpan.FromSeconds(5));
+        module.Stop();
+        module.Reset();
+        module.Start();
+        module.Calls.Clear();
+
+        f.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(5));
+
+        Assert.Empty(module.Calls);
+        Assert.Empty(f.Clock.TimerNames);
+    }
+
+    [Fact]
     public void Disposal_cancels_only_exact_timer_registrations()
     {
         Fixture f = new();
