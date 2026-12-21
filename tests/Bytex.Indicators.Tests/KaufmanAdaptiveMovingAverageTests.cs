@@ -21,13 +21,13 @@ public sealed class KaufmanAdaptiveMovingAverageTests
     public void WarmupNeedsPeriodPlusOnePrices()
     {
         var kama = new KaufmanAdaptiveMovingAverage(period: 2, fastPeriod: 3, slowPeriod: 7);
-        kama.Update(10m);
+        kama.UpdateRaw(10m);
         Assert.False(kama.IsInitialized);
-        kama.Update(11m);
+        kama.UpdateRaw(11m);
         Assert.False(kama.IsInitialized);
         Assert.Equal(2, kama.Count);
 
-        kama.Update(12m);
+        kama.UpdateRaw(12m);
         Assert.True(kama.IsInitialized);
         Assert.True(kama.HasInputs);
         Assert.Equal(3, kama.Count);
@@ -56,7 +56,7 @@ public sealed class KaufmanAdaptiveMovingAverageTests
         Assert.Equal(0.140625m, kama.SmoothingConstant);
         Assert.Equal(10.28125m, kama.Value);
 
-        kama.Update(12m);
+        kama.UpdateRaw(12m);
 
         Assert.Equal(1m, kama.EfficiencyRatio);
         Assert.Equal(10.7109375m, kama.Value);
@@ -86,7 +86,7 @@ public sealed class KaufmanAdaptiveMovingAverageTests
 
         foreach (decimal price in new[] { 10m, 13m, 12m })
         {
-            kama.Update(price);
+            kama.UpdateRaw(price);
         }
 
         Assert.Equal(10.28125m, kama.Value);
@@ -108,7 +108,7 @@ public sealed class KaufmanAdaptiveMovingAverageTests
         var kama = new KaufmanAdaptiveMovingAverage(period: 2, fastPeriod: 3, slowPeriod: 7);
         foreach (decimal price in prices)
         {
-            kama.Update(price);
+            kama.UpdateRaw(price);
         }
 
         return kama;
