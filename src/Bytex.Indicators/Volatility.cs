@@ -368,9 +368,9 @@ public sealed class VortexIndicator : Indicator
 {
     public const int DefaultPeriod = 14;
 
-    private readonly RollingWindow _positive;
-    private readonly RollingWindow _negative;
-    private readonly RollingWindow _trueRanges;
+    private readonly MovementWindow _positive;
+    private readonly MovementWindow _negative;
+    private readonly MovementWindow _trueRanges;
     private decimal _lastHigh;
     private decimal _lastLow;
     private decimal _lastClose;
@@ -379,12 +379,13 @@ public sealed class VortexIndicator : Indicator
         : base(string.Create(CultureInfo.InvariantCulture, $"VORTEX({period})"))
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
-        _positive = new RollingWindow(period);
-        _negative = new RollingWindow(period);
-        _trueRanges = new RollingWindow(period);
+        Period = period;
+        _positive = new MovementWindow(period);
+        _negative = new MovementWindow(period);
+        _trueRanges = new MovementWindow(period);
     }
 
-    public int Period => _trueRanges.Capacity;
+    public int Period { get; }
 
     /// <summary>VI+ measures movement from the previous low to the current high.</summary>
     public decimal Positive { get; private set; }
@@ -400,9 +401,9 @@ public sealed class VortexIndicator : Indicator
     {
         if (HasInputs)
         {
-            _positive.Add(Math.Abs(high - _lastLow));
-            _negative.Add(Math.Abs(low - _lastHigh));
-            _trueRanges.Add(Math.Max(high - low, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose))));
+            _positive.Add(high, _lastLow);
+            _negative.Add(low, _lastHigh);
+            _trueRanges.Add(Math.Max(high, _lastClose), Math.Min(low, _lastClose));
         }
 
         _lastHigh = high;
@@ -415,9 +416,8 @@ public sealed class VortexIndicator : Indicator
             return;
         }
 
-        decimal range = _trueRanges.Sum;
-        Positive = range == 0m ? 0m : _positive.Sum / range;
-        Negative = range == 0m ? 0m : _negative.Sum / range;
+        Positive = _positive.Total.RatioTo(_trueRanges.Total);
+        Negative = _negative.Total.RatioTo(_trueRanges.Total);
     }
 
     public override void Reset()
@@ -428,6 +428,37 @@ public sealed class VortexIndicator : Indicator
         _trueRanges.Clear();
         _lastHigh = _lastLow = _lastClose = 0m;
         Positive = Negative = 0m;
+    }
+
+    // Keep endpoints so neither a single absolute difference nor its sum needs to fit in decimal.
+    private sealed class MovementWindow(int period)
+    {
+        private readonly (decimal Low, decimal High)[] _moves = new (decimal, decimal)[period];
+        private int _next;
+
+        internal WindowTotal Total { get; private set; }
+
+        internal bool IsFull { get; private set; }
+
+        internal void Add(decimal a, decimal b)
+        {
+            var old = _moves[_next];
+            decimal high = Math.Max(a, b);
+            decimal low = Math.Min(a, b);
+            Total = Total.Replace(new WindowTotal(old.High), old.Low)
+                .Replace(new WindowTotal(low), high);
+            _moves[_next] = (low, high);
+            _next = (_next + 1) % _moves.Length;
+            IsFull |= _next == 0;
+        }
+
+        internal void Clear()
+        {
+            Array.Clear(_moves);
+            Total = default;
+            _next = 0;
+            IsFull = false;
+        }
     }
 }
 

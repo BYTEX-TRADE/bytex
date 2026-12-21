@@ -5,6 +5,21 @@ namespace Bytex.Indicators.Tests;
 public class VortexIndicatorTests
 {
     [Fact]
+    public void Extreme_movements_keep_both_ratios_and_expire_exactly()
+    {
+        VortexIndicator vortex = new(2);
+        vortex.UpdateRaw(decimal.MinValue);
+        vortex.UpdateRaw(decimal.MaxValue);
+        vortex.UpdateRaw(decimal.MinValue);
+        Assert.Equal((1m, 1m), (vortex.Positive, vortex.Negative));
+
+        vortex.UpdateRaw(1m);
+        vortex.Update(3m, 1m, 2m);
+        vortex.Update(4m, 2m, 3m);
+        Assert.Equal((1.25m, 0.25m), (vortex.Positive, vortex.Negative));
+    }
+
+    [Fact]
     public void Two_transitions_require_three_bars_and_share_the_same_true_range_sum()
     {
         VortexIndicator vortex = new(2);
