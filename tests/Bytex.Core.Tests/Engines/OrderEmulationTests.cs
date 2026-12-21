@@ -271,4 +271,90 @@ public class OrderEmulationTests
         Assert.False(stop.IsEmulated);
         Assert.Empty(h.OrderEvents.Messages.OfType<OrderEmulated>());
     }
+
+    [Fact]
+    public void Amending_a_held_stop_applies_locally_and_reviews_the_new_trigger()
+    {
+        ExecHarness h = new();
+        StopLimitOrder stop = StopLimitOrder.Create(Emulated("E", OrderSide.Sell), Price.Parse("48000.00"), Price.Parse("49000.00"));
+        h.Submit(stop);
+        Traded(h, "49500.00");
+        h.Engine.Execute(new ModifyOrder(stop.ModuleHostId, stop.StrategyId, stop.MarketKey, stop.ClientOrderId, null,
+            Quantity.Parse("0.500"), Price.Parse("49200.00"), Price.Parse("49600.00"), null, Guid.NewGuid(), h.Clock.Timestamp));
+
+        Assert.Empty(h.Client.Received<ModifyOrder>());
+        Assert.Contains(stop.Events, e => e is OrderUpdated);
+        Assert.Equal(0.5m, Routed(h).Quantity.Value);
+        Assert.Equal(49200m, Routed(h).Price!.Value.Value);
+        Assert.Equal(0, h.Engine.OrdersHeldLocally);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_cross_market_stop_watches_the_trigger_instrument_only(bool cancel)
+    {
+        ExecHarness h = new();
+        StopMarketOrder stop = StopMarketOrder.Create(Emulated("E", OrderSide.Sell) with { TriggerMarketKey = TestIds.EthUsdt }, Price.Parse("2500.00"));
+        h.Submit(stop);
+        Traded(h, "2000.00");
+        Assert.Empty(h.Client.Commands);
+        if (cancel)
+        {
+            h.Engine.Execute(new CancelOrder(stop.ModuleHostId, stop.StrategyId, stop.MarketKey, stop.ClientOrderId, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+        }
+
+        TradeTick tick = new(TestIds.EthUsdt, Price.Parse("2490.00"), Quantity.Parse("1.000"), AggressorSide.Seller, new TradeId("X"), h.Clock.Timestamp, h.Clock.Timestamp);
+        h.Cache.AddTradeTick(tick);
+        h.Bus.Publish(Topics.Trades(TestIds.EthUsdt), tick);
+        Assert.Equal(0, h.Engine.OrdersHeldLocally);
+        if (cancel)
+        {
+            Assert.Empty(h.Client.Commands);
+        }
+        else
+        {
+            Assert.Equal(TestIds.BtcUsdt, Routed(h).MarketKey);
+        }
+    }
+
+    [Theory]
+    [InlineData(TriggerType.MarkPrice)]
+    [InlineData(TriggerType.BidAsk)]
+    public void Last_trade_cannot_impersonate_a_mark_or_quote(TriggerType trigger)
+    {
+        ExecHarness h = new();
+        h.Submit(StopMarketOrder.Create(Emulated("E", OrderSide.Buy, trigger: trigger), Price.Parse("51000.00")));
+        Traded(h, "52000.00");
+
+        Assert.Empty(h.Client.Commands);
+        Assert.Equal(1, h.Engine.OrdersHeldLocally);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Held_stop_remembers_its_client_and_parameters_even_after_recovery(bool restart)
+    {
+        ExecHarness h = new();
+        RecordingExecutionClient other = new(h.Services, TestIds.Binance, clientId: "B");
+        h.Engine.RegisterClient(other);
+        StopMarketOrder stop = StopMarketOrder.Create(Emulated("E", OrderSide.Sell) with
+        {
+            OrderScheduleParams = new Dictionary<string, string> { ["depth"] = "2" },
+        }, Price.Parse("49000.00"));
+        h.Submit(stop, clientId: other.ClientId);
+        if (restart)
+        {
+            h.Engine.Reset();
+            h.Engine.Start();
+            Assert.Equal(1, h.Engine.OrdersHeldLocally);
+        }
+
+        Traded(h, "48000.00");
+        Assert.Empty(h.Client.Commands);
+        SubmitOrder routed = Assert.Single(other.Received<SubmitOrder>());
+        Assert.Equal(other.ClientId, routed.ClientId);
+        Assert.Equal("2", routed.Order.OrderScheduleParams!["depth"]);
+    }
 }
