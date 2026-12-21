@@ -116,19 +116,28 @@ public sealed class ModuleHost : Component
         {
             HashSet<OrderScheduleId> required = new();
             _dependencies.Add(strategy.StrategyId, required);
-            foreach (OrderSchedule algorithm in needs.RequiredOrderSchedules())
+            try
             {
-                required.Add(algorithm.OrderScheduleId);
-                if (_orderSchedules.Any(a => a.OrderScheduleId == algorithm.OrderScheduleId))
+                foreach (OrderSchedule algorithm in needs.RequiredOrderSchedules())
                 {
-                    Log.LogInformation("{StrategyId} needs {OrderScheduleId}, which is already registered; that one is left in place",
-                        strategy.StrategyId, algorithm.OrderScheduleId);
-                    continue;
-                }
+                    required.Add(algorithm.OrderScheduleId);
+                    if (_orderSchedules.Any(a => a.OrderScheduleId == algorithm.OrderScheduleId))
+                    {
+                        Log.LogInformation("{StrategyId} needs {OrderScheduleId}, which is already registered; that one is left in place",
+                            strategy.StrategyId, algorithm.OrderScheduleId);
+                        continue;
+                    }
 
-                AddOrderSchedule(algorithm);
-                _forStrategies.Add(algorithm.OrderScheduleId);
-                Log.LogInformation("Registered {OrderScheduleId} because {StrategyId} asks for it", algorithm.OrderScheduleId, strategy.StrategyId);
+                    AddOrderSchedule(algorithm);
+                    _forStrategies.Add(algorithm.OrderScheduleId);
+                    Log.LogInformation("Registered {OrderScheduleId} because {StrategyId} asks for it", algorithm.OrderScheduleId, strategy.StrategyId);
+                }
+            }
+            catch
+            {
+                // Release claims and only those schedules with no other owner.
+                RemoveStrategy(strategy.StrategyId);
+                throw;
             }
         }
     }
@@ -155,7 +164,15 @@ public sealed class ModuleHost : Component
         _orderSchedules.Add(algorithm);
         if (IsRunning)
         {
-            algorithm.Start();
+            try
+            {
+                algorithm.Start();
+            }
+            catch
+            {
+                RemoveOrderSchedule(algorithm);
+                throw;
+            }
         }
 
         Log.LogInformation("Registered execution algorithm {OrderScheduleId}", algorithm.OrderScheduleId);
