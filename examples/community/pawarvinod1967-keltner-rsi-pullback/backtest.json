@@ -1,9 +1,0 @@
-{
-  "strategy": "examples/community/pawarvinod1967-keltner-rsi-pullback/strategy.json",
-  "catalog": "./catalog",
-  "symbol": "BTCUSDT",
-  "timeframe": "1h",
-  "initialBalance": 1000000,
-  "feeBps": 4,
-  "output": "examples/community/pawarvinod1967-keltner-rsi-pullback/result.json"
-}
