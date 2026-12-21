@@ -6,6 +6,23 @@ namespace Bytex.Indicators.Tests;
 public class IndicatorArithmeticTests
 {
     [Fact]
+    public void Rsi_handles_wilder_sums_whose_combined_total_exceeds_decimal_range()
+    {
+        RelativeStrengthIndex rsi = new(2);
+        rsi.UpdateRaw(0m);
+        rsi.UpdateRaw(6e28m);
+        rsi.UpdateRaw(4e28m);
+
+        // Both directional sums fit, but adding 6e28 and 2e28 overflows.
+        Assert.True(rsi.IsInitialized);
+        Assert.Equal(75m, rsi.Value);
+
+        // Wilder smoothing carries the original weights forward as 3e28 and 5e28.
+        rsi.UpdateRaw(0m);
+        Assert.Equal(37.5m, rsi.Value);
+    }
+
+    [Fact]
     public void Rsi_recovers_after_a_long_flat_loss_tail()
     {
         RelativeStrengthIndex rsi = new(3);

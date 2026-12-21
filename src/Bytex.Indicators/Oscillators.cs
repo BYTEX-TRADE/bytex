@@ -60,7 +60,7 @@ public sealed class RelativeStrengthIndex : Indicator
         // Without a move both weights decay by the same factor. Re-dividing rounded tails introduces drift.
         if (change != 0m || _count == 1 || _period == 1)
         {
-            Value = _avgLoss == 0m ? Scales.Percent : _avgGain / (_avgGain + _avgLoss) * Scales.Percent;
+            Value = _avgLoss == 0m ? Scales.Percent : DecimalMath.Share(_avgGain, _avgLoss, difference: false) * Scales.Percent;
         }
 
         IsInitialized = _count >= _period;
