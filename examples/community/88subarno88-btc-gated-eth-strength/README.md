@@ -43,7 +43,7 @@ straight back into the move that stopped it.
 
 ## Run it
 
-Engine commit `a0e400c3438e29dd0839bca6b081491c097606b2` (0.11.0), .NET SDK 10.0.405. From the repository root:
+Engine release `v1.0.1` (commit `1aa9c579c9d94f5d4a79498b785a7e7b9a20720d`), .NET SDK 10.0.405. From the repository root:
 
 ```sh
 # 1. Download the candles (public, no key) and check them. Needs Python 3, nothing to install.
@@ -89,22 +89,26 @@ The script also writes the two instrument definitions, so the run does not depen
 ### Assumptions
 
 - 100,000 USDT cash account, 0.1% fee on every fill.
-- Market orders fill at the candle close with no slippage added.
+- Market orders fill halfway from the candle close to its high for a buy, or to its low for a sell. This is how Engine
+  1.0.1 prices them, not a setting in `backtest.json`.
 - Bar path `ohlcPath`, and the engine's default cap of 10% of a candle's volume, which no fill reached.
 - No parameter overrides and no seed: nothing in the run is random.
 
 ## Result, 2023 to 2025
 
+The first version of this entry reported +10.46% on Engine 0.11.0, which filled market orders at the candle close. The
+strategy and the data are unchanged; the figures below are from 1.0.1.
+
 | Figure (`result.json`) | Value |
 |---|---:|
-| Ending balance | 110,461.74 USDT |
-| Net profit | +10,461.74 USDT (+10.46%) |
-| Maximum drawdown | 3,816.50 USDT (3.34%) |
-| Fees paid | 988.42 USDT |
-| Orders | 83 |
-| Closed positions | 30 (14 won, 16 lost) |
-| Profit factor | 1.90 |
-| Sharpe / Sortino | 0.64 / 1.02 |
+| Ending balance | 107,269.37 USDT |
+| Net profit | +7,269.37 USDT (+7.27%) |
+| Maximum drawdown | 3,929.34 USDT (3.74%) |
+| Fees paid | 1,005.94 USDT |
+| Orders | 86 |
+| Closed positions | 31 (12 won, 19 lost) |
+| Profit factor | 1.58 |
+| Sharpe / Sortino | 0.46 / 0.72 |
 
 The strategy was holding ETH for about 20% of the time, with 11,000 to 26,000 USDT in each position.
 
@@ -113,12 +117,25 @@ to 2022, and 2023 to 2025 was then run without changing anything.
 
 | | 2020 to 2022 | 2023 to 2025 |
 |---|---:|---:|
-| Return | +18.2% | +10.5% |
-| Maximum drawdown | 8.2% | 3.3% |
-| Closed positions | 35 | 30 |
+| Return | +14.2% | +7.3% |
+| Maximum drawdown | 9.0% | 3.7% |
+| Closed positions | 35 | 31 |
 
-Moving one parameter at a time over 2023 to 2025 (EMA 200 and 400, lookback 42 and 126, confirmation 1 and 12, stop
-3 and 6 ATR) stayed profitable in all eight cases, from +3.1% to +15.7%. The weakest was the 42-candle lookback.
+Moving one parameter at a time over 2023 to 2025:
+
+| Change | Return | Maximum drawdown |
+|---|---:|---:|
+| None (submitted) | +7.3% | 3.7% |
+| EMA 200 | +8.9% | 3.8% |
+| EMA 400 | +6.2% | 4.7% |
+| Lookback 42 | -1.0% | 7.6% |
+| Lookback 126 | +9.7% | 6.9% |
+| Confirmation 1 | -5.3% | 11.4% |
+| Confirmation 12 | +9.4% | 6.2% |
+| Stop 3 ATR | +11.5% | 4.9% |
+| Stop 6 ATR | +4.5% | 2.8% |
+
+Six of the eight stayed profitable. The two that lost money are the ones that trade most often.
 
 ## What the result does not show
 
@@ -126,15 +143,17 @@ Moving one parameter at a time over 2023 to 2025 (EMA 200 and 400, lookback 42 a
 
   | Version | Return | Maximum drawdown |
   |---|---:|---:|
-  | Both conditions (submitted) | +10.5% | 3.3% |
-  | BTC regime only | +30.1% | 7.2% |
-  | Relative strength only | +1.4% | 6.7% |
+  | Both conditions (submitted) | +7.3% | 3.7% |
+  | BTC regime only | +27.0% | 7.9% |
+  | Relative strength only | -2.7% | 8.5% |
 
-  Asking for ETH strength as well halves the drawdown and gives up about two thirds of the return.
+  Asking for ETH strength as well halves the drawdown and gives up nearly three quarters of the return.
 - **It trails buy and hold.** ETH itself rose about 148% over the period, with a 65% drawdown on the way. This is a
   low-exposure strategy, not a way to beat holding ETH in a rising market.
-- **Few trades.** 30 positions is a small sample, and the best one made 6,013 USDT, more than half of the net profit.
-- **Slippage is not in the numbers.**
+- **Few trades.** 31 positions is a small sample, and the best one made 5,727 USDT, more than three quarters
+  of the net profit.
+- **It is sensitive to fill prices.** The engine's fill rule is an estimate, not measured slippage. Moving to 1.0.1,
+  where that rule is the main change for this strategy, took the return from +10.5% to +7.3%.
 
 ## Two things to know before editing the document
 
@@ -144,5 +163,5 @@ of it. Swap those lines and the orders go to BTC, while the document still valid
 
 **Data order matters in the backtest.** Both candles close at the same moment, and the engine delivers equal timestamps
 in the order of the `data` list. BTC is listed first so that its new candle is in when the ETH candle is evaluated. With
-the two swapped, the strategy reads a BTC price that is one candle old and the same period returns +8.1%. A live venue
+the two swapped, the strategy reads a BTC price that is one candle old and the same period returns +5.3%. A live venue
 makes no promise about that order, so expect live decisions to fall between the two.
