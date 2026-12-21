@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -57,19 +58,27 @@ public static class BybitHistory
                 + "Its option market has no kline endpoint and its kline socket topic delivers nothing for one.");
         }
 
+        if (candleSeries.Spec.PriceType != PriceType.Last)
+        {
+            throw new NotSupportedException("Bybit trade klines require the last price.");
+        }
         List<Bar> bars = new();
         // No limit and a start means "the window", not "a page of it": this venue answers newest first, so a
         // page cap with a start given returned the LAST thousand bars of the window and dropped the beginning.
         int count = BarWindow.Wanted(limit, start, BybitVenue.KlinePage);
-        long intervalMs = candleSeries.Spec.IntervalNanos / 1_000_000L;
+        bool monthly = candleSeries.Spec.Aggregation == SamplingMethod.Month;
+        long intervalMs = monthly ? 31L * 86_400_000 : candleSeries.Spec.IntervalNanos / 1_000_000L;
 
         // As Binance: the venue filters by a candle's open, so the window is asked for one interval earlier and the
         // shared rule decides what belongs.
         long? from = start is { } widened ? Math.Max(0, widened.ToMilliseconds() - intervalMs) : null;
-        long to = (end ?? now).ToMilliseconds();
-        while (bars.Count < count)
+        long to = Math.Min((end ?? now).ToMilliseconds(), now.ToMilliseconds());
+        HashSet<long> seen = [];
+        while (count > 0 && to >= (from ?? 0) && (from.HasValue || bars.Count < count))
         {
-            int asked = Math.Min(BybitVenue.KlinePage, count - bars.Count);
+            // The endpoint returns the newest rows. With a lower bound, even a full
+            // page is only the tail of the request until the cursor reaches that bound.
+            int asked = from.HasValue ? BybitVenue.KlinePage : Math.Min(BybitVenue.KlinePage, count - bars.Count);
             Dictionary<string, string> query = new()
             {
                 ["category"] = http.Category,
@@ -86,27 +95,25 @@ public static class BybitHistory
             JsonElement result = await http.GetPublicAsync("/v5/market/kline", query, ct).ConfigureAwait(false);
             List<Bar> page = new();
             long oldest = long.MaxValue;
+            int received = 0;
             foreach (JsonElement k in result.GetProperty("list").EnumerateArray())
             {
                 long startMs = long.Parse(k[0].GetString()!, CultureInfo.InvariantCulture);
                 oldest = Math.Min(oldest, startMs);
-                UnixNanos close = UnixNanos.FromMilliseconds(startMs).AddNanos(candleSeries.Spec.IntervalNanos);
+                received++;
+                UnixNanos close = monthly
+                    ? UnixNanos.FromDateTimeOffset(DateTimeOffset.FromUnixTimeMilliseconds(startMs).AddMonths(1))
+                    : UnixNanos.FromMilliseconds(startMs).AddNanos(candleSeries.Spec.IntervalNanos);
+                if (startMs > to || close > now || (start is { } first && close < first) || !seen.Add(startMs)) { continue; }
                 page.Add(new Bar(candleSeries, instrument.MakePrice(k[1].DecValue()), instrument.MakePrice(k[2].DecValue()), instrument.MakePrice(k[3].DecValue()), instrument.MakePrice(k[4].DecValue()),
                     instrument.MakeQuantity(k[5].DecValue()), close, close));
             }
 
-            if (page.Count == 0)
-            {
-                break;
-            }
-
+            if (received == 0 || oldest > to) { break; }
             page.Reverse();
             bars.InsertRange(0, page);
-            if (page.Count < asked || (from is { } s2 && oldest <= s2))
-            {
-                break;
-            }
-
+            if (bars.Count > count && from.HasValue) { bars.RemoveRange(count, bars.Count - count); }
+            if (received < asked || oldest <= (from ?? 0)) { break; }
             to = oldest - 1;
         }
 
@@ -153,7 +160,8 @@ public static class BybitHistory
         }
 
         List<FundingRateUpdate> rates = new();
-        long? until = endMs;
+        long? until = endMs ?? (startMs.HasValue ? http.VenueTimeMs : null);
+        HashSet<long> seen = [];
         while (true)
         {
             Dictionary<string, string> query = new()
@@ -174,20 +182,19 @@ public static class BybitHistory
 
             JsonElement result = await http.GetPublicAsync("/v5/market/funding/history", query, ct).ConfigureAwait(false);
             JsonElement list = result.GetProperty("list");
-            int before = rates.Count;
             long oldest = long.MaxValue;
             foreach (JsonElement r in list.EnumerateArray())
             {
                 long ms = long.Parse(r.Str("fundingRateTimestamp"), CultureInfo.InvariantCulture);
                 oldest = Math.Min(oldest, ms);
+                if ((startMs.HasValue && ms < startMs.Value) || (until.HasValue && ms > until.Value) || !seen.Add(ms)) { continue; }
                 UnixNanos ts = UnixNanos.FromMilliseconds(ms);
                 rates.Add(new FundingRateUpdate(marketKey, r.Dec("fundingRate"), null, ts, ts));
             }
 
-            if (rates.Count == before
-                || list.GetArrayLength() < BybitVenue.FundingPage
-                || (limit is { } wanted && rates.Count >= wanted)
-                || oldest == long.MaxValue)
+            if (list.GetArrayLength() < BybitVenue.FundingPage || oldest <= (startMs ?? 0)
+                || (until.HasValue && oldest > until.Value)
+                || (!startMs.HasValue && limit is { } wanted && rates.Count >= wanted))
             {
                 break;
             }
@@ -196,7 +203,8 @@ public static class BybitHistory
             until = oldest - 1L;
         }
 
-        rates.Reverse();
-        return rates;
+        rates.Sort((a, b) => a.EventTime.CompareTo(b.EventTime));
+        if (limit is not { } cap) { return rates; }
+        return startMs.HasValue ? [.. rates.Take(cap)] : [.. rates.TakeLast(cap)];
     }
 }
