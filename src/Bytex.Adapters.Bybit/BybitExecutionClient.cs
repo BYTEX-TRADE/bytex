@@ -351,7 +351,8 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             Currency currency = Currency.FromCode(c.Str("coin"));
             decimal total = c.Dec("walletBalance");
             decimal locked = c.Dec("locked") + c.Dec("totalOrderIM") + c.Dec("totalPositionIM");
-            balances.Add(AccountBalance.Of(new Money(total, currency), new Money(Math.Min(total, locked), currency)));
+            locked = Math.Clamp(locked, 0m, Math.Max(0m, total));
+            balances.Add(AccountBalance.Of(new Money(total, currency), new Money(locked, currency)));
         }
 
         GenerateAccountState(balances, [], reported: true, ts, defaultLeverage: _config.Leverage);
