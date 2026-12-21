@@ -155,12 +155,26 @@ public class OrderPolicyMarginTests
         RiskHarness h = Harness(total: 2_500m, locked: 2_500m);
         h.AddPosition(Perp(), OrderSide.Buy, "1.000", "50000.00");
 
-        h.Submit(TestOrders.Market("O-REDUCE-ONLY", Perp().Id, OrderSide.Buy, "0.100", reduceOnly: true));
+        h.Submit(TestOrders.Market("O-REDUCE-ONLY", Perp().Id, OrderSide.Sell, "0.100", reduceOnly: true));
         h.Submit(TestOrders.Limit("O-CLOSING", Perp().Id, OrderSide.Sell, "1.000", "50000.00"));
 
         Assert.Equal(2, h.Forwarded.Count);
         Assert.Empty(h.Denied);
         Assert.Equal(0, h.Engine.MarginDeniedCount);
+    }
+
+    [Fact]
+    public void A_reduce_only_buy_while_flat_is_judged_for_margin()
+    {
+        // The flag alone is not a reduction: flat, this buy opens a position, so it needs margin like any
+        // other opening order. Nothing is free, so it is denied rather than waved through.
+        RiskHarness h = Harness(total: 0m, locked: 0m);
+
+        h.Submit(TestOrders.Limit("O-REDUCE-ONLY-FLAT", Perp().Id, OrderSide.Buy, "1.000", "50000.00", reduceOnly: true));
+
+        Assert.Empty(h.Forwarded);
+        Assert.StartsWith("INSUFFICIENT_MARGIN", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
+        Assert.Equal(1, h.Engine.MarginDeniedCount);
     }
 
     [Fact]
