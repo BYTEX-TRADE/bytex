@@ -190,6 +190,41 @@ public sealed class BacktestNodeTests : IDisposable
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData(1)]
+    public async Task Unrelated_catalog_cannot_override_the_traded_streams_fees(int? chunk)
+    {
+        await WriteGoldenCatalogAsync();
+        CurrencyPair eth = TestInstruments.EthSpot(TestInstruments.Sim);
+        CurrencyPair staleBtc = new(new InstrumentSpec
+        {
+            Id = _spot.Id,
+            AssetClass = _spot.AssetClass,
+            InstrumentClass = _spot.InstrumentClass,
+            QuoteCurrency = _spot.QuoteCurrency,
+            BaseCurrency = _spot.BaseCurrency,
+            PricePrecision = _spot.PricePrecision,
+            SizePrecision = _spot.SizePrecision,
+            PriceIncrement = _spot.PriceIncrement,
+            SizeIncrement = _spot.SizeIncrement,
+            MakerFee = _spot.MakerFee,
+            TakerFee = 0.001m,
+        });
+        string otherPath = Path.Combine(_root, "eth-quotes");
+        MarketArchive other = new(otherPath);
+        await other.WriteInstrumentsAsync([eth, staleBtc]);
+        await other.WriteQuoteTicksAsync([Scripted.Quote(eth, 1_000, 50m, 50.10m)]);
+        BacktestDataConfig quotes = new() { CatalogPath = otherPath, DataKind = "quotes", MarketKey = eth.Id };
+        BacktestRunConfig run = GoldenRun("catalog-fees");
+
+        BacktestResult result = await NodeWithEmaProvider().RunAsync(run with { Data = [quotes, .. run.Data], ChunkSize = chunk });
+
+        Assert.Equal(99.25m, result.Fills[0].LastPx.Value);
+        Assert.Equal(0.397m, result.Fills[0].Commission.Amount);
+        Assert.Equal(9_991.067m, result.Currencies.Single(c => c.Currency.Equals(Currencies.USDT)).EndingBalance);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Expected_revision_on_a_second_stream_rejects_an_unpinned_shared_catalog(bool chunked)

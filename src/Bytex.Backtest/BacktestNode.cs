@@ -821,19 +821,20 @@ public sealed partial class BacktestNode
     {
         BacktestEngine engine = new(run.Engine, _loggerFactory);
 
-        HashSet<MarketKey> marketKeys = new();
+        Dictionary<MarketKey, Instrument?> instruments = new();
         foreach (BacktestDataConfig dataConfig in run.Data)
         {
             MarketKey? id = dataConfig.MarketKey ?? dataConfig.CandleSeries?.MarketKey;
-            if (id is { } marketKey)
+            if (id is { } marketKey && instruments.GetValueOrDefault(marketKey) is null)
             {
-                marketKeys.Add(marketKey);
+                instruments[marketKey] = catalogs[dataConfig.CatalogPath].Instrument(marketKey);
             }
         }
 
-        foreach (MarketKey marketKey in marketKeys)
+        foreach ((MarketKey marketKey, Instrument? source) in instruments)
         {
-            Instrument? instrument = catalogs.Values.Select(c => c.Instrument(marketKey)).FirstOrDefault(i => i is not null);
+            // Only fall back to other catalogs when the market's own streams lack a definition.
+            Instrument? instrument = source ?? catalogs.Values.Select(c => c.Instrument(marketKey)).FirstOrDefault(i => i is not null);
             if (instrument is null)
             {
                 throw new InvalidOperationException($"Instrument {marketKey} not found in any configured catalog.");
@@ -881,7 +882,7 @@ public sealed partial class BacktestNode
         }
 
         _log.LogInformation("Built backtest engine {RunId}: {Venues} venues, {Instruments} instruments, {Data} data elements, {Strategies} strategies",
-            run.Engine.RunId, run.Venues.Count, marketKeys.Count, engine.Data.Count, run.Strategies.Count);
+            run.Engine.RunId, run.Venues.Count, instruments.Count, engine.Data.Count, run.Strategies.Count);
         return engine;
     }
 
