@@ -1,4 +1,6 @@
+using Bytex.Core.Engines;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
@@ -219,5 +221,168 @@ public class OrderPolicyModifyOrderTests
         Assert.Empty(h.Forwarded);
         Assert.Single(h.ModifyRejected);
         Assert.Equal(.4m, order.LeavesQuantity.Value);
+    }
+
+    // An amendment is a new order wearing an old order's id: every check a submit faces - trading state,
+    // position cap, free cash, margin, exposure, loss limit - has to face the amended size too, or the
+    // smallest order that passes can be amended into the largest one the instrument allows.
+
+    private static RiskHarness CashHarness(decimal usdtTotal, decimal usdtLocked = 0m, OrderPolicyConfig? config = null)
+    {
+        RiskHarness h = new(config);
+        h.Cache.AddInstrument(Limited());
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, usdtTotal, usdtLocked), (Currencies.BTC, 0m, 0m))));
+        return h;
+    }
+
+    [Fact]
+    public void ModifyOrder_that_grows_while_halted_is_rejected()
+    {
+        RiskHarness h = Harness();
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.100", "50000.00"));
+        h.Engine.SetTradingState(TradingState.Halted);
+
+        h.Modify(order, quantity: "1.000");
+
+        AssertRejected(h, "TRADING_HALTED");
+    }
+
+    [Fact]
+    public void ModifyOrder_that_grows_past_max_position_is_rejected()
+    {
+        RiskHarness h = CashHarness(1_000_000m, config: new OrderPolicyConfig
+        {
+            Limits = new RiskLimits { MaxPositionBase = new Dictionary<string, decimal> { [TestIds.BtcUsdt.Value] = 0.500m } },
+        });
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.100", "50000.00"));
+
+        h.Modify(order, quantity: "1.000");
+
+        AssertRejected(h, "MAX_POSITION");
+    }
+
+    [Fact]
+    public void ModifyOrder_that_grows_beyond_the_free_cash_is_rejected()
+    {
+        // 0.100 at 50,000 costs 5,000 of the 10,000 free; amending to 1.000 needs 45,000 more.
+        RiskHarness h = CashHarness(10_000m);
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.100", "50000.00"));
+
+        h.Modify(order, quantity: "1.000");
+
+        AssertRejected(h, "INSUFFICIENT_BALANCE");
+    }
+
+    [Fact]
+    public void ModifyOrder_growth_the_free_cash_covers_is_forwarded()
+    {
+        // The working order already holds 5,000 of the 15,000 (locked), leaving 10,000 free. Amending
+        // 0.100 to 0.300 at 50,000 needs exactly that 10,000 more - the growth is judged, not the whole
+        // amended order against a balance its own reservation already shrank.
+        RiskHarness h = CashHarness(15_000m, usdtLocked: 5_000m);
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.100", "50000.00"));
+
+        ModifyOrder command = h.Modify(order, quantity: "0.300");
+
+        Assert.Same(command, Assert.Single(h.Forwarded));
+        Assert.Empty(h.Events);
+    }
+
+    [Fact]
+    public void ModifyOrder_that_grows_beyond_the_free_margin_is_rejected()
+    {
+        CryptoPerpetual perp = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSDT-PERP"), TestIds.Binance),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 2,
+            SizePrecision = 3,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(0.001m, 3),
+            MarginInit = 0.05m,
+            MarginMaint = 0.025m,
+            MakerFee = 0m,
+            TakerFee = 0m,
+        });
+        RiskHarness h = new();
+        h.Cache.AddInstrument(perp);
+        MarginAccount account = new(TestEvents.MarginState(TestIds.BinanceAccount, (Currencies.USDT, 1_000m, 0m)));
+        account.SetDefaultLeverage(10m);
+        h.Cache.AddAccount(account);
+        // 0.100 at 50,000 posts 500 of margin at 10x; 1.000 would post 5,000.
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("O-1", perp.Id, OrderSide.Buy, "0.100", "50000.00"));
+
+        h.Modify(order, quantity: "1.000");
+
+        AssertRejected(h, "INSUFFICIENT_MARGIN");
+    }
+
+    [Fact]
+    public void ModifyOrder_that_grows_past_max_exposure_is_rejected()
+    {
+        RiskHarness h = CashHarness(1_000_000m, config: new OrderPolicyConfig
+        {
+            Limits = new RiskLimits { MaxExposure = RiskLimit.Of(new Money(1_000m, Currencies.USDT)) },
+        });
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+
+        h.Modify(order, quantity: "0.100");
+
+        AssertRejected(h, "EXPOSURE_LIMIT");
+    }
+
+    [Fact]
+    public void ModifyOrder_growth_after_the_loss_limit_is_rejected()
+    {
+        RiskHarness h = CashHarness(1_000_000m, config: new OrderPolicyConfig
+        {
+            Limits = new RiskLimits
+            {
+                MaxLossPerPeriod = RiskLimit.Of(new Money(1_000m, Currencies.USDT)),
+                OnLossLimit = LossLimitBreach.DenyAdds,
+            },
+        });
+        // A closed round trip that lost exactly the 1,000 the period allows.
+        CurrencyPair instrument = TestInstruments.BtcUsdt();
+        MarketOrder opening = TestOrders.Market("O-OPEN", instrument.Id, OrderSide.Buy, "1.000");
+        MarketOrder closing = TestOrders.Market("O-CLOSE", instrument.Id, OrderSide.Sell, "1.000");
+        var position = new Bytex.Core.Model.Positions.Position(instrument,
+            TestEvents.Filled(opening, "T-OPEN", "1.000", "50000.00", positionId: new PositionId("P-1")));
+        position.Apply(TestEvents.Filled(closing, "T-CLOSE", "1.000", "49000.00", positionId: new PositionId("P-1")));
+        h.Cache.AddPosition(position);
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+
+        h.Modify(order, quantity: "0.100");
+
+        AssertRejected(h, "LOSS_LIMIT");
+    }
+
+    [Fact]
+    public void ModifyOrder_quantity_increase_while_reducing_is_rejected()
+    {
+        RiskHarness h = Harness();
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.100", "50000.00"));
+        h.Engine.SetTradingState(TradingState.Reducing);
+
+        h.Modify(order, quantity: "1.000");
+
+        AssertRejected(h, "TRADING_REDUCING");
+    }
+
+    [Fact]
+    public void ModifyOrder_that_shrinks_while_reducing_is_forwarded()
+    {
+        RiskHarness h = Harness();
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        h.Engine.SetTradingState(TradingState.Reducing);
+
+        ModifyOrder command = h.Modify(order, quantity: "0.100");
+
+        Assert.Same(command, Assert.Single(h.Forwarded));
+        Assert.Empty(h.Events);
     }
 }

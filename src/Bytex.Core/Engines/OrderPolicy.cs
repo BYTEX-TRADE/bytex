@@ -638,6 +638,12 @@ public sealed class OrderPolicy : Component
             }
         }
 
+        if (CheckModifyRisk(instrument, order, command) is { } riskReason)
+        {
+            RejectModify(order, riskReason);
+            return;
+        }
+
         if (!CheckRate(_modifyTimes, _config.MaxOrderModifyRate))
         {
             RejectModify(order, $"Exceeded max order modify rate of {_config.MaxOrderModifyRate} per {_config.OrderRateInterval}");
@@ -647,8 +653,91 @@ public sealed class OrderPolicy : Component
         Forward(command);
     }
 
-    private string? CheckOrder(Instrument instrument, Order order, Pending? pending = null, PositionId? target = null)
+    /// <summary>
+    /// The submit checks, faced by the amended order. Only growth is judged: an amendment that shrinks
+    /// the order, or moves its price to a cheaper one, takes risk away and is never refused for the state
+    /// of the account. Growth - a larger quantity, or a price/trigger that makes the leaves worth more -
+    /// is judged on the leaves it would leave working, exactly as a submit of that size would be: the
+    /// position cap, free cash, margin, and the loss/drawdown/exposure limits. While Reducing, growth
+    /// that does not itself reduce a position is refused outright, as a submit that adds would be.
+    /// </summary>
+    private string? CheckModifyRisk(Instrument? instrument, Order order, ModifyOrder command)
     {
+        Quantity amendedTotal = command.Quantity ?? order.Quantity;
+        Price? amendedPrice = command.Price ?? order.Price;
+        Price? amendedTrigger = command.TriggerPrice ?? order.TriggerPrice;
+
+        // What would still be working after the amendment. A quote-quantity order states its size in
+        // quote currency while its fills are in base, so its leaves cannot be derived by subtraction;
+        // it is judged on the whole amended amount, as a submit would be.
+        Quantity leaves = order.IsQuoteQuantity
+            ? amendedTotal
+            : new Quantity(Math.Max(0m, amendedTotal.Value - order.FilledQuantity.Value), amendedTotal.Precision);
+        Quantity currentLeaves = order.IsQuoteQuantity ? order.Quantity : order.LeavesQuantity;
+
+        bool grows = amendedTotal.Value > order.Quantity.Value;
+        if (!grows && instrument is not null)
+        {
+            Money? amendedNotional = Cost(instrument, leaves, amendedPrice ?? amendedTrigger ?? ReferencePrice(order), order.IsQuoteQuantity);
+            Money? currentNotional = Cost(instrument, currentLeaves, ReferencePrice(order), order.IsQuoteQuantity);
+            grows = amendedNotional is { } amended && currentNotional is { } current
+                && amended.Currency.Equals(current.Currency) && amended.Amount > current.Amount;
+        }
+
+        if (!grows)
+        {
+            return null;
+        }
+
+        // Halted stops submits outright; growth is a submit wearing an old order's id, so it stops too.
+        // A shrinking amendment still goes through - it only takes risk away.
+        if (TradingState == TradingState.Halted)
+        {
+            return "TRADING_HALTED";
+        }
+
+        if (TradingState == TradingState.Reducing && !order.IsReduceOnly && !AmendedWouldReduce(instrument, order, leaves))
+        {
+            return "TRADING_REDUCING: amendment would grow an order that does not reduce a position";
+        }
+
+        if (instrument is null)
+        {
+            // Growth cannot be judged without the instrument it would grow on.
+            return $"Instrument {order.MarketKey} not found in cache";
+        }
+
+        return TrimToMaxPosition(instrument, order, leaves)
+            ?? CheckOrder(instrument, order, quantity: leaves, price: amendedPrice, trigger: amendedTrigger)
+            ?? CheckLimits(instrument, order, quantity: leaves, price: amendedPrice, trigger: amendedTrigger);
+    }
+
+    /// <summary>Whether the amended leaves still only close what is held, so growth is a bigger exit, not an add.</summary>
+    private bool AmendedWouldReduce(Instrument? instrument, Order order, Quantity leaves)
+    {
+        decimal net = instrument is null ? _portfolio.NetPosition(order.MarketKey) : Holding(instrument);
+        if (!Opposes(order, net))
+        {
+            return false;
+        }
+
+        return order.IsQuoteQuantity
+            ? instrument is not null && FitsPosition(instrument, order, Math.Abs(net), leaves)
+            : leaves.Value <= Math.Abs(net);
+    }
+
+    // quantity/price/trigger, when given, judge an amendment: quantity is the leaves the amended order
+    // would leave working, at the amended price/trigger. The amended total's own field checks have
+    // already run in HandleModifyOrder, so the size floors below - which a partly filled order's leaves
+    // can sit under legitimately - are submit-only.
+    private string? CheckOrder(Instrument instrument, Order order, Pending? pending = null, PositionId? target = null,
+        Quantity? quantity = null, Price? price = null, Price? trigger = null)
+    {
+        Quantity effectiveQuantity = quantity ?? order.Quantity;
+        Price? effectivePrice = price ?? order.Price;
+        Price? effectiveTrigger = trigger ?? order.TriggerPrice;
+        bool amended = quantity is not null;
+
         // A quote-quantity order states its size in the quote currency: 1,000 means 1,000 USDT, not 1,000 BTC. Judging
         // it against the instrument's size rules, or costing it as a size times a price, said a 1,000 USDT buy needed
         // fifty million USDT.
@@ -657,26 +746,27 @@ public sealed class OrderPolicy : Component
         bool close = order.IsReduceOnly && (target is { } id
             ? _cache.Position(id) is { IsOpen: true } position && position.MarketKey == order.MarketKey
                 && position.StrategyId == order.StrategyId && position.IsOppositeSide(order.Side)
-                && FitsPosition(instrument, order, position.Quantity.Value)
-            : WouldReduce(order));
-        string? qty = order.IsQuoteQuantity ? CheckQuoteQuantity(instrument, order.Quantity, close) : CheckQuantity(instrument, order.Quantity);
+                && FitsPosition(instrument, order, position.Quantity.Value, effectiveQuantity)
+            : WouldReduce(order, effectiveQuantity));
+        string? qty = amended ? null
+            : order.IsQuoteQuantity ? CheckQuoteQuantity(instrument, order.Quantity, close) : CheckQuantity(instrument, order.Quantity);
         if (qty is not null)
         {
             return qty;
         }
 
-        if (order.Price is { } price)
+        if (effectivePrice is { } priceToCheck)
         {
-            string? px = CheckPrice(instrument, price);
+            string? px = CheckPrice(instrument, priceToCheck);
             if (px is not null)
             {
                 return px;
             }
         }
 
-        if (order.TriggerPrice is { } trigger)
+        if (effectiveTrigger is { } triggerToCheck)
         {
-            string? tp = CheckPrice(instrument, trigger);
+            string? tp = CheckPrice(instrument, triggerToCheck);
             if (tp is not null)
             {
                 return tp;
@@ -685,8 +775,8 @@ public sealed class OrderPolicy : Component
 
         if (instrument.IsInverse && !order.IsQuoteQuantity)
         {
-            Money face = instrument.NotionalValue(order.Quantity, Price.Zero(0), useQuoteForInverse: true);
-            if (!close && instrument.MinNotional is { } min && min.Currency == face.Currency && face.Amount < min.Amount)
+            Money face = instrument.NotionalValue(effectiveQuantity, Price.Zero(0), useQuoteForInverse: true);
+            if (!amended && !close && instrument.MinNotional is { } min && min.Currency == face.Currency && face.Amount < min.Amount)
             {
                 return $"NOTIONAL_LESS_THAN_MIN: {face} < {min}";
             }
@@ -697,14 +787,15 @@ public sealed class OrderPolicy : Component
             }
         }
 
-        if (Notional(instrument, order) is { } notional)
+        Price? reference = effectivePrice ?? effectiveTrigger ?? ReferencePrice(order);
+        if (Cost(instrument, effectiveQuantity, reference, order.IsQuoteQuantity) is { } notional)
         {
             if (instrument.MaxNotional is { } maxNotional && notional.Currency.Equals(maxNotional.Currency) && notional.Amount > maxNotional.Amount)
             {
                 return $"NOTIONAL_EXCEEDS_MAX: {notional} > {maxNotional}";
             }
 
-            if (!close && instrument.MinNotional is { } minNotional && notional.Currency.Equals(minNotional.Currency) && notional.Amount < minNotional.Amount)
+            if (!amended && !close && instrument.MinNotional is { } minNotional && notional.Currency.Equals(minNotional.Currency) && notional.Amount < minNotional.Amount)
             {
                 return $"NOTIONAL_LESS_THAN_MIN: {notional} < {minNotional}";
             }
@@ -714,32 +805,39 @@ public sealed class OrderPolicy : Component
                 return string.Create(CultureInfo.InvariantCulture, $"NOTIONAL_EXCEEDS_MAX_PER_ORDER: {notional} > {maxPerOrder}");
             }
 
-            Price? reference = ReferencePrice(order);
             if (order.IsQuoteQuantity && (instrument.Multiplier.IsZero || reference is { Value: <= 0m }))
             {
                 return "INVALID_QUOTE_CONVERSION: a positive price and multiplier are required";
             }
 
-            Quantity Contracts(Price price) => order.IsQuoteQuantity
-                ? instrument.MakeQuantity(order.Quantity.Value / (instrument.Multiplier.Value * (instrument.IsInverse ? 1m : price.Value)))
-                : order.Quantity;
+            Quantity Contracts(Price at, Quantity of) => order.IsQuoteQuantity
+                ? instrument.MakeQuantity(of.Value / (instrument.Multiplier.Value * (instrument.IsInverse ? 1m : at.Value)))
+                : of;
+
+            // What the order already working holds against the account. Free balance is already net of
+            // it, so an amendment is judged on the growth alone - the same credit SimulatedExchange
+            // gives a modify for the reservation the order already has.
+            Quantity currentLeaves = order.IsQuoteQuantity ? order.Quantity : order.LeavesQuantity;
+            Price? currentReference = ReferencePrice(order);
+
             if (_config.CheckCashBalance && _cache.AccountForVenue(order.MarketKey.Venue) is CashAccount cash && !order.IsReduceOnly)
             {
                 // A quote-quantity buy costs exactly the amount it names; a sell of that much quote currency has to
                 // deliver the base it converts to at the reference price.
-                Money required;
-                if (order.IsQuoteQuantity && order.IsBuy)
-                {
-                    required = notional;
-                }
-                else if (reference is { } cashPrice)
-                {
-                    Quantity size = Contracts(cashPrice);
-                    required = cash.CalculateBalanceLocked(instrument, order.Side, size, cashPrice);
-                }
-                else
+                Money? CashRequired(Quantity of, Price? at) =>
+                    order.IsQuoteQuantity && order.IsBuy ? Cost(instrument, of, at, quote: true)
+                    : at is { } cashPrice ? cash.CalculateBalanceLocked(instrument, order.Side, Contracts(cashPrice, of), cashPrice)
+                    : null;
+
+                if (CashRequired(effectiveQuantity, reference) is not { } required)
                 {
                     return null;
+                }
+
+                if (amended && CashRequired(currentLeaves, currentReference) is { } alreadyHeld
+                    && alreadyHeld.Currency.Equals(required.Currency))
+                {
+                    required = new Money(Math.Max(0m, required.Amount - alreadyHeld.Amount), required.Currency);
                 }
 
                 if (pending is { SharedExitInventory: false })
@@ -759,10 +857,19 @@ public sealed class OrderPolicy : Component
             // free of it, and an order that needs more than that is one the account cannot carry. Anything that
             // reduces is let through, because closing a position gives margin back rather than asking for more.
             if (_config.CheckMargin && reference is { } refPx && _cache.AccountForVenue(order.MarketKey.Venue) is MarginAccount marginAccount
-                && !order.IsReduceOnly && !WouldReduce(order))
+                && !order.IsReduceOnly && !WouldReduce(order, effectiveQuantity))
             {
-                Quantity size = Contracts(refPx);
+                Quantity size = Contracts(refPx, effectiveQuantity);
                 Money required = AdditionalMargin(marginAccount, instrument, order, size, refPx, pending);
+                if (amended && currentReference is { } heldPx)
+                {
+                    Money alreadyHeld = AdditionalMargin(marginAccount, instrument, order, Contracts(heldPx, currentLeaves), heldPx, pending: null);
+                    if (alreadyHeld.Currency.Equals(required.Currency))
+                    {
+                        required = new Money(Math.Max(0m, required.Amount - alreadyHeld.Amount), required.Currency);
+                    }
+                }
+
                 required = pending?.Reserve(order.MarketKey.Venue, required) ?? required;
                 Money free = marginAccount.BalanceFree(required.Currency) ?? Money.Zero(required.Currency);
                 if (free.Amount < required.Amount)
@@ -1028,15 +1135,14 @@ public sealed class OrderPolicy : Component
         return reference is { } px ? instrument.NotionalValue(quantity, px) : null;
     }
 
-    private Money? Notional(Instrument instrument, Order order) =>
-        Cost(instrument, order.Quantity, ReferencePrice(order), order.IsQuoteQuantity);
-
-    private Money? ExposureChange(Instrument instrument, Order order, Pending? pending)
+    private Money? ExposureChange(Instrument instrument, Order order, Pending? pending,
+        Quantity? quantity = null, Price? price = null, Price? trigger = null)
     {
-        Money? notional = Notional(instrument, order);
+        Price? reference = price ?? trigger ?? ReferencePrice(order);
+        Money? notional = Cost(instrument, quantity ?? order.Quantity, reference, order.IsQuoteQuantity);
         decimal held = _portfolio.NetPosition(instrument.Id);
         if (notional is not { } value || !Opposes(order, held) || pending?.Orders(instrument.Id) > 0 ||
-            ReferencePrice(order) is not { } px)
+            reference is not { } px)
         {
             return notional;
         }
@@ -1219,14 +1325,15 @@ public sealed class OrderPolicy : Component
     /// that stopped someone closing a losing position would turn a bad day into a worse one. Returns the reason the
     /// order cannot be sent, or null.
     /// </summary>
-    private string? CheckLimits(Instrument instrument, Order order, Pending? pending = null)
+    private string? CheckLimits(Instrument instrument, Order order, Pending? pending = null,
+        Quantity? quantity = null, Price? price = null, Price? trigger = null)
     {
         if (_limits.MaxLossPerPeriod is null && _limits.MaxDrawdown is null && _limits.MaxExposure is null)
         {
             return null;
         }
 
-        if (order.IsReduceOnly || WouldReduce(order))
+        if (order.IsReduceOnly || WouldReduce(order, quantity))
         {
             return null;
         }
@@ -1262,7 +1369,7 @@ public sealed class OrderPolicy : Component
             {
                 decimal carried = Amount(_portfolio.NetExposures(venue), currency)
                     + (pending?.Exposure(currency) ?? 0m)
-                    + (ExposureChange(instrument, order, pending) is { } notional && notional.Currency.Equals(currency) ? notional.Amount : 0m);
+                    + (ExposureChange(instrument, order, pending, quantity, price, trigger) is { } notional && notional.Currency.Equals(currency) ? notional.Amount : 0m);
                 if (carried > allowed.Amount)
                 {
                     ExposureLimitDeniedCount++;
@@ -1473,7 +1580,7 @@ public sealed class OrderPolicy : Component
     /// <summary>
     /// Denies an adding order that would pass the launch limit for this instrument. Reducing orders are left alone.
     /// </summary>
-    private string? TrimToMaxPosition(Instrument instrument, Order order)
+    private string? TrimToMaxPosition(Instrument instrument, Order order, Quantity? quantity = null)
     {
         if (_limits.MaxPositionBase is null || order.IsQuoteQuantity || order.IsReduceOnly)
         {
@@ -1487,7 +1594,7 @@ public sealed class OrderPolicy : Component
 
         decimal held = Holding(instrument);
         bool reducingSide = (held > 0m && order.IsSell) || (held < 0m && order.IsBuy);
-        if (reducingSide || WouldReduce(order))
+        if (reducingSide || WouldReduce(order, quantity))
         {
             return null;
         }
@@ -1498,12 +1605,12 @@ public sealed class OrderPolicy : Component
             return $"MAX_POSITION: position {held} is already at the cap of {cap} {instrument.BaseCurrency?.Code ?? "base"}";
         }
 
-        if (order.Quantity.Value <= room)
+        if ((quantity ?? order.Quantity).Value <= room)
         {
             return null;
         }
 
-        return $"MAX_POSITION: order {order.Quantity.Value} would exceed the cap of {cap} {instrument.BaseCurrency?.Code ?? "base"} with room {room}";
+        return $"MAX_POSITION: order {(quantity ?? order.Quantity).Value} would exceed the cap of {cap} {instrument.BaseCurrency?.Code ?? "base"} with room {room}";
     }
 
     /// <summary>
@@ -1542,15 +1649,15 @@ public sealed class OrderPolicy : Component
     private static bool Opposes(Order order, decimal holding) =>
         (holding > 0m && order.IsSell) || (holding < 0m && order.IsBuy);
 
-    private bool FitsPosition(Instrument instrument, Order order, decimal quantity)
+    private bool FitsPosition(Instrument instrument, Order order, decimal quantity, Quantity? of = null)
     {
         if (!order.IsQuoteQuantity)
         {
-            return order.Quantity.Value <= quantity;
+            return (of ?? order.Quantity).Value <= quantity;
         }
 
         return !instrument.Multiplier.IsZero && ReferencePrice(order) is { Value: > 0m } price &&
-            order.Quantity.Value <= quantity * instrument.Multiplier.Value * (instrument.IsInverse ? 1m : price.Value);
+            (of ?? order.Quantity).Value <= quantity * instrument.Multiplier.Value * (instrument.IsInverse ? 1m : price.Value);
     }
 
     private string? CheckReduction(Instrument instrument, Order order, PositionId? target)
@@ -1580,8 +1687,10 @@ public sealed class OrderPolicy : Component
             ? TrimReducingQuantity(instrument, order) : null;
     }
 
-    private bool WouldReduce(Order order)
+    // quantity, when given, is an amendment's leaves: would the order as amended still only reduce?
+    private bool WouldReduce(Order order, Quantity? quantity = null)
     {
+        Quantity effective = quantity ?? order.Quantity;
         Instrument? instrument = _cache.Instrument(order.MarketKey);
         decimal net = instrument is null ? _portfolio.NetPosition(order.MarketKey) : Holding(instrument);
         if (!Opposes(order, net))
@@ -1591,13 +1700,13 @@ public sealed class OrderPolicy : Component
 
         if (order.IsQuoteQuantity)
         {
-            return instrument is not null && FitsPosition(instrument, order, Math.Abs(net));
+            return instrument is not null && FitsPosition(instrument, order, Math.Abs(net), effective);
         }
 
         // Reducing commands are trimmed to the actual holding. A spot sale
         // sized from the fill book can require the same trim for fees.
-        return TradingState == TradingState.Reducing || order.Quantity.Value <= Math.Abs(net)
-            || (instrument is CurrencyPair && order.Quantity.Value <= Math.Abs(_portfolio.NetPosition(order.MarketKey)));
+        return TradingState == TradingState.Reducing || effective.Value <= Math.Abs(net)
+            || (instrument is CurrencyPair && effective.Value <= Math.Abs(_portfolio.NetPosition(order.MarketKey)));
     }
 
     /// <summary>Shrinks a Reducing close to the held size (stepped). Returns a deny reason when nothing remains.</summary>
