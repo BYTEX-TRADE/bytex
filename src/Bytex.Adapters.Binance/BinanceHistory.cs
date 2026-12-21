@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -48,18 +49,24 @@ public static class BinanceHistory
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(instrument);
 
+        if (candleSeries.Spec.PriceType != PriceType.Last)
+        {
+            throw new NotSupportedException("Binance trade klines require the last price.");
+        }
         List<Bar> bars = new();
+        HashSet<long> seen = [];
         int page = BinanceVenue.KlinePage(http.AccountType);
         // No limit and a start means "the window", not "a page of it". Defaulting to one page here made the
         // start/end overload - which documents itself as the bars between two times - return the first thousand and
         // stop, so anything filling a catalog with it got a silently shorter history and a backtest on it just
         // covered less time and looked fine. KuCoin's helper had this right; these two did not.
         int count = BarWindow.Wanted(limit, start, page);
-        long intervalMs = candleSeries.Spec.IntervalNanos / 1_000_000L;
+        long intervalMs = candleSeries.Spec.Aggregation == SamplingMethod.Month
+            ? 31L * 86_400_000 : candleSeries.Spec.IntervalNanos / 1_000_000L;
 
         // This venue filters by a candle's open time, so a window asked for from its own start comes back without the
         // bar that opens before it and closes inside it - the first moment of the period would be uncovered. One
-        // interval earlier is asked for, and BarWindow decides what belongs.
+        // interval earlier is asked for. Qualify actual closes before counting rows toward a cap.
         //
         // A candle row is the same twelve fields on all three families, and all three stamp element 0 with the
         // OPEN and element 6 with the CLOSE, in milliseconds, the close being one millisecond short of the next
@@ -69,7 +76,8 @@ public static class BinanceHistory
         // coin-margined one - and it needs no branch here, because it is the unit that family's instrument is
         // sized in either way.
         long? from = start is { } s ? Math.Max(0, s.ToMilliseconds() - intervalMs) : null;
-        long to = (end ?? now).ToMilliseconds();
+        long to = Math.Min((end ?? now).ToMilliseconds(), now.ToMilliseconds());
+        if (start is { } first && (first > now || (end is { } last && first > last))) { return []; }
 
         if (from is { } forwardFrom)
         {
@@ -88,17 +96,19 @@ public static class BinanceHistory
 
                 using JsonDocument forwardDoc = await http.GetPublicAsync(http.Prefix + "/klines", forward, BinanceVenue.Weights.Klines, ct).ConfigureAwait(false);
                 int read = 0;
-                long lastOpen = cursor;
+                long lastOpen = long.MinValue;
                 foreach (JsonElement k in forwardDoc.RootElement.EnumerateArray())
                 {
                     read++;
-                    lastOpen = k[0].GetInt64();
+                    long open = k[0].GetInt64();
+                    lastOpen = Math.Max(lastOpen, open);
                     UnixNanos closed = UnixNanos.FromMilliseconds(k[6].GetInt64() + 1);
+                    if (open < cursor || open > to || closed > now || closed < start!.Value || !seen.Add(open)) { continue; }
                     bars.Add(new Bar(candleSeries, instrument.MakePrice(k[1].DecValue()), instrument.MakePrice(k[2].DecValue()), instrument.MakePrice(k[3].DecValue()),
                         instrument.MakePrice(k[4].DecValue()), instrument.MakeQuantity(k[5].DecValue()), closed, closed));
                 }
 
-                if (read == 0 || read < want)
+                if (read == 0 || read < want || lastOpen < cursor)
                 {
                     // The venue had nothing more to give inside the window.
                     break;
@@ -110,7 +120,7 @@ public static class BinanceHistory
             return BarWindow.Capped(BarWindow.Closed(bars, candleSeries, start, end, now), start, count);
         }
 
-        while (bars.Count < count)
+        while (bars.Count < count && to >= 0)
         {
             int asked = Math.Min(page, count - bars.Count);
             Dictionary<string, string> query = new()
@@ -126,19 +136,22 @@ public static class BinanceHistory
             foreach (JsonElement k in doc.RootElement.EnumerateArray())
             {
                 UnixNanos close = UnixNanos.FromMilliseconds(k[6].GetInt64() + 1);
+                long open = k[0].GetInt64();
+                if (open > to || close > now || !seen.Add(open)) { continue; }
                 pageBars.Add(new Bar(candleSeries, instrument.MakePrice(k[1].DecValue()), instrument.MakePrice(k[2].DecValue()), instrument.MakePrice(k[3].DecValue()), instrument.MakePrice(k[4].DecValue()),
                     instrument.MakeQuantity(k[5].DecValue()), close, close));
             }
 
-            if (pageBars.Count == 0)
+            if (doc.RootElement.GetArrayLength() == 0)
             {
                 break;
             }
 
             bars.InsertRange(0, pageBars);
             long firstOpen = doc.RootElement[0][0].GetInt64();
+            if (firstOpen > to) { break; }
             to = firstOpen - 1;
-            if (pageBars.Count < asked)
+            if (doc.RootElement.GetArrayLength() < asked)
             {
                 // Fewer rows than were asked for: the venue has nothing older inside the window.
                 break;
@@ -188,45 +201,43 @@ public static class BinanceHistory
     {
         ArgumentNullException.ThrowIfNull(http);
         List<FundingRateUpdate> rates = new();
-        long? from = startMs;
-        while (true)
+        if (limit is <= 0) { return rates; }
+        // Missing and zero startTime both request only the latest 500 settlements.
+        // Page forward from the first positive millisecond for complete or larger windows.
+        bool tailPage = !startMs.HasValue && limit is <= 500;
+        long from = Math.Max(1L, startMs ?? 1L);
+        HashSet<long> seen = [];
+        while (!endMs.HasValue || from <= endMs.Value)
         {
+            int asked = BinanceVenue.FundingPage;
+            if (limit is { } count && (startMs.HasValue || tailPage))
+            {
+                asked = Math.Min(asked, count - rates.Count);
+                if (asked <= 0) { break; }
+            }
             Dictionary<string, string> query = new()
             {
                 ["symbol"] = BinanceVenue.ToRawSymbol(marketKey),
-                ["limit"] = BinanceVenue.FundingPage.ToString(CultureInfo.InvariantCulture),
+                ["limit"] = asked.ToString(CultureInfo.InvariantCulture),
             };
-            if (from is { } begins)
-            {
-                query["startTime"] = begins.ToString(CultureInfo.InvariantCulture);
-            }
-
-            if (endMs is { } ends)
-            {
-                query["endTime"] = ends.ToString(CultureInfo.InvariantCulture);
-            }
+            if (!tailPage) { query["startTime"] = from.ToString(CultureInfo.InvariantCulture); }
+            if (endMs is { } ends) { query["endTime"] = ends.ToString(CultureInfo.InvariantCulture); }
 
             using JsonDocument doc = await http.GetPublicAsync(http.Prefix + "/fundingRate", query, BinanceVenue.Weights.Trades, ct).ConfigureAwait(false);
-            int page = 0;
             long newest = long.MinValue;
             foreach (JsonElement r in doc.RootElement.EnumerateArray())
             {
-                page++;
                 long ms = r.Long("fundingTime");
                 newest = Math.Max(newest, ms);
+                if (ms < from || (endMs.HasValue && ms > endMs.Value) || !seen.Add(ms)) { continue; }
                 UnixNanos ts = UnixNanos.FromMilliseconds(ms);
                 rates.Add(new FundingRateUpdate(marketKey, r.Dec("fundingRate"), null, ts, ts));
             }
-
-            if (page < BinanceVenue.FundingPage || (limit is { } wanted && rates.Count >= wanted) || newest == long.MinValue)
-            {
-                break;
-            }
-
-            // One millisecond after the newest of this page, or the same page comes back for ever.
-            from = newest + 1L;
+            if (tailPage || doc.RootElement.GetArrayLength() < asked || newest < from) { break; }
+            from = checked(newest + 1L);
         }
-
-        return rates;
+        rates.Sort((a, b) => a.EventTime.CompareTo(b.EventTime));
+        if (limit is not { } cap) { return rates; }
+        return startMs is null ? [.. rates.TakeLast(cap)] : [.. rates.Take(cap)];
     }
 }

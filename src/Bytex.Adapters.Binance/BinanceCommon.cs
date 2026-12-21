@@ -274,11 +274,10 @@ public static class BinanceVenue
         }
     }
 
-    // Where each market answers when nothing is configured. Named rather than written where they are used, because
-    // the plugin declares the same four to anything that wants to know before it constructs a client, and two copies
-    // of a host is how a declaration comes to describe a venue the adapter no longer talks to.
+    // The plugin declares the same defaults the clients use for each market.
     public const string SpotHttpBase = "https://api.binance.com";
     public const string SpotWsBase = "wss://stream.binance.com:9443";
+    internal const string SpotExecutionWsBase = "wss://ws-api.binance.com:443";
     public const string UsdMFuturesHttpBase = "https://fapi.binance.com";
     public const string UsdMFuturesWsBase = "wss://fstream.binance.com";
 
@@ -430,7 +429,7 @@ public static class BinanceVenue
     public static MarketKey ToMarketKey(string rawSymbol, BinanceAccountType type, string contractType = PerpetualContractType)
     {
         bool perpetual = type == BinanceAccountType.UsdMFutures
-            && contractType == PerpetualContractType
+            && IsPerpetual(contractType)
             && !rawSymbol.Contains('_', StringComparison.Ordinal);
         string symbol = perpetual ? rawSymbol + PerpSuffix : rawSymbol;
         return new MarketKey(new Symbol(symbol), Venue);
@@ -450,6 +449,8 @@ public static class BinanceVenue
     /// delivery answers the compound "CURRENT_QUARTER DELIVERING", none of which a name would have revealed.
     /// </summary>
     public const string PerpetualContractType = "PERPETUAL";
+
+    internal static bool IsPerpetual(string contractType) => contractType is PerpetualContractType or "TRADIFI_PERPETUAL";
 
     /// <summary>
     /// Where each futures family publishes whether a contract can be traded, and they do not agree. Measured
@@ -513,6 +514,7 @@ public static class BinanceVenue
 public sealed class BinanceHttp : IDisposable
 {
     private readonly HttpClientWrapper _http;
+    private readonly HttpClientWrapper _placements;
     private readonly VenueClock _clock;
     private readonly string? _apiKey;
     private readonly string? _apiSecret;
@@ -539,7 +541,11 @@ public sealed class BinanceHttp : IDisposable
             headers["X-MBX-APIKEY"] = _apiKey;
         }
 
-        _http = new HttpClientWrapper(new Uri(BinanceVenue.HttpBase(settings)), new RateLimiter(BinanceVenue.RequestWeightPerMinute, TimeSpan.FromMinutes(1)), new RetryPolicy(), logger, defaultHeaders: headers);
+        Uri origin = new(BinanceVenue.HttpBase(settings));
+        RateLimiter limiter = new(BinanceVenue.RequestWeightPerMinute, TimeSpan.FromMinutes(1));
+        _http = new HttpClientWrapper(origin, limiter, new RetryPolicy(), logger, defaultHeaders: headers);
+        // A server error can arrive after acceptance. Never repeat a placement while its outcome is unknown.
+        _placements = new HttpClientWrapper(origin, limiter, RetryPolicy.None, logger, defaultHeaders: headers);
         _clock = new VenueClock(BinanceVenue.Venue.Value, logger);
     }
 
@@ -548,6 +554,25 @@ public sealed class BinanceHttp : IDisposable
     public string Prefix => BinanceVenue.ApiPrefix(AccountType);
 
     public bool HasCredentials => _apiKey is not null && _apiSecret is not null;
+
+    internal string SpotSubscription(long id)
+    {
+        if (_apiKey is null || _apiSecret is null || AccountType != BinanceAccountType.Spot)
+        {
+            throw new InvalidOperationException("Binance spot user streams require spot credentials.");
+        }
+
+        long timestamp = _clock.NowMs();
+        string payload = string.Create(CultureInfo.InvariantCulture,
+            $"apiKey={_apiKey}&recvWindow={_recvWindow}&timestamp={timestamp}");
+        string signature = HmacSigner.Sha256Hex(_apiSecret, payload);
+        return JsonSerializer.Serialize(new
+        {
+            id,
+            method = "userDataStream.subscribe.signature",
+            @params = new { apiKey = _apiKey, recvWindow = _recvWindow, timestamp, signature },
+        });
+    }
 
     public async Task<JsonDocument> GetPublicAsync(string path, IReadOnlyDictionary<string, string>? query = null, int weight = 1, CancellationToken ct = default) =>
         JsonDocument.Parse(await _http.GetAsync(path, query, null, weight, ct).ConfigureAwait(false));
@@ -607,17 +632,39 @@ public sealed class BinanceHttp : IDisposable
             throw new InvalidOperationException("Binance API credentials are required for this request.");
         }
 
-        query ??= new Dictionary<string, string>();
+        query = query is null ? new Dictionary<string, string>() : new Dictionary<string, string>(query);
         query["timestamp"] = _clock.NowMs().ToString(CultureInfo.InvariantCulture);
         query["recvWindow"] = _recvWindow.ToString(CultureInfo.InvariantCulture);
         string queryString = HttpClientWrapper.BuildQuery(query);
         string signature = HmacSigner.Sha256Hex(_apiSecret, queryString);
         string url = $"{path}?{queryString}&signature={signature}";
-        string text = await _http.SendAsync(method, url, null, null, null, weight, ct).ConfigureAwait(false);
-        return JsonDocument.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text);
+        HttpClientWrapper transport = method == HttpMethod.Post && (path == Prefix + "/order" || path == "/api/v3/order/cancelReplace")
+            ? _placements
+            : _http;
+        try
+        {
+            string text = await transport.SendAsync(method, url, null, null, null, weight, ct).ConfigureAwait(false);
+            return JsonDocument.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text);
+        }
+        catch (VenueHttpException e) when (IsTimestampRefusal(e.Body))
+        {
+            _clock.MarkStale();
+            throw;
+        }
     }
 
-    public void Dispose() => _http.Dispose();
+    private static bool IsTimestampRefusal(string body)
+    {
+        using JsonDocument doc = JsonDocument.Parse(body);
+        return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("code", out var code)
+            && code.ValueKind == JsonValueKind.Number && code.TryGetInt32(out int value) && value == -1021;
+    }
+
+    public void Dispose()
+    {
+        _placements.Dispose();
+        _http.Dispose();
+    }
 }
 
 internal static class Json
