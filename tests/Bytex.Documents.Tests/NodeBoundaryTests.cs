@@ -56,6 +56,25 @@ public class NodeBoundaryTests
     }
 
     [Fact]
+    public void Cooldown_ignores_closes_from_another_strategy()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("risk.cooldown", new { bars = 3 });
+        var other = h.CloseEvent() with { StrategyId = new Bytex.Core.Model.Identifiers.StrategyId("Other-001") };
+        ((IPositionEventObserver)node).OnPositionEvent(other);
+
+        var values = h.Eval(node, 1);
+        Assert.Equal(true, values["ok"]);
+        Assert.Equal(0m, values["barsLeft"]);
+
+        // Own strategy's losing close still starts the cooldown.
+        ((IPositionEventObserver)node).OnPositionEvent(h.CloseEvent());
+        var own = h.Eval(node, 2);
+        Assert.Equal(false, own["ok"]);
+        Assert.Equal(3m, own["barsLeft"]);
+    }
+
+    [Fact]
     public void Counter_preserves_the_previous_boolean_level()
     {
         using NodeHarness h = new();
