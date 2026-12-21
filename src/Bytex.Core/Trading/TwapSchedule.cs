@@ -1,5 +1,6 @@
 using System.Globalization;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -153,6 +154,18 @@ public sealed class TwapSchedule : OrderSchedule
 
     private void Send(Order parent, Slicing slicing)
     {
+        // The venue only sees the children. Check the local instruction before
+        // spawning even the first slice, including when a timer was delivered late.
+        if (parent.TimeInForce == TimeInForce.Gtd && parent.ExpireTime is { } deadline && Clock.Timestamp >= deadline)
+        {
+            Stop(parent.ClientOrderId, "the parent deadline has passed");
+            var now = Clock.Timestamp;
+            MessageBus.Send(Endpoints.OrderCoordinatorProcess, new OrderExpired(
+                parent.ModuleHostId, parent.StrategyId, parent.MarketKey, parent.ClientOrderId,
+                parent.VenueOrderId, parent.AccountId, Guid.NewGuid(), now, now));
+            return;
+        }
+
         Quantity quantity = slicing.Next();
         if (quantity.Value <= 0m)
         {
