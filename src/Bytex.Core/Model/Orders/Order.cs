@@ -446,6 +446,33 @@ public abstract class Order
     internal void SetPosition(PositionId positionId) => PositionId = positionId;
 
     /// <summary>
+    /// Resizes an order that has not been sent anywhere yet. A held one-triggers-other child is sized to what its
+    /// parent has actually filled before it is released, and that decision is this node's, made before any venue
+    /// sees the order - so it is applied here, synchronously, rather than left to an update event travelling
+    /// through a queue the submission might overtake. The caller still reports the resize as an
+    /// <see cref="OrderUpdated"/> so the record and any listener see the size that went out.
+    /// </summary>
+    internal void ResizeUnsubmitted(Quantity quantity)
+    {
+        if (!IsActiveLocal || FilledQuantity.IsPositive)
+        {
+            throw new InvalidOperationException($"Order {ClientOrderId} cannot be resized before submission in state {Status} with {FilledQuantity} filled.");
+        }
+
+        if (quantity.IsZero)
+        {
+            throw new ArgumentException("Order quantity must be positive.", nameof(quantity));
+        }
+
+        Quantity = quantity;
+        LeavesQuantity = quantity;
+        if (DisplayQuantity is { } display && display > quantity)
+        {
+            DisplayQuantity = quantity;
+        }
+    }
+
+    /// <summary>
     /// Human-readable summary of the order's defining parameters.
     /// </summary>
     public virtual string Info()
