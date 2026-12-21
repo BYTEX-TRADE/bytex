@@ -529,6 +529,16 @@ public sealed class OrderPolicy : Component
                 pending.Add(instrument.Id, ExposureChange(instrument, order, pending), _cache.PositionsOpenCount(marketKey: instrument.Id) == 0);
             }
 
+            // An opposing order in the list claims the closing credit it was
+            // just judged against, so the next one in the list is credited
+            // only with what is left. A shared exit pair is one exit with two
+            // triggers and does not claim against itself.
+            if (reason is null && instrument is not null && !order.IsReduceOnly && !pending.SharedExitInventory
+                && Opposes(order, _portfolio.NetPosition(instrument.Id)))
+            {
+                pending.ClaimClosing(instrument.Id, ClaimSize(instrument, order));
+            }
+
             if (reason is not null)
             {
                 foreach (Order o in command.OrderList.Orders)
@@ -756,10 +766,12 @@ public sealed class OrderPolicy : Component
 
             // The same question on a margin account: not what the order costs, but what has to be posted to hold it.
             // The venue reports the margin already committed as the locked part of the balance, so what is free is
-            // free of it, and an order that needs more than that is one the account cannot carry. Anything that
-            // reduces is let through, because closing a position gives margin back rather than asking for more.
+            // free of it, and an order that needs more than that is one the account cannot carry. An order against
+            // the position is asked too, not waved through: closing gives margin back only for the part of the
+            // position no working order has already claimed to close, and AdditionalMargin prices the rest.
+            // Reduce-only is the exception, because the venue itself will not let it open the other side.
             if (_config.CheckMargin && reference is { } refPx && _cache.AccountForVenue(order.MarketKey.Venue) is MarginAccount marginAccount
-                && !order.IsReduceOnly && !WouldReduce(order))
+                && !order.IsReduceOnly)
             {
                 Quantity size = Contracts(refPx);
                 Money required = AdditionalMargin(marginAccount, instrument, order, size, refPx, pending);
@@ -787,11 +799,19 @@ public sealed class OrderPolicy : Component
     private Money AdditionalMargin(MarginAccount account, Instrument instrument, Order order, Quantity size, Price price, Pending? pending)
     {
         decimal net = _portfolio.NetPosition(instrument.Id);
-        if (Opposes(order, net) && pending?.Orders(instrument.Id) is null or 0)
+        if (Opposes(order, net))
         {
             // Reserve margin for the new side without borrowing the margin
-            // that will only become available after the close executes.
-            Quantity opening = new(Math.Max(0m, size.Value - Math.Abs(net)), Math.Max(size.Precision, instrument.SizePrecision));
+            // that will only become available after the close executes. The
+            // closing credit is the position itself and can only be spent
+            // once: a working order on the same side - resting or inflight in
+            // the cache, or judged earlier in this list - has already claimed
+            // part of it, so this order is credited only with what that claim
+            // leaves behind. Crediting every opposing order with the whole
+            // position let two sells each close the same long on paper, and
+            // the second fill opened the other side with no margin held.
+            decimal unclaimed = Math.Max(0m, Math.Abs(net) - ClosingClaimed(instrument, order, pending));
+            Quantity opening = new(Math.Max(0m, size.Value - unclaimed), Math.Max(size.Precision, instrument.SizePrecision));
             return account.CalculateInitialMargin(instrument, opening, price);
         }
 
@@ -825,6 +845,49 @@ public sealed class OrderPolicy : Component
         }
 
         return account.CalculateInitialMargin(instrument, size, price);
+    }
+
+    /// <summary>
+    /// How much of the open position working orders on the same side as <paramref name="order"/> have already
+    /// claimed to close: orders resting or inflight in the cache, plus any judged earlier in the same submitted
+    /// list (those are not in the cache yet, so the two sets do not overlap). Pending update/cancel orders are
+    /// indexed as both open and inflight, so each order is counted once by id.
+    /// </summary>
+    private decimal ClosingClaimed(Instrument instrument, Order order, Pending? pending)
+    {
+        decimal claimed = pending?.ClosingClaimed(instrument.Id) ?? 0m;
+        var seen = new HashSet<ClientOrderId>();
+        foreach (Order other in _cache.OrdersOpen(marketKey: instrument.Id).Concat(_cache.OrdersInflight(marketKey: instrument.Id)))
+        {
+            if (other.ClientOrderId == order.ClientOrderId || other.Side != order.Side || !seen.Add(other.ClientOrderId))
+            {
+                continue;
+            }
+
+            claimed += ClaimSize(instrument, other);
+        }
+
+        return claimed;
+    }
+
+    /// <summary>What a working order would close if it filled: its leaves, in contracts.</summary>
+    private decimal ClaimSize(Instrument instrument, Order other)
+    {
+        if (!other.IsQuoteQuantity)
+        {
+            return other.LeavesQuantity.Value;
+        }
+
+        // A quote-quantity order states its size in currency; convert it the
+        // way CheckOrder converts the incoming order, at the price the order
+        // itself names or the side of the market it would take.
+        Price? px = other.Price ?? other.TriggerPrice ?? ReferencePrice(other);
+        if (instrument.Multiplier.IsZero || (!instrument.IsInverse && px is not { Value: > 0m }))
+        {
+            return 0m;
+        }
+
+        return other.LeavesQuantity.Value / (instrument.Multiplier.Value * (instrument.IsInverse ? 1m : px!.Value));
     }
 
     /// <summary>What can be checked about an amount of quote currency: that it is there, and that it is not absurd.</summary>
@@ -975,6 +1038,7 @@ public sealed class OrderPolicy : Component
         private readonly Dictionary<(Venue, Currency), decimal> _reserved = new();
         private readonly Dictionary<Currency, decimal> _exposure = new();
         private readonly Dictionary<MarketKey, int> _orders = new();
+        private readonly Dictionary<MarketKey, decimal> _closingClaimed = new();
 
         public int Count { get; private set; }
         public HashSet<MarketKey> NewMarkets { get; } = new();
@@ -991,6 +1055,11 @@ public sealed class OrderPolicy : Component
         public decimal Exposure(Currency currency) => _exposure.GetValueOrDefault(currency);
 
         public int Orders(MarketKey marketKey) => _orders.GetValueOrDefault(marketKey);
+
+        public decimal ClosingClaimed(MarketKey marketKey) => _closingClaimed.GetValueOrDefault(marketKey);
+
+        public void ClaimClosing(MarketKey marketKey, decimal quantity) =>
+            _closingClaimed[marketKey] = ClosingClaimed(marketKey) + quantity;
 
         public void Add(MarketKey marketKey, Money? notional, bool newMarket)
         {

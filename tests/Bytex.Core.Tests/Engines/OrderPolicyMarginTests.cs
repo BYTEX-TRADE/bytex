@@ -239,6 +239,50 @@ public class OrderPolicyMarginTests
     }
 
     [Theory]
+    // The closing credit is the position itself and can only be spent once. Long 1 BTC with nothing free: a first
+    // sell of 1 BTC closes it and needs no margin, but a second sell of 1 BTC sent separately - while the first is
+    // still working - would open a 1 BTC short, so it needs that short's whole margin at 1x. Judging it against
+    // the same long again let both through for nothing and the second fill reversed the account unmargined.
+    [InlineData(49_999, false)]
+    [InlineData(50_000, true)]
+    public void AdditionalMargin_charges_the_second_opposite_order_for_the_position_it_would_open(decimal free, bool approved)
+    {
+        RiskHarness h = Harness(50_000m + free, 50_000m);
+        h.AddPosition(Perp(), OrderSide.Buy, "1.000", "50000.00");
+
+        LimitOrder first = TestOrders.Limit("O-FIRST", Perp().Id, OrderSide.Sell, "1.000", "50000.00");
+        h.Submit(first);
+        Assert.Single(h.Forwarded);
+        h.AddAccepted(first);
+
+        h.Submit(TestOrders.Limit("O-SECOND", Perp().Id, OrderSide.Sell, "1.000", "50000.00"));
+
+        Assert.Equal(approved, h.Forwarded.Count == 2);
+        if (!approved)
+        {
+            OrderDenied denied = Assert.Single(h.Denied);
+            Assert.StartsWith("INSUFFICIENT_MARGIN", denied.Reason, StringComparison.Ordinal);
+            Assert.Contains(new Money(50_000m, Currencies.USDT).ToString(), denied.Reason, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void AdditionalMargin_spends_the_closing_credit_once_inside_an_order_list_too()
+    {
+        // The same two sells in one list: the first claims the long, so the second is judged on the short it opens.
+        RiskHarness h = Harness(50_000m, 50_000m);
+        h.AddPosition(Perp(), OrderSide.Buy, "1.000", "50000.00");
+
+        h.SubmitList(
+            TestOrders.Limit("O-FIRST", Perp().Id, OrderSide.Sell, "1.000", "50000.00"),
+            TestOrders.Limit("O-SECOND", Perp().Id, OrderSide.Sell, "1.000", "50000.00"));
+
+        Assert.Empty(h.Forwarded);
+        Assert.Equal(2, h.Denied.Count);
+        Assert.All(h.Denied, d => Assert.StartsWith("INSUFFICIENT_MARGIN", d.Reason, StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("50000.00", 7499, false)]
     [InlineData("50000.00", 7500, true)]
     [InlineData("60000.00", 7999, false)]
