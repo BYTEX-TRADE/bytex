@@ -449,7 +449,8 @@ public sealed class TimeBarAggregator : BarAggregator
         }
 
         _sourceInterval ??= bar.CandleSeries.Spec.IntervalNanos;
-        if (_sourceInterval == bar.CandleSeries.Spec.IntervalNanos)
+        // A replayed close would add its volume twice and could move the timer's last child backwards.
+        if (_sourceInterval == bar.CandleSeries.Spec.IntervalNanos && (!Builder.IsInitialized || bar.EventTime > Builder.TsLast))
         {
             base.HandleBar(bar);
         }

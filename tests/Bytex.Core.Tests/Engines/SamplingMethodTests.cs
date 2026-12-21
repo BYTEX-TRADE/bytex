@@ -565,6 +565,34 @@ public class SamplingMethodTests
         AssertBar(Assert.Single(bars), "100.00", "103.00", "98.00", "99.25", "15.000", At(5, 0));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Replayed_closes_from_one_provider_do_not_inflate_a_computed_time_bar(int repeatedMinute)
+    {
+        List<Bar> bars = [];
+        TestClock clock = new(At(0, 0));
+        TimeBarAggregator time = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/3/last"), bars.Add, clock);
+        CandleSeries source = Type("bx-sampling:v2/minute/1/last") with { Source = CandleOrigin.Provider };
+        Bar Minute(int n)
+        {
+            Price price = new(100m + n, 2);
+            return new Bar(source, price, price, price, price, new Quantity(n, 3), At(n, 0), At(n, 0));
+        }
+
+        time.Start();
+        clock.AdvanceAndRun(At(1, 0));
+        time.HandleBar(Minute(1));
+        clock.AdvanceAndRun(At(2, 0));
+        time.HandleBar(Minute(2));
+        clock.AdvanceAndRun(At(2, 1));
+        time.HandleBar(Minute(repeatedMinute) with { CreatedTime = At(2, 1) });
+        clock.AdvanceAndRun(At(3, 0));
+        time.HandleBar(Minute(3));
+
+        AssertBar(Assert.Single(bars), "101.00", "103.00", "101.00", "103.00", "6.000", At(3, 0));
+    }
+
     [Fact]
     public void Time_aggregator_refuses_a_specification_that_is_not_time_based()
     {
