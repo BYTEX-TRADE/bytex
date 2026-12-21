@@ -501,7 +501,11 @@ internal static class ConditionNodes
             TimeOnly to = P.Time("to", new TimeOnly(16, 0));
             bool inside = from <= to ? now >= from && now < to : now >= from || now < to;
             string days = P.Str("days", "mon,tue,wed,thu,fri,sat,sun");
-            string today = t.UtcDateTime.DayOfWeek.ToString()[..3].ToLowerInvariant();
+            // An overnight window belongs to the day it opened: the small hours after midnight are
+            // the tail of yesterday's window, so a Monday 22:00-02:00 window covers Tuesday 01:00
+            // and not Monday 01:00.
+            DateTime opened = from > to && now < to ? t.UtcDateTime.AddDays(-1) : t.UtcDateTime;
+            string today = opened.DayOfWeek.ToString()[..3].ToLowerInvariant();
             bool dayOk = days.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Any(d => d.Equals(today, StringComparison.OrdinalIgnoreCase));
             ctx.Set("out", inside && dayOk);
         }
