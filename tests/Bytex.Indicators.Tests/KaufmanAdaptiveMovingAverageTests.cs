@@ -1,3 +1,5 @@
+using Bytex.Core.Model;
+
 namespace Bytex.Indicators.Tests;
 
 public sealed class KaufmanAdaptiveMovingAverageTests
@@ -56,7 +58,6 @@ public sealed class KaufmanAdaptiveMovingAverageTests
 
         kama.Update(12m);
 
-        // Window 13, 12, 12: ER = 1 and SC = 0.25 again.
         Assert.Equal(1m, kama.EfficiencyRatio);
         Assert.Equal(10.7109375m, kama.Value);
     }
@@ -102,7 +103,6 @@ public sealed class KaufmanAdaptiveMovingAverageTests
             () => new KaufmanAdaptiveMovingAverage(period, fastPeriod, slowPeriod));
     }
 
-    // Fast 3 / slow 7 give exact constants: 2 / (3 + 1) = 0.5, 2 / (7 + 1) = 0.25.
     private static KaufmanAdaptiveMovingAverage Feed(params decimal[] prices)
     {
         var kama = new KaufmanAdaptiveMovingAverage(period: 2, fastPeriod: 3, slowPeriod: 7);
