@@ -136,6 +136,26 @@ public sealed class TimerPhaseTests
     }
 
     [Fact]
+    public void An_explicit_start_supersedes_the_saved_phase_even_after_timer_replacement()
+    {
+        using LiveClock clock = new();
+        UnixNanos start = clock.Timestamp;
+        TimeSpan interval = TimeSpan.FromHours(4);
+        clock.Resume(new Dictionary<string, TimerSchedule>(StringComparer.Ordinal)
+        {
+            ["rule"] = new TimerSchedule(start.Value - (3 * Hour), 4 * Hour),
+        });
+
+        clock.SetTimer("rule", interval, start: start);
+        Assert.Equal(start + interval, clock.NextTime("rule"));
+        clock.CancelTimer("rule");
+
+        clock.SetTimer("rule", interval);
+        Assert.Equal(0, clock.Missed);
+        Assert.True(clock.NextTime("rule") >= start + interval);
+    }
+
+    [Fact]
     public void What_a_clock_hands_over_is_what_the_next_one_resumes_from()
     {
         // The round trip, because a snapshot nothing can read back is not a snapshot. One-shot alerts are left out
