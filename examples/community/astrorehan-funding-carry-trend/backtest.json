@@ -1,0 +1,55 @@
+{
+  "engine": {
+    "runId": "sol-funding-carry-2025",
+    "stopOnRuntimeModuleFault": true
+  },
+  "start": "2025-01-01T00:00:00Z",
+  "end": "2026-01-01T00:00:00Z",
+  "venues": [
+    {
+      "venue": "BYBIT",
+      "omsType": "netting",
+      "accountType": "margin",
+      "baseCurrency": "USDT",
+      "startingBalances": ["10000 USDT"],
+      "defaultLeverage": 1,
+      "feeModel": { "kind": "makerTaker" },
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.01,
+      "probSlippage": 1,
+      "fillModelSeed": 42,
+      "latency": "00:00:00.100"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "examples/community/astrorehan-funding-carry-trend/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BYBIT/SOLUSDT-PERP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "examples/community/astrorehan-funding-carry-trend/catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BYBIT/SOLUSDT-PERP"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Astrorehan.FundingCarry.FundingCarryTrend",
+      "payload": {
+        "strategyId": "FundingCarryTrend-001",
+        "candleSeries": "bx-candle:v2/BYBIT/SOLUSDT-PERP/hour/4/last/provider",
+        "flattenAt": "2025-12-31T20:00:00Z",
+        "fastBars": 12,
+        "slowBars": 42,
+        "atrBars": 18,
+        "entryAtr": 0.5,
+        "stopAtr": 3,
+        "fundingPeriods": 3,
+        "crowdingRate": 0.0001,
+        "riskFraction": 0.005
+      }
+    }
+  ]
+}
