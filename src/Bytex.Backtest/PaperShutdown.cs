@@ -16,11 +16,12 @@ internal static class PaperShutdown
         Action<SubmitOrder, Action>? recovery = null) =>
         Flatten(strategy.StrategyId, strategy.Config, runtime, cancelOrders, closePositions, recovery);
 
-    internal static void FlattenExternal(TradingRuntime runtime)
+    internal static void FlattenExternal(TradingRuntime runtime, bool cancelOrders = true, bool closePositions = true,
+        Action<SubmitOrder, Action>? recovery = null)
     {
         if (runtime.ModuleHost.Strategy(StrategyId.External) is null)
         {
-            Flatten(StrategyId.External, null, runtime, true, true, null);
+            Flatten(StrategyId.External, null, runtime, cancelOrders, closePositions, recovery);
         }
     }
 

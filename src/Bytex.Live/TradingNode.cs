@@ -282,11 +282,14 @@ public sealed class TradingNode : IAsyncDisposable
             if (cancelOrders || closePositions)
             {
                 _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Reducing);
+                var recovery = _executionClients.OfType<Sandbox.SandboxExecutionClient>().SingleOrDefault(client => client.RecoveryCloseOnly);
                 foreach (Strategy strategy in _tradingRuntime.ModuleHost.Strategies)
                 {
-                    var recovery = _executionClients.OfType<Sandbox.SandboxExecutionClient>().SingleOrDefault(client => client.RecoveryCloseOnly);
                     ShutdownHelper.Flatten(strategy, _tradingRuntime, cancelOrders, closePositions, recovery);
                 }
+
+                // What reconciliation adopted for no strategy is held under EXTERNAL, as the control channel's flatten knows.
+                Backtest.PaperShutdown.FlattenExternal(_tradingRuntime, cancelOrders, closePositions, recovery is null ? null : recovery.SendRecoveryReduction);
             }
 
             _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Halted);
