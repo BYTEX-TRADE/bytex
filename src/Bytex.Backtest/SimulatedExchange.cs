@@ -1519,16 +1519,46 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     /// <summary>
     /// The balance nothing has claimed yet: what is there, less the holds taken for working orders, and on a margin
     /// account less the margin its open positions are already posting.
+    ///
+    /// <para>
+    /// On a margin account "what is there" is equity - balance plus unrealized PnL at the venue's valuation price -
+    /// because that is what liquidation already judges the account by. Judging admission by the cash balance alone
+    /// let an underwater account post new margin against money it had already lost: total initial margin above
+    /// equity, effective leverage above what the venue granted, and no liquidation because maintenance was still
+    /// covered. The mirror held too: a profitable position bought no extra room.
+    /// </para>
     /// </summary>
     private decimal Free(Currency currency)
     {
         decimal claimed = _locked.GetValueOrDefault(currency);
+        decimal equity = _balances.GetValueOrDefault(currency);
         if (_config.AccountType == AccountType.Margin)
         {
             claimed += TotalInitialMargin(currency);
+            equity += UnrealizedTotal(currency);
         }
 
-        return _balances.GetValueOrDefault(currency) - claimed;
+        return equity - claimed;
+    }
+
+    /// <summary>What every open position settling in one currency is up or down, at the venue's valuation price.</summary>
+    private decimal UnrealizedTotal(Currency currency)
+    {
+        decimal total = 0m;
+        foreach ((MarketKey marketKey, VenuePosition position) in Exposure())
+        {
+            if (position.SignedQuantity == 0m
+                || !_instruments.TryGetValue(marketKey, out Instrument? instrument)
+                || !instrument.SettlementCurrency.Equals(currency)
+                || MarkPrice(marketKey) is not { } price)
+            {
+                continue;
+            }
+
+            total += Unrealized(instrument, position, price);
+        }
+
+        return total;
     }
 
     private void ApplyFillToAccount(Instrument instrument, Order order, Quantity lastQty, Price lastPx, Money commission)
