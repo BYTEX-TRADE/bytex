@@ -291,7 +291,39 @@ internal static class RiskNodes
             }
 
             Quantity wanted = new(order.FilledQuantity.Value + position.Quantity.Value, position.Quantity.Precision);
-            if (wanted.Value <= order.Quantity.Value)
+            bool undersized = wanted.Value > order.Quantity.Value;
+            bool averageAnchor = P.Str("anchor", "entry") == "averageEntry";
+
+            Price? wantedTrigger = null;
+            Price? wantedLimit = null;
+            bool priceNeedsUpdate;
+            if (stop)
+            {
+                Price? desired = _stop is { } s ? instrument.MakePrice(s) : null;
+                Price current = order.TriggerPrice ?? desired ?? instrument.MakePrice(position.AvgPxOpen);
+                if (desired is { } targetStop)
+                {
+                    bool move = averageAnchor
+                        ? targetStop.Value != current.Value
+                        : position.IsLong ? targetStop.Value > current.Value : targetStop.Value < current.Value;
+                    wantedTrigger = move ? targetStop : current;
+                }
+                else
+                {
+                    wantedTrigger = current;
+                }
+
+                priceNeedsUpdate = order.TriggerPrice is null || wantedTrigger.Value.Value != order.TriggerPrice.Value.Value;
+            }
+            else
+            {
+                Price? desired = _target is { } t ? instrument.MakePrice(t) : null;
+                Price current = order.Price ?? desired ?? instrument.MakePrice(position.AvgPxOpen);
+                wantedLimit = desired is { } targetLimit && averageAnchor ? targetLimit : current;
+                priceNeedsUpdate = order.Price is null || wantedLimit.Value.Value != order.Price.Value.Value;
+            }
+
+            if (!undersized && !priceNeedsUpdate)
             {
                 // Over-covering rather than under-covering, which reduce-only already caps: the venue will not close
                 // more than the position. Nothing to repair, and replacing it would risk the position for tidiness.
@@ -306,17 +338,9 @@ internal static class RiskNodes
             OrderSide exitSide = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
             string[] tags = [stop ? "exit:stop" : "exit:target", "node:" + NodeId];
 
-            Order replacement;
-            if (stop)
-            {
-                Price trigger = order.TriggerPrice ?? instrument.MakePrice(_stop ?? position.AvgPxOpen);
-                replacement = Services.OrderFactory.StopMarket(instrument.Id, exitSide, position.Quantity, trigger, reduceOnly: true, tags: tags);
-            }
-            else
-            {
-                Price limit = order.Price ?? instrument.MakePrice(_target ?? position.AvgPxOpen);
-                replacement = Services.OrderFactory.Limit(instrument.Id, exitSide, position.Quantity, limit, reduceOnly: true, tags: tags);
-            }
+            Order replacement = stop
+                ? Services.OrderFactory.StopMarket(instrument.Id, exitSide, position.Quantity, wantedTrigger!.Value, reduceOnly: true, tags: tags)
+                : Services.OrderFactory.Limit(instrument.Id, exitSide, position.Quantity, wantedLimit!.Value, reduceOnly: true, tags: tags);
 
             Services.SubmitOrder(replacement);
 
@@ -334,7 +358,7 @@ internal static class RiskNodes
             // A warning rather than a note: the venue refused something this node needed, and although the position
             // is covered again a person tuning a strategy on such a venue should see that it is happening.
             Services.Log.LogWarning(
-                "Node {Node}: the venue refused to resize the {Which} {Refused} to {Wanted} ({Reason}); {Replacement} was placed at that size and the refused one cancelled, so the whole position stays covered",
+                "Node {Node}: the venue refused to amend the {Which} {Refused} to {Wanted} ({Reason}); {Replacement} was placed and the refused one cancelled, so protection stays in step",
                 NodeId,
                 stop ? "stop" : "target",
                 rejectedId.Value,
@@ -747,9 +771,9 @@ internal static class RiskNodes
             }
 
             Price trigger = instrument.MakePrice(candidate);
-            Services.ModifyOrder(stopOrder, price: ActionNodes.MovedLimit(instrument, stopOrder, trigger), triggerPrice: trigger);
             _stop = candidate;
             _trailing = true;
+            Services.ModifyOrder(stopOrder, price: ActionNodes.MovedLimit(instrument, stopOrder, trigger), triggerPrice: trigger);
             ctx.Emit("trail", $"stop moved to {F(candidate)} at {F(r)}R");
         }
 
