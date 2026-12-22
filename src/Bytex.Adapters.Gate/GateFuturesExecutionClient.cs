@@ -441,7 +441,9 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             t.Str("fee").Length != 0 ? new Money(t.Dec("fee"), instrument.SettlementCurrency)
                 : instrument.CalculateCommission(filled, price, liquidity),
             liquidity,
-            t.FractionalSeconds("create_time"));
+
+            // The stream's create_time is whole seconds; create_time_ms carries the millisecond the trade happened.
+            t.Has("create_time_ms") ? t.FractionalMilliseconds("create_time_ms") : t.FractionalSeconds("create_time"));
     }
 
     private void HandleBalance(JsonElement b)
