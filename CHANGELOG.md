@@ -4,6 +4,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add the triple exponential moving average, `TripleExponentialMovingAverage`, created by name as `TEMA` and available
+  to strategy documents as `ind.tema`.
+
 ## [1.0.1]
 
 ### Engine and SDK

@@ -65,18 +65,19 @@ public sealed class ExponentialMovingAverage : MovingAverage
 
     public decimal Alpha { get; }
 
-    public override void UpdateRaw(decimal value)
-    {
-        if (!HasInputs)
-        {
-            Value = value;
-            HasInputs = true;
-        }
-        else if (value != Value)
-        {
-            Value = Alpha * value + (1m - Alpha) * Value;
-        }
+    public override void UpdateRaw(decimal value) => Store(Next(value));
 
+    /// <summary>What <see cref="MovingAverage.Value"/> becomes on this input, without taking it.</summary>
+    internal decimal Next(decimal value) =>
+        !HasInputs ? value
+        : value == Value ? Value
+        : Alpha * value + (1m - Alpha) * Value;
+
+    /// <summary>Takes the input that <see cref="Next"/> gave this result for.</summary>
+    internal void Store(decimal next)
+    {
+        Value = next;
+        HasInputs = true;
         Count++;
         IsInitialized = Count >= Period;
     }
@@ -143,6 +144,54 @@ public sealed class DoubleExponentialMovingAverage : MovingAverage
         base.Reset();
         _ema1.Reset();
         _ema2.Reset();
+    }
+}
+
+/// <summary>
+/// Triple exponential moving average (Mulloy, 1994): 3 * EMA1 - 3 * EMA2 + EMA3, where each stage smooths the one
+/// before it over the same period.
+/// </summary>
+public sealed class TripleExponentialMovingAverage : MovingAverage
+{
+    private readonly ExponentialMovingAverage _ema1;
+    private readonly ExponentialMovingAverage _ema2;
+    private readonly ExponentialMovingAverage _ema3;
+
+    public TripleExponentialMovingAverage(int period, PriceType priceType = PriceType.Last)
+        : base("TEMA", period, priceType)
+    {
+        _ema1 = new ExponentialMovingAverage(period);
+        _ema2 = new ExponentialMovingAverage(period);
+        _ema3 = new ExponentialMovingAverage(period);
+    }
+
+    public override void UpdateRaw(decimal value)
+    {
+        // Compute before storing: an input whose result cannot be represented leaves all three stages where they were.
+        decimal ema1 = _ema1.Next(value);
+        decimal ema2 = _ema2.Next(ema1);
+        decimal ema3 = _ema3.Next(ema2);
+
+        // The textbook form multiplies a price by three before subtracting. Stepping from EMA3 by the gap instead keeps
+        // every partial sum between EMA3 and the result, so it overflows only where the result itself would.
+        decimal gap = ema1 - ema2;
+        decimal next = ema3 + gap + gap + gap;
+
+        _ema1.Store(ema1);
+        _ema2.Store(ema2);
+        _ema3.Store(ema3);
+        Value = next;
+        HasInputs = true;
+        Count++;
+        IsInitialized = _ema3.IsInitialized;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema1.Reset();
+        _ema2.Reset();
+        _ema3.Reset();
     }
 }
 

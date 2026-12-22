@@ -95,6 +95,35 @@ internal static class Reference
     }
 
     /// <summary>
+    /// Mulloy's TEMA as one weighted sum over the inputs, with no running average in it. A first-value seed is the same as
+    /// the first price having stood for ever, so 3 * EMA - 3 * EMA(EMA) + EMA(EMA(EMA)) gives the input k steps back the
+    /// weight a * b^k * (3 - 3a(k + 1) + a^2 (k + 1)(k + 2) / 2), a = 2 / (period + 1) and b = 1 - a, and the first input
+    /// whatever is left of one.
+    /// </summary>
+    public static decimal[] Tema(IReadOnlyList<decimal> x, int period)
+    {
+        decimal a = 2m / (period + 1);
+        decimal[] result = new decimal[x.Count];
+        for (int i = 0; i < x.Count; i++)
+        {
+            decimal sum = 0m;
+            decimal left = 1m;
+            decimal decay = a;
+            for (int k = 0; k < i; k++)
+            {
+                decimal weight = decay * (3m - 3m * a * (k + 1) + a * a * (k + 1) * (k + 2) / 2m);
+                sum += weight * x[i - k];
+                left -= weight;
+                decay *= 1m - a;
+            }
+
+            result[i] = sum + left * x[0];
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Wilder RSI: the first average gain/loss is the simple mean of the first N changes, later ones are
     /// smoothed as (previous * (N - 1) + current) / N. No losses at all gives 100.
     /// </summary>
