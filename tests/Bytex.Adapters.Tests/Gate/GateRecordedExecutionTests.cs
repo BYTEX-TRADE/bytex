@@ -195,6 +195,20 @@ public sealed class GateRecordedExecutionTests
         Assert.Equal([OrderSide.Buy, OrderSide.Sell], f.Sink.AllOrderEvents.Cast<OrderFilled>().Select(e => e.OrderSide));
     }
 
+    [Fact]
+    public async Task A_streamed_futures_fill_keeps_the_millisecond_the_venue_stamped()
+    {
+        // futures.usertrades sends create_time in whole seconds and create_time_ms beside it.
+        using Fixture f = new();
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        f.Add("O-1");
+        f.Push("HandleUserTrade", """
+            {"id":"3335259","create_time":1790350000,"create_time_ms":1790350000321,"contract":"BTC_USDT","order_id":"900000001","size":500,"price":"83000","role":"maker","text":"t-O-1","fee":0.0009,"point_fee":0}
+            """);
+        Assert.Equal(UnixNanos.FromMilliseconds(1790350000321L),
+            Assert.IsType<OrderFilled>(Assert.Single(f.Sink.AllOrderEvents)).EventTime);
+    }
+
     [Theory]
     [InlineData("0")]
     [InlineData("-0.007")]
