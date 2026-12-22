@@ -670,7 +670,7 @@ internal static class Program
 
         Option<string?> consolidateKind = new("--kind", "-k") { Description = "quotes | trades | bars | book_deltas | book_depth | funding; all kinds when omitted" };
         Option<string?> consolidateKey = new("--key") { Description = "Instrument id or bar type; every key of the kind when omitted" };
-        Command consolidate = new("consolidate", "Rewrite a data set as one ordered file, dropping records held twice");
+        Command consolidate = new("consolidate", "Rewrite a data set as ordered files of at most 100,000 records, dropping records held twice");
         consolidate.Options.Add(path);
         consolidate.Options.Add(consolidateKind);
         consolidate.Options.Add(consolidateKey);

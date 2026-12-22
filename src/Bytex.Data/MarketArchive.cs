@@ -693,18 +693,19 @@ public sealed class MarketArchive
     }
 
     /// <summary>
-    /// Rewrites one key as a single file in time order, dropping records that appear twice.
+    /// Rewrites one key as ordered files of at most <see cref="MaxRowsPerFile"/> records, dropping records that appear
+    /// twice.
     ///
     /// <para>
-    /// It is the answer to everything <see cref="Check"/> reports: one file cannot overlap itself, its name is a
-    /// range by construction, and the duplicates a re-download leaves behind go with it. The whole key is held while
-    /// this runs, which is the one place in this class that is true - so it is a deliberate operation a person asks
-    /// for rather than something a read does on their behalf.
+    /// It is the answer to the overlaps <see cref="Check"/> reports: the new files are cut from one ordered list, so a
+    /// streaming read takes them in order, and the duplicates a re-download leaves behind go with it. The whole key is
+    /// held while this runs, which is the one place in this class that is true - so it is a deliberate operation a
+    /// person asks for rather than something a read does on their behalf.
     /// </para>
     ///
     /// <para>
-    /// The new file is written before the old ones are removed, so an interruption leaves the key readable rather
-    /// than empty.
+    /// One manifest replaces the old files with the new ones, so an interruption leaves the key as it was. The old
+    /// files are kept, and <see cref="RecoveryObjects"/> lists them as superseded.
     /// </para>
     /// <returns>How many records the key holds afterwards, or zero where there was nothing to consolidate.</returns>
     /// </summary>
@@ -743,7 +744,7 @@ public sealed class MarketArchive
     };
 
     /// <summary>
-    /// One key's files read, ordered, de-duplicated and written back as a single file.
+    /// One key's files read, ordered, de-duplicated and written back as files within the bound.
     ///
     /// <para>
     /// Two records are the same record when every field of them is, which is what a re-downloaded day leaves behind:

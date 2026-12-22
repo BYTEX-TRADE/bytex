@@ -25,15 +25,20 @@ bytex catalog info --path ./catalog
 # what would stop a streaming read: records out of order, a period held twice
 bytex catalog check --path ./catalog
 
-# rewrite one data set as a single ordered file, dropping records held twice
+# rewrite one data set as ordered files of at most 100,000 records, dropping records held twice
 bytex catalog consolidate --path ./catalog --kind quotes --key bx-market:v2/BINANCE/BTCUSDT
 ```
 
 `info` counts rows by reading each file's parquet footer, so it costs one read
 per file - cheap on a disk, a request per file against a bucket. `check` exits
-non-zero when it finds something, so a job notices; `consolidate` writes the new
-file before deleting anything, so an interruption costs a temporary file rather
-than the data.
+non-zero when it finds something, so a job notices.
+
+`consolidate` writes files of at most 100,000 records, so a large data set is
+still more than one file. An interrupted run changes nothing that is read. It
+deletes nothing either: the files it replaces stop being read but stay on disk, so
+a data set takes more space after it, not less. `info` does not show that, because
+it counts only the files that are read. `bytex catalog recovery --path ./catalog`
+lists the others. See [Archive v2](../concepts/archive-v2.md#publication-and-recovery).
 
 A CSV without a header row, or with its columns in another order, is read by
 position:
