@@ -310,4 +310,33 @@ public sealed class S3RequestTests
             Assert.Throws<InvalidDataException>(() => store.List(""));
         }
     }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("", "/")]
+    [InlineData("", "//")]
+    [InlineData("catalog", "")]
+    [InlineData("catalog", "/")]
+    [InlineData("", "bars/")]
+    [InlineData("catalog", "bars/")]
+    public async Task Only_listing_can_address_the_root_or_a_directory_prefix(string storePrefix, string key)
+    {
+        (S3ObjectStore store, Recorder wire) = Store(storePrefix);
+        wire.Response = "<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>";
+        using (store)
+        {
+            Assert.Throws<ArgumentException>(() => store.Exists(key));
+            Assert.Throws<ArgumentException>(() => store.ReadText(key));
+            Assert.Throws<ArgumentException>(() => store.Delete(key));
+            Assert.Throws<ArgumentException>(() => store.Move("keep", key));
+            Assert.Throws<ArgumentException>(() => store.Move(key, "keep"));
+            await Assert.ThrowsAsync<ArgumentException>(() => store.OpenReadAsync(key));
+            await Assert.ThrowsAsync<ArgumentException>(() => store.WriteTextAsync(key, "outside"));
+            await Assert.ThrowsAsync<ArgumentException>(() => store.WriteAsync(key, _ => Task.CompletedTask));
+            Assert.Empty(wire.Requests);
+
+            Assert.Empty(store.List(key));
+            Assert.Single(wire.Requests);
+        }
+    }
 }
