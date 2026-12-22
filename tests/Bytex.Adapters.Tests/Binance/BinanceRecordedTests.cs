@@ -269,6 +269,27 @@ public sealed class BinanceRecordedTests
         await f.Account("""{"id":0,"status":200,"result":{"subscriptionId":7}}""");
     }
 
+    [Theory]
+    [InlineData(Spot)]
+    [InlineData(Usd)]
+    [InlineData(Coin)]
+    public async Task User_stream_does_not_cancel_a_tracked_order_on_another_symbol(BinanceAccountType type)
+    {
+        using Fixture f = new(type);
+        var order = f.Add();
+        if (type == Spot) { await Admit(f); }
+
+        string Cancel(string symbol) => type == Spot
+            ? $$"""{"e":"executionReport","s":"{{symbol}}","c":"external","x":"CANCELED","X":"CANCELED","i":28,"E":1200}"""
+            : $$$"""{"e":"ORDER_TRADE_UPDATE","E":1200,"o":{"s":"{{{symbol}}}","c":"external","x":"CANCELED","X":"CANCELED","i":28}}""";
+
+        await f.Account(Cancel(type == Coin ? "ETHUSD_PERP" : "ETHUSDT"));
+        Assert.Empty(f.Sink.AllOrderEvents);
+
+        await f.Account(Cancel(f.Instrument.RawSymbol.Value));
+        Assert.Equal(order.ClientOrderId, Assert.IsType<OrderCanceled>(Assert.Single(f.Sink.AllOrderEvents)).ClientOrderId);
+    }
+
     [Fact]
     public async Task Spot_subscription_envelopes_must_belong_to_the_acknowledged_subscription()
     {

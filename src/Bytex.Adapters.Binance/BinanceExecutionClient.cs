@@ -390,7 +390,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         VenueOrderId venueOrderId = new(o.Long("i").ToString(CultureInfo.InvariantCulture));
         // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
         // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(EngineId(clientOrderIdText).Value, venueOrderId.Value) is not { } order)
+        if (OrderPlacedHere(EngineId(clientOrderIdText).Value, venueOrderId.Value) is not { } order
+            || (o.StrOpt("s") is { Length: > 0 } symbol && BinanceVenue.ToMarketKey(symbol, _config.AccountType) != order.MarketKey))
         {
             return;
         }
