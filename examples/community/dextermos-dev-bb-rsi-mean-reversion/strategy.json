@@ -1,0 +1,71 @@
+{
+  "schemaVersion": "2.0",
+  "id": "dextermos-dev-bb-rsi-mean-reversion",
+  "name": "Bollinger RSI Mean Reversion",
+  "description": "Enters long on 1m bars when price closes below the lower Bollinger band (20, 2.0) with RSI(14) oversold (< 32), targeting a reversion to the Bollinger middle band with an ATR-buffered stop below the lower band.",
+  "metadata": {
+    "template": false,
+    "tags": ["mean-reversion", "bollinger", "rsi", "community"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "simple",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "bbPeriod", "type": "int", "label": "Bollinger period", "value": "20", "min": "10", "max": "100", "step": "1" },
+    { "name": "bbStdDev", "type": "decimal", "label": "Bollinger std dev", "value": "2.0", "min": "1.0", "max": "4.0", "step": "0.1" },
+    { "name": "rsiPeriod", "type": "int", "label": "RSI period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "rsiEntry", "type": "decimal", "label": "RSI oversold threshold", "value": "32", "min": "10", "max": "45", "step": "1" },
+    { "name": "bufferAtr", "type": "decimal", "label": "Stop buffer below lower band (ATR)", "value": "1.0", "min": "0.2", "max": "3.0", "step": "0.1" },
+    { "name": "size", "type": "decimal", "label": "Trade size (BTC)", "value": "0.25", "min": "0.001", "max": "10", "step": "0.05" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "bb", "type": "ind.bbands", "params": { "period": { "$param": "bbPeriod" }, "k": { "$param": "bbStdDev" } } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": { "$param": "rsiPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "belowLower", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "oversold", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "rsiEntry" } } },
+    { "id": "setup", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": { "$param": "size" } }, "onlyWhenFlat": true } },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "bufferAtr" } } },
+        "target": { "unit": "level", "value": "0" },
+        "trail": { "enabled": false, "afterR": "1", "to": "breakeven", "value": "0" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "bb:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "belowLower:a" },
+    { "from": "bb:lower", "to": "belowLower:b" },
+    { "from": "rsi:value", "to": "oversold:a" },
+    { "from": "belowLower:out", "to": "setup:a" },
+    { "from": "oversold:out", "to": "setup:b" },
+    { "from": "setup:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "bb:lower", "to": "protect:stopLevel" },
+    { "from": "bb:middle", "to": "protect:targetLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["belowLower", "oversold", "setup"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}
