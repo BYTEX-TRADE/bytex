@@ -43,6 +43,10 @@ public static class KucoinHistory
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(instrument);
+        if (candleSeries.Spec.PriceType != PriceType.Last)
+        {
+            throw new NotSupportedException($"KuCoin trade candles cannot supply {candleSeries.Spec.PriceType} bars.");
+        }
 
         // One entry point for both of the venue's markets, because a caller storing history has an instrument and a
         // window and no business knowing that this venue answers for them out of two different APIs on two hosts.

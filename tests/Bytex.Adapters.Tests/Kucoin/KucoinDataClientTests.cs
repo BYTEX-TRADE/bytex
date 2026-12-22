@@ -166,6 +166,26 @@ public sealed class KucoinDataClientTests
     }
 
     [Fact]
+    public async Task Kucoin_trade_candles_preserve_the_last_price_series()
+    {
+        await using Rig rig = await new Rig(handleRevisedBars: true).ConnectAsync();
+        var bid = new CandleSeries(_btc, new SamplingRule(1, SamplingMethod.Minute, PriceType.Bid));
+        await rig.Client.SubscribeAsync(Commands.Bars(_candleSeries), CancellationToken.None);
+        await rig.NextControlAsync();
+        await rig.Client.SubscribeAsync(Commands.Bars(bid), CancellationToken.None);
+
+        await rig.Session.SendTextAsync(KucoinPayloads.Candle(FormingStart, "100", "101", "105", "99", "2.5"));
+        Assert.Equal(_candleSeries, Assert.IsType<Bar>(await rig.Sink.NextDataAsync()).CandleSeries);
+        Assert.IsType<SubscribeBars>(Assert.Single(rig.Sink.SubscriptionFailures).Command);
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeBars(bid, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Session.SendTextAsync(KucoinPayloads.Candle(FormingStart, "100", "102", "105", "99", "3"));
+        await rig.Session.SendTextAsync(KucoinPayloads.Match);
+        Assert.Equal(102m, Assert.IsType<Bar>(await rig.Sink.NextDataAsync()).Close.Value);
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+    }
+
+    [Fact]
     public async Task A_subscription_the_venue_does_not_offer_is_refused_with_a_reason()
     {
         await using Rig rig = await new Rig().ConnectAsync();

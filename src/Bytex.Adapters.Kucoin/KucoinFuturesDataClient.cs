@@ -174,7 +174,7 @@ public sealed class KucoinFuturesDataClient : DataClientBase
             case SubscribeTradeTicks t:
                 AddTopic($"/contractMarket/execution:{Raw(t.MarketKey)}");
                 break;
-            case SubscribeBars b when b.CandleSeries.IsProvider:
+            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last:
                 {
                     _ = KucoinFuturesVenue.Granularity(b.CandleSeries.Spec);
                     string topic = $"/contractMarket/limitCandle:{Raw(b.CandleSeries.MarketKey)}_{Candles(b.CandleSeries.Spec)}";
@@ -214,7 +214,8 @@ public sealed class KucoinFuturesDataClient : DataClientBase
         {
             UnsubscribeQuoteTicks q => $"/contractMarket/tickerV2:{Raw(q.MarketKey)}",
             UnsubscribeTradeTicks t => $"/contractMarket/execution:{Raw(t.MarketKey)}",
-            UnsubscribeBars b => $"/contractMarket/limitCandle:{Raw(b.CandleSeries.MarketKey)}_{Candles(b.CandleSeries.Spec)}",
+            UnsubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last =>
+                $"/contractMarket/limitCandle:{Raw(b.CandleSeries.MarketKey)}_{Candles(b.CandleSeries.Spec)}",
             UnsubscribeOrderBookDeltas d => $"/contractMarket/level2Depth50:{Raw(d.MarketKey)}",
             UnsubscribeIndexPrices i => $"/contract/instrument:{Raw(i.MarketKey)}",
             UnsubscribeMarkPrices m => $"/contract/instrument:{Raw(m.MarketKey)}",

@@ -461,6 +461,24 @@ public sealed class KucoinFuturesDataClientTests
     }
 
     [Fact]
+    public async Task Kucoin_trade_candles_preserve_the_last_price_series()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var mark = new CandleSeries(_btc, new SamplingRule(1, SamplingMethod.Minute, PriceType.Mark));
+        await rig.Client.RequestAsync(Commands.RequestBars(mark, null, null, 1), CancellationToken.None);
+        Assert.True((await rig.Sink.NextResponseAsync()).IsError);
+        Assert.Empty(rig.Server.RequestsTo("/api/v1/kline/query"));
+
+        await rig.Client.SubscribeAsync(Commands.Bars(_candleSeries), CancellationToken.None);
+        await rig.NextControlAsync();
+        await rig.Client.SubscribeAsync(Commands.Bars(mark), CancellationToken.None);
+        Assert.IsType<SubscribeBars>(Assert.Single(rig.Sink.SubscriptionFailures).Command);
+        await rig.Client.UnsubscribeAsync(new UnsubscribeBars(mark, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Trades(_btc), CancellationToken.None);
+        Assert.Equal("/contractMarket/execution:XBTUSDTM", (await rig.NextControlAsync()).GetProperty("topic").GetString());
+    }
+
+    [Fact]
     public async Task Six_hour_candles_are_refused_before_any_stream_or_seed_request()
     {
         await using Rig rig = await new Rig().ConnectAsync();
