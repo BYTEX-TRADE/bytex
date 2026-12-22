@@ -1395,8 +1395,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 // The whole resulting position may move into a higher tier, including the contracts already held.
                 VenuePosition projected = new(current.SignedQuantity, current.AvgPx);
                 projected.Apply(order.Side, quantity.Value, price.Value, instrument);
-                Money after = Initial(new Quantity(held + quantity.Value, quantity.Precision), instrument.MakePrice(projected.AvgPx));
-                Money before = Initial(new Quantity(held, quantity.Precision), instrument.MakePrice(current.AvgPx));
+                Money after = Initial(new Quantity(held + quantity.Value, quantity.Precision), Price.FromDecimal(projected.AvgPx));
+                Money before = Initial(new Quantity(held, quantity.Precision), Price.FromDecimal(current.AvgPx));
                 margin = new Money(after.Amount - before.Amount, after.Currency);
             }
             else
@@ -1665,7 +1665,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         {
             Instrument instrument = _instruments[marketKey];
             Quantity quantity = new(Math.Abs(position.SignedQuantity), instrument.SizePrecision);
-            Price price = instrument.MakePrice(position.AvgPx);
+            // An average of valid executions can fall between ticks.
+            Price price = Price.FromDecimal(position.AvgPx);
             MarginRequest request = new(instrument, quantity, price, Leverage(marketKey));
             Money initial = _config.MarginModel.Initial(request);
             Money maintenance = _config.MarginModel.Maintenance(request);
