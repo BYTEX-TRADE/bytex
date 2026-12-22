@@ -270,6 +270,24 @@ public class InstrumentTests
     }
 
     [Fact]
+    public void Commission_is_a_share_of_the_exact_notional_rounded_once()
+    {
+        // A dollar-quoted pair: the notional is worth 0.5 * 25.01 = 12.505 USD, which on its own would round to 12.50.
+        CurrencyPair pair = new(BtcUsdtSpec() with
+        {
+            Id = MarketKey.Parse("bx-market:v2/COINBASE/BTCUSD"),
+            QuoteCurrency = Currencies.USD,
+            TakerFee = 0.0004m,
+        });
+
+        // 4 bps of 12.505 is 0.005002 USD, just over half a cent: one cent. Taking 4 bps of 12.50 gives exactly
+        // 0.005, which ties to even at zero.
+        Money commission = pair.CalculateCommission(Quantity.Parse("0.500000"), Price.Parse("25.01"), LiquiditySide.Taker);
+
+        Assert.Equal(new Money(0.01m, Currencies.USD), commission);
+    }
+
+    [Fact]
     public void A_negative_maker_fee_is_a_rebate()
     {
         CryptoPerpetual perp = new(EthPerpSpec() with { MakerFee = -0.0001m });
