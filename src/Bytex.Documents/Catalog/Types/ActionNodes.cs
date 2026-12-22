@@ -1107,8 +1107,11 @@ internal static class ActionNodes
                 {
                     _pendingFilled = true;
                     Price target = instrument.MakePrice(isLong ? level.Price * (1m + profit) : level.Price * (1m - profit));
+                    // A market already past the target is a profit there to take: sent post-only, the exit would be refused
+                    // for crossing and the level would leave the grid holding what it bought.
+                    bool through = MarketPrice(ctx) is { } market && (isLong ? target.Value <= market : target.Value >= market);
                     LimitOrder order = Services.OrderFactory.Limit(instrument.Id, isLong ? OrderSide.Sell : OrderSide.Buy, instrument.MakeQuantity(level.Size), target,
-                        Tif(P.Str("tif", "gtc")), postOnly: P.Bool("postOnly", true), tags: ["grid:" + level.Key, "grid:exit", "node:" + NodeId]);
+                        Tif(P.Str("tif", "gtc")), postOnly: P.Bool("postOnly", true) && !through, tags: ["grid:" + level.Key, "grid:exit", "node:" + NodeId]);
                     level.Exit.Track(order, ctx.Index);
                     Services.SubmitOrder(order);
                     ctx.Emit("order", $"level {level.Key} entered at {F(level.Price)}; taking the profit at {F(target.Value)}");
