@@ -94,6 +94,39 @@ public sealed class TimeInForceTests
     }
 
     [Fact]
+    public void Gtd_order_expires_at_its_time_when_no_data_arrives_then()
+    {
+        // Expiry 2500, and the next data only at 3000: the venue does not wait for a tick to expire the order.
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99.50m), TimeInForce.Gtd, Scripted.Ms(2500))))
+            .At(2700, s => s.Note("status " + order!.Status))
+            .Quote(3000, 100.00m, 100.10m)
+            .Run();
+
+        Assert.Contains("2700|status Expired", sim.Strategy.Journal);
+        Assert.Equal(Scripted.Ms(2500), order!.TsClosed);
+    }
+
+    [Fact]
+    public void Day_order_expires_at_the_session_end_when_no_data_arrives_then()
+    {
+        // Placed on day 0, next data an hour into day 1: the order is gone at midnight, not at that next quote.
+        const long day = 86_400_000L;
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99.50m), TimeInForce.Day)))
+            .At(day + 1_800_000L, s => s.Note("status " + order!.Status))
+            .Quote(day + 3_600_000L, 100.00m, 100.10m)
+            .Run();
+
+        Assert.Contains("88200000|status Expired", sim.Strategy.Journal);
+        Assert.Equal(Scripted.Ms(day), order!.TsClosed);
+    }
+
+    [Fact]
     public void Gtd_stop_order_expires_like_any_other_resting_order()
     {
         using SimHarness sim = SimHarness.Spot();
@@ -181,7 +214,7 @@ public sealed class TimeInForceTests
     }
 
     [Fact]
-    public void Day_order_expires_at_the_first_bar_of_the_next_day_and_not_before()
+    public void Day_order_expires_when_the_utc_day_rolls_over_and_not_before()
     {
         using SimHarness sim = SimHarness.Spot();
         LimitOrder? order = null;
@@ -193,7 +226,7 @@ public sealed class TimeInForceTests
 
         Assert.Empty(sim.Fills(order!));
         Assert.Equal(OrderStatus.Expired, order!.Status);
-        Assert.Equal(Scripted.Ms(86_400_500), order.TsClosed);
+        Assert.Equal(Scripted.Ms(86_400_000), order.TsClosed); // at the rollover, not at the next quote
     }
 
     [Fact]

@@ -456,11 +456,17 @@ public sealed class BacktestEngine : IDisposable
                 {
                     at = due < _clock.Timestamp ? _clock.Timestamp : due;
                 }
+
+                if (exchange.NextExpiry is { } expiry && expiry < at)
+                {
+                    at = expiry < _clock.Timestamp ? _clock.Timestamp : expiry;
+                }
             }
 
             IReadOnlyList<TimeEventHandler> handlers = _clock.AdvanceTime(at);
             foreach (SimulatedExchange exchange in _exchanges.Values)
             {
+                exchange.ExpireDue(at);
                 exchange.ProcessDueCommands(at);
             }
 

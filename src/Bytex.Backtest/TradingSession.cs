@@ -58,4 +58,11 @@ public readonly record struct TradingSession(TimeSpan End)
 
     /// <summary>Whether a session boundary lies between when an order was accepted and now.</summary>
     public bool HasEnded(UnixNanos placed, UnixNanos now) => SessionOf(now) > SessionOf(placed);
+
+    /// <summary>The first instant that belongs to the session after the one <paramref name="placed"/> is in.</summary>
+    internal UnixNanos EndOf(UnixNanos placed)
+    {
+        DateTime day = SessionOf(placed).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        return UnixNanos.FromDateTime(day + (IsContinuous ? TimeSpan.FromDays(1) : End));
+    }
 }
