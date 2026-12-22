@@ -296,6 +296,11 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
                 {
                     throw new InvalidDataException("A listed object requires one key and one nonnegative size.");
                 }
+                // The S3 console represents folders with empty objects, including the catalog prefix itself.
+                if (size == 0 && key.EndsWith('/'))
+                {
+                    continue;
+                }
                 found.Add(new StoredObject(Relative(key), size));
             }
 

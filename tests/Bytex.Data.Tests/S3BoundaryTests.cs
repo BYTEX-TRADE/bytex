@@ -116,6 +116,33 @@ public sealed class S3BoundaryTests
     }
 
     [Fact]
+    public void S3_folder_markers_do_not_count_as_catalog_files_across_listing_pages()
+    {
+        using Wire wire = new(request => new StringContent(
+            request.RequestUri!.Query.Contains("continuation-token=", StringComparison.Ordinal)
+                ? """
+                  <ListBucketResult>
+                      <IsTruncated>false</IsTruncated>
+                      <Contents><Key>catalog/quotes/part.parquet</Key><Size>42</Size></Contents>
+                      <Contents><Key>catalog/ready</Key><Size>0</Size></Contents>
+                  </ListBucketResult>
+                  """
+                : """
+                  <ListBucketResult>
+                      <IsTruncated>true</IsTruncated>
+                      <NextContinuationToken>next</NextContinuationToken>
+                      <Contents><Key>catalog/</Key><Size>0</Size></Contents>
+                      <Contents><Key>catalog/quotes/</Key><Size>0</Size></Contents>
+                  </ListBucketResult>
+                  """));
+        using HttpClient client = new(wire);
+        using S3ObjectStore store = new(Config with { Prefix = "catalog" }, Credentials, client);
+
+        Assert.Equal(new[] { new StoredObject("quotes/part.parquet", 42), new StoredObject("ready", 0) }, store.List(""));
+        Assert.Equal(2, wire.Calls);
+    }
+
+    [Fact]
     public void Prefixed_xml_and_mixed_case_pagination_retain_all_keys()
     {
         using Wire wire = new(request =>
