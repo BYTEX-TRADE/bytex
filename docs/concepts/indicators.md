@@ -17,6 +17,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | HMA | `HullMovingAverage(period)` | `Value` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
+| Stochastic RSI (`STOCHRSI`) | `StochasticRsi(rsiPeriod, stochasticPeriod)` | `Value` 0–100 (50 on flat RSI range; initializes after `rsiPeriod + stochasticPeriod` bars) |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
