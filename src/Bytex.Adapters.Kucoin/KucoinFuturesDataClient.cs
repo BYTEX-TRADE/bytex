@@ -262,8 +262,18 @@ public sealed class KucoinFuturesDataClient : DataClientBase
     /// <summary>
     /// What the candle topic calls a bar length. The socket names it the way spot does - "1min", "4hour" - while the
     /// REST endpoint on this same market wants a number of minutes. Two spellings of one fact on one venue.
+    /// <para>
+    /// The spelling is spot's but the set is not: this market keeps no six-hour candle. Its topic acknowledges
+    /// <c>_6hour</c> and then never sends a message, and its REST read refuses granularity 360 - measured on
+    /// 2026-12-16 - so the length is refused here, as <see cref="KucoinFuturesVenue.Granularity"/> refuses it, rather
+    /// than subscribed to a stream that stays silent.
+    /// </para>
     /// </summary>
-    private static string Candles(SamplingRule spec) => KucoinVenue.Interval(spec);
+    private static string Candles(SamplingRule spec) => spec is { Aggregation: SamplingMethod.Hour, Step: 6 }
+        ? throw new NotSupportedException(
+            $"KuCoin futures does not keep {spec} candles: its candle topic acknowledges a six-hour subscription and never "
+            + "sends one. It keeps 1, 3, 5, 15 and 30 minutes, 1, 2, 4, 8 and 12 hours, a day, a week and a month.")
+        : KucoinVenue.Interval(spec);
 
     private void AddTopic(string topic, Type? kind = null)
     {

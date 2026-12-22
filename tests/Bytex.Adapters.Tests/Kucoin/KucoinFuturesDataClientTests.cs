@@ -195,6 +195,23 @@ public sealed class KucoinFuturesDataClientTests
             m => Assert.False(m.GetProperty("privateChannel").GetBoolean()));
     }
 
+    [Fact]
+    public async Task A_six_hour_bar_is_refused_rather_than_subscribed_to_a_topic_that_never_sends()
+    {
+        // Measured on 2026-12-16: /contractMarket/limitCandle:XBTUSDTM_6hour is acknowledged like any other topic and
+        // then sends nothing - not one message in forty seconds, while 4hour sent thirty on the same connection - and
+        // the REST read refuses granularity 360 with 300000 "Unsupported granularity". This market keeps no six-hour
+        // candle, so a subscription to one is a bar stream that stays silent for ever.
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        await Assert.ThrowsAsync<NotSupportedException>(() => rig.Client.SubscribeAsync(
+            Commands.Bars(CandleSeries.Parse("bx-candle:v2/KUCOIN/XBTUSDT-PERP/hour/6/last/provider")), CancellationToken.None));
+
+        // And nothing was sent for it: the next message on the socket is the next subscription's.
+        await rig.Client.SubscribeAsync(Commands.Quotes(_btc), CancellationToken.None);
+        Assert.Equal("/contractMarket/tickerV2:XBTUSDTM", (await rig.NextControlAsync()).GetProperty("topic").GetString());
+    }
+
     // ----- the unit every size arrives in -----
 
     [Fact]
