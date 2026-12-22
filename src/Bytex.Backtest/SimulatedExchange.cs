@@ -766,6 +766,15 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             _inflight.Dequeue();
             action(new UnixNanos(priority.Due));
         }
+
+        // A held exit was accepted here, so its own expiry runs while it waits for its entry.
+        foreach (Order child in _pendingChildren.Where(c => c.ExpireTime is { } deadline && now >= deadline).ToList())
+        {
+            if (_pendingChildren.Remove(child))
+            {
+                OnExpired(child, now);
+            }
+        }
     }
 
     /// <summary>
