@@ -669,4 +669,20 @@ public sealed class OkxDataClientTests
             Assert.Single(rig.Sink.SubscriptionFailures);
         }
     }
+
+    [Fact]
+    public async Task Funding_excludes_a_settlement_before_a_submillisecond_start()
+    {
+        await using Rig rig = new(OkxInstrumentType.Swap);
+        await rig.ConnectAsync();
+        UnixNanos start = UnixNanos.FromMilliseconds(1_699_970_400_000L).AddNanos(1);
+
+        await rig.Client.RequestAsync(Commands.RequestFundingRates(_perpetual, start, null, null), CancellationToken.None);
+        DataResponse response = await rig.Sink.NextResponseAsync();
+
+        Assert.Null(response.Error);
+        FundingRateUpdate rate = Assert.IsType<FundingRateUpdate>(Assert.Single(response.Data));
+        Assert.Equal(UnixNanos.FromMilliseconds(1_699_999_200_000L), rate.EventTime);
+        Assert.True(rate.EventTime >= start);
+    }
 }
