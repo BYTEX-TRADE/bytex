@@ -89,4 +89,20 @@ public sealed class CsvEdgeCaseTests : IDisposable
 
         Assert.Single(CsvLoader.LoadBars(path, TestInstruments.BtcUsdt(), Sample.BtcMinute));
     }
+
+    [Fact]
+    public void Whitespace_inside_quoted_fields_is_preserved_while_unquoted_padding_is_trimmed()
+    {
+        string path = _temp.WriteLines(
+            "trades.csv",
+            "timestamp,price,size,side,trade_id",
+            "2026-09-27T00:00:00Z,100.0,1.0,buy,\"  t-1  \"",
+            "2026-09-27T00:00:01Z,101.0,2.0,sell,  t-2  ");
+
+        IReadOnlyList<TradeTick> trades = CsvLoader.LoadTradeTicks(path, TestInstruments.BtcUsdt());
+
+        Assert.Equal(2, trades.Count);
+        Assert.Equal("  t-1  ", trades[0].TradeId.Value);
+        Assert.Equal("t-2", trades[1].TradeId.Value);
+    }
 }
