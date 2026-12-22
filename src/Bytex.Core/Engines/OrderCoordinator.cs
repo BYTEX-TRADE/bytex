@@ -1391,8 +1391,8 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
 
         if (!order.IsClosed && (report.Quantity.Value != order.Quantity.Value ||
-            (report.Price is { } px && (order.Price is not null || order is MarketToLimitOrder) && order.Price?.Value != px.Value) ||
-            (report.TriggerPrice is { } tpx && order.TriggerPrice is { } current && tpx.Value != current.Value)))
+            (report.Price is { } px && (order.Price is not null || order is MarketToLimitOrder or TrailingStopLimitOrder) && order.Price?.Value != px.Value) ||
+            (report.TriggerPrice is { } tpx && (order.TriggerPrice is not null || order is TrailingStopMarketOrder or TrailingStopLimitOrder) && order.TriggerPrice?.Value != tpx.Value)))
         {
             ApplyReported(new OrderUpdated(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId,
                 report.AccountId, report.Quantity, report.Price, report.TriggerPrice, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));

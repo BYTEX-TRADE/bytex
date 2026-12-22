@@ -730,6 +730,51 @@ public class OrderCoordinatorReconciliationTests
     }
 
     [Fact]
+    public void Trailing_stop_market_gets_its_venue_trigger_price_exactly_once()
+    {
+        ExecHarness h = new();
+        var order = h.SubmitAndAccept(TrailingStopMarketOrder.Create(TestOrders.Params("A", TestIds.BtcUsdt, OrderSide.Sell, "1.000"), trailingOffset: 100m));
+        Assert.Null(order.TriggerPrice);
+
+        var report = Report("V-A", OrderStatus.Accepted, "1.000", "0.000", "A", OrderSide.Sell, OrderType.TrailingStopMarket, price: null, trigger: "49500.00");
+        h.Engine.ReconcileOrderReport(report, []);
+        h.Engine.ReconcileOrderReport(report, []);
+
+        Assert.Equal(Price.Parse("49500.00"), order.TriggerPrice);
+        Assert.Null(order.Price);
+        Assert.Single(order.Events.OfType<OrderUpdated>());
+        Assert.Equal(1, h.Engine.ReconciledDifferences);
+
+        // Subsequent trailing ratchet updates the trigger price and ignores any spurious limit price.
+        var ratcheted = report with { Price = Price.Parse("49400.00"), TriggerPrice = Price.Parse("49800.00") };
+        h.Engine.ReconcileOrderReport(ratcheted, []);
+        h.Engine.ReconcileOrderReport(ratcheted, []);
+
+        Assert.Equal(Price.Parse("49800.00"), order.TriggerPrice);
+        Assert.Null(order.Price);
+        Assert.Equal(2, order.Events.OfType<OrderUpdated>().Count());
+        Assert.Equal(2, h.Engine.ReconciledDifferences);
+    }
+
+    [Fact]
+    public void Trailing_stop_limit_gets_its_venue_trigger_and_limit_prices_exactly_once()
+    {
+        ExecHarness h = new();
+        var order = h.SubmitAndAccept(TrailingStopLimitOrder.Create(TestOrders.Params("A", TestIds.BtcUsdt, OrderSide.Sell, "1.000"), trailingOffset: 100m, limitOffset: 50m));
+        Assert.Null(order.TriggerPrice);
+        Assert.Null(order.Price);
+
+        var report = Report("V-A", OrderStatus.Accepted, "1.000", "0.000", "A", OrderSide.Sell, OrderType.TrailingStopLimit, price: "49450.00", trigger: "49500.00");
+        h.Engine.ReconcileOrderReport(report, []);
+        h.Engine.ReconcileOrderReport(report, []);
+
+        Assert.Equal(Price.Parse("49500.00"), order.TriggerPrice);
+        Assert.Equal(Price.Parse("49450.00"), order.Price);
+        Assert.Single(order.Events.OfType<OrderUpdated>());
+        Assert.Equal(1, h.Engine.ReconciledDifferences);
+    }
+
+    [Fact]
     public void Reconciled_price_and_size_ignore_padding_but_count_real_amendments()
     {
         ExecHarness h = new();
