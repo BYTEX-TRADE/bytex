@@ -403,6 +403,9 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         UnixNanos ts = o.Has("uTime") ? o.Ms("uTime") : o.Has("cTime") ? o.Ms("cTime") : Clock.Timestamp;
         string status = o.Str("status");
 
+        // The first push of a spot replacement's new leg confirms the amend even when the order is no longer pending
+        // an update, as after a later amend was refused while this one was in flight.
+        bool replacementLeg = false;
         if (!IsFutures && clientOid.Length != 0)
         {
             lock (_gate)
@@ -425,10 +428,12 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 {
                     return;
                 }
+
+                replacementLeg = current == clientOid && order.VenueOrderId?.Value != venueId;
             }
         }
 
-        if (order.Status == OrderStatus.PendingUpdate && (status is "live" or "new" || IsFill(status)))
+        if ((order.Status == OrderStatus.PendingUpdate || replacementLeg) && (status is "live" or "new" || IsFill(status)))
         {
             decimal size = o.Dec("size");
             decimal limit = o.Dec("price");
@@ -914,8 +919,16 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 replacement = new Replacement(previous, previous + ReplacementSuffix);
                 if (!_replacing.TryAdd(command.ClientOrderId, replacement))
                 {
-                    throw new InvalidOperationException("The previous spot replacement is still pending.");
+                    replacement = null;
                 }
+            }
+
+            if (replacement is null)
+            {
+                // The venue has not answered the previous replacement, so there is no order id to replace yet.
+                GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                    "The previous spot replacement of this order is still pending.", Clock.Timestamp);
+                return;
             }
 
             body["clientOid"] = replacement.Previous;
