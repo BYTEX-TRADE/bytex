@@ -234,4 +234,83 @@ public sealed class CatalogBookDepthTests : IDisposable
 
         Assert.Equal(deltas, await new MarketArchive(_temp.Root).OrderBookDeltasAsync(Sample.Btc));
     }
+
+    [Fact]
+    public async Task Mixed_precision_levels_across_bids_and_asks_keep_exact_prices_and_sizes()
+    {
+        OrderBookDepth written = new(
+            Sample.Btc,
+            [
+                new BookLevel(Price.Parse("100.00"), Quantity.Parse("1"), 2),
+                new BookLevel(Price.Parse("99.995"), Quantity.Parse("0.4"), 1),
+            ],
+            [
+                new BookLevel(Price.Parse("100.005"), Quantity.Parse("0.25"), 3),
+            ],
+            RecordFlags.Snapshot,
+            42,
+            Sample.At(-5),
+            Sample.At(0));
+
+        await new MarketArchive(_temp.Root).WriteOrderBookDepthAsync([written]);
+        OrderBookDepth restored = Assert.Single(await new MarketArchive(_temp.Root).OrderBookDepthAsync(Sample.Btc));
+
+        Assert.Equal(100.00m, restored.Bids[0].Price.Value);
+        Assert.Equal(1m, restored.Bids[0].Size.Value);
+        Assert.Equal(99.995m, restored.Bids[1].Price.Value);
+        Assert.Equal(0.4m, restored.Bids[1].Size.Value);
+        Assert.Equal(100.005m, restored.Asks[0].Price.Value);
+        Assert.Equal(0.25m, restored.Asks[0].Size.Value);
+        Assert.Equal((byte)3, restored.Asks[0].Price.Precision);
+        Assert.Equal((byte)2, restored.Asks[0].Size.Precision);
+    }
+
+    [Fact]
+    public async Task Ask_only_depth_with_deeper_higher_precision_level_keeps_exact_values()
+    {
+        OrderBookDepth written = new(
+            Sample.Btc,
+            [],
+            [
+                new BookLevel(Price.Parse("50.0"), Quantity.Parse("2"), 1),
+                new BookLevel(Price.Parse("50.125"), Quantity.Parse("0.005"), 4),
+            ],
+            RecordFlags.Snapshot,
+            43,
+            Sample.At(-5),
+            Sample.At(0));
+
+        await new MarketArchive(_temp.Root).WriteOrderBookDepthAsync([written]);
+        OrderBookDepth restored = Assert.Single(await new MarketArchive(_temp.Root).OrderBookDepthAsync(Sample.Btc));
+
+        Assert.Empty(restored.Bids);
+        Assert.Equal(50.0m, restored.Asks[0].Price.Value);
+        Assert.Equal(2m, restored.Asks[0].Size.Value);
+        Assert.Equal(50.125m, restored.Asks[1].Price.Value);
+        Assert.Equal(0.005m, restored.Asks[1].Size.Value);
+        Assert.Equal(4, restored.Asks[1].Count);
+    }
+
+    [Fact]
+    public void Existing_depth_rows_keep_finer_decimals_than_the_first_level()
+    {
+        MarketArchive.DepthRow row = new()
+        {
+            PricePrecision = 2,
+            SizePrecision = 0,
+            BidPrices = [100.00m, 99.995m],
+            BidSizes = [1m, 0.4m],
+            AskPrices = [100.005m],
+            AskSizes = [0.25m],
+        };
+
+        OrderBookDepth depth = row.ToDepth(Sample.Btc);
+
+        Assert.Equal(99.995m, depth.Bids[1].Price.Value);
+        Assert.Equal(0.4m, depth.Bids[1].Size.Value);
+        Assert.Equal(100.005m, depth.Asks[0].Price.Value);
+        Assert.Equal(0.25m, depth.Asks[0].Size.Value);
+        Assert.Equal((byte)2, depth.Bids[0].Price.Precision);
+        Assert.Equal((byte)0, depth.Bids[0].Size.Precision);
+    }
 }

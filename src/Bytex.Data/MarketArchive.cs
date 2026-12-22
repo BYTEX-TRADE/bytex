@@ -1079,6 +1079,17 @@ public sealed class MarketArchive
             new UnixNanos(EventTime),
             new UnixNanos(CreatedTime));
 
+        // Older rows describe all levels with the precision of the first one.
+        // Increase it only where a stored decimal would otherwise lose digits.
+        private static byte LevelPrecision(decimal value, byte precision, byte maximum)
+        {
+            while (precision < maximum && decimal.Round(value, precision) != value)
+            {
+                precision++;
+            }
+            return precision;
+        }
+
         /// <summary>
         /// One side, at the length it was written. A column that came back null or short is a side that had that many
         /// levels, so the ladder ends where the shortest of the three does rather than being padded to anything.
@@ -1095,8 +1106,8 @@ public sealed class MarketArchive
             for (int i = 0; i < levels; i++)
             {
                 ladder.Add(new BookLevel(
-                    new Price(prices[i], PricePrecision),
-                    new Quantity(sizes[i], SizePrecision),
+                    new Price(prices[i], LevelPrecision(prices[i], PricePrecision, Price.MaxPrecision)),
+                    new Quantity(sizes[i], LevelPrecision(sizes[i], SizePrecision, Quantity.MaxPrecision)),
                     counts is not null && i < counts.Count ? counts[i] : 1));
             }
 
