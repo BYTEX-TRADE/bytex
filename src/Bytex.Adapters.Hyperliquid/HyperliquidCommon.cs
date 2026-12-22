@@ -787,6 +787,7 @@ public sealed record HyperliquidOrderWire
 public sealed class HyperliquidHttp : IDisposable
 {
     private readonly HttpClientWrapper _http;
+    private readonly HttpClientWrapper _writes;
     private readonly ILogger? _logger;
     private readonly bool _mainnet;
     private readonly object _nonceGate = new();
@@ -799,11 +800,12 @@ public sealed class HyperliquidHttp : IDisposable
             ? HyperliquidVenue.Credentials(settings)
             : HyperliquidVenue.OptionalCredentials(settings);
 
-        _http = new HttpClientWrapper(
-            new Uri(HyperliquidVenue.HttpBase(settings)),
-            new RateLimiter(HyperliquidVenue.RequestsPerWindow, HyperliquidVenue.RequestWindow),
-            new RetryPolicy(),
-            logger);
+        RateLimiter limiter = new(HyperliquidVenue.RequestsPerWindow, HyperliquidVenue.RequestWindow);
+        _http = new HttpClientWrapper(new Uri(HyperliquidVenue.HttpBase(settings)), limiter, new RetryPolicy(), logger);
+        // Every write carries a nonce the venue refuses to see twice ("Invalid nonce: duplicate nonce").
+        // A server error can arrive after acceptance, so repeating the identical signed action would turn a
+        // live order into a reported rejection. Writes are never retried; reads keep the retry policy.
+        _writes = new HttpClientWrapper(new Uri(HyperliquidVenue.HttpBase(settings)), limiter, RetryPolicy.None, logger);
 
         _logger = logger;
         _mainnet = HyperliquidVenue.IsMainnet(settings);
@@ -967,7 +969,7 @@ public sealed class HyperliquidHttp : IDisposable
         string text;
         try
         {
-            text = await _http.SendAsync(HttpMethod.Post, HyperliquidVenue.ExchangePath, null, content, null, 1, ct).ConfigureAwait(false);
+            text = await _writes.SendAsync(HttpMethod.Post, HyperliquidVenue.ExchangePath, null, content, null, 1, ct).ConfigureAwait(false);
         }
         catch (VenueHttpException e)
         {
@@ -1019,7 +1021,11 @@ public sealed class HyperliquidHttp : IDisposable
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    public void Dispose() => _http.Dispose();
+    public void Dispose()
+    {
+        _writes.Dispose();
+        _http.Dispose();
+    }
 }
 
 /// <summary>
