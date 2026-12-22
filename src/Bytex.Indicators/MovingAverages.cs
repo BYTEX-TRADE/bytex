@@ -1,3 +1,4 @@
+using System.Numerics;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 
@@ -193,6 +194,8 @@ public sealed class VolumeWeightedAveragePrice : Indicator
 {
     private decimal _priceVolume;
     private decimal _volume;
+    private BigInteger _exactPriceVolume;
+    private BigInteger _exactVolume;
     private DateOnly _day;
 
     public VolumeWeightedAveragePrice()
@@ -226,16 +229,76 @@ public sealed class VolumeWeightedAveragePrice : Indicator
         ArgumentOutOfRangeException.ThrowIfNegative(volume);
         if (day != _day)
         {
+            Reset();
             _day = day;
-            _priceVolume = 0m;
-            _volume = 0m;
         }
 
-        _priceVolume += price * volume;
-        _volume += volume;
-        Value = _volume == 0m ? price : _priceVolume / _volume;
+        if (volume == 0m)
+        {
+            if (_volume == 0m && _exactVolume.IsZero)
+            {
+                Value = price;
+            }
+        }
+        else if (_exactVolume.IsZero && TryAccumulateDecimal(price, volume))
+        {
+            Value = _priceVolume / _volume;
+        }
+        else
+        {
+            // Use 10^-56 for products and 10^-28 for volume. Their ratio is
+            // already in the 10^-28 units used by WindowTotal.DivideUnits.
+            if (_exactVolume.IsZero)
+            {
+                _exactPriceVolume = WindowTotal.Units(_priceVolume) * (BigInteger)1e28m;
+                _exactVolume = WindowTotal.Units(_volume);
+            }
+
+            BigInteger weight = WindowTotal.Units(volume);
+            _exactPriceVolume += WindowTotal.Units(price) * weight;
+            _exactVolume += weight;
+            Value = WindowTotal.DivideUnits(_exactPriceVolume, _exactVolume);
+        }
+
         HasInputs = true;
         IsInitialized = true;
+    }
+
+    private bool TryAccumulateDecimal(decimal price, decimal volume)
+    {
+        if (price != 0m && price.Scale + volume.Scale > 28)
+        {
+            return false;
+        }
+
+        try
+        {
+            decimal product = price * volume;
+            if (price != 0m && product.Scale != price.Scale + volume.Scale)
+            {
+                return false;
+            }
+
+            decimal nextPriceVolume = _priceVolume + product;
+            if (nextPriceVolume.Scale < Math.Max(_priceVolume.Scale, product.Scale))
+            {
+                return false;
+            }
+
+            decimal nextVolume = _volume + volume;
+            if (nextVolume.Scale < Math.Max(_volume.Scale, volume.Scale))
+            {
+                return false;
+            }
+
+            _priceVolume = nextPriceVolume;
+            _volume = nextVolume;
+            return true;
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
     }
 
     public override void Reset()
@@ -243,6 +306,8 @@ public sealed class VolumeWeightedAveragePrice : Indicator
         base.Reset();
         _priceVolume = 0m;
         _volume = 0m;
+        _exactPriceVolume = BigInteger.Zero;
+        _exactVolume = BigInteger.Zero;
         _day = default;
         Value = 0m;
     }

@@ -77,7 +77,8 @@ internal readonly struct WindowTotal
         return new WindowTotal((_exact ?? Units(_value)) - (remove._exact ?? Units(remove._value)) + weight * Units(value));
     }
 
-    private static BigInteger Units(decimal value)
+    // Whole units of 10^-28, so every decimal input has an exact representation.
+    internal static BigInteger Units(decimal value)
     {
         decimal whole = decimal.Truncate(value);
         return (BigInteger)whole * (BigInteger)1e28m + (BigInteger)((value - whole) * 1e28m);
@@ -90,9 +91,13 @@ internal readonly struct WindowTotal
             return divisor == 1 ? _value : _value / divisor;
         }
 
+        return DivideUnits(exact, divisor);
+    }
+
+    internal static decimal DivideUnits(BigInteger exact, BigInteger denominator)
+    {
         // Divide just once at the finest representable scale, rounding ties to even.
         BigInteger amount = BigInteger.Abs(exact);
-        BigInteger denominator = divisor;
         for (int scale = 28; scale >= 0; scale--, denominator *= 10)
         {
             BigInteger n = BigInteger.DivRem(amount, denominator, out BigInteger rest);
