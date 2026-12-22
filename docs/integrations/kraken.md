@@ -99,7 +99,7 @@ says so rather than claiming a key is safe that nothing checked.
 
 Use the sandbox execution client with either Kraken data client for paper
 trading: `examples/configs/sandbox-kraken-ema-cross.json` is a spot node
-ready to run with `bytex run --config`.
+ready to run with `bytex --plugins ./plugins run --config`.
 
 ## Spot
 
