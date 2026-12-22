@@ -75,10 +75,20 @@ public sealed class ExecutionBudgetTests
         Assert.Equal(new Money(1000m, Currencies.USDT), Assert.Single(sim.Engine.GetResult().Orders).ExecutedQuoteNotional);
     }
 
-    [Fact]
-    public void Executed_quote_notional_rounds_once_after_summing_all_fills()
+    private sealed class CustomInstrument(InstrumentSpec spec) : Instrument(spec)
     {
-        CurrencyPair spot = new(new InstrumentSpec
+        public override Money NotionalValue(Quantity quantity, Price price, bool useQuoteForInverse = false) =>
+            useQuoteForInverse
+                ? new Money(1m + quantity.Value * price.Value, QuoteCurrency)
+                : base.NotionalValue(quantity, price);
+    }
+
+    [Theory]
+    [InlineData(false, 150.01)]
+    [InlineData(true, 153)]
+    public void Executed_quote_notional_defers_rounding_only_for_default_valuation(bool custom, decimal expected)
+    {
+        InstrumentSpec spec = new()
         {
             Id = new MarketKey(new Symbol("BTCUSD"), TestInstruments.Sim),
             AssetClass = AssetClass.Crypto,
@@ -89,7 +99,8 @@ public sealed class ExecutionBudgetTests
             SizePrecision = 3,
             PriceIncrement = new Price(0.01m, 2),
             SizeIncrement = new Quantity(0.001m, 3),
-        });
+        };
+        Instrument spot = custom ? new CustomInstrument(spec) : new CurrencyPair(spec);
         using SimHarness sim = SimHarness.For(spot, new SimOptions { StartingBalances = [new Money(1000m, Currencies.USD)] });
         sim.BookDepth(1000, 50003.99m, 50004m, size: 0.001m, levels: 3)
             .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(0.003m))))
@@ -97,7 +108,8 @@ public sealed class ExecutionBudgetTests
 
         Assert.Equal(3, sim.Events.OfType<OrderFilled>().Count());
         Assert.Equal(150.01203m, 1000m - sim.Balance(Currencies.USD));
-        Assert.Equal(new Money(150.01m, Currencies.USD), Assert.Single(sim.Engine.GetResult().Orders).ExecutedQuoteNotional);
+        // The override returns three independently valued USD 51 fills.
+        Assert.Equal(new Money(expected, Currencies.USD), Assert.Single(sim.Engine.GetResult().Orders).ExecutedQuoteNotional);
     }
 
     [Fact]
