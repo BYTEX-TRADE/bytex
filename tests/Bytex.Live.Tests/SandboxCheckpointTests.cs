@@ -352,4 +352,79 @@ public sealed class SandboxCheckpointTests
         Assert.True(await first.Read(() => first.Venue.VerifyCleanup(false)));
         Assert.False(await first.Read(() => first.Venue.VerifyCleanup(true)));
     }
+
+    [Fact]
+    public async Task Inverse_perpetual_margin_account_settled_in_base_currency_passes_close_cleanup_once_flat()
+    {
+        using TestDirectory dir = new();
+        var inversePerp = new CryptoPerpetual(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSD_PERP"), new Venue("FAKE")),
+            RawSymbol = new Symbol("BTCUSD_PERP"),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            BaseCurrency = Currencies.BTC,
+            QuoteCurrency = Currencies.USD,
+            SettlementCurrency = Currencies.BTC,
+            IsInverse = true,
+            PricePrecision = 2,
+            SizePrecision = 0,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(1m, 0),
+            MakerFee = 0m,
+            TakerFee = 0m,
+        });
+        Journal journal = new();
+        FakeDataClientFactory feed = new(journal);
+        PluginRegistry registry = new();
+        registry.AddDataClientFactory(feed);
+        registry.AddExecutionClientFactory(new SandboxExecutionClientFactory());
+        var config = new SandboxExecutionClientConfig
+        {
+            Venue = "FAKE",
+            AccountType = AccountType.Margin,
+            StartingBalances = ["1 BTC"],
+            MatchAgainstBook = false,
+        };
+        await using TradingNode node = new(new TradingNodeConfig
+        {
+            TradingRuntime = new TradingRuntimeConfig { Environment = TradingEnvironment.Sandbox, ModuleHostId = new ModuleHostId("PAPER-INV-001") },
+            DataClients = [new ClientEntry("FAKE", "FAKE-DATA", new FakeDataClientConfig())],
+            ExecutionClients = [new ClientEntry("SANDBOX", "FAKE", config)],
+            Store = new NodeStoreConfig { Directory = dir.Path, SaveInterval = TimeSpan.Zero },
+            StartHalted = false,
+            HeartbeatInterval = TimeSpan.Zero,
+        }, registry);
+        node.AddInstrument(inversePerp);
+        ProbeStrategy strategy = new("Probe-Inv-001", journal, [inversePerp.Id]) { SubscribeTo = inversePerp.Id };
+        node.AddStrategy(strategy);
+        await node.StartAsync().WaitAsync(Timeout);
+        var venue = (SandboxExecutionClient)Assert.Single(node.ExecutionClients);
+
+        feed.Created.Single().Client.Emit(new QuoteTick(
+            inversePerp.Id, inversePerp.MakePrice(99m), inversePerp.MakePrice(100m),
+            inversePerp.MakeQuantity(1000m), inversePerp.MakeQuantity(1000m),
+            node.TradingRuntime.Clock.Timestamp, node.TradingRuntime.Clock.Timestamp));
+        await strategy.FirstQuote.Task.WaitAsync(Timeout);
+
+        await node.Loop.InvokeAsync(() =>
+        {
+            Order entry = strategy.Orders.Market(inversePerp.Id, OrderSide.Buy, inversePerp.MakeQuantity(100m));
+            strategy.Submit(entry);
+            Assert.Equal(OrderStatus.Filled, entry.Status);
+            Assert.Single(node.TradingRuntime.Cache.PositionsOpen());
+            Assert.False(venue.VerifyCleanup(true));
+
+            var closeTs = node.TradingRuntime.Clock.Timestamp.Add(TimeSpan.FromSeconds(1));
+            node.TradingRuntime.MarketDataService.Process(new QuoteTick(
+                inversePerp.Id, inversePerp.MakePrice(104m), inversePerp.MakePrice(105m),
+                inversePerp.MakeQuantity(1000m), inversePerp.MakeQuantity(1000m),
+                closeTs, closeTs));
+            ShutdownHelper.Flatten(strategy, node.TradingRuntime, cancelOrders: true, closePositions: true);
+            Assert.Empty(node.TradingRuntime.Cache.OrdersOpen());
+            Assert.Empty(node.TradingRuntime.Cache.PositionsOpen());
+            Assert.True(venue.VerifyCleanup(true));
+            return true;
+        }).WaitAsync(Timeout);
+    }
 }

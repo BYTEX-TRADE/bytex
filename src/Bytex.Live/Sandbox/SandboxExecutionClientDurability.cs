@@ -175,7 +175,7 @@ public sealed partial class SandboxExecutionClient
         if (native.Orders.Count != 0 || Services.Cache.OrdersOpen(Venue).Count != 0
             || closePositions && (native.Positions.Count != 0 || Services.Cache.PositionsOpen(Venue).Count != 0)) { return false; }
         if (closePositions && native.Balances.Any(money => money.Amount != 0m
-            && _exchange.Instruments.Values.Any(instrument => Equals(instrument.BaseCurrency, money.Currency))))
+            && _exchange.Instruments.Values.Any(instrument => instrument is Bytex.Core.Model.Instruments.CurrencyPair && Equals(instrument.BaseCurrency, money.Currency))))
         { return false; }
         SaveCheckpoint(); return IsConnected && _durableReady;
     }
