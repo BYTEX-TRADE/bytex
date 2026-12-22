@@ -33,7 +33,7 @@ hysteresis, so it does not flicker on and off around one value.
 
 ## Reproduce
 
-Engine commit `a0e400c` (main, 12 Dec 2026). From the repository root:
+Engine 1.0.1 (main `9a6856b`, 21 Dec 2026). From the repository root:
 
 ```sh
 dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/sireadell-quiet-market-grid/strategy.json
@@ -50,15 +50,15 @@ Data: seed 7, 5,000 bars from 2025-01-01T00:01Z to 2025-01-04T11:20Z. Venue `SIM
 
 | Figure | Value |
 | --- | --- |
-| Orders | 742 |
+| Orders | 741 |
 | Positions | 95, all closed |
-| Total PnL | -172.21 USDT (-0.02 %) |
-| Commissions | 294.98 USDT |
-| Max drawdown | 173.83 USDT (0.02 %) |
-| Profit factor | 0.14 |
+| Total PnL | -186.22 USDT (-0.02 %) |
+| Commissions | 293.97 USDT |
+| Max drawdown | 187.79 USDT (0.02 %) |
+| Profit factor | 0.12 |
 
-**Read it honestly: this run loses money.** Before commissions the grid made about +123 USDT, then
-paid 295 USDT in fees. Quiet spells on 1-minute bars are short, so most grids stand down before their
+**Read it honestly: this run loses money.** Before commissions the grid made about +108 USDT, then
+paid 294 USDT in fees. Quiet spells on 1-minute bars are short, so most grids stand down before their
 take-profits fill and are closed at market, which is also why few positions count as winners. The daily
-loss limit keeps the damage small. A 50,000-bar run of the same generator ends -2,486.35 USDT after
-4,741.56 USDT of fees, with the same pattern.
+loss limit keeps the damage small. A 50,000-bar run of the same generator ends -2,654.79 USDT after
+4,604.56 USDT of fees, with the same pattern.
