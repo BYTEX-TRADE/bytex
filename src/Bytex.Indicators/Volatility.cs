@@ -424,3 +424,108 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Classic floor pivot points: the support and resistance levels a floor trader marks before the session
+/// opens, worked out from the previous bar alone.
+///
+/// <para>
+/// The pivot is the previous bar's typical price, (high + low + close) / 3. Resistance and support are
+/// then laid out around it by the previous range: R1 = 2P - low, S1 = 2P - high, R2 = P + range,
+/// S2 = P - range, R3 = high + 2(P - low) and S3 = low - 2(high - P).
+/// </para>
+///
+/// <para>
+/// The levels belong to the bar in hand but are computed from the one before it, so they are known at
+/// the open and cannot move while the bar is forming. That is the whole point of the construction: a
+/// level that recomputed itself from the current bar's high would be a level price can never cross,
+/// because crossing it would move it. The first bar therefore has no levels - there is no previous bar
+/// to mark them from - and <see cref="Indicator.IsInitialized"/> waits for the second.
+/// </para>
+///
+/// <para>
+/// It needs a bar's high, low and close, which is why a single value, a quote and a trade are refused:
+/// each of those carries one price, and a pivot built from one price repeated three times is that price,
+/// with every level collapsed onto it.
+/// </para>
+/// </summary>
+public sealed class PivotPoints : Indicator
+{
+    private decimal _previousHigh;
+    private decimal _previousLow;
+    private decimal _previousClose;
+    private bool _hasPrevious;
+
+    public PivotPoints()
+        : base("PIVOT")
+    {
+    }
+
+    /// <summary>The pivot itself: the previous bar's typical price, (high + low + close) / 3.</summary>
+    public decimal Pivot { get; private set; }
+
+    /// <summary>First resistance, 2P - previous low.</summary>
+    public decimal Resistance1 { get; private set; }
+
+    /// <summary>Second resistance, the pivot plus the previous range.</summary>
+    public decimal Resistance2 { get; private set; }
+
+    /// <summary>Third resistance, previous high + 2(P - previous low).</summary>
+    public decimal Resistance3 { get; private set; }
+
+    /// <summary>First support, 2P - previous high.</summary>
+    public decimal Support1 { get; private set; }
+
+    /// <summary>Second support, the pivot minus the previous range.</summary>
+    public decimal Support2 { get; private set; }
+
+    /// <summary>Third support, previous low - 2(previous high - P).</summary>
+    public decimal Support3 { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        if (_hasPrevious)
+        {
+            decimal range = _previousHigh - _previousLow;
+            Pivot = (_previousHigh + _previousLow + _previousClose) / 3m;
+            Resistance1 = 2m * Pivot - _previousLow;
+            Support1 = 2m * Pivot - _previousHigh;
+            Resistance2 = Pivot + range;
+            Support2 = Pivot - range;
+            Resistance3 = _previousHigh + 2m * (Pivot - _previousLow);
+            Support3 = _previousLow - 2m * (_previousHigh - Pivot);
+            IsInitialized = true;
+        }
+
+        _previousHigh = high;
+        _previousLow = low;
+        _previousClose = close;
+        _hasPrevious = true;
+        HasInputs = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("Pivot points are built from the high, low and close of the previous bar, so a single value cannot feed them.");
+
+    public override void Update(QuoteTick tick) => throw new NotSupportedException("Pivot points need bars.");
+
+    public override void Update(TradeTick tick) => throw new NotSupportedException("Pivot points need bars.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _previousHigh = 0m;
+        _previousLow = 0m;
+        _previousClose = 0m;
+        _hasPrevious = false;
+        Pivot = 0m;
+        Resistance1 = 0m;
+        Resistance2 = 0m;
+        Resistance3 = 0m;
+        Support1 = 0m;
+        Support2 = 0m;
+        Support3 = 0m;
+    }
+}

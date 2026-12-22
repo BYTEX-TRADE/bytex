@@ -31,6 +31,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
 | Linear regression | `LinearRegression(period)` | `Value`, `Slope`, `Intercept`, `RSquared` |
+| Pivot points | `PivotPoints()` | `Pivot`, `Resistance1`–`Resistance3`, `Support1`–`Support3` |
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
@@ -40,6 +41,11 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+The pivot points are marked from the **previous** bar for the same reason: the
+levels are known at the open and do not move while the bar forms, so price can
+actually cross one. The first bar has no levels and `IsInitialized` waits for
+the second.
 
 ### Ichimoku: which cloud
 
@@ -61,11 +67,11 @@ strategy waiting on the flag would otherwise be answered from zeroes.
 
 ### Indicators that refuse what they cannot measure
 
-Most indicators take a price from anything. Four of these do not, and say so
-rather than measuring nothing:
+Most indicators take a price from anything. These do not, and say so rather
+than measuring nothing:
 
-- **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
-  single value, a quote or a trade is refused.
+- **Ichimoku, Supertrend, the parabolic SAR and the pivot points** need a bar's
+  high and low, so a single value, a quote or a trade is refused.
 - **The money flow index** needs volume, which a quote does not carry.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
@@ -96,9 +102,9 @@ zero.
 do and may withdraw, and the side with more of it is not the side that wins.
 
 **A strategy document cannot use it yet.** A document's indicator nodes are fed
-bars, and a document has no book input; the other seven are all available as
-nodes (`ind.cci`, `ind.mfi`, `ind.cmo`, `ind.linreg`, `ind.supertrend`,
-`ind.psar`, `ind.ichimoku`).
+bars, and a document has no book input; the other eight are all available as
+nodes (`ind.cci`, `ind.mfi`, `ind.cmo`, `ind.pivot`, `ind.linreg`,
+`ind.supertrend`, `ind.psar`, `ind.ichimoku`).
 
 ## Using them in a strategy
 

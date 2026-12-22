@@ -16,7 +16,7 @@ public class BuiltinIndicatorFactoryTests
         string[] documented =
         [
             "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
-            "ICHIMOKU", "SUPERTREND", "PSAR", "CCI", "MFI", "CMO", "LINREG", "BOOKIMB",
+            "ICHIMOKU", "SUPERTREND", "PSAR", "CCI", "MFI", "CMO", "LINREG", "PIVOT", "BOOKIMB",
         ];
 
         Assert.Equal(documented.Order(StringComparer.Ordinal), _factory.Names.Order(StringComparer.Ordinal));
@@ -52,6 +52,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("DC", typeof(DonchianChannel), "DC(20)")]
     [InlineData("ADX", typeof(AverageDirectionalIndex), "ADX(14)")]
     [InlineData("AROON", typeof(AroonOscillator), "AROON(25)")]
+    [InlineData("PIVOT", typeof(PivotPoints), "PIVOT")]
     public void Without_parameters_it_builds_the_conventional_defaults(string name, Type expectedType, string expectedName)
     {
         IIndicator indicator = _factory.Create(name, new Dictionary<string, string>());

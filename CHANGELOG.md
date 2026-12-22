@@ -60,6 +60,14 @@ See [V2 breaking changes](docs/migration-v2.md) and
 This section does not authorize publication or assert universal binary
 compatibility with 0.10.0.
 
+## [Unreleased]
+
+### Added
+
+- Pivot points indicator (`PivotPoints`, factory name `PIVOT`, document node
+  `ind.pivot`): classic floor pivots from the previous bar - the pivot with
+  R1-R3 above and S1-S3 below, fixed for the bar in hand.
+
 ## [0.10.0] - 2026-09-30
 
 A state store that is not Redis, and five things the engine accepted while quietly doing
