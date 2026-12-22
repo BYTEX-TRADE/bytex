@@ -106,6 +106,27 @@ public sealed class OkxRecordedTests
         new(_btc, new SamplingRule(1, method, price), CandleOrigin.Provider);
 
     [Theory]
+    [InlineData(TimeInForce.Day)]
+    [InlineData(TimeInForce.Gtd)]
+    [InlineData(TimeInForce.AtTheOpen)]
+    [InlineData(TimeInForce.AtTheClose)]
+    public async Task Unsupported_session_durations_are_rejected_before_submission(TimeInForce duration)
+    {
+        using Fixture f = new();
+        await f.Client.Instruments.LoadAllAsync(default);
+        f.Reply = _ => OkxPayloads.OrderPlaced("x");
+        Order order = f.Orders.Limit(_btc, OrderSide.Buy, new Quantity(1m, 4), new Price(100m, 1),
+            timeInForce: duration, expireTime: duration == TimeInForce.Gtd ? _now + TimeSpan.FromDays(1) : null);
+        f.Runtime.TradingRuntime.Cache.AddOrder(order);
+        await f.Client.SubmitOrderAsync(
+            new SubmitOrder(f.Runtime.Services.ModuleHostId, _strategy, order, null, null, null, Guid.NewGuid(), _now),
+            CancellationToken.None);
+        OrderRejected rejected = Assert.IsType<OrderRejected>(Assert.Single(f.Sink.AllOrderEvents));
+        Assert.Contains(duration.ToString(), rejected.Reason, StringComparison.Ordinal);
+        Assert.Empty(f.Calls);
+    }
+
+    [Theory]
     [InlineData(SamplingMethod.Hour, 6, "6Hutc")]
     [InlineData(SamplingMethod.Hour, 12, "12Hutc")]
     [InlineData(SamplingMethod.Day, 1, "1Dutc")]
