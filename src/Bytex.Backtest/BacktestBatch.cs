@@ -298,11 +298,12 @@ public static class BacktestBatchPlanner
 
                     bool qualify = combination.Select(point => point.Strategy).Distinct().Skip(1).Any();
                     Dictionary<string, string> parameters = new(StringComparer.Ordinal);
+                    HashSet<(int Strategy, string Location)> targets = [];
                     foreach ((int strategy, string path, string value) in combination)
                     {
-                        run = WithStrategyValue(run, strategy, path, value);
+                        run = WithStrategyValue(run, strategy, path, value, out string location);
                         string key = qualify ? string.Create(CultureInfo.InvariantCulture, $"[{strategy}].{path}") : path;
-                        if (!parameters.TryAdd(key, value))
+                        if (!targets.Add((strategy, location)) || !parameters.TryAdd(key, value))
                         {
                             throw new InvalidOperationException($"A sweep assigns '{key}' more than once.");
                         }
@@ -399,7 +400,7 @@ public static class BacktestBatchPlanner
         run = run with { Data = data };
         foreach (string path in batch.InstrumentPaths)
         {
-            run = WithStrategyValue(run, batch.InstrumentStrategy, path, instrument.Value);
+            run = WithStrategyValue(run, batch.InstrumentStrategy, path, instrument.Value, out _);
         }
 
         foreach (string path in batch.CandleSeriesPaths)
@@ -412,7 +413,7 @@ public static class BacktestBatchPlanner
                 throw new InvalidOperationException($"'{path}' reads '{text}', which is not a bar type.");
             }
 
-            run = WithStrategyValue(run, batch.InstrumentStrategy, path, (candleSeries with { MarketKey = instrument }).ToString());
+            run = WithStrategyValue(run, batch.InstrumentStrategy, path, (candleSeries with { MarketKey = instrument }).ToString(), out _);
         }
 
         return run;
@@ -424,10 +425,10 @@ public static class BacktestBatchPlanner
             : throw new InvalidOperationException($"The batch sets '{path}' on strategy {strategy}, and the run has {run.Strategies.Count}.");
 
     /// <summary>Writes one value into a strategy's payload at a dotted path, leaving everything else as it was.</summary>
-    private static BacktestRunConfig WithStrategyValue(BacktestRunConfig run, int strategy, string path, string value)
+    private static BacktestRunConfig WithStrategyValue(BacktestRunConfig run, int strategy, string path, string value, out string location)
     {
         StrategyDefinition definition = Strategy(run, strategy, path);
-        JsonElement payload = SetValue(definition.Payload, path, value);
+        JsonElement payload = SetValue(definition.Payload, path, value, out location);
         List<StrategyDefinition> strategies = [.. run.Strategies];
         strategies[strategy] = definition with { Payload = payload };
         return run with { Strategies = strategies };
@@ -438,7 +439,10 @@ public static class BacktestBatchPlanner
     /// there already; a segment that names a field creates the object it needs. A path that cannot be followed is
     /// refused here, before any run is made, because a typo in it would otherwise run the whole batch for nothing.
     /// </summary>
-    public static JsonElement SetValue(JsonElement payload, string path, string value)
+    public static JsonElement SetValue(JsonElement payload, string path, string value) =>
+        SetValue(payload, path, value, out _);
+
+    private static JsonElement SetValue(JsonElement payload, string path, string value, out string location)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         JsonNode root = JsonNode.Parse(payload.GetRawText()) ?? throw new InvalidOperationException("The strategy payload is empty.");
@@ -466,6 +470,8 @@ public static class BacktestBatchPlanner
                 throw new InvalidOperationException($"'{path}' cannot be set on this strategy's payload: '{leaf}' has nowhere to go.");
         }
 
+        // Array indices 0 and 00 identify one slot, but those names on an object are distinct.
+        location = node.GetPath();
         return JsonSerializer.Deserialize<JsonElement>(root.ToJsonString());
     }
 

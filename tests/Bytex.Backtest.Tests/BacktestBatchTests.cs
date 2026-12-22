@@ -205,6 +205,41 @@ public sealed class BacktestBatchTests : IDisposable
         Assert.Equal(2, (await Node().RunAsync([first, second with { OutputDirectory = Path.Combine(_root, "second") }])).Count);
     }
 
+    [Theory]
+    [InlineData("levels.0.size", "levels.00.size")]
+    [InlineData("weights.0", "weights.00")]
+    public void A_sweep_cannot_assign_the_same_array_element_twice_through_different_index_spellings(string first, string second)
+    {
+        BacktestRunConfig run = Run();
+        JsonElement payload = JsonSerializer.SerializeToElement(new
+        {
+            levels = new[] { new { size = 1m } },
+            weights = new[] { 1m },
+            labels = new Dictionary<string, int> { ["0"] = 1, ["00"] = 2 },
+        });
+        BacktestBatchConfig batch = new()
+        {
+            Run = run with { Strategies = [run.Strategies[0] with { Payload = payload }] },
+            Sweeps =
+            [
+                new BacktestSweep { Path = first, Values = ["3", "4"] },
+                new BacktestSweep { Path = second, Values = ["5"] },
+            ],
+        };
+
+        // The same spellings are distinct when the parent is a JSON object.
+        BacktestBatchConfig labels = batch with
+        {
+            Sweeps = [batch.Sweeps[0] with { Path = "labels.0" }, batch.Sweeps[1] with { Path = "labels.00" }],
+        };
+        JsonElement values = BacktestBatchPlanner.Expand(labels)[0].Run.Strategies[0].Payload.GetProperty("labels");
+        Assert.Equal(3, values.GetProperty("0").GetInt32());
+        Assert.Equal(5, values.GetProperty("00").GetInt32());
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => BacktestBatchPlanner.Expand(batch));
+        Assert.Contains(second, error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_sweep_reaches_a_value_the_payload_did_not_have_yet()
     {
