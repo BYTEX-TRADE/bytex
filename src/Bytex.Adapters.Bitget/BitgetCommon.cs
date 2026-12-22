@@ -158,6 +158,10 @@ public static class BitgetVenue
     /// <summary>The refusal of a key the venue has never issued, which is what a mistyped key produces.</summary>
     public const string ErrorApiKeyUnknown = "40037";
 
+    /// <summary>Codes Bitget returns when a signed request's ACCESS-TIMESTAMP is rejected for clock skew.</summary>
+    public static readonly IReadOnlySet<string> ErrorsThatMeanClockSkew =
+        new HashSet<string>(StringComparer.Ordinal) { "40005", "40008" };
+
     // One host and one socket root for every market. What changes is the path (spot or mix) and the product type
     // carried in the request, which is this adapter's business - so these two are the whole of what the plugin
     // declares, and writing either of them back into a configuration changes nothing.
@@ -705,14 +709,23 @@ public sealed class BitgetHttp : IDisposable
         try
         {
             text = await _http.SendAsync(method, endpoint, null, content, headers.Count > 0 ? headers : null, 1, ct).ConfigureAwait(false);
+            return Unwrap(text);
         }
         catch (VenueHttpException e) when (TryError(e.Body) is { } error)
         {
+            if (signed && BitgetVenue.ErrorsThatMeanClockSkew.Contains(error.Code))
+            {
+                _clock.MarkStale();
+            }
+
             // The venue sends its own code with a 400 as readily as with a 200, so the body is what decides.
             throw new BitgetApiException(error.Code, error.Message, (int)e.StatusCode);
         }
-
-        return Unwrap(text);
+        catch (BitgetApiException e) when (signed && BitgetVenue.ErrorsThatMeanClockSkew.Contains(e.Code))
+        {
+            _clock.MarkStale();
+            throw;
+        }
     }
 
     /// <summary>
