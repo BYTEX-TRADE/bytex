@@ -298,3 +298,84 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Awesome oscillator: the momentum of the median price, as a fast average minus a slow one.
+///
+/// <para>
+/// Bill Williams' definition averages the median price, (high + low) / 2, rather than the close: the
+/// middle of the bar is where the bar actually traded, and the close is only where it stopped. The
+/// conventional periods are 5 and 34, and the value crosses zero when the short-term momentum of that
+/// middle turns against the long-term.
+/// </para>
+/// </summary>
+public sealed class AwesomeOscillator : Indicator
+{
+    /// <summary>The periods this indicator is conventionally used with.</summary>
+    public const int DefaultFastPeriod = 5;
+
+    /// <summary>The periods this indicator is conventionally used with.</summary>
+    public const int DefaultSlowPeriod = 34;
+
+    private readonly SimpleMovingAverage _fast;
+    private readonly SimpleMovingAverage _slow;
+
+    public AwesomeOscillator(int fastPeriod = DefaultFastPeriod, int slowPeriod = DefaultSlowPeriod)
+        : base($"AO({fastPeriod},{slowPeriod})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+        if (fastPeriod >= slowPeriod)
+        {
+            // With the averages the same length, or the fast one the longer, the difference is zero or
+            // the oscillator read backwards; neither is the indicator the caller asked for.
+            throw new ArgumentException(
+                $"The fast period ({fastPeriod}) must be shorter than the slow period ({slowPeriod}).",
+                nameof(fastPeriod));
+        }
+
+        _fast = new SimpleMovingAverage(fastPeriod);
+        _slow = new SimpleMovingAverage(slowPeriod);
+    }
+
+    public int FastPeriod => _fast.Period;
+
+    public int SlowPeriod => _slow.Period;
+
+    /// <summary>The fast average of the median price.</summary>
+    public decimal FastAverage => _fast.Value;
+
+    /// <summary>The slow average of the median price.</summary>
+    public decimal SlowAverage => _slow.Value;
+
+    /// <summary>Fast average minus slow average, in price units, about zero.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value);
+
+    public void Update(decimal high, decimal low) => UpdateRaw((high + low) / 2m);
+
+    /// <summary>
+    /// Feeds a single value as the median price, for a caller with no bars. A quote or a trade has no
+    /// range, so its price is the middle of the bar it would have made.
+    /// </summary>
+    public override void UpdateRaw(decimal value)
+    {
+        _fast.UpdateRaw(value);
+        _slow.UpdateRaw(value);
+        Value = _fast.Value - _slow.Value;
+        HasInputs = true;
+
+        // Until the slow window fills, its average is over fewer bars than the definition means, and
+        // the difference is mostly that shortfall rather than momentum.
+        IsInitialized = _slow.IsInitialized;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _fast.Reset();
+        _slow.Reset();
+        Value = 0m;
+    }
+}

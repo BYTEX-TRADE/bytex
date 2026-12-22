@@ -60,6 +60,13 @@ See [V2 breaking changes](docs/migration-v2.md) and
 This section does not authorize publication or assert universal binary
 compatibility with 0.10.0.
 
+## [Unreleased]
+
+### Added
+
+- Awesome oscillator indicator (`AwesomeOscillator`, factory name `AO`, document
+  node `ind.ao`): SMA(5) minus SMA(34) of the median price (high + low) / 2.
+
 ## [0.10.0] - 2026-09-30
 
 A state store that is not Redis, and five things the engine accepted while quietly doing
