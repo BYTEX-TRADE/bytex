@@ -25,6 +25,7 @@ internal static class Check
         MovingAverage ma => [ma.Value],
         VolumeWeightedAveragePrice vwap => [vwap.Value],
         RelativeStrengthIndex rsi => [rsi.Value],
+        StochasticRsi stochRsi => [stochRsi.Value],
         MovingAverageConvergenceDivergence macd => [macd.Value, macd.Signal, macd.Histogram],
         RateOfChange roc => [roc.Value],
         Stochastics stoch => [stoch.ValueK, stoch.ValueD],
