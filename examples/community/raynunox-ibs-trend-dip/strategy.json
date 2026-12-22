@@ -1,0 +1,61 @@
+{
+  "schemaVersion": "2.0",
+  "id": "ibs-trend-dip",
+  "name": "IBS trend-dip (BTCUSDT 4h)",
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "source": "provider", "priceType": "last", "aggregation": "hour", "step": 4 }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "ema50", "type": "ind.ema", "params": { "period": 50 } },
+    { "id": "emaSlope", "type": "ind.slope", "params": { "lookback": 10, "percent": false } },
+    { "id": "atr14", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "prevBar", "type": "level.prevBar", "params": { "back": 1 } },
+    { "id": "ibsNumerator", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "ibsDenominator", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "ibs", "type": "ind.math", "params": { "op": "divide" } },
+    { "id": "closeAboveEma", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "emaRising", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "ibsDip", "type": "cond.compare", "params": { "op": "lte", "value": "0.2" } },
+    { "id": "ibsRecovered", "type": "cond.compare", "params": { "op": "gte", "value": "0.8" } },
+    { "id": "closeBelowEma", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "entrySignal", "type": "cond.all", "params": {} },
+    { "id": "exitSignal", "type": "cond.any", "params": {} },
+    { "id": "maxPositions", "type": "risk.maxPositions", "params": { "max": 1 } },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": true, "sizing": { "mode": "percentOfBalance", "value": "25" } } },
+    { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": "1" } }, "target": { "unit": "none", "value": "0" }, "timeStopBars": 10 } },
+    { "id": "close", "type": "act.close", "params": {} }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "ema50:bars" },
+    { "from": "bars:bars", "to": "atr14:bars" },
+    { "from": "bars:bars", "to": "prevBar:bars" },
+    { "from": "ema50:value", "to": "emaSlope:value" },
+    { "from": "prevBar:close", "to": "ibsNumerator:a" },
+    { "from": "prevBar:low", "to": "ibsNumerator:b" },
+    { "from": "prevBar:high", "to": "ibsDenominator:a" },
+    { "from": "prevBar:low", "to": "ibsDenominator:b" },
+    { "from": "ibsNumerator:value", "to": "ibs:a" },
+    { "from": "ibsDenominator:value", "to": "ibs:b" },
+    { "from": "prevBar:close", "to": "closeAboveEma:a" },
+    { "from": "ema50:value", "to": "closeAboveEma:b" },
+    { "from": "emaSlope:value", "to": "emaRising:a" },
+    { "from": "ibs:value", "to": "ibsDip:a" },
+    { "from": "ibs:value", "to": "ibsRecovered:a" },
+    { "from": "prevBar:close", "to": "closeBelowEma:a" },
+    { "from": "ema50:value", "to": "closeBelowEma:b" },
+    { "from": "closeAboveEma:out", "to": "entrySignal:a" },
+    { "from": "emaRising:out", "to": "entrySignal:b" },
+    { "from": "ibsDip:out", "to": "entrySignal:c" },
+    { "from": "maxPositions:ok", "to": "entrySignal:d" },
+    { "from": "ibsRecovered:out", "to": "exitSignal:a" },
+    { "from": "closeBelowEma:out", "to": "exitSignal:b" },
+    { "from": "entrySignal:out", "to": "buy:trigger" },
+    { "from": "exitSignal:out", "to": "close:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr14:value", "to": "protect:atr" }
+  ]
+}

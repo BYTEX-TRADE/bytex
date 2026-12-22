@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "ibs-trend-dip-btcusdt-4h-2025", "tradingRuntime": { "moduleHostId": "bytex" } },
+  "venues": [
+    { "venue": "BINANCE", "accountType": "cash", "omsType": "netting", "barExecution": "ohlcPath", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "marketKey": "bx-market:v2/BINANCE/BTCUSDT", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "ibs-trend-dip",
+      "payload": { "documentPath": "examples/community/raynunox-ibs-trend-dip/strategy.json" }
+    }
+  ],
+  "outputDirectory": "examples/community/raynunox-ibs-trend-dip/backtest-output"
+}

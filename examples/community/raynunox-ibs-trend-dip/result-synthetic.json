@@ -1,0 +1,91 @@
+{
+  "data": "SYNTHETIC regime-switching random walk - not market data, not live trading",
+  "seed": 20261222,
+  "bars_1h_generated": 20000,
+  "bars_4h_aggregated": 5000,
+  "params": {
+    "trend_period": 50,
+    "slope_lookback": 10,
+    "atr_period": 14,
+    "entry_ibs": 0.2,
+    "exit_ibs": 0.8,
+    "stop_atr": 2.0,
+    "max_hold_bars": 10,
+    "position_fraction": 0.25,
+    "fee_rate": 0.001,
+    "slippage_rate": 0.0005
+  },
+  "fill_model": "signal at bar close, fill at next bar open; stop checked intrabar before close-exit",
+  "start_cash": 100000.0,
+  "end_equity_marked": 101761.86,
+  "closed_trades": 314,
+  "open_at_end": 0,
+  "win_rate_closed": 0.6051,
+  "profit_factor_closed": 1.0375,
+  "max_drawdown_marked": 9463.1,
+  "exit_reasons": {
+    "signal": 283,
+    "stop": 31
+  },
+  "neighbourhood": {
+    "entry_ibs=0.10": {
+      "end_equity_marked": 95797.61,
+      "closed_trades": 181,
+      "win_rate_closed": 0.558,
+      "profit_factor_closed": 0.8678
+    },
+    "entry_ibs=0.30": {
+      "end_equity_marked": 103287.77,
+      "closed_trades": 396,
+      "win_rate_closed": 0.601,
+      "profit_factor_closed": 1.0553
+    },
+    "trend_period=30": {
+      "end_equity_marked": 101512.76,
+      "closed_trades": 282,
+      "win_rate_closed": 0.6028,
+      "profit_factor_closed": 1.0346
+    },
+    "trend_period=80": {
+      "end_equity_marked": 97413.52,
+      "closed_trades": 326,
+      "win_rate_closed": 0.6012,
+      "profit_factor_closed": 0.9473
+    },
+    "max_hold_bars=5": {
+      "end_equity_marked": 100382.18,
+      "closed_trades": 325,
+      "win_rate_closed": 0.6,
+      "profit_factor_closed": 1.008
+    }
+  },
+  "first_3_trades": [
+    {
+      "entry_i": 62,
+      "exit_i": 65,
+      "entry": 62106.03499768701,
+      "exit": 63122.75180378451,
+      "qty": 0.40213483280538087,
+      "reason": "signal",
+      "pnl": 358.47338558760384
+    },
+    {
+      "entry_i": 68,
+      "exit_i": 79,
+      "entry": 62556.495718927465,
+      "exit": 62190.4073742186,
+      "qty": 0.40067028115941655,
+      "reason": "signal",
+      "pnl": -196.68818635812931
+    },
+    {
+      "entry_i": 96,
+      "exit_i": 100,
+      "entry": 66657.2672276891,
+      "exit": 67548.53822763033,
+      "qty": 0.37528399968842835,
+      "reason": "signal",
+      "pnl": 284.0894137652722
+    }
+  ]
+}

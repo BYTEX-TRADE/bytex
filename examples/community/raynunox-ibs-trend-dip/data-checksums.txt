@@ -1,0 +1,44 @@
+Source: Binance public data (data.binance.vision), spot monthly klines
+Symbol/interval: BTCUSDT 4h; pinned window: 2025-01-01T00:00:00Z to 2026-01-01T00:00:00Z (UTC)
+
+a410122c029a07931b639bcd96a304ea81904ab4dfcf2d88c016158190102520  BTCUSDT-4h-2025-01.zip
+  url: https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/4h/BTCUSDT-4h-2025-01.zip
+  binance-checksum: a410122c029a07931b639bcd96a304ea81904ab4dfcf2d88c016158190102520  verify: OK
+e6454bd1819f944bb05571ec8cc7bc92e8b6ff996c83f5642f3c8e044784f6a5  BTCUSDT-4h-2025-02.zip
+  url: https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/4h/BTCUSDT-4h-2025-02.zip
+  binance-checksum: e6454bd1819f944bb05571ec8cc7bc92e8b6ff996c83f5642f3c8e044784f6a5  verify: OK
+3d6d47445370c9d502745795e71e6afffcfba828b7f86cf29124f35c53386b4d  BTCUSDT-4h-2025-03.zip
+  url: https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/4h/BTCUSDT-4h-2025-03.zip
+  binance-checksum: 3d6d47445370c9d502745795e71e6afffcfba828b7f86cf29124f35c53386b4d  verify: OK
+9f6e855ddc56c08ccac71d78013d0266bccac0fa90344390b14d0f39eb213c4d  BTCUSDT-4h-2025-04.zip
+  url: https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/4h/BTCUSDT-4h-2025-04.zip
+  binance-checksum: 9f6e855ddc56c08ccac71d78013d0266bccac0fa90344390b14d0f39eb213c4d  verify: OK
+06fac0288f73445a2a4712d0e894faf9e8b4432c1cd78784cd0029d42ad9db1d  BTCUSDT-4h-2025-05.zip
+  url: https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/4h/BTCUSDT-4h-2025-05.zip
+  binance-checksum: 06fac0288f73445a2a4712d0e894faf9e8b4432c1cd78784cd0029d42ad9db1d  verify: OK
+5cab49faa1bac414ebecdd05b205f0a83e166232bef1f188f705922b5cce215b  BTCUSDT-4h-2025-06.zip
+  url: https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/4h/BTCUSDT-4h-2025-06.zip
+  binance-checksum: 5cab49faa1bac414ebecdd05b205f0a83e166232bef1f188f705922b5cce215b  verify: OK
+33a477526f329218c72970ddf962b2b003e9412f04d9d2721e750491672cf36e  BTCUSDT-4h-2025-07.zip
+  url: https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/4h/BTCUSDT-4h-2025-07.zip
+  binance-checksum: 33a477526f329218c72970ddf962b2b003e9412f04d9d2721e750491672cf36e  verify: OK
+4b0ba1c3f774ae5ba147275f69df1ee6f81f8389072172a0b94e9a02d37f766f  BTCUSDT-4h-2025-08.zip
+  url: https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/4h/BTCUSDT-4h-2025-08.zip
+  binance-checksum: 4b0ba1c3f774ae5ba147275f69df1ee6f81f8389072172a0b94e9a02d37f766f  verify: OK
+4f54ff411513e4592b96b96969df40a087a827f526dddb2df3a58fd30dd7d7a4  BTCUSDT-4h-2025-09.zip
+  url: https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/4h/BTCUSDT-4h-2025-09.zip
+  binance-checksum: 4f54ff411513e4592b96b96969df40a087a827f526dddb2df3a58fd30dd7d7a4  verify: OK
+52fa43b08d5a311b58b08392e6eae3f47307735d47f674c4adffa668d7435be6  BTCUSDT-4h-2025-10.zip
+  url: https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/4h/BTCUSDT-4h-2025-10.zip
+  binance-checksum: 52fa43b08d5a311b58b08392e6eae3f47307735d47f674c4adffa668d7435be6  verify: OK
+8849aa7650fd23404eca0e4c94c4b35f9ec0cfc021d57343894fa3278a3dd924  BTCUSDT-4h-2025-11.zip
+  url: https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/4h/BTCUSDT-4h-2025-11.zip
+  binance-checksum: 8849aa7650fd23404eca0e4c94c4b35f9ec0cfc021d57343894fa3278a3dd924  verify: OK
+82cee38a000ec6ef86f5f3bfda696ba5699f9872113dc2d38f387a266ab3b8fd  BTCUSDT-4h-2025-12.zip
+  url: https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/4h/BTCUSDT-4h-2025-12.zip
+  binance-checksum: 82cee38a000ec6ef86f5f3bfda696ba5699f9872113dc2d38f387a266ab3b8fd  verify: OK
+
+bars imported: 2190
+first bar: 2025-01-01T00:00:00+00:00
+last bar: 2025-12-31T20:00:00+00:00
+non-4h gaps: 0
