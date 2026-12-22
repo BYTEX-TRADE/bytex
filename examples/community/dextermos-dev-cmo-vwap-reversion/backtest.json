@@ -1,0 +1,50 @@
+{
+  "engine": {
+    "runId": "dextermos-dev-cmo-vwap-reversion",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "CMO VWAP Mean Reversion",
+      "payload": {
+        "documentPath": "examples/community/dextermos-dev-cmo-vwap-reversion/strategy.json",
+        "strategyId": "CmoVwap-001",
+        "parameterOverrides": {
+          "cmoPeriod": 14,
+          "cmoOversold": "-35",
+          "stopAtr": "1.5",
+          "targetR": "2.0",
+          "size": "0.25"
+        }
+      }
+    }
+  ]
+}
