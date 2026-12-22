@@ -73,7 +73,7 @@ refused when the client is built.
 
 Use the sandbox execution client with the public Hyperliquid data client for
 paper trading: `examples/configs/sandbox-hyperliquid-ema-cross.json` is a BTC
-perpetual node ready to run with `bytex run --config`, needs no exchange
+perpetual node ready to run with `bytex --plugins ./plugins run --config`, needs no exchange
 credentials, and starts a simulated margin account with `100000 USDC`.
 
 ## Test network
