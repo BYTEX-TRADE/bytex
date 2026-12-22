@@ -234,6 +234,72 @@ public sealed class Stochastics : Indicator
 }
 
 /// <summary>
+/// Stochastic RSI: the stochastic calculation applied to initialized Wilder RSI readings.
+///
+/// <para>
+/// Only RSI readings taken after <see cref="Indicator.IsInitialized"/> is true enter the rolling range
+/// window, because a partly warmed RSI is not one of its readings. The result is unsmoothed and sits on a 0-100
+/// scale: where the latest RSI sits between the lowest and highest RSI of the lookback. A window whose RSI values are
+/// all equal has no range to place the reading in and reads 50, the middle of the scale.
+/// </para>
+/// </summary>
+public sealed class StochasticRsi : Indicator
+{
+    public const int DefaultRsiPeriod = 14;
+
+    public const int DefaultLookbackPeriod = 14;
+
+    private readonly RelativeStrengthIndex _rsi;
+    private readonly RollingWindow _rsiValues;
+
+    public StochasticRsi(int rsiPeriod = DefaultRsiPeriod, int lookbackPeriod = DefaultLookbackPeriod, PriceType priceType = PriceType.Last)
+        : base($"STOCHRSI({rsiPeriod},{lookbackPeriod})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(rsiPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(lookbackPeriod, 1);
+        _rsi = new RelativeStrengthIndex(rsiPeriod);
+        _rsiValues = new RollingWindow(lookbackPeriod);
+    }
+
+    public int RsiPeriod => _rsi.Period;
+
+    public int LookbackPeriod => _rsiValues.Capacity;
+
+    /// <summary>Value in the range 0-100.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _rsi.UpdateRaw(value);
+        HasInputs = true;
+        if (!_rsi.IsInitialized)
+        {
+            return;
+        }
+
+        _rsiValues.Add(_rsi.Value);
+        if (!_rsiValues.IsFull)
+        {
+            return;
+        }
+
+        decimal highest = _rsiValues.Max();
+        decimal lowest = _rsiValues.Min();
+        decimal range = highest - lowest;
+        Value = range == 0m ? Scales.Percent / 2m : (_rsi.Value - lowest) / range * Scales.Percent;
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _rsi.Reset();
+        _rsiValues.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// On-balance volume.
 /// </summary>
 public sealed class OnBalanceVolume : Indicator
