@@ -7,6 +7,10 @@ namespace Bytex.Indicators;
 /// Choppiness index (Dreiss): 100 * log10(sum of true range over the period /
 /// (highest high - lowest low over the period)) / log10(period).
 /// Near 100 the market is chopping sideways; near 0 it is trending.
+/// The value is not capped at 100: a gap against the previous close can push
+/// the summed true range past period times the high-low range, and the
+/// formula then reports above 100. When the whole window has zero range
+/// (highest high equals lowest low) the value is defined as 100.
 /// </summary>
 public sealed class ChoppinessIndex : Indicator
 {
@@ -31,7 +35,7 @@ public sealed class ChoppinessIndex : Indicator
 
     public int Period => _period;
 
-    /// <summary>Value in the range 0-100 once initialized.</summary>
+    /// <summary>Value once initialized; 0 in a clean trend, 100 sideways or on a zero-range window, above 100 when gaps inflate true range.</summary>
     public decimal Value { get; private set; }
 
     public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
@@ -72,8 +76,9 @@ public sealed class ChoppinessIndex : Indicator
         }
 
         double ratio = (double)(_trueRanges.Sum / range);
+        // No cap at 100: gaps against the previous close can legitimately
+        // push this above 100 (see the class summary).
         Value = (decimal)((double)Scales.Percent * Math.Log10(ratio) / Math.Log10(_period));
-        Value = Math.Clamp(Value, 0m, Scales.Percent);
     }
 
     public override void Reset()
