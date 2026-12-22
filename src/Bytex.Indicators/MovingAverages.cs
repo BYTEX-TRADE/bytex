@@ -228,7 +228,16 @@ public sealed class KaufmanAdaptiveMovingAverage : Indicator
         SlowPeriod = slowPeriod;
         _fastest = 2m / (fastPeriod + 1m);
         _slowest = 2m / (slowPeriod + 1m);
-        _prices = new RollingWindow(checked(period + 1));
+        try
+        {
+            _prices = new RollingWindow(checked(period + 1));
+        }
+        catch (OverflowException)
+        {
+            // checked(period + 1) overflows for int.MaxValue; report it as the bad argument it is.
+            throw new ArgumentOutOfRangeException(nameof(period), period, "The period is too large.");
+        }
+
         _changes = new RollingWindow(period);
     }
 
@@ -250,7 +259,11 @@ public sealed class KaufmanAdaptiveMovingAverage : Indicator
     /// <summary>The efficiency ratio of the last published bar, in [0, 1].</summary>
     public decimal EfficiencyRatio { get; private set; }
 
-    /// <summary>The squared smoothing constant of the last published bar, between the squared fast and slow constants.</summary>
+    /// <summary>
+    /// The squared smoothing constant of the last published bar. After the first value it lies between the
+    /// squared constants of the smaller and larger period (min/max, since either endpoint order is allowed);
+    /// it is 0 while warming up.
+    /// </summary>
     public decimal SmoothingConstant { get; private set; }
 
     public override void UpdateRaw(decimal value)

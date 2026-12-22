@@ -87,6 +87,123 @@ public class KaufmanAdaptiveMovingAverageTests
     }
 
     [Fact]
+    public void The_shared_series_matches_independently_computed_literals()
+    {
+        // 60-digit Python decimal values, derived from the brief's formula outside the engine, for the
+        // period-10 run over Series.Closes. This anchors the naive-reference comparison above, which
+        // shares the formula with the implementation, to values it cannot produce by agreement.
+        decimal[] closes = Series.Closes;
+        Dictionary<int, decimal> want = new()
+        {
+            [10] = 102.972478603064289188115577m,
+            [25] = 93.008675783733608930194912m,
+            [39] = 93.917086161051283551459322m,
+        };
+        KaufmanAdaptiveMovingAverage kama = new(10);
+        int matched = 0;
+
+        for (int i = 0; i < closes.Length; i++)
+        {
+            kama.UpdateRaw(closes[i]);
+            if (want.TryGetValue(i, out decimal expected))
+            {
+                Check.Close(expected, kama.Value, because: $"index {i}");
+                matched++;
+            }
+        }
+
+        Assert.Equal(want.Count, matched);
+        Assert.True(kama.IsInitialized);
+    }
+
+    [Fact]
+    public void Efficiency_is_one_exactly_when_the_window_moved_monotonically()
+    {
+        decimal[][] series =
+        [
+            Series.Closes,
+            [1m, 2m, 3m, 2m, 1m, 2m, 3m, 2m, 1m, 0m, -1m, 0m, 1m],
+        ];
+
+        foreach (decimal[] prices in series)
+        {
+            KaufmanAdaptiveMovingAverage kama = new(10);
+            for (int i = 0; i < prices.Length; i++)
+            {
+                kama.UpdateRaw(prices[i]);
+                if (!kama.IsInitialized)
+                {
+                    continue;
+                }
+
+                bool rising = true;
+                bool falling = true;
+                decimal path = 0m;
+                for (int j = i - 9; j <= i; j++)
+                {
+                    decimal change = prices[j] - prices[j - 1];
+                    rising &= change >= 0m;
+                    falling &= change <= 0m;
+                    path += Math.Abs(change);
+                }
+
+                // net == path exactly when every change has the same sign; a zero path is 0 by convention.
+                bool full = path != 0m && (rising || falling);
+                Assert.True(full == (kama.EfficiencyRatio == 1m),
+                    $"index {i}: monotone {full}, ER {kama.EfficiencyRatio}");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(10)]
+    [InlineData(50)]
+    public void A_long_run_matches_the_naive_reference_without_drift(int period)
+    {
+        const int length = 100_000;
+        decimal[] prices = new decimal[length];
+        decimal price = 100m;
+        for (int i = 0; i < length; i++)
+        {
+            // Deterministic pseudo-random walk (no RNG state): a hash-like step in [-1.5, 1.5].
+            price += ((i * 2654435761L >> 16) % 13 - 6) * 0.25m;
+            prices[i] = price;
+        }
+
+        decimal?[] want = Reference.Kama(prices, period, 2, 30);
+        KaufmanAdaptiveMovingAverage kama = new(period);
+        decimal low = decimal.MaxValue;
+        decimal high = decimal.MinValue;
+        decimal lowConstant = Math.Min(2m / 3m, 2m / 31m);
+        decimal highConstant = Math.Max(2m / 3m, 2m / 31m);
+
+        for (int i = 0; i < length; i++)
+        {
+            kama.UpdateRaw(prices[i]);
+            low = Math.Min(low, prices[i]);
+            high = Math.Max(high, prices[i]);
+            if (want[i] is not { } expected)
+            {
+                Assert.False(kama.IsInitialized, $"initialized at index {i}");
+                continue;
+            }
+
+            Assert.True(kama.IsInitialized);
+            // Relative tolerance: over 100k bars an absolute 1e-18 means something different at 1 and at 1000.
+            Check.Close(expected, kama.Value, tolerance: Math.Max(Math.Abs(expected), 1m) * 0.000000000000000001m, because: $"index {i}");
+            Assert.InRange(kama.EfficiencyRatio, 0m, 1m);
+            Assert.InRange(kama.SmoothingConstant, lowConstant * lowConstant, highConstant * highConstant);
+            // decimal cannot hold NaN or infinity and overflows throw, so reaching this line every bar is
+            // the no-NaN/no-overflow half; the value staying in the seen range is the steady-state half.
+            Assert.InRange(kama.Value, low, high);
+        }
+
+        Assert.True(kama.IsInitialized);
+        Assert.Equal(length, kama.Count);
+    }
+
+    [Fact]
     public void Every_value_reported_as_initialized_equals_the_textbook_value()
     {
         decimal[] closes = Series.Closes;
@@ -102,6 +219,9 @@ public class KaufmanAdaptiveMovingAverageTests
                 Check.Close(want[i]!.Value, kama.Value, because: $"index {i}");
             }
         }
+
+        // Without this the loop above is vacuous if the flag never flips.
+        Assert.True(kama.IsInitialized);
     }
 
     [Fact]
@@ -342,6 +462,14 @@ public class KaufmanAdaptiveMovingAverageTests
     }
 
     [Fact]
+    public void An_absurd_period_is_rejected_as_out_of_range()
+    {
+        // period + 1 overflows an int; the constructor reports the argument, not an OverflowException.
+        ArgumentOutOfRangeException error = Assert.Throws<ArgumentOutOfRangeException>(() => new KaufmanAdaptiveMovingAverage(int.MaxValue));
+        Assert.Equal("period", error.ParamName);
+    }
+
+    [Fact]
     public void Negative_and_zero_crossing_prices_match_the_reference()
     {
         decimal[] prices = [-5m, 5m, -5m, 5m, 0m, -10m, 2.5m, 0m, 2.5m, -2.5m, 7m, -7m, 0m];
@@ -378,8 +506,15 @@ public class KaufmanAdaptiveMovingAverageTests
             if (plain.IsInitialized)
             {
                 decimal expected = plain.Value * scale;
-                // Relative, because an absolute tolerance means something different at 1e-8 and at 1e12.
-                Check.Close(expected, extreme.Value, tolerance: Math.Abs(expected) * 0.00000000000000000001m + Check.Tolerance, because: $"index {i}");
+                // Relative only: an absolute 1e-18 term would dominate at 1e-8 and prove nothing there.
+                if (expected == 0m)
+                {
+                    Assert.Equal(0m, extreme.Value);
+                }
+                else
+                {
+                    Check.Close(expected, extreme.Value, tolerance: Math.Abs(expected) * 0.00000000000000000001m, because: $"index {i}");
+                }
             }
         }
     }
