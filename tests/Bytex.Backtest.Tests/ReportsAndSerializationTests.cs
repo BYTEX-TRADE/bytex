@@ -13,6 +13,25 @@ public sealed class ReportsAndSerializationTests
     private static string[] Lines(string text) => text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r')).ToArray();
 
     [Fact]
+    public void Quote_quantity_order_report_uses_quote_budget_as_estimated_quote_notional()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { StartingBalances = [new Money(100_000m, Currencies.USDT)] });
+        sim.Quote(1000, 50_000m, 50_000m)
+           .Quote(1200, 50_000m, 50_000m)
+           .At(1100, s =>
+           {
+               var order = s.Orders.Market(sim.Id, OrderSide.Buy, new Quantity(1000m, 2), quoteQuantity: true);
+               order.SetSizingReferencePrice(50_000m);
+               s.Submit(order);
+           })
+           .Run();
+
+        OrderReportRow row = Assert.Single(sim.Engine.GetResult().Orders);
+        Assert.Equal(new Money(1000m, Currencies.USDT), row.EstimatedQuoteNotional);
+        Assert.Equal(new Money(1000m, Currencies.USDT), row.ExecutedQuoteNotional);
+    }
+
+    [Fact]
     public void Every_field_of_a_result_reaches_the_file_it_is_written_to()
     {
         // The written report is a hand-listed projection rather than the result serialised, so a field added to
