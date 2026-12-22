@@ -298,8 +298,10 @@ ParamValue period = DocumentJson.ReadParamValue(entry!.Params!.Value.GetProperty
 decimal resolved = period.Resolve(new Dictionary<string, decimal> { ["fast"] = 8m });
 ```
 
-`schemaVersion` is `1.0` and grows additively within 1.x: a reader may meet
-members it does not know and ignores them.
+`schemaVersion` is `2.0` and grows additively within 2.x: a reader may meet
+members it does not know and ignores them. A document still on `1.0` is converted
+by `LegacyDocumentMigration` before the engine reads it, and the validator refuses
+anything that is not `2.*`.
 
 ## Running one
 
