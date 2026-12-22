@@ -12,9 +12,9 @@ joining it means both paying to hold and buying from the most leveraged traders 
 is not taken while funding is above that ceiling, and a breakout down is not taken while funding is below the
 mirror floor.
 
-**Measured honestly, the filter is a small guard, not the source of the return.** In sample it left the run with 39
-trades instead of 41, both of them fewer losers; out of sample it blocked nothing, because funding never reached
-the ceiling at an entry. The trend rules are what make the money. The filter is kept as cheap insurance for
+**Measured honestly, the filter is a small guard, not the source of the return.** In sample it left the run with 42
+trades instead of 44 and the return at +13.49 % instead of +11.03 %; out of sample it blocked nothing, because
+funding never reached the ceiling at an entry. The trend rules are what make the money. The filter is kept as cheap insurance for
 crowded spells such as March 2024, when settlements above 0.05 % were seen, and a tighter 0.02 % ceiling made
 results worse (see the neighbours below).
 
@@ -31,44 +31,51 @@ results worse (see the neighbours below).
 | Initial stop | 2 × ATR(14) from the fill |
 | Trailing stop | once the trade is 0.5 R in profit, 3 × ATR(14) behind the close, never loosened |
 | Target | none: the trend is left to run until the trailing stop |
-| Leverage | 3× allowed; the 1 % risk sizing never used it: the largest position was 79,291 USDT, under 1× the balance |
-| Costs | 0.02 % maker, 0.05 % taker (Binance regular tier), and every funding settlement in the period |
+| Leverage | 3× allowed; the 1 % risk sizing never used it: the largest position was 72,543 USDT, under 1× the balance |
+| Costs | 0.02 % maker, 0.05 % taker (Binance regular tier), every funding settlement in the period, and Engine 1.0.1's fill rule for a market order at the candle close: halfway from the close toward the bar's high for a buy, its low for a sell |
 
 All six numbers are parameters of the document (`lookback`, `fundingCeiling`, `fundingFloor`, `stopAtr`,
 `trailAtr`, `riskPct`). The values above were fixed before the first run and not changed afterwards.
 
 ## Results
 
-`backtest.json` runs 2023-01-01 to 2026-12-01 on 100,000 USDT. The figures below are from `result.json`, in USDT.
+`backtest.json` runs 2023-01-01 to 2026-12-01 on 100,000 USDT with **Bytex Engine 1.0.1** (main at `0cc833d`).
+The figures below are from `result.json`, in USDT.
 
 | Figure | Value |
 |---|---|
-| Ending balance | **126,044.78** (+26.04 %), after fees and funding |
-| Closed positions | 85 (52 long, 33 short), 28 winners, 57 losers (32.9 %) |
-| Commissions | 3,814.82 |
-| Funding paid | 2,092.73 (1,062 settlements while a position was open) |
-| Max drawdown | 16,006.20 (12.48 %) |
-| Profit factor | 1.46 |
-| Sharpe / Sortino | 0.60 / 1.07 |
+| Ending balance | **109,484.03** (+9.48 %), after fees, funding and modelled entry slippage |
+| Closed positions | 90 (55 long, 35 short), 25 winners, 65 losers (27.8 %) |
+| Average winner / loser | 3,065.38 / −1,002.91 (largest loss 1,190.10, the 1 % risk plus costs) |
+| Commissions | 3,761.22 |
+| Funding paid | 1,961.23 (1,003 settlements while a position was open) |
+| Modelled entry slippage | about 10,028 (the halfway-to-the-extreme fill on 90 market entries) |
+| Max drawdown | 17,781.09 (15.02 %) |
+| Longest losing run | 9 positions in a row |
+| Profit factor | 1.18 |
+| Sharpe / Sortino | 0.25 / 0.43 |
 
-**Read the balance, not `totalPnl`.** The engine's `totalPnl` and `returnPercent` (28,137.51, 28.14 %) leave
-funding out - a known gap, reported as issue #64 - so they overstate this run by the 2,092.73 it paid. The ending
-balance is what the account held: 100,000 + 28,137.51 − 2,092.73 = 126,044.78.
+In 1.0.1 `totalPnl` includes funding, so `totalPnl` and the ending balance agree.
+
+**Why these figures are lower than the first version of this entry.** The entry was first run on the 0.11.0
+candidate (`a0e400c`), which filled a market order at the bar's close: +26.04 %, profit factor 1.46. Engine
+1.0.1 fills it halfway toward the bar's adverse extreme, and a breakout bar is by definition a wide one: each
+entry now pays 0.29 % of the price on average (median 0.19 %, at most 1.53 %). The rules, data and parameters are
+unchanged; only the engine is. The 1.0.1 figures are the ones to check, and its fill is the more conservative.
 
 ### In sample and out of sample
 
-The rules were run once on 2023–2024 and then, unchanged, once on 2025 to November 2026. Returns are from the
-ending balance.
+The rules were run once on 2023–2024 and then, unchanged, once on 2025 to November 2026.
 
 | Period | Return | Profit factor | Max drawdown | Trades | BTC buy and hold |
 |---|---|---|---|---|---|
-| 2023–2024 (in sample) | +21.92 % | 2.01 | 6.41 % | 39 | +465.7 % |
-| 2025–Nov 2026 (out of sample) | +6.43 % | 1.23 | 11.69 % | 43 | −36.3 % |
-| Same, without the funding filter | +19.63 % / +6.43 % | 1.86 / 1.23 | 7.02 % / 11.69 % | 41 / 43 | |
+| 2023–2024 (in sample) | +13.49 % | 1.56 | 8.83 % | 42 | +465.7 % |
+| 2025–Nov 2026 (out of sample) | −0.64 % | 0.98 | 13.07 % | 45 | −36.3 % |
+| Same, without the funding filter | +11.03 % / −0.64 % | 1.44 / 0.98 | 9.83 % / 13.07 % | 44 / 45 | |
 
-It earned far less than holding bitcoin through the 2023–2024 rally and lost nothing in the 2025–2026 fall that
-took 36 % off a holder. Out of sample the edge is thinner: a profit factor of 1.23 over 43 trades is evidence,
-not proof.
+It earned far less than holding bitcoin through the 2023–2024 rally, and in the 2025–2026 fall that took 36 % off
+a holder it finished flat. **Out of sample there is no edge after costs**: a profit factor of 0.98 over 45 trades.
+What the strategy showed there is control of risk, not profit: a drawdown of 13 % in a market that fell 36 %.
 
 ### Neighbouring parameters (2023 – Nov 2026)
 
@@ -76,20 +83,22 @@ Each line changes one setting. None of them was used to choose the published val
 
 | Change | Return | Profit factor | Max drawdown | Trades |
 |---|---|---|---|---|
-| none (published) | +26.0 % | 1.46 | 12.5 % | 85 |
-| lookback 60 | +52.3 % | 1.53 | 11.7 % | 126 |
-| lookback 90 | +23.0 % | 1.35 | 11.2 % | 101 |
-| lookback 150 | +29.6 % | 1.64 | 8.4 % | 71 |
-| lookback 180 | +23.0 % | 1.53 | 9.6 % | 67 |
-| initial stop 1.5 ATR | +40.4 % | 1.55 | 12.3 % | 91 |
-| initial stop 2.5 ATR | +16.9 % | 1.37 | 10.0 % | 81 |
-| trail 2.5 ATR | +31.2 % | 1.55 | 12.3 % | 89 |
-| trail 3.5 ATR | +19.8 % | 1.35 | 16.6 % | 84 |
-| funding ceiling ±0.02 % | +19.1 % | 1.36 | 11.6 % | 83 |
-| funding ceiling ±0.05 % | +25.0 % | 1.45 | 12.5 % | 86 |
+| none (published) | +9.5 % | 1.18 | 15.0 % | 90 |
+| lookback 60 | +29.7 % ¹ | 1.26 | 20.0 % | 97 |
+| lookback 90 | +4.2 % | 1.08 | 19.5 % | 107 |
+| lookback 150 | +12.8 % | 1.27 | 12.8 % | 76 |
+| lookback 180 | +11.5 % | 1.27 | 11.2 % | 70 |
+| initial stop 1.5 ATR | +14.9 % | 1.21 | 21.4 % | 98 |
+| initial stop 2.5 ATR | +9.7 % | 1.21 | 13.2 % | 82 |
+| trail 2.5 ATR | +11.9 % | 1.21 | 15.0 % | 94 |
+| trail 3.5 ATR | +5.5 % | 1.12 | 21.0 % | 89 |
+| funding ceiling ±0.02 % | +3.5 % | 1.08 | 13.5 % | 88 |
+| funding ceiling ±0.05 % | +8.3 % | 1.16 | 16.0 % | 91 |
 
-Every neighbour is profitable, which says the result is not one lucky setting. Some neighbours did better than
-the published values; picking the best of them now would be fitting to this sample, so the published values stay.
+¹ Includes 10,408.85 unrealized on a position still open on 2026-12-01; the cash balance ended at +19.3 %.
+
+Every neighbour is profitable over the full period, which says the result is not one lucky setting; none is
+strongly so. Some neighbours did better than the published values; picking the best of them now would be fitting to this sample, so the published values stay.
 
 ### What came before
 
@@ -117,8 +126,9 @@ dotnet run --project src/Bytex.Cli -- documents validate --document examples/com
 dotnet run --project src/Bytex.Cli -- backtest --config examples/community/vincentofweb3-funding-aware-trend/backtest.json --output ./reports
 ```
 
-The run is deterministic: from a clean download it reproduces `result.json` byte for byte apart from
-`runStarted`, `runFinished` and `elapsedSeconds`. Expect `end 126,044.78` in the summary.
+The run is deterministic: on Engine 1.0.1, from a clean download, it reproduces `result.json` byte for byte apart
+from `runStarted`, `runFinished` and `elapsedSeconds`. Expect `end 109,484.03` in the summary. Earlier engine
+builds fill market orders differently and give different figures (see Results).
 
 **The instrument.** Binance refuses its own REST API from some regions (HTTP 451), so the instrument is written
 by `prepare-catalog.cs` from Binance's published BTCUSDT contract figures rather than fetched: tick 0.1, step
@@ -128,8 +138,9 @@ margin the engine's own Binance adapter falls back to.
 ## Limits
 
 - One market, about four years. A trend follower is only as good as the trends it was given, and BTC had large ones.
-- An entry fills at the close of the bar that signalled it, which nobody can quite trade at, and a stop fills at
-  its price: there is no slippage beyond what the 4h bar path gives, which flatters a stop in a fast market.
+- An entry is a market order on the close of the bar that signalled it, filled by the engine's rule halfway toward
+  the bar's extreme. A stop fills at its price, with no slippage beyond what the 4h bar path gives, which flatters
+  a stop in a fast market.
 - Funding is charged at each settlement's rate on the position held at that time; Binance's real funding also
   depends on the mark price, which this data does not carry.
 - `result.json` sits in this folder because the hackathon asks for it. `ShippedExampleTests` currently reads every
