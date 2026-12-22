@@ -63,9 +63,14 @@ The passphrase travels in clear in a header, unlike KuCoin's, which is signed.
 | Socket | `wss://ws.okx.com:8443`, paths `/ws/v5/public`, `/ws/v5/private`, `/ws/v5/business` |
 
 **The data client opens two sockets.** `candle1m` is refused on the public path with
-`60018 "wrong URL or channel"` and served on `/ws/v5/business`; quotes and trades are the
-other way round. A client opening one would have prices flowing and bars silently absent,
-which is why both are opened at connect.
+`60018 "wrong URL or channel"` and served on `/ws/v5/business`; quotes and the plain
+`trades` channel are the other way round. A client opening one would have prices flowing and
+bars silently absent, which is why both are opened at connect.
+
+Trade ticks come from `trades-all`, which OKX documents on `/ws/v5/business` with one match
+per message. The plain `trades` channel sends one message per taker order and price, merging
+its matches under the last match's id, so it would not agree with the REST trades endpoint or
+the daily trade archive, which both list every match.
 
 The websocket keep-alive is the plain text `ping`, answered with plain text `pong` — not
 JSON.

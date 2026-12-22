@@ -199,6 +199,19 @@ internal static class OkxPayloads
         {"arg":{"channel":"trades","instId":"BTC-USDT-SWAP"},"data":[{"instId":"BTC-USDT-SWAP","tradeId":"7000001","px":"83772.6","sz":"300","side":"sell","ts":"1790358565298","count":"1","source":"0","seqId":81625379836}]}
         """;
 
+    /// <summary>
+    /// The every-match channel on the business path, in the shape the venue documents: one match per message, with no
+    /// aggregation count. The plain trades channel above merges a taker order's matches at one price into one message.
+    /// </summary>
+    public const string SpotAllTrade = """
+        {"arg":{"channel":"trades-all","instId":"BTC-USDT"},"data":[{"instId":"BTC-USDT","tradeId":"1062992715","px":"83772.6","sz":"0.0000178","side":"buy","source":"0","ts":"1790358565298"}]}
+        """;
+
+    /// <summary>One match on a perpetual from the every-match channel: 300 contracts, which is three bitcoin.</summary>
+    public const string SwapAllTrade = """
+        {"arg":{"channel":"trades-all","instId":"BTC-USDT-SWAP"},"data":[{"instId":"BTC-USDT-SWAP","tradeId":"7000001","px":"83772.6","sz":"300","side":"sell","source":"0","ts":"1790358565298"}]}
+        """;
+
     /// <summary>The five-level book the venue pushes whole. A level is [price, size, deprecated, order count].</summary>
     public const string SpotBooks5 = """
         {"arg":{"channel":"books5","instId":"BTC-USDT"},"data":[{"asks":[["83774.2","0.25697131","0","6"],["83774.6","0.00001501","0","1"],["83775.4","0.02805105","0","2"],["83776.2","0.00298482","0","1"],["83777.6","0.08","0","1"]],"bids":[["83774.1","0.54571131","0","21"],["83772.6","0.08385569","0","2"],["83772.5","0.14753","0","2"],["83771.9","0.0000102","0","1"],["83771.1","0.15552303","0","1"]],"instId":"BTC-USDT","ts":"1790358564306","seqId":81625379489}]}
