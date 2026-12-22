@@ -1,0 +1,78 @@
+{
+  "engine": {
+    "runId": "xh1994-funding-regime-carry",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "margin",
+      "baseCurrency": "USDT",
+      "defaultLeverage": 2.0,
+      "liquidate": true,
+      "startingBalances": ["50000 USDT"],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1.0,
+      "probSlippage": 0.20,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-funding-carry",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT-PERP/hour/1/last/provider",
+      "start": "2025-01-01T00:00:00Z",
+      "end": "2025-03-02T01:00:00Z"
+    },
+    {
+      "catalogPath": "./catalog-funding-carry",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT-PERP",
+      "start": "2025-01-01T00:00:00Z",
+      "end": "2025-03-02T01:00:00Z"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Xh1994.FundingRegimeCarry.FundingRegimeCarryStrategy",
+      "payload": {
+        "strategyId": "FundingCarry-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT-PERP",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT-PERP/hour/1/last/provider",
+        "fastEmaPeriod": 12,
+        "slowEmaPeriod": 48,
+        "adxPeriod": 14,
+        "atrPeriod": 14,
+        "fundingWindow": 6,
+        "shortCrowdingRateThreshold": 0.00042,
+        "shortMeanFundingThreshold": 0.00030,
+        "longCrowdingRateThreshold": -0.00035,
+        "longMeanFundingThreshold": -0.00024,
+        "shortExitFundingFlip": -0.00005,
+        "longExitFundingFlip": 0.00020,
+        "macroEquilibriumBufferAtr": 1.2,
+        "maxRunawayAdx": 40.0,
+        "riskPerTradeFraction": 0.010,
+        "maxNotionalLeverage": 1.25,
+        "initialStopAtr": 2.2,
+        "trailActivateAtr": 1.5,
+        "trailDistanceAtr": 1.8,
+        "takeProfitAtr": 3.8,
+        "maxHoldBars": 72,
+        "cooldownBars": 6,
+        "maxDrawdownFraction": 0.12
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
