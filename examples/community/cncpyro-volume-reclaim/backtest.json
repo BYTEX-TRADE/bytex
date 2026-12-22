@@ -19,7 +19,7 @@
       "startingBalances": [
         "10000 USD"
       ],
-      "barExecution": "closeOnly",
+      "barExecution": "ohlcPath",
       "probSlippage": 0,
       "barVolumeShare": 0.001,
       "fillModelSeed": 27
@@ -27,7 +27,7 @@
   ],
   "data": [
     {
-      "catalogPath": "./bin/reclaim/3E6DE3C2FDAF178F",
+      "catalogPath": "./bin/reclaim-v2/6EF00CCD91A985FD",
       "dataKind": "bars",
       "candleSeries": "bx-candle:v2/SIM/BTCUSD/hour/6/last/provider"
     }
@@ -40,10 +40,9 @@
         "strategyId": "Reclaim-001",
         "marketKey": "bx-market:v2/SIM/BTCUSD",
         "candleSeries": "bx-candle:v2/SIM/BTCUSD/hour/6/last/provider",
-        "requireTurnover": true,
-        "limitEntry": true,
-        "exitAt": 1767225600,
-        "notionalCap": 300
+        "weighted": true,
+        "weekBars": 28,
+        "exitAt": 1796083200
       }
     }
   ]

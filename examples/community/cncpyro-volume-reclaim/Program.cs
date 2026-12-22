@@ -12,71 +12,102 @@ using Bytex.Data;
 
 namespace VolumeReclaim;
 
-// Keep network access in the optional catalog builder. The strategy itself never fetches data.
 internal static class Program
 {
-    private const string Home = "bin/reclaim";
+    internal const string Home = "bin/reclaim-v2";
     internal const string Entry = "examples/community/cncpyro-volume-reclaim";
-    private const string ForwardDigest = "40EB2469285B922CDA9D98E290D8269EFE6F04984352051D6C6D5FBA660BE0A0";
-    private const string FixtureDigest = "B60239585BCCD2190CFD373623FE7CEF3B4817F9E5EF8B9D89E0CB3F7DCAE893";
-    private const long July = 1_782_864_000; // 2026-07-01 00:00 UTC, excluded
     private const int Step = 21_600;
-    private const long Start = 1_735_689_600; // 2025-01-01 00:00 UTC
-    private const long End = 1_767_225_600; // 2026-01-01 00:00 UTC, excluded
-    private const string Expected = "3E6DE3C2FDAF178F8228CF0A59F0EA6419309B4F064B57B431348C64E3937C09";
+    private const long Start = 1_609_459_200; // 2021-01-01 UTC
+    private const long End = 1_796_083_200; // 2026-12-01 UTC, exclusive
+    private const string Expected = "6EF00CCD91A985FD29D7A34FFFC328776415830396B0E5D403FA379B9D84BDC8";
+    private static readonly long[] Cuts =
+    [
+        Start, 1640995200, 1672531200, 1704067200, 1735689600, 1767225600, 1782864000, End,
+    ];
+    internal static readonly string[] Years = ["2021", "2022", "2023", "2024", "2025", "2026H1", "2026JulNov"];
 
     internal static async Task<int> Main(string[] args)
     {
-        if (args is ["check"])
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        if (!File.Exists("Bytex.slnx"))
         {
-            Checks.Run();
-            return 0;
-        }
-
-        if (args is ["verify", var report])
-        {
-            Checks.Compare(report);
-            return 0;
-        }
-
-        if (args.Length != 1 || !File.Exists("Bytex.slnx"))
-        {
-            Console.Error.WriteLine("From repo root: check | fixture | prepare | history | verify <result.json>");
+            Console.Error.WriteLine("Run from the Bytex repository root.");
             return 2;
         }
 
-        switch (args[0])
+        Directory.CreateDirectory(Home);
+        switch (args)
         {
-            case "fixture":
-                await Prepare("fixture", Start, Start + 20 * Step, FixtureDigest);
+            case ["check"]:
+                Checks.Run();
+                return 0;
+            case ["verify", var result]:
+                Checks.Compare(result);
+                return 0;
+            case ["compare", var output]:
+                Checks.CompareBars(output);
+                return 0;
+            case ["verify-fixture", var directory]:
+                Checks.ExamplesMatch(directory);
+                return 0;
+            case ["fixture"]:
+                foreach (string example in Checks.Examples)
+                {
+                    await Catalog(example, Checks.Fixture(example));
+                }
+
                 break;
-            case "prepare":
-                await Prepare("2025", Start, End, Expected);
+            case ["recent"]:
+                await Catalog("hourly-recent", await Bitstamp(3600, Start, End),
+                    "3D233DE54A25F5DEBCB0483C80F20E3DA12C00F85E7C9BE52DA481AD78608BA0", minutes: 60);
+                await Catalog("quarter-recent", await Bitstamp(900, Start, End),
+                    "7B848AFC212CB00056B850D2F7E96EBBE4F68C5CB1F744FAEB87E0A8B577EC3C", minutes: 15);
                 break;
-            case "history":
-                await Prepare("2021", 1609459200, 1640995200, "E9D4095328E309E60F9CEBFDEC87768B7CB9A2DC9AEA219D5F514F44D82D3407");
-                await Prepare("2022", 1640995200, 1672531200, "D1AE14F0D3C57FF6319F31698EF6180B0557A93606BEFE80DF1B0B9A4AC65BEB");
-                await Prepare("2023", 1672531200, 1704067200, "DBEF3BED009709A8C6765E8C0D7CBB860F5E40787F7EA52E5A957F8C30F2D6B0");
-                await Prepare("2024", 1704067200, 1735689600, "F5DB29679E0491D89E9603D428EF2A8C6C9F90741F6878A5070D5F50D4C32998");
-                await Prepare("2025", Start, End, Expected);
-                await Prepare("2026H1", End, July, ForwardDigest);
-                await Prepare("2026JulNov", July, 1796083200, "4B576B2A2724E11ABC48FB9E2CAEF72A8421F41876EF62BE879FB4186AE9A966");
+            case ["resolution"]:
+                await Catalog("hourly", await Bitstamp(3600, 1514764800, Start),
+                    "96460F376579541840A8397EDC6DBBE82F552937EDA2262B849E572D6C4516A5", minutes: 60);
+                await Catalog("quarter", await Bitstamp(900, 1514764800, Start),
+                    "4A0BD5AE8FED403D6BCC3E51FF30217A001AC07A68710B8043B7AC467F4F09C5", minutes: 15);
+                break;
+            case ["prepare"]:
+            case ["history"]:
+                var btc = await Download("BTC-USD", Cuts);
+                await Catalog("volume-reclaim", btc, Expected);
+                if (args[0] == "history")
+                {
+                    for (int i = 0; i < Years.Length; i++)
+                    {
+                        var block = btc.Where(kv => kv.Key >= Cuts[i] && kv.Key < Cuts[i + 1]);
+                        await Catalog(Years[i], new(block.ToDictionary()));
+                    }
+
+                    await Catalog("eth", await Download("ETH-USD", [Start, End]),
+                        "CBCB07D4C3B59C09981623835E6B737DB1174839738F35B5B3225FF37D4E638E", "ETHUSD");
+                    await Catalog("early", await Download("BTC-USD", [1514764800, 1533859200]),
+                        "6B250B988DCDC19ED5A51991A859EB9D32729345D82D6D6B93D0407A69B60307");
+                    await Catalog("late", await Download("BTC-USD", [1533945600, Start]),
+                        "FF5EAE80427B00E71A0B35139FE7C193C86DC0D715CB8FCC18F48D55DDE20F04");
+                }
+
                 break;
             default:
+                Console.Error.WriteLine("Use check | fixture | verify-fixture <output-dir> | prepare | history | resolution | recent | compare <output-dir> | verify <result.json>.");
                 return 2;
         }
 
+        Directory.CreateDirectory(Path.Combine(Home, "plugin"));
+        File.Copy(typeof(Program).Assembly.Location, Path.Combine(Home, "plugin", "VolumeReclaim.dll"), true);
         return 0;
     }
 
-    private static async Task Prepare(string period, long from, long until, string expected)
+    private static async Task Catalog(string id, SortedDictionary<long, decimal[]> rows, string? expected = null,
+        string symbol = "BTCUSD", int minutes = 360)
     {
-        Directory.CreateDirectory(Home);
-        var rows = period == "fixture" ? Fixture() : await Download(from, until);
+        long end = rows.Last().Key + minutes * 60;
         var text = new StringBuilder();
         foreach (var (t, row) in rows)
         {
-            text.Append(t.ToString(CultureInfo.InvariantCulture));
+            text.Append(t);
             foreach (var value in row)
             {
                 text.Append(',').Append(value.ToString("G29", CultureInfo.InvariantCulture));
@@ -86,157 +117,198 @@ internal static class Program
         }
 
         string digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
-        Console.WriteLine(FormattableString.Invariant($"{rows.Count} candles. SHA256 {digest}"));
-        if (!digest.Equals(expected, StringComparison.Ordinal))
+        Console.WriteLine($"{id} {rows.Count} bars. SHA256 {digest}");
+        if (expected is not null && digest != expected)
         {
-            throw new InvalidDataException("Archive differs from the reviewed snapshot. Do not compare results.");
+            throw new InvalidDataException("Archive differs from the reviewed snapshot.");
         }
 
         string dir = Path.Combine(Home, digest[..16]);
         var instrument = new CurrencyPair(new InstrumentSpec
         {
-            Id = new MarketKey(new Symbol("BTCUSD"), new Venue("SIM")),
+            Id = new MarketKey(new Symbol(symbol), new Venue("SIM")),
             AssetClass = AssetClass.Crypto, InstrumentClass = InstrumentClass.Spot,
-            BaseCurrency = Currencies.BTC, QuoteCurrency = Currencies.USD,
+            BaseCurrency = symbol == "BTCUSD" ? Currencies.BTC : Currencies.ETH, QuoteCurrency = Currencies.USD,
             PriceIncrement = new Price(0.01m, 2), PricePrecision = 2,
             SizeIncrement = new Quantity(0.00000001m, 8), SizePrecision = 8,
             MinQuantity = new Quantity(0.00001m, 8), MakerFee = 0.001m, TakerFee = 0.001m,
         });
-        var series = new CandleSeries(instrument.Id, new SamplingRule(6, SamplingMethod.Hour, PriceType.Last));
-        // The exchange stamps opens. Bytex sees the complete candle only at its right edge.
-        var bars = rows.Select(kv =>
-        {
-            var r = kv.Value;
-            var endTime = UnixNanos.FromSeconds(kv.Key + Step);
-            return new Bar(series, instrument.MakePrice(r[2]), instrument.MakePrice(r[1]),
-                instrument.MakePrice(r[0]), instrument.MakePrice(r[3]), instrument.MakeQuantity(r[4]), endTime, endTime);
-        });
+        var rule = minutes == 15 ? new SamplingRule(15, SamplingMethod.Minute, PriceType.Last) :
+            new SamplingRule(minutes / 60, SamplingMethod.Hour, PriceType.Last);
+        var series = new CandleSeries(instrument.Id, rule);
         if (!Directory.Exists(dir))
         {
             string staging = dir + ".pending-" + Guid.NewGuid().ToString("N");
             var catalog = new MarketArchive(staging);
             await catalog.WriteInstrumentsAsync([instrument]);
-            await catalog.WriteBarsAsync(bars);
+            await catalog.WriteBarsAsync(rows.Select(kv =>
+            {
+                var r = kv.Value;
+                var ts = UnixNanos.FromSeconds(kv.Key + minutes * 60);
+                return new Bar(series, instrument.MakePrice(r[2]), instrument.MakePrice(r[1]),
+                    instrument.MakePrice(r[0]), instrument.MakePrice(r[3]), instrument.MakeQuantity(r[4]), ts, ts);
+            }));
             Directory.Move(staging, dir);
         }
 
-        // Point the CLI at one plugin, never at the directory full of dependency assemblies.
-        Directory.CreateDirectory(Path.Combine(Home, "plugin"));
-        File.Copy(typeof(Program).Assembly.Location, Path.Combine(Home, "plugin", "VolumeReclaim.dll"), true);
-        WriteComparisons(period, until, digest);
-        Console.WriteLine($"Prepared {period} {series} in {dir}");
-    }
-
-    private static SortedDictionary<long, decimal[]> Fixture()
-    {
-        // Analytic OHLCV path. No trading performance is inferred from it.
-        var rows = new SortedDictionary<long, decimal[]>();
-        void Add(decimal low, decimal close, decimal volume)
+        var stored = await new MarketArchive(dir).BarsAsync(series);
+        if (stored.Count != rows.Count || !stored.Zip(rows).All(pair =>
         {
-            rows.Add(Start + rows.Count * Step, [low, close + 1m, low, close, volume]);
+            var bar = pair.First;
+            var (t, r) = pair.Second;
+            return bar.EventTime == UnixNanos.FromSeconds(t + minutes * 60) &&
+                bar.Low.Value == r[0] && bar.High.Value == r[1] && bar.Open.Value == r[2] &&
+                bar.Close.Value == r[3] && bar.Volume == instrument.MakeQuantity(r[4]);
+        }))
+        {
+            throw new InvalidDataException("Catalog data mismatch. Prepare in a clean checkout.");
         }
 
-        for (int i = 0; i < 12; i++)
+        void Write(string name, string path = "ohlcPath", bool weighted = true, int week = 28, decimal? fee = null)
         {
-            Add(100m, 101m, 10m);
-        }
-
-        Add(96m, 101m, 12m); // failed break
-        Add(101m, 103m, 5m);
-        Add(100m, 102m, 30m); // touch erases the five
-        Add(101m, 103m, 7m);
-        Add(101m, 104m, 5m); // confirmation
-        Add(102m, 103m, 10_000m); // crosses the 104 cap one bar later
-        Add(105m, 120m, 10_000m); // target
-        Add(115m, 119m, 10_000m); // exit one bar later
-        return rows;
-    }
-
-    private static void WriteComparisons(string period, long until, string digest)
-    {
-        string original = File.ReadAllText(Path.Combine(Entry, "backtest.json"));
-        string[] ids = period switch
-        {
-            "fixture" => ["fixture"],
-            "2025" => ["2025-limit", "2025-market", "no-turnover", "first-cap", "double-fees"],
-            _ => [period + "-limit", period + "-market"],
-        };
-        foreach (string id in ids)
-        {
-            var run = JsonNode.Parse(original)!;
-            run["engine"]!["runId"] = id;
-            run["data"]![0]!["catalogPath"] = "./" + Home + "/" + digest[..16];
+            var run = JsonNode.Parse(File.ReadAllText(Path.Combine(Entry, "backtest.json")))!;
+            run["engine"]!["runId"] = name;
+            var data = run["data"]![0]!;
             var parameters = run["strategies"]![0]!["payload"]!;
-            parameters["exitAt"] = until;
-            parameters["limitEntry"] = !id.EndsWith("-market", StringComparison.Ordinal);
-            switch (id)
+            data["catalogPath"] = "./" + Home + "/" + digest[..16];
+            data["candleSeries"] = series.ToString();
+            parameters["marketKey"] = instrument.Id.ToString();
+            parameters["candleSeries"] = series.ToString();
+            parameters["exitAt"] = end;
+            parameters["barMinutes"] = minutes;
+            parameters["weekBars"] = week;
+            parameters["weighted"] = weighted;
+            run["venues"]![0]!["barExecution"] = path;
+            if (fee.HasValue)
             {
-                case "no-turnover":
-                    parameters["requireTurnover"] = false;
-                    break;
-                case "first-cap":
-                    parameters["notionalCap"] = 1200;
-                    break;
-                case "double-fees":
-                    run["venues"]![0]!["fees"] = new JsonObject
-                    {
-                        ["mode"] = "custom", ["maker"] = 0.002m, ["taker"] = 0.002m,
-                    };
-                    break;
+                run["venues"]![0]!["fees"] = new JsonObject { ["mode"] = "custom", ["maker"] = fee, ["taker"] = fee };
             }
 
-            File.WriteAllText(Path.Combine(Home, id + ".json"), run.ToJsonString());
+            File.WriteAllText(Path.Combine(Home, name + ".json"), run.ToJsonString());
+        }
+
+        if (id == "volume-reclaim")
+        {
+            Write("high", path: "highFirst");
+            Write("low", path: "lowFirst");
+            Write("closes", path: "closeOnly");
+            Write("unweighted", weighted: false);
+            Write("shorter", week: 24);
+            Write("longer", week: 32);
+            Write("twice", fee: 0.002m);
+            Write("five", fee: 0.005m);
+        }
+        else
+        {
+            Write(id);
         }
     }
 
-    private static async Task<SortedDictionary<long, decimal[]>> Download(long first, long end)
+    private static async Task<SortedDictionary<long, decimal[]>> Download(string symbol, long[] cuts)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("VolumeReclaim/1.0");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("VolumeReclaim/2.0");
         var rows = new SortedDictionary<long, decimal[]>();
-        for (long from = first; from < end; from += 250 * Step)
+        for (int i = 1; i < cuts.Length; i++)
         {
-            long until = Math.Min(end, from + 250 * Step);
-            string path = Path.Combine(Home, from.ToString(CultureInfo.InvariantCulture) + ".json");
-            if (!File.Exists(path))
+            for (long from = cuts[i - 1]; from < cuts[i]; from += 250 * Step)
             {
-                string url = "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=21600"
+                long until = Math.Min(cuts[i], from + 250 * Step);
+                string path = Path.Combine(Home, $"{symbol}-{from}-{until}.json");
+                string url = $"https://api.exchange.coinbase.com/products/{symbol}/candles?granularity={Step}"
                     + "&start=" + Stamp(from) + "&end=" + Stamp(until);
-                var bytes = await http.GetByteArrayAsync(url);
-                using var page = JsonDocument.Parse(bytes);
-                if (page.RootElement.ValueKind != JsonValueKind.Array)
+                using var data = await Page(http, path, url);
+                foreach (var record in data.RootElement.EnumerateArray())
                 {
-                    throw new InvalidDataException("Expected candle array");
-                }
+                    long t = record[0].GetInt64();
+                    if (t < from || t >= until)
+                    {
+                        continue;
+                    }
 
-                await File.WriteAllBytesAsync(path, bytes);
-                await Task.Delay(500);
-            }
-
-            using var data = JsonDocument.Parse(await File.ReadAllBytesAsync(path));
-            foreach (var record in data.RootElement.EnumerateArray())
-            {
-                long t = record[0].GetInt64();
-                if (t < from || t >= until)
-                {
-                    continue;
-                }
-
-                decimal[] r = record.EnumerateArray().Skip(1).Select(v => v.GetDecimal()).ToArray();
-                if (t % Step != 0 || r.Length != 5 || r[0] <= 0 || r[4] <= 0 ||
-                    r[0] > Math.Min(r[2], r[3]) || r[1] < Math.Max(r[2], r[3]) || !rows.TryAdd(t, r))
-                {
-                    throw new InvalidDataException("Unexpected or duplicate candle");
+                    decimal[] r = record.EnumerateArray().Skip(1).Select(v => v.GetDecimal()).ToArray();
+                    if (t % Step != 0 || r.Length != 5 || r[0] <= 0 || r[4] <= 0 ||
+                        r[0] > Math.Min(r[2], r[3]) || r[1] < Math.Max(r[2], r[3]) || !rows.TryAdd(t, r))
+                    {
+                        throw new InvalidDataException("Unexpected or duplicate candle");
+                    }
                 }
             }
         }
 
-        if (rows.Count != (end - first) / Step)
+        if (rows.Count != (cuts[^1] - cuts[0]) / Step)
         {
             throw new InvalidDataException("Incomplete candle history");
         }
 
         return rows;
+    }
+
+    // Separate market, never an interpolated replacement for missing Coinbase prices.
+    private static async Task<SortedDictionary<long, decimal[]>> Bitstamp(int seconds, long first, long end)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(40) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("VolumeReclaim/2.0");
+        var rows = new SortedDictionary<long, decimal[]>();
+        for (long from = first; from < end; from += 960 * seconds)
+        {
+            long until = Math.Min(end, from + 960 * seconds);
+            string file = Path.Combine(Home, $"stamp-{seconds}-{from}-{until}.json");
+            string url = $"https://www.bitstamp.net/api/v2/ohlc/btcusd/?step={seconds}"
+                + $"&limit={(until - from) / seconds}&start={from}&end={until - 1}";
+            using var page = await Page(http, file, url);
+            foreach (var candle in page.RootElement.GetProperty("data").GetProperty("ohlc").EnumerateArray())
+            {
+                long t = long.Parse(candle.GetProperty("timestamp").GetString()!, CultureInfo.InvariantCulture);
+                if (t < from || t >= until)
+                {
+                    continue;
+                }
+
+                decimal Read(string key) => decimal.Parse(candle.GetProperty(key).GetString()!, CultureInfo.InvariantCulture);
+                decimal[] r = [Read("low"), Read("high"), Read("open"), Read("close"), Read("volume")];
+                if (t % seconds != 0 || r[0] <= 0 || r[4] < 0 || r[0] > Math.Min(r[2], r[3]) ||
+                    r[1] < Math.Max(r[2], r[3]) || !rows.TryAdd(t, r))
+                {
+                    throw new InvalidDataException($"Check Bitstamp {seconds}s row {t}");
+                }
+            }
+        }
+
+        if (rows.Count != (end - first) / seconds)
+        {
+            throw new InvalidDataException("Incomplete Bitstamp coverage");
+        }
+
+        return rows;
+    }
+
+    private static async Task<JsonDocument> Page(HttpClient http, string path, string url)
+    {
+        if (File.Exists(path))
+        {
+            return JsonDocument.Parse(await File.ReadAllBytesAsync(path));
+        }
+
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                var bytes = await http.GetByteArrayAsync(url);
+                var parsed = JsonDocument.Parse(bytes);
+                string temporary = path + "." + Guid.NewGuid().ToString("N");
+                await File.WriteAllBytesAsync(temporary, bytes);
+                File.Move(temporary, path);
+                await Task.Delay(500);
+                return parsed;
+            }
+            catch (Exception e) when (attempt < 2 && (e is TaskCanceledException ||
+                e is HttpRequestException request && (request.StatusCode is null ||
+                    (int)request.StatusCode == 429 || (int)request.StatusCode >= 500)))
+            {
+                await Task.Delay(2000 * (attempt + 1));
+            }
+        }
     }
 
     private static string Stamp(long t) =>

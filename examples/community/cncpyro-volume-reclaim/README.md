@@ -1,77 +1,58 @@
 # Volume Reclaim
 
-**What does chasing a rebound cost?** A failed break of a three-day low is only a candidate. Wait for a full candle's worth of volume to clear the old floor, then either buy within the price agreed one bar earlier or let the order expire.
+**What if a buy gets only a quarter of the size you planned?** Volume Reclaim sets a price ceiling overnight, lets a missed trade go, and protects only the inventory the simulator actually bought. Replaying the same decisions at 15-minute resolution cut the recent Bitstamp profit by more than half. The change came from three partial entries.
 
-In seven separate BTC-USD replays, the revised entry had smaller drawdowns than the market entry in every period. **Five of seven still lost money.** This is a simulated execution experiment. The full comparison is below.
+This is a C# community strategy for the Bytex backtest engine. It uses one long spot position at a time, simulated USD cash and public candles. No account, keys or live orders.
 
-## Reproduce the main result
+## Try it
 
-Start at the repository root on this branch. Tested with .NET SDK 10.0.405 on Windows x64 and Bytex `9a6856b11a0cf7aad80eb03e0866953200437563`. No keys or live orders. The first build restores the existing Bytex dependencies.
+From the repository root on this branch, with .NET 10. Tested on Windows x64 using SDK 10.0.405 against engine commit [9a6856b](https://github.com/BYTEX-TRADE/bytex/commit/9a6856b11a0cf7aad80eb03e0866953200437563). The first build restores the engine's dependencies.
 
 ```sh
 dotnet run --project examples/community/cncpyro-volume-reclaim -- check
 dotnet run --project examples/community/cncpyro-volume-reclaim -- prepare
-dotnet run --project src/Bytex.Cli -- --plugins bin/reclaim/plugin backtest --config examples/community/cncpyro-volume-reclaim/backtest.json --output bin/review
+dotnet run --project src/Bytex.Cli -- --plugins bin/reclaim-v2/plugin backtest --config examples/community/cncpyro-volume-reclaim/backtest.json --output bin/review
 dotnet run --project examples/community/cncpyro-volume-reclaim -- verify bin/review/volume-reclaim/result.json
 ```
 
-- `check` runs 23 offline checks. `prepare` builds the catalog and stages only the strategy assembly in the plugin directory.
-- [Coinbase Exchange public candles](https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles), BTC-USD, 21,600 seconds per bar, requested in batches of up to 250 intervals. UTC opens from 2025-01-01 through 2025-12-31 inclusive. The strategy receives each finished bar at its **end**.
-- [Program.cs](Program.cs) rejects gaps, duplicates and changed data. It hashes 1,460 ordered UTF-8 rows of `openUnixSeconds,low,high,open,close,volume` with invariant G29 decimals and LF endings. SHA-256 `3E6DE3C2FDAF178F8228CF0A59F0EA6419309B4F064B57B431348C64E3937C09`. Downloaded pages stay local under `bin/reclaim`.
-- `verify` compares the replay with the unedited [result.json](result.json), ignoring only three wall-clock fields. It then checks buy limits, cancellations and notional caps, then recomputes cash and trade totals from fills.
+[Recorded engine output](result.json) · [Configuration](backtest.json) · [All test runs and commands](RESEARCH.md) · [Offline examples](RESEARCH.md#eight-offline-execution-tests)
 
-## Decision rules
+**Expected result** on Coinbase BTC-USD, January 2021 through November 2026, including the warmup. All money figures are simulated USD.
 
-1. Freeze the lowest low of the previous 12 bars when a candle trades below it but closes above it, with volume at least the prior 12-bar median. Call the new low **L**.
-2. Allow four subsequent bars. Cancel on a close at or below the frozen floor or a low at or below L. Any other touch of the floor resets accumulated volume to zero. Count only consecutive bars strictly above the floor. Confirm when their volume reaches the entire break candle's volume. This is a conservative proxy for acceptance, with no inference about buyer identity.
-3. At confirmation close **P**, size in BTC by rounding `min(300/P, 15/((P-L) + 0.001*(P+L)))` down to eight decimal places. Skip below 0.00001 BTC. One long at a time. No leverage. The USD 300 cap and USD 15 loss estimate apply at decision time. Neither bounds actual fills or losses.
-4. One bar later, discard a plan if that bar touched L or went lower. Otherwise send an immediate-or-cancel buy limited to P. The engine can fill at a better price, or cancel if the market has moved above P. No chase or resting order.
-5. Queue a market sale on a close at or below L, at or above `P + 2*(P-L)`, or after 11 held bars. Route it on the following bar. Skip four bars when flat after a fill, cancellation or discarded plan. The known sample end forces a sale and suppresses late entries.
+| Starting cash | Final cash | Net after fees | Fees | Largest loss | Max drawdown |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 10,000.00 | 10,106.40 | +106.40 | 4.39 | -9.84 | 47.19 (0.4655%) |
 
-**Execution.** SIM cash starts at USD 10,000. Both fees are modeled at 0.10% per fill. Six-hour bars, 0.1% bar volume limit, seed 27, no random slippage. In `closeOnly` mode a crossing limit can take the closing quote. The [matching engine](../../../src/Bytex.Backtest/OrderMatchingEngine.cs) prices market buys halfway from close to high and market sells halfway from close to low. This asymmetry and fewer fills affect the comparison. There is no historical order book here.
+Of 50 buys, 27 expired unfilled. The other 23 opened positions and all 23 closed via stops. Ten won and 13 lost. The largest winner supplied 69.42 of the 106.40. The account gained **1.064% in total over nearly six years**. Much of the account sat in cash. The small sample, past design changes and simulated liquidity make this insufficient evidence of a reliable trading edge.
 
-## Inspect the submitted result
+## How orders work
 
-2025 finished flat at **USD 10,029.49**. Of 24 buys, 12 filled and 12 canceled. Seven winners and five losers. The 24 fills produced USD 36.2440803605 gross less 6.75 in fees. Net trade P&L was **+29.49**, maximum drawdown **21.62**, worst trade **−8.40**.
+1. **Look for sustained demand.** At 00:00 UTC, use only completed six-hour bars. Weight their closes by base volume over the last 7, 28 and 84 days. Require the closing price to exceed the weekly mean, the weekly mean to exceed the four-week mean, and the four-week mean to exceed the twelve-week mean. Ties fail. These are proxies for traded prices within each bar.
+2. **Wait for a pullback.** Freeze the current close P, the lowest low S of the last 14 days and the quantity. Send a Bytex `AtTheClose` buy limit at P for the **next** 06:00 UTC close. The ticket cannot use that bar's low or closing price in advance. A higher close expires without a buy. On hourly and 15-minute inputs the same frozen ticket is staged at 05:00 and 05:45 respectively because the order lasts one input bar.
+3. **Protect the actual fill.** On a fill, submit a reduce-only sell stop tied to its position and quantity. The trigger can move up at each midnight to a higher trailing 14-day low. Bytex tests the active stop within each incoming bar. A fill at or below the planned stop, or missing or inconsistent protection, requests a market exit. A stop can slip or take multiple fills. It cannot guarantee the exit price.
+4. **Reset.** After a missed order or observed exit, skip decisions for 24 hours including the boundary. No averaging down, shorts or leverage. Cancel remaining orders and request a close at the fixed end of the sample.
 
-Three 2025 controls are built by `prepare`. Reuse the CLI command above with `--config bin/reclaim/<name>.json`. Figures in USD, including fees.
+### Sizing in USD
 
-| Change | Name | Trades | Net | Max drawdown |
-| --- | --- | ---: | ---: | ---: |
-| First surviving bar without waiting for turnover | no-turnover | 14 | -47.86 | 69.45 |
-| Restore initial 1,200 decision cap | first-cap | 12 | +87.50 | 48.66 |
-| 0.20% per fill with unchanged sizing | double-fees | 12 | +22.77 | 22.21 |
+[Auction.cs](Auction.cs) computes the smallest of three limits on quantity, then rounds down to eight decimal places. Skip invalid stops and quantities below 0.00001 units.
 
-**No exchange access?** Use `fixture` instead of `prepare`, then run the CLI with `--config bin/reclaim/fixture.json`. A touch discards five units, then seven plus five confirm on the last eligible bar. In `bin/review/fixture/fills.csv`, 1.82926829 BTC buys at 103.00 under the 104 limit and sells at 117.00. This 20-bar example checks execution only. The full verifier is for the submitted result.
-
-## Seven windows, including the failures
-
-I reduced the initial cap after a market-entry loss of USD 85.77. The first version then entered at market one bar after the decision, even if the low had broken. After seeing those results, I added invalidation and a price ceiling. The comparison changes both together. These are retrospective tests, with no untouched validation period. All periods use fresh cash and start flat. Dollar figures are USD. DD is maximum peak-to-trough drawdown.
-
-| UTC window | Market trades | Market net | Market DD | Limit trades | Limit net | Limit DD |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 2021 | 24 | -69.39 | 119.72 | 13 | +12.67 | 60.74 |
-| 2022 | 23 | -110.90 | 125.85 | 7 | -75.68 | 96.91 |
-| 2023 | 26 | -61.18 | 113.55 | 14 | -42.20 | 67.47 |
-| 2024 | 22 | -82.40 | 125.42 | 13 | -29.92 | 48.43 |
-| 2025 | 27 | +2.77 | 61.34 | 12 | +29.49 | 21.62 |
-| Jan–Jun 2026 | 11 | -18.42 | 44.96 | 6 | -2.30 | 16.78 |
-| Jul–Nov 2026 | 11 | -74.05 | 77.78 | 6 | -14.91 | 21.20 |
-
-Summed trade P&L fell short of breakeven by 413.57 for market entries and 122.85 for limited entries. These sums are across independent windows. The largest revised loss was 32.98 in 2022, more than twice the sizing estimate. A buy ceiling cannot protect a delayed market exit. Reduced exposure explains part of the improvement. This evidence does not establish profitability.
-
-### Rebuild the table
-
-The history command pins each window's UTC boundaries and full SHA-256 in [Program.cs](Program.cs). Calendar years use January through December, followed by the two 2026 intervals shown above. Each named configuration runs independently. From the repository root in a POSIX shell or Git Bash, after building the CLI as above, run
-
-```sh
-set -e
-dotnet run --project examples/community/cncpyro-volume-reclaim -- history
-for period in 2021 2022 2023 2024 2025 2026H1 2026JulNov; do
-  for mode in market limit; do
-    dotnet run --no-build --project src/Bytex.Cli -- --plugins bin/reclaim/plugin backtest --config "bin/reclaim/$period-$mode.json" --output bin/history
-  done
-done
+```text
+entry value     300 / P
+normal loss      10 / (P - S + 0.001 * (P + S))
+stressed loss    15 / (P - S + 0.03 * P + 0.002 * (P + S))
 ```
 
-Open each `bin/history/<period>-<mode>/result.json`. Read `trades.closedPositions`, then `totalPnl` and `maxDrawdown` in the USD currency row.
+The first loss estimate includes 10 basis points on each side. The second adds a further 3% of P to the price loss and doubles the fee rate. In the [gap example](RESEARCH.md#eight-offline-execution-tests) a stop at 97 executes at 82. The trade loses **20.58**, beyond both estimates.
+
+### Data and execution
+
+- `prepare` downloads [Coinbase Exchange](https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles) BTC-USD, 8,640 six-hour candles opened from 2021-01-01 inclusive to 2026-12-01 exclusive UTC. Each event is stamped at its end. [Program.cs](Program.cs) builds the local catalog and stages the plugin. Raw prices and derived catalogs stay under `bin/reclaim-v2`.
+- SHA-256 of ordered UTF-8 rows `openUnixSeconds,low,high,open,close,baseVolume`, invariant G29 decimals, LF including the last line, is `6EF00CCD91A985FD29D7A34FFFC328776415830396B0E5D403FA379B9D84BDC8`. Missing, duplicate or changed history fails preparation. If a provider revises history, inspect the mismatch in a clean checkout.
+- SIM cash, netting, `ohlcPath`, 0.01 price tick, 0.00000001 quantity increment, 0.10% commission per fill, volume share 0.001, fill seed 27 and random slippage probability zero. Bar execution cannot capture the actual spread, order queue or latency. Rates are assumptions. No reuse of live credentials or state.
+- [Checks.cs](Checks.cs) tests warmup, window boundaries, volume, aggregation, monotonic stops and 20,000 sizing cases. `verify` compares the full engine result except three runtime fields and reconciles the USD totals from fills. It also reprices purchases at their limits and stresses exit prices and costs.
+
+## Why the revision matters
+
+The [earlier strategy](https://github.com/cncpyro/bytex/tree/6ddea1aaee22bb24fdd5ceddb1c730551dc9a219/examples/community/cncpyro-volume-reclaim) bought recoveries from a three-day low. A limit improved its results, but an exit evaluated on closing prices could still overshoot its budget. On the same continuous BTC dates, that version lost 101.87 with 220.16 drawdown. This revision changes the signal, trade frequency, sizing, execution and exit together. The [research notes](RESEARCH.md) separate the design data from the additional markets and show losses, passive comparisons and stress tests.
+
+AI assisted with implementation, testing and documentation. All performance figures are from local simulations or labeled calculations.

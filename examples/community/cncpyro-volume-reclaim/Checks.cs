@@ -3,9 +3,234 @@ using System.Text.Json.Nodes;
 
 namespace VolumeReclaim;
 
-// Dependency-free checks. No network, price history, wall clock or venue required.
 internal static class Checks
 {
+    private static void Require(bool ok, string message)
+    {
+        if (!ok)
+        {
+            throw new InvalidDataException(message);
+        }
+    }
+
+    private static decimal Read(JsonNode fill, string name) =>
+        decimal.Parse(fill[name]!.GetValue<string>().Split(' ')[0], CultureInfo.InvariantCulture);
+
+    internal static void Run()
+    {
+        var auction = new Auction();
+        foreach (var (i, r) in Fixture("touch").Values.Take(336).Index())
+        {
+            if (i < 335)
+            {
+                Require(auction.Observe() is null, "Traded during warmup");
+            }
+
+            auction.Add(new(r[0], r[3], r[4]));
+        }
+
+        var v = auction.Observe()!.Value;
+        Require(v.Qualified && v.Low == 97 && v.Price == 110 && v.Fast == 3026m / 28m, "Window boundaries");
+        Require(!(v with { Price = v.Fast }).Qualified && !(v with { Middle = v.Slow }).Qualified &&
+            !(v with { Fast = v.Middle }).Qualified, "Accepting ties");
+        auction.Add(new(101, 102, 4000));
+        Require(auction.Observe()!.Value.Fast == (3026m - 108m + 204m) / 29m, "Volume weighting");
+        Require(Auction.Ratchet(65, 62) == 65 && Auction.Ratchet(65, 70) == 70, "Stop loosened");
+        Require(Auction.Size(110, 97) == new Ticket(0.75717422m, 97, 110), "Unexpected base size");
+        Require(Auction.Size(100, 0) is null && Auction.Size(100, 101) is null &&
+            Auction.Size(100, 100) is null && Auction.Size(50_000_000, 10) is null, "Invalid size");
+
+        foreach (var p in new[] { 20m, 500m, 50_000m, 100_000m })
+        {
+            decimal previous = decimal.MaxValue;
+            for (int basisPoints = 1; basisPoints <= 5000; basisPoints++)
+            {
+                decimal s = p * (1m - basisPoints / 10_000m);
+                decimal q = Auction.Size(p, s)!.Value.Quantity;
+                Require(q > 0 && q <= previous && q * p <= 300m &&
+                    q * (p - s + 0.001m * (p + s)) <= 10m &&
+                    q * (p - s + 0.03m * p + 0.002m * (p + s)) <= 15m,
+                    "Risk or monotonicity check failed");
+                previous = q;
+            }
+        }
+
+        foreach (int minutes in new[] { 360, 60, 15 })
+        {
+            var bucket = new Bucket(minutes);
+            int width = 360 / minutes;
+            for (int i = 0; i < width * 2; i++)
+            {
+                var sample = bucket.Add(new(10 + i, 20 + i, 2));
+                Require((i + 1) % width == 0
+                    ? sample == new Candle(10 + i + 1 - width, 20 + i, width * 2)
+                    : sample is null, "Wrong six-hour aggregation");
+            }
+        }
+
+        Console.WriteLine("Passed warmup, signal, stop, three resolutions and 20,000 sizing cases.");
+    }
+
+    // Short, fully specified execution scenarios. No borrowed market history.
+    internal static readonly string[] Examples =
+        ["touch", "miss", "gap", "thin", "through", "ratchet", "terminal", "thin-exit"];
+
+    internal static SortedDictionary<long, decimal[]> Fixture(string id)
+    {
+        var rows = new SortedDictionary<long, decimal[]>();
+        for (int i = 0; i < 344; i++)
+        {
+            decimal close = i switch { < 224 => 90m, < 308 => 100m, < 335 => 108m, 335 => 110m, _ => 109m };
+            decimal low = i switch { < 224 => 88m, 280 => 97m, < 308 => 99m, _ => 104m };
+            decimal open = close;
+            decimal volume = 2000m;
+            if (i == 336)
+            {
+                open = 110m;
+                if (id == "miss")
+                {
+                    close = 111m;
+                }
+                if (id == "through")
+                {
+                    low = close = 95m;
+                }
+                if (id == "thin")
+                {
+                    volume = 1m;
+                }
+            }
+
+            if (i == 337 && id is not ("terminal" or "ratchet"))
+            {
+                low = 96m;
+                if (id == "gap")
+                {
+                    (open, low, close) = (82m, 79m, 80m);
+                }
+                if (id == "thin-exit")
+                {
+                    volume = 1m;
+                }
+            }
+
+            if (id == "ratchet" && i == 340)
+            {
+                low = 98m;
+            }
+
+            rows.Add(1_577_836_800L + 21_600L * i, [low, Math.Max(open, close) + 1m, open, close, volume]);
+        }
+
+        return rows;
+    }
+
+    internal static void ExamplesMatch(string directory)
+    {
+        foreach (string id in Examples)
+        {
+            var data = JsonNode.Parse(File.ReadAllText(Path.Combine(directory, id, "result.json")))!;
+            var orders = data["orders"]!.AsArray();
+            var fills = data["fills"]!.AsArray();
+            var entry = orders[0]!;
+            Require(data["runId"]!.GetValue<string>() == id && data["iterations"]!.GetValue<int>() == 344 &&
+                data["faultedStrategies"]!.AsArray().Count == 0 && data["trades"]!["openPositions"]!.GetValue<int>() == 0 &&
+                entry["timeInForce"]!.GetValue<string>() == "atTheClose" && Read(entry, "price") == 110m &&
+                Read(entry, "quantity") == 0.75717422m && orders.Count(o => o!["side"]!.GetValue<string>() == "buy") == 1,
+                id + " setup or flatness");
+            if (id == "miss")
+            {
+                Require(fills.Count == 0 && orders.Count == 1 &&
+                    entry["status"]!.GetValue<string>() == "expired", "Limit chased a higher close");
+                continue;
+            }
+
+            decimal actual = Read(entry, "filledQuantity");
+            Require(actual == (id == "thin" ? 0.001m : 0.75717422m) &&
+                Read(fills[0]!, "lastPx") == (id == "through" ? 95 : 109) &&
+                fills.Skip(1).All(f => f!["side"]!.GetValue<string>() == "sell") &&
+                fills.Skip(1).Sum(f => Read(f!, "lastQty")) == actual, id + " unmatched quantity");
+
+            var exit = orders[1]!;
+            Require(Read(exit, "quantity") == actual &&
+                exit["createdTime"]!.GetValue<long>() == fills[0]!["eventTime"]!.GetValue<long>(),
+                id + " wrong protective quantity or time");
+            if (id == "through")
+            {
+                Require(exit["type"]!.GetValue<string>() == "market" && Read(fills[1]!, "lastPx") == 95,
+                    "Did not flatten an entry below its stop");
+                continue;
+            }
+
+            Require(exit["type"]!.GetValue<string>() == "stopMarket" &&
+                Read(exit, "triggerPrice") == (id is "ratchet" or "terminal" ? 99 : 97), id + " stop");
+            if (id == "terminal")
+            {
+                Require(exit["status"]!.GetValue<string>() == "canceled" &&
+                    orders[2]!["type"]!.GetValue<string>() == "market", "End close");
+                continue;
+            }
+
+            Require(Read(fills[1]!, "lastPx") == (id == "gap" ? 82 : id == "ratchet" ? 99 : 97) &&
+                fills.Count == (id == "thin-exit" ? 3 : 2), id + " stop fill");
+        }
+
+        Console.WriteLine("Eight engine fixtures passed, including gap and partial fills on both sides.");
+    }
+
+    // Check the five BTC replays together. A partially filled buy can be "expired".
+    // Match the sell to the inventory, without relying on a status-string count.
+    internal static void CompareBars(string root)
+    {
+        long[] Times(string id, int minutes, int attempts, int filled, int partial)
+        {
+            var report = JsonNode.Parse(File.ReadAllText(Path.Combine(root, id, "result.json")))!;
+            var orders = report["orders"]!.AsArray();
+            var fills = report["fills"]!.AsArray();
+            var buys = orders.Where(o => o!["side"]!.GetValue<string>() == "buy").ToList();
+            const long day = 86_400_000_000_000L;
+            Require(report["runId"]!.GetValue<string>() == id && report["faultedStrategies"]!.AsArray().Count == 0 &&
+                report["trades"]!["openPositions"]!.GetValue<int>() == 0 && fills.Count == 2 * filled &&
+                buys.Count == attempts && buys.All(o => o!["timeInForce"]!.GetValue<string>() == "atTheClose" &&
+                    o["tsLast"]!.GetValue<long>() % day == day / 4 &&
+                    o["tsLast"]!.GetValue<long>() - o["createdTime"]!.GetValue<long>() == minutes * 60_000_000_000L &&
+                    Read(o, "quantity") * Read(o, "price") <= 300m), id + " order timing, count or cap");
+            var executed = buys.Where(b => Read(b!, "filledQuantity") > 0).ToArray();
+            Require(executed.Length == filled &&
+                executed.Count(b => Read(b!, "filledQuantity") < Read(b!, "quantity")) == partial, id + " partial fills");
+
+            var stressed = new List<decimal>();
+            var timestamps = new List<long>();
+            for (int i = 0; i < filled; i++)
+            {
+                var buy = fills[2 * i]!;
+                var sell = fills[2 * i + 1]!;
+                var order = executed.Single(o => o!["clientOrderId"]!.GetValue<string>() == buy["clientOrderId"]!.GetValue<string>())!;
+                long at = buy["eventTime"]!.GetValue<long>();
+                var guard = orders.Single(o => o!["type"]!.GetValue<string>() == "stopMarket" &&
+                    o["createdTime"]!.GetValue<long>() == at)!;
+                decimal q = Read(order, "filledQuantity");
+                decimal p = Read(order, "price");
+                Require(q == Read(guard, "quantity") && q == Read(buy, "lastQty") && q == Read(sell, "lastQty") &&
+                    Read(buy, "lastPx") <= p && sell["side"]!.GetValue<string>() == "sell" &&
+                    at == order["tsLast"]!.GetValue<long>(), id + " timing, price or protection");
+                stressed.Add(q * (Read(sell, "lastPx") * 0.995m * 0.998m - p * 1.002m));
+                timestamps.Add(at);
+            }
+
+            var usd = report["currencies"]!.AsArray().Single(c => c!["currency"]!.GetValue<string>() == "USD")!;
+            decimal net = usd["totalPnl"]!.GetValue<decimal>();
+            decimal best = report["trades"]!["largestWinner"]!.GetValue<decimal>();
+            Console.WriteLine($"{id} net {net:F2}, without best {net - best:F2}, stressed {stressed.Sum():F2}, " +
+                $"stressed without best {stressed.Sum() - stressed.Max():F2}");
+            return timestamps.ToArray();
+        }
+
+        Times("volume-reclaim", 360, 50, 23, 0);
+        Require(Times("hourly", 60, 19, 7, 0).SequenceEqual(Times("quarter", 15, 19, 7, 2)), "Earlier entry times");
+        Require(Times("hourly-recent", 60, 52, 24, 0).SequenceEqual(Times("quarter-recent", 15, 52, 24, 3)), "Recent entry times");
+    }
+
     internal static void Compare(string path)
     {
         static JsonObject Stable(string file)
@@ -29,25 +254,15 @@ internal static class Checks
 
         // Rebuild both USD totals with decimal arithmetic, independent of the report's aggregates.
         var fills = replay["fills"]!.AsArray();
-        static decimal Read(JsonNode fill, string name) =>
-            decimal.Parse(fill[name]!.GetValue<string>().Split(' ')[0], CultureInfo.InvariantCulture);
-        var buys = replay["orders"]!.AsArray().Where(o => o!["side"]!.GetValue<string>() == "buy").ToArray();
-        int canceled = 0;
-        foreach (var order in buys)
-        {
-            decimal limit = Read(order!, "price");
-            string status = order!["status"]!.GetValue<string>();
-            bool validFill = status == "filled" && order["avgPx"]!.GetValue<decimal>() <= limit;
-            bool skipped = status == "canceled" && Read(order, "filledQuantity") == 0m;
-            if (order["type"]!.GetValue<string>() != "limit" || order["timeInForce"]!.GetValue<string>() != "ioc" ||
-                limit * Read(order, "quantity") > 300m || !(validFill || skipped))
-            {
-                throw new InvalidDataException("Unexpected order, price, size or completion.");
-            }
-
-            canceled += skipped ? 1 : 0;
-        }
-
+        var orders = replay["orders"]!.AsArray();
+        var buys = orders.Where(o => o!["side"]!.GetValue<string>() == "buy").ToArray();
+        const long day = 86_400_000_000_000L;
+        Require(buys.Length == 50 && buys.Count(b => b!["status"]!.GetValue<string>() == "expired") == 27 &&
+            buys.All(o => o!["type"]!.GetValue<string>() == "limit" && o["timeInForce"]!.GetValue<string>() == "atTheClose" &&
+                o["createdTime"]!.GetValue<long>() % day == 0 &&
+                o["tsLast"]!.GetValue<long>() - o["createdTime"]!.GetValue<long>() == day / 4 &&
+                Read(o, "quantity") * Read(o, "price") <= 300m), "Entry timing or cap");
+        decimal atLimit = 0m, adverse = 0m;
         decimal gross = 0m, fees = 0m, rounded = 0m;
         for (int i = 0; i < fills.Count; i += 2)
         {
@@ -60,6 +275,19 @@ internal static class Checks
                 throw new InvalidDataException("Unexpected fill sequence.");
             }
 
+            var entry = buys.Single(o => o!["clientOrderId"]!.GetValue<string>() ==
+                buy["clientOrderId"]!.GetValue<string>())!;
+            var exit = orders.Single(o => o!["clientOrderId"]!.GetValue<string>() ==
+                sell["clientOrderId"]!.GetValue<string>())!;
+            decimal cap = Read(entry, "price");
+            Require(Read(buy, "lastPx") <= cap && Read(exit, "quantity") == quantity &&
+                exit["type"]!.GetValue<string>() == "stopMarket" &&
+                exit["createdTime"]!.GetValue<long>() == buy["eventTime"]!.GetValue<long>(), "Protection or price cap");
+
+            // Reprice these same fills at the planned ceiling. No refitting or rerouting.
+            decimal sale = Read(sell, "lastPx");
+            atLimit += quantity * (sale * 0.999m - cap * 1.001m);
+            adverse += quantity * (sale * 0.995m * 0.998m - cap * 1.002m);
             decimal move = quantity * (Read(sell, "lastPx") - Read(buy, "lastPx"));
             gross += move;
             rounded += decimal.Round(move, 2, MidpointRounding.ToEven);
@@ -67,7 +295,7 @@ internal static class Checks
         }
 
         var usd = replay["currencies"]!.AsArray().Single(c => c!["currency"]!.GetValue<string>() == "USD")!;
-        if (buys.Length != 24 || canceled != 12 || fills.Count != 24 || fees != usd["totalCommissions"]!.GetValue<decimal>() ||
+        if (fills.Count != 46 || fees != usd["totalCommissions"]!.GetValue<decimal>() ||
             rounded - fees != usd["totalPnl"]!.GetValue<decimal>() ||
             decimal.Round(10_000m + gross - fees, 2, MidpointRounding.ToEven) != usd["endingBalance"]!.GetValue<decimal>())
         {
@@ -76,74 +304,6 @@ internal static class Checks
 
         Console.WriteLine("Matched the recorded run including orders, fills, balances and equity curves.");
         Console.WriteLine(FormattableString.Invariant($"Gross {gross} USD, fees {fees}, trade P&L {rounded - fees}."));
-    }
-
-    internal static void Run()
-    {
-        int count = 0;
-        void Expect(bool ok, string name)
-        {
-            if (!ok)
-            {
-                throw new InvalidOperationException("Failed check: " + name);
-            }
-
-            count++;
-        }
-
-        static Auction Warm(bool turnover = true)
-        {
-            var a = new Auction(turnover);
-            for (int i = 0; i < 12; i++)
-            {
-                a.Observe(new Candle(100, 101, 10), true);
-            }
-
-            return a;
-        }
-
-        var sweep = new Candle(96, 101, 12);
-        var a = Warm();
-        Expect(a.Observe(sweep, true) is null, "no entry on sweep bar");
-        Expect(a.Observe(new Candle(101, 103, 5), true) is null, "partial turnover");
-        Expect(a.Observe(new Candle(100, 102, 30), true) is null, "touch resets volume");
-        Expect(a.Observe(new Candle(101, 103, 7), true) is null, "old volume forgotten");
-        var plan = a.Observe(new Candle(101, 104, 5), true);
-        // 12 BTC cleared. Risk per BTC = (104 - 96) + (104 + 96) / 1000 = 8.20.
-        var expected = new Ticket(1.82926829m, 96, 104);
-        Expect(plan == expected, "equality at deadline and manual sizing");
-        Expect(expected.Target == 120m, "target from decision, independent of fill");
-        Expect(!expected.IsIntact(96m) && !expected.IsIntact(95m), "entry invalid at or through stop");
-        Expect(expected.IsIntact(96.01m), "intact above stop");
-        Expect(Reclaim.ShouldExit(expected, 96, 1), "stop boundary");
-        Expect(Reclaim.ShouldExit(expected, 120, 1), "target boundary");
-        Expect(!Reclaim.ShouldExit(expected, 104, 10) && Reclaim.ShouldExit(expected, 104, 11), "time exit");
-        Expect(Auction.Size(100, 99.99m)?.Quantity == 3m, "notional cap");
-        Expect(Auction.Size(100, 99.99m, 1200m)?.Quantity == 12m, "initial cap comparison");
-        Expect(Auction.Size(100, 100) is null, "invalid stop");
-
-        foreach (var invalid in new[] { new Candle(96, 101, 50), new Candle(98, 100, 50) })
-        {
-            a = Warm();
-            a.Observe(sweep, true);
-            Expect(a.Observe(invalid, true) is null && a.Observe(new Candle(101, 103, 99), true) is null, "failed reclaim");
-        }
-
-        a = Warm();
-        a.Observe(sweep, true);
-        for (int i = 0; i < 4; i++)
-        {
-            Expect(a.Observe(new Candle(101, 102, 1), true) is null, "not enough volume");
-        }
-
-        Expect(a.Observe(new Candle(101, 102, 99), true) is null, "expired");
-        a = Warm();
-        a.Observe(sweep, true);
-        a.Observe(new Candle(101, 102, 50), false);
-        Expect(a.Observe(new Candle(101, 102, 50), true) is null, "unavailable clears pending setup");
-        a = Warm(false);
-        a.Observe(sweep, true);
-        Expect(a.Observe(new Candle(101, 104, 1), true) == expected, "control without turnover");
-        Console.WriteLine(FormattableString.Invariant($"{count} checks passed"));
+        Console.WriteLine(FormattableString.Invariant($"Ceiling fills {atLimit:F2} USD. With double fees and 0.5% worse exits {adverse:F2} USD."));
     }
 }

@@ -2,6 +2,7 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
+using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Plugins;
 using Bytex.Core.Trading;
@@ -11,57 +12,77 @@ namespace VolumeReclaim;
 public sealed class ReclaimPlugin : IPlugin
 {
     public string Id => "cncpyro.volume-reclaim";
-    public string Version => "1.0.0";
-    public void Register(IPluginRegistry registry) { } // bytex.importable resolves the loaded strategy by type.
+    public string Version => "2.0.0";
+    public void Register(IPluginRegistry registry) { } // Resolved by type through bytex.importable.
 }
 
 public sealed record ReclaimConfig : StrategyConfig
 {
     public required MarketKey MarketKey { get; init; }
     public required CandleSeries CandleSeries { get; init; }
-    public decimal NotionalCap { get; init; } = 300m;
     public required long ExitAt { get; init; }
-    public bool LimitEntry { get; init; } = true;
-    public bool RequireTurnover { get; init; } = true;
+    public bool Weighted { get; init; } = true;
+    public int BarMinutes { get; init; } = 360;
+    public int WeekBars { get; init; } = 28;
 }
 
 public sealed class Reclaim(ReclaimConfig config) : Strategy<ReclaimConfig>(config)
 {
     private const long Interval = 6 * UnixNanos.NanosPerHour;
+    private const long Day = 4 * Interval;
     private readonly long _end = UnixNanos.FromSeconds(config.ExitAt).Value;
-    private Auction _auction = new(config.RequireTurnover, config.NotionalCap);
+    private Auction _signal = new(config.WeekBars, config.Weighted);
+    private readonly long _step = config.BarMinutes * (UnixNanos.NanosPerHour / 60);
+    private Bucket _bucket = new(config.BarMinutes);
+    private Ticket? _queued;
+    private long _route;
     private Instrument? _pair;
-    private Ticket? _next;
-    private Ticket? _sent;
+    private Order? _entry;
+    private Order? _stop;
+    private decimal _floor;
     private long _last;
-    private int _held;
-    private bool _closing;
-    private int _cooldown;
+    private long _blockedUntil;
+    private bool _flatten;
 
     protected override void OnStart()
     {
-        if (Config.MarketKey.ToString() != "bx-market:v2/SIM/BTCUSD" ||
-            Config.CandleSeries.ToString() != "bx-candle:v2/SIM/BTCUSD/hour/6/last/provider")
+        string market = Config.MarketKey.ToString();
+        string timing = Config.BarMinutes switch
         {
-            throw new InvalidOperationException("Use only the simulated BTCUSD six-hour series.");
+            360 => "hour/6",
+            60 => "hour/1",
+            15 => "minute/15",
+            _ => throw new InvalidOperationException("Unsupported bar size."),
+        };
+        if (market is not ("bx-market:v2/SIM/BTCUSD" or "bx-market:v2/SIM/ETHUSD") ||
+            Config.CandleSeries.ToString() != "bx-candle:v2/SIM/" + market.Split('/')[2] + "/" + timing + "/last/provider" ||
+            Config.WeekBars is < 24 or > 32 || _end % Day != 0)
+        {
+            throw new InvalidOperationException("Expected supported SIM spot bars and a UTC end date.");
         }
 
-        if (Config.NotionalCap is <= 0m or > 1_200m)
-        {
-            throw new InvalidOperationException("Notional cap must be positive and at most 1,200 USD.");
-        }
-
-        _pair = Cache.Instrument(Config.MarketKey) ?? throw new InvalidOperationException("Missing BTCUSD catalog.");
+        _pair = Cache.Instrument(Config.MarketKey) ?? throw new InvalidOperationException("Missing instrument.");
         SubscribeBars(Config.CandleSeries);
     }
 
     protected override void OnReset()
     {
         base.OnReset();
-        _auction = new Auction(Config.RequireTurnover, Config.NotionalCap);
-        _next = _sent = null;
-        _last = _held = _cooldown = 0;
-        _closing = false;
+        _signal = new Auction(Config.WeekBars, Config.Weighted);
+        _bucket = new Bucket(Config.BarMinutes);
+        _queued = null;
+        _route = 0;
+        _entry = _stop = null;
+        _floor = 0m;
+        _last = _blockedUntil = 0;
+        _flatten = false;
+    }
+
+    private void Flatten()
+    {
+        _flatten = true;
+        CancelAllOrders(Config.MarketKey);
+        CloseAllPositions(Config.MarketKey);
     }
 
     protected override void OnBar(Bar bar)
@@ -72,75 +93,130 @@ public sealed class Reclaim(ReclaimConfig config) : Strategy<ReclaimConfig>(conf
         }
 
         long now = bar.EventTime.Value;
-        if (_last != 0 && now - _last != Interval)
+        if (now % _step != 0 || (_last != 0 && now - _last != _step) ||
+            (_last == 0 && (now - _step) % Day != 0))
         {
-            throw new InvalidDataException("Expected contiguous six-hour bars.");
+            throw new InvalidDataException("Expected contiguous UTC bars starting at midnight.");
         }
 
         _last = now;
-        bool working = Cache.OrdersOpen(marketKey: Config.MarketKey, strategyId: StrategyId).Count != 0 ||
-                       Cache.OrdersInflight(marketKey: Config.MarketKey, strategyId: StrategyId).Count != 0;
-        bool longPosition = Portfolio.IsNetLong(Config.MarketKey);
-        Ticket? execute = _next;
-        _next = null;
-        if (!longPosition && !working && _sent.HasValue)
+        if (_bucket.Add(new Candle(bar.Low.Value, bar.Close.Value, bar.Volume.Value)) is { } sample)
         {
-            // Flat after exit, rejection, cancellation or invalidation. Never infer a position from submission.
-            _sent = null;
-            _closing = false;
-            _cooldown = 4;
+            _signal.Add(sample);
+        }
+        if (now >= _end)
+        {
+            Flatten();
+            return;
         }
 
-        bool available = !working && !longPosition && !execute.HasValue && _cooldown == 0 && now < _end - 2 * Interval;
-        _next = _auction.Observe(new Candle(bar.Low.Value, bar.Close.Value, bar.Volume.Value), available);
-        _cooldown = Math.Max(0, _cooldown - 1);
-        if (working)
+        var key = Config.MarketKey;
+        var pos = Cache.PositionsOpen(marketKey: key, strategyId: StrategyId).SingleOrDefault();
+        bool decision = now % Day == 0;
+        if (pos is not null)
+        {
+            // SIM matches the next bell before dispatching its completed bar.
+            // Protect the filled quantity, never the requested quantity.
+            if (!pos.IsLong || _flatten || _entry is null || !_entry.IsClosed ||
+                _floor <= 0m || bar.Close.Value <= _floor)
+            {
+                Flatten();
+                return;
+            }
+
+            if (_stop is null)
+            {
+                _stop = OrderFactory.StopMarket(key, OrderSide.Sell, pos.Quantity,
+                    _pair.MakePrice(_floor), TriggerType.LastPrice, reduceOnly: true);
+                SubmitOrder(_stop, pos.Id);
+            }
+            else if (decision && _signal.Observe() is { } view)
+            {
+                decimal next = Auction.Ratchet(_floor, view.Low);
+                if (next >= bar.Close.Value)
+                {
+                    Flatten();
+                    return;
+                }
+
+                if (next > _floor && _stop.IsOpen)
+                {
+                    _floor = next;
+                    ModifyOrder(_stop, triggerPrice: _pair.MakePrice(next));
+                }
+            }
+
+            // This example uses synchronous SIM. A denied, missing, stale or
+            // undersized guard ends exposure instead of silently taking more risk.
+            if (!_stop.IsOpen || _stop.LeavesQuantity.Value != pos.Quantity.Value ||
+                _stop.TriggerPrice?.Value != _floor)
+            {
+                Flatten();
+            }
+
+            return;
+        }
+
+        if (_entry is not null || _stop is not null || _flatten)
+        {
+            if (_entry is { IsClosed: false } || _stop is { IsClosed: false })
+            {
+                CancelAllOrders(key);
+            }
+
+            _entry = _stop = null;
+            _floor = 0m;
+            _flatten = false;
+            _blockedUntil = now + Day;
+        }
+
+        if (_queued is { } pending)
+        {
+            if (now == _route)
+            {
+                Place(pending);
+                _queued = null;
+            }
+
+            return;
+        }
+
+        if (!decision || now <= _blockedUntil || now >= _end - 2 * Interval ||
+            Cache.OrdersOpen(marketKey: key, strategyId: StrategyId).Count != 0 ||
+            Cache.OrdersInflight(marketKey: key, strategyId: StrategyId).Count != 0 ||
+            _signal.Observe() is not { Qualified: true } input ||
+            Auction.Size(input.Price, input.Low) is not { } ticket)
         {
             return;
         }
 
-        // Decisions from bar n are routed at n+1. Only the known end of the
-        // experiment can force an immediate close. Never size with the fill bar.
-        if (longPosition)
+        // Freeze at midnight. A Bytex closing order lasts exactly one input bar.
+        // On finer feeds stage the same ticket one input bar before 06:00 UTC.
+        _route = now + Interval - _step;
+        if (_route == now)
         {
-            if (_closing || now >= _end || _sent is not { } plan)
-            {
-                _closing = true;
-                CloseAllPositions(Config.MarketKey);
-                return;
-            }
-
-            _held++;
-            _closing = ShouldExit(plan, bar.Close.Value, _held);
+            Place(ticket);
         }
-        else if (execute is { } ticket && now < _end && Portfolio.IsFlat(Config.MarketKey))
+        else
         {
-            _sent = ticket;
-            _held = 0;
-            var quantity = _pair.MakeQuantity(ticket.Quantity);
-            if (!Config.LimitEntry)
-            {
-                SubmitOrder(OrderFactory.Market(Config.MarketKey, OrderSide.Buy, quantity));
-            }
-            else if (ticket.IsIntact(bar.Low.Value))
-            {
-                // Use the PREVIOUS decision price. A gap up cancels the order.
-                // Never buy after the setup has already broken its low.
-                SubmitOrder(OrderFactory.Limit(Config.MarketKey, OrderSide.Buy, quantity,
-                    _pair.MakePrice(ticket.Decision), TimeInForce.Ioc));
-            }
+            _queued = ticket;
         }
     }
 
-    internal static bool ShouldExit(Ticket plan, decimal close, int bars) =>
-        close <= plan.Stop || close >= plan.Target || bars >= 11;
+    private void Place(Ticket ticket)
+    {
+        var key = Config.MarketKey;
+        _floor = ticket.Stop;
+        _entry = OrderFactory.Limit(key, OrderSide.Buy, _pair!.MakeQuantity(ticket.Quantity),
+            _pair.MakePrice(ticket.Ceiling), TimeInForce.AtTheClose);
+        SubmitOrder(_entry);
+    }
 
     protected override void OnStop()
     {
         if (_pair is not null)
         {
-            CancelAllOrders(Config.MarketKey);
-            CloseAllPositions(Config.MarketKey);
+            Flatten();
         }
     }
 }
