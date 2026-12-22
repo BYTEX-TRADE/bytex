@@ -643,6 +643,29 @@ public sealed class KucoinDataClientTests
     }
 
     [Fact]
+    public async Task Backward_pagination_continues_when_newest_page_only_returns_candle_at_end_at()
+    {
+        // Window spans 2,000 minutes (> 1,500-row page). Only T and T + 2000m traded, and end is 1s before T + 2000m
+        // so endAt == T + 2000m. Page 1 returns only the inclusive boundary row at T + 2000m (oldest == endAt);
+        // pagination must step back to oldest - 1 instead of terminating early and dropping T.
+        long t = FormingStart - (2500 * Minute);
+        long boundary = t + (2000 * Minute);
+        await using Rig rig = await new Rig(Written((t, "100"), (boundary, "200"))).ConnectAsync();
+
+        await rig.Client.RequestAsync(
+            Commands.RequestBars(_candleSeries, At(t + Minute), At(boundary - 1), null),
+            CancellationToken.None);
+
+        List<Bar> bars = (await rig.Sink.NextResponseAsync()).Data.Cast<Bar>().ToList();
+        Assert.Equal(2000, bars.Count);
+        Assert.Equal((t + Minute) * UnixNanos.NanosPerSecond, bars[0].EventTime.Value);
+        Assert.Equal(boundary * UnixNanos.NanosPerSecond, bars[^1].EventTime.Value);
+        Assert.Equal(100m, bars[0].Close.Value);
+        Assert.Equal(2m, bars[0].Volume.Value);
+        Assert.All(bars.Skip(1), b => Assert.Equal((100m, 0m), (b.Close.Value, b.Volume.Value)));
+    }
+
+    [Fact]
     public async Task A_start_and_end_window_longer_than_one_page_returns_every_bar_in_the_window()
     {
         int calls = 0;

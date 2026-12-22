@@ -89,8 +89,8 @@ public static class KucoinHistory
                 bars.Add(ToBar(k, candleSeries, instrument, close));
             }
 
-            // No rows, the start of the range reached, or an answer that goes no further back than the last one.
-            if (pageStart <= (startAt ?? 0) || (count == 0 ? startAt is null : oldest >= endAt))
+            // No rows, the start of the range reached, or an answer strictly newer than the requested end.
+            if (pageStart <= (startAt ?? 0) || (count == 0 ? startAt is null : oldest > endAt))
             {
                 break;
             }
