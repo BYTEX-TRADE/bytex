@@ -22,6 +22,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
+| CHOP | `ChoppinessIndex(period = 14)` | `Value` measures path length relative to price span. Ready on bar N (N ≥ 2). Zero before then or for a flat window. |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
 | Keltner | `KeltnerChannel(period, k, atrPeriod)` | `Upper`, `Middle`, `Lower` |
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
@@ -35,6 +36,12 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
+
+CHOP uses `100 × log10(sum(TR) / (highest high − lowest low)) / log10(N)`.
+The first true range is high minus low. Each later one spans the high, low and
+previous close, even when that close has left the window. A gap into the oldest
+bar can therefore take CHOP above 100. Raw prices act as bars with high, low
+and close equal. For a worked example, see the [CHOP note](../design/0014-choppiness-index.md).
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper

@@ -77,7 +77,7 @@ internal readonly struct WindowTotal
         return new WindowTotal((_exact ?? Units(_value)) - (remove._exact ?? Units(remove._value)) + weight * Units(value));
     }
 
-    private static BigInteger Units(decimal value)
+    internal static BigInteger Units(decimal value)
     {
         decimal whole = decimal.Truncate(value);
         return (BigInteger)whole * (BigInteger)1e28m + (BigInteger)((value - whole) * 1e28m);
