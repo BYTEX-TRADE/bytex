@@ -4,6 +4,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- TRIX indicator: `Trix(period)` in `Bytex.Indicators`, factory key `TRIX`,
+  document node `ind.trix`. `Value` is the one-period percent change of three
+  engine EMAs in series; first reading on input `period + 1`.
+
 ## [1.0.1]
 
 ### Engine and SDK
