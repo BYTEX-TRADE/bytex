@@ -93,6 +93,43 @@ public sealed class TardisDataClientTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task A_pre_window_row_received_after_the_window_opened_still_reaches_the_book()
+    {
+        // File order is the receiver clock. The ask at 101 was deleted at exchange time 450ms, before the window
+        // opens at 500ms, but that row was received after the 600ms bid update. Replaying the file in order
+        // (the vendor's reconstruction rule) leaves no ask at 101; the change must not be lost.
+        const string rows = """
+            exchange,symbol,timestamp,local_timestamp,is_snapshot,side,price,amount
+            x,s,1585699200300000,1585699200300000,true,bid,100,2
+            x,s,1585699200300000,1585699200300000,true,ask,101,2
+            x,s,1585699200600000,1585699200600000,false,bid,100,3
+            x,s,1585699200450000,1585699200650000,false,ask,101,0
+            """;
+        await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(rows)));
+        var (runtime, client, _) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            var start = _dayStart.Add(TimeSpan.FromMilliseconds(500));
+            var data = await client.LoadBookDeltasAsync(_perpId, start, _dayStart.Add(TimeSpan.FromMinutes(1)), CancellationToken.None);
+            OrderBook book = new(_perpId, BookType.L2);
+            foreach (OrderBookDelta delta in data.Cast<OrderBookDelta>())
+            {
+                book.Apply(delta);
+            }
+
+            Assert.Equal(100m, book.BestBidPrice?.Value);
+            Assert.Equal(3m, book.BestBidSize?.Value);
+            Assert.Empty(book.Asks());
+            Assert.All(data, d => Assert.True(d.EventTime >= start));
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
     [Theory]
     [InlineData("OKX", "contractValue", "0.01")]
     [InlineData("GATE", "contractMultiplier", "0.0001")]
