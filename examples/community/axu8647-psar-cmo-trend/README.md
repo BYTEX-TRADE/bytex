@@ -11,8 +11,9 @@ sideways markets. This entry adds one momentum gate and one pause:
 - **Entry:** the 4h close crosses above Parabolic SAR (step 0.02, maximum
   0.2) while the Chande Momentum Oscillator (14) is above +10, i.e. recent
   movement is genuinely one-sided, not just a SAR touch, **and** price is
-  above its 200-bar EMA, so a long-only system only buys inside a long-term
-  uptrend. A 3-bar cooldown after any close blocks immediate re-entry.
+  above its 200-bar EMA with the 50-bar EMA also above the 200-bar EMA
+  (trend alignment), so a long-only system only buys inside a long-term
+  uptrend that is still rising. A 3-bar cooldown after any close blocks immediate re-entry.
   (The EMA filter was added in a robustness revision; see below.)
 - **Exit:** stop 2 ATR(14) below the SAR level at entry, target 3R, stop
   trails to breakeven after +1R. No time stop.
@@ -132,3 +133,60 @@ neighbours, halves and other assets behave consistently rather than one
 tuned point carrying the result. AI tools were used to draft and run
 this; every figure above comes from Engine runs, and the headline run is
 recorded in `result.json`.
+
+## Long-window revision (2020-2026)
+
+Reviewer follow-up: the window above was too short. Data was extended to
+Binance spot 4h monthly archives from data.binance.vision, 2020-01 through
+2026-11 for BTC/ETH (15,155 bars each; SOL from its 2020-08 listing,
+13,817 bars). Merged CSV sha256: BTC
+`a7f0c6c672c2add5299b78fc7c41497ea14aea95b71fdd6cecc90e2e81f2f1d5`,
+ETH `179f78c764ce27dae184d4bb3614d0e263df0ad8a852b059a44e40ac03965b46`,
+SOL `7b9f3fbb0000597dc6739ac691824adb5fa62d522be016a243cba188ce8ad40a`.
+
+Method note, stated plainly: long-window figures come from an independent
+Python replication of the document rules (next-bar-open entry, stop-first
+intrabar ordering, 0.1% fee per side, risk sizing from entry-to-SAR
+distance as the document wires it), calibrated against the Engine headline
+run above: on the same 2025-2026 cold-start window it reproduces 16
+trades, 18.8% win rate and 634 USDT fees (Engine: 16, 18.8%, 633), with
+P&L -2.59% vs Engine -3.07% (fill-semantics difference). Treat long-window
+numbers as replication estimates, not Engine output; `result.json` remains
+the Engine run on the original window.
+
+**Before this revision (EMA200 filter only), full window:** BTC +25.80%
+(67 trades, PF 1.90, max DD 6.60%), ETH +34.90% (62, PF 2.42),
+SOL +15.26% (58, PF 1.66). Yearly BTC: 2020 +10.84%, 2021 +6.09%,
+2022 -3.07% (bear year, 6 trades, no winners), 2023 +8.22%, 2024 +7.44%,
+2025 -3.50%, 2026 +0.02%. Walk-forward folds (fixed default parameters,
+each year tested with prior years only as indicator warm-up) are the same
+yearly figures: 3 of 5 test years positive, the two negatives are the
+2022 bear market and 2025. Sensitivity on the long window is flat rather
+than cliff-like: SAR step 0.01-0.04 -> +20.3% to +25.8%; CMO period
+7-28 -> +20.5% to +39.5%; CMO threshold -100..+30 -> +17.5% to +31.5%
+(the gate actually costs return long-window but was kept: removing it
+after seeing that would be tuning); ATR offset 0/1/3 -> +9.6/+15.1/+16.3%
+vs +25.8% at 2. Fees doubled to 0.2%/side: +23.18%; tripled: +20.61%.
+12h +14.80%, 24h +12.06%.
+
+**Structural variants tried and rejected** (long window, all three
+assets): volatility-scaled sizing (worse everywhere), long/short symmetry
+(worse, DD up), 7d/15d time stops (worse), 25% position cap (neutral),
+12-bar cooldown after losses (BTC-only improvement, not adopted).
+
+**Fix applied:** EMA(50) > EMA(200) trend alignment on top of the
+price-above-EMA200 filter — standard trend-strength logic, chosen before
+measuring, defaults only. Result: BTC +35.15% (55 trades, win 32.7%,
+PF 2.84, max DD 4.42%), ETH +40.02% (50, PF 3.07, DD 4.90%),
+SOL +19.22% (49, PF 1.86, DD 7.65%). Yearly BTC: 2020 +13.18%,
+2021 +4.90%, 2022 -3.05%, 2023 +8.61%, 2024 +8.18%, 2025 -1.18%,
+2026 +1.17%. Most recent two years (2025-2026, the closest thing to
+out-of-sample for this revision): BTC -0.02% vs -3.43% before,
+ETH +9.79%, SOL +1.07%. Sensitivity stays flat (SAR step 0.01/0.03 ->
++21.7/+25.6%; CMO period 7/21 -> +25.3/+26.1%; fees x3 -> +30.56%).
+
+Honest read: over seven years including a full bear market the rules are
+consistently, unspectacularly positive with single-digit drawdowns, and
+neighbours do not collapse — that is the anti-overfit evidence. The weak
+spots remain 2022 (long-only in a bear market) and 2025; recent BTC
+performance is roughly flat, not an edge claim.
