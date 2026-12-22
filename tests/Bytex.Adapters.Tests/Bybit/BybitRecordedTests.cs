@@ -349,6 +349,27 @@ public sealed class BybitRecordedTests
     }
 
     [Fact]
+    public async Task A_negative_wallet_balance_does_not_create_negative_locked_funds()
+    {
+        using Fixture f = new();
+        await f.Account("""
+            {"topic":"wallet","data":[{"accountType":"UNIFIED","coin":[
+              {"coin":"USDT","walletBalance":"-25","locked":"0","totalOrderIM":"0","totalPositionIM":"0"},
+              {"coin":"USDC","walletBalance":"100","locked":"0","totalOrderIM":"20","totalPositionIM":"90"}
+            ]}]}
+            """);
+
+        var balances = (await f.Sink.NextAccountStateAsync()).Balances;
+        var debt = Assert.Single(balances, b => b.Currency.Code == "USDT");
+        Assert.Equal(-25m, debt.Total.Amount);
+        Assert.Equal(0m, debt.Locked.Amount);
+        Assert.Equal(-25m, debt.Free.Amount);
+        var collateral = Assert.Single(balances, b => b.Currency.Code == "USDC");
+        Assert.Equal(100m, collateral.Locked.Amount);
+        Assert.Equal(0m, collateral.Free.Amount);
+    }
+
+    [Fact]
     public async Task A_wallet_update_includes_the_configured_leverage()
     {
         using Fixture f = new(leverage: 3m);
