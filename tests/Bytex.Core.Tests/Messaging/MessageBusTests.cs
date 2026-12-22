@@ -408,6 +408,55 @@ public class MessageBusTests
     }
 
     [Fact]
+    public void A_throwing_endpoint_releases_the_request_id_before_error_handling()
+    {
+        Ping ping = new(Guid.NewGuid(), "client", UnixNanos.Zero);
+        List<string> replies = [];
+        MessageBus bus = null!;
+        bus = NewBus((_, _, _) => bus.Request("retry", ping, _ => replies.Add("retry")));
+        bus.Register("retry", _ => { });
+        bus.Register("broken", _ => throw new InvalidOperationException("failed before reply"));
+
+        bus.Request("broken", ping, _ => replies.Add("original"));
+        bus.Respond(new Pong(ping.Id, UnixNanos.Zero, "ok"));
+
+        Assert.Equal(["retry"], replies);
+        Assert.Equal(2, bus.SentCount);
+    }
+
+    [Fact]
+    public void A_late_reply_after_an_endpoint_failure_cannot_invoke_the_failed_callback()
+    {
+        MessageBus bus = NewBus();
+        Ping ping = new(Guid.NewGuid(), "client", UnixNanos.Zero);
+        List<Response> replies = [];
+        bus.Register("broken", _ => throw new InvalidOperationException("failed before reply"));
+        bus.Request("broken", ping, replies.Add);
+        bus.Respond(new Pong(ping.Id, UnixNanos.Zero, "late"));
+        Assert.Empty(replies);
+    }
+
+    [Fact]
+    public void Failure_after_a_reply_preserves_a_new_request_with_the_same_id_and_callback()
+    {
+        MessageBus bus = NewBus();
+        Ping ping = new(Guid.NewGuid(), "client", UnixNanos.Zero);
+        List<Response> replies = [];
+        Action<Response> receive = replies.Add;
+        bus.Register("next", _ => { });
+        bus.Register("first", _ =>
+        {
+            bus.Respond(new Pong(ping.Id, UnixNanos.Zero, "one"));
+            bus.Request("next", ping, receive);
+            throw new InvalidOperationException("failed after reply");
+        });
+
+        bus.Request("first", ping, receive);
+        bus.Respond(new Pong(ping.Id, UnixNanos.Zero, "two"));
+        Assert.Equal(["one", "two"], replies.Cast<Pong>().Select(r => r.Payload));
+    }
+
+    [Fact]
     public void Missing_endpoints_do_not_retain_callbacks_and_ids_cannot_be_stolen()
     {
         MessageBus bus = NewBus();

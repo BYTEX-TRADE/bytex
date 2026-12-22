@@ -51,7 +51,7 @@ public sealed class MessageBus : IMessageBus
     private readonly Dictionary<string, List<Subscription>> _subscriptions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Subscription[]> _resolved = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Action<object>> _endpoints = new(StringComparer.Ordinal);
-    private readonly Dictionary<Guid, Action<Response>> _pending = new();
+    private readonly Dictionary<Guid, PendingRequest> _pending = new();
     private readonly ILogger _log;
     private readonly Action<Exception, object, object>? _onHandlerError;
 
@@ -164,7 +164,9 @@ public sealed class MessageBus : IMessageBus
 
     public bool IsRegistered(string endpoint) => _endpoints.ContainsKey(endpoint);
 
-    public void Send(string endpoint, object message)
+    public void Send(string endpoint, object message) => Dispatch(endpoint, message, null);
+
+    private void Dispatch(string endpoint, object message, PendingRequest? pending)
     {
         ArgumentNullException.ThrowIfNull(message);
         if (!_endpoints.TryGetValue(endpoint, out Action<object>? handler))
@@ -180,6 +182,13 @@ public sealed class MessageBus : IMessageBus
         }
         catch (Exception e)
         {
+            // A synchronous reply can register a new request with the same ID and
+            // callback before this handler throws. Only release our own registration.
+            if (pending is not null && ReferenceEquals(_pending.GetValueOrDefault(pending.Id), pending))
+            {
+                _pending.Remove(pending.Id);
+            }
+
             _log.LogError(e, "Endpoint {Endpoint} threw while processing {MessageType}", endpoint, message.GetType().Name);
             _onHandlerError?.Invoke(e, handler, message);
         }
@@ -189,19 +198,23 @@ public sealed class MessageBus : IMessageBus
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(callback);
-        if (IsRegistered(endpoint) && !_pending.TryAdd(request.Id, callback))
+        var pending = new PendingRequest(request.Id, callback);
+        if (IsRegistered(endpoint) && !_pending.TryAdd(request.Id, pending))
         {
             throw new InvalidOperationException($"Request {request.Id} is already pending.");
         }
 
-        Send(endpoint, request);
+        Dispatch(endpoint, request, pending);
     }
+
+    private sealed record PendingRequest(Guid Id, Action<Response> Callback);
 
     public void Respond(Response response)
     {
         ArgumentNullException.ThrowIfNull(response);
-        if (_pending.Remove(response.CorrelationId, out Action<Response>? callback))
+        if (_pending.Remove(response.CorrelationId, out var pending))
         {
+            var callback = pending.Callback;
             try
             {
                 callback(response);
