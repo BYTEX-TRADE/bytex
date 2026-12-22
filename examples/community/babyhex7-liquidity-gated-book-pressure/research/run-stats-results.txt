@@ -1,0 +1,41 @@
+2024 in-sample (set 16): trades 95 (long 50 / short 45), orders 196, fills 478, funding payments 10 total -49.45 (paid -, received +)
+  months with positive realized P&L (by close month): 7 of 12
+  2024-01     +23.69
+  2024-02    +692.34
+  2024-03     -29.56
+  2024-04   +1011.91
+  2024-05   +1724.79
+  2024-06    -400.20
+  2024-07    -970.57
+  2024-08   +3296.06
+  2024-09    +969.76
+  2024-10   +1254.90
+  2024-11     -69.01
+  2024-12    -123.79
+2025 out-of-sample: trades 96 (long 49 / short 47), orders 198, fills 312, funding payments 17 total -8.87 (paid -, received +)
+  months with positive realized P&L (by close month): 3 of 12
+  2025-01    +421.26
+  2025-02    -179.71
+  2025-03    -684.73
+  2025-04    +251.29
+  2025-05    -261.97
+  2025-06    -592.02
+  2025-07    -258.16
+  2025-08   -1607.43
+  2025-09   -1251.97
+  2025-10    -449.58
+  2025-11    -373.46
+  2025-12    +413.05
+2026 holdout: trades 86 (long 44 / short 42), orders 191, fills 282, funding payments 13 total +1.80 (paid -, received +)
+  months with positive realized P&L (by close month): 4 of 11
+  2026-01    -252.19
+  2026-02   -1031.23
+  2026-03   -1015.87
+  2026-04    +178.19
+  2026-05    +164.79
+  2026-06   -1478.87
+  2026-07    +572.09
+  2026-08     -44.71
+  2026-09     +28.10
+  2026-10   -1109.99
+  2026-11    -413.24

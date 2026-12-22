@@ -19,7 +19,7 @@ not contiguous, so every day starts a new session: the strategy needs a fresh wa
    them is at least as deep as usual (+5.1 bps over 60 min, n = 392); on a thin book the drift is gone. That is
    why the depth gate exists. *(Those figures came from 11 days: the 2024-12 file was missing at the time. With
    all twelve, rerun for the README: +4.2 bps, n = 427, and the same conclusion; `event-study-results.txt`.)*
-2. Spot grid (`insample-grid.json`, taker 0.10 %): gross edge about +15 bps per trade, net negative everywhere
+2. Spot grid (`insample-grid.json`, taker 0.10 %): gross edge about +15 bps per trade (pre-fix figure; the rerun after the timing fix gives a median of 10.1 bps, see the README), net negative everywhere
    because a spot round trip costs about 20 bps. That result is the reason for moving to the USDT-M perpetual
    (taker 0.05 %, 10 bps round trip) and making the strategy symmetric so it can also short.
 
@@ -57,7 +57,7 @@ point (30 / 0.2 / 2.0): naive execution, depth gate off, pressure filter off, bo
 - depth gate off; pressure filter off
 - capacity: 1,000,000 and 5,000,000 USDT starting equity, gated vs naive
 - fee sensitivity: taker 0.075 % via `feeModel`
-- determinism: the headline run twice, byte-compared
+- determinism: the headline run twice, compared by SHA-256 of `result.json` without the wall-clock fields
 
 ## After the out-of-sample run: a second holdout (declared 2026-12-22, ~06:05 UTC)
 
@@ -71,9 +71,11 @@ It is then run once and reported as is, next to the 2025 result, whatever it sho
 
 Before writing any revised strategy, `perp_event_study.py` measured on the raw 2024 and 2025 perpetual files
 whether any breakout condition (range 30 / 60 / 240 min x pressure bucket x depth state x horizon 30 min … 4 h)
-moved more than the 10 bps round-trip cost in **both** years (`perp-event-study-results.txt`). None did. Strong
-pressure (> 0.3) pointed the right way in both years at every horizon, but by 2 to 10 bps, under the cost and inside
-the noise of ~50 to 90 events per cell. A revised taker version would have been fitted to noise, and a maker version
+moved more than the 10 bps round-trip cost in **both** years (`perp-event-study-results.txt`). None followed
+through by more than that (cells with fewer than 20 events are not printed); one reversal cell (240 min range, pressure < 0.1,
+deep, 240 min horizon) averaged −18.6 / −15.1 bps with disagreeing medians. On a deep book, strong
+pressure (> 0.3) on the 60-minute range pointed the right way in both years at every horizon, but by 3 to 10 bps (table in the README), under the cost and inside
+the noise of 44 to 67 events per cell. A revised taker version would have been fitted to noise, and a maker version
 cannot be judged honestly on one-second snapshots without trades (no queue, no adverse selection). So there is no
 revised version.
 

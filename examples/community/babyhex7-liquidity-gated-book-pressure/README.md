@@ -8,8 +8,8 @@ book every second and uses them three ways:
 2. **Gate**: the breakout is ignored when the side it runs into is thin against its own last hour. On a thin book,
    imbalance is a ratio of small numbers. In-sample it carried no information (see *Research*).
 3. **Execution**: the position is sized by risk, then refused if the visible book could not take it back within
-   5 bps. It is entered and exited in child orders, each sized so that it walks no more than 1 bp past the mid and
-   takes no more than 25 % of the visible size.
+   5 bps. It is entered and exited in child orders, each sized so that its average fill price stays within 1 bp of the mid and
+   it takes no more than 25 % of the visible size.
 
 The question it answers, and that a candle strategy cannot: *how much of a signal's edge survives the book you
 actually trade into, and at what size does it stop surviving?*
@@ -36,7 +36,7 @@ then run once on the twelve 2025 days. This is that run: [`backtest.json`](backt
 | Orders / fills | 198 / 312 | 191 / 282 | — |
 | Months positive | 3 of 12 | 4 of 11 | 7 of 12 |
 
-The 2026 column is the same `backtest.json` with only the catalog changed
+The 2026 column is the same `backtest.json` with only the catalog (and the run id) changed
 ([`backtest-holdout-2026.json`](backtest-holdout-2026.json), summary in
 [`research/holdout-2026-summary.txt`](research/holdout-2026-summary.txt)). It was declared in the protocol before
 the 2026 data was read, and run once after the decision in *Research* §6 not to build a revised version. December
@@ -103,7 +103,7 @@ and is flat by 23:30 UTC. A gap of more than 120 s in the data starts a new sess
 **Execution (liquidity-gated mode).**
 - Before entering: the opposite side of the book (bids for a long, asks for a short) must hold the whole position
   within 5 bps of the mid, or the signal is refused.
-- Entry children: each is min(remaining, size within 1 bp of the mid, 25 % of visible size) and waits while the
+- Entry children: each is min(remaining, size whose average price is within 1 bp of the mid, 25 % of visible size) and waits while the
   pressure points against the trade. One child in flight at a time. Whatever is filled after 120 s is the position.
 - Exit children: the same, with 5 bps instead of 1 bp for stops and the end-of-day flatten.
 - `execution: "naive"` turns all of this off: one market order in, one out. It is the control.
@@ -187,8 +187,8 @@ axis that matters: every one of the nine 0.3 points made money, most 0.1 and 0.2
 | 0.3 | +1,418 … +8,527 | 1.8 – 2.5 % |
 
 Ablations at the default point (30 / 0.2 / 2.0, net +2,427): depth gate off −2,639; pressure filter off −1,027;
-both off −1,048; long only −43; naive execution +2,423. So in-sample each filter earned its place, shorts added
-as much as longs, and execution style changed nothing at 100,000 USDT.
+both off −1,048; long only −43; naive execution +2,423. So in-sample each filter earned its place, the shorts
+carried the result (long only −43 against +2,427 with both sides), and execution style changed nothing at 100,000 USDT.
 
 `select_params.py` applied the declared rule (best mean of a point and its grid neighbours, at least 30 trades) and
 chose **breakout 30 min, pressure 0.3, target 2R** (plateau score +5,239, own net +7,331, 95 trades):
@@ -219,8 +219,8 @@ What the controls say:
 - **At 100k the loss is the commissions.** Every 100k variant is between +113 and +2,140 USDT before commissions and
   between 3,401 and 6,962 in commissions; a 0.075 % taker makes the run 2.3 points worse. The edge to beat is 10 bps
   a round trip on the perpetual, and the signal did not have it in 2025.
-- **The BTCUSDT perpetual book is deep.** At 100k the gated and naive runs differ by 2 USDT, at 1M by 3.7 %, and
-  slippage stays under half a basis point even at 5M equity (2.5M notional a trade).
+- **The BTCUSDT perpetual book is deep.** At 100k the gated and naive runs differ by 2 USDT, at 1M by 3.7 % of the loss (1,754 USDT, 0.18 points of equity), and
+  slippage stays around half a basis point even at 5M equity (0.5008 bps on the gated exits) (2.5M notional a trade).
 - **At 5M the exit-liquidity check is the control that acts.** It refused 195 signals whose exit the visible book
   could not take within 5 bps, so the gated run made 58 trades instead of 96 and lost 50,000 USDT less. Most of that
   saving is simply fewer trades of a losing signal; it says the gate works as a capacity limit, not that it makes money.
@@ -242,7 +242,7 @@ produced after it; [`research/PROTOCOL.md`](research/PROTOCOL.md) records what w
 After 2025 lost, [`research/perp_event_study.py`](research/perp_event_study.py) measured on the raw 2024 and 2025
 perpetual files whether any breakout condition (range 30 / 60 / 240 min × pressure bucket × depth state × horizon
 30 min … 4 h) moved more than the 10 bps round-trip cost in **both** years
-([`research/perp-event-study-results.txt`](research/perp-event-study-results.txt)). None did.
+([`research/perp-event-study-results.txt`](research/perp-event-study-results.txt)). No condition followed through by more than that in both years (cells with fewer than 20 events are not printed). One cell moved the other way in both: the 240-minute range, pressure < 0.1, deep book, 240-minute horizon: −18.6 bps (n = 69) in 2024 and −15.1 (n = 52) in 2025, but the medians disagree (+4.6 / −3.8).
 
 | Breakout of the 60-minute range, strong pressure (> 0.3), deep book | 2024 | 2025 |
 |---|---:|---:|
@@ -252,7 +252,7 @@ perpetual files whether any breakout condition (range 30 / 60 / 240 min × press
 | after 120 min | +6.7 bps | +9.8 bps |
 | after 240 min | +9.7 bps | +4.5 bps |
 
-Strong book pressure does point the right way, in both years and at every horizon, but by less than a taker round
+On a deep book, strong book pressure does point the right way, in both years and at every horizon, but by less than a taker round
 trip costs and within the noise of a few dozen events. A revised taker version would have been fitted to noise. A
 maker version could halve the cost, but one-second snapshots without trades cannot say honestly when a resting order
 fills or how badly it is picked off. So the strategy stays as submitted, and the 2026 holdout was spent on it
@@ -263,8 +263,8 @@ unchanged.
 `dotnet test examples/community/babyhex7-liquidity-gated-book-pressure/tests -c Release`: 25 tests. Book arithmetic
 against hand-worked values (quantity within a slippage bound, sweeps, notional), the risk governor, decimal math, the
 snapshot sampler, and end-to-end scenarios through `BacktestEngine` on scripted books: a gated entry split so no child
-walks past its bound, refusals by the exit-liquidity check and by the depth gate (each with a control that does
-trade), the naive single order, a short sliced against the bids on a margin account, and the session-gap case.
+walks past its bound, refusals by the exit-liquidity check and by the depth gate (the depth-gate refusal has a control that does
+trade; the two exit-liquidity refusals do not), the naive single order, a short sliced against the bids on a margin account, and the session-gap case.
 
 ## Limitations
 
@@ -282,6 +282,13 @@ trade), the naive single order, a short sliced against the bids on a margin acco
   risk is tested. The sample is small: a reader should treat the out-of-sample figures as one draw, not a distribution.
 - The per-trade net that the session governor counts is fills and fees only. Funding is in the engine's PnL
   but not in the governor's count.
+- **A non-urgent exit (target, time stop) is not re-checked for the stop or the 23:30 flatten once it has started**
+  (`LiquidityGatedBookPressure.cs`, `ManagePosition` returns while the phase is Exiting). If the book within 1 bp
+  holds less than the minimum order quantity, that exit also waits. Neither happened in the shipped runs (the longest
+  trade ends at 02:00:02), but the "flat by 23:30" rule is not guaranteed in that case.
+- The 50 USDT minimum order value is not checked before a child is sent, and the session governor reads the engine
+  clock, not the book time. The run figures quoted above (long/short split, fills, funding, months positive) are
+  reproduced by [`research/run_stats.py`](research/run_stats.py) into `research/run-stats-results.txt`.
 
 ## Use of AI
 
