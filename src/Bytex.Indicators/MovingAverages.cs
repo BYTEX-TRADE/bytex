@@ -204,20 +204,36 @@ public sealed class KaufmanAdaptiveMovingAverage : MovingAverage
     /// <summary>Kaufman's slow constant, approached when price goes nowhere net.</summary>
     public const int DefaultSlowPeriod = 30;
 
-    private static readonly decimal FastConstant = 2m / (DefaultFastPeriod + 1m);
-    private static readonly decimal SlowConstant = 2m / (DefaultSlowPeriod + 1m);
-
+    private readonly decimal _fastConstant;
+    private readonly decimal _slowConstant;
     private readonly RollingWindow _prices;
     private readonly RollingWindow _changes;
 
-    public KaufmanAdaptiveMovingAverage(int period, PriceType priceType = PriceType.Last)
+    public KaufmanAdaptiveMovingAverage(
+        int period,
+        PriceType priceType = PriceType.Last,
+        int fastPeriod = DefaultFastPeriod,
+        int slowPeriod = DefaultSlowPeriod)
         : base("KAMA", period, priceType)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, fastPeriod);
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        _fastConstant = 2m / (fastPeriod + 1m);
+        _slowConstant = 2m / (slowPeriod + 1m);
+
         // The efficiency ratio compares the newest price with the one a period ago, so the window
         // holds one more price than the period, and one absolute change per bar of the period.
         _prices = new RollingWindow(period + 1);
         _changes = new RollingWindow(period);
     }
+
+    /// <summary>The fast EMA period whose constant the smoothing reaches on a straight trend.</summary>
+    public int FastPeriod { get; }
+
+    /// <summary>The slow EMA period whose constant the smoothing approaches in pure noise.</summary>
+    public int SlowPeriod { get; }
 
     /// <summary>
     /// The latest efficiency ratio, 0 to 1. Zero until the first value exists, and zero on a flat
@@ -243,7 +259,7 @@ public sealed class KaufmanAdaptiveMovingAverage : MovingAverage
 
         decimal volatility = _changes.Sum;
         EfficiencyRatio = volatility == 0m ? 0m : Math.Abs(value - _prices.Oldest) / volatility;
-        decimal smoothing = EfficiencyRatio * (FastConstant - SlowConstant) + SlowConstant;
+        decimal smoothing = EfficiencyRatio * (_fastConstant - _slowConstant) + _slowConstant;
         smoothing *= smoothing;
 
         if (!IsInitialized)
