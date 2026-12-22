@@ -80,6 +80,21 @@ A family declares one socket base, so the demo socket address has nowhere to liv
 declaration: it is reached by setting `baseUrlWs` on the client configuration. That is a
 gap in the declaration rather than in this venue, and it is recorded as one.
 
+### Paper trading on live prices
+
+The sandbox execution client fills against this adapter's public data, so it needs no
+key. `examples/configs/sandbox-okx-ema-cross.json` is that node on spot `BTC-USDT`. Its
+strategy is in the examples plugin, so build `examples/Bytex.Examples`, copy
+`Bytex.Examples.dll` to `./plugins/` and run:
+
+```bash
+bytex --plugins ./plugins run --config examples/configs/sandbox-okx-ema-cross.json
+```
+
+Its one-minute candles are built from public trades. The minute in progress at start-up is
+dropped and the slow average needs thirteen whole ones, so the first order comes after
+thirteen to fourteen minutes at the earliest.
+
 ## Candles
 
 - Timestamps are the bar's **open, in milliseconds**; bars are re-stamped at close before
