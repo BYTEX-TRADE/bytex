@@ -1,0 +1,4 @@
+run a: 312 fills, sha256 without wall-clock fields 39e977e9ac67e7d170174d8c5a5027e5f14ddf31b39110e49218fc8739fe4357
+run b: 312 fills, sha256 without wall-clock fields 39e977e9ac67e7d170174d8c5a5027e5f14ddf31b39110e49218fc8739fe4357
+identical
+run c (catalogs rebuilt from raw files with prepare-data.sh): sha256 without wall-clock fields 39e977e9ac67e7d170174d8c5a5027e5f14ddf31b39110e49218fc8739fe4357
