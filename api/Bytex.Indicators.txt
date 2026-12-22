@@ -222,6 +222,20 @@ class Bytex.Indicators.RollingWindow
     Oldest : System.Decimal { get; }
     StandardDeviation() -> System.Decimal
     Sum : System.Decimal { get; }
+class Bytex.Indicators.SchaffTrendCycle : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
+    .ctor(System.Int32 cyclePeriod = 10, System.Int32 fastPeriod = 23, System.Int32 slowPeriod = 50, System.Int32 smoothingPeriod = 3, Bytex.Core.Model.PriceType priceType = 4)
+    CyclePeriod : System.Int32 { get; }
+    DefaultCyclePeriod = 10 : System.Int32
+    DefaultFastPeriod = 23 : System.Int32
+    DefaultSlowPeriod = 50 : System.Int32
+    DefaultSmoothingPeriod = 3 : System.Int32
+    FastPeriod : System.Int32 { get; }
+    Macd : System.Decimal { get; }
+    Reset() -> System.Void
+    SlowPeriod : System.Int32 { get; }
+    SmoothingPeriod : System.Int32 { get; }
+    UpdateRaw(System.Decimal value) -> System.Void
+    Value : System.Decimal { get; }
 class Bytex.Indicators.SimpleMovingAverage : Bytex.Indicators.MovingAverage, Bytex.Core.Indicators.IIndicator
     .ctor(System.Int32 period, Bytex.Core.Model.PriceType priceType = 4)
     Reset() -> System.Void
