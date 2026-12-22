@@ -296,4 +296,48 @@ public static class DecimalMath
 
         return x;
     }
+
+    private const decimal Ln2 = 0.69314718055994530941723212146m;
+    private const decimal Ln10 = 2.30258509299404568401799145468m;
+
+    /// <summary>
+    /// Base-10 logarithm in decimal, for indicators defined with one. The
+    /// value is reduced by powers of two into [1, 2), where the atanh series
+    /// for the natural logarithm converges by a factor of nine per term, so
+    /// the result carries full decimal precision rather than a double's.
+    /// </summary>
+    public static decimal Log10(decimal value)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, 0m);
+        if (value == 1m)
+        {
+            return 0m;
+        }
+
+        int exponent = 0;
+        decimal mantissa = value;
+        while (mantissa >= 2m)
+        {
+            mantissa /= 2m;
+            exponent++;
+        }
+
+        while (mantissa < 1m)
+        {
+            mantissa *= 2m;
+            exponent--;
+        }
+
+        decimal z = (mantissa - 1m) / (mantissa + 1m);
+        decimal zSquared = z * z;
+        decimal term = z;
+        decimal sum = 0m;
+        for (int i = 1; i <= 61; i += 2)
+        {
+            sum += term / i;
+            term *= zSquared;
+        }
+
+        return (exponent * Ln2 + 2m * sum) / Ln10;
+    }
 }

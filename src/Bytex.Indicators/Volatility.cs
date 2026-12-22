@@ -424,3 +424,78 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Choppiness index: how much of the window's total true range survives as net
+/// high-to-low progress, on a 0-100 scale. A clean trend reads near 0 because
+/// the summed true ranges barely exceed the overall range; a sideways market
+/// reads near 100 because the same ground is covered again and again.
+/// </summary>
+/// <remarks>
+/// The value is reported only once the window is full. A window whose entire
+/// price range is zero reads 100: no progress was made at all, which is the
+/// limit of an ever-tighter sideways market, and it avoids dividing by the
+/// zero range.
+/// </remarks>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+    private readonly RollingWindow _trueRanges;
+    private decimal _lastClose;
+
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base($"CHOP({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+        _trueRanges = new RollingWindow(period);
+    }
+
+    public int Period => _highs.Capacity;
+
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        decimal trueRange = high - low;
+        if (HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+        }
+
+        _lastClose = close;
+        _highs.Add(high);
+        _lows.Add(low);
+        _trueRanges.Add(trueRange);
+        HasInputs = true;
+        if (!_highs.IsFull)
+        {
+            return;
+        }
+
+        decimal range = _highs.Max() - _lows.Min();
+        Value = range == 0m
+            ? Scales.Percent
+            : Scales.Percent * DecimalMath.Log10(_trueRanges.Sum / range) / DecimalMath.Log10(Period);
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _highs.Clear();
+        _lows.Clear();
+        _trueRanges.Clear();
+        _lastClose = 0m;
+        Value = 0m;
+    }
+}
