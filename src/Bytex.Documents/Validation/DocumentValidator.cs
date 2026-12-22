@@ -1128,7 +1128,7 @@ public sealed class DocumentValidator
 
     /// <summary>The name a <c>{"$param": "name"}</c> reference points at, or null when the value is not a reference.</summary>
     private static string? TextReference(JsonElement value) =>
-        value.ValueKind == JsonValueKind.Object && value.TryGetProperty("$param", out JsonElement p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+        DocumentJson.TryReadParamReference(value, out string? name) ? name : null;
 
     /// <summary>Document parameters that carry text: the string and enum ones, by name.</summary>
     public static IReadOnlyDictionary<string, string> ResolveTextParameters(StrategyDocument doc, IReadOnlyDictionary<string, string>? overrides = null)

@@ -327,9 +327,9 @@ public sealed class ParamValueJsonConverter : JsonConverter<ParamValue>
             case JsonTokenType.StartObject:
                 {
                     using JsonDocument doc = JsonDocument.ParseValue(ref reader);
-                    if (doc.RootElement.TryGetProperty("$param", out JsonElement p) && p.ValueKind == JsonValueKind.String)
+                    if (DocumentJson.TryReadParamReference(doc.RootElement, out string? name) && name is not null)
                     {
-                        return new ParamValue(p.GetString()!);
+                        return new ParamValue(name);
                     }
 
                     throw new JsonException("A parameter reference must be {\"$param\": \"name\"}.");

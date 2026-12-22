@@ -140,4 +140,41 @@ public class SchemaTests
     {
         Assert.Throws<JsonException>(() => DocumentJson.Deserialize("null"));
     }
+
+    [Theory]
+    [InlineData("""{"$param":"period","fallback":10}""")]
+    [InlineData("""{"$param":"period","extra":true}""")]
+    [InlineData("""{"$param":"period","$param":"other"}""")]
+    public void A_parameter_reference_rejects_extra_or_duplicate_properties(string raw)
+    {
+        JsonElement element = Json(raw);
+
+        Assert.Null(DocumentJson.ReadParamValue(element));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ParamValue>(raw, DocumentJson.Options));
+
+        var texts = new Dictionary<string, string>(StringComparer.Ordinal) { ["period"] = "bid" };
+        var nodeParams = new Bytex.Documents.Runtime.NodeParams(Json($$"""{ "priceType": {{raw}} }"""), new Dictionary<string, decimal>(), texts);
+        Assert.Null(nodeParams.StrOrNull("priceType"));
+
+        StrategyDocument doc = Sample() with
+        {
+            Parameters =
+            [
+                new ParameterDef { Name = "period", Type = "int", Value = "12" },
+                new ParameterDef { Name = "pt", Type = "enum", Value = "bid", Choices = ["last", "bid", "ask", "mid"] },
+            ],
+            Nodes =
+            [
+                new NodeDef { Id = "bars", Type = "data.bars", Params = Json("""{ "candleSeries": "main" }""") },
+                new NodeDef { Id = "ema", Type = "ind.ema", Params = Json($$"""{ "period": {{raw}}, "priceType": {{raw.Replace("period", "pt", StringComparison.Ordinal)}} }""") },
+            ],
+            Edges = [new EdgeDef { From = "bars:bars", To = "ema:bars" }],
+            Phases = [],
+            Transitions = [],
+        };
+
+        var blocks = new Bytex.Documents.Validation.DocumentValidator().Validate(doc).Blocks.ToList();
+        Assert.Contains(blocks, b => b.NodeId == "ema" && b.Code == Bytex.Documents.Validation.Codes.ParamInvalid && b.Message.Contains("period", StringComparison.Ordinal));
+        Assert.Contains(blocks, b => b.NodeId == "ema" && b.Code == Bytex.Documents.Validation.Codes.ParamInvalid && b.Message.Contains("priceType", StringComparison.Ordinal));
+    }
 }

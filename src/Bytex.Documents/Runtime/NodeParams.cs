@@ -68,7 +68,7 @@ public sealed class NodeParams
             return s.GetString();
         }
 
-        return e is { ValueKind: JsonValueKind.Object } o && o.TryGetProperty("$param", out JsonElement p) && p.ValueKind == JsonValueKind.String && _texts.TryGetValue(p.GetString()!, out string? text)
+        return e is { ValueKind: JsonValueKind.Object } o && DocumentJson.TryReadParamReference(o, out string? paramName) && paramName is not null && _texts.TryGetValue(paramName, out string? text)
             ? text
             : null;
     }
