@@ -97,7 +97,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
 
     private void Authenticate()
     {
-        long expires = DateTimeOffset.UtcNow.Add(BybitVenue.AuthExpiry).ToUnixTimeMilliseconds();
+        long expires = _http.NowMs() + (long)BybitVenue.AuthExpiry.TotalMilliseconds;
         string signature = HmacSigner.Sha256Hex(_apiSecret, "GET/realtime" + expires.ToString(CultureInfo.InvariantCulture));
         _ws?.SendText(JsonSerializer.Serialize(new { op = "auth", args = new object[] { _apiKey, expires, signature } }));
     }
