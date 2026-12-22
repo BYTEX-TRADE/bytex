@@ -1160,7 +1160,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         // pair. Protect that quantity before the first fill callback can re-enter.
         if (remaining > 0m && SharedExit(order) is { } sibling && sibling.LeavesQuantity.Value > remaining)
         {
-            Quantity adjusted = new(sibling.FilledQuantity.Value + remaining, sibling.Quantity.Precision);
+            Quantity adjusted = Quantity.FromDecimal(sibling.FilledQuantity.Value + remaining);
             OnUpdated(sibling, adjusted, sibling.Price, sibling.TriggerPrice, ts);
         }
 
