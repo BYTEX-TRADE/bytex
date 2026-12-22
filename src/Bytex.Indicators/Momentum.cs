@@ -236,3 +236,117 @@ public sealed class ChandeMomentumOscillator : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// True strength index (William Blau): double-smoothed price momentum divided by double-smoothed absolute momentum,
+/// scaled to -100..100, with an exponential signal line and histogram.
+///
+/// <para>
+/// Each stage feeds the next only once it has initialized, so the first reported value reflects two full exponential
+/// smoothings and a warmed signal line rather than an unprimed transient.
+/// </para>
+/// </summary>
+public sealed class TrueStrengthIndex : Indicator
+{
+    /// <summary>The first-stage (long) EMA smoothing period conventionally used with TSI.</summary>
+    public const int DefaultLongPeriod = 25;
+
+    /// <summary>The second-stage (short) EMA smoothing period conventionally used with TSI.</summary>
+    public const int DefaultShortPeriod = 13;
+
+    /// <summary>The signal-line EMA period conventionally used with TSI.</summary>
+    public const int DefaultSignalPeriod = 7;
+
+    private readonly ExponentialMovingAverage _firstMomentum;
+    private readonly ExponentialMovingAverage _secondMomentum;
+    private readonly ExponentialMovingAverage _firstAbsMomentum;
+    private readonly ExponentialMovingAverage _secondAbsMomentum;
+    private readonly ExponentialMovingAverage _signal;
+    private decimal _previous;
+    private bool _hasPrevious;
+
+    public TrueStrengthIndex(
+        int longPeriod = DefaultLongPeriod,
+        int shortPeriod = DefaultShortPeriod,
+        int signalPeriod = DefaultSignalPeriod,
+        PriceType priceType = PriceType.Last)
+        : base($"TSI({longPeriod},{shortPeriod},{signalPeriod})", priceType)
+    {
+        _firstMomentum = new ExponentialMovingAverage(longPeriod);
+        _secondMomentum = new ExponentialMovingAverage(shortPeriod);
+        _firstAbsMomentum = new ExponentialMovingAverage(longPeriod);
+        _secondAbsMomentum = new ExponentialMovingAverage(shortPeriod);
+        _signal = new ExponentialMovingAverage(signalPeriod);
+    }
+
+    public int LongPeriod => _firstMomentum.Period;
+
+    public int ShortPeriod => _secondMomentum.Period;
+
+    public int SignalPeriod => _signal.Period;
+
+    /// <summary>TSI value in the range -100 to 100.</summary>
+    public decimal Value { get; private set; }
+
+    /// <summary>Exponential moving average of <see cref="Value"/>.</summary>
+    public decimal Signal { get; private set; }
+
+    /// <summary>Difference between <see cref="Value"/> and <see cref="Signal"/>.</summary>
+    public decimal Histogram => Value - Signal;
+
+    public override void UpdateRaw(decimal value)
+    {
+        HasInputs = true;
+        if (!_hasPrevious)
+        {
+            _previous = value;
+            _hasPrevious = true;
+            return;
+        }
+
+        decimal momentum = value - _previous;
+        _previous = value;
+
+        _firstMomentum.UpdateRaw(momentum);
+        _firstAbsMomentum.UpdateRaw(Math.Abs(momentum));
+
+        if (!_firstMomentum.IsInitialized)
+        {
+            return;
+        }
+
+        _secondMomentum.UpdateRaw(_firstMomentum.Value);
+        _secondAbsMomentum.UpdateRaw(_firstAbsMomentum.Value);
+
+        if (!_secondMomentum.IsInitialized)
+        {
+            return;
+        }
+
+        decimal denominator = _secondAbsMomentum.Value;
+        // Divide before scaling by 100 so large prices cannot overflow decimal arithmetic;
+        // a flat window with zero absolute momentum is neutral (0) rather than undefined.
+        Value = denominator == 0m ? 0m : Scales.Percent * (_secondMomentum.Value / denominator);
+        _signal.UpdateRaw(Value);
+        Signal = _signal.Value;
+
+        if (_signal.IsInitialized)
+        {
+            IsInitialized = true;
+        }
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _firstMomentum.Reset();
+        _secondMomentum.Reset();
+        _firstAbsMomentum.Reset();
+        _secondAbsMomentum.Reset();
+        _signal.Reset();
+        _previous = 0m;
+        _hasPrevious = false;
+        Value = 0m;
+        Signal = 0m;
+    }
+}
