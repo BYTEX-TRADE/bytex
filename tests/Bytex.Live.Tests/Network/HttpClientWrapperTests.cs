@@ -195,6 +195,38 @@ public sealed class HttpClientWrapperTests
     }
 
     [Fact]
+    public async Task The_request_factory_runs_after_the_rate_limiter_and_again_for_every_retry()
+    {
+        // Why: signed requests are built by the factory. If it ran before the limiter queue, a request that
+        // waited out the window would arrive stamped with when it joined the queue and be refused as outside
+        // the venue's receive window; if it ran once, a retry would replay the same stale signature.
+        int calls = 0;
+        await using LoopbackServer server = new(_ => Interlocked.Increment(ref calls) == 1 ? StubResponse.Error(500, "{}") : StubResponse.Json("{\"ok\":1}"));
+        RateLimiter limiter = new(1, TimeSpan.FromMilliseconds(400));
+        await limiter.WaitAsync(); // spend the window, so the send below has to queue
+        using HttpClientWrapper http = new(new Uri(server.HttpBase), limiter, _fastRetry);
+
+        List<DateTimeOffset> builtAt = new();
+        DateTimeOffset queuedAt = DateTimeOffset.UtcNow;
+        string body = await http.SendAsync(HttpMethod.Get, () =>
+        {
+            lock (builtAt)
+            {
+                builtAt.Add(DateTimeOffset.UtcNow);
+            }
+
+            return new HttpRequestSpec("/signed", Headers: new Dictionary<string, string> { ["X-Attempt"] = builtAt.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) });
+        }, 1, default);
+
+        Assert.Equal("{\"ok\":1}", body);
+        Assert.Equal(2, builtAt.Count); // built once per attempt, not once per send
+        Assert.True(builtAt[0] - queuedAt >= TimeSpan.FromMilliseconds(300),
+            $"factory ran after only {(builtAt[0] - queuedAt).TotalMilliseconds} ms, before the limiter let it through");
+        Assert.Equal("1", server.Requests[0].Header("X-Attempt"));
+        Assert.Equal("2", server.Requests[1].Header("X-Attempt"));
+    }
+
+    [Fact]
     public async Task GetJsonAsync_parses_the_response_body()
     {
         await using LoopbackServer server = new(_ => StubResponse.Json("{\"serverTime\":1499827319559}"));

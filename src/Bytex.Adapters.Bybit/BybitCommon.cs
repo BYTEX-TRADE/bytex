@@ -507,7 +507,9 @@ public sealed class BybitHttp : IDisposable
         string queryString = query is { Count: > 0 } ? HttpClientWrapper.BuildQuery(query) : string.Empty;
         try
         {
-            string text = await _http.SendAsync(HttpMethod.Get, path, query, null, Sign(queryString), 1, ct).ConfigureAwait(false);
+            // Signed after the rate limiter lets the attempt through, so a queued request does not arrive
+            // with a timestamp older than the receive window.
+            string text = await _http.SendAsync(HttpMethod.Get, () => new HttpRequestSpec(path, query, null, Sign(queryString)), 1, ct).ConfigureAwait(false);
             return Unwrap(text);
         }
         catch (BybitApiException e) when (e.Code == BybitVenue.TimestampRefusedCode)
@@ -520,19 +522,23 @@ public sealed class BybitHttp : IDisposable
     public async Task<JsonElement> PostSignedAsync(string path, object body, CancellationToken ct = default)
     {
         string json = JsonSerializer.Serialize(body);
-        StringContent content = new(json, Encoding.UTF8, new MediaTypeHeaderValue("application/json"));
         await SyncClockAsync(ct).ConfigureAwait(false);
-        Dictionary<string, string> headers = Sign(json);
-        if (_brokerId is { Length: > 0 } broker)
-        {
-            // Orders are placed with a signed POST here, and the id rides beside the signature rather than inside
-            // it. Untagged, these headers are exactly what they were before the field existed.
-            headers[BybitVenue.BrokerIdHeader] = broker;
-        }
-
         try
         {
-            string text = await _http.SendAsync(HttpMethod.Post, path, null, content, headers, 1, ct).ConfigureAwait(false);
+            // Signed after the rate limiter lets the attempt through, so a queued request does not arrive
+            // with a timestamp older than the receive window.
+            string text = await _http.SendAsync(HttpMethod.Post, () =>
+            {
+                Dictionary<string, string> headers = Sign(json);
+                if (_brokerId is { Length: > 0 } broker)
+                {
+                    // Orders are placed with a signed POST here, and the id rides beside the signature rather than inside
+                    // it. Untagged, these headers are exactly what they were before the field existed.
+                    headers[BybitVenue.BrokerIdHeader] = broker;
+                }
+
+                return new HttpRequestSpec(path, null, new StringContent(json, Encoding.UTF8, new MediaTypeHeaderValue("application/json")), headers);
+            }, 1, ct).ConfigureAwait(false);
             return Unwrap(text);
         }
         catch (BybitApiException e) when (e.Code == BybitVenue.TimestampRefusedCode)
