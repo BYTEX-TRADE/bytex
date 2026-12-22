@@ -562,7 +562,11 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
     {
         if (_warmup.TryGetValue(bar.CandleSeries, out WarmupProgress? progress))
         {
-            if (progress.Last is { } last && bar.EventTime <= last)
+            // History is deduplicated before replay. A live split can emit several identical bars.
+            bool canSplit = bar.CandleSeries.IsComputed &&
+                bar.CandleSeries.Spec.Aggregation is SamplingMethod.Volume or SamplingMethod.Value;
+            if (progress.Last is { } last && (bar.EventTime < last ||
+                (bar.EventTime == last && !warm && !canSplit)))
             {
                 return;
             }
@@ -757,7 +761,9 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         List<Bar> history = _warmupBars
             .Where(b => _warmup.ContainsKey(b.CandleSeries) && b.EventTime <= now && !b.IsRevision)
             .GroupBy(b => b.CandleSeries)
-            .SelectMany(g => g.OrderBy(b => b.EventTime).TakeLast(WarmupPlan.RequestSize(Math.Max(1, _warmup[g.Key].Needed))))
+            // Remove replays before they can displace a needed bar. Non-time records can share a close.
+            .SelectMany(g => (g.Key.Spec.IsTimeAggregated ? g.DistinctBy(b => b.EventTime) : g.Distinct())
+                .OrderBy(b => b.EventTime).TakeLast(WarmupPlan.RequestSize(Math.Max(1, _warmup[g.Key].Needed))))
             .OrderBy(b => b.EventTime).ThenBy(b => b.CandleSeries == plan.PrimaryCandleSeries ? 1 : 0)
             .ToList();
         _warmupBars.Clear();
@@ -939,7 +945,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             if (node.SamplesBars)
             {
                 var source = node.SourceCandleSeries ?? plan.PrimaryCandleSeries;
-                long? sample = _warmup.GetValueOrDefault(source)?.Last?.Value;
+                long? sample = _warmup.GetValueOrDefault(source) is { Received: > 0 } progress ? progress.Received : null;
                 if (!ctx.IsBarClose || sample is null || sample == node.LastSample)
                 {
                     if (node.Sample is { } cached)

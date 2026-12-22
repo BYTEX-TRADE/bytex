@@ -180,6 +180,93 @@ public class DocumentFrameTests
             Wire("bars:close", "slope:value"), Wire("timer:tick", "buy:trigger"),
             Wire("bars:close", "div:price"), Wire("bars:open", "div:oscillator")]);
 
+    private static StrategyDocument RollingBars(string aggregation, string source, int step = 1) => Rolling() with
+    {
+        CandleSeriesDefinitions =
+        [
+            Sample.CandleSeriesDefinitions[0] with { Aggregation = aggregation, Step = step, Source = source },
+        ],
+    };
+
+    [Fact]
+    public void One_trade_can_close_multiple_volume_bars_at_the_same_instant()
+    {
+        using NodeHarness h = new();
+        StrategyDocument document = RollingBars("volume", "computed");
+        UnixNanos time = UnixNanos.FromSeconds(120);
+        TradeTick trade = new(h.Market.Id, h.Market.MakePrice(100m), h.Market.MakeQuantity(3m),
+            AggressorSide.Buyer, new TradeId("split"), time, time);
+
+        DocumentStrategy strategy = Run(document, [trade]).Strategy;
+        Assert.Equal(3, strategy.BarFrames);
+        WarmupState state = Assert.Single(strategy.Warmup);
+        Assert.Equal((3, 0), (state.Received, state.FromHistory));
+        Assert.Equal((time, time), (state.First, state.Last));
+        Assert.Equal(3m, strategy.LastValues["hold:count"]);
+        Assert.Equal(true, strategy.LastValues["hold:out"]);
+        Assert.Equal(true, strategy.LastValues["slope:ready"]);
+    }
+
+    [Theory]
+    [InlineData("tick", "provider")]
+    [InlineData("volume", "computed")]
+    [InlineData("value", "computed")]
+    public void An_identical_non_time_history_replay_does_not_advance_sampling(string aggregation, string source)
+    {
+        using NodeHarness h = new();
+        StrategyDocument document = RollingBars(aggregation, source);
+        CandleSeries series = DocumentValidator.ToCandleSeries(document.CandleSeriesDefinitions[0], h.Market.Id);
+        Bar prior = h.Candle(1, 100m) with { CandleSeries = series };
+        Bar live = h.Candle(2, 101m) with { CandleSeries = series };
+
+        DocumentStrategy strategy = Run(document, [live], [prior, prior]).Strategy;
+
+        WarmupState state = Assert.Single(strategy.Warmup);
+        Assert.Equal((1, 2), (state.FromHistory, state.Received));
+        Assert.Equal(prior.EventTime.Value, Assert.Single(strategy.WarmupValues).BarTs);
+        Assert.Equal(2, strategy.BarFrames);
+        Assert.Equal(2m, strategy.LastValues["hold:count"]);
+        Assert.Equal(false, strategy.LastValues["slope:ready"]);
+    }
+
+    [Fact]
+    public void A_provider_tick_bar_repeated_at_the_history_boundary_is_not_a_live_split()
+    {
+        using NodeHarness h = new();
+        StrategyDocument document = RollingBars("tick", "provider");
+        CandleSeries series = DocumentValidator.ToCandleSeries(document.CandleSeriesDefinitions[0], h.Market.Id);
+        Bar boundary = h.Candle(1, 100m) with { CandleSeries = series };
+        Bar next = h.Candle(2, 101m) with { CandleSeries = series };
+
+        DocumentStrategy strategy = Run(document, [boundary, next], [boundary]).Strategy;
+
+        WarmupState state = Assert.Single(strategy.Warmup);
+        Assert.Equal((1, 2), (state.FromHistory, state.Received));
+        Assert.Equal(2, strategy.BarFrames);
+        Assert.Equal(2m, strategy.LastValues["hold:count"]);
+    }
+
+    [Fact]
+    public void Distinct_history_at_one_close_survives_replays_before_live_value_splits()
+    {
+        using NodeHarness h = new();
+        StrategyDocument document = RollingBars("value", "computed", 100);
+        CandleSeries series = DocumentValidator.ToCandleSeries(document.CandleSeriesDefinitions[0], h.Market.Id);
+        Bar first = h.Candle(1, 50m, 2m) with { CandleSeries = series };
+        Bar second = h.Candle(1, 100m) with { CandleSeries = series };
+        UnixNanos time = UnixNanos.FromSeconds(120);
+        TradeTick trade = new(h.Market.Id, h.Market.MakePrice(100m), h.Market.MakeQuantity(3m),
+            AggressorSide.Buyer, new TradeId("split-value"), time, time);
+
+        DocumentStrategy strategy = Run(document, [trade], [first, second, .. Enumerable.Repeat(first, 50)]).Strategy;
+
+        WarmupState state = Assert.Single(strategy.Warmup);
+        Assert.Equal((2, 5), (state.FromHistory, state.Received));
+        Assert.Equal(["50", "100"], strategy.WarmupValues.Select(p => p.Values["bars:close"]));
+        Assert.Equal(5, strategy.BarFrames);
+        Assert.Equal(5m, strategy.LastValues["hold:count"]);
+    }
+
     [Fact]
     public void Tick_frames_do_not_move_rolling_windows()
     {
