@@ -206,7 +206,7 @@ internal static class RiskNodes
             {
                 // A scale-in and an exit can trade before another frame arrives. Amend on the fill,
                 // and cover a residual immediately if the old exit won the race with its amendment.
-                AdjustProtection(RequireInstrument(), position);
+                AdjustProtection(InstrumentFor(position), position);
                 CoverResidual(position);
             }
         }
@@ -225,7 +225,7 @@ internal static class RiskNodes
             else if (_targetOrder is { } targetId && Services.Cache.Order(targetId)?.Status == OrderStatus.Filled && _target is { } price)
             {
                 LimitOrder target = Services.OrderFactory.Limit(position.MarketKey, side, position.Quantity,
-                    RequireInstrument().MakePrice(price), reduceOnly: true, tags: ["exit:target", "node:" + NodeId]);
+                    InstrumentFor(position).MakePrice(price), reduceOnly: true, tags: ["exit:target", "node:" + NodeId]);
                 _targetOrder = target.ClientOrderId;
                 Services.SubmitOrder(target);
             }
@@ -374,18 +374,25 @@ internal static class RiskNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            Instrument instrument = RequireInstrument();
             // Position events can arrive between frames. Reprice from the last observed inputs.
             _stopLevel = ctx.Dec("stopLevel");
             _targetLevel = ctx.Dec("targetLevel");
             _atr = ctx.Dec("atr");
+            PositionId? input = ctx.Position("position");
+            Position? position = input is { } pid ? Services.Cache.Position(pid) : null;
+            Position? managedPosition = _managed is { } savedId ? Services.Cache.Position(savedId) : null;
+            Instrument instrument = position is not null ? InstrumentFor(position)
+                : managedPosition is not null ? InstrumentFor(managedPosition)
+                : RequireInstrument();
             if (_resumed)
             {
                 Resume(ctx, instrument);
+                managedPosition = _managed is { } resumedId ? Services.Cache.Position(resumedId) : null;
+                if (managedPosition is not null)
+                {
+                    instrument = InstrumentFor(managedPosition);
+                }
             }
-
-            PositionId? input = ctx.Position("position");
-            Position? position = input is { } pid ? Services.Cache.Position(pid) : null;
 
             if (_managed is { } previous && (_pendingClosed || Services.Cache.Position(previous) is not { IsOpen: true }))
             {
@@ -687,14 +694,14 @@ internal static class RiskNodes
                 if (!_timeStopSent)
                 {
                     _timeStopSent = true;
-                    Services.CloseAllPositions(instrument.Id);
+                    Services.CloseAllPositions(position.MarketKey);
                     ctx.Emit("exit", $"time stop after {timeStop} bars");
                 }
 
                 return;
             }
 
-            if (MarketPrice(ctx) is not { } close)
+            if (MarketPrice(ctx, position.MarketKey) is not { } close)
             {
                 return;
             }

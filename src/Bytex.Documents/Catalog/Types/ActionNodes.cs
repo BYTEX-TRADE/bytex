@@ -778,7 +778,6 @@ internal static class ActionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            Instrument instrument = RequireInstrument();
             foreach (TrackedOrder rung in _rungs)
             {
                 rung.Refresh(Services);
@@ -788,7 +787,18 @@ internal static class ActionNodes
                 }
             }
 
-            Position? position = Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId).FirstOrDefault();
+            PositionId? input = ctx.Position("position");
+            Position? position = input is { } pid ? Services.Cache.Position(pid) : null;
+            if (!Ctx.IsConnected("position"))
+            {
+                position = Services.Cache.PositionsOpen(marketKey: RequireInstrument().Id, strategyId: Services.StrategyId).FirstOrDefault();
+            }
+            else if (position is not { IsOpen: true } || position.StrategyId != Services.StrategyId)
+            {
+                position = null;
+            }
+
+            Instrument instrument = position is not null ? InstrumentFor(position) : RequireInstrument();
             if (_managed is not null && position?.Id != _managed)
             {
                 Cancel("the position closed");

@@ -1,7 +1,9 @@
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Indicators;
 
@@ -27,10 +29,14 @@ internal abstract class NodeBase : INodeEvaluator
 
     protected Instrument RequireInstrument() => Instrument ?? throw new InvalidOperationException($"Node {NodeId}: instrument {Ctx.MarketKey} is not in the cache.");
 
+    protected Instrument InstrumentFor(Position position) =>
+        Services.Cache.Instrument(position.MarketKey) ?? throw new InvalidOperationException($"Node {NodeId}: instrument {position.MarketKey} is not in the cache.");
+
     // A secondary market never borrows the primary frame's price. Ignore future and forming bars.
-    protected decimal? MarketPrice(EvalContext ctx)
+    protected decimal? MarketPrice(EvalContext ctx) => MarketPrice(ctx, Ctx.MarketKey);
+
+    protected decimal? MarketPrice(EvalContext ctx, MarketKey key)
     {
-        var key = Ctx.MarketKey;
         if ((ctx.Trade?.MarketKey ?? ctx.Quote?.MarketKey ?? ctx.Bar.CandleSeries.MarketKey) == key)
         {
             return ctx.Last;
