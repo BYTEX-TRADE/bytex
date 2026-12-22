@@ -60,6 +60,14 @@ See [V2 breaking changes](docs/migration-v2.md) and
 This section does not authorize publication or assert universal binary
 compatibility with 0.10.0.
 
+## [Unreleased]
+
+### Added
+
+- Elder Ray indicator (`ElderRay`, factory name `ELDERRAY`, document node
+  `ind.elderray`): bull power (high minus the EMA of the close) and bear power
+  (low minus the same EMA), default period 13.
+
 ## [0.10.0] - 2026-09-30
 
 A state store that is not Redis, and five things the engine accepted while quietly doing
