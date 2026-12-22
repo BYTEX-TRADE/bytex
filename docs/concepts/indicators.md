@@ -28,6 +28,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | ADX | `AverageDirectionalIndex(period)` | `Value`, `PlusDi`, `MinusDi` |
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
+| CMF | `ChaikinMoneyFlow(period)` | `Value` −1–1 (0 on zero-volume window) |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
 | Linear regression | `LinearRegression(period)` | `Value`, `Slope`, `Intercept`, `RSquared` |
@@ -66,7 +67,17 @@ rather than measuring nothing:
 
 - **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
   single value, a quote or a trade is refused.
-- **The money flow index** needs volume, which a quote does not carry.
+- **The money flow index and Chaikin money flow** need bar volume (and CMF also needs high–low range), so raw values, quotes, and trades are refused.
+
+### Chaikin money flow (CMF)
+
+`ChaikinMoneyFlow(period)` (factory key `CMF`, default `period = 20`) measures volume-weighted closing pressure across the latest `period` bars:
+
+$$\text{CMF} = \frac{\sum_{i=1}^{N} \frac{2 C_i - H_i - L_i}{H_i - L_i} \cdot V_i}{\sum_{i=1}^{N} V_i}$$
+
+- **Warm-up**: `IsInitialized` becomes `true` once `period` bars have been ingested.
+- **Zero-range bars (`High == Low`)**: Contribute `0` signed volume while their bar volume remains in the denominator.
+- **Zero-volume windows (`sum(Volume) == 0`)**: `Value` is defined as `0` (no traded volume carries no directional accumulation or distribution pressure).
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
 
