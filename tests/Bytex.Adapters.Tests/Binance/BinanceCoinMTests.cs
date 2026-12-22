@@ -413,6 +413,39 @@ public sealed class BinanceCoinMTests
 
     // ----- candles and funding, without a node -----
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(205)]
+    public async Task Coin_margined_history_pages_from_the_first_eligible_open(int emptyDays)
+    {
+        const long day = 86_400_000;
+        const long first = 1_704_067_200_000;
+        long listed = first + emptyDays * day;
+        await using LoopbackServer server = new(Catalog().On("GET", "/dapi/v1/klines", request =>
+        {
+            long from = long.Parse(request.Query("startTime")!, CultureInfo.InvariantCulture);
+            long to = long.Parse(request.Query("endTime")!, CultureInfo.InvariantCulture);
+            int limit = int.Parse(request.Query("limit")!, CultureInfo.InvariantCulture);
+            // COIN-M takes the newest rows within the requested range.
+            var rows = Enumerable.Range(0, 5).Select(i => listed + i * day)
+                .Where(open => open >= from && open <= to).TakeLast(limit)
+                .Select(open => new object[] { open, "100", "101", "99", "100", "5", open + day - 1 });
+            return StubResponse.Json(JsonSerializer.Serialize(rows));
+        }).Handle);
+        var series = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSD_PERP/day/1/last/provider");
+        Instrument perp = (await LoadedAsync(server)).Find(series.MarketKey)!;
+        BinanceHttp http = new(Config(server.HttpBase), null);
+
+        var bars = await BinanceHistory.FetchBarsAsync(http, perp, series,
+            UnixNanos.FromMilliseconds(first + day), UnixNanos.FromMilliseconds(listed + 4 * day),
+            2, UnixNanos.FromMilliseconds(listed + 5 * day));
+
+        Assert.Equal(new[] { listed + day, listed + 2 * day }, bars.Select(b => b.EventTime.ToMilliseconds()));
+        Assert.All(server.RequestsTo("/dapi/v1/klines"), request =>
+            Assert.InRange(long.Parse(request.Query("endTime")!, CultureInfo.InvariantCulture)
+                - long.Parse(request.Query("startTime")!, CultureInfo.InvariantCulture), 0, 200 * day));
+    }
+
     [Fact]
     public async Task Candles_come_back_close_stamped_from_the_page_size_this_family_really_serves()
     {

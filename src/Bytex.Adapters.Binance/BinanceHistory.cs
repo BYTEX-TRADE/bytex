@@ -81,17 +81,27 @@ public static class BinanceHistory
 
         if (from is { } forwardFrom)
         {
+            bool coinMargined = http.AccountType == BinanceAccountType.CoinMFutures;
             long cursor = forwardFrom;
+            int want = Math.Min(page, count);
             while (bars.Count < count && cursor <= to)
             {
-                int want = Math.Min(page, count - bars.Count);
+                long pageEnd = to;
+                if (coinMargined)
+                {
+                    // COIN-M returns the newest limit opens in a range of at most 200 days.
+                    // Fit every possible open, even across February, into the requested page.
+                    const long day = 86_400_000;
+                    long spacing = candleSeries.Spec.Aggregation == SamplingMethod.Month ? 28 * day : intervalMs;
+                    pageEnd = Math.Min(to, cursor + Math.Min(200 * day, want * spacing) - 1);
+                }
                 Dictionary<string, string> forward = new()
                 {
                     ["symbol"] = BinanceVenue.ToRawSymbol(candleSeries.MarketKey),
                     ["interval"] = BinanceVenue.Interval(candleSeries.Spec),
                     ["limit"] = want.ToString(CultureInfo.InvariantCulture),
                     ["startTime"] = cursor.ToString(CultureInfo.InvariantCulture),
-                    ["endTime"] = to.ToString(CultureInfo.InvariantCulture),
+                    ["endTime"] = pageEnd.ToString(CultureInfo.InvariantCulture),
                 };
 
                 using JsonDocument forwardDoc = await http.GetPublicAsync(http.Prefix + "/klines", forward, BinanceVenue.Weights.Klines, ct).ConfigureAwait(false);
@@ -103,9 +113,17 @@ public static class BinanceHistory
                     long open = k[0].GetInt64();
                     lastOpen = Math.Max(lastOpen, open);
                     UnixNanos closed = UnixNanos.FromMilliseconds(k[6].GetInt64() + 1);
-                    if (open < cursor || open > to || closed > now || closed < start!.Value || !seen.Add(open)) { continue; }
+                    if (open < cursor || open > pageEnd || closed > now || closed < start!.Value || !seen.Add(open)) { continue; }
                     bars.Add(new Bar(candleSeries, instrument.MakePrice(k[1].DecValue()), instrument.MakePrice(k[2].DecValue()), instrument.MakePrice(k[3].DecValue()),
                         instrument.MakePrice(k[4].DecValue()), instrument.MakeQuantity(k[5].DecValue()), closed, closed));
+                }
+
+                if (coinMargined)
+                {
+                    // A short or empty slice (e.g. before listing) says nothing about later slices.
+                    cursor = pageEnd + 1;
+                    want = read == 0 ? page : Math.Min(page, count - bars.Count);
+                    continue;
                 }
 
                 if (read == 0 || read < want || lastOpen < cursor)
@@ -115,6 +133,7 @@ public static class BinanceHistory
                 }
 
                 cursor = lastOpen + 1;
+                want = Math.Min(page, count - bars.Count);
             }
 
             return BarWindow.Capped(BarWindow.Closed(bars, candleSeries, start, end, now), start, count);
