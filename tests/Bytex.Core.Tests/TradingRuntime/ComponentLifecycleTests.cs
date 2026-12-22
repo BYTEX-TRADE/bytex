@@ -25,6 +25,8 @@ public class ComponentLifecycleTests
 
         public string? ThrowIn { get; set; }
 
+        public string? FaultIn { get; set; }
+
         public UnixNanos Now => Clock.Timestamp;
 
         protected override void OnStart() => Hook("OnStart");
@@ -44,6 +46,11 @@ public class ComponentLifecycleTests
         private void Hook(string name)
         {
             Hooks.Add(name);
+            if (FaultIn == name)
+            {
+                Fault();
+            }
+
             if (ThrowIn == name)
             {
                 throw new InvalidOperationException(name + " failed");
@@ -410,5 +417,41 @@ public class ComponentLifecycleTests
         Assert.Equal("Faulting->Faulted", transitions[^1]);
         probe.Dispose();
         Assert.Equal(ComponentState.Disposed, probe.State);
+    }
+
+    [Theory]
+    [InlineData("OnStart")]
+    [InlineData("OnStop")]
+    [InlineData("OnResume")]
+    [InlineData("OnReset")]
+    [InlineData("OnDegrade")]
+    public void A_component_that_faults_itself_in_a_hook_stays_faulted(string hook)
+    {
+        Probe probe = ReadyProbe(out var transitions);
+        if (hook is "OnStop" or "OnDegrade")
+        {
+            probe.Start();
+        }
+        else if (hook is "OnResume" or "OnReset")
+        {
+            probe.Start();
+            probe.Stop();
+        }
+
+        transitions.Clear();
+        probe.FaultIn = hook;
+        Action action = hook switch
+        {
+            "OnStart" => probe.Start,
+            "OnStop" => probe.Stop,
+            "OnResume" => probe.Resume,
+            "OnReset" => probe.Reset,
+            _ => probe.Degrade,
+        };
+        action();
+
+        // Faulted is left only by Dispose (docs/design/0007): the hook's own fault must not be overwritten.
+        Assert.Equal(ComponentState.Faulted, probe.State);
+        Assert.Equal("Faulting->Faulted", transitions[^1]);
     }
 }
