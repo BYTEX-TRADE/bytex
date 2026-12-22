@@ -226,6 +226,58 @@ public sealed class MarginHoldTests
         Assert.Equal(10m, account.Leverage(new MarketKey(new Symbol("ETHUSDT-PERP"), sim.Id.Venue)));
     }
 
+    [Fact]
+    public void An_underwater_position_shrinks_what_a_new_order_may_post()
+    {
+        // Admission and liquidation must value the account the same way. Liquidation already judges equity
+        // (balance + unrealized); admission judged the cash balance alone, so a losing account could keep
+        // posting margin against money it had already lost - total initial margin above equity, effective
+        // leverage above what the venue granted, and nothing liquidating because maintenance was still covered.
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            AccountType = AccountType.Margin,
+            StartingBalances = [new Money(10_000m, Currencies.USDT)],
+            DefaultLeverage = 20m,
+            BypassRisk = true,
+        });
+        sim.Quote(1000, 50_000m, 50_000m, size: 100m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 46_000m, 46_000m, size: 100m)
+            // Equity is now 6 000 and 2 500 is already posted, so 3 500 is free. This order wants 6 900 -
+            // inside the pre-loss balance, outside the equity.
+            .At(2500, s => s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(3m), sim.Px(46_000m))))
+            .Quote(3000, 46_000m, 46_000m, size: 100m)
+            .Run();
+
+        Assert.Equal(1m, sim.Exchange.NetPosition(sim.Id));
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+        Assert.Contains("insufficient margin", Assert.Single(sim.Events.OfType<OrderRejected>()).Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_profitable_position_grows_what_a_new_order_may_post()
+    {
+        // The mirror: unrealized profit is equity too, and a venue that only counted it when it hurt would
+        // refuse orders the account can plainly carry.
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            AccountType = AccountType.Margin,
+            StartingBalances = [new Money(10_000m, Currencies.USDT)],
+            DefaultLeverage = 20m,
+            BypassRisk = true,
+        });
+        sim.Quote(1000, 50_000m, 50_000m, size: 100m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 54_000m, 54_000m, size: 100m)
+            // Equity is now 14 000 and 2 500 is posted, so 11 500 is free; this order wants 9 990.
+            .At(2500, s => s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(3.7m), sim.Px(53_000m))))
+            .Quote(3000, 54_000m, 54_000m, size: 100m)
+            .Run();
+
+        Assert.Empty(sim.Events.OfType<OrderRejected>());
+        Assert.Equal(1, sim.Exchange.OpenOrderCount);
+    }
+
     private static Money Locked(SimHarness sim) =>
         sim.Engine.TradingRuntime.Cache.AccountForVenue(sim.Id.Venue)!.BalanceLocked(Currencies.USDT)!.Value;
 }
