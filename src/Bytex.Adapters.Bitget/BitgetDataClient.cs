@@ -919,9 +919,18 @@ public sealed class BitgetDataClient : DataClientBase
     {
         Instrument instrument = RequireLoaded(_instruments.Find(request.MarketKey) ?? Services.Cache.Instrument(request.MarketKey), request.MarketKey);
 
+        if (request.Limit is <= 0)
+        {
+            return [];
+        }
+
+        // The fills page takes no time bounds and answers newest first, so a windowed request
+        // must read the whole page before trimming: asking the venue for only the caller's
+        // limit would crowd the trades inside the window out with newer ones outside it.
+        bool windowed = request.Start.HasValue || request.End.HasValue;
         Dictionary<string, string> query = _http.Query(
             ("symbol", _http.ToRawSymbol(request.MarketKey)),
-            ("limit", Math.Min(RecentTradePage, request.Limit ?? RecentTradePage).ToString(CultureInfo.InvariantCulture)));
+            ("limit", Math.Min(RecentTradePage, windowed ? RecentTradePage : request.Limit ?? RecentTradePage).ToString(CultureInfo.InvariantCulture)));
 
         string path = _http.ProductType == BitgetProductType.Spot ? SpotFillsPath : FuturesFillsPath;
         JsonElement data = await _http.GetPublicAsync(path, query, ct).ConfigureAwait(false);
@@ -950,7 +959,14 @@ public sealed class BitgetDataClient : DataClientBase
         }
 
         trades.Reverse();
-        return [.. trades.OrderBy(t => t.EventTime.Value).Cast<IData>()];
+        IEnumerable<TradeTick> ordered = trades.OrderBy(t => t.EventTime.Value);
+        if (request.Limit is { } cap)
+        {
+            // Anchored at a start, the limit counts forward from it; otherwise it is the newest tail.
+            ordered = request.Start is null ? ordered.TakeLast(cap) : ordered.Take(cap);
+        }
+
+        return [.. ordered.Cast<IData>()];
     }
 
     /// <summary>Where the recent public trades of a spot pair answer.</summary>
