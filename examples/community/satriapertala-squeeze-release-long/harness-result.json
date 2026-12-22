@@ -1,0 +1,145 @@
+[
+ {
+  "dataset": "synthetic seed7 3000x1m drift-cycle",
+  "bars": 3000,
+  "trades": 6,
+  "wins": 3,
+  "winRate": 0.5,
+  "netPnl": -94.23,
+  "endingEquity": 99905.77,
+  "maxDrawdown": 270.88,
+  "openPosition": null,
+  "tradeList": [
+   {
+    "entry": 61909.53,
+    "qty": 0.403815,
+    "r": 181.67,
+    "stop": 61727.86,
+    "target": 62272.86,
+    "be": true,
+    "signalBar": 463,
+    "exit": 62272.86,
+    "why": "target",
+    "pnl": 96.57,
+    "bar": 470
+   },
+   {
+    "entry": 62890.56,
+    "qty": 0.3979,
+    "r": 176.13,
+    "stop": 62714.44,
+    "target": 63242.81,
+    "be": false,
+    "signalBar": 592,
+    "exit": 62714.44,
+    "why": "stop/be",
+    "pnl": -120.06,
+    "bar": 594
+   },
+   {
+    "entry": 49225.59,
+    "qty": 0.507747,
+    "r": 116.43,
+    "stop": 49109.16,
+    "target": 49458.46,
+    "be": false,
+    "signalBar": 1113,
+    "exit": 49109.16,
+    "why": "stop/be",
+    "pnl": -109.05,
+    "bar": 1116
+   },
+   {
+    "entry": 49266.19,
+    "qty": 0.506775,
+    "r": 119.32,
+    "stop": 49146.86,
+    "target": 49504.83,
+    "be": true,
+    "signalBar": 1140,
+    "exit": 49504.83,
+    "why": "target",
+    "pnl": 70.88,
+    "bar": 1163
+   },
+   {
+    "entry": 59949.96,
+    "qty": 0.416757,
+    "r": 150.58,
+    "stop": 59799.38,
+    "target": 60251.12,
+    "be": false,
+    "signalBar": 1788,
+    "exit": 59799.38,
+    "why": "stop/be",
+    "pnl": -112.66,
+    "bar": 1792
+   },
+   {
+    "entry": 48093.38,
+    "qty": 0.518916,
+    "r": 125.38,
+    "stop": 47967.99,
+    "target": 48344.14,
+    "be": true,
+    "signalBar": 2364,
+    "exit": 48344.14,
+    "why": "target",
+    "pnl": 80.08,
+    "bar": 2371
+   }
+  ]
+ },
+ {
+  "dataset": "XBTUSD 1h Kraken public last 721 bars",
+  "bars": 721,
+  "trades": 3,
+  "wins": 1,
+  "winRate": 0.333,
+  "netPnl": 385.56,
+  "endingEquity": 100385.56,
+  "maxDrawdown": 471.32,
+  "openPosition": null,
+  "tradeList": [
+   {
+    "entry": 44911.2,
+    "qty": 0.556654,
+    "r": 1523.01,
+    "stop": 43388.19,
+    "target": 47957.22,
+    "be": true,
+    "signalBar": 335,
+    "exit": 44911.2,
+    "why": "stop/be",
+    "pnl": -50.0,
+    "bar": 337
+   },
+   {
+    "entry": 47439.9,
+    "qty": 0.526719,
+    "r": 705.73,
+    "stop": 46734.17,
+    "target": 48851.35,
+    "be": true,
+    "signalBar": 470,
+    "exit": 46734.17,
+    "why": "stop/be",
+    "pnl": -421.32,
+    "bar": 528
+   },
+   {
+    "entry": 45751.2,
+    "qty": 0.543858,
+    "r": 834.37,
+    "stop": 44916.83,
+    "target": 47419.93,
+    "be": true,
+    "signalBar": 631,
+    "exit": 47419.93,
+    "why": "target",
+    "pnl": 856.88,
+    "bar": 645
+   }
+  ]
+ }
+]

@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "squeeze-release-long", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT", "0 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Squeeze release long",
+      "payload": { "documentPath": "examples/community/satriapertala-squeeze-release-long/strategy.json", "strategyId": "SqueezeRelease-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
