@@ -145,6 +145,9 @@ public class IndicatorContractTests
     [InlineData("RSI", "period=5", 6)]
     [InlineData("ROC", "period=5", 6)]
     [InlineData("AROON", "period=5", 6)]
+    // RSI warm-up (period + 1 prices), then lookback - 1 more RSI readings to fill the range window.
+    [InlineData("STOCHRSI", "period=5;lookback=3", 8)]
+    [InlineData("STOCHRSI", "period=3;lookback=1", 4)]
     // Cumulative indicators are usable from the first bar.
     [InlineData("VWAP", "", 1)]
     [InlineData("OBV", "", 1)]

@@ -20,6 +20,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
+| STOCHRSI | `StochasticRelativeStrengthIndex(period, lookback)` | `Value` 0–100 (unsmoothed), `Rsi`; the RSI `period` (default 14) and the range `lookback` (default 14) are separate; first value after `period + lookback` inputs; a flat RSI range reads 50 |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |

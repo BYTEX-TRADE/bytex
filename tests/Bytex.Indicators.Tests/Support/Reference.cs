@@ -98,6 +98,33 @@ internal static class Reference
     /// Wilder RSI: the first average gain/loss is the simple mean of the first N changes, later ones are
     /// smoothed as (previous * (N - 1) + current) / N. No losses at all gives 100.
     /// </summary>
+    // Stochastic RSI, unsmoothed: where each RSI reading sits in the range of the last `lookback` RSI readings
+    // (current one included). Built on RsiWilder above and a plain scan of the window; a flat range reads 50.
+    public static decimal?[] StochRsi(IReadOnlyList<decimal> x, int period, int lookback)
+    {
+        decimal?[] rsi = RsiWilder(x, period);
+        decimal?[] result = new decimal?[x.Count];
+        for (int i = 0; i < x.Count; i++)
+        {
+            if (i - lookback + 1 < 0 || rsi[i - lookback + 1] is null)
+            {
+                continue;
+            }
+
+            decimal high = decimal.MinValue;
+            decimal low = decimal.MaxValue;
+            for (int j = i - lookback + 1; j <= i; j++)
+            {
+                high = Math.Max(high, rsi[j]!.Value);
+                low = Math.Min(low, rsi[j]!.Value);
+            }
+
+            result[i] = high == low ? 50m : (rsi[i]!.Value - low) / (high - low) * 100m;
+        }
+
+        return result;
+    }
+
     public static decimal?[] RsiWilder(IReadOnlyList<decimal> x, int period)
     {
         decimal?[] result = new decimal?[x.Count];
