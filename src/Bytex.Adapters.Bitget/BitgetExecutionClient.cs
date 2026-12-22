@@ -509,6 +509,9 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             ? new Money(Math.Abs(o.Dec("fillFee")), feeCurrency)
             : instrument.CalculateCommission(filled, at, liquidity);
 
+        long fillMs = o.Long("fillTime");
+        UnixNanos fillTs = fillMs > 0 ? UnixNanos.FromMilliseconds(fillMs) : ts;
+
         GenerateOrderFilled(
             strategyId,
             instrument.Id,
@@ -523,7 +526,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             instrument.QuoteCurrency,
             commission,
             liquidity,
-            ts);
+            fillTs);
     }
 
     /// <summary>
