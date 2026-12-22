@@ -14,8 +14,8 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | EMA | `ExponentialMovingAverage(period)` | `Value` |
 | WMA | `WeightedMovingAverage(period)` | `Value` |
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |
+| KAMA | `KaufmanAdaptiveMovingAverage(period, fast, slow)` | `Value`, `EfficiencyRatio` 0–1 (seeded with the first window's mean; first adaptive value on bar period+1; a flat window has efficiency 0) |
 | HMA | `HullMovingAverage(period)` | `Value` |
-| KAMA | `KaufmanAdaptiveMovingAverage(period, fast, slow)` | `Value`, `EfficiencyRatio`, `SmoothingConstant` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
