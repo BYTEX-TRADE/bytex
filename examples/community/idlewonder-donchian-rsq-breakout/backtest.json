@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "idlewonder-donchian-rsq-breakout-btcusdt-1h-2025h2",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Donchian Breakout with R-Squared Trend-Quality Filter",
+      "payload": {
+        "documentPath": "examples/community/idlewonder-donchian-rsq-breakout/strategy.json",
+        "strategyId": "idlewonder-donchian-rsq-breakout-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
