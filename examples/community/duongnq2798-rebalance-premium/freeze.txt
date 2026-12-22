@@ -1,0 +1,15 @@
+# Written on 2026-12-22 before any price after 2023-12-31 was looked at or traded on.
+# Holdout: 2024-01-01 to 2026-12-01, run once, inside one continuous run from 2020. Pass criteria:
+# 1 In every holdout year rebalance minus drift is below the textbook half gap, and its sum is negative.
+# 2 In every holdout year the exact cost-free identity is within 0.06 of the measured rebalance minus drift.
+# 3 The full strategy has a volatility of 15% to 30%, a drawdown of at most 50% and at most 0.6 of drift's.
+# 4 The full strategy's Sharpe ratio is not below drift's.
+# SHA-256 of what was frozen, with Unix line ends:
+920b61086db662d9e07248b1855c2caebce672823f121e6253e503834074e5f2  backtest.json
+1c436a2bb947e8fc622fa462cbff7102657d798f030b8af4be2e940f1e7e6fa8  dataset.csv
+7c605dafa6e1d57d59f6614476e16bd443842b150dc2ba47672a8754c4150ae6  strategy/BasketMath.cs
+3829a22914ed8b41e8211f89042a99cb3ea74e75d9b25331cd7d2a9652e37017  strategy/DrawdownBrake.cs
+2f50b04bfffbdb188e1156f9116e38698f10e578f85d10e8de7c216c18e10341  strategy/RebalancePremiumConfig.cs
+ae5cbe21328cec875dacd8cdab8e2e83357a9dbe139bf1ad4aece8e95ca8a7ca  strategy/RebalancePremiumPlugin.cs
+63bfda02acf74fda969a95da6686671ddf73cd0bcb55aa19b0befc215b78bd9e  strategy/RebalancePremiumStrategy.cs
+20d3c3887b01f558ad495a644c9a940cdf988ab40309fd9bc20abb192fd799b9  tool/Study.cs

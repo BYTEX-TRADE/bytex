@@ -1,0 +1,106 @@
+{
+  "engine": {
+    "runId": "rebalance-premium",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false },
+      "orderPolicy": {
+        "limits": {
+          "maxExposure": "100%",
+          "maxDrawdown": "50%",
+          "drawdownBaseline": "sinceHigh",
+          "onLossLimit": "flatten"
+        }
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "margin",
+      "defaultLeverage": 1,
+      "startingBalances": ["100000 USDT"],
+      "fees": { "mode": "custom", "maker": 0.0015, "taker": 0.0015, "note": "0.10% spot taker fee plus 0.05% assumed slippage" }
+    }
+  ],
+  "data": [
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/ADAUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/APTUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/ARBUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/ASTERUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/AVAXUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/BCHUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/BNBUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/CHZUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/DOGEUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/DOTUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/EOSUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/ETCUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/GALAUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/LINKUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/LTCUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/LUNAUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/MANAUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/MATICUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/NEIROUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/PEPEUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/RUNEUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/SANDUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/SHIBUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/SUIUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/TIAUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/TRXUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/VETUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/WIFUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/XLMUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/XPLUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/XRPUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/YFIUSDT/hour/4/last/provider" },
+    { "catalogPath": "./data/rebalance-premium/catalog", "dataKind": "bars", "start": "2019-06-01T00:00:00Z", "candleSeries": "bx-candle:v2/BINANCE/ZECUSDT/hour/4/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "RebalancePremium.RebalancePremiumStrategy",
+      "payload": {
+        "strategyId": "RebalancePremium-001",
+        "venue": "BINANCE",
+        "layer": "drawdownBrake",
+        "basketSize": 12,
+        "band": 0.25,
+        "minTrade": 0.01,
+        "cashBuffer": 0.01,
+        "volatilityDays": 60,
+        "maxWeight": 0.20,
+        "volatilityTarget": 0.25,
+        "guardDays": 7,
+        "guardDrop": 0.5,
+        "brakeDrawdown": 0.20,
+        "brakeFactor": 0.5,
+        "trendCoin": "BTCUSDT",
+        "trendDays": 200,
+        "announcedExits": { "MATICUSDT": "2024-09-09" },
+        "universe": [
+          { "from": "2020-01-01", "members": ["BTCUSDT", "ETHUSDT", "BNBUSDT", "XRPUSDT", "EOSUSDT", "LTCUSDT", "TRXUSDT", "LINKUSDT", "MATICUSDT", "VETUSDT", "ADAUSDT", "ETCUSDT"] },
+          { "from": "2021-01-01", "members": ["BTCUSDT", "ETHUSDT", "XRPUSDT", "LTCUSDT", "LINKUSDT", "BNBUSDT", "YFIUSDT", "BCHUSDT", "ADAUSDT", "XLMUSDT", "EOSUSDT", "DOTUSDT"] },
+          { "from": "2022-01-01", "members": ["BTCUSDT", "ETHUSDT", "SHIBUSDT", "BNBUSDT", "SOLUSDT", "SANDUSDT", "MANAUSDT", "DOGEUSDT", "XRPUSDT", "DOTUSDT", "GALAUSDT", "LUNAUSDT"] },
+          { "from": "2023-01-01", "members": ["BTCUSDT", "ETHUSDT", "DOGEUSDT", "XRPUSDT", "BNBUSDT", "SOLUSDT", "MATICUSDT", "CHZUSDT", "LTCUSDT", "SHIBUSDT", "APTUSDT", "LINKUSDT"] },
+          { "from": "2024-01-01", "members": ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "AVAXUSDT", "DOGEUSDT", "LINKUSDT", "MATICUSDT", "TIAUSDT", "ARBUSDT", "RUNEUSDT"] },
+          { "from": "2025-01-01", "members": ["BTCUSDT", "ETHUSDT", "DOGEUSDT", "XRPUSDT", "SOLUSDT", "PEPEUSDT", "BNBUSDT", "SUIUSDT", "NEIROUSDT", "ADAUSDT", "WIFUSDT", "SHIBUSDT"] },
+          { "from": "2026-01-01", "members": ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "ZECUSDT", "XRPUSDT", "DOGEUSDT", "XPLUSDT", "ASTERUSDT", "SUIUSDT", "TRXUSDT", "ADAUSDT"] }
+        ]
+      }
+    }
+  ],
+  "start": "2020-01-01T00:00:00Z",
+  "end": "2026-12-01T00:00:00Z",
+  "outputDirectory": "./data/rebalance-premium/reports"
+}
