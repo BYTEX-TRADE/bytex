@@ -988,7 +988,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             Quantity total = command.Quantity ?? order.Quantity;
             if (total.Value > order.FilledQuantity.Value)
             {
-                Quantity remaining = new(total.Value - order.FilledQuantity.Value, total.Precision);
+                Quantity remaining = new(total.Value - order.FilledQuantity.Value, Math.Max(total.Precision, order.FilledQuantity.Precision));
                 if (Unaffordable(order, remaining, command.Price, command.TriggerPrice) is { } why)
                 {
                     OnModifyRejected(order, why, ts);
@@ -1388,15 +1388,17 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                     return null;
                 }
 
-                margin = Initial(new Quantity(quantity.Value - held, quantity.Precision), price);
+                byte precision = Math.Max(instrument.SizePrecision, quantity.Precision);
+                margin = Initial(new Quantity(quantity.Value - held, precision), price);
             }
             else if (_config.MarginModel is TieredMarginModel)
             {
                 // The whole resulting position may move into a higher tier, including the contracts already held.
+                byte precision = Math.Max(instrument.SizePrecision, quantity.Precision);
                 VenuePosition projected = new(current.SignedQuantity, current.AvgPx);
                 projected.Apply(order.Side, quantity.Value, price.Value, instrument);
-                Money after = Initial(new Quantity(held + quantity.Value, quantity.Precision), instrument.MakePrice(projected.AvgPx));
-                Money before = Initial(new Quantity(held, quantity.Precision), instrument.MakePrice(current.AvgPx));
+                Money after = Initial(new Quantity(held + quantity.Value, precision), instrument.MakePrice(projected.AvgPx));
+                Money before = Initial(new Quantity(held, precision), instrument.MakePrice(current.AvgPx));
                 margin = new Money(after.Amount - before.Amount, after.Currency);
             }
             else
