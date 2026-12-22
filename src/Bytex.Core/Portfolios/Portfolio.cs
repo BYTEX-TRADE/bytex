@@ -295,8 +295,9 @@ public sealed class Portfolio : Component, IPortfolio
             return null;
         }
 
+        // Exposure is a size. A contract that trades below zero is still exposure, not an offset to the others.
         Quantity quantity = new(Math.Abs(net), instrument.SizePrecision);
-        return instrument.NotionalValue(quantity, last.Value);
+        return instrument.NotionalValue(quantity, last.Value).Abs();
     }
 
     public decimal NetPosition(MarketKey marketKey)
