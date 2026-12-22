@@ -1,0 +1,37 @@
+{
+  "engine": {
+    "runId": "donchian-breakout-btcusdt-4h-2025",
+    "tradingRuntime": {
+      "moduleHostId": "bytex"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "omsType": "netting",
+      "barExecution": "ohlcPath",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "donchian-breakout",
+      "payload": {
+        "documentPath": "examples/community/raynunox-donchian-breakout/strategy.json"
+      }
+    }
+  ],
+  "outputDirectory": "examples/community/raynunox-donchian-breakout/backtest-output"
+}
