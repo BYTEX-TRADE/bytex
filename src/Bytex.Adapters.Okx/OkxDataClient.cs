@@ -787,7 +787,7 @@ public sealed class OkxDataClient : DataClientBase
             .FetchFundingRatesAsync(
                 _http,
                 request.MarketKey,
-                request.Start?.ToMilliseconds(),
+                request.Start is { } start ? (long)decimal.Ceiling(start.Value / (decimal)UnixNanos.NanosPerMillisecond) : null,
                 request.End?.ToMilliseconds(),
                 request.Limit,
                 ct)
