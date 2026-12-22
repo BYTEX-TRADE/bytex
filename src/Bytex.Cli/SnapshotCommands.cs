@@ -100,8 +100,7 @@ internal static class SnapshotCommands
     private sealed record Candle(DateTimeOffset At, decimal Open, decimal High, decimal Low, decimal Close, decimal Volume);
     private sealed record Span(DateTimeOffset Start, DateTimeOffset End);
 
-    private static UnixNanos? ParseTime(string? text) => text is null ? null : UnixNanos.FromDateTimeOffset(
-        DateTimeOffset.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal));
+    private static UnixNanos? ParseTime(string? text) => text is null ? null : UnixNanos.Parse(text);
 
     private static MarketArchive Open(string path, string revision)
     {
