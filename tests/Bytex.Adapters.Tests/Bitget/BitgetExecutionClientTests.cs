@@ -564,6 +564,26 @@ public sealed class BitgetExecutionClientTests
         Assert.Equal(expected, body.RootElement.GetProperty("force").GetString());
     }
 
+    [Theory]
+    [InlineData(BitgetProductType.Spot, SpotPlaceOrder, TimeInForce.Day)]
+    [InlineData(BitgetProductType.Spot, SpotPlaceOrder, TimeInForce.AtTheOpen)]
+    [InlineData(BitgetProductType.Spot, SpotPlaceOrder, TimeInForce.AtTheClose)]
+    [InlineData(BitgetProductType.UsdtFutures, FuturesPlaceOrder, TimeInForce.Day)]
+    [InlineData(BitgetProductType.UsdtFutures, FuturesPlaceOrder, TimeInForce.AtTheOpen)]
+    [InlineData(BitgetProductType.UsdtFutures, FuturesPlaceOrder, TimeInForce.AtTheClose)]
+    public async Task Bitget_does_not_turn_a_session_limit_into_a_resting_GTC_order(
+        BitgetProductType product, string path, TimeInForce tif)
+    {
+        await using Rig rig = await new Rig(product).ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m), tif);
+
+        await rig.SubmitAsync(order);
+
+        OrderRejected rejection = Assert.IsType<OrderRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Contains(tif.ToString(), rejection.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(rig.Server.RequestsTo(path));
+    }
+
     [Fact]
     public async Task A_spot_market_buy_is_refused_unless_it_carries_a_quote_quantity()
     {
