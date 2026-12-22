@@ -1,0 +1,70 @@
+{
+  "stop": {
+    "bars": 54,
+    "fills": 2,
+    "sellFillsByOrderType": {
+      "stopMarket": 1
+    },
+    "endingUsdt": "9993.14208200",
+    "netPnlUsdt": "-6.85791800",
+    "maxDrawdownUsdt": "6.85791800",
+    "feesUsdt": "1.95591800"
+  },
+  "target": {
+    "bars": 54,
+    "fills": 2,
+    "sellFillsByOrderType": {
+      "limit": 1
+    },
+    "endingUsdt": "10007.83337600",
+    "netPnlUsdt": "7.83337600",
+    "maxDrawdownUsdt": "0.99041000",
+    "feesUsdt": "1.97062400"
+  },
+  "timeout": {
+    "bars": 53,
+    "fills": 2,
+    "sellFillsByOrderType": {
+      "market": 1
+    },
+    "endingUsdt": "9998.01920000",
+    "netPnlUsdt": "-1.98080000",
+    "maxDrawdownUsdt": "1.98080000",
+    "feesUsdt": "1.96080000"
+  },
+  "no-signal": {
+    "bars": 52,
+    "fills": 0,
+    "sellFillsByOrderType": {},
+    "endingUsdt": "10000",
+    "netPnlUsdt": "0",
+    "maxDrawdownUsdt": "0",
+    "feesUsdt": "0"
+  },
+  "2025-01": {
+    "bars": 44640,
+    "fills": 334,
+    "sellFillsByOrderType": {
+      "market": 131,
+      "limit": 5,
+      "stopMarket": 31
+    },
+    "endingUsdt": "9351.38074260",
+    "netPnlUsdt": "-648.61925740",
+    "maxDrawdownUsdt": "663.03767420",
+    "feesUsdt": "664.99465740"
+  },
+  "2025-07": {
+    "bars": 44640,
+    "fills": 424,
+    "sellFillsByOrderType": {
+      "market": 201,
+      "stopMarket": 11,
+      "limit": 1
+    },
+    "endingUsdt": "9233.93255757",
+    "netPnlUsdt": "-766.06744243",
+    "maxDrawdownUsdt": "766.06744243",
+    "feesUsdt": "965.00643058"
+  }
+}
