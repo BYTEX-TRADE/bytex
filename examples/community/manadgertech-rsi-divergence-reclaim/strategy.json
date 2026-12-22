@@ -1,0 +1,250 @@
+{
+  "schemaVersion": "2.0",
+  "id": "manadgertech-rsi2-snapback",
+  "name": "RSI-2 oversold snapback with a cooldown",
+  "description": "Buys a short-period RSI washout (RSI(2) below 5), then stands down for 60 bars after any close. The cooldown is the point: the raw signal fires far more often than the snapback pays for, so the edge has to survive turnover before it is worth taking. Stop at the swing low offset by 1.5 ATR(14), 2R target, trail to breakeven after 1R, 60-bar time stop.",
+  "metadata": {
+    "tags": [
+      "mean-reversion",
+      "rsi",
+      "community"
+    ],
+    "runMode": "constant",
+    "marketRegime": "range"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "lookback",
+      "type": "int",
+      "label": "Divergence lookback (bars)",
+      "value": "60",
+      "min": "10",
+      "max": "120",
+      "step": "1"
+    },
+    {
+      "name": "rsiPeriod",
+      "type": "int",
+      "label": "RSI period",
+      "value": "2",
+      "min": "2",
+      "max": "20",
+      "step": "1"
+    },
+    {
+      "name": "swingStrength",
+      "type": "int",
+      "label": "Swing strength (bars each side)",
+      "value": "3",
+      "min": "1",
+      "max": "20",
+      "step": "1"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "1",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "swing",
+      "type": "level.swing",
+      "params": {
+        "strength": {
+          "$param": "swingStrength"
+        }
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": "0.5"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 60
+      }
+    },
+    {
+      "id": "rsiOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "5"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": "60",
+        "afterAnyClose": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "swing:bars"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiOk:a"
+    },
+    {
+      "from": "rsiOk:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "swing:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:b"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "rsiOk",
+        "entry",
+        "cooldown"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
