@@ -162,7 +162,7 @@ Identifiers are stable and used in design notes, issues, and tests.
 | R9.3 | CSV loaders for bars, quotes, trades with column mapping | Release |
 | R9.4 | Catalog CLI: list, import-csv, add-instrument, fetch-instruments | Release |
 | R9.5 | Cloud object storage backends: the catalog reads and writes through one seam, with a local store and an S3-compatible one, credentials read lazily, and an object appearing only once it is whole | Release |
-| R9.6 | Catalog maintenance: `catalog check` reports what would stop a streaming read - records out of order across files, a period held twice, a file that cannot be read - and `catalog consolidate` rewrites a data set as one ordered file, dropping records held twice and writing the new file before deleting anything | Release |
+| R9.6 | Catalog maintenance: `catalog check` reports what would stop a streaming read - records out of order across files, a period held twice, a file that cannot be read - and `catalog consolidate` rewrites a data set as ordered files within the file bound, dropping records held twice and keeping the files it replaces for recovery | Release |
 | R9.7 | Streaming (lazy) reads of catalog queries: quotes, trades, bars, book deltas and funding rates read without holding a period in memory | Release |
 | R9.8 | Catalog CLI `info` command: ranges, row counts, file counts and size per data set | Release |
 | R9.9 | CSV loaders: a quoted field honoured so a value containing the separator does not shift the columns, and a file whose first line is data read by position - both reachable from `catalog import-csv` through `--no-header`, `--columns` and `--separator` | Release |
