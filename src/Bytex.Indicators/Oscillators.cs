@@ -234,6 +234,119 @@ public sealed class Stochastics : Indicator
 }
 
 /// <summary>
+/// Stochastic RSI: the stochastic oscillator applied to RSI values instead of price
+/// (Chande &amp; Kroll). Raw %K places the current RSI inside its own range over
+/// <see cref="StochasticPeriod"/> RSI values; %K is that raw value smoothed by a
+/// <see cref="KSmoothing"/>-period simple moving average and %D is a
+/// <see cref="DSmoothing"/>-period simple moving average of %K.
+/// </summary>
+public sealed class StochasticRelativeStrengthIndex : Indicator
+{
+    /// <summary>%K when the RSI window is flat: the RSI is neither at a high nor at a low, so it reads as the middle.</summary>
+    private const decimal NeutralValue = 50m;
+
+    /// <summary>The periods this indicator is conventionally used with.</summary>
+    public const int DefaultRsiPeriod = 14;
+
+    /// <summary>The periods this indicator is conventionally used with.</summary>
+    public const int DefaultStochasticPeriod = 14;
+
+    /// <summary>The periods this indicator is conventionally used with.</summary>
+    public const int DefaultKSmoothing = 3;
+
+    /// <summary>The periods this indicator is conventionally used with.</summary>
+    public const int DefaultDSmoothing = 3;
+
+    private readonly RelativeStrengthIndex _rsi;
+    private readonly RollingWindow _rsiWindow;
+    private readonly SimpleMovingAverage _k;
+    private readonly SimpleMovingAverage _d;
+
+    public StochasticRelativeStrengthIndex(
+        int rsiPeriod = DefaultRsiPeriod,
+        int stochasticPeriod = DefaultStochasticPeriod,
+        int kSmoothing = DefaultKSmoothing,
+        int dSmoothing = DefaultDSmoothing,
+        PriceType priceType = PriceType.Last)
+        : base($"STOCHRSI({rsiPeriod},{stochasticPeriod},{kSmoothing},{dSmoothing})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(rsiPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(stochasticPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(kSmoothing, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(dSmoothing, 1);
+        RsiPeriod = rsiPeriod;
+        StochasticPeriod = stochasticPeriod;
+        KSmoothing = kSmoothing;
+        DSmoothing = dSmoothing;
+        _rsi = new RelativeStrengthIndex(rsiPeriod, priceType);
+        _rsiWindow = new RollingWindow(stochasticPeriod);
+        _k = new SimpleMovingAverage(kSmoothing);
+        _d = new SimpleMovingAverage(dSmoothing);
+    }
+
+    public int RsiPeriod { get; }
+
+    public int StochasticPeriod { get; }
+
+    public int KSmoothing { get; }
+
+    public int DSmoothing { get; }
+
+    /// <summary>Smoothed %K in the range 0–100.</summary>
+    public decimal ValueK { get; private set; }
+
+    /// <summary>%D in the range 0–100: the simple moving average of %K.</summary>
+    public decimal ValueD { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _rsi.UpdateRaw(value);
+        HasInputs = true;
+        if (!_rsi.IsInitialized)
+        {
+            // An RSI measured over fewer than its period of changes is not one of the window's inputs.
+            return;
+        }
+
+        _rsiWindow.Add(_rsi.Value);
+        if (!_rsiWindow.IsFull)
+        {
+            return;
+        }
+
+        decimal highest = _rsiWindow.Max();
+        decimal lowest = _rsiWindow.Min();
+        decimal range = highest - lowest;
+        decimal rawK = range == 0m ? NeutralValue : (_rsi.Value - lowest) / range * Scales.Percent;
+        _k.UpdateRaw(rawK);
+        if (!_k.IsInitialized)
+        {
+            return;
+        }
+
+        ValueK = _k.Value;
+        _d.UpdateRaw(ValueK);
+        if (_d.IsInitialized)
+        {
+            ValueD = _d.Value;
+        }
+
+        IsInitialized = _d.IsInitialized;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _rsi.Reset();
+        _rsiWindow.Clear();
+        _k.Reset();
+        _d.Reset();
+        ValueK = 0m;
+        ValueD = 0m;
+    }
+}
+
+/// <summary>
 /// On-balance volume.
 /// </summary>
 public sealed class OnBalanceVolume : Indicator
