@@ -273,8 +273,10 @@ public sealed class NodeStore : IAsyncDisposable
 
         try
         {
-            Dictionary<string, string>? encoded = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path, Encoding.UTF8), Lines);
-            return encoded?.ToDictionary(kv => kv.Key, kv => Convert.FromBase64String(kv.Value), StringComparer.Ordinal);
+            var encoded = JsonSerializer.Deserialize<Dictionary<string, string?>>(File.ReadAllText(path, Encoding.UTF8), Lines);
+            return encoded?.ToDictionary(kv => kv.Key,
+                kv => Convert.FromBase64String(kv.Value ?? throw new JsonException("A saved state field cannot be null.")),
+                StringComparer.Ordinal);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or FormatException)
         {
