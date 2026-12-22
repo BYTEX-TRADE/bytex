@@ -638,7 +638,7 @@ public sealed class BinanceHttp : IDisposable
         string queryString = HttpClientWrapper.BuildQuery(query);
         string signature = HmacSigner.Sha256Hex(_apiSecret, queryString);
         string url = $"{path}?{queryString}&signature={signature}";
-        HttpClientWrapper transport = method == HttpMethod.Post && (path == Prefix + "/order" || path == "/api/v3/order/cancelReplace")
+        HttpClientWrapper transport = method == HttpMethod.Post && (path == Prefix + "/order" || path == "/fapi/v1/algoOrder" || path == "/api/v3/order/cancelReplace")
             ? _placements
             : _http;
         try

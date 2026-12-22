@@ -76,12 +76,6 @@ public sealed class BinanceExecutionCommandTests
     [InlineData("limit-gtc", "type=LIMIT;timeInForce=GTC;price=25000.1", "stopPrice")]
     [InlineData("limit-post-only", "type=LIMIT;timeInForce=GTX;price=25000.1", "stopPrice")]
     [InlineData("limit-gtd", "type=LIMIT;timeInForce=GTD;goodTillDate=1700003600000", "stopPrice")]
-    [InlineData("stop-market", "type=STOP_MARKET;stopPrice=24000;workingType=CONTRACT_PRICE", "price;timeInForce")]
-    [InlineData("stop-market-mark", "type=STOP_MARKET;stopPrice=24000;workingType=MARK_PRICE", "price")]
-    [InlineData("stop-limit", "type=STOP;price=23990;stopPrice=24000;timeInForce=GTC;workingType=CONTRACT_PRICE", "")]
-    [InlineData("market-if-touched", "type=TAKE_PROFIT_MARKET;stopPrice=26000;workingType=CONTRACT_PRICE", "price")]
-    [InlineData("limit-if-touched", "type=TAKE_PROFIT;price=26010;stopPrice=26000;timeInForce=GTC", "")]
-    [InlineData("trailing-stop", "type=TRAILING_STOP_MARKET;callbackRate=1.5;activationPrice=26000;quantity=0.5", "price;stopPrice")]
     public async Task Futures_orders_are_posted_to_fapi_v1_order_with_the_documented_parameters(string kind, string expected, string absent)
     {
         await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
@@ -97,11 +91,57 @@ public sealed class BinanceExecutionCommandTests
         BinanceExecRig.AssertSigned(request);
     }
 
+    private const string AlgoAckJson = """{"algoId":2146760,"clientAlgoId":"x","algoType":"CONDITIONAL","orderType":"STOP_MARKET","symbol":"BTCUSDT","side":"SELL","algoStatus":"NEW"}""";
+
+    // Since 2025-12-09 the USD-margined market takes its conditional orders only on the algo service, and answers
+    // -4120 for one sent to /fapi/v1/order. The algo service calls the trigger triggerPrice, the trailing
+    // activation activatePrice and the client id clientAlgoId.
+    [Theory]
+    [InlineData("stop-market", "algoType=CONDITIONAL;type=STOP_MARKET;triggerPrice=24000;workingType=CONTRACT_PRICE;quantity=0.5", "price;timeInForce;stopPrice;newClientOrderId")]
+    [InlineData("stop-market-mark", "algoType=CONDITIONAL;type=STOP_MARKET;triggerPrice=24000;workingType=MARK_PRICE", "price;stopPrice")]
+    [InlineData("stop-limit", "algoType=CONDITIONAL;type=STOP;price=23990;triggerPrice=24000;timeInForce=GTC;workingType=CONTRACT_PRICE", "stopPrice")]
+    [InlineData("market-if-touched", "algoType=CONDITIONAL;type=TAKE_PROFIT_MARKET;triggerPrice=26000;workingType=CONTRACT_PRICE", "price;stopPrice")]
+    [InlineData("limit-if-touched", "algoType=CONDITIONAL;type=TAKE_PROFIT;price=26010;triggerPrice=26000;timeInForce=GTC", "stopPrice")]
+    [InlineData("trailing-stop", "algoType=CONDITIONAL;type=TRAILING_STOP_MARKET;callbackRate=1.5;activatePrice=26000;quantity=0.5", "price;stopPrice;activationPrice")]
+    public async Task Usdm_conditional_orders_are_posted_to_the_algo_order_endpoint(string kind, string expected, string absent)
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        rig.Routes.On("POST", "/fapi/v1/algoOrder", AlgoAckJson);
+        Order order = Build(rig, kind);
+
+        await rig.SubmitAsync(order);
+
+        RecordedRequest request = Assert.Single(rig.Server.Requests);
+        Assert.Equal("/fapi/v1/algoOrder", request.Path);
+        Assert.Equal(order.ClientOrderId.Value, request.Query("clientAlgoId"));
+        BinanceExecRig.AssertParameters(request, expected, absent);
+        BinanceExecRig.AssertSigned(request);
+        Assert.IsType<OrderSubmitted>(Assert.Single(rig.Sink.AllOrderEvents));
+    }
+
+    [Fact]
+    public async Task An_untriggered_usdm_stop_is_cancelled_on_the_algo_order_endpoint()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        rig.Routes.On("DELETE", "/fapi/v1/algoOrder", """{"algoId":2146760,"clientAlgoId":"x","code":"200","msg":"success"}""");
+        Order order = Build(rig, "stop-market");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        CancelOrder command = new(rig.TradingRuntime.Services.ModuleHostId, BinanceExecRig.Strategy, rig.Instrument.Id, order.ClientOrderId, new VenueOrderId("2146760"), null, Guid.NewGuid(), TestTradingRuntime.Now);
+
+        await rig.Client.CancelOrderAsync(command, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        RecordedRequest request = Assert.Single(rig.Server.Requests);
+        Assert.Equal("DELETE", request.Method);
+        Assert.Equal("/fapi/v1/algoOrder", request.Path);
+        BinanceExecRig.AssertParameters(request, "clientAlgoId=" + order.ClientOrderId.Value, "origClientOrderId");
+        Assert.IsType<OrderPendingCancel>(Assert.Single(rig.Sink.AllOrderEvents));
+    }
+
     [Fact]
     public async Task The_configured_default_trigger_type_selects_the_working_type_of_futures_stops()
     {
         await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures, TriggerType.MarkPrice);
-        rig.Routes.On("POST", "/fapi/v1/order", AckJson);
+        rig.Routes.On("POST", "/fapi/v1/algoOrder", AlgoAckJson);
 
         await rig.SubmitAsync(Build(rig, "stop-market"));
 
@@ -222,7 +262,7 @@ public sealed class BinanceExecutionCommandTests
         OrderRejected rejected = Assert.IsType<OrderRejected>(rig.Sink.AllOrderEvents.Last());
         Assert.Contains("percentage", rejected.Reason, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("basis points", rejected.Reason, StringComparison.OrdinalIgnoreCase);
-        Assert.Empty(rig.Server.RequestsTo("/fapi/v1/order"));
+        Assert.Empty(rig.Server.Requests);
     }
 
     /// <summary>And the unit it can express still goes through, converted: 150 basis points is 1.5 percent.</summary>
@@ -230,13 +270,13 @@ public sealed class BinanceExecutionCommandTests
     public async Task A_trailing_offset_in_basis_points_is_sent_as_the_percentage_it_equals()
     {
         await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
-        rig.Routes.On("POST", "/fapi/v1/order", AckJson);
+        rig.Routes.On("POST", "/fapi/v1/algoOrder", AlgoAckJson);
         Order order = rig.Orders.TrailingStopMarket(
             rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.5m), 150m, TrailingOffsetType.BasisPoints, activationPrice: rig.Px(26_000m));
 
         await rig.SubmitAsync(order);
 
-        Assert.Equal("1.5", rig.Server.RequestsTo("/fapi/v1/order").Last().Query("callbackRate"));
+        Assert.Equal("1.5", rig.Server.RequestsTo("/fapi/v1/algoOrder").Last().Query("callbackRate"));
     }
 
     [Fact]
