@@ -318,6 +318,43 @@ public sealed class BinanceExecutionCommandTests
     }
 
     [Theory]
+    [InlineData(BinanceAccountType.Spot, "/api/v3/order")]
+    [InlineData(BinanceAccountType.UsdMFutures, "/fapi/v1/order")]
+    [InlineData(BinanceAccountType.CoinMFutures, "/dapi/v1/order")]
+    public async Task Cancel_all_uses_client_ids_even_when_a_sibling_order_is_missing_from_the_cache(
+        BinanceAccountType type, string path)
+    {
+        await using BinanceExecRig rig = new(type);
+        rig.Routes.On("DELETE", path, AckJson);
+        Order own = rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(1m), rig.Px(25_000m));
+        TrackedOrders.Accept(own, rig.Client.AccountId, "28");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(own);
+
+        CancelAllOrders command = new(own.ModuleHostId, own.StrategyId, own.MarketKey, null, null, Guid.NewGuid(), TestTradingRuntime.Now);
+        await rig.Client.CancelAllOrdersAsync(command, CancellationToken.None);
+
+        RecordedRequest request = Assert.Single(rig.Server.Requests);
+        Assert.Equal("DELETE", request.Method);
+        Assert.Equal(path, request.Path);
+        Assert.Equal(own.ClientOrderId.Value, request.Query("origClientOrderId"));
+    }
+
+    [Fact]
+    public async Task A_sibling_position_prevents_symbol_wide_cancel_before_orders_are_recovered()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        Order peer = Build(rig, "limit-gtc");
+        TrackedOrders.PartFill(peer, rig.Client.AccountId, rig.Instrument, 0.2m);
+        var fill = (OrderFilled)peer.LastEvent;
+        rig.TradingRuntime.TradingRuntime.Cache.AddPosition(new(rig.Instrument, fill with { PositionId = new PositionId("P-1") }));
+
+        CancelAllOrders command = new(peer.ModuleHostId, new StrategyId("Other-002"), peer.MarketKey, null, null, Guid.NewGuid(), TestTradingRuntime.Now);
+        await rig.Client.CancelAllOrdersAsync(command, CancellationToken.None);
+
+        Assert.Empty(rig.Server.Requests);
+    }
+
+    [Theory]
     [InlineData(BinanceAccountType.Spot, "/api/v3/openOrders")]
     [InlineData(BinanceAccountType.UsdMFutures, "/fapi/v1/allOpenOrders")]
     public async Task Cancel_all_uses_the_venue_endpoint_for_the_whole_symbol(BinanceAccountType type, string path)

@@ -899,11 +899,16 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         }
     }
 
+    /// <summary>
+    /// Cancels by strategy and client order ID when the symbol has cached orders or an open position.
+    /// With neither and no side filter, a direct request retains the symbol-wide sweep, which also
+    /// cancels other strategies' orders on the account.
+    /// </summary>
     public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
     {
-        // Binance's bulk endpoint cancels every order on the symbol, including other strategies' orders.
-        if (command.OrderSide is not null || Services.Cache.Orders(Venue, command.MarketKey)
-            .Any(order => order.StrategyId != command.StrategyId && (order.IsOpen || order.IsInflight)))
+        // A sibling's orders may still be arriving during recovery.
+        if (command.OrderSide is not null || Services.Cache.OrdersTotalCount(Venue, command.MarketKey) > 0
+            || Services.Cache.PositionsOpenCount(Venue, command.MarketKey) > 0)
         {
             await base.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
             return;
