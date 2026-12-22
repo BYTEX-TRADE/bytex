@@ -120,6 +120,11 @@ public abstract class Component : IComponent
             throw;
         }
 
+        if (FaultedByHook())
+        {
+            return;
+        }
+
         Transition(ComponentState.Running);
         OnRunning();
     }
@@ -140,6 +145,11 @@ public abstract class Component : IComponent
             throw;
         }
 
+        if (FaultedByHook())
+        {
+            return;
+        }
+
         Transition(ComponentState.Stopped);
     }
 
@@ -148,6 +158,11 @@ public abstract class Component : IComponent
         Require("resume", ComponentState.Stopped, ComponentState.Degraded);
         Transition(ComponentState.Resuming);
         InvokeTransitionHook(OnResume);
+        if (FaultedByHook())
+        {
+            return;
+        }
+
         Transition(ComponentState.Running);
         OnRunning();
     }
@@ -161,6 +176,11 @@ public abstract class Component : IComponent
             ResetOwnedState();
             OnReset();
         });
+        if (FaultedByHook())
+        {
+            return;
+        }
+
         Transition(ComponentState.Ready);
     }
 
@@ -213,6 +233,11 @@ public abstract class Component : IComponent
         Require("degrade", ComponentState.Running);
         Transition(ComponentState.Degrading);
         InvokeTransitionHook(OnDegrade);
+        if (FaultedByHook())
+        {
+            return;
+        }
+
         Transition(ComponentState.Degraded);
     }
 
@@ -248,6 +273,10 @@ public abstract class Component : IComponent
             throw;
         }
     }
+
+    // A hook may fault its own component (Fault is public). Faulted is left only by Dispose, so the
+    // transition the hook ran in must not carry on to its usual end state.
+    private bool FaultedByHook() => State is ComponentState.Faulted or ComponentState.Disposed;
 
     internal virtual void OnRunning()
     {
