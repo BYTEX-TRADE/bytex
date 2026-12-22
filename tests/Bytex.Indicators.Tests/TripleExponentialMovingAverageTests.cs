@@ -7,6 +7,9 @@ namespace Bytex.Indicators.Tests;
 // so there is no undefined prefix; the engine raises IsInitialized once N inputs have been seen.
 public class TripleExponentialMovingAverageTests
 {
+    /// <summary>For the exact fractions, which are themselves rounded to 24 places.</summary>
+    private const decimal ExactTolerance = 0.000000000000000000000001m;
+
     [Fact]
     public void Values_match_a_hand_computed_step()
     {
@@ -31,27 +34,22 @@ public class TripleExponentialMovingAverageTests
     }
 
     [Theory]
-    // The StockCharts closes through 3a - 3b + c in exact rational arithmetic (Python fractions), rounded once, to 24 places.
-    [InlineData(5, 0, "44.338900000000000000000000")]
-    [InlineData(5, 1, "44.163888888888888888888889")]
-    [InlineData(5, 2, "44.132070370370370370370370")]
-    [InlineData(5, 4, "44.094413991769547325102881")]
-    [InlineData(5, 5, "44.610295747599451303155007")]
-    [InlineData(5, 15, "46.111445933798302546667840")]
-    [InlineData(5, 24, "45.936565037533229233314028")]
-    [InlineData(14, 1, "44.252094488888888888888889")]
-    [InlineData(14, 13, "46.221144156192740055102003")]
-    [InlineData(14, 14, "46.360768974936933970922108")]
-    [InlineData(14, 24, "46.138076129055571838545583")]
-    public void Values_match_exact_fractions_on_a_published_series(int period, int index, string expected)
+    [InlineData(2)]
+    [InlineData(5)]
+    [InlineData(14)]
+    [InlineData(50)] // longer than the series: the values are defined while the average is still warming up
+    public void Every_value_on_a_published_series_matches_exact_fractions(int period)
     {
+        decimal[] closes = Series.StockChartsCloses;
+        decimal[] want = Series.StockChartsTema[period];
+        Assert.Equal(closes.Length, want.Length);
         TripleExponentialMovingAverage tema = new(period);
-        for (int i = 0; i <= index; i++)
-        {
-            tema.UpdateRaw(Series.StockChartsCloses[i]);
-        }
 
-        Check.Close(Series.Parse(expected)[0], tema.Value);
+        for (int i = 0; i < closes.Length; i++)
+        {
+            tema.UpdateRaw(closes[i]);
+            Check.Close(want[i], tema.Value, ExactTolerance, $"close {i + 1}");
+        }
     }
 
     [Theory]
@@ -82,6 +80,28 @@ public class TripleExponentialMovingAverageTests
             Assert.Equal(close, tema.Value);
             Assert.True(tema.IsInitialized);
         }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(int.MinValue)]
+    public void A_period_below_one_is_rejected(int period)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TripleExponentialMovingAverage(period));
+    }
+
+    [Fact]
+    public void The_largest_period_still_moves()
+    {
+        // From 0 to 1 the value is 1 - (1 - alpha)^3, and alpha is 2 / 2^31.
+        TripleExponentialMovingAverage tema = new(int.MaxValue);
+        tema.UpdateRaw(0m);
+        tema.UpdateRaw(1m);
+
+        decimal rest = 1m - 1m / 1_073_741_824m;
+        Check.Close(1m - rest * rest * rest, tema.Value, ExactTolerance);
+        Assert.False(tema.IsInitialized);
     }
 
     [Fact]
@@ -204,7 +224,15 @@ public class TripleExponentialMovingAverageTests
     }
 
     [Fact]
-    public void Reset_clears_all_three_stages()
+    public void The_factory_passes_the_price_type_on()
+    {
+        Dictionary<string, string> parameters = new() { ["period"] = "3", ["priceType"] = "Bid" };
+
+        Assert.Equal(PriceType.Bid, Assert.IsType<TripleExponentialMovingAverage>(new BuiltinIndicatorFactory().Create("TEMA", parameters)).PriceType);
+    }
+
+    [Fact]
+    public void Reset_starts_again_from_the_next_input()
     {
         TripleExponentialMovingAverage tema = new(3);
         tema.UpdateRaw(900m);
@@ -217,7 +245,7 @@ public class TripleExponentialMovingAverageTests
         Assert.Equal(0, tema.Count);
         Assert.Equal(0m, tema.Value);
 
-        // If any stage had kept its state, the first value after a reset would not be the input itself.
+        // The first input after a reset seeds every stage again, so nothing of 900 and 100 is left.
         tema.UpdateRaw(8m);
         Assert.Equal(8m, tema.Value);
         tema.UpdateRaw(16m);
