@@ -484,6 +484,27 @@ public sealed class GateDataClientTests
         Assert.Equal(0.0031m, bar.Volume.Value);
     }
 
+    [Theory]
+    [InlineData(3, SamplingMethod.Minute)]
+    [InlineData(3, SamplingMethod.Day)]
+    public async Task A_bar_length_the_delivery_socket_refuses_is_refused_here_rather_than_subscribed(int step, SamplingMethod aggregation)
+    {
+        // Measured on 2026-12-16 on wss://fx-ws.gateio.ws/v4/ws/delivery/usdt: futures.candlesticks with "3m" and with
+        // "3d" is answered {"error":{"code":2,"message":"invalid interval provided: 3m"},"result":{"status":"fail"}},
+        // while the perpetual socket serves both and the delivery socket serves every other length. A refusal on the
+        // socket only reaches a log, so a bar subscription sent there is one that never delivers.
+        await using Rig rig = await ConnectAsync(GateProductType.Delivery);
+        CandleSeries candleSeries = new(MarketKey.Parse("bx-market:v2/GATE/BTC_USDT_20261009"), new SamplingRule(step, aggregation, PriceType.Last), CandleOrigin.Provider);
+
+        await Client(rig).SubscribeAsync(Commands.Bars(candleSeries), CancellationToken.None);
+
+        Assert.Single(rig.Sink.SubscriptionFailures);
+
+        // And nothing was sent for it: the next message on the socket is the next subscription's.
+        await Client(rig).SubscribeAsync(Commands.Quotes(MarketKey.Parse("bx-market:v2/GATE/BTC_USDT_20261009")), CancellationToken.None);
+        Assert.Contains("futures.book_ticker", await rig.Session.ReceiveTextAsync(), StringComparison.Ordinal);
+    }
+
     // ----- REST requests over the data client -----
 
     [Fact]
