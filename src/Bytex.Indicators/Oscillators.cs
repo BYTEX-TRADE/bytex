@@ -298,3 +298,59 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Williams %R momentum oscillator: (HighestHigh - Close) / (HighestHigh - LowestLow) * -100.
+/// </summary>
+public sealed class WilliamsPercentR : Indicator
+{
+    public const int DefaultPeriod = 14;
+
+    private readonly int _period;
+    private readonly Queue<(decimal High, decimal Low)> _window = new();
+
+    public WilliamsPercentR(int period = DefaultPeriod, PriceType priceType = PriceType.Last)
+        : base($"WilliamsR({period})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _period = period;
+    }
+
+    public int Period => _period;
+
+    /// <summary>Value in the range -100 to 0.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        HasInputs = true;
+        _window.Enqueue((high, low));
+        if (_window.Count > _period)
+        {
+            _window.Dequeue();
+        }
+
+        decimal highest = decimal.MinValue;
+        decimal lowest = decimal.MaxValue;
+        foreach (var item in _window)
+        {
+            if (item.High > highest) highest = item.High;
+            if (item.Low < lowest) lowest = item.Low;
+        }
+
+        decimal range = highest - lowest;
+        Value = range == 0m ? 0m : ((highest - close) / range) * -Scales.Percent;
+        IsInitialized = _window.Count >= _period;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _window.Clear();
+        Value = 0m;
+    }
+}
