@@ -1,0 +1,2681 @@
+{
+  "runId": "vwap-band-fade",
+  "moduleHostId": "BACKTESTER-001",
+  "runStarted": 1797960267886744400,
+  "runFinished": 1797960268692720800,
+  "backtestStart": 1735689660000000000,
+  "backtestEnd": 1735989600000000000,
+  "elapsedSeconds": 0.8059038,
+  "iterations": 5000,
+  "totalEvents": 245,
+  "totalOrders": 30,
+  "totalPositions": 7,
+  "faultedStrategies": [],
+  "currencies": [
+    {
+      "currency": "USDT",
+      "startingBalance": 100000,
+      "endingBalance": 99169.99476023,
+      "realizedPnl": -830.00523977,
+      "unrealizedPnl": 0,
+      "totalPnl": -830.00523977,
+      "totalCommissions": 1387.88596923,
+      "returnPercent": -0.83000523977,
+      "maxDrawdown": 1256.00367796,
+      "maxDrawdownPercent": 1.2546487311319525,
+      "sharpeRatio": -19.90269539747758,
+      "sortinoRatio": -13.06142927578285,
+      "profitFactor": 0.33492487322769093,
+      "expectancy": -118.57217711,
+      "custom": {}
+    },
+    {
+      "currency": "BTC",
+      "startingBalance": 10,
+      "endingBalance": 10.0,
+      "realizedPnl": 0,
+      "unrealizedPnl": 0,
+      "totalPnl": 0,
+      "totalCommissions": 0,
+      "returnPercent": 0,
+      "maxDrawdown": 0,
+      "maxDrawdownPercent": 0,
+      "sharpeRatio": 0,
+      "sortinoRatio": 0,
+      "profitFactor": 0,
+      "expectancy": 0,
+      "custom": {}
+    }
+  ],
+  "trades": {
+    "totalPositions": 7,
+    "closedPositions": 7,
+    "openPositions": 0,
+    "winners": 3,
+    "losers": 4,
+    "breakeven": 0,
+    "winRate": 0.42857142857142855,
+    "averageWinner": 139.32731733,
+    "averageLoser": -311.99679794,
+    "largestWinner": 244.44588152,
+    "largestLoser": -622.2269208,
+    "averageReturn": -0.0011921176986662214,
+    "averageDurationSeconds": 3951.4285714,
+    "longPositions": 7,
+    "shortPositions": 0
+  },
+  "equityCurves": {
+    "USDT": [
+      {
+        "timestamp": 1735689660000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1735695660000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1735701660000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1735707660000000000,
+        "equity": 100000
+      },
+      {
+        "timestamp": 1735713660000000000,
+        "equity": 99980.71262032
+      },
+      {
+        "timestamp": 1735719660000000000,
+        "equity": 99377.7730792
+      },
+      {
+        "timestamp": 1735725660000000000,
+        "equity": 99377.7730792
+      },
+      {
+        "timestamp": 1735731660000000000,
+        "equity": 99377.7730792
+      },
+      {
+        "timestamp": 1735737660000000000,
+        "equity": 99468.20609066
+      },
+      {
+        "timestamp": 1735743660000000000,
+        "equity": 99622.21896072
+      },
+      {
+        "timestamp": 1735749660000000000,
+        "equity": 99769.11458493
+      },
+      {
+        "timestamp": 1735755660000000000,
+        "equity": 99769.11458493
+      },
+      {
+        "timestamp": 1735761660000000000,
+        "equity": 99769.11458493
+      },
+      {
+        "timestamp": 1735767660000000000,
+        "equity": 99769.11458493
+      },
+      {
+        "timestamp": 1735773660000000000,
+        "equity": 99769.11458493
+      },
+      {
+        "timestamp": 1735779660000000000,
+        "equity": 99769.11458493
+      },
+      {
+        "timestamp": 1735785660000000000,
+        "equity": 99769.11458493
+      },
+      {
+        "timestamp": 1735791660000000000,
+        "equity": 99769.11458493
+      },
+      {
+        "timestamp": 1735797660000000000,
+        "equity": 99769.11458493
+      },
+      {
+        "timestamp": 1735803660000000000,
+        "equity": 99769.11458493
+      },
+      {
+        "timestamp": 1735809660000000000,
+        "equity": 99769.11458493
+      },
+      {
+        "timestamp": 1735815660000000000,
+        "equity": 99769.11458493
+      },
+      {
+        "timestamp": 1735821660000000000,
+        "equity": 99769.11458493
+      },
+      {
+        "timestamp": 1735827660000000000,
+        "equity": 99769.11458493
+      },
+      {
+        "timestamp": 1735833660000000000,
+        "equity": 99769.11458493
+      },
+      {
+        "timestamp": 1735839660000000000,
+        "equity": 99769.11458493
+      },
+      {
+        "timestamp": 1735845660000000000,
+        "equity": 99769.11458493
+      },
+      {
+        "timestamp": 1735851660000000000,
+        "equity": 99769.11458493
+      },
+      {
+        "timestamp": 1735857660000000000,
+        "equity": 99769.11458493
+      },
+      {
+        "timestamp": 1735863660000000000,
+        "equity": 99501.03551521
+      },
+      {
+        "timestamp": 1735869660000000000,
+        "equity": 99572.96441947
+      },
+      {
+        "timestamp": 1735875660000000000,
+        "equity": 99572.96441947
+      },
+      {
+        "timestamp": 1735881660000000000,
+        "equity": 99572.96441947
+      },
+      {
+        "timestamp": 1735887660000000000,
+        "equity": 99572.96441947
+      },
+      {
+        "timestamp": 1735893660000000000,
+        "equity": 99572.96441947
+      },
+      {
+        "timestamp": 1735899660000000000,
+        "equity": 99572.96441947
+      },
+      {
+        "timestamp": 1735905660000000000,
+        "equity": 99572.96441947
+      },
+      {
+        "timestamp": 1735911660000000000,
+        "equity": 99572.96441947
+      },
+      {
+        "timestamp": 1735917660000000000,
+        "equity": 99572.96441947
+      },
+      {
+        "timestamp": 1735923660000000000,
+        "equity": 99572.96441947
+      },
+      {
+        "timestamp": 1735929660000000000,
+        "equity": 99572.96441947
+      },
+      {
+        "timestamp": 1735935660000000000,
+        "equity": 99572.96441947
+      },
+      {
+        "timestamp": 1735941660000000000,
+        "equity": 99572.96441947
+      },
+      {
+        "timestamp": 1735947660000000000,
+        "equity": 99572.96441947
+      },
+      {
+        "timestamp": 1735953660000000000,
+        "equity": 99572.96441947
+      },
+      {
+        "timestamp": 1735959660000000000,
+        "equity": 99250.9296536
+      },
+      {
+        "timestamp": 1735965660000000000,
+        "equity": 99143.35431397
+      },
+      {
+        "timestamp": 1735971660000000000,
+        "equity": 99285.56131609
+      },
+      {
+        "timestamp": 1735977660000000000,
+        "equity": 99169.99476023
+      },
+      {
+        "timestamp": 1735983660000000000,
+        "equity": 99169.99476023
+      }
+    ],
+    "BTC": [
+      {
+        "timestamp": 1735689660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735695660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735701660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735707660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735713660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735719660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735725660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735731660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735737660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735743660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735749660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735755660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735761660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735767660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735773660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735779660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735785660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735791660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735797660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735803660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735809660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735815660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735821660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735827660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735833660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735839660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735845660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735851660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735857660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735863660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735869660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735875660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735881660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735887660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735893660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735899660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735905660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735911660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735917660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735923660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735929660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735935660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735941660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735947660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735953660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735959660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735965660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735971660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735977660000000000,
+        "equity": 10
+      },
+      {
+        "timestamp": 1735983660000000000,
+        "equity": 10
+      }
+    ]
+  },
+  "orders": [
+    {
+      "clientOrderId": "O-20250101-062900-001-001-1",
+      "venueOrderId": "V-1",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "type": "market",
+      "quantity": "1.990951",
+      "filledQuantity": "1.990951",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 49950.3271938335,
+      "slippage": 0,
+      "createdTime": 1735712940000000000,
+      "tsLast": 1735713120000000000
+    },
+    {
+      "clientOrderId": "O-20250101-063000-001-001-2",
+      "venueOrderId": "V-2",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "stopMarket",
+      "quantity": "1.990951",
+      "filledQuantity": "0.558394",
+      "triggerPrice": "49814.85",
+      "timeInForce": "gtc",
+      "status": "partiallyFilled",
+      "avgPx": 49814.85,
+      "slippage": 0.0,
+      "createdTime": 1735713000000000000,
+      "tsLast": 1735718520000000000
+    },
+    {
+      "clientOrderId": "O-20250101-063000-001-001-3",
+      "venueOrderId": "V-3",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "limit",
+      "quantity": "0.100282",
+      "filledQuantity": "0.000000",
+      "price": "50459.85",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1735713000000000000,
+      "tsLast": 1735718520000000000
+    },
+    {
+      "clientOrderId": "O-20250101-080000-001-001-4",
+      "venueOrderId": "V-4",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "market",
+      "quantity": "1.432557",
+      "filledQuantity": "1.432557",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 49707.33252468837,
+      "slippage": 0,
+      "createdTime": 1735718400000000000,
+      "tsLast": 1735718520000000000
+    },
+    {
+      "clientOrderId": "O-20250101-080100-001-001-5",
+      "venueOrderId": "V-5",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "market",
+      "quantity": "0.100282",
+      "filledQuantity": "0.000000",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1735718460000000000,
+      "tsLast": 1735718520000000000
+    },
+    {
+      "clientOrderId": "O-20250101-120500-001-001-6",
+      "venueOrderId": "V-6",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "type": "market",
+      "quantity": "2.003183",
+      "filledQuantity": "2.003183",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 49375.05321474373,
+      "slippage": 0,
+      "createdTime": 1735733100000000000,
+      "tsLast": 1735733280000000000
+    },
+    {
+      "clientOrderId": "O-20250101-120600-001-001-7",
+      "venueOrderId": "V-7",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "stopMarket",
+      "quantity": "2.003183",
+      "filledQuantity": "0.108158",
+      "triggerPrice": "49195.91",
+      "timeInForce": "gtc",
+      "status": "partiallyFilled",
+      "avgPx": 49195.91,
+      "slippage": 0.0,
+      "createdTime": 1735733160000000000,
+      "tsLast": 1735738800000000000
+    },
+    {
+      "clientOrderId": "O-20250101-120600-001-001-8",
+      "venueOrderId": "V-8",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "limit",
+      "quantity": "0.782445",
+      "filledQuantity": "0.000000",
+      "price": "49859.71",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1735733160000000000,
+      "tsLast": 1735738800000000000
+    },
+    {
+      "clientOrderId": "O-20250101-133600-001-001-9",
+      "venueOrderId": "V-9",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "market",
+      "quantity": "1.895025",
+      "filledQuantity": "1.895025",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 49618.89110126252,
+      "slippage": 0,
+      "createdTime": 1735738560000000000,
+      "tsLast": 1735738800000000000
+    },
+    {
+      "clientOrderId": "O-20250101-133700-001-001-10",
+      "venueOrderId": "V-10",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "market",
+      "quantity": "1.411901",
+      "filledQuantity": "0.000000",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1735738620000000000,
+      "tsLast": 1735738800000000000
+    },
+    {
+      "clientOrderId": "O-20250101-133800-001-001-11",
+      "venueOrderId": "V-11",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "market",
+      "quantity": "1.008594",
+      "filledQuantity": "0.000000",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1735738680000000000,
+      "tsLast": 1735738800000000000
+    },
+    {
+      "clientOrderId": "O-20250101-133900-001-001-12",
+      "venueOrderId": "V-12",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "market",
+      "quantity": "0.782445",
+      "filledQuantity": "0.000000",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1735738740000000000,
+      "tsLast": 1735738800000000000
+    },
+    {
+      "clientOrderId": "O-20250101-153000-001-001-13",
+      "venueOrderId": "V-13",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "type": "market",
+      "quantity": "1.996287",
+      "filledQuantity": "1.996287",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 49637.66641369202,
+      "slippage": 0,
+      "createdTime": 1735745400000000000,
+      "tsLast": 1735745640000000000
+    },
+    {
+      "clientOrderId": "O-20250101-153100-001-001-15",
+      "venueOrderId": "V-15",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "limit",
+      "quantity": "1.533297",
+      "filledQuantity": "1.533297",
+      "price": "49880.75",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 49880.75,
+      "slippage": 0.0,
+      "createdTime": 1735745460000000000,
+      "tsLast": 1735746420000000000
+    },
+    {
+      "clientOrderId": "O-20250101-153100-001-001-14",
+      "venueOrderId": "V-14",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "stopMarket",
+      "quantity": "1.857781",
+      "filledQuantity": "0.462990",
+      "triggerPrice": "49578.71",
+      "timeInForce": "gtc",
+      "status": "partiallyFilled",
+      "avgPx": 49578.71,
+      "slippage": 0.0,
+      "createdTime": 1735745460000000000,
+      "tsLast": 1735745640000000000
+    },
+    {
+      "clientOrderId": "O-20250101-153400-001-001-16",
+      "venueOrderId": "V-16",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "stopMarket",
+      "quantity": "0.507323",
+      "filledQuantity": "0.000000",
+      "triggerPrice": "49654.22",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1735745640000000000,
+      "tsLast": 1735746420000000000
+    },
+    {
+      "clientOrderId": "O-20250103-001400-001-001-17",
+      "venueOrderId": "V-17",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "type": "market",
+      "quantity": "1.826776",
+      "filledQuantity": "1.826776",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 54348.25238766001,
+      "slippage": 0,
+      "createdTime": 1735863240000000000,
+      "tsLast": 1735863360000000000
+    },
+    {
+      "clientOrderId": "O-20250103-001500-001-001-18",
+      "venueOrderId": "V-18",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "stopMarket",
+      "quantity": "1.826776",
+      "filledQuantity": "0.570648",
+      "triggerPrice": "54341.76",
+      "timeInForce": "gtc",
+      "status": "partiallyFilled",
+      "avgPx": 54341.76,
+      "slippage": 0.0,
+      "createdTime": 1735863300000000000,
+      "tsLast": 1735866300000000000
+    },
+    {
+      "clientOrderId": "O-20250103-001500-001-001-19",
+      "venueOrderId": "V-19",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "limit",
+      "quantity": "1.256128",
+      "filledQuantity": "1.256128",
+      "price": "54422.25",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 54422.25,
+      "slippage": 0.0,
+      "createdTime": 1735863300000000000,
+      "tsLast": 1735866300000000000
+    },
+    {
+      "clientOrderId": "O-20250103-012700-001-001-20",
+      "venueOrderId": "V-20",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "type": "market",
+      "quantity": "1.828720",
+      "filledQuantity": "1.828720",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 54243.35554774378,
+      "slippage": 0,
+      "createdTime": 1735867620000000000,
+      "tsLast": 1735867860000000000
+    },
+    {
+      "clientOrderId": "O-20250103-012800-001-001-21",
+      "venueOrderId": "V-21",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "stopMarket",
+      "quantity": "0.603567",
+      "filledQuantity": "0.000000",
+      "triggerPrice": "54224.46",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1735867680000000000,
+      "tsLast": 1735868880000000000
+    },
+    {
+      "clientOrderId": "O-20250103-012800-001-001-22",
+      "venueOrderId": "V-22",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "limit",
+      "quantity": "1.828720",
+      "filledQuantity": "1.828720",
+      "price": "54304.47",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 54304.47,
+      "slippage": 0.0,
+      "createdTime": 1735867680000000000,
+      "tsLast": 1735868880000000000
+    },
+    {
+      "clientOrderId": "O-20250104-021500-001-001-23",
+      "venueOrderId": "V-23",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "type": "market",
+      "quantity": "1.725384",
+      "filledQuantity": "1.725384",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 57430.59076008587,
+      "slippage": 0,
+      "createdTime": 1735956900000000000,
+      "tsLast": 1735957080000000000
+    },
+    {
+      "clientOrderId": "O-20250104-021600-001-001-24",
+      "venueOrderId": "V-24",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "stopMarket",
+      "quantity": "1.725384",
+      "filledQuantity": "1.091389",
+      "triggerPrice": "57370.56",
+      "timeInForce": "gtc",
+      "status": "partiallyFilled",
+      "avgPx": 57370.56,
+      "slippage": 0.0,
+      "createdTime": 1735956960000000000,
+      "tsLast": 1735966740000000000
+    },
+    {
+      "clientOrderId": "O-20250104-021600-001-001-25",
+      "venueOrderId": "V-25",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "limit",
+      "quantity": "0.633995",
+      "filledQuantity": "0.000000",
+      "price": "57576.52",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1735956960000000000,
+      "tsLast": 1735966740000000000
+    },
+    {
+      "clientOrderId": "O-20250104-034600-001-001-26",
+      "venueOrderId": "V-26",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "market",
+      "quantity": "0.633995",
+      "filledQuantity": "0.633995",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 57168.53,
+      "slippage": 0,
+      "createdTime": 1735962360000000000,
+      "tsLast": 1735962360000000000
+    },
+    {
+      "clientOrderId": "O-20250104-045800-001-001-27",
+      "venueOrderId": "V-27",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "type": "market",
+      "quantity": "1.726862",
+      "filledQuantity": "1.726862",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 57126.32527276065,
+      "slippage": 0,
+      "createdTime": 1735966680000000000,
+      "tsLast": 1735966800000000000
+    },
+    {
+      "clientOrderId": "O-20250104-050000-001-001-29",
+      "venueOrderId": "V-29",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "limit",
+      "quantity": "1.623253",
+      "filledQuantity": "0.000000",
+      "price": "57716.44",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1735966800000000000,
+      "tsLast": 1735972260000000000
+    },
+    {
+      "clientOrderId": "O-20250104-050000-001-001-28",
+      "venueOrderId": "V-28",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "stopMarket",
+      "quantity": "1.726862",
+      "filledQuantity": "0.103609",
+      "triggerPrice": "57126.33",
+      "timeInForce": "gtc",
+      "status": "partiallyFilled",
+      "avgPx": 57126.33,
+      "slippage": 0.0,
+      "createdTime": 1735966800000000000,
+      "tsLast": 1735972260000000000
+    },
+    {
+      "clientOrderId": "O-20250104-063000-001-001-30",
+      "venueOrderId": "V-30",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "market",
+      "quantity": "1.623253",
+      "filledQuantity": "1.623253",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 57264.42,
+      "slippage": 0,
+      "createdTime": 1735972200000000000,
+      "tsLast": 1735972260000000000
+    }
+  ],
+  "fills": [
+    {
+      "tradeId": "T-1",
+      "clientOrderId": "O-20250101-062900-001-001-1",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.608419",
+      "lastPx": "49976.10",
+      "commission": "30.40640879 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735712940000000000
+    },
+    {
+      "tradeId": "T-2",
+      "clientOrderId": "O-20250101-062900-001-001-1",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.685753",
+      "lastPx": "49976.10",
+      "commission": "34.27126050 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735713000000000000
+    },
+    {
+      "tradeId": "T-3",
+      "clientOrderId": "O-20250101-062900-001-001-1",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.147067",
+      "lastPx": "49935.23",
+      "commission": "7.34382447 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735713060000000000
+    },
+    {
+      "tradeId": "T-4",
+      "clientOrderId": "O-20250101-062900-001-001-1",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.549712",
+      "lastPx": "49893.69",
+      "commission": "27.42716012 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735713120000000000
+    },
+    {
+      "tradeId": "T-5",
+      "clientOrderId": "O-20250101-063000-001-001-2",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.558394",
+      "lastPx": "49814.85",
+      "commission": "27.81631335 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735716420000000000
+    },
+    {
+      "tradeId": "T-6",
+      "clientOrderId": "O-20250101-080000-001-001-4",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.468432",
+      "lastPx": "49706.51",
+      "commission": "23.28411989 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735718400000000000
+    },
+    {
+      "tradeId": "T-7",
+      "clientOrderId": "O-20250101-080000-001-001-4",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.863843",
+      "lastPx": "49706.51",
+      "commission": "42.93862072 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735718460000000000
+    },
+    {
+      "tradeId": "T-8",
+      "clientOrderId": "O-20250101-080000-001-001-4",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.100282",
+      "lastPx": "49718.26",
+      "commission": "4.98584655 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735718520000000000
+    },
+    {
+      "tradeId": "T-9",
+      "clientOrderId": "O-20250101-120500-001-001-6",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.611373",
+      "lastPx": "49361.86",
+      "commission": "30.17850843 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735733100000000000
+    },
+    {
+      "tradeId": "T-10",
+      "clientOrderId": "O-20250101-120500-001-001-6",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.164146",
+      "lastPx": "49361.86",
+      "commission": "8.10255187 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735733160000000000
+    },
+    {
+      "tradeId": "T-11",
+      "clientOrderId": "O-20250101-120500-001-001-6",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.954663",
+      "lastPx": "49372.56",
+      "commission": "47.13415625 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735733220000000000
+    },
+    {
+      "tradeId": "T-12",
+      "clientOrderId": "O-20250101-120500-001-001-6",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.273001",
+      "lastPx": "49421.25",
+      "commission": "13.49205067 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735733280000000000
+    },
+    {
+      "tradeId": "T-13",
+      "clientOrderId": "O-20250101-120600-001-001-7",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.108158",
+      "lastPx": "49195.91",
+      "commission": "5.32093123 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735734780000000000
+    },
+    {
+      "tradeId": "T-14",
+      "clientOrderId": "O-20250101-133600-001-001-9",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.228444",
+      "lastPx": "49581.51",
+      "commission": "11.32659847 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735738560000000000
+    },
+    {
+      "tradeId": "T-15",
+      "clientOrderId": "O-20250101-133600-001-001-9",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.254680",
+      "lastPx": "49581.51",
+      "commission": "12.62741897 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735738620000000000
+    },
+    {
+      "tradeId": "T-16",
+      "clientOrderId": "O-20250101-133600-001-001-9",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.403307",
+      "lastPx": "49628.28",
+      "commission": "20.01543272 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735738680000000000
+    },
+    {
+      "tradeId": "T-17",
+      "clientOrderId": "O-20250101-133600-001-001-9",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.226149",
+      "lastPx": "49661.63",
+      "commission": "11.23092796 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735738740000000000
+    },
+    {
+      "tradeId": "T-18",
+      "clientOrderId": "O-20250101-133600-001-001-9",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.782445",
+      "lastPx": "49624.78",
+      "commission": "38.82866099 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735738800000000000
+    },
+    {
+      "tradeId": "T-19",
+      "clientOrderId": "O-20250101-153000-001-001-13",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.127992",
+      "lastPx": "49654.22",
+      "commission": "6.35534293 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735745400000000000
+    },
+    {
+      "tradeId": "T-20",
+      "clientOrderId": "O-20250101-153000-001-001-13",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.734184",
+      "lastPx": "49654.22",
+      "commission": "36.45533386 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735745460000000000
+    },
+    {
+      "tradeId": "T-21",
+      "clientOrderId": "O-20250101-153000-001-001-13",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.626580",
+      "lastPx": "49614.98",
+      "commission": "31.08775417 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735745520000000000
+    },
+    {
+      "tradeId": "T-22",
+      "clientOrderId": "O-20250101-153000-001-001-13",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.369025",
+      "lastPx": "49643.29",
+      "commission": "18.31961509 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735745580000000000
+    },
+    {
+      "tradeId": "T-23",
+      "clientOrderId": "O-20250101-153000-001-001-13",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.138506",
+      "lastPx": "49622.27",
+      "commission": "6.87298213 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735745640000000000
+    },
+    {
+      "tradeId": "T-24",
+      "clientOrderId": "O-20250101-153100-001-001-14",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.462990",
+      "lastPx": "49578.71",
+      "commission": "22.95444694 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735745640000000000
+    },
+    {
+      "tradeId": "T-25",
+      "clientOrderId": "O-20250101-153100-001-001-15",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "1.025974",
+      "lastPx": "49880.75",
+      "commission": "51.17635260 USDT",
+      "liquiditySide": "maker",
+      "eventTime": 1735746360000000000
+    },
+    {
+      "tradeId": "T-26",
+      "clientOrderId": "O-20250101-153100-001-001-15",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.507323",
+      "lastPx": "49880.75",
+      "commission": "25.30565173 USDT",
+      "liquiditySide": "maker",
+      "eventTime": 1735746420000000000
+    },
+    {
+      "tradeId": "T-27",
+      "clientOrderId": "O-20250103-001400-001-001-17",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.636565",
+      "lastPx": "54341.76",
+      "commission": "34.59206245 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735863240000000000
+    },
+    {
+      "tradeId": "T-28",
+      "clientOrderId": "O-20250103-001400-001-001-17",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.560692",
+      "lastPx": "54341.76",
+      "commission": "30.46899010 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735863300000000000
+    },
+    {
+      "tradeId": "T-29",
+      "clientOrderId": "O-20250103-001400-001-001-17",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.629519",
+      "lastPx": "54360.60",
+      "commission": "34.22103055 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735863360000000000
+    },
+    {
+      "tradeId": "T-30",
+      "clientOrderId": "O-20250103-001500-001-001-18",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.570648",
+      "lastPx": "54341.76",
+      "commission": "31.01001666 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735863420000000000
+    },
+    {
+      "tradeId": "T-31",
+      "clientOrderId": "O-20250103-001500-001-001-19",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "1.090419",
+      "lastPx": "54422.25",
+      "commission": "59.34305542 USDT",
+      "liquiditySide": "maker",
+      "eventTime": 1735866180000000000
+    },
+    {
+      "tradeId": "T-32",
+      "clientOrderId": "O-20250103-001500-001-001-19",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.165709",
+      "lastPx": "54422.25",
+      "commission": "9.01825663 USDT",
+      "liquiditySide": "maker",
+      "eventTime": 1735866300000000000
+    },
+    {
+      "tradeId": "T-33",
+      "clientOrderId": "O-20250103-012700-001-001-20",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.700941",
+      "lastPx": "54224.46",
+      "commission": "38.00814722 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735867620000000000
+    },
+    {
+      "tradeId": "T-34",
+      "clientOrderId": "O-20250103-012700-001-001-20",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.362641",
+      "lastPx": "54224.46",
+      "commission": "19.66401240 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735867680000000000
+    },
+    {
+      "tradeId": "T-35",
+      "clientOrderId": "O-20250103-012700-001-001-20",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.146523",
+      "lastPx": "54257.99",
+      "commission": "7.95004347 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735867740000000000
+    },
+    {
+      "tradeId": "T-36",
+      "clientOrderId": "O-20250103-012700-001-001-20",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.579011",
+      "lastPx": "54272.90",
+      "commission": "31.42460610 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735867800000000000
+    },
+    {
+      "tradeId": "T-37",
+      "clientOrderId": "O-20250103-012700-001-001-20",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.039604",
+      "lastPx": "54264.72",
+      "commission": "2.14909997 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735867860000000000
+    },
+    {
+      "tradeId": "T-38",
+      "clientOrderId": "O-20250103-012800-001-001-22",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.130863",
+      "lastPx": "54304.47",
+      "commission": "7.10644586 USDT",
+      "liquiditySide": "maker",
+      "eventTime": 1735868760000000000
+    },
+    {
+      "tradeId": "T-39",
+      "clientOrderId": "O-20250103-012800-001-001-22",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "1.094290",
+      "lastPx": "54304.47",
+      "commission": "59.42483848 USDT",
+      "liquiditySide": "maker",
+      "eventTime": 1735868820000000000
+    },
+    {
+      "tradeId": "T-40",
+      "clientOrderId": "O-20250103-012800-001-001-22",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.603567",
+      "lastPx": "54304.47",
+      "commission": "32.77638604 USDT",
+      "liquiditySide": "maker",
+      "eventTime": 1735868880000000000
+    },
+    {
+      "tradeId": "T-41",
+      "clientOrderId": "O-20250104-021500-001-001-23",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.606757",
+      "lastPx": "57422.05",
+      "commission": "34.84123079 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735956900000000000
+    },
+    {
+      "tradeId": "T-42",
+      "clientOrderId": "O-20250104-021500-001-001-23",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.336796",
+      "lastPx": "57422.05",
+      "commission": "19.33951675 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735956960000000000
+    },
+    {
+      "tradeId": "T-43",
+      "clientOrderId": "O-20250104-021500-001-001-23",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.677480",
+      "lastPx": "57445.28",
+      "commission": "38.91802829 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735957020000000000
+    },
+    {
+      "tradeId": "T-44",
+      "clientOrderId": "O-20250104-021500-001-001-23",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.104351",
+      "lastPx": "57412.45",
+      "commission": "5.99104657 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735957080000000000
+    },
+    {
+      "tradeId": "T-45",
+      "clientOrderId": "O-20250104-021600-001-001-24",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "1.091389",
+      "lastPx": "57370.56",
+      "commission": "62.61359811 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735957200000000000
+    },
+    {
+      "tradeId": "T-46",
+      "clientOrderId": "O-20250104-034600-001-001-26",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.633995",
+      "lastPx": "57168.53",
+      "commission": "36.24456218 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735962360000000000
+    },
+    {
+      "tradeId": "T-47",
+      "clientOrderId": "O-20250104-045800-001-001-27",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.293469",
+      "lastPx": "57125.36",
+      "commission": "16.76452227 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735966680000000000
+    },
+    {
+      "tradeId": "T-48",
+      "clientOrderId": "O-20250104-045800-001-001-27",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.879608",
+      "lastPx": "57125.36",
+      "commission": "50.24792366 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735966740000000000
+    },
+    {
+      "tradeId": "T-49",
+      "clientOrderId": "O-20250104-045800-001-001-27",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.553785",
+      "lastPx": "57128.37",
+      "commission": "31.63683438 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735966800000000000
+    },
+    {
+      "tradeId": "T-50",
+      "clientOrderId": "O-20250104-050000-001-001-28",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.103609",
+      "lastPx": "57126.33",
+      "commission": "5.91880192 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735968060000000000
+    },
+    {
+      "tradeId": "T-51",
+      "clientOrderId": "O-20250104-063000-001-001-30",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.790728",
+      "lastPx": "57264.42",
+      "commission": "45.28058030 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735972200000000000
+    },
+    {
+      "tradeId": "T-52",
+      "clientOrderId": "O-20250104-063000-001-001-30",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.832525",
+      "lastPx": "57264.42",
+      "commission": "47.67406126 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735972260000000000
+    }
+  ],
+  "positions": [
+    {
+      "positionId": "bx-market:v2/SIM/BTCUSDT-VwapBandFade-001",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "entrySide": "long",
+      "side": "flat",
+      "quantity": "0.000000",
+      "peakQuantity": "1.990951",
+      "avgPxOpen": 49950.3271938335,
+      "avgPxClose": 49737.487517507965,
+      "realizedPnl": "-622.22692080 USDT",
+      "realizedReturn": -0.006256765642803677,
+      "tsOpened": 1735712940000000000,
+      "tsClosed": 1735718520000000000,
+      "duration": "01:33:00"
+    },
+    {
+      "positionId": "bx-market:v2/SIM/BTCUSDT-VwapBandFade-001-2",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "entrySide": "long",
+      "side": "flat",
+      "quantity": "0.000000",
+      "peakQuantity": "2.003183",
+      "avgPxOpen": 49375.05321474373,
+      "avgPxClose": 49596.05305304108,
+      "realizedPnl": "244.44588152 USDT",
+      "realizedReturn": 0.0024714653268774786,
+      "tsOpened": 1735733100000000000,
+      "tsClosed": 1735738800000000000,
+      "duration": "01:35:00"
+    },
+    {
+      "positionId": "bx-market:v2/SIM/BTCUSDT-VwapBandFade-001-3",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "entrySide": "long",
+      "side": "flat",
+      "quantity": "0.000000",
+      "peakQuantity": "1.996287",
+      "avgPxOpen": 49637.66641369202,
+      "avgPxClose": 49810.69920089145,
+      "realizedPnl": "146.89562421 USDT",
+      "realizedReturn": 0.0014824311233811872,
+      "tsOpened": 1735745400000000000,
+      "tsClosed": 1735746420000000000,
+      "duration": "00:17:00"
+    },
+    {
+      "positionId": "bx-market:v2/SIM/BTCUSDT-VwapBandFade-001-4",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "entrySide": "long",
+      "side": "flat",
+      "quantity": "0.000000",
+      "peakQuantity": "1.826776",
+      "avgPxOpen": 54348.25238766001,
+      "avgPxClose": 54397.106546440285,
+      "realizedPnl": "-109.40780705 USDT",
+      "realizedReturn": -0.0011019894388769186,
+      "tsOpened": 1735863240000000000,
+      "tsClosed": 1735866300000000000,
+      "duration": "00:51:00"
+    },
+    {
+      "positionId": "bx-market:v2/SIM/BTCUSDT-VwapBandFade-001-5",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "entrySide": "long",
+      "side": "flat",
+      "quantity": "0.000000",
+      "peakQuantity": "1.828720",
+      "avgPxOpen": 54243.35554774378,
+      "avgPxClose": 54304.47,
+      "realizedPnl": "-86.74235841 USDT",
+      "realizedReturn": -0.0008744549966518727,
+      "tsOpened": 1735867620000000000,
+      "tsClosed": 1735868880000000000,
+      "duration": "00:21:00"
+    },
+    {
+      "positionId": "bx-market:v2/SIM/BTCUSDT-VwapBandFade-001-6",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "entrySide": "long",
+      "side": "flat",
+      "quantity": "0.000000",
+      "peakQuantity": "1.725384",
+      "avgPxOpen": 57430.59076008587,
+      "avgPxClose": 57296.32376629782,
+      "realizedPnl": "-429.61010550 USDT",
+      "realizedReturn": -0.004335562372198939,
+      "tsOpened": 1735956900000000000,
+      "tsClosed": 1735962360000000000,
+      "duration": "01:31:00"
+    },
+    {
+      "positionId": "bx-market:v2/SIM/BTCUSDT-VwapBandFade-001-7",
+      "strategyId": "VwapBandFade-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "entrySide": "long",
+      "side": "flat",
+      "quantity": "0.000000",
+      "peakQuantity": "1.726862",
+      "avgPxOpen": 57126.32527276065,
+      "avgPxClose": 57256.13481750713,
+      "realizedPnl": "26.64044626 USDT",
+      "realizedReturn": 0.0002700521096091911,
+      "tsOpened": 1735966680000000000,
+      "tsClosed": 1735972260000000000,
+      "duration": "01:33:00"
+    }
+  ],
+  "accounts": [
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735689660000000000,
+      "currency": "USDT",
+      "total": 100000,
+      "locked": 0,
+      "free": 100000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735689660000000000,
+      "currency": "BTC",
+      "total": 10,
+      "locked": 0,
+      "free": 10
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735712940000000000,
+      "currency": "USDT",
+      "total": 100000,
+      "locked": 99599.46623737,
+      "free": 400.53376263
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735712940000000000,
+      "currency": "BTC",
+      "total": 10,
+      "locked": 0,
+      "free": 10
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735712940000000000,
+      "currency": "USDT",
+      "total": 69563.18480531,
+      "locked": 0,
+      "free": 69563.18480531
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735712940000000000,
+      "currency": "BTC",
+      "total": 10.608419,
+      "locked": 0,
+      "free": 10.608419
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735713000000000000,
+      "currency": "USDT",
+      "total": 35257.65304151,
+      "locked": 0,
+      "free": 35257.65304151
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735713000000000000,
+      "currency": "BTC",
+      "total": 11.294172,
+      "locked": 0,
+      "free": 11.294172
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735713060000000000,
+      "currency": "USDT",
+      "total": 27906.48474663,
+      "locked": 0,
+      "free": 27906.48474663
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735713060000000000,
+      "currency": "BTC",
+      "total": 11.441239,
+      "locked": 0,
+      "free": 11.441239
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735713120000000000,
+      "currency": "USDT",
+      "total": 451.89746923,
+      "locked": 0,
+      "free": 451.89746923
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735713120000000000,
+      "currency": "BTC",
+      "total": 11.990951,
+      "locked": 0,
+      "free": 11.990951
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735716420000000000,
+      "currency": "USDT",
+      "total": 28240.39450678,
+      "locked": 0,
+      "free": 28240.39450678
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735716420000000000,
+      "currency": "BTC",
+      "total": 11.432557,
+      "locked": 0,
+      "free": 11.432557
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735718400000000000,
+      "currency": "USDT",
+      "total": 51501.23027921,
+      "locked": 0,
+      "free": 51501.23027921
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735718400000000000,
+      "currency": "BTC",
+      "total": 10.964125,
+      "locked": 0,
+      "free": 10.964125
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735718460000000000,
+      "currency": "USDT",
+      "total": 94396.91237642,
+      "locked": 0,
+      "free": 94396.91237642
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735718460000000000,
+      "currency": "BTC",
+      "total": 10.100282,
+      "locked": 0,
+      "free": 10.100282
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735718520000000000,
+      "currency": "USDT",
+      "total": 99377.77307919,
+      "locked": 0,
+      "free": 99377.77307919
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735718520000000000,
+      "currency": "BTC",
+      "total": 10.0,
+      "locked": 0,
+      "free": 10.0
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735733100000000000,
+      "currency": "USDT",
+      "total": 99377.77307919,
+      "locked": 98979.71963918,
+      "free": 398.05344001
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735733100000000000,
+      "currency": "BTC",
+      "total": 10.0,
+      "locked": 0,
+      "free": 10.0
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735733100000000000,
+      "currency": "USDT",
+      "total": 69169.08613698,
+      "locked": 0,
+      "free": 69169.08613698
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735733100000000000,
+      "currency": "BTC",
+      "total": 10.611373,
+      "locked": 0,
+      "free": 10.611373
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735733160000000000,
+      "currency": "USDT",
+      "total": 61058.43171355,
+      "locked": 0,
+      "free": 61058.43171355
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735733160000000000,
+      "currency": "BTC",
+      "total": 10.775519,
+      "locked": 0,
+      "free": 10.775519
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735733220000000000,
+      "currency": "USDT",
+      "total": 13877.14131002,
+      "locked": 0,
+      "free": 13877.14131002
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735733220000000000,
+      "currency": "BTC",
+      "total": 11.730182,
+      "locked": 0,
+      "free": 11.730182
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735733280000000000,
+      "currency": "USDT",
+      "total": 371.5985881,
+      "locked": 0,
+      "free": 371.5985881
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735733280000000000,
+      "currency": "BTC",
+      "total": 12.003183,
+      "locked": 0,
+      "free": 12.003183
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735734780000000000,
+      "currency": "USDT",
+      "total": 5687.20889065,
+      "locked": 0,
+      "free": 5687.20889065
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735734780000000000,
+      "currency": "BTC",
+      "total": 11.895025,
+      "locked": 0,
+      "free": 11.895025
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735738560000000000,
+      "currency": "USDT",
+      "total": 17002.48076262,
+      "locked": 0,
+      "free": 17002.48076262
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735738560000000000,
+      "currency": "BTC",
+      "total": 11.666581,
+      "locked": 0,
+      "free": 11.666581
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735738620000000000,
+      "currency": "USDT",
+      "total": 29617.27231045,
+      "locked": 0,
+      "free": 29617.27231045
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735738620000000000,
+      "currency": "BTC",
+      "total": 11.411901,
+      "locked": 0,
+      "free": 11.411901
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735738680000000000,
+      "currency": "USDT",
+      "total": 49612.68959969,
+      "locked": 0,
+      "free": 49612.68959969
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735738680000000000,
+      "currency": "BTC",
+      "total": 11.008594,
+      "locked": 0,
+      "free": 11.008594
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735738740000000000,
+      "currency": "USDT",
+      "total": 60832.3866346,
+      "locked": 0,
+      "free": 60832.3866346
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735738740000000000,
+      "currency": "BTC",
+      "total": 10.782445,
+      "locked": 0,
+      "free": 10.782445
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735738800000000000,
+      "currency": "USDT",
+      "total": 99622.21896071,
+      "locked": 0,
+      "free": 99622.21896071
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735738800000000000,
+      "currency": "BTC",
+      "total": 10.0,
+      "locked": 0,
+      "free": 10.0
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735745400000000000,
+      "currency": "USDT",
+      "total": 99622.21896071,
+      "locked": 99223.19795502,
+      "free": 399.02100569
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735745400000000000,
+      "currency": "BTC",
+      "total": 10.0,
+      "locked": 0,
+      "free": 10.0
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735745400000000000,
+      "currency": "USDT",
+      "total": 93260.52069154,
+      "locked": 0,
+      "free": 93260.52069154
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735745400000000000,
+      "currency": "BTC",
+      "total": 10.127992,
+      "locked": 0,
+      "free": 10.127992
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735745460000000000,
+      "currency": "USDT",
+      "total": 56768.7315012,
+      "locked": 0,
+      "free": 56768.7315012
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735745460000000000,
+      "currency": "BTC",
+      "total": 10.862176,
+      "locked": 0,
+      "free": 10.862176
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735745520000000000,
+      "currency": "USDT",
+      "total": 25649.88957863,
+      "locked": 0,
+      "free": 25649.88957863
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735745520000000000,
+      "currency": "BTC",
+      "total": 11.488756,
+      "locked": 0,
+      "free": 11.488756
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735745580000000000,
+      "currency": "USDT",
+      "total": 7311.95487129,
+      "locked": 0,
+      "free": 7311.95487129
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735745580000000000,
+      "currency": "BTC",
+      "total": 11.857781,
+      "locked": 0,
+      "free": 11.857781
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735745640000000000,
+      "currency": "USDT",
+      "total": 432.09976054,
+      "locked": 0,
+      "free": 432.09976054
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735745640000000000,
+      "currency": "BTC",
+      "total": 11.996287,
+      "locked": 0,
+      "free": 11.996287
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735745640000000000,
+      "currency": "USDT",
+      "total": 23363.5922565,
+      "locked": 0,
+      "free": 23363.5922565
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735745640000000000,
+      "currency": "BTC",
+      "total": 11.533297,
+      "locked": 0,
+      "free": 11.533297
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735746360000000000,
+      "currency": "USDT",
+      "total": 74488.7685044,
+      "locked": 0,
+      "free": 74488.7685044
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735746360000000000,
+      "currency": "BTC",
+      "total": 10.507323,
+      "locked": 0,
+      "free": 10.507323
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735746420000000000,
+      "currency": "USDT",
+      "total": 99769.11458492,
+      "locked": 0,
+      "free": 99769.11458492
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735746420000000000,
+      "currency": "BTC",
+      "total": 10.0,
+      "locked": 0,
+      "free": 10.0
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735863240000000000,
+      "currency": "USDT",
+      "total": 99769.11458492,
+      "locked": 99369.49318873,
+      "free": 399.62139619
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735863240000000000,
+      "currency": "BTC",
+      "total": 10.0,
+      "locked": 0,
+      "free": 10.0
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735863240000000000,
+      "currency": "USDT",
+      "total": 65142.46006807,
+      "locked": 0,
+      "free": 65142.46006807
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735863240000000000,
+      "currency": "BTC",
+      "total": 10.636565,
+      "locked": 0,
+      "free": 10.636565
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735863300000000000,
+      "currency": "USDT",
+      "total": 34643.00098005,
+      "locked": 0,
+      "free": 34643.00098005
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735863300000000000,
+      "currency": "BTC",
+      "total": 11.197257,
+      "locked": 0,
+      "free": 11.197257
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735863360000000000,
+      "currency": "USDT",
+      "total": 387.7493981,
+      "locked": 0,
+      "free": 387.7493981
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735863360000000000,
+      "currency": "BTC",
+      "total": 11.826776,
+      "locked": 0,
+      "free": 11.826776
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735863420000000000,
+      "currency": "USDT",
+      "total": 31366.75604192,
+      "locked": 0,
+      "free": 31366.75604192
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735863420000000000,
+      "currency": "BTC",
+      "total": 11.256128,
+      "locked": 0,
+      "free": 11.256128
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735866180000000000,
+      "currency": "USDT",
+      "total": 90650.46840925,
+      "locked": 0,
+      "free": 90650.46840925
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735866180000000000,
+      "currency": "BTC",
+      "total": 10.165709,
+      "locked": 0,
+      "free": 10.165709
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735866300000000000,
+      "currency": "USDT",
+      "total": 99659.70677787,
+      "locked": 0,
+      "free": 99659.70677787
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735866300000000000,
+      "currency": "BTC",
+      "total": 10.0,
+      "locked": 0,
+      "free": 10.0
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735867620000000000,
+      "currency": "USDT",
+      "total": 99659.70677787,
+      "locked": 99260.51584569,
+      "free": 399.19093218
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735867620000000000,
+      "currency": "BTC",
+      "total": 10.0,
+      "locked": 0,
+      "free": 10.0
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735867620000000000,
+      "currency": "USDT",
+      "total": 61613.55141379,
+      "locked": 0,
+      "free": 61613.55141379
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735867620000000000,
+      "currency": "BTC",
+      "total": 10.700941,
+      "locked": 0,
+      "free": 10.700941
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735867680000000000,
+      "currency": "USDT",
+      "total": 41929.87500253,
+      "locked": 0,
+      "free": 41929.87500253
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735867680000000000,
+      "currency": "BTC",
+      "total": 11.063582,
+      "locked": 0,
+      "free": 11.063582
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735867740000000000,
+      "currency": "USDT",
+      "total": 33971.88149029,
+      "locked": 0,
+      "free": 33971.88149029
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735867740000000000,
+      "currency": "BTC",
+      "total": 11.210105,
+      "locked": 0,
+      "free": 11.210105
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735867800000000000,
+      "currency": "USDT",
+      "total": 2515.85078229,
+      "locked": 0,
+      "free": 2515.85078229
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735867800000000000,
+      "currency": "BTC",
+      "total": 11.789116,
+      "locked": 0,
+      "free": 11.789116
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735867860000000000,
+      "currency": "USDT",
+      "total": 364.60171144,
+      "locked": 0,
+      "free": 364.60171144
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735867860000000000,
+      "currency": "BTC",
+      "total": 11.82872,
+      "locked": 0,
+      "free": 11.82872
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735868760000000000,
+      "currency": "USDT",
+      "total": 7463.94112319,
+      "locked": 0,
+      "free": 7463.94112319
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735868760000000000,
+      "currency": "BTC",
+      "total": 11.697857,
+      "locked": 0,
+      "free": 11.697857
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735868820000000000,
+      "currency": "USDT",
+      "total": 66829.35476101,
+      "locked": 0,
+      "free": 66829.35476101
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735868820000000000,
+      "currency": "BTC",
+      "total": 10.603567,
+      "locked": 0,
+      "free": 10.603567
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735868880000000000,
+      "currency": "USDT",
+      "total": 99572.96441946,
+      "locked": 0,
+      "free": 99572.96441946
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735868880000000000,
+      "currency": "BTC",
+      "total": 10.0,
+      "locked": 0,
+      "free": 10.0
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735956900000000000,
+      "currency": "USDT",
+      "total": 99572.96441946,
+      "locked": 99174.16140352,
+      "free": 398.80301594
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735956900000000000,
+      "currency": "BTC",
+      "total": 10.0,
+      "locked": 0,
+      "free": 10.0
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735956900000000000,
+      "currency": "USDT",
+      "total": 64696.89239682,
+      "locked": 0,
+      "free": 64696.89239682
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735956900000000000,
+      "currency": "BTC",
+      "total": 10.606757,
+      "locked": 0,
+      "free": 10.606757
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735956960000000000,
+      "currency": "USDT",
+      "total": 45338.03612827,
+      "locked": 0,
+      "free": 45338.03612827
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735956960000000000,
+      "currency": "BTC",
+      "total": 10.943553,
+      "locked": 0,
+      "free": 10.943553
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735957020000000000,
+      "currency": "USDT",
+      "total": 6381.08980558,
+      "locked": 0,
+      "free": 6381.08980558
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735957020000000000,
+      "currency": "BTC",
+      "total": 11.621033,
+      "locked": 0,
+      "free": 11.621033
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735957080000000000,
+      "currency": "USDT",
+      "total": 384.05218906,
+      "locked": 0,
+      "free": 384.05218906
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735957080000000000,
+      "currency": "BTC",
+      "total": 11.725384,
+      "locked": 0,
+      "free": 11.725384
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735957200000000000,
+      "currency": "USDT",
+      "total": 62935.03669879,
+      "locked": 0,
+      "free": 62935.03669879
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735957200000000000,
+      "currency": "BTC",
+      "total": 10.633995,
+      "locked": 0,
+      "free": 10.633995
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735962360000000000,
+      "currency": "USDT",
+      "total": 99143.35431396,
+      "locked": 0,
+      "free": 99143.35431396
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735962360000000000,
+      "currency": "BTC",
+      "total": 10.0,
+      "locked": 0,
+      "free": 10.0
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735966680000000000,
+      "currency": "USDT",
+      "total": 99143.35431396,
+      "locked": 98746.26103374,
+      "free": 397.09328022
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735966680000000000,
+      "currency": "BTC",
+      "total": 10.0,
+      "locked": 0,
+      "free": 10.0
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735966680000000000,
+      "currency": "USDT",
+      "total": 82362.06751785,
+      "locked": 0,
+      "free": 82362.06751785
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735966680000000000,
+      "currency": "BTC",
+      "total": 10.293469,
+      "locked": 0,
+      "free": 10.293469
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735966740000000000,
+      "currency": "USDT",
+      "total": 32063.89593531,
+      "locked": 0,
+      "free": 32063.89593531
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735966740000000000,
+      "currency": "BTC",
+      "total": 11.173077,
+      "locked": 0,
+      "free": 11.173077
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735966800000000000,
+      "currency": "USDT",
+      "total": 395.42472048,
+      "locked": 0,
+      "free": 395.42472048
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735966800000000000,
+      "currency": "BTC",
+      "total": 11.726862,
+      "locked": 0,
+      "free": 11.726862
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735968060000000000,
+      "currency": "USDT",
+      "total": 6308.30784353,
+      "locked": 0,
+      "free": 6308.30784353
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735968060000000000,
+      "currency": "BTC",
+      "total": 11.623253,
+      "locked": 0,
+      "free": 11.623253
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735972200000000000,
+      "currency": "USDT",
+      "total": 51543.60756099,
+      "locked": 0,
+      "free": 51543.60756099
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735972200000000000,
+      "currency": "BTC",
+      "total": 10.832525,
+      "locked": 0,
+      "free": 10.832525
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735972260000000000,
+      "currency": "USDT",
+      "total": 99169.99476023,
+      "locked": 0,
+      "free": 99169.99476023
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735972260000000000,
+      "currency": "BTC",
+      "total": 10.0,
+      "locked": 0,
+      "free": 10.0
+    }
+  ],
+  "funding": [],
+  "liquidations": [],
+  "moduleCharges": [],
+  "simulation": [
+    "bookDepth",
+    "partialFills"
+  ],
+  "applied": [
+    "partialFills"
+  ],
+  "marginSources": [
+    "unrecorded"
+  ],
+  "leverages": [],
+  "participation": {
+    "barVolumeShare": 0.1,
+    "boundedFills": 38,
+    "boundedQuantity": 20.282002
+  }
+}

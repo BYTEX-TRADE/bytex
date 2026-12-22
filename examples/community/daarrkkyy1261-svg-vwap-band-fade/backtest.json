@@ -1,0 +1,40 @@
+{
+  "engine": {
+    "runId": "vwap-band-fade",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-a3",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "VWAP pullback in a trending market",
+      "payload": {
+        "documentPath": "examples/community/daarrkkyy1261-svg-vwap-band-fade/strategy.json",
+        "strategyId": "VwapBandFade-001",
+        "parameterOverrides": {
+          "confirmBars": 2,
+          "adxFloor": 25
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
