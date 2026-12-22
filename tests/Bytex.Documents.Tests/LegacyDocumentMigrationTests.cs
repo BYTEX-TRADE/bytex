@@ -24,6 +24,22 @@ public sealed class LegacyDocumentMigrationTests
     }
 
     [Fact]
+    public void Migration_preserves_plugin_parameter_names_that_resemble_legacy_schema_fields()
+    {
+        const string input = """
+            {"schemaVersion":"1.0","name":"Routing","requires":[{"prefix":"acme"}],
+             "nodes":[{"id":"route","type":"acme.route","params":{
+                 "instrumentId":"perp-contract","filter":{"barType":"range","barTypes":["time","range"]}}}]}
+            """;
+        using JsonDocument original = JsonDocument.Parse(input);
+        JsonElement settings = original.RootElement.GetProperty("nodes")[0].GetProperty("params");
+
+        StrategyDocument migrated = DocumentJson.Deserialize(LegacyDocumentMigration.Convert(input));
+
+        Assert.True(JsonElement.DeepEquals(settings, Assert.Single(migrated.Nodes).Params!.Value));
+    }
+
+    [Fact]
     public void Unknown_settings_are_refused_instead_of_lost()
     {
         string unknown = Legacy.Replace("\"name\":\"Original\"", "\"name\":\"Original\",\"unknownSetting\":true", StringComparison.Ordinal);

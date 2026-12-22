@@ -21,7 +21,20 @@ public static class LegacyDocumentMigration
             throw new JsonException("Only BYTEX document version 1.0 is accepted by this migration.");
         }
 
-        Rename(root);
+        Rename(root, "barTypes", "candleSeriesDefinitions");
+        // Only data.bars owns this reference. Other nodes' parameter names belong to their providers.
+        if (root["nodes"] is JsonArray nodes)
+        {
+            foreach (JsonObject node in nodes.OfType<JsonObject>())
+            {
+                if (node["type"] is JsonValue type && type.TryGetValue(out string? name) && name == "data.bars" &&
+                    node["params"] is JsonObject parameters)
+                {
+                    Rename(parameters, "barType", "candleSeries");
+                }
+            }
+        }
+
         root["schemaVersion"] = StrategyDocument.CurrentSchemaVersion;
         if (!root.ContainsKey("id"))
         {
@@ -30,9 +43,13 @@ public static class LegacyDocumentMigration
         }
         foreach (JsonNode? market in root["instruments"]?.AsArray() ?? [])
         {
-            if (market is JsonObject instrument && instrument["marketKey"] is JsonValue identity)
+            if (market is JsonObject instrument)
             {
-                instrument["marketKey"] = LegacyIdentityReader.ReadMarket(identity.GetValue<string>()).Value;
+                Rename(instrument, "instrumentId", "marketKey");
+                if (instrument["marketKey"] is JsonValue identity)
+                {
+                    instrument["marketKey"] = LegacyIdentityReader.ReadMarket(identity.GetValue<string>()).Value;
+                }
             }
         }
 
@@ -53,38 +70,17 @@ public static class LegacyDocumentMigration
         return DocumentJson.Serialize(DocumentJson.Deserialize(root.ToJsonString()));
     }
 
-    private static void Rename(JsonNode? node)
+    private static void Rename(JsonObject obj, string key, string renamed)
     {
-        if (node is JsonArray array)
+        if (!obj.TryGetPropertyValue(key, out JsonNode? value))
         {
-            foreach (JsonNode? child in array)
-            {
-                Rename(child);
-            }
+            return;
         }
-        else if (node is JsonObject obj)
+        if (obj.ContainsKey(renamed))
         {
-            foreach (string key in obj.Select(pair => pair.Key).ToArray())
-            {
-                JsonNode? child = obj[key];
-                Rename(child);
-                string renamed = key switch
-                {
-                    "instrumentId" => "marketKey",
-                    "barTypes" => "candleSeriesDefinitions",
-                    "barType" => "candleSeries",
-                    _ => key,
-                };
-                if (renamed != key)
-                {
-                    if (obj.ContainsKey(renamed))
-                    {
-                        throw new JsonException($"Both '{key}' and '{renamed}' are present.");
-                    }
-                    obj.Remove(key);
-                    obj[renamed] = child;
-                }
-            }
+            throw new JsonException($"Both '{key}' and '{renamed}' are present.");
         }
+        obj.Remove(key);
+        obj[renamed] = value;
     }
 }
