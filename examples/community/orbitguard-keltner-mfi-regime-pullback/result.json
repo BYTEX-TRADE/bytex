@@ -1,0 +1,69 @@
+{
+  "runId": "orbitguard-keltner-mfi-regime-pullback",
+  "moduleHostId": "BACKTESTER-001",
+  "backtestStart": 1735689660000000000,
+  "backtestEnd": 1735989600000000000,
+  "iterations": 5000,
+  "totalEvents": 6808,
+  "totalOrders": 96,
+  "totalFills": 1822,
+  "totalPositions": 29,
+  "faultedStrategies": [],
+  "simulation": [
+    "bookDepth",
+    "partialFills"
+  ],
+  "trades": {
+    "totalPositions": 29,
+    "closedPositions": 28,
+    "openPositions": 1,
+    "winners": 12,
+    "losers": 16,
+    "breakeven": 0,
+    "winRate": 0.42857142857142855,
+    "averageWinner": 3086.5122701208334,
+    "averageLoser": -2785.13850263875,
+    "largestWinner": 6262.7957815,
+    "largestLoser": -6377.45227471,
+    "averageReturn": -0.0002657897112505357,
+    "averageDurationSeconds": 5063.5714285,
+    "longPositions": 29,
+    "shortPositions": 0
+  },
+  "currencies": [
+    {
+      "currency": "USDT",
+      "startingBalance": 1000000,
+      "endingBalance": 521365.24661649,
+      "realizedPnl": -9249.32151984,
+      "unrealizedPnl": 179.21861342,
+      "totalPnl": -9070.10290642,
+      "totalCommissions": 56799.45424478,
+      "returnPercent": -0.907010290642,
+      "maxDrawdown": 23117.53264739,
+      "maxDrawdownPercent": 2.3107755960053704,
+      "sharpeRatio": -2.1835639703236063,
+      "sortinoRatio": -3.280728946578339,
+      "profitFactor": 0.8311558654614168,
+      "expectancy": -268.7167428846429,
+      "custom": {}
+    },
+    {
+      "currency": "BTC",
+      "startingBalance": 10,
+      "endingBalance": 18.162919,
+      "realizedPnl": 0,
+      "unrealizedPnl": 0,
+      "totalPnl": 0,
+      "totalCommissions": 0,
+      "returnPercent": 81.62919,
+      "maxDrawdown": 0,
+      "maxDrawdownPercent": 0,
+      "sharpeRatio": 0,
+      "sortinoRatio": 0,
+      "profitFactor": 0,
+      "expectancy": 0,
+      "custom": {}
+    }
+  ]
+}
