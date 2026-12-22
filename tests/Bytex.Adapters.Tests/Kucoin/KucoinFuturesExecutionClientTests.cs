@@ -155,6 +155,40 @@ public sealed class KucoinFuturesExecutionClientTests
     }
 
     [Fact]
+    public async Task Futures_fill_history_covers_every_day_since_the_requested_start()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        const long day = 86_400_000;
+        long start = TestTradingRuntime.Now.ToMilliseconds() - 10 * day;
+        long[] times = [start, start + 2 * day, start + 7 * day, start + 9 * day];
+        rig.Routes.On("GET", "/api/v1/fills", request =>
+        {
+            long from = long.Parse(request.Query("startAt")!, System.Globalization.CultureInfo.InvariantCulture);
+            // A start alone requests one day. An explicit range is limited to seven days.
+            long through = request.Query("endAt") is { } end
+                ? Math.Min(long.Parse(end, System.Globalization.CultureInfo.InvariantCulture), from + 7 * day)
+                : from + day;
+            var items = times.Where(t => t >= from && t <= through).Select(t => new
+            {
+                orderId = "31", tradeId = $"t{t}", symbol = "XBTUSDTM", side = "buy",
+                size = 1, price = "84000", tradeTime = t * UnixNanos.NanosPerMillisecond,
+            });
+            return StubResponse.Json(KucoinPayloads.Envelope(JsonSerializer.Serialize(new { items })));
+        });
+
+        var rows = await rig.Client.GenerateFillReportsAsync(rig.Contract.Id, new VenueOrderId("31"),
+            UnixNanos.FromMilliseconds(start), null, CancellationToken.None);
+
+        Assert.Equal(times, rows.Select(row => row.EventTime.ToMilliseconds()).Order());
+        Assert.All(rig.Server.RequestsTo("/api/v1/fills"), request =>
+        {
+            Assert.Equal("31", request.Query("orderId"));
+            Assert.Equal("XBTUSDTM", request.Query("symbol"));
+            Assert.Equal("1", request.Query("currentPage"));
+        });
+    }
+
+    [Fact]
     public async Task Fill_pages_keep_the_order_filter_and_drop_overlaps()
     {
         await using Rig rig = await new Rig().ConnectAsync();
