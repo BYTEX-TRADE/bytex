@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <Description>Builds the BYTEX catalog (CryptoPerpetual instruments, 4h bars, and 8h realized funding rates) for PerpFundingTrend.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\src\Bytex.Core\Bytex.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\src\Bytex.Data\Bytex.Data.csproj" />
+  </ItemGroup>
+
+</Project>
