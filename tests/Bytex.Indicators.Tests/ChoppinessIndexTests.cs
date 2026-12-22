@@ -65,6 +65,23 @@ public class ChoppinessIndexTests
     }
 
     [Fact]
+    public void A_gap_against_the_previous_close_can_push_it_above_100()
+    {
+        // Period 10. A close at 101, then ten bars in a 10-11 window.
+        // True ranges in the window: first bar max(1, |11-101|, |10-101|) = 91,
+        // then nine bars of 1. Sum 100, range 1, ratio 100.
+        // 100 * log10(100) / log10(10) = 200. The value is not capped at 100.
+        ChoppinessIndex chop = new(10);
+        chop.Update(Make.Bar(101m, 101m, 101m));
+        for (int i = 0; i < 10; i++)
+        {
+            chop.Update(Make.Bar(11m, 10m, 10.5m));
+        }
+
+        Check.Close(200m, chop.Value, 0.001m);
+    }
+
+    [Fact]
     public void A_single_value_cannot_feed_it()
     {
         ChoppinessIndex chop = new();
