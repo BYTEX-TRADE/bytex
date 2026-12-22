@@ -27,6 +27,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
 | ADX | `AverageDirectionalIndex(period)` | `Value`, `PlusDi`, `MinusDi` |
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
+| CHOP | `ChoppinessIndex(period)` | `Value`; 100 on a zero-range window, above 100 when gaps inflate true range |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
