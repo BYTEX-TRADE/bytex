@@ -1,0 +1,480 @@
+{
+  "schemaVersion": "2.0",
+  "id": "orbitguard-keltner-mfi-regime-pullback",
+  "name": "Keltner MFI Regime Pullback",
+  "description": "Long-only trend-regime pullback strategy that enters when price reclaims the Keltner Channel midline during a positive Linear Regression slope and trending ADX regime, filtered by non-exhausted Money Flow Index (MFI) and guarded by a post-loss cooldown and daily loss circuit breaker. Exits via an ATR-buffered Keltner lower-band stop, 2.5R target, breakeven trail at 1.2R, and 90-bar time stop.",
+  "metadata": {
+    "tags": [
+      "pullback",
+      "keltner",
+      "mfi",
+      "linreg",
+      "adx",
+      "risk-governed"
+    ],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "kcPeriod",
+      "type": "int",
+      "label": "Keltner EMA period",
+      "value": "20",
+      "min": "10",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "kcMult",
+      "type": "decimal",
+      "label": "Keltner band multiplier",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "4",
+      "step": "0.1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "linregPeriod",
+      "type": "int",
+      "label": "Linear regression trend period",
+      "value": "30",
+      "min": "10",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "adxPeriod",
+      "type": "int",
+      "label": "ADX period",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "adxMin",
+      "type": "decimal",
+      "label": "Minimum ADX trend strength",
+      "value": "18",
+      "min": "10",
+      "max": "40",
+      "step": "1"
+    },
+    {
+      "name": "mfiPeriod",
+      "type": "int",
+      "label": "MFI period",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "mfiMax",
+      "type": "decimal",
+      "label": "Maximum MFI (avoid overbought)",
+      "value": "65",
+      "min": "50",
+      "max": "85",
+      "step": "1"
+    },
+    {
+      "name": "stopAtrOffset",
+      "type": "decimal",
+      "label": "Stop buffer below Keltner lower (ATR)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "3",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Take-profit multiple (R)",
+      "value": "2.5",
+      "min": "1",
+      "max": "6",
+      "step": "0.25"
+    },
+    {
+      "name": "trailAfterR",
+      "type": "decimal",
+      "label": "Move stop to breakeven after (R)",
+      "value": "1.2",
+      "min": "0.5",
+      "max": "3",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Maximum holding bars",
+      "value": "90",
+      "min": "0",
+      "max": "500",
+      "step": "5"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "2",
+      "step": "0.1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown bars after a losing trade",
+      "value": "10",
+      "min": "1",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "dailyLossPct",
+      "type": "decimal",
+      "label": "Daily loss circuit breaker (%)",
+      "value": "2",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.5"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "kc",
+      "type": "ind.keltner",
+      "params": {
+        "period": {
+          "$param": "kcPeriod"
+        },
+        "k": {
+          "$param": "kcMult"
+        },
+        "atrPeriod": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "linreg",
+      "type": "ind.linreg",
+      "params": {
+        "period": {
+          "$param": "linregPeriod"
+        }
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": {
+          "$param": "adxPeriod"
+        }
+      }
+    },
+    {
+      "id": "mfi",
+      "type": "ind.mfi",
+      "params": {
+        "period": {
+          "$param": "mfiPeriod"
+        }
+      }
+    },
+    {
+      "id": "reclaimMid",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "slopeUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "trendStrong",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxMin"
+        }
+      }
+    },
+    {
+      "id": "mfiNotOverbought",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "mfiMax"
+        }
+      }
+    },
+    {
+      "id": "signalGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": {
+          "$param": "dailyLossPct"
+        },
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtrOffset"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": {
+            "$param": "trailAfterR"
+          },
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "kc:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "linreg:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "mfi:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaimMid:value"
+    },
+    {
+      "from": "kc:middle",
+      "to": "reclaimMid:reference"
+    },
+    {
+      "from": "linreg:slope",
+      "to": "slopeUp:a"
+    },
+    {
+      "from": "adx:value",
+      "to": "trendStrong:a"
+    },
+    {
+      "from": "mfi:value",
+      "to": "mfiNotOverbought:a"
+    },
+    {
+      "from": "reclaimMid:out",
+      "to": "signalGate:a"
+    },
+    {
+      "from": "slopeUp:out",
+      "to": "signalGate:b"
+    },
+    {
+      "from": "trendStrong:out",
+      "to": "signalGate:c"
+    },
+    {
+      "from": "mfiNotOverbought:out",
+      "to": "signalGate:d"
+    },
+    {
+      "from": "signalGate:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "kc:lower",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "kc:lower",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "reclaimMid",
+        "slopeUp",
+        "trendStrong",
+        "mfiNotOverbought",
+        "signalGate",
+        "cooldown",
+        "dailyLoss",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
