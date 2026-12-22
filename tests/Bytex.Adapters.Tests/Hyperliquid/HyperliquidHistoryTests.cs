@@ -348,6 +348,79 @@ public sealed class HyperliquidHistoryTests
         Assert.Equal(newest + 1, second.RootElement.GetProperty("startTime").GetInt64());
     }
 
+    private static string FullFundingPage(long firstMs) =>
+        "[" + string.Join(
+            ",",
+            Enumerable.Range(0, HyperliquidVenue.FundingPage).Select(i =>
+                "{\"coin\":\"BTC\",\"fundingRate\":\"0.0000125\",\"premium\":\"-0.0001\",\"time\":"
+                + (firstMs + (i * HourMs)).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + "}")) + "]";
+
+    [Fact]
+    public async Task A_repeated_full_funding_page_is_refused_instead_of_paged_for_ever()
+    {
+        // A full page is the only signal to ask again, and the next cursor is one past its newest row. If the
+        // venue (or a proxy in front of it) answers the advanced cursor with the SAME full page, that cursor
+        // does not move: newest + 1 is where the loop already is, so it re-issues the identical request for
+        // ever, hammering the venue and never returning. Every sibling paging loop in the adapters refuses a
+        // page that does not advance; this one must too, rather than silently returning a partial window.
+        const long first = 1790000000000L;
+        string full = FullFundingPage(first);
+        int calls = 0;
+        await using Rig rig = new(request =>
+        {
+            using JsonDocument doc = JsonDocument.Parse(request.Body);
+            if (doc.RootElement.GetProperty("type").GetString() == HyperliquidReads.Meta)
+            {
+                return StubResponse.Json(HyperliquidPayloads.Meta);
+            }
+
+            // The same full page whatever startTime says. The empty third answer only bounds this test if the
+            // loop repeats itself; a correct loop never asks a third time.
+            return StubResponse.Json(++calls <= 2 ? full : "[]");
+        });
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => HyperliquidHistory.FetchFundingRatesAsync(
+            rig.Http,
+            MarketKey.Parse("bx-market:v2/HYPERLIQUID/BTC-PERP"),
+            first,
+            first + (HyperliquidVenue.FundingPage * 2L * HourMs)));
+
+        // First page advances the cursor past its newest row; the repeated page is refused on sight.
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public async Task A_full_funding_page_entirely_before_the_cursor_is_refused_instead_of_rewinding_it()
+    {
+        // The stale variant: every row of a full page predates the cursor, so newest + 1 moves the cursor
+        // BACKWARDS and the next request repeats a window already passed - then the same page rewinds it to
+        // the same place again. The rows are filtered out of the answer, so without a guard this returns
+        // nothing (or loops) while looking like an empty window.
+        const long first = 1790000000000L;
+        string full = FullFundingPage(first);
+        int calls = 0;
+        await using Rig rig = new(request =>
+        {
+            using JsonDocument doc = JsonDocument.Parse(request.Body);
+            if (doc.RootElement.GetProperty("type").GetString() == HyperliquidReads.Meta)
+            {
+                return StubResponse.Json(HyperliquidPayloads.Meta);
+            }
+
+            return StubResponse.Json(++calls <= 2 ? full : "[]");
+        });
+
+        long start = first + (HyperliquidVenue.FundingPage * 2L * HourMs);
+        await Assert.ThrowsAsync<InvalidDataException>(() => HyperliquidHistory.FetchFundingRatesAsync(
+            rig.Http,
+            MarketKey.Parse("bx-market:v2/HYPERLIQUID/BTC-PERP"),
+            start,
+            start + (HyperliquidVenue.FundingPage * HourMs)));
+
+        Assert.Equal(1, calls);
+    }
+
     [Fact]
     public void Both_history_helpers_need_nothing_but_an_http_client()
     {

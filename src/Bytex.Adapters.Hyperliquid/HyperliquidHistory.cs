@@ -212,9 +212,19 @@ public static class HyperliquidHistory
             // hour - the venue writes it a few tens of milliseconds late, measured at .015 to .068 past - so the
             // cursor moves to one past the newest row rather than to a computed boundary, which would either skip a
             // settlement or fetch the same page for ever.
-            if (count < HyperliquidVenue.FundingPage || newest == long.MinValue)
+            if (count < HyperliquidVenue.FundingPage || newest == long.MinValue || newest >= to)
             {
                 break;
+            }
+
+            // A full page whose newest row is before the cursor does not advance it: newest + 1 is at or behind
+            // where the loop already is, so the next request repeats a window already asked for and a venue (or
+            // proxy) answering with the same stale page again is paged for ever. Refuse it, as the fill-history
+            // loop in this adapter and the paging loops beside it do, rather than return a partial window that
+            // looks complete. newest < to above, so newest + 1 cannot overflow.
+            if (newest < cursor)
+            {
+                throw new InvalidDataException("Hyperliquid returned a full funding page without advancing the cursor.");
             }
 
             cursor = newest + 1;
