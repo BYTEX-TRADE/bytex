@@ -1,0 +1,35 @@
+{
+    "data": [
+        {
+            "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider",
+            "catalogPath": "./catalog-trend-pullback",
+            "dataKind": "bars"
+        }
+    ],
+    "engine": {
+        "runId": "trend-pullback-rsi-reset",
+        "tradingRuntime": {
+            "moduleHostId": "BACKTESTER-001"
+        }
+    },
+    "outputDirectory": "./reports",
+    "strategies": [
+        {
+            "name": "Trend pullback RSI reset",
+            "payload": {
+                "documentPath": "./examples/community/abangdwie-trend-pullback/strategy.json",
+                "strategyId": "TrendPullback-001"
+            },
+            "providerId": "bytex.document"
+        }
+    ],
+    "venues": [
+        {
+            "accountType": "cash",
+            "startingBalances": [
+                "10000 USDT"
+            ],
+            "venue": "SIM"
+        }
+    ]
+}
