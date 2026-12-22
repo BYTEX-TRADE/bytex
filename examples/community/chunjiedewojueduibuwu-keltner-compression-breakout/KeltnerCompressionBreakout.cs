@@ -388,7 +388,7 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
     private void CancelOpenEntryOrder()
     {
         if (_pendingOrderId is ClientOrderId id
-            && Cache.Order(id) is { IsOpen: true, Side: OrderSide.Buy } openEntry)
+            && Cache.Order(id) is { IsClosed: false, Side: OrderSide.Buy } openEntry)
         {
             CancelOrder(openEntry);
         }
@@ -419,7 +419,7 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
             return false;
         }
 
-        if (Cache.Order(id) is { IsOpen: true })
+        if (Cache.Order(id) is { IsClosed: false })
         {
             return true;
         }

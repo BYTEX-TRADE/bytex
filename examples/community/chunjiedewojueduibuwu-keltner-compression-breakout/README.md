@@ -34,7 +34,7 @@ The Engine report is written to `reports/chunjiedewojueduibuwu-keltner-compressi
 
 ## Backtest results
 
-Produced directly from the unedited engine output in [`result.json`](result.json) (`runId: chunjiedewojueduibuwu-keltner-compression-breakout-001`, `2025-01-01T00:01:00Z` to `2025-01-04T11:20:00Z`, 5,000 bars):
+Produced directly from the unedited engine output in [`result.json`](result.json) on BYTEX Engine `1.0.1` (`9a6856b`, `runId: chunjiedewojueduibuwu-keltner-compression-breakout-001`, `2025-01-01T00:01:00Z` to `2025-01-04T11:20:00Z`, 5,000 bars):
 
 - Dataset: deterministic generated `SIM/BTCUSDT`, 5,000 one-minute bars, seed 7 (0.10% maker/taker fees).
 - Orders / positions: 62 orders (62 fills), 31 closed positions (0 open), 6 winners / 25 losers (19.4% win rate), average duration 23m 35s.
