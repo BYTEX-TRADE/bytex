@@ -1,0 +1,517 @@
+first_day,symbol,period,status,reason,established_1,established_2,established_3
+2022-01-07,DUSKUSDT,development,included,,FILUSDT,SKLUSDT,WAVESUSDT
+2022-01-26,1000BTTCUSDT,development,excluded,redenomination of BTT,,,
+2022-02-10,FLOWUSDT,development,included,,ALPHAUSDT,AKROUSDT,AAVEUSDT
+2022-02-11,IMXUSDT,development,included,,GRTUSDT,RENUSDT,ETHUSDT
+2022-02-22,API3USDT,development,included,,EGLDUSDT,CRVUSDT,DODOUSDT
+2022-03-08,ANCUSDT,development,included,,LTCUSDT,TOMOUSDT,IOTAUSDT
+2022-03-15,GMTUSDT,development,included,,SRMUSDT,THETAUSDT,EOSUSDT
+2022-03-17,APEUSDT,development,included,,ENJUSDT,RVNUSDT,EOSUSDT
+2022-04-01,BNXUSDT,development,excluded,no funding archive in the window,,,
+2022-04-08,WOOUSDT,development,included,,HOTUSDT,ANKRUSDT,VETUSDT
+2022-04-15,FTTUSDT,development,included,,ZILUSDT,ONTUSDT,FLMUSDT
+2022-04-20,JASMYUSDT,development,included,,TRBUSDT,BLZUSDT,XLMUSDT
+2022-04-29,DARUSDT,development,included,,FTMUSDT,ATOMUSDT,AKROUSDT
+2022-05-05,GALUSDT,development,included,,BANDUSDT,MATICUSDT,LTCUSDT
+2022-06-01,OPUSDT,development,included,,SNXUSDT,AAVEUSDT,BTCSTUSDT
+2022-08-17,INJUSDT,development,included,,BNBUSDT,EOSUSDT,CHRUSDT
+2022-08-25,STGUSDT,development,included,,AVAXUSDT,STORJUSDT,MANAUSDT
+2022-09-01,FOOTBALLUSDT,development,excluded,index,,,
+2022-09-06,SPELLUSDT,development,included,,XTZUSDT,CHZUSDT,CELRUSDT
+2022-09-09,1000LUNCUSDT,development,excluded,rename of LUNA,,,
+2022-09-10,LUNA2USDT,development,excluded,successor of LUNA,,,
+2022-09-22,CVXUSDT,development,included,,DASHUSDT,BCHUSDT,AVAXUSDT
+2022-09-22,LDOUSDT,development,included,,SUSHIUSDT,SXPUSDT,IOTXUSDT
+2022-10-19,APTUSDT,development,included,,DENTUSDT,EGLDUSDT,UNIUSDT
+2022-10-20,QNTUSDT,development,included,,TOMOUSDT,UNIUSDT,HBARUSDT
+2022-11-02,BLUEBIRDUSDT,development,excluded,index,,,
+2023-01-17,FETUSDT,development,included,,XTZUSDT,SNXUSDT,MASKUSDT
+2023-01-20,FXSUSDT,development,included,,HBARUSDT,CTKUSDT,C98USDT
+2023-01-23,HOOKUSDT,development,included,,SANDUSDT,SOLUSDT,LPTUSDT
+2023-01-25,MAGICUSDT,development,included,,THETAUSDT,SNXUSDT,LPTUSDT
+2023-02-01,TUSDT,development,excluded,merger of NU and KEEP,,,
+2023-02-03,RNDRUSDT,development,included,,SFPUSDT,1000XECUSDT,CELRUSDT
+2023-02-06,MINAUSDT,development,included,,MTLUSDT,REEFUSDT,ALICEUSDT
+2023-02-07,HIGHUSDT,development,included,,PEOPLEUSDT,DENTUSDT,CELRUSDT
+2023-02-14,ASTRUSDT,development,included,,AAVEUSDT,BTCSTUSDT,ZRXUSDT
+2023-02-16,AGIXUSDT,development,included,,NEOUSDT,ZILUSDT,LINKUSDT
+2023-02-16,PHBUSDT,development,included,,ATAUSDT,IOTXUSDT,ARUSDT
+2023-02-17,GMXUSDT,development,included,,ATOMUSDT,ZILUSDT,ATOMUSDT
+2023-02-20,CFXUSDT,development,included,,RAYUSDT,GTCUSDT,CELOUSDT
+2023-02-21,COCOSUSDT,development,included,,CELRUSDT,FLMUSDT,ENSUSDT
+2023-02-21,STXUSDT,development,included,,COTIUSDT,ARPAUSDT,KAVAUSDT
+2023-02-22,ACHUSDT,development,over-cap,after the first ten of its month,,,
+2023-02-24,SSVUSDT,development,over-cap,after the first ten of its month,,,
+2023-02-28,CKBUSDT,development,over-cap,after the first ten of its month,,,
+2023-03-06,PERPUSDT,development,included,,NEOUSDT,TRXUSDT,SXPUSDT
+2023-03-07,TRUUSDT,development,included,,UNIUSDT,RVNUSDT,SXPUSDT
+2023-03-10,LQTYUSDT,development,included,,1000XECUSDT,AAVEUSDT,SRMUSDT
+2023-03-12,USDCUSDT,development,excluded,stablecoin,,,
+2023-03-23,ARBUSDT,development,included,,ETHUSDT,FLMUSDT,ENSUSDT
+2023-03-23,IDUSDT,development,included,,PEOPLEUSDT,ICXUSDT,LINKUSDT
+2023-03-29,JOEUSDT,development,included,,IOSTUSDT,COMPUSDT,DOTUSDT
+2023-03-30,AMBUSDT,development,included,,FILUSDT,IMXUSDT,ANKRUSDT
+2023-03-30,LEVERUSDT,development,included,,ZENUSDT,ADAUSDT,MKRUSDT
+2023-04-05,RDNTUSDT,development,included,,CTSIUSDT,DGBUSDT,ICXUSDT
+2023-04-06,HFTUSDT,development,included,,SCUSDT,ONEUSDT,ZRXUSDT
+2023-04-13,XVSUSDT,development,included,,AAVEUSDT,ALGOUSDT,MATICUSDT
+2023-04-28,BLURUSDT,development,included,,AVAXUSDT,ARPAUSDT,ARUSDT
+2023-04-30,EDUUSDT,development,included,,ALICEUSDT,WOOUSDT,APEUSDT
+2023-05-03,IDEXUSDT,development,included,,XEMUSDT,DARUSDT,LITUSDT
+2023-05-03,SUIUSDT,development,included,,BNXUSDT,SANDUSDT,ALGOUSDT
+2023-05-05,1000PEPEUSDT,development,included,,SRMUSDT,SUSHIUSDT,GTCUSDT
+2023-05-06,1000FLOKIUSDT,development,included,,MASKUSDT,RUNEUSDT,XTZUSDT
+2023-05-10,RADUSDT,development,included,,HOTUSDT,LITUSDT,NEOUSDT
+2023-05-10,UMAUSDT,development,included,,UNFIUSDT,BALUSDT,HOTUSDT
+2023-05-24,KEYUSDT,development,included,,ALGOUSDT,NEARUSDT,XTZUSDT
+2023-06-02,COMBOUSDT,development,excluded,rename of COCOS,,,
+2023-06-22,NMRUSDT,development,included,,ICPUSDT,C98USDT,GALAUSDT
+2023-06-29,MAVUSDT,development,included,,C98USDT,ADAUSDT,DUSKUSDT
+2023-06-30,MDTUSDT,development,included,,ATOMUSDT,GALAUSDT,REEFUSDT
+2023-07-05,XVGUSDT,development,included,,KSMUSDT,ATOMUSDT,LTCUSDT
+2023-07-24,WLDUSDT,development,included,,AXSUSDT,BALUSDT,HNTUSDT
+2023-07-28,ARKMUSDT,development,included,,SANDUSDT,SXPUSDT,KAVAUSDT
+2023-07-28,PENDLEUSDT,development,included,,SXPUSDT,CELRUSDT,ZRXUSDT
+2023-07-29,AGLDUSDT,development,included,,GMTUSDT,HNTUSDT,MKRUSDT
+2023-08-05,YGGUSDT,development,included,,EOSUSDT,LITUSDT,OMGUSDT
+2023-08-08,DODOXUSDT,development,excluded,relisting of DODO,,,
+2023-08-10,BNTUSDT,development,excluded,traded before (funding archive from 2021-01),,,
+2023-08-11,OXTUSDT,development,included,,PEOPLEUSDT,IOSTUSDT,CVCUSDT
+2023-08-17,SEIUSDT,development,included,,ALPHAUSDT,ROSEUSDT,UNIUSDT
+2023-08-21,CYBERUSDT,development,included,,RSRUSDT,MANAUSDT,ALPHAUSDT
+2023-09-16,HIFIUSDT,development,included,,DYDXUSDT,C98USDT,ALPHAUSDT
+2023-09-19,ARKUSDT,development,included,,NEOUSDT,LUNA2USDT,SCUSDT
+2023-09-22,FRONTUSDT,development,included,,LPTUSDT,STMXUSDT,HBARUSDT
+2023-09-26,GLMRUSDT,development,included,,XMRUSDT,LITUSDT,BNXUSDT
+2023-09-28,BICOUSDT,development,included,,ANKRUSDT,AUDIOUSDT,1000XECUSDT
+2023-10-11,LOOMUSDT,development,included,,KNCUSDT,CHZUSDT,ARUSDT
+2023-10-11,STRAXUSDT,development,included,,CTKUSDT,1INCHUSDT,CTSIUSDT
+2023-10-12,BIGTIMEUSDT,development,included,,LINAUSDT,CRVUSDT,BTCSTUSDT
+2023-10-15,BONDUSDT,development,included,,SFPUSDT,1000LUNCUSDT,ZENUSDT
+2023-10-17,ORBSUSDT,development,included,,API3USDT,RAYUSDT,TLMUSDT
+2023-10-18,STPTUSDT,development,included,,YFIUSDT,1000LUNCUSDT,GALAUSDT
+2023-10-18,WAXPUSDT,development,included,,COMPUSDT,ARPAUSDT,AXSUSDT
+2023-10-20,BSVUSDT,development,included,,LPTUSDT,HOTUSDT,ROSEUSDT
+2023-10-21,RIFUSDT,development,included,,SFPUSDT,DOTUSDT,BAKEUSDT
+2023-10-25,GASUSDT,development,included,,MANAUSDT,IOTAUSDT,BELUSDT
+2023-10-25,POLYXUSDT,development,over-cap,after the first ten of its month,,,
+2023-10-27,POWRUSDT,development,over-cap,after the first ten of its month,,,
+2023-10-31,SLPUSDT,development,over-cap,after the first ten of its month,,,
+2023-10-31,TIAUSDT,development,over-cap,after the first ten of its month,,,
+2023-11-02,CAKEUSDT,development,included,,BANDUSDT,LUNA2USDT,ANKRUSDT
+2023-11-02,SNTUSDT,development,included,,CHZUSDT,ZILUSDT,DGBUSDT
+2023-11-03,MEMEUSDT,development,included,,RLCUSDT,RSRUSDT,FLMUSDT
+2023-11-03,TOKENUSDT,development,included,,LITUSDT,ALPHAUSDT,TLMUSDT
+2023-11-03,TWTUSDT,development,included,,INJUSDT,STMXUSDT,MANAUSDT
+2023-11-07,ORDIUSDT,development,included,,ZRXUSDT,APTUSDT,GRTUSDT
+2023-11-08,STEEMUSDT,development,included,,MASKUSDT,ICXUSDT,QNTUSDT
+2023-11-09,BADGERUSDT,development,included,,OCEANUSDT,ONTUSDT,OGNUSDT
+2023-11-10,ILVUSDT,development,included,,OCEANUSDT,DOTUSDT,UNFIUSDT
+2023-11-14,MBLUSDT,development,included,,BALUSDT,MASKUSDT,ALPHAUSDT
+2023-11-14,NTRNUSDT,development,over-cap,after the first ten of its month,,,
+2023-11-17,BEAMXUSDT,development,over-cap,after the first ten of its month,,,
+2023-11-17,KASUSDT,development,over-cap,after the first ten of its month,,,
+2023-11-22,1000BONKUSDT,development,over-cap,after the first ten of its month,,,
+2023-11-22,PYTHUSDT,development,over-cap,after the first ten of its month,,,
+2023-11-26,SUPERUSDT,development,over-cap,after the first ten of its month,,,
+2023-11-27,ONGUSDT,development,over-cap,after the first ten of its month,,,
+2023-11-27,USTCUSDT,development,over-cap,after the first ten of its month,,,
+2023-11-28,ETHWUSDT,development,over-cap,after the first ten of its month,,,
+2023-12-08,JTOUSDT,development,included,,JASMYUSDT,LUNA2USDT,MATICUSDT
+2023-12-12,1000SATSUSDT,development,included,,BTCSTUSDT,CHRUSDT,CTKUSDT
+2023-12-15,1000RATSUSDT,development,included,,DASHUSDT,FLOWUSDT,SRMUSDT
+2023-12-15,AUCTIONUSDT,development,included,,SPELLUSDT,IOTXUSDT,RUNEUSDT
+2023-12-18,ACEUSDT,development,included,,BATUSDT,OMGUSDT,C98USDT
+2023-12-26,MOVRUSDT,development,included,,1INCHUSDT,ALICEUSDT,KAVAUSDT
+2023-12-27,NFPUSDT,development,included,,AUDIOUSDT,UNIUSDT,EGLDUSDT
+2024-01-08,AIUSDT,development,included,,DGBUSDT,NKNUSDT,MANAUSDT
+2024-01-09,XAIUSDT,development,included,,STORJUSDT,MKRUSDT,DUSKUSDT
+2024-01-18,MANTAUSDT,development,included,,DOGEUSDT,CHZUSDT,TRBUSDT
+2024-01-18,WIFUSDT,development,included,,FTMUSDT,DOTUSDT,DENTUSDT
+2024-01-20,ONDOUSDT,development,included,,LPTUSDT,THETAUSDT,ZILUSDT
+2024-01-25,ALTUSDT,development,included,,EOSUSDT,PEOPLEUSDT,QTUMUSDT
+2024-01-25,LSKUSDT,development,included,,ZENUSDT,FTTUSDT,DUSKUSDT
+2024-01-31,JUPUSDT,development,included,,ARUSDT,BELUSDT,SPELLUSDT
+2024-02-02,ZETAUSDT,development,included,,LINAUSDT,KLAYUSDT,CRVUSDT
+2024-02-06,RONINUSDT,development,included,,APEUSDT,KAVAUSDT,1INCHUSDT
+2024-02-07,DYMUSDT,development,included,,BNBUSDT,ALICEUSDT,ZILUSDT
+2024-02-13,OMUSDT,development,included,,SNXUSDT,MTLUSDT,DARUSDT
+2024-02-19,PIXELUSDT,development,included,,ALGOUSDT,ARPAUSDT,RENUSDT
+2024-02-20,STRKUSDT,development,included,,1000XECUSDT,MKRUSDT,MTLUSDT
+2024-02-21,MAVIAUSDT,development,included,,BELUSDT,XRPUSDT,RNDRUSDT
+2024-02-22,GLMUSDT,development,included,,HNTUSDT,XMRUSDT,ALPHAUSDT
+2024-02-29,PORTALUSDT,development,included,,NEARUSDT,FLMUSDT,BATUSDT
+2024-03-01,AXLUSDT,development,included,,LDOUSDT,BCHUSDT,HOOKUSDT
+2024-03-01,TONUSDT,development,included,,DOTUSDT,OGNUSDT,IOSTUSDT
+2024-03-05,MYROUSDT,development,included,,1000LUNCUSDT,OGNUSDT,ENJUSDT
+2024-03-12,METISUSDT,development,included,,KSMUSDT,BNBUSDT,ICXUSDT
+2024-03-13,AEVOUSDT,development,included,,LUNA2USDT,1000XECUSDT,TOMOUSDT
+2024-03-13,VANRYUSDT,development,included,,SXPUSDT,OCEANUSDT,UNFIUSDT
+2024-03-16,BOMEUSDT,development,included,,XEMUSDT,FLOWUSDT,PERPUSDT
+2024-03-18,ETHFIUSDT,development,included,,RAYUSDT,RUNEUSDT,KLAYUSDT
+2024-04-02,ENAUSDT,development,included,,GMTUSDT,DUSKUSDT,GALUSDT
+2024-04-03,WUSDT,development,included,,SNXUSDT,MANAUSDT,MAGICUSDT
+2024-04-08,TNSRUSDT,development,included,,1INCHUSDT,SCUSDT,GALUSDT
+2024-04-09,SAGAUSDT,development,included,,ENJUSDT,COCOSUSDT,ROSEUSDT
+2024-04-11,TAOUSDT,development,included,,SXPUSDT,AUDIOUSDT,HFTUSDT
+2024-04-17,OMNIUSDT,development,included,,AUDIOUSDT,HIGHUSDT,ROSEUSDT
+2024-04-30,REZUSDT,development,included,,REEFUSDT,ATOMUSDT,BELUSDT
+2024-05-13,BBUSDT,development,included,,KLAYUSDT,DARUSDT,DYDXUSDT
+2024-05-16,NOTUSDT,development,included,,EOSUSDT,COTIUSDT,FILUSDT
+2024-05-30,TURBOUSDT,development,included,,PERPUSDT,BAKEUSDT,CHZUSDT
+2024-06-11,IOUSDT,development,included,,1000PEPEUSDT,SXPUSDT,MAGICUSDT
+2024-06-17,MEWUSDT,development,included,,SXPUSDT,OGNUSDT,UNFIUSDT
+2024-06-17,ZKUSDT,development,included,,FLMUSDT,XMRUSDT,CHRUSDT
+2024-06-20,LISTAUSDT,development,included,,RDNTUSDT,SFPUSDT,ARPAUSDT
+2024-06-20,ZROUSDT,development,included,,DOGEUSDT,SSVUSDT,ZENUSDT
+2024-07-26,RENDERUSDT,development,excluded,rename of RNDR,,,
+2024-08-15,BANANAUSDT,development,included,,AXSUSDT,ZILUSDT,ATAUSDT
+2024-08-15,GUSDT,development,excluded,rename of GAL,,,
+2024-08-15,RAREUSDT,development,included,,ARPAUSDT,COMBOUSDT,KNCUSDT
+2024-08-16,SYNUSDT,development,included,,IDEXUSDT,XVGUSDT,ICXUSDT
+2024-08-19,SYSUSDT,development,included,,XRPUSDT,ZENUSDT,YFIUSDT
+2024-08-20,BRETTUSDT,development,included,,HIGHUSDT,NKNUSDT,IOTXUSDT
+2024-08-20,VOXELUSDT,development,included,,1000LUNCUSDT,OGNUSDT,LPTUSDT
+2024-08-22,ALPACAUSDT,development,included,,XEMUSDT,RDNTUSDT,XEMUSDT
+2024-08-22,POPCATUSDT,development,included,,BLZUSDT,ZILUSDT,SFPUSDT
+2024-08-22,SUNUSDT,development,included,,ENJUSDT,JOEUSDT,KLAYUSDT
+2024-08-23,VIDTUSDT,development,included,,BLZUSDT,1000SHIBUSDT,LINAUSDT
+2024-08-26,DOGSUSDT,development,over-cap,after the first ten of its month,,,
+2024-08-26,NULSUSDT,development,over-cap,after the first ten of its month,,,
+2024-08-28,MBOXUSDT,development,over-cap,after the first ten of its month,,,
+2024-08-29,CHESSUSDT,development,over-cap,after the first ten of its month,,,
+2024-09-03,FLUXUSDT,holdout,included,,RDNTUSDT,FLOWUSDT,SNXUSDT
+2024-09-05,BSWUSDT,holdout,included,,ENSUSDT,CKBUSDT,UMAUSDT
+2024-09-06,NEIROETHUSDT,holdout,included,,NMRUSDT,RADUSDT,NKNUSDT
+2024-09-06,QUICKUSDT,holdout,included,,BCHUSDT,IOTXUSDT,STMXUSDT
+2024-09-09,RPLUSDT,holdout,included,,DGBUSDT,ETHUSDT,NEOUSDT
+2024-09-10,AERGOUSDT,holdout,included,,JASMYUSDT,LEVERUSDT,PENDLEUSDT
+2024-09-13,POLUSDT,holdout,excluded,rename of MATIC,,,
+2024-09-15,UXLINKUSDT,holdout,included,,XTZUSDT,ONTUSDT,ARUSDT
+2024-09-16,1MBABYDOGEUSDT,holdout,included,,FLMUSDT,EGLDUSDT,LINKUSDT
+2024-09-16,NEIROUSDT,holdout,included,,RADUSDT,UMAUSDT,XMRUSDT
+2024-09-18,KDAUSDT,holdout,included,,MINAUSDT,MTLUSDT,SFPUSDT
+2024-09-19,FIDAUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-09-20,CATIUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-09-20,FIOUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-09-23,GHSTUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-09-24,LOKAUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-09-26,HMSTRUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-09-27,REIUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-09-30,COSUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-10-01,EIGENUSDT,holdout,included,,BCHUSDT,ASTRUSDT,1000XECUSDT
+2024-10-02,DIAUSDT,holdout,included,,ZENUSDT,BLURUSDT,ETCUSDT
+2024-10-21,1000CATUSDT,holdout,included,,LQTYUSDT,ARKMUSDT,TUSDT
+2024-10-22,SCRUSDT,holdout,included,,1000PEPEUSDT,MDTUSDT,TRBUSDT
+2024-10-24,GOATUSDT,holdout,included,,HIGHUSDT,RENUSDT,GMXUSDT
+2024-10-25,MOODENGUSDT,holdout,included,,JOEUSDT,RLCUSDT,SNXUSDT
+2024-10-25,SAFEUSDT,holdout,included,,CHZUSDT,IMXUSDT,UNFIUSDT
+2024-10-28,SANTOSUSDT,holdout,included,,HOTUSDT,BNXUSDT,STORJUSDT
+2024-10-31,TROYUSDT,holdout,included,,DENTUSDT,SFPUSDT,QTUMUSDT
+2024-11-04,PONKEUSDT,holdout,included,,LPTUSDT,MANAUSDT,TOKENUSDT
+2024-11-06,CETUSUSDT,holdout,included,,FILUSDT,ETHUSDT,KAVAUSDT
+2024-11-06,COWUSDT,holdout,included,,ASTRUSDT,ZECUSDT,ENJUSDT
+2024-11-07,1000000MOGUSDT,holdout,included,,ALICEUSDT,ETHUSDT,MKRUSDT
+2024-11-08,DRIFTUSDT,holdout,included,,ADAUSDT,WOOUSDT,STEEMUSDT
+2024-11-08,GRASSUSDT,holdout,included,,GRTUSDT,1INCHUSDT,RLCUSDT
+2024-11-08,SWELLUSDT,holdout,included,,HOTUSDT,WOOUSDT,HBARUSDT
+2024-11-11,ACTUSDT,holdout,included,,ZENUSDT,BLZUSDT,DYDXUSDT
+2024-11-11,PNUTUSDT,holdout,included,,ZILUSDT,ALICEUSDT,ONTUSDT
+2024-11-13,1000XUSDT,holdout,included,,DENTUSDT,BNTUSDT,1000SHIBUSDT
+2024-11-13,HIPPOUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-11-15,DEGENUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-11-18,AKTUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-11-18,BANUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-11-21,SCRTUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-11-21,SLERFUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-11-25,1000CHEEMSUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-11-25,1000WHYUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-11-27,CHILLGUYUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-11-27,MORPHOUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-11-27,THEUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-12-04,AEROUSDT,holdout,included,,ORBSUSDT,TRUUSDT,CKBUSDT
+2024-12-04,KAIAUSDT,holdout,excluded,rename of KLAY,,,
+2024-12-06,ACXUSDT,holdout,included,,RIFUSDT,STORJUSDT,YGGUSDT
+2024-12-06,ORCAUSDT,holdout,included,,SKLUSDT,BALUSDT,DYDXUSDT
+2024-12-09,MOVEUSDT,holdout,included,,AGLDUSDT,DOTUSDT,QNTUSDT
+2024-12-10,KOMAUSDT,holdout,included,,SKLUSDT,SUIUSDT,BLURUSDT
+2024-12-10,MEUSDT,holdout,included,,UNFIUSDT,ORDIUSDT,BNXUSDT
+2024-12-10,RAYSOLUSDT,holdout,excluded,relisting of RAY,,,
+2024-12-10,SPXUSDT,holdout,included,,RDNTUSDT,CELRUSDT,STORJUSDT
+2024-12-10,VIRTUALUSDT,holdout,included,,ILVUSDT,STGUSDT,LRCUSDT
+2024-12-13,AVAUSDT,holdout,included,,ARKMUSDT,1000PEPEUSDT,BSVUSDT
+2024-12-13,DEGOUSDT,holdout,included,,TOKENUSDT,ZECUSDT,DENTUSDT
+2024-12-13,VELODROMEUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-12-16,MOCAUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-12-16,VANAUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-12-17,PENGUUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-12-18,LUMIAUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-12-18,USUALUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-12-20,AIXBTUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-12-20,CGPTUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-12-20,FARTCOINUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-12-20,KMNOUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-12-23,HIVEUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-12-24,DEXEUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-12-30,DFUSDT,holdout,over-cap,after the first ten of its month,,,
+2024-12-30,PHAUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-01-02,AI16ZUSDT,holdout,included,,XEMUSDT,RUNEUSDT,MAGICUSDT
+2025-01-02,GRIFFAINUSDT,holdout,included,,BLZUSDT,STPTUSDT,OXTUSDT
+2025-01-02,ZEREBROUSDT,holdout,included,,COMPUSDT,LPTUSDT,1000FLOKIUSDT
+2025-01-03,BIOUSDT,holdout,included,,THETAUSDT,RUNEUSDT,IOSTUSDT
+2025-01-07,ALCHUSDT,holdout,included,,LDOUSDT,AAVEUSDT,QTUMUSDT
+2025-01-07,COOKIEUSDT,holdout,included,,MDTUSDT,ROSEUSDT,BNBUSDT
+2025-01-07,SWARMSUSDT,holdout,included,,CELRUSDT,ILVUSDT,ARUSDT
+2025-01-08,SONICUSDT,holdout,included,,ATOMUSDT,LPTUSDT,BCHUSDT
+2025-01-09,DUSDT,holdout,excluded,rename of DAR,,,
+2025-01-15,PROMUSDT,holdout,included,,GMTUSDT,WLDUSDT,BNXUSDT
+2025-01-16,SUSDT,holdout,excluded,rename of FTM,,,
+2025-01-17,ARCUSDT,holdout,included,,TLMUSDT,XEMUSDT,XMRUSDT
+2025-01-17,AVAAIUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-01-17,SOLVUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-01-18,TRUMPUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-01-20,MELANIAUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-01-22,VTHOUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-01-23,ANIMEUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-01-24,PIPPINUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-01-24,VINEUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-01-29,VVVUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-02-06,BERAUSDT,holdout,included,,IDEXUSDT,PEOPLEUSDT,CRVUSDT
+2025-02-09,TSTUSDT,holdout,included,,TRUUSDT,VETUSDT,APTUSDT
+2025-02-11,LAYERUSDT,holdout,included,,YGGUSDT,UNFIUSDT,BIGTIMEUSDT
+2025-02-13,B3USDT,holdout,included,,BNTUSDT,APTUSDT,STEEMUSDT
+2025-02-13,HEIUSDT,holdout,excluded,rename of LIT,,,
+2025-02-13,IPUSDT,holdout,included,,THETAUSDT,SUSHIUSDT,HOOKUSDT
+2025-02-17,GPSUSDT,holdout,included,,ARKMUSDT,HFTUSDT,1INCHUSDT
+2025-02-17,SHELLUSDT,holdout,included,,ATOMUSDT,BTCSTUSDT,LQTYUSDT
+2025-02-20,KAITOUSDT,holdout,included,,NEARUSDT,ORBSUSDT,XLMUSDT
+2025-03-06,REDUSDT,holdout,included,,1000BONKUSDT,UMAUSDT,WAXPUSDT
+2025-03-12,VICUSDT,holdout,excluded,rename of TOMO,,,
+2025-03-13,EPICUSDT,holdout,included,,UMAUSDT,ICXUSDT,KEYUSDT
+2025-03-17,BMTUSDT,holdout,included,,ASTRUSDT,BANDUSDT,BNTUSDT
+2025-03-17,MUBARAKUSDT,holdout,included,,1000LUNCUSDT,APEUSDT,ENSUSDT
+2025-03-19,FORMUSDT,holdout,excluded,rename of BNX,,,
+2025-03-20,BIDUSDT,holdout,included,,GASUSDT,1000FLOKIUSDT,JUPUSDT
+2025-03-20,TUTUSDT,holdout,included,,CELRUSDT,BANDUSDT,DUSKUSDT
+2025-03-21,BROCCOLI714USDT,holdout,included,,PEOPLEUSDT,EOSUSDT,CVXUSDT
+2025-03-21,BROCCOLIF3BUSDT,holdout,included,,BTCSTUSDT,XEMUSDT,OMGUSDT
+2025-03-21,BRUSDT,holdout,included,,GMTUSDT,RLCUSDT,USTCUSDT
+2025-03-21,PLUMEUSDT,holdout,included,,IOSTUSDT,KLAYUSDT,MAGICUSDT
+2025-03-22,BANANAS31USDT,holdout,over-cap,after the first ten of its month,,,
+2025-03-22,SIRENUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-03-24,NILUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-03-25,PARTIUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-03-26,JELLYJELLYUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-03-27,PAXGUSDT,holdout,excluded,gold token,,,
+2025-03-27,WALUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-03-31,FUNUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-03-31,GUNUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-03-31,MLNUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-04-02,ATHUSDT,holdout,included,,HFTUSDT,JOEUSDT,OMGUSDT
+2025-04-05,BABYUSDT,holdout,included,,BADGERUSDT,UNFIUSDT,QNTUSDT
+2025-04-08,FORTHUSDT,holdout,included,,ACEUSDT,CAKEUSDT,DUSKUSDT
+2025-04-11,PROMPTUSDT,holdout,included,,ORDIUSDT,FXSUSDT,AXSUSDT
+2025-04-11,XCNUSDT,holdout,included,,AUCTIONUSDT,ATAUSDT,HIFIUSDT
+2025-04-12,FHEUSDT,holdout,included,,STRAXUSDT,STRAXUSDT,DODOXUSDT
+2025-04-12,PUMPUSDT,holdout,included,,FLMUSDT,ONDOUSDT,ATOMUSDT
+2025-04-12,STOUSDT,holdout,included,,XAIUSDT,MANAUSDT,AVAXUSDT
+2025-04-14,KERNELUSDT,holdout,included,,TNSRUSDT,CVXUSDT,SSVUSDT
+2025-04-15,WCTUSDT,holdout,included,,ANKRUSDT,ARKUSDT,SXPUSDT
+2025-04-16,INITUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-04-18,BANKUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-04-21,EPTUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-04-22,DEEPUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-04-22,HYPERUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-04-25,FISUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-04-25,MEMEFIUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-04-28,JSTUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-04-28,SIGNUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-04-30,AIOTUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-04-30,PUNDIXUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-05-01,DOLOUSDT,holdout,included,,SNTUSDT,VANRYUSDT,ASTRUSDT
+2025-05-01,HAEDALUSDT,holdout,included,,LTCUSDT,FTMUSDT,OCEANUSDT
+2025-05-02,SXTUSDT,holdout,included,,1000SATSUSDT,IOTXUSDT,AIUSDT
+2025-05-06,ALPINEUSDT,holdout,included,,ALICEUSDT,BELUSDT,CFXUSDT
+2025-05-06,ASRUSDT,holdout,included,,AXLUSDT,ASTRUSDT,GTCUSDT
+2025-05-06,B2USDT,holdout,included,,MANTAUSDT,XEMUSDT,ARKMUSDT
+2025-05-06,MILKUSDT,holdout,included,,C98USDT,MANTAUSDT,ZENUSDT
+2025-05-07,OBOLUSDT,holdout,included,,NEOUSDT,ATOMUSDT,DARUSDT
+2025-05-07,SYRUPUSDT,holdout,included,,CTSIUSDT,REZUSDT,ASTRUSDT
+2025-05-09,DOODUSDT,holdout,included,,RONINUSDT,SSVUSDT,SUSHIUSDT
+2025-05-12,OGUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-05-13,SKYAIUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-05-13,ZKJUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-05-15,NXPCUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-05-20,AGTUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-05-21,AWEUSDT,holdout,excluded,rename of STPT,,,
+2025-05-22,BUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-05-23,SOONUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-05-26,HUMAUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-05-28,AUSDT,holdout,excluded,rename of EOS,,,
+2025-05-28,SOPHUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-05-29,MERLUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-05-30,HYPEUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-06-03,BDXNUSDT,holdout,included,,QNTUSDT,GTCUSDT,RONINUSDT
+2025-06-04,PORT3USDT,holdout,included,,TRXUSDT,LOOMUSDT,QTUMUSDT
+2025-06-04,PUFFERUSDT,holdout,included,,YGGUSDT,STXUSDT,1000RATSUSDT
+2025-06-05,1000000BOBUSDT,holdout,included,,MAVIAUSDT,OXTUSDT,OMUSDT
+2025-06-05,LAUSDT,holdout,included,,UMAUSDT,XVSUSDT,LPTUSDT
+2025-06-09,SKATEUSDT,holdout,included,,MKRUSDT,REEFUSDT,NFPUSDT
+2025-06-10,HOMEUSDT,holdout,included,,HOOKUSDT,INJUSDT,IOTAUSDT
+2025-06-10,RESOLVUSDT,holdout,included,,ZRXUSDT,RIFUSDT,APEUSDT
+2025-06-11,SQDUSDT,holdout,included,,EDUUSDT,BLZUSDT,MEMEUSDT
+2025-06-11,TAIKOUSDT,holdout,included,,XMRUSDT,APTUSDT,SANDUSDT
+2025-06-13,PUMPBTCUSDT,holdout,excluded,rename of the first PUMP contract,,,
+2025-06-17,SPKUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-06-18,FUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-06-18,MYXUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-06-19,NEWTUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-06-24,DMCUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-06-25,HUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-06-25,OLUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-06-26,SAHARAUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-07-03,ICNTUSDT,holdout,included,,OPUSDT,ENJUSDT,ALTUSDT
+2025-07-04,BULLAUSDT,holdout,included,,ATOMUSDT,ORDIUSDT,COTIUSDT
+2025-07-04,IDOLUSDT,holdout,included,,BBUSDT,1000PEPEUSDT,ZRXUSDT
+2025-07-07,MUSDT,holdout,included,,MAVUSDT,ICPUSDT,COMPUSDT
+2025-07-09,TANSSIUSDT,holdout,included,,GTCUSDT,CTKUSDT,PEOPLEUSDT
+2025-07-10,AINUSDT,holdout,included,,JTOUSDT,QNTUSDT,GMXUSDT
+2025-07-10,CROSSUSDT,holdout,included,,MOVRUSDT,GLMUSDT,OXTUSDT
+2025-07-15,CUSDT,holdout,included,,ANKRUSDT,NKNUSDT,TNSRUSDT
+2025-07-15,TACUSDT,holdout,included,,GALAUSDT,XTZUSDT,GMXUSDT
+2025-07-15,VELVETUSDT,holdout,included,,CTSIUSDT,PYTHUSDT,DENTUSDT
+2025-07-17,ERAUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-07-21,TAUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-07-25,TAGUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-07-25,ZORAUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-07-29,ESPORTSUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-07-29,TREEUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-07-29,ZRCUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-07-30,A2ZUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-07-31,NAORISUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-07-31,PLAYUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-08-05,PROVEUSDT,holdout,included,,TOKENUSDT,CKBUSDT,ZILUSDT
+2025-08-05,TOWNSUSDT,holdout,included,,ETHWUSDT,NEOUSDT,ARPAUSDT
+2025-08-06,ALLUSDT,holdout,excluded,index,,,
+2025-08-07,CARVUSDT,holdout,included,,SFPUSDT,LUNA2USDT,RLCUSDT
+2025-08-07,INUSDT,holdout,included,,LISTAUSDT,ILVUSDT,ILVUSDT
+2025-08-07,YALAUSDT,holdout,included,,CELRUSDT,NEOUSDT,MINAUSDT
+2025-08-13,AIOUSDT,holdout,included,,POLYXUSDT,LSKUSDT,NKNUSDT
+2025-08-13,XNYUSDT,holdout,included,,PERPUSDT,AUCTIONUSDT,DASHUSDT
+2025-08-15,USELESSUSDT,holdout,included,,ARPAUSDT,EGLDUSDT,YGGUSDT
+2025-08-18,DAMUSDT,holdout,included,,SUSHIUSDT,PIXELUSDT,TNSRUSDT
+2025-08-20,CUDISUSDT,holdout,included,,AAVEUSDT,KAVAUSDT,IOTAUSDT
+2025-08-20,SAPIENUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-08-22,XPLUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-08-23,WLFIUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-08-25,SOMIUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-08-26,BASUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-08-27,BTRUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-08-28,MITOUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-08-29,HEMIUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-09-01,LINEAUSDT,holdout,included,,MTLUSDT,LEVERUSDT,PEOPLEUSDT
+2025-09-02,QUSDT,holdout,included,,SYSUSDT,JASMYUSDT,KNCUSDT
+2025-09-03,ARIAUSDT,holdout,included,,CHZUSDT,HIGHUSDT,KNCUSDT
+2025-09-03,PTBUSDT,holdout,included,,KASUSDT,ONDOUSDT,XTZUSDT
+2025-09-03,TAKEUSDT,holdout,included,,ACEUSDT,API3USDT,PIXELUSDT
+2025-09-08,OPENUSDT,holdout,included,,FETUSDT,DUSKUSDT,KNCUSDT
+2025-09-09,AVNTUSDT,holdout,included,,ENAUSDT,MASKUSDT,LDOUSDT
+2025-09-09,FLOCKUSDT,holdout,included,,WOOUSDT,CTSIUSDT,LISTAUSDT
+2025-09-09,SKYUSDT,holdout,excluded,rename of MKR,,,
+2025-09-11,HOLOUSDT,holdout,included,,RIFUSDT,BCHUSDT,GRTUSDT
+2025-09-12,UBUSDT,holdout,included,,HIGHUSDT,IMXUSDT,LINKUSDT
+2025-09-12,XPINUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-09-15,ZKCUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-09-17,0GUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-09-17,STBLUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-09-17,TOSHIUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-09-18,AIAUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-09-18,BARDUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-09-19,ASTERUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-09-19,TRADOORUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-09-23,BLESSUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-09-24,FLUIDUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-09-25,COAIUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-09-26,AKEUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-09-26,HANAUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-09-26,MIRAUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-09-26,ORDERUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-09-27,LIGHTUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-09-29,FFUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-09-29,XANUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-09-30,EDENUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-09-30,VFYUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-10-01,NOMUSDT,holdout,excluded,rename of OMNI,,,
+2025-10-01,TRUTHUSDT,holdout,included,,CTKUSDT,WUSDT,ETHFIUSDT
+2025-10-02,2ZUSDT,holdout,included,,HIGHUSDT,REZUSDT,POWRUSDT
+2025-10-03,EVAAUSDT,holdout,included,,GMXUSDT,MANAUSDT,NEARUSDT
+2025-10-06,LYNUSDT,holdout,included,,SUNUSDT,ONEUSDT,OMUSDT
+2025-10-07,KGENUSDT,holdout,included,,ENJUSDT,TRBUSDT,CAKEUSDT
+2025-10-08,4USDT,holdout,included,,MEMEUSDT,LDOUSDT,SUPERUSDT
+2025-10-09,GIGGLEUSDT,holdout,included,,SSVUSDT,BRETTUSDT,1000SHIBUSDT
+2025-10-10,MONUSDT,holdout,included,,JOEUSDT,KAVAUSDT,MAGICUSDT
+2025-10-10,YBUSDT,holdout,included,,CELRUSDT,BNTUSDT,OGNUSDT
+2025-10-11,METUSDT,holdout,included,,PYTHUSDT,WUSDT,SEIUSDT
+2025-10-13,EULUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-10-14,CLOUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-10-14,ENSOUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-10-15,RECALLUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-10-17,LABUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-10-17,RIVERUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-10-17,ZBTUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-10-18,RVVUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-10-20,币安人生USDT,holdout,excluded,non-ASCII ticker,,,
+2025-10-21,BLUAIUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-10-22,TURTLEUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-10-23,APRUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-10-24,ONUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-10-27,42USDT,holdout,over-cap,after the first ten of its month,,,
+2025-10-27,COMMONUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-10-29,ATUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-10-29,KITEUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-10-31,CCUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-11-04,MMTUSDT,holdout,included,,PERPUSDT,LISTAUSDT,ICPUSDT
+2025-11-05,TRUSTUSDT,holdout,included,,PERPUSDT,RONINUSDT,MASKUSDT
+2025-11-06,FOLKSUSDT,holdout,included,,TLMUSDT,ARPAUSDT,BEAMXUSDT
+2025-11-06,STABLEUSDT,holdout,included,,RSRUSDT,SXPUSDT,CAKEUSDT
+2025-11-06,UAIUSDT,holdout,included,,SUPERUSDT,GOATUSDT,HFTUSDT
+2025-11-10,JCTUSDT,holdout,included,,XRPUSDT,ICPUSDT,LTCUSDT
+2025-11-11,ALLOUSDT,holdout,included,,SANTOSUSDT,DOGSUSDT,GOATUSDT
+2025-11-12,BEATUSDT,holdout,included,,ALGOUSDT,ONDOUSDT,MOVRUSDT
+2025-11-12,CLANKERUSDT,holdout,included,,LPTUSDT,DUSKUSDT,TOKENUSDT
+2025-11-14,PIEVERSEUSDT,holdout,included,,NKNUSDT,SUNUSDT,DOTUSDT
+2025-11-14,SENTUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-11-21,BOBUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-11-26,IRYSUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-12-02,RLSUSDT,holdout,included,,MEWUSDT,POPCATUSDT,POLUSDT
+2025-12-06,POWERUSDT,holdout,included,,SOLUSDT,HMSTRUSDT,METISUSDT
+2025-12-10,NIGHTUSDT,holdout,included,,UMAUSDT,SAFEUSDT,CFXUSDT
+2025-12-10,WETUSDT,holdout,included,,JASMYUSDT,1000SHIBUSDT,JUPUSDT
+2025-12-11,XAUUSDT,holdout,excluded,not a crypto asset,,,
+2025-12-12,CYSUSDT,holdout,included,,LISTAUSDT,VANRYUSDT,C98USDT
+2025-12-12,USUSDT,holdout,included,,EGLDUSDT,MASKUSDT,NMRUSDT
+2025-12-14,RAVEUSDT,holdout,included,,SUPERUSDT,1000000MOGUSDT,GUSDT
+2025-12-21,GUAUSDT,holdout,included,,SCRTUSDT,HOTUSDT,1000SATSUSDT
+2025-12-21,IRUSDT,holdout,included,,TUSDT,GLMUSDT,XVGUSDT
+2025-12-21,ZKPUSDT,holdout,included,,ACEUSDT,LQTYUSDT,EDUUSDT
+2025-12-30,BREVUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-12-31,COLLECTUSDT,holdout,over-cap,after the first ten of its month,,,
+2025-12-31,MAGMAUSDT,holdout,over-cap,after the first ten of its month,,,
+2026-01-07,XAGUSDT,holdout,excluded,not a crypto asset,,,
+2026-01-09,ZAMAUSDT,holdout,included,,STRKUSDT,MINAUSDT,ENJUSDT
+2026-01-10,FOGOUSDT,holdout,included,,TNSRUSDT,KSMUSDT,CYBERUSDT
+2026-01-15,FRAXUSDT,holdout,excluded,rename of FXS,,,
+2026-01-16,SPORTFUNUSDT,holdout,included,,MEUSDT,FLUXUSDT,ZECUSDT
+2026-01-21,ACUUSDT,holdout,included,,JASMYUSDT,LITUSDT,RAYSOLUSDT
+2026-01-21,我踏马来了USDT,holdout,excluded,non-ASCII ticker,,,
+2026-01-22,ELSAUSDT,holdout,included,,ETHFIUSDT,ALGOUSDT,AGLDUSDT
+2026-01-22,SKRUSDT,holdout,included,,KMNOUSDT,CTSIUSDT,INJUSDT
+2026-01-23,FIGHTUSDT,holdout,included,,MOCAUSDT,TONUSDT,OPUSDT
+2026-01-23,SPACEUSDT,holdout,included,,DIAUSDT,ARKMUSDT,C98USDT
+2026-01-28,TSLAUSDT,holdout,excluded,not a crypto asset,,,
+2026-01-29,BIRBUSDT,holdout,included,,SOLUSDT,BIOUSDT,GRTUSDT
+2026-01-29,GWEIUSDT,holdout,included,,COSUSDT,ALICEUSDT,YFIUSDT
+2026-01-30,INXUSDT,holdout,over-cap,after the first ten of its month,,,
+2026-01-30,MEGAUSDT,holdout,over-cap,after the first ten of its month,,,
+2026-01-30,XPDUSDT,holdout,excluded,not a crypto asset,,,
+2026-01-30,XPTUSDT,holdout,excluded,not a crypto asset,,,

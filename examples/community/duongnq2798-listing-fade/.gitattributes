@@ -1,0 +1,2 @@
+# The freeze in RESEARCH.md and a check in `prepare` compare bytes, so a Windows checkout must keep LF.
+* text=auto eol=lf
