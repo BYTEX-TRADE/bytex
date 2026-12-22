@@ -41,10 +41,17 @@ Period 2025-01-01T00:01Z to 2025-01-14T21:20Z, starting balances
 1,000,000 USDT and 10 BTC, simulated venue fees as configured by the sample
 catalog.
 
-- Orders 156, positions 52 (52 closed, 0 open)
-- Win rate 36.5% (19 winners, 33 losers)
-- USDT end 999,554.224351, PnL -445.775649 (-0.04%), fees 738.526649 USDT
-- Max drawdown 534.116643 USDT (0.05%), profit factor 0.54
+- Orders 114, fills 76, positions 38 (38 closed, 0 open)
+- Win rate 28.9% (11 winners, 27 losers)
+- USDT end 999,551.760856, PnL -448.239144 (-0.04%), fees 537.023144 USDT
+- Max drawdown 525.077686 USDT (0.05%), profit factor 0.32
 
-The negative result on synthetic data is reported as-is: fees on 52 round
+The negative result on synthetic data is reported as-is: fees on 38 round
 trips exceed the gross edge a random walk offers a breakout rule.
+
+Correction after review: the first submission wired the volatility gate to
+raw ATR (`atr:value > 0`) while the slope node (`ind.slope`, 50-bar percent
+lookback over ATR) was calculated but never drove the entry. The gate now
+reads `atrSlow:value > 0` — a positive 50-bar ATR slope, as documented
+above — and the figures and `result.json` here are from re-running the
+backtest with that graph (156 orders / 52 positions before, 114 / 38 now).
