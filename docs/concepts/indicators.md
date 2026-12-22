@@ -17,6 +17,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | HMA | `HullMovingAverage(period)` | `Value` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
+| Stoch RSI (`STOCHRSI`) | `StochasticRelativeStrengthIndex(period, lookback)` | `Value` 0–100, `Rsi` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
@@ -40,6 +41,14 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+`StochasticRelativeStrengthIndex` (`STOCHRSI`, factory parameters `period`,
+`lookback`, `priceType`; defaults `14`, `14`, `Last`) computes the **unsmoothed**
+0–100 Stochastic RSI (not `%K`/`%D` moving-average smoothed). It admits only
+initialized Wilder RSI readings into its rolling range window, so
+`IsInitialized` turns true on input `period + lookback`. When all RSI readings
+in the window are equal — including a flat price stretch or a one-way move that
+pins RSI at 100 or 0 — `Value` reports `50`.
 
 ### Ichimoku: which cloud
 

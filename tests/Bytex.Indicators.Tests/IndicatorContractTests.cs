@@ -19,6 +19,7 @@ public class IndicatorContractTests
     private static Dictionary<string, string> Small() => new(StringComparer.Ordinal)
     {
         ["period"] = "6",
+        ["lookback"] = "5",
         ["fast"] = "3",
         ["slow"] = "6",
         ["signal"] = "4",
@@ -156,6 +157,9 @@ public class IndicatorContractTests
     [InlineData("KC", "period=3;atr=5", 5)]
     // %D with a period of 1 is %K itself, so nothing beyond the %K window is needed.
     [InlineData("STOCH", "k=5;d=1", 5)]
+    // Wilder RSI warms up after period + 1 inputs, then lookback - 1 further readings fill the stochastic window.
+    [InlineData("STOCHRSI", "period=5;lookback=3", 8)]
+    [InlineData("STOCHRSI", "period=2;lookback=1", 3)]
     public void IsInitialized_flips_on_exactly_the_expected_bar(string name, string parameters, int expectedBars)
     {
         IIndicator indicator = Factory.Create(name, Parse(parameters));
