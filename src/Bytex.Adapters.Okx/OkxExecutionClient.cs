@@ -944,6 +944,13 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 continue;
             }
 
+            // The venue accepts only whole milliseconds in begin and end.
+            UnixNanos fillTime = x.Filled("fillTime") ? x.Ms("fillTime") : x.Ms("ts");
+            if ((start is { } from && fillTime < from) || (end is { } to && fillTime > to))
+            {
+                continue;
+            }
+
             Currency feeCurrency = x.Filled("feeCcy") ? Currency.FromCode(x.Str("feeCcy")) : instrument.QuoteCurrency;
             fills.Add(new FillReport(
                 AccountId,
@@ -958,7 +965,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 // and a commission is the other way round.
                 new Money(-x.Dec("fee"), feeCurrency),
                 x.Str("execType") == MakerExecType ? LiquiditySide.Maker : LiquiditySide.Taker,
-                x.Filled("fillTime") ? x.Ms("fillTime") : x.Ms("ts"),
+                fillTime,
                 Clock.Timestamp,
                 Guid.NewGuid(),
                 x.Filled("clOrdId") ? new ClientOrderId(x.Str("clOrdId")) : null));

@@ -439,6 +439,25 @@ public sealed class OkxRecordedTests
         });
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Fill_reports_respect_the_exact_start_within_a_venue_millisecond(bool hasFillTime)
+    {
+        using Fixture f = new();
+        await f.Client.Instruments.LoadAllAsync(default);
+        f.Reply = _ => OkxPayloads.Envelope(JsonSerializer.Serialize(new[] { Ms, Ms - 1 }.Select(time => new
+        {
+            instId = "BTC-USDT", ordId = Ord, tradeId = time.ToString(), billId = time.ToString(),
+            side = "buy", fillSz = "1", fillPx = "100", fee = "-0.08",
+            ts = time.ToString(), fillTime = hasFillTime ? time.ToString() : "",
+        })));
+
+        var fills = await f.Client.GenerateFillReportsAsync(_btc, null, _now.AddNanos(-500_000), _now, default);
+
+        Assert.Equal(_now, Assert.Single(fills).EventTime);
+    }
+
     [Fact]
     public async Task Fills_use_the_bill_cursor_and_preserve_every_distinct_execution()
     {
