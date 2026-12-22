@@ -1,0 +1,39 @@
+{
+  "engine": {
+    "runId": "arisputro-fib-golden-zone-vwap",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "closePositionsAtEnd": true,
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./examples/community/arisputro-fib-golden-zone-vwap/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Fib golden zone + VWAP pullback (arisputro)",
+      "payload": {
+        "documentPath": "./examples/community/arisputro-fib-golden-zone-vwap/strategy.json",
+        "strategyId": "FibGoldenZoneVwap-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
