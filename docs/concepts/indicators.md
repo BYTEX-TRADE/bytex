@@ -22,6 +22,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
+| CHOP | `ChoppinessIndex(period)` | `Value` 0–100 (requires `period >= 2`; returns `0` before warm-up or when the window's high–low range is zero) |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
 | Keltner | `KeltnerChannel(period, k, atrPeriod)` | `Upper`, `Middle`, `Lower` |
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |

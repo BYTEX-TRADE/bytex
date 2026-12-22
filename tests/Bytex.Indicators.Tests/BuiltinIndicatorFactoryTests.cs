@@ -15,7 +15,7 @@ public class BuiltinIndicatorFactoryTests
     {
         string[] documented =
         [
-            "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
+            "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "CHOP", "BB", "KC", "DC", "ADX", "AROON",
             "ICHIMOKU", "SUPERTREND", "PSAR", "CCI", "MFI", "CMO", "LINREG", "BOOKIMB",
         ];
 
@@ -47,6 +47,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("STOCH", typeof(Stochastics), "STOCH(14,3)")]
     [InlineData("OBV", typeof(OnBalanceVolume), "OBV")]
     [InlineData("ATR", typeof(AverageTrueRange), "ATR(14)")]
+    [InlineData("CHOP", typeof(ChoppinessIndex), "CHOP(14)")]
     [InlineData("BB", typeof(BollingerBands), "BB(20,2)")]
     [InlineData("KC", typeof(KeltnerChannel), "KC(20,2,10)")]
     [InlineData("DC", typeof(DonchianChannel), "DC(20)")]
@@ -74,6 +75,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("ROC", "period=1", "ROC(1)")]
     [InlineData("STOCH", "k=5;d=2", "STOCH(5,2)")]
     [InlineData("ATR", "period=21", "ATR(21)")]
+    [InlineData("CHOP", "period=10", "CHOP(10)")]
     [InlineData("BB", "period=10;k=2.5", "BB(10,2.5)")]
     [InlineData("KC", "period=10;k=1.5;atr=7", "KC(10,1.5,7)")]
     [InlineData("DC", "period=55", "DC(55)")]
