@@ -91,6 +91,23 @@ public class DocumentFrameTests
     }
 
     [Fact]
+    public void A_restored_order_action_waits_for_a_new_rising_edge()
+    {
+        using NodeHarness h = new();
+        StrategyDocument document = Document([Node("above", "cond.compare", new { op = "gt", value = 100 })],
+            [Wire("bars:close", "above:a"), Wire("above:out", "buy:trigger")]);
+        var (first, strategy) = Run(document, [h.Candle(1, 105m)]);
+        Assert.Single(first.Fills);
+
+        Bar nextEdge = h.Candle(4, 106m);
+        var (resumed, restored) = Run(document,
+            [h.Candle(2, 105m), h.Candle(3, 95m), nextEdge], saved: strategy.Save());
+
+        Assert.Equal(4, restored.BarIndex);
+        Assert.Equal(nextEdge.EventTime, Assert.Single(resumed.Fills).EventTime);
+    }
+
+    [Fact]
     public void Shared_nodes_belong_to_every_declared_phase()
     {
         StrategyDocument d = Pulses() with
