@@ -1,0 +1,15 @@
+00:51:15.124 info: Bytex.Core.Engines.MarketDataService[0] Registered data client OKX
+00:51:15.156 info: Bytex.Core.Engines.OrderCoordinator[0] Registered execution client OKX-SANDBOX for OKX
+00:51:15.208 info: Bytex.Core.Trading.ModuleHost[0] Registered strategy EmaCross-OKX-001
+00:51:15.209 info: Bytex.Live.TradingNode[0] Starting trading node SANDBOX-OKX-001 (Sandbox)
+00:51:15.765 info: Bytex.Adapters.Okx.OkxDataClient[0] WebSocket connected to wss://ws.okx.com:8443/ws/v5/public
+00:51:16.084 info: Bytex.Adapters.Okx.OkxDataClient[0] WebSocket connected to wss://ws.okx.com:8443/ws/v5/business
+00:51:16.085 info: Bytex.Core.Engines.MarketDataService[0] Data client OKX connected
+00:51:16.096 info: Bytex.Live.Sandbox.SandboxExecutionClient[0] Asked OKX for the book of bx-market:v2/OKX/BTC-USDT: this node's paper venue matches against it
+00:51:16.106 info: Bytex.Core.Portfolios.Portfolio[0] Initialized account CashAccount(id=OKX-SANDBOX, type=Cash, base=None, balances=[100000.00000000 USDT, 1.00000000 BTC])
+00:51:16.112 info: Bytex.Core.Engines.OrderCoordinator[0] Execution client OKX-SANDBOX connected
+00:51:16.112 info: Bytex.Core.TradingRuntime.TradingRuntime[0] Starting tradingRuntime SANDBOX-OKX-001 (Sandbox, instance 27b2b0684c6742b59eb38c82d36056e8)
+00:51:16.118 info: Bytex.Core.TradingRuntime.TradingRuntime[0] TradingRuntime SANDBOX-OKX-001 running
+00:51:16.119 info: Bytex.Live.TradingNode[0] Trading node SANDBOX-OKX-001 running with 1 strategies
+00:52:16.120 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 1396 processed, orders open 0, positions open 0, data 1388, events 1
+00:52:32.651 info: Bytex.Live.TradingNode[0] Stopping trading node SANDBOX-OKX-001
