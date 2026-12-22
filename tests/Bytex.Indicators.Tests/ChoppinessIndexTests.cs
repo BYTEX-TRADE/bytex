@@ -54,8 +54,7 @@ public class ChoppinessIndexTests
             }
 
             double ratio = (double)sumTr / (double)range;
-            double raw = ratio <= 1.0 ? 0.0 : 100.0 * Math.Log10(ratio) / denom;
-            output[i] = (decimal)Math.Clamp(raw, 0.0, 100.0);
+            output[i] = sumTr <= 0m ? 0m : (decimal)(100.0 * Math.Log10(ratio) / denom);
         }
 
         return output;
@@ -111,7 +110,6 @@ public class ChoppinessIndexTests
             if (want[i] is { } expected)
             {
                 Check.Close(expected, chop.Value, tolerance: 1e-8m, because: $"index {i}");
-                Assert.InRange(chop.Value, 0m, 100m);
             }
         }
     }
@@ -160,17 +158,40 @@ public class ChoppinessIndexTests
     }
 
     [Fact]
-    public void Large_gap_into_narrow_range_is_clamped_at_one_hundred()
+    public void Period_two_worked_examples_match_exact_zero_and_one_hundred()
     {
+        // Period 2, (2,1,2) then (3,2,3): TRs = 1 and 1, sumTR = 2, span = 3 - 1 = 2 => ratio = 1 => 0.
+        ChoppinessIndex trend = new(2);
+        trend.Update(Make.Bar(2m, 1m, 2m));
+        Assert.False(trend.IsInitialized);
+        trend.Update(Make.Bar(3m, 2m, 3m));
+        Assert.True(trend.IsInitialized);
+        Assert.Equal(0m, trend.Value);
+
+        // Period 2, two repetitions of (2,0,1): TRs = 2 and 2, sumTR = 4, span = 2 - 0 = 2 => ratio = 2 => 100.
+        ChoppinessIndex chop = new(2);
+        chop.Update(Make.Bar(2m, 0m, 1m));
+        Assert.False(chop.IsInitialized);
+        chop.Update(Make.Bar(2m, 0m, 1m));
+        Assert.True(chop.IsInitialized);
+        Check.Close(100m, chop.Value, tolerance: 1e-9m);
+    }
+
+    [Fact]
+    public void Large_gap_into_narrow_range_follows_unclamped_formula()
+    {
+        // Window [1..3] after bar 0 at 10:
+        //   TR_1 = max(0.5, |100.5 - 10|, |100 - 10|) = 90.5
+        //   TR_2 = 0.5, TR_3 = 0.5 => sumTR = 91.5, range = 100.5 - 100 = 0.5 => ratio = 183
+        //   CHOP = 100 * log10(183) / log10(3) = 474.187864688559
         ChoppinessIndex chop = new(3);
         chop.Update(Make.Bar(10m, 10m, 10m));
-        // Massive gap up followed by tiny bars makes sumTR > N * range inside the new window.
         chop.Update(Make.Bar(100.5m, 100m, 100.2m));
         chop.Update(Make.Bar(100.5m, 100m, 100.3m));
         chop.Update(Make.Bar(100.5m, 100m, 100.4m));
 
         Assert.True(chop.IsInitialized);
-        Assert.Equal(100m, chop.Value);
+        Check.Close(474.187864688559m, chop.Value, tolerance: 1e-8m);
     }
 
     [Theory]

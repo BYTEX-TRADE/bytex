@@ -426,9 +426,9 @@ public sealed class AroonOscillator : Indicator
 }
 
 /// <summary>
-/// Choppiness Index (E.W. Dreiss): measures whether the market is trending (values near 0)
-/// or consolidating sideways (values near 100) using the log-ratio of cumulative true range
-/// to the N-bar high-low span.
+/// Choppiness Index (E.W. Dreiss): calculates
+/// <c>100 * log10(sum(trueRange) / (highestHigh - lowestLow)) / log10(period)</c>
+/// for <c>period >= 2</c>. Returns <c>100</c> when the window's high-low span is zero.
 /// </summary>
 public sealed class ChoppinessIndex : Indicator
 {
@@ -493,15 +493,14 @@ public sealed class ChoppinessIndex : Indicator
             return;
         }
 
-        double ratio = (double)sumTr / (double)range;
-        if (ratio <= 1.0)
+        if (sumTr <= 0m)
         {
             Value = 0m;
             return;
         }
 
-        double raw = 100.0 * Math.Log10(ratio) / _log10Period;
-        Value = (decimal)Math.Clamp(raw, 0.0, 100.0);
+        double ratio = (double)sumTr / (double)range;
+        Value = (decimal)(100.0 * Math.Log10(ratio) / _log10Period);
     }
 
     public override void Reset()

@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Engine and SDK
+
+- Add `ChoppinessIndex` (`CHOP`) to `Bytex.Indicators` and `BuiltinIndicatorFactory`.
+
 ## [1.0.1]
 
 ### Engine and SDK
