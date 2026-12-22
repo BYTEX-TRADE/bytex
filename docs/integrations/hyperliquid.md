@@ -399,3 +399,10 @@ These did not have an account to be tried against:
   leave the rest on whatever they had, with a warning - a strategy sized for 25x
   trading one asset at 5x holds a fifth of the position it was tested at, and a
   warning in a log is not a decision somebody made.
+
+## Sandbox
+
+`examples/configs/sandbox-hyperliquid-ema-cross.json` streams live public
+`BTC-PERP` order book and trade data from Hyperliquid and matches orders in a
+local margin paper venue starting with `100000 USDC`. No private key or
+account address is required.
