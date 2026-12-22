@@ -675,6 +675,26 @@ public sealed class KucoinFuturesExecutionClientTests
     }
 
     [Fact]
+    public async Task Fill_reports_filter_sub_millisecond_nanosecond_bounds_locally()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        UnixNanos start = new(1_729_177_117_878_500_000L);
+        UnixNanos end = new(1_729_177_117_879_400_000L);
+        rig.Routes.On("GET", "/api/v1/fills", KucoinPayloads.Envelope("""
+            {"items":[
+              {"symbol":"XBTUSDTM","tradeId":"before","orderId":"o1","side":"buy","size":1,"price":"84117","fee":"0.1","feeCurrency":"USDT","liquidity":"taker","tradeTime":1729177117878499999},
+              {"symbol":"XBTUSDTM","tradeId":"at-start","orderId":"o1","side":"buy","size":1,"price":"84117","fee":"0.1","feeCurrency":"USDT","liquidity":"taker","tradeTime":1729177117878500000},
+              {"symbol":"XBTUSDTM","tradeId":"at-end","orderId":"o1","side":"buy","size":1,"price":"84117","fee":"0.1","feeCurrency":"USDT","liquidity":"taker","tradeTime":1729177117879400000},
+              {"symbol":"XBTUSDTM","tradeId":"after","orderId":"o1","side":"buy","size":1,"price":"84117","fee":"0.1","feeCurrency":"USDT","liquidity":"taker","tradeTime":1729177117879400001}
+            ]}
+            """));
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(null, null, start, end, CancellationToken.None);
+
+        Assert.Equal(["at-start", "at-end"], fills.Select(f => f.TradeId.Value));
+    }
+
+    [Fact]
     public async Task The_private_stream_asks_for_orders_balances_positions_and_stops()
     {
         await using Rig rig = await new Rig().ConnectAsync();
