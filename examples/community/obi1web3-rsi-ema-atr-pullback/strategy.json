@@ -1,0 +1,97 @@
+{
+  "schemaVersion": "2.0",
+  "id": "obi1web3-rsi-ema-atr-pullback",
+  "name": "Trend-Filtered RSI Pullback with ATR Risk",
+  "description": "Long-only trend pullback strategy: requires fast EMA(50) above slow EMA(200) and RSI(14) holding above the recovery threshold while remaining below the overbought cap, sizes by 1% risk against an ATR-buffered swing-low stop, targets 2.5R, and trails to breakeven at 1.2R.",
+  "metadata": {
+    "template": false,
+    "tags": ["trend", "pullback", "rsi", "ema", "atr", "community"],
+    "createdWith": "bytex/0.10.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "fastEma", "type": "int", "label": "Fast trend EMA", "value": "50", "min": "10", "max": "150", "step": "1" },
+    { "name": "slowEma", "type": "int", "label": "Slow trend EMA", "value": "200", "min": "50", "max": "500", "step": "5" },
+    { "name": "rsiPeriod", "type": "int", "label": "RSI period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "rsiFloor", "type": "decimal", "label": "RSI momentum floor", "value": "42", "min": "20", "max": "55", "step": "1" },
+    { "name": "rsiCap", "type": "decimal", "label": "RSI overbought cap", "value": "62", "min": "55", "max": "85", "step": "1" },
+    { "name": "holdBars", "type": "int", "label": "Confirmation hold (bars)", "value": "2", "min": "1", "max": "10", "step": "1" },
+    { "name": "swingLookback", "type": "int", "label": "Swing stop lookback (bars)", "value": "20", "min": "5", "max": "100", "step": "1" },
+    { "name": "atrMult", "type": "decimal", "label": "Stop buffer (ATR)", "value": "1.25", "min": "0.5", "max": "4", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1", "min": "0.1", "max": "5", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "emaFast", "type": "ind.ema", "params": { "period": { "$param": "fastEma" } } },
+    { "id": "emaSlow", "type": "ind.ema", "params": { "period": { "$param": "slowEma" } } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": { "$param": "rsiPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "swing", "type": "level.range", "params": { "lookback": { "$param": "swingLookback" }, "excludeCurrent": true } },
+    { "id": "inUptrend", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "rsiAboveFloor", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "rsiFloor" } } },
+    { "id": "rsiBelowCap", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "rsiCap" } } },
+    { "id": "rsiHeld", "type": "cond.holdFor", "params": { "bars": { "$param": "holdBars" } } },
+    { "id": "rsiZone", "type": "cond.all" },
+    { "id": "entryGate", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "25" },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "atrMult" } } },
+        "target": { "unit": "r", "value": "2.5" },
+        "trail": { "enabled": true, "afterR": "1.2", "to": "breakeven", "value": "0" },
+        "timeStopBars": 180
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "emaFast:bars" },
+    { "from": "bars:bars", "to": "emaSlow:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "swing:bars" },
+    { "from": "emaFast:value", "to": "inUptrend:a" },
+    { "from": "emaSlow:value", "to": "inUptrend:b" },
+    { "from": "rsi:value", "to": "rsiAboveFloor:a" },
+    { "from": "rsi:value", "to": "rsiBelowCap:a" },
+    { "from": "rsiAboveFloor:out", "to": "rsiHeld:in" },
+    { "from": "rsiHeld:out", "to": "rsiZone:a" },
+    { "from": "rsiBelowCap:out", "to": "rsiZone:b" },
+    { "from": "inUptrend:out", "to": "entryGate:a" },
+    { "from": "rsiZone:out", "to": "entryGate:b" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "swing:low", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "swing:low", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["inUptrend", "rsiAboveFloor", "rsiBelowCap", "rsiHeld", "rsiZone", "entryGate"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
