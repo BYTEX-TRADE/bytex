@@ -225,6 +225,51 @@ public sealed class BitgetExecutionClientTests
         Assert.Equal(current, Assert.Single(rig.Server.RequestsTo(path)).Query("clientOid"));
     }
 
+    [Fact]
+    public async Task Spot_amend_during_an_unanswered_replacement_is_reported_as_rejected()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = await WorkingOrder(rig);
+        using var entered = new SemaphoreSlim(0);
+        using var release = new ManualResetEventSlim(false);
+        rig.Routes.On("POST", SpotCancelReplace, _ =>
+        {
+            entered.Release();
+            release.Wait(Wait.Timeout);
+            return StubResponse.Json(BitgetPayloads.Envelope("""{"orderId":"2","clientOid":"c-1-R","success":"success"}"""));
+        });
+
+        ModifyOrder Modify(Price price) => new(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument,
+            order.ClientOrderId, order.VenueOrderId, rig.Qty(0.09m), price, null, null, Guid.NewGuid(), TestTradingRuntime.Now);
+
+        Task first = rig.Client.ModifyOrderAsync(Modify(rig.At(95m)), CancellationToken.None);
+        try
+        {
+            Assert.True(await entered.WaitAsync(Wait.Timeout));
+            order.Apply(await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>());
+
+            // A second amend while the venue has not answered the first: the client cannot send it, so the strategy
+            // has to be told, as it is for every other amend this client refuses.
+            Exception? thrown = await Record.ExceptionAsync(() => rig.Client.ModifyOrderAsync(Modify(rig.At(96m)), CancellationToken.None));
+            Assert.Null(thrown);
+            var rejected = await rig.Sink.NextOrderEventAsync<OrderModifyRejected>();
+            Assert.Equal(order.ClientOrderId, rejected.ClientOrderId);
+            Assert.Single(rig.Server.RequestsTo(SpotCancelReplace));
+            order.Apply(rejected);
+        }
+        finally
+        {
+            release.Set();
+            await first.WaitAsync(Wait.Timeout);
+        }
+
+        // The first replacement still lands, and its order is still confirmed as the engine's amended order.
+        await rig.Session.SendTextAsync(OrderUpdate(order.ClientOrderId.Value + "-R", "2", "live"));
+        var updated = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        Assert.Equal("2", updated.VenueOrderId!.Value.Value);
+        Assert.Equal(95m, updated.Price!.Value.Value);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
