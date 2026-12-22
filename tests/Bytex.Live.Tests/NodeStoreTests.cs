@@ -218,7 +218,23 @@ public sealed class NodeStoreTests : IDisposable
         protected override void OnStop() => CloseAllPositions(instrument.Id);
         protected override IDictionary<string, byte[]> OnSave() => failSave
             ? throw new ArgumentException("Cannot describe state.")
-            : new Dictionary<string, byte[]> { ["ok"] = [1] };
+            : new Dictionary<string, byte[]> { ["ok"] = [1], ["open"] = BitConverter.GetBytes(Cache.PositionsOpen(marketKey: instrument.Id).Count) };
+    }
+
+    [Fact]
+    public async Task Node_store_retains_the_checkpoint_after_the_strategy_closes_on_stop()
+    {
+        await using Rig rig = await StartAsync(addStopStrategy: true);
+        await rig.Node.Loop.InvokeAsync(() => { }).WaitAsync(_timeout);
+        var cache = rig.Node.TradingRuntime.Cache;
+        Assert.Single(cache.PositionsOpen());
+        var id = Assert.Single(rig.Node.TradingRuntime.ModuleHost.Strategies.OfType<StopStrategy>()).RuntimeModuleId;
+
+        await rig.Node.StopAsync().WaitAsync(_timeout);
+
+        Assert.Empty(cache.PositionsOpen());
+        Assert.Equal(0, BitConverter.ToInt32(cache.LoadRuntimeModuleState(id)!["open"]));
+        Assert.Equal(0, BitConverter.ToInt32(rig.Node.Store!.LoadState(id)!["open"]));
     }
 
     [Theory]
