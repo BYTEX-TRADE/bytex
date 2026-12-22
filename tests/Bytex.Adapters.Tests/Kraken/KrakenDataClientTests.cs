@@ -758,4 +758,28 @@ public sealed class KrakenDataClientTests
         Assert.Empty(response.Data);
         Assert.Single(rig.Server.RequestsTo("/0/public/Trades"));
     }
+
+    [Theory]
+    [InlineData("2026-09-25T17:48:12.123456749Z", 1790358492_123_456_749L)]
+    [InlineData("2026-09-25T17:48:12.123456789Z", 1790358492_123_456_789L)]
+    public async Task A_spot_trade_preserves_sub_tick_nanosecond_timestamps(string iso, long expectedNanos)
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+
+        await rig.Session.SendTextAsync($$"""
+            {"channel":"trade","type":"update","data":[
+              {"symbol":"BTC/USD","side":"buy","price":83744.2,"qty":0.1,"ord_type":"market","trade_id":42,"timestamp":"{{iso}}"}
+            ]}
+            """);
+
+        TradeTick tick = Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(new UnixNanos(expectedNanos), tick.EventTime);
+    }
+
+    [Fact]
+    public void Iso_rejects_raw_integer_strings()
+    {
+        using JsonDocument doc = JsonDocument.Parse("""{"timestamp":"1790358492123456789"}""");
+        Assert.Equal(default, doc.RootElement.Iso("timestamp"));
+    }
 }
