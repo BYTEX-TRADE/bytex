@@ -1,0 +1,59 @@
+{
+  "engine": {
+    "runId": "chunjiedewojueduibuwu-keltner-compression-breakout-001",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-KELTNER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.KeltnerCompressionBreakout.KeltnerCompressionBreakout",
+      "payload": {
+        "strategyId": "KeltnerCompressionBreakout-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "startingEquity": 10000,
+        "riskPerTrade": 0.005,
+        "maxExposureFraction": 0.2,
+        "maxDrawdownFraction": 0.08,
+        "emaPeriod": 20,
+        "atrPeriod": 14,
+        "compressionLookback": 20,
+        "maxChannelWidthFraction": 0.008,
+        "keltnerAtrMultiple": 1.5,
+        "rocPeriod": 10,
+        "minimumRoc": 0.003,
+        "cmoPeriod": 14,
+        "minimumCmo": 20,
+        "stopAtrMultiple": 2.5,
+        "estimatedFeeRate": 0.001
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
