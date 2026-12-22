@@ -750,6 +750,36 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         return position.SignedQuantity > 0m ? raw : -raw;
     }
 
+    /// <summary>
+    /// The first instant at which a resting order is past its expiry and has to be expired, or null when none expires.
+    /// One nanosecond after the expiry, so that data stamped at that instant - a bar that closes on it - is matched first.
+    /// </summary>
+    internal UnixNanos? NextExpiry
+    {
+        get
+        {
+            UnixNanos? next = null;
+            foreach (OrderMatchingEngine engine in _engines.Values)
+            {
+                if (engine.NextExpiry is { } at && at.Value < long.MaxValue && (next is null || at.Value + 1 < next.Value.Value))
+                {
+                    next = new UnixNanos(at.Value + 1);
+                }
+            }
+
+            return next;
+        }
+    }
+
+    /// <summary>Expires every resting order whose time ended before <paramref name="now"/>.</summary>
+    internal void ExpireDue(UnixNanos now)
+    {
+        foreach (OrderMatchingEngine engine in _engines.Values.ToList())
+        {
+            engine.ExpireDue(now);
+        }
+    }
+
     /// <summary>When the next command in flight comes due, or null when none is waiting.</summary>
     public UnixNanos? NextDueTime => _inflight.TryPeek(out _, out (long Due, long Seq) priority) ? new UnixNanos(priority.Due) : null;
 

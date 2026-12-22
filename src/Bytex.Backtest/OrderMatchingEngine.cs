@@ -987,6 +987,57 @@ internal sealed class OrderMatchingEngine
 
     private static bool Auction(Order order) => order.TimeInForce is TimeInForce.AtTheOpen or TimeInForce.AtTheClose;
 
+    /// <summary>
+    /// The earliest moment a resting order stops being good: its expire time, or the end of the session a DAY order
+    /// was placed in. Null when nothing resting expires.
+    /// </summary>
+    internal UnixNanos? NextExpiry
+    {
+        get
+        {
+            UnixNanos? next = null;
+            foreach (Order order in _orders)
+            {
+                if (ExpiryOf(order) is { } at && (next is null || at < next))
+                {
+                    next = at;
+                }
+            }
+
+            return next;
+        }
+    }
+
+    /// <summary>
+    /// Expires every resting order whose time ended before <paramref name="now"/>, stamped with that time. A venue
+    /// expires an order when its time comes, not when the next price happens to arrive.
+    /// </summary>
+    internal void ExpireDue(UnixNanos now)
+    {
+        foreach (Order order in _orders.ToList())
+        {
+            if (_orders.Contains(order) && ExpiryOf(order) is { } at && at < now)
+            {
+                ExpireIfDue(order, at);
+            }
+        }
+    }
+
+    private UnixNanos? ExpiryOf(Order order)
+    {
+        UnixNanos? at = order.ExpireTime;
+        if (order.TimeInForce == TimeInForce.Day)
+        {
+            UnixNanos end = _session.EndOf(order.TsAccepted ?? order.CreatedTime);
+            if (at is null || end < at)
+            {
+                at = end;
+            }
+        }
+
+        return at;
+    }
+
     private bool ExpireIfDue(Order order, UnixNanos now, UnixNanos? interior = null)
     {
         UnixNanos at = interior ?? now;
