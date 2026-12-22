@@ -1631,7 +1631,7 @@ public sealed class OrderPolicy : Component
             return "TRADING_REDUCING: order would not reduce a position";
         }
 
-        if (order.TrimQuantity(new Quantity(cap, instrument.SizePrecision)))
+        if (order.TrimQuantity(new Quantity(cap, instrument.SizePrecision), Clock.Timestamp))
         {
             Log.LogInformation("Trimmed reducing {ClientOrderId} on {MarketKey} to {Quantity}", order.ClientOrderId, order.MarketKey, cap);
         }

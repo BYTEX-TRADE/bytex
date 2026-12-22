@@ -164,8 +164,10 @@ public class OrderPolicyTradingStateTests
         h.Engine.SetTradingState(TradingState.Reducing);
         MarketOrder order = TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Sell, "1.001");
         order.SetSizingReferencePrice(50000m);
+        OrderInitialized original = order.InitEvent;
 
         h.Submit(order);
+        Assert.Same(original, order.InitEvent);
         Assert.Equal(1.000m, order.Quantity.Value);
         h.AddAccepted(order);
         order.Apply(TestEvents.Filled(order, "T-1", "1.000", "50000.00"));
