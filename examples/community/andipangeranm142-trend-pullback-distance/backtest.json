@@ -1,0 +1,51 @@
+{
+  "engine": {
+    "runId": "trend-pullback-distance-btcusdt-1h-2023-2024",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "fees": {
+        "mode": "custom",
+        "maker": 0.001,
+        "taker": 0.001,
+        "note": "Binance spot base tier, 0.10% maker / 0.10% taker, no BNB discount"
+      },
+      "probSlippage": 0.5,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-btcusdt-1h",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Trend pullback by distance",
+      "payload": {
+        "documentPath": "./examples/community/andipangeranm142-trend-pullback-distance/strategy.json",
+        "strategyId": "TrendPullbackDistance-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
