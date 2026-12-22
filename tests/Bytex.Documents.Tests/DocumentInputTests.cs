@@ -177,6 +177,8 @@ public class DocumentInputTests
     [InlineData("ind.keltner", "{\"atrPeriod\": 36}", 37)]
     [InlineData("ind.macd", "{\"signal\": 33}", 34)]
     [InlineData("ind.stoch", "{\"k\": 6, \"d\": 8}", 14)]
+    [InlineData("ind.psar", "{}", 2)]
+    [InlineData("cond.pattern.engulfing", "{}", 2)]
     public void Runtime_and_preflight_share_the_actual_lookback(string type, string json, int bars)
     {
         StrategyDocument d = Document;
@@ -194,6 +196,39 @@ public class DocumentInputTests
         Assert.DoesNotContain(exact.Findings, f => f.Code == Codes.DataRangeInsufficient);
         Assert.DoesNotContain(new DocumentValidator().Validate(d, new Markets(bars + 1)).Findings, f => f.Code == Codes.DataRangeInsufficient);
         Assert.Equal(bars, Assert.Single(Fixtures.RunBacktest(d, 1).Strategy.Warmup).Needed);
+    }
+
+    [Fact]
+    public void Preflight_and_runtime_agree_on_chained_series_lookback()
+    {
+        StrategyDocument d = Document;
+        d = d with
+        {
+            Nodes =
+            [
+                d.Nodes[0],
+                new NodeDef { Type = "ind.rsi", Id = "rsi", Params = JsonDocument.Parse("{\"period\": 14}").RootElement.Clone() },
+                new NodeDef { Type = "ind.zscore", Id = "zs", Params = JsonDocument.Parse("{\"period\": 20}").RootElement.Clone() },
+                new NodeDef { Type = "flow.timer", Id = "timer" },
+                d.Nodes.Single(n => n.Id == "buy"),
+            ],
+            Edges =
+            [
+                new EdgeDef { From = "bars:bars", To = "rsi:bars" },
+                new EdgeDef { From = "rsi:value", To = "zs:value" },
+                new EdgeDef { From = "timer:tick", To = "buy:trigger" },
+            ],
+        };
+
+        const int expectedBars = 35;
+        ValidationReport shortRange = new DocumentValidator().Validate(d, new Markets(expectedBars - 1));
+        Assert.True(shortRange.IsValid, string.Join("\n", shortRange.Blocks));
+        Assert.Contains(shortRange.Findings, f => f.Code == Codes.DataRangeInsufficient);
+
+        ValidationReport exactRange = new DocumentValidator().Validate(d, new Markets(expectedBars));
+        Assert.True(exactRange.IsValid, string.Join("\n", exactRange.Blocks));
+        Assert.DoesNotContain(exactRange.Findings, f => f.Code == Codes.DataRangeInsufficient);
+        Assert.Equal(expectedBars, Assert.Single(Fixtures.RunBacktest(d, 1).Strategy.Warmup).Needed);
     }
 
     [Fact]

@@ -4,6 +4,7 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Primitives;
 using Bytex.Documents.Catalog;
+using Bytex.Documents.Schema;
 
 namespace Bytex.Documents.Runtime;
 
@@ -89,10 +90,84 @@ internal static class WarmupPlan
             "ind.stoch" => Read("k") + Read("d") - 1,
             "ind.hma" => period + (int)Math.Sqrt(period) - 1,
             "ind.adx" => 2 * period,
+            "ind.psar" => 1,
+            "cond.pattern.engulfing" => 1,
             "level.swing" => 2 * Read("strength") + 1,
             "level.prevBar" => Read("back"),
             _ => Math.Max(period, Math.Max(Read("lookback"), Read("bars"))),
         };
+    }
+
+    internal static Dictionary<string, int> SeriesLookbacks(
+        StrategyDocument doc,
+        NodeCatalog catalog,
+        IReadOnlyDictionary<string, decimal> parameters,
+        IReadOnlyDictionary<string, string> texts,
+        IReadOnlyDictionary<string, string?> sources)
+    {
+        Dictionary<string, int> bySeries = new(StringComparer.Ordinal);
+        if (doc.CandleSeriesDefinitions.Count == 0)
+        {
+            return bySeries;
+        }
+
+        Dictionary<string, NodeDef> active = doc.Nodes.Where(n => !n.Disabled).ToDictionary(n => n.Id, StringComparer.Ordinal);
+        ILookup<string, (string ToPort, string FromNode)> incoming = doc.Edges
+            .Select(e => (From: EdgeDef.Split(e.From).NodeId, To: EdgeDef.Split(e.To)))
+            .Where(e => active.ContainsKey(e.From) && active.ContainsKey(e.To.NodeId))
+            .ToLookup(e => e.To.NodeId, e => (e.To.Port, e.From), StringComparer.Ordinal);
+        string defaultSeries = doc.CandleSeriesDefinitions[0].Ref;
+
+        Dictionary<string, int> memo = new(StringComparer.Ordinal);
+        HashSet<string> visiting = new(StringComparer.Ordinal);
+
+        int Depth(string id)
+        {
+            if (memo.TryGetValue(id, out int cached))
+            {
+                return cached;
+            }
+
+            if (!visiting.Add(id))
+            {
+                return 0;
+            }
+
+            NodeDef node = active[id];
+            NodeTypeDescriptor? descriptor = catalog.Find(node.Type);
+            int own = descriptor is null ? 0 : Lookback(descriptor, new NodeParams(node.Params, parameters, texts));
+            string series = sources.GetValueOrDefault(id) ?? defaultSeries;
+            int upstream = 0;
+
+            if (descriptor is not null)
+            {
+                foreach ((string toPort, string fromNode) in incoming[id])
+                {
+                    PortSpec? port = descriptor.Inputs.FirstOrDefault(i => i.Name == toPort);
+                    if (port?.Kind != ValueKind.Series)
+                    {
+                        continue;
+                    }
+
+                    string fromSeries = sources.GetValueOrDefault(fromNode) ?? defaultSeries;
+                    if (string.Equals(fromSeries, series, StringComparison.Ordinal))
+                    {
+                        upstream = Math.Max(upstream, Depth(fromNode));
+                    }
+                }
+            }
+
+            visiting.Remove(id);
+            return memo[id] = own + upstream;
+        }
+
+        foreach (string id in active.Keys)
+        {
+            string series = sources.GetValueOrDefault(id) ?? defaultSeries;
+            bySeries[series] = Math.Max(bySeries.GetValueOrDefault(series), Depth(id));
+        }
+
+        return bySeries;
     }
 
     /// <summary>Exponential averages keep moving well past their period; three times the need lets them settle.</summary>
@@ -103,11 +178,34 @@ internal static class WarmupPlan
     public static Dictionary<CandleSeries, int> Needed(EvaluationPlan plan)
     {
         Dictionary<CandleSeries, int> needed = plan.CandleSeriesDefinitions.Values.Distinct().ToDictionary(b => b, _ => 0);
+        Dictionary<string, (CandleSeries Series, int Depth)> depths = new(StringComparer.Ordinal);
+
+        // plan.Nodes is already topologically ordered by EvaluationPlan.Compile.
         foreach (PlannedNode node in plan.Nodes)
         {
             NodeParams p = new(node.Node.Params, plan.Parameters, plan.TextParameters);
             CandleSeries candleSeries = node.SourceCandleSeries ?? plan.PrimaryCandleSeries;
-            needed[candleSeries] = Math.Max(needed.GetValueOrDefault(candleSeries), Lookback(node.Descriptor, p));
+            int own = Lookback(node.Descriptor, p);
+            int upstream = 0;
+
+            foreach ((string portName, string sourceRef) in node.Inputs)
+            {
+                PortSpec? port = node.Descriptor.Inputs.FirstOrDefault(i => i.Name == portName);
+                if (port?.Kind != ValueKind.Series)
+                {
+                    continue;
+                }
+
+                (string fromNode, _) = EdgeDef.Split(sourceRef);
+                if (depths.TryGetValue(fromNode, out (CandleSeries Series, int Depth) src) && src.Series == candleSeries)
+                {
+                    upstream = Math.Max(upstream, src.Depth);
+                }
+            }
+
+            int depth = own + upstream;
+            depths[node.Node.Id] = (candleSeries, depth);
+            needed[candleSeries] = Math.Max(needed.GetValueOrDefault(candleSeries), depth);
         }
 
         foreach (CandleSeries candleSeries in needed.Keys.ToList())
