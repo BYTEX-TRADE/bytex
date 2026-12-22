@@ -1,0 +1,42 @@
+{
+  "engine": {
+    "runId": "astrorehan-ichimoku-supertrend-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["10000 USDT"],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillModelSeed": 42,
+      "feeModel": {
+        "kind": "percent",
+        "rate": 0.001
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Ichimoku Supertrend Breakout",
+      "payload": {
+        "documentPath": "./examples/community/astrorehan-ichimoku-supertrend-breakout/strategy.json",
+        "strategyId": "IchimokuSupertrendBreakout-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
