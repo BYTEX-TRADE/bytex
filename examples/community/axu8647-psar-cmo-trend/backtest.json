@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "axu8647-psar-cmo-trend",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "PSAR flip with CMO gate",
+      "payload": {
+        "documentPath": "examples/community/axu8647-psar-cmo-trend/strategy.json",
+        "strategyId": "PsarCmoTrend-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
