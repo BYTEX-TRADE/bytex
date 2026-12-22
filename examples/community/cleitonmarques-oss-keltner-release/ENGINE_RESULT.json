@@ -1,0 +1,116 @@
+{
+  "source": "synthetic seed=42 (NOT market data)",
+  "candles": 500,
+  "config": {
+    "atr_period": 14,
+    "band_multiplier": 1.5,
+    "compression_bars": 5,
+    "ema_period": 20,
+    "fee_bps": 10,
+    "max_extension_atr": 1.0,
+    "notes": "Starting parameters, not optimized. Fees/slippage charged on entry and exit. One position at a time; exit on close back inside the channel.",
+    "position_size_fraction": 1.0,
+    "slippage_bps": 5
+  },
+  "trades": 12,
+  "win_rate": 0.3333,
+  "total_net_return_pct": 1.5943,
+  "trade_list": [
+    {
+      "side": -1,
+      "entry_index": 105,
+      "entry_price": 111.52801436645588,
+      "exit_index": 106,
+      "exit_price": 112.37954149718693,
+      "net_return": -0.010635096308028277
+    },
+    {
+      "side": 1,
+      "entry_index": 115,
+      "entry_price": 115.46294467978062,
+      "exit_index": 116,
+      "exit_price": 115.11682721869663,
+      "net_return": -0.00599764969656624
+    },
+    {
+      "side": -1,
+      "entry_index": 134,
+      "entry_price": 112.8398790050563,
+      "exit_index": 141,
+      "exit_price": 111.76423632425964,
+      "net_return": 0.006532469285512657
+    },
+    {
+      "side": -1,
+      "entry_index": 174,
+      "entry_price": 104.67781605419694,
+      "exit_index": 179,
+      "exit_price": 104.51122077170372,
+      "net_return": -0.001408494858099016
+    },
+    {
+      "side": -1,
+      "entry_index": 192,
+      "entry_price": 103.40347982303537,
+      "exit_index": 193,
+      "exit_price": 103.63737242664891,
+      "net_return": -0.005261941319710248
+    },
+    {
+      "side": -1,
+      "entry_index": 247,
+      "entry_price": 92.65177169339164,
+      "exit_index": 256,
+      "exit_price": 92.0351451603479,
+      "net_return": 0.0036553129181848857
+    },
+    {
+      "side": -1,
+      "entry_index": 277,
+      "entry_price": 90.66493146535981,
+      "exit_index": 278,
+      "exit_price": 90.65152408693052,
+      "net_return": -0.0028521216724857164
+    },
+    {
+      "side": 1,
+      "entry_index": 343,
+      "entry_price": 92.91317425739713,
+      "exit_index": 344,
+      "exit_price": 92.9506259115939,
+      "net_return": -0.002596917719192124
+    },
+    {
+      "side": -1,
+      "entry_index": 369,
+      "entry_price": 90.73350433595364,
+      "exit_index": 378,
+      "exit_price": 89.1703253768794,
+      "net_return": 0.014228244081550549
+    },
+    {
+      "side": -1,
+      "entry_index": 399,
+      "entry_price": 87.4930285812462,
+      "exit_index": 404,
+      "exit_price": 87.71594948540626,
+      "net_return": -0.0055478704735093505
+    },
+    {
+      "side": -1,
+      "entry_index": 444,
+      "entry_price": 82.16439448209476,
+      "exit_index": 459,
+      "exit_price": 79.6495958492475,
+      "net_return": 0.02760691493801837
+    },
+    {
+      "side": 1,
+      "entry_index": 484,
+      "entry_price": 82.27425689687104,
+      "exit_index": 489,
+      "exit_price": 82.41494863007071,
+      "net_return": -0.0012899665277313873
+    }
+  ]
+}
