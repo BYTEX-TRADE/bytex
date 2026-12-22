@@ -93,11 +93,29 @@ public sealed class OrderBook
             RequireMarket(delta.MarketKey);
         }
 
+        // After a clear the batch lays out the whole book, level by level. An L1 book keeps one level a side, and each
+        // add replaces it, so it kept whichever level the venue listed last - for a ladder sent best first, the worst.
+        // Within such a rebuild it keeps the best level instead, as it does for a depth snapshot.
+        bool rebuilding = false;
         foreach (OrderBookDelta delta in deltas.Deltas)
         {
+            if (rebuilding && BookType == BookType.L1 && delta.Action is BookAction.Add or BookAction.Update
+                && !delta.Order.Size.IsZero && !AtLeastAsGood(delta.Order))
+            {
+                Sequence = delta.Sequence;
+                TsLast = delta.EventTime;
+                UpdateCount++;
+                continue;
+            }
+
             Apply(delta);
+            rebuilding |= delta.Action == BookAction.Clear;
         }
     }
+
+    private bool AtLeastAsGood(BookOrder order) => order.Side == OrderSide.Buy
+        ? BestBidPrice is not { } bid || order.Price.Value >= bid.Value
+        : BestAskPrice is not { } ask || order.Price.Value <= ask.Value;
 
     public void Apply(OrderBookDepth depth)
     {
