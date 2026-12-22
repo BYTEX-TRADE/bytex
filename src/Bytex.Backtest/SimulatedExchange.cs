@@ -1195,6 +1195,11 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                     {
                         OnUpdated(child, filled.FilledQuantity, child.Price, child.TriggerPrice, ts);
                     }
+                    else
+                    {
+                        // The hold was taken before the entry filled; judge it against the position the entry opened.
+                        PublishHolds(Reserve(child), ts);
+                    }
 
                     // The child was accepted when the list arrived and has been waiting here since; it starts working
                     // under the venue order id its owner already knows, and is not announced as accepted a second time.
