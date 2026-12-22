@@ -1,0 +1,81 @@
+{
+  "schemaVersion": "2.0",
+  "id": "community-seois011011-hue-psar-stoch-swing",
+  "name": "Hull MA + Parabolic SAR Trend + Stochastics Pullback Cross + ATR Exit",
+  "description": "Enters long on SIM BTCUSDT 1-minute bars when close holds above Hull Moving Average (50) and Parabolic SAR (0.02, 0.2) is in a bullish regime while Stochastic %K(14,3) crosses above %D below 65. Protects every entry with a 1.8x ATR stop loss, 2.2R profit target, 1.0R breakeven trail, and a 75-bar time stop.",
+  "metadata": {
+    "template": false,
+    "tags": ["community", "hma", "psar", "stochastics", "pullback", "atr"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending",
+    "author": "seois011011-hue"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "hmaPeriod", "type": "int", "label": "HMA period", "value": "50", "min": "10", "max": "200", "step": "5" },
+    { "name": "psarStep", "type": "decimal", "label": "Parabolic SAR step", "value": "0.02", "min": "0.005", "max": "0.1", "step": "0.005" },
+    { "name": "psarMax", "type": "decimal", "label": "Parabolic SAR maximum", "value": "0.2", "min": "0.05", "max": "0.5", "step": "0.05" },
+    { "name": "stochK", "type": "int", "label": "Stochastics %K period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "stochD", "type": "int", "label": "Stochastics %D period", "value": "3", "min": "2", "max": "15", "step": "1" },
+    { "name": "maxStochK", "type": "decimal", "label": "Maximum %K at entry", "value": "65", "min": "20", "max": "95", "step": "5" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "atrStopMultiple", "type": "decimal", "label": "Stop distance (x ATR)", "value": "1.8", "min": "0.5", "max": "6.0", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Target (R multiple)", "value": "2.2", "min": "0.5", "max": "5.0", "step": "0.1" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "75", "min": "0", "max": "1440", "step": "5" },
+    { "name": "tradeSize", "type": "decimal", "label": "Order size (BTC)", "value": "0.25", "min": "0.01", "max": "10", "step": "0.05" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "hma", "type": "ind.hma", "params": { "period": { "$param": "hmaPeriod" } } },
+    { "id": "psar", "type": "ind.psar", "params": { "step": { "$param": "psarStep" }, "maximum": { "$param": "psarMax" } } },
+    { "id": "stoch", "type": "ind.stoch", "params": { "k": { "$param": "stochK" }, "d": { "$param": "stochD" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "aboveHma", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "psarBullish", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "stochCrossUp", "type": "cond.cross", "params": { "direction": "above" } },
+    { "id": "stochBelowCap", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "maxStochK" } } },
+    { "id": "canEnter", "type": "risk.maxPositions", "params": { "max": 1, "thisInstrumentOnly": true } },
+    { "id": "trendGate", "type": "cond.all" },
+    { "id": "entrySignal", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": true, "sizing": { "mode": "fixed", "value": { "$param": "tradeSize" } } } },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "atrStopMultiple" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": 1.0, "to": "breakeven", "value": 0.0 },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "hma:bars" },
+    { "from": "bars:bars", "to": "psar:bars" },
+    { "from": "bars:bars", "to": "stoch:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "aboveHma:a" },
+    { "from": "hma:value", "to": "aboveHma:b" },
+    { "from": "psar:direction", "to": "psarBullish:a" },
+    { "from": "stoch:k", "to": "stochCrossUp:value" },
+    { "from": "stoch:d", "to": "stochCrossUp:reference" },
+    { "from": "stoch:k", "to": "stochBelowCap:a" },
+    { "from": "aboveHma:out", "to": "trendGate:a" },
+    { "from": "psarBullish:out", "to": "trendGate:b" },
+    { "from": "canEnter:ok", "to": "trendGate:c" },
+    { "from": "stochCrossUp:out", "to": "entrySignal:a" },
+    { "from": "stochBelowCap:out", "to": "entrySignal:b" },
+    { "from": "trendGate:out", "to": "entrySignal:c" },
+    { "from": "entrySignal:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "repeat": { "enabled": true }
+}
