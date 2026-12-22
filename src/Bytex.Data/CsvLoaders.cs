@@ -208,6 +208,7 @@ public static class CsvLoader
         List<string> fields = new();
         System.Text.StringBuilder current = new();
         bool quoted = false;
+        bool wasQuoted = false;
         bool closed = false;
         while (true)
         {
@@ -242,8 +243,9 @@ public static class CsvLoader
             }
             else if (c == separator)
             {
-                fields.Add(current.ToString().Trim());
+                fields.Add(wasQuoted ? current.ToString() : current.ToString().Trim());
                 current.Clear();
+                wasQuoted = false;
                 closed = false;
             }
             else if (c is '\r' or '\n')
@@ -270,6 +272,7 @@ public static class CsvLoader
                 }
 
                 quoted = true;
+                wasQuoted = true;
             }
             else if (current.Length != 0 || !char.IsWhiteSpace(c))
             {
@@ -277,7 +280,7 @@ public static class CsvLoader
             }
         }
 
-        fields.Add(current.ToString().Trim());
+        fields.Add(wasQuoted ? current.ToString() : current.ToString().Trim());
         return [.. fields];
     }
 
