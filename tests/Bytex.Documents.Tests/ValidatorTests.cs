@@ -461,7 +461,26 @@ public class ValidatorTests
         Block(two with { Transitions = [new TransitionDef { From = "hunting", To = "nowhere", On = "buy:filled" }] }, Codes.TransitionInvalid);
         Block(two with { Transitions = [new TransitionDef { From = "hunting", To = "holding", On = "buy:nothing" }] }, Codes.TransitionInvalid);
         Block(two with { Transitions = [new TransitionDef { From = "hunting", To = "holding", On = "buy:fillPrice" }] }, Codes.TransitionInvalid);
-        Assert.True(Check(two with { Transitions = [new TransitionDef { From = "hunting", To = "holding", On = "buy:filled" }] }).IsValid);
+        Assert.True(Check(two with { Transitions = [new TransitionDef { From = "hunting", To = "holding", On = "above:out" }] }).IsValid);
+    }
+
+    [Fact]
+    public void A_transition_fires_only_on_a_node_that_runs_in_the_phase_it_leaves()
+    {
+        // buy runs only in holding, so while hunting is active nothing ever publishes buy:filled and the phase is never left.
+        StrategyDocument doc = Sound() with
+        {
+            Phases = [new PhaseDef { Id = "hunting", Initial = true, Nodes = ["above"] }, new PhaseDef { Id = "holding", Nodes = ["buy"] }],
+            Transitions = [new TransitionDef { From = "hunting", To = "holding", On = "buy:filled" }],
+        };
+
+        Finding blocked = Block(doc, Codes.TransitionInvalid);
+        Assert.Equal("buy", blocked.NodeId);
+        Assert.Equal("filled", blocked.Port);
+
+        // A node outside every phase always runs, and one listed in the phase being left runs there.
+        Assert.True(Check(doc with { Phases = [doc.Phases[0], doc.Phases[1] with { Nodes = [] }] }).IsValid);
+        Assert.True(Check(doc with { Phases = [doc.Phases[0] with { Nodes = ["above", "buy"] }, doc.Phases[1] with { Nodes = [] }] }).IsValid);
     }
 
     [Fact]
