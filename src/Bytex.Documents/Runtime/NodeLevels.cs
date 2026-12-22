@@ -384,6 +384,8 @@ public sealed class TrackedOrder
         submittedAt = SubmittedAt,
         working = IsWorking,
         pendingFilled = PendingFilled,
+        pendingRejected = PendingRejected,
+        lastReason = PendingRejected ? LastReason : null,
         position = PositionId?.Value,
         fillPrice = FillPrice,
         worked = IsWorked,
@@ -398,9 +400,11 @@ public sealed class TrackedOrder
         Id = null;
         PositionId = null;
         FillPrice = null;
-        PendingSubmitted = PendingRejected = false;
+        PendingSubmitted = false;
         PendingFilled = state.TryGetProperty("pendingFilled", out JsonElement pending) && pending.ValueKind == JsonValueKind.True;
-        LastReason = null;
+        PendingRejected = state.TryGetProperty("pendingRejected", out JsonElement rejected) && rejected.ValueKind == JsonValueKind.True;
+        LastReason = PendingRejected && state.TryGetProperty("lastReason", out JsonElement reason) && reason.ValueKind == JsonValueKind.String
+            ? reason.GetString() : null;
         if (state.TryGetProperty("id", out JsonElement id) && id.ValueKind == JsonValueKind.String)
         {
             Id = new ClientOrderId(id.GetString()!);
