@@ -239,21 +239,27 @@ internal static class DataNodes
 
             if (open)
             {
-                if (_openedAtIndex < 0)
+                // A position this node never saw open: adopted at start, or restored with the node's state gone. It is
+                // held from the first bar that closed after it opened, as it would have been had the node heard it open:
+                // a warm-up replays bars from before it existed, and those are not bars it was held for.
+                if (_openedAtIndex < 0 && (_tracked == position!.Id || !ctx.IsBarClose || ctx.Bar.EventTime > position.TsOpened))
                 {
-                    // A position this node never saw open: adopted at start, or restored with the node's state gone.
                     _openedAtIndex = ctx.Index;
                     _adds = Math.Max(_adds, 1);
                 }
 
-                _tracked = position!.Id;
-                _previousSize = position.Quantity.Value;
+                if (_openedAtIndex >= 0)
+                {
+                    _tracked = position!.Id;
+                    _previousSize = position.Quantity.Value;
+                    ctx.Set("barsHeld", (decimal)(ctx.Index - _openedAtIndex));
+                }
+
                 decimal? mark = MarketPrice(ctx);
                 decimal entry = position!.AvgPxOpen;
                 ctx.Set("quantity", position.Quantity);
                 ctx.Set("avgEntry", RequireInstrument().MakePrice(entry));
                 ctx.Set("adds", (decimal)_adds);
-                ctx.Set("barsHeld", (decimal)(ctx.Index - _openedAtIndex));
                 if (entry != 0m && mark is { } last)
                 {
                     decimal move = (last - entry) / entry * Scales.Percent;

@@ -2,6 +2,7 @@ using Bytex.Backtest;
 using Bytex.Core.Caching;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Positions;
@@ -308,5 +309,72 @@ public sealed class PositionNodeTests
 
         Assert.DoesNotContain(restarted.Decisions, d => d.Kind == "close");
         Assert.Equal(price, restarted.LastValues["pos:lastExitPrice"]);
+    }
+
+    /// <summary>
+    /// A position the node never heard open - adopted at start, or found with the document's state gone - is held from
+    /// the bar after it opened, not from the first warm-up bar. The warm-up replays bars from before the position
+    /// existed, and counting them would make a time stop read a position minutes old as one held for the whole replay.
+    /// </summary>
+    [Fact]
+    public void An_adopted_position_is_not_held_through_warm_up_bars_from_before_it_opened()
+    {
+        const string ReadThePosition = """
+            {
+              "schemaVersion": "2.0",
+              "id": "read-the-position",
+              "name": "Read an adopted position",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "ema", "type": "ind.ema", "params": { "period": 20 } },
+                { "id": "never", "type": "cond.compare", "params": { "op": "lt", "value": 0 } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } },
+                { "id": "pos", "type": "data.position" }
+              ],
+              "edges": [
+                { "from": "bars:bars", "to": "ema:bars" },
+                { "from": "ema:value", "to": "never:a" },
+                { "from": "never:out", "to": "buy:trigger" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        Instrument instrument = Fixtures.BtcUsdt();
+        IReadOnlyList<Bar> bars = Fixtures.RandomWalkBars(instrument, Fixtures.MinuteBars(instrument), 31);
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "adopted-position" });
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Cash,
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
+        });
+
+        // Bought at the close of bar 24 of the 30 the warm-up replays: bars 25 to 29 closed while it was held.
+        UnixNanos filledAt = bars[24].EventTime;
+        StrategyId owner = new("Doc-001");
+        OrderFilled fill = new(new ModuleHostId("Host-001"), owner, instrument.Id, new ClientOrderId("before-start"),
+            new VenueOrderId("venue-1"), new AccountId("SIM-001"), new TradeId("trade-1"), new PositionId("adopted"),
+            OrderSide.Buy, OrderType.Market, instrument.MakeQuantity(0.05m), bars[24].Close, instrument.QuoteCurrency,
+            Money.Zero(instrument.SettlementCurrency), LiquiditySide.Taker, Guid.NewGuid(), filledAt, filledAt);
+        engine.TradingRuntime.Cache.AddPosition(new Position(instrument, fill));
+
+        engine.AddData([bars[30]]);
+        DocumentStrategy strategy = new(new DocumentStrategyConfig
+        {
+            Document = DocumentJson.Deserialize(ReadThePosition),
+            StrategyId = owner,
+            WarmupHistory = bars.Take(30).ToList(),
+        });
+        engine.AddStrategy(strategy);
+        engine.Run();
+
+        // The first live bar is the sixth to close since the fill; an uninterrupted run, which heard the position open,
+        // starts counting at the first of them and reads five.
+        Assert.Equal(true, strategy.LastValues["pos:open"]);
+        Assert.Equal(5m, strategy.LastValues["pos:barsHeld"]);
     }
 }
