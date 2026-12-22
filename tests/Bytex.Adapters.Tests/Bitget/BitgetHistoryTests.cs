@@ -235,7 +235,8 @@ public sealed class BitgetHistoryTests
         Assert.Equal(atVenue, bars.Count);
         Assert.Equal(UnixNanos.FromMilliseconds(OpenOf(0) + MinuteMs), bars[0].EventTime);
         Assert.Equal(UnixNanos.FromMilliseconds(OpenOf(atVenue - 1) + MinuteMs), bars[^1].EventTime);
-        Assert.Equal(3, server.RequestsTo(BitgetHistory.FuturesHistoryCandlesPath).Count);
+        // A fourth request confirms no bar opened before OpenOf(0) and closed exactly at start.
+        Assert.Equal(4, server.RequestsTo(BitgetHistory.FuturesHistoryCandlesPath).Count);
     }
 
     [Fact]
@@ -563,5 +564,21 @@ public sealed class BitgetHistoryTests
             DateTimeOffset.FromUnixTimeMilliseconds(OpenOf(4)));
 
         Assert.Equal(5, bars.Count);
+    }
+
+    [Fact]
+    public async Task Start_aligned_with_a_bar_open_still_includes_the_bar_closing_at_start()
+    {
+        await using LoopbackServer server = Venue(barsAtVenue: 250);
+        using BitgetHttp http = Http(server);
+        UnixNanos start = UnixNanos.FromMilliseconds(OpenOf(50));
+        UnixNanos end = UnixNanos.FromMilliseconds(OpenOf(249));
+        UnixNanos now = UnixNanos.FromMilliseconds(OpenOf(250));
+
+        IReadOnlyList<Bar> bars = await BitgetHistory.FetchBarsAsync(http, Contract(), _candleSeries, start, end, null, now);
+
+        Assert.Equal(201, bars.Count);
+        Assert.Equal(start, bars[0].EventTime);
+        Assert.Equal(now, bars[^1].EventTime);
     }
 }

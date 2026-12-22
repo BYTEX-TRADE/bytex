@@ -132,7 +132,7 @@ public static class BitgetHistory
 
             // Bitget caps long intervals by elapsed days as well as row count. A short page may
             // have a predecessor. Require strictly older pages even if the server ignores endTime.
-            if (count == 0 || oldest >= endExclusiveMs || (startMs is { } s && oldest <= s))
+            if (count == 0 || oldest >= endExclusiveMs || (startMs is { } s && oldest < s))
             {
                 break;
             }
