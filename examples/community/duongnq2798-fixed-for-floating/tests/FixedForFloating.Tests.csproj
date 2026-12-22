@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../FixedForFloating.csproj" />
+    <ProjectReference Include="../tool/FixedForFloating.Tool.csproj" />
     <ProjectReference Include="../../../../src/Bytex.Core/Bytex.Core.csproj" />
     <ProjectReference Include="../../../../src/Bytex.Backtest/Bytex.Backtest.csproj" />
   </ItemGroup>

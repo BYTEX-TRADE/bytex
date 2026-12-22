@@ -1,12 +1,12 @@
 # Research log
 
-Everything from "Pass criteria" up to "Holdout" was written before any 2025 or 2026 data was downloaded, except the first paragraph under "What was tried", which a review asked for.
+Everything from "Pass criteria" up to "Holdout" was written before any 2025 or 2026 data was downloaded, except the first paragraph under "What was tried" and the bracket on unrounded figures under "What development says", which reviews asked for.
 
 ## Protocol
 
 - Development: 2021-01 to 2024-12. Every choice was made on it. Holdout: 2025-01 to 2026-11, with nothing tuned on it.
-- `freeze.sha256` holds the SHA-256 of the strategy source and `backtest.json` as they were at the freeze, with LF line endings. The criteria have no hash. Everything reaches Git in one commit, so the order of events is my statement, not something the repository can prove.
-- Two of those files have changed since, for the reasons given under "Holdout". Undoing the changes gives the frozen hashes back:
+- `freeze.sha256` holds the SHA-256 of the strategy source and `backtest.json` as they were at the freeze, with LF line endings. The criteria have no hash. The hashes cannot prove the order of events, because the frozen hashes and the holdout result reached Git in the same commit. The order is my statement.
+- Two of those files have changed since, for the reasons given under "Holdout". Undoing the changes gives the frozen hashes back. `verify` does that and prints a line for each of the six files. By hand, on files with LF line endings:
 
 ```sh
 sed 's/"closePositionsAtEnd": false/"closePositionsAtEnd": true/' backtest.json | sha256sum
@@ -58,7 +58,7 @@ No parameter of the swap rule (half-life, look-back, hurdle, band, days) was cha
 ## What development says before the holdout is opened
 
 - The rule made 9.2% in four years with a 5.9% drawdown.
-- The control that always receives floating made 19.4%, twice as much. 18.0 points of that came in 2021. From 2022 to 2024 the rule made about 5.8% and the control about 1.3%.
+- The control that always receives floating made 19.4%, twice as much. 18.0 points of that came in 2021. From 2022 to 2024 the rule made about 5.8% and the control about 1.3% (compounded from rounded yearly figures; unrounded it is 5.9% and 1.2%).
 - So the rule is not shown to earn more. What it shows is a smaller drawdown and less dependence on one boom.
 
 ## Holdout

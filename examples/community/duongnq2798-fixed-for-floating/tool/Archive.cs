@@ -19,6 +19,12 @@ internal static class Archive
     private const int Attempts = 5;
     private const long MillisecondsPerHour = 3_600_000;
 
+    /// <summary>
+    /// Written last, so a catalog without it was never finished. It holds the lines to print again and, at the end,
+    /// what the catalog was built from.
+    /// </summary>
+    private const string Marker = "complete.txt";
+
     /// <summary>Binance delivers its quarterly futures at 08:00 UTC on the date in the symbol.</summary>
     private static readonly TimeSpan DeliveryTime = TimeSpan.FromHours(8);
 
@@ -32,23 +38,31 @@ internal static class Archive
         public string Month => System.IO.Path.GetFileNameWithoutExtension(Path)[^7..];
     }
 
-    public static async Task<int> PrepareAsync(string manifest, string archive, string catalog, string? until)
+    public static async Task<int> PrepareAsync(string manifest, string archive, string catalog, string? until, TextWriter output)
     {
-        if (Directory.Exists(catalog) && Directory.EnumerateFileSystemEntries(catalog).Any())
-        {
-            Console.Error.WriteLine($"{catalog} is not empty. Delete it first: a catalog is only ever built from scratch.");
-            return 1;
-        }
-
         List<Pinned> files = [.. File.ReadLines(manifest)
             .Select(line => line.Split("  ", 2))
             .Select(parts => new Pinned(parts[0], parts[1]))
             .Where(file => until is null || string.CompareOrdinal(file.Month, until) <= 0)];
+        byte[] list = Encoding.UTF8.GetBytes(string.Join('\n', files.Select(file => $"{file.Sha256}  {file.Path}")));
+        string source = $"Built from {files.Count} pinned files, list {Convert.ToHexStringLower(SHA256.HashData(list))}";
+        string marker = Path.Combine(catalog, Marker);
+        if (File.Exists(marker) && await File.ReadAllLinesAsync(marker) is [.. var done, var built] && built == source)
+        {
+            await output.WriteLineAsync($"{catalog} is complete already. Nothing to download or build. To build it again, delete that directory.\n{string.Join('\n', done)}");
+            return 0;
+        }
+
         Directory.CreateDirectory(archive);
         using HttpClient http = new() { Timeout = TimeSpan.FromSeconds(60) };
         await Parallel.ForEachAsync(files, new ParallelOptions { MaxDegreeOfParallelism = Downloads },
             async (file, ct) => await FetchAsync(http, file, archive, ct));
-        Console.WriteLine($"{files.Count} files match their pinned SHA-256.");
+        await output.WriteLineAsync($"{files.Count} files match their pinned SHA-256.");
+        if (Directory.Exists(catalog))
+        {
+            await output.WriteLineAsync($"{catalog} was not finished or was built from other files. Building it again.");
+            Directory.Delete(catalog, recursive: true);
+        }
 
         MarketArchive store = new(catalog);
         using IncrementalHash digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -77,8 +91,9 @@ internal static class Archive
             rates += funding.Count;
         }
 
-        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Wrote {bars} hourly bars and {rates} funding rates to {catalog}."));
-        Console.WriteLine($"Content digest {Convert.ToHexStringLower(digest.GetHashAndReset())}");
+        string[] contents = [string.Create(CultureInfo.InvariantCulture, $"{bars} hourly bars and {rates} funding rates"), $"Content digest {Convert.ToHexStringLower(digest.GetHashAndReset())}"];
+        await File.WriteAllLinesAsync(marker, [.. contents, source]);
+        await output.WriteLineAsync(string.Join('\n', contents));
         return 0;
     }
 

@@ -6,6 +6,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="FixedForFloating.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../FixedForFloating.csproj" />
     <ProjectReference Include="../../../../src/Bytex.Core/Bytex.Core.csproj" />
     <ProjectReference Include="../../../../src/Bytex.Data/Bytex.Data.csproj" />

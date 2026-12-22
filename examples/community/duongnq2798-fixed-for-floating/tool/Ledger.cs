@@ -205,14 +205,16 @@ internal sealed class Ledger
         [.. result.GetProperty("funding").EnumerateArray().Select(row => new Payment(
             Time(row, "timestamp"), Symbol(row), Number(row, "rate"), Number(row, "quantity"), Number(row, "price"), Number(row, "amount")))];
 
+    public static List<(UnixNanos Time, decimal Equity)> ReadEquity(JsonElement result) =>
+        [.. result.GetProperty("equityCurves").GetProperty("USDT").EnumerateArray().Select(point => (Time(point, "timestamp"), Number(point, "equity")))];
+
     public static UnixNanos Time(JsonElement row, string field) => new(row.GetProperty(field).GetInt64());
 
     /// <summary>A result holds totals as numbers and prices, quantities and money as text such as "12.5 USDT".</summary>
-    public static decimal Number(JsonElement row, string field)
-    {
-        JsonElement value = row.GetProperty(field);
-        return value.ValueKind == JsonValueKind.Number ? value.GetDecimal() : decimal.Parse(value.GetString()!.Split(' ')[0], CultureInfo.InvariantCulture);
-    }
+    public static decimal Number(JsonElement row, string field) => Amount(row.GetProperty(field));
 
-    private static string Symbol(JsonElement row) => row.GetProperty("marketKey").GetString()!.Split('/')[^1];
+    public static decimal Amount(JsonElement value) =>
+        value.ValueKind == JsonValueKind.Number ? value.GetDecimal() : decimal.Parse(value.GetString()!.Split(' ')[0], CultureInfo.InvariantCulture);
+
+    public static string Symbol(JsonElement row) => row.GetProperty("marketKey").GetString()!.Split('/')[^1];
 }

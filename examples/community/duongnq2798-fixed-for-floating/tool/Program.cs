@@ -15,16 +15,20 @@ try
     {
         case "prepare":
             // --until 2024-12 leaves the holdout out of the catalog altogether.
-            return await Archive.PrepareAsync($"{Entry}/data.sha256", $"{Work}/archive", $"{Work}/catalog", Option("--until", null));
+            return await Archive.PrepareAsync($"{Entry}/data.sha256", $"{Work}/archive", $"{Work}/catalog", Option("--until", null), Console.Out);
+
+        case "verify" when args.Contains("--offline"):
+            // Only the two committed files: no download, no catalog, no fresh run.
+            return await Accounts.VerifyAsync(Option("--committed", $"{Entry}/result.json")!, $"{Entry}/backtest.json", Console.Out);
 
         case "verify":
-            return await Audit.VerifyAsync(Option("--fresh", $"{Work}/reports/fixed-for-floating/result.json")!, Option("--committed", $"{Entry}/result.json")!, $"{Work}/catalog");
+            return await Audit.VerifyAsync(Entry, Option("--fresh", $"{Work}/reports/fixed-for-floating/result.json")!, Option("--committed", $"{Entry}/result.json")!, $"{Work}/catalog", Console.Out);
 
         case "study":
             return await Study.RunAsync($"{Entry}/backtest.json", Option("--window", "development")!);
 
         default:
-            Console.Error.WriteLine("Usage, from the repository root: prepare [--until yyyy-MM] | verify [--fresh file] [--committed file] | study [--window development|holdout]");
+            Console.Error.WriteLine("Usage, from the repository root: prepare [--until yyyy-MM] | verify [--offline] [--fresh file] [--committed file] | study [--window development|holdout]");
             return 2;
     }
 }

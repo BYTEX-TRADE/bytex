@@ -5,7 +5,10 @@ using Bytex.Core.Model.Primitives;
 
 namespace FixedForFloating.Tool;
 
-/// <summary>Checks a fresh result against the committed one and against the money rebuilt from its fills and the catalog.</summary>
+/// <summary>
+/// Checks the frozen files, then a fresh result against the committed one and against the money rebuilt from its fills
+/// and the catalog.
+/// </summary>
 internal static class Audit
 {
     private const decimal ChargedPerFill = 0.001m;
@@ -22,71 +25,76 @@ internal static class Audit
     /// <summary>Binary floating point, compared to ten decimals so that another processor's last bit is not a difference.</summary>
     private static readonly string[] Ratios = ["sharpeRatio", "sortinoRatio"];
 
-    public static async Task<int> VerifyAsync(string freshPath, string committedPath, string catalogPath)
+    public static async Task<int> VerifyAsync(string entry, string freshPath, string committedPath, string catalogPath, TextWriter output)
     {
+        Checks checks = new(output);
+        Freeze.Check(entry, checks);
+
         using JsonDocument freshFile = JsonDocument.Parse(await File.ReadAllBytesAsync(freshPath));
         using JsonDocument committedFile = JsonDocument.Parse(await File.ReadAllBytesAsync(committedPath));
         JsonElement fresh = freshFile.RootElement;
-        int failures = 0;
-
-        void Check(bool ok, FormattableString what)
-        {
-            failures += ok ? 0 : 1;
-            Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {what.ToString(CultureInfo.InvariantCulture)}");
-        }
-
         List<string> different = Differences(fresh, committedFile.RootElement);
-        Check(different.Count == 0, $"Same as the committed result, {string.Join(", ", TimeVarying)} apart. Different fields: {(different.Count == 0 ? "none" : string.Join(", ", different))}");
-        Check(fresh.GetProperty("faultedStrategies").GetArrayLength() == 0 && fresh.GetProperty("liquidations").GetArrayLength() == 0, $"No faulted strategy and no liquidation");
+        checks.Add(different.Count == 0, $"Same as the committed result, {string.Join(", ", TimeVarying)} apart. Different fields: {(different.Count == 0 ? "none" : string.Join(", ", different))}");
+        checks.Add(fresh.GetProperty("faultedStrategies").GetArrayLength() == 0 && fresh.GetProperty("liquidations").GetArrayLength() == 0, $"No faulted strategy and no liquidation");
 
         JsonElement usdt = fresh.GetProperty("currencies").EnumerateArray().Single();
         decimal start = Ledger.Number(usdt, "startingBalance");
         List<Fill> fills = Ledger.ReadFills(fresh);
         List<Payment> payments = Ledger.ReadPayments(fresh);
-        List<(UnixNanos Time, decimal Equity)> reported = [.. fresh.GetProperty("equityCurves").GetProperty("USDT").EnumerateArray().Select(p => (Ledger.Time(p, "timestamp"), Ledger.Number(p, "equity")))];
+        List<(UnixNanos Time, decimal Equity)> reported = Ledger.ReadEquity(fresh);
         Ledger ledger = await Ledger.ReplayAsync(start, fills, catalogPath, reported[^1].Time);
         Curve curve = new(start, ledger.Equity);
 
-        Check(ledger.WrongFills == 0, $"All {fills.Count} fills are at the catalog's opening price of the hour after the order was sent");
-        Check(fills.TrueForAll(f => Math.Abs(f.Commission - (Math.Abs(f.Quantity) * f.Price * ChargedPerFill)) < 0.0001m), $"Every fill was charged {ChargedPerFill * 10_000m:0} bp of its value, {fills.Sum(f => f.Commission):0.00} USDT in total");
-        Check(SamePayments(ledger.Payments, payments), $"The {payments.Count} funding payments are the ones the catalog's rates and closes give on the rebuilt positions, {payments.Sum(p => p.Amount):0.00} USDT in total");
+        checks.Add(ledger.WrongFills == 0, $"All {fills.Count} fills are at the catalog's opening price of the hour after the order was sent");
+        checks.Add(fills.TrueForAll(f => Math.Abs(f.Commission - (Math.Abs(f.Quantity) * f.Price * ChargedPerFill)) < 0.0001m), $"Every fill was charged {ChargedPerFill * 10_000m:0} bp of its value, {fills.Sum(f => f.Commission):0.00} USDT in total");
+        checks.Add(SamePayments(ledger.Payments, payments), $"The {payments.Count} funding payments are the ones the catalog's rates and closes give on the rebuilt positions, {payments.Sum(p => p.Amount):0.00} USDT in total");
         decimal gap = LargestDifference(ledger.Equity, reported);
-        Check(gap < Cent, $"Equity rebuilt from fills, closes and funding rates at {reported.Count} points, largest difference {gap:0.000000} USDT, final {curve.End:0.00}");
+        checks.Add(gap < Cent, $"Equity rebuilt from fills, closes and funding rates at {reported.Count} points, largest difference {gap:0.000000} USDT, final {curve.End:0.00}");
         (decimal money, decimal share) = curve.Drawdown();
-        Check(Math.Abs(money - Ledger.Number(usdt, "maxDrawdown")) < Cent, $"Maximum drawdown on the rebuilt equity: {money:0.00} USDT, {share * 100m:0.00}%");
-        Check(ledger.LargestGap <= LargestGapAllowed, $"One leg never stood without the other for more than 10% of equity at the end of an hour; the most was {ledger.LargestGap * 100m:0.0}%");
-        Check(ledger.ClosestToDelivery >= TimeSpan.FromDays(1), $"No dated future was held in its last day; the closest was {ledger.ClosestToDelivery.TotalDays:0.0} days before delivery");
+        checks.Add(Math.Abs(money - Ledger.Number(usdt, "maxDrawdown")) < Cent, $"Maximum drawdown on the rebuilt equity: {money:0.00} USDT, {share * 100m:0.00}%");
+        checks.Add(ledger.LargestGap <= LargestGapAllowed, $"One leg never stood without the other for more than 10% of equity at the end of an hour; the most was {ledger.LargestGap * 100m:0.0}%");
+        checks.Add(ledger.ClosestToDelivery >= TimeSpan.FromDays(1), $"No dated future was held in its last day; the closest was {ledger.ClosestToDelivery.TotalDays:0.0} days before delivery");
 
-        Console.WriteLine();
-        Print($"Peak gross exposure {ledger.LargestExposure:0.00} times equity. Positions closed by reason: {Reasons(fresh)}");
-        Console.WriteLine();
-        Console.WriteLine("| Window | Return % | Max DD % | Sharpe | Fills | Legs USDT | Funding USDT | Costs USDT |");
-        Console.WriteLine("|---|---|---|---|---|---|---|---|");
-        foreach (bool development in new[] { true, false })
-        {
-            Curve part = curve.Part(development);
-            decimal funding = ledger.Payments.Where(p => p.Time < Curve.Holdout == development).Sum(p => p.Amount);
-            List<Fill> inside = [.. fills.Where(f => f.Time < Curve.Holdout == development)];
-            decimal costs = inside.Sum(f => f.Commission);
-            Print($"| {(development ? "development" : "holdout")} | {part.Return * 100m:0.00} | {part.Drawdown().Share * 100m:0.00} | {part.Sharpe():0.00} | {inside.Count} | {part.End - part.Start - funding + costs:0} | {funding:0} | {-costs:0} |");
-        }
-
-        Console.WriteLine();
+        checks.Print($"");
+        checks.Print($"Peak gross exposure {ledger.LargestExposure:0.00} times equity. Positions closed by reason: {Reasons(fresh)}");
+        PrintWindows(curve, fills, ledger.Payments, checks);
+        checks.Print($"");
         foreach ((int year, decimal result) in curve.Years())
         {
-            Print($"{year}: {result * 100m:0.00}%");
+            checks.Print($"{year}: {result * 100m:0.00}%");
         }
 
-        Console.WriteLine();
-        Console.WriteLine("| Coin | Opened | Closed | Contracts | Legs | Funding | Costs | Net USDT |");
-        Console.WriteLine("|---|---|---|---|---|---|---|---|");
+        checks.Print($"");
+        checks.Print($"| Coin | Opened | Closed | Contracts | Legs | Funding | Costs | Net USDT |");
+        checks.Print($"|---|---|---|---|---|---|---|---|");
         foreach (Trade t in ledger.Trades)
         {
-            Print($"| {t.Coin} | {t.Opened.ToDateTimeOffset():yyyy-MM-dd} | {t.Closed?.ToDateTimeOffset():yyyy-MM-dd} | {string.Join(" ", t.Contracts)} | {t.Legs:0} | {t.Funding:0} | {-t.Costs:0} | {t.Net:0} |");
+            checks.Print($"| {t.Coin} | {t.Opened.ToDateTimeOffset():yyyy-MM-dd} | {t.Closed?.ToDateTimeOffset():yyyy-MM-dd} | {string.Join(" ", t.Contracts)} | {t.Legs:0} | {t.Funding:0} | {-t.Costs:0} | {t.Net:0} |");
         }
 
-        Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) failed.");
-        return failures == 0 ? 0 : 1;
+        return checks.Finish();
+    }
+
+    /// <summary>Where the money came from in each window, as in the first table of the README.</summary>
+    public static void PrintWindows(Curve whole, List<Fill> fills, List<Payment> payments, Checks checks)
+    {
+        checks.Print($"");
+        checks.Print($"| % of equity at the start of the window | Price legs | Funding | Costs | Return | Max drawdown, % of peak | Sharpe | Fills |");
+        checks.Print($"|---|---|---|---|---|---|---|---|");
+        Row("development", whole.Part(development: true), time => time < Curve.Holdout);
+        Row("holdout", whole.Part(development: false), time => time >= Curve.Holdout);
+        Row("whole run", whole, _ => true);
+
+        void Row(string name, Curve part, Func<UnixNanos, bool> inside)
+        {
+            List<Fill> traded = [.. fills.Where(f => inside(f.Time))];
+            decimal funding = Share(payments.Where(p => inside(p.Time)).Sum(p => p.Amount));
+            decimal costs = Share(traded.Sum(f => f.Commission));
+            decimal total = part.Return * 100m;
+            checks.Print($"| {name} | {total - funding + costs:+0.00;-0.00} | {funding:+0.00;-0.00} | {-costs:+0.00;-0.00} | {total:+0.00;-0.00} | {part.Drawdown().Share * 100m:0.00} | {part.Sharpe():0.00} | {traded.Count} |");
+
+            decimal Share(decimal money) => money / part.Start * 100m;
+        }
     }
 
     private static bool SamePayments(List<Payment> rebuilt, List<Payment> reported)
@@ -138,6 +146,4 @@ internal static class Audit
 
         return rows;
     }
-
-    private static void Print(FormattableString line) => Console.WriteLine(line.ToString(CultureInfo.InvariantCulture));
 }
