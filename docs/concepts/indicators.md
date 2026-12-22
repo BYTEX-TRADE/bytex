@@ -29,6 +29,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
+| CHOP | `ChoppinessIndex(period)` | `Value`: 0 one-way, 100 choppy, above 100 after a gap; 100 if flat; `period` ≥ 2, default 14 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
 | Linear regression | `LinearRegression(period)` | `Value`, `Slope`, `Intercept`, `RSquared` |
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
@@ -69,6 +70,16 @@ rather than measuring nothing:
 - **The money flow index** needs volume, which a quote does not carry.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
+
+### Choppiness Index
+
+`ChoppinessIndex` is `100 * log10(sum of N true ranges / (highest high - lowest
+low)) / log10(N)` over the last N bars, the current one included. The first bar
+the indicator sees has no previous close, so its true range is high minus low,
+and the first value is on bar N. The value is not clipped: when price gaps into
+the window, the oldest true range includes the gap and the result can exceed
+100. A window with no range at all reads 100. It has no direction, and a
+strategy document has no node for it.
 
 ### Book imbalance
 

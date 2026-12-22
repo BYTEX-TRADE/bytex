@@ -362,6 +362,41 @@ internal static class Reference
         return (upValues, downValues);
     }
 
+    /// <summary>
+    /// Choppiness Index recomputed from scratch per index: the true range is the largest of high - low,
+    /// |high - previous close| and |low - previous close| (high - low on the first bar), and the value is
+    /// 100 * ln(sum / (highest high - lowest low)) / ln(period); 100 when the window has no range.
+    /// </summary>
+    public static decimal?[] Choppiness(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal?[] result = new decimal?[bars.Count];
+        for (int i = period - 1; i < bars.Count; i++)
+        {
+            decimal sum = 0m;
+            decimal highest = decimal.MinValue;
+            decimal lowest = decimal.MaxValue;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                decimal range = bars[j].High - bars[j].Low;
+                if (j > 0)
+                {
+                    range = Math.Max(range, Math.Abs(bars[j].High - bars[j - 1].Close));
+                    range = Math.Max(range, Math.Abs(bars[j].Low - bars[j - 1].Close));
+                }
+
+                sum += range;
+                highest = Math.Max(highest, bars[j].High);
+                lowest = Math.Min(lowest, bars[j].Low);
+            }
+
+            result[i] = highest == lowest
+                ? 100m
+                : (decimal)(100.0 * Math.Log((double)(sum / (highest - lowest))) / Math.Log(period));
+        }
+
+        return result;
+    }
+
     /// <summary>Square root by interval halving; slow, but obviously correct and independent of the engine's Newton iteration.</summary>
     public static decimal SqrtByBisection(decimal value)
     {
