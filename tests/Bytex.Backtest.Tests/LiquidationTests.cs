@@ -173,6 +173,41 @@ public sealed class LiquidationTests
     }
 
     [Fact]
+    public void Multi_strategy_offsetting_legs_on_netting_account_both_close_on_liquidation()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            OmsType = OmsType.Netting,
+            StartingBalances = [new Money(5_200m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        });
+        ScriptedStrategy other = new(new ScriptedStrategyConfig
+        {
+            StrategyId = new StrategyId("Scripted-002"),
+            QuoteSubscriptions = [sim.Id],
+        });
+        other.At(Scripted.Ms(1400), s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(1m))));
+        sim.Engine.AddStrategy(other);
+
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(2m))))
+            .Quote(2000, 45_500.0m, 45_500.0m)
+            .Run();
+
+        IReadOnlyList<Order> closes = sim.Engine.Cache.Orders()
+            .Where(o => o.Tags?.Contains(SimulatedExchange.LiquidationTag) == true)
+            .ToList();
+
+        Assert.Equal(2, closes.Count);
+        Assert.All(closes, o => Assert.True(o.IsReduceOnly));
+        Assert.All(closes, o => Assert.Equal(OrderStatus.Filled, o.Status));
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+        Assert.Equal(2, sim.Positions.Count);
+        Assert.All(sim.Positions, p => Assert.True(p.IsClosed));
+        Assert.Equal(700m, sim.Balance(Currencies.USDT));
+    }
+
+    [Fact]
     public void A_position_the_account_can_still_carry_is_left_alone()
     {
         using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());

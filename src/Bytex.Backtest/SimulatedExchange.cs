@@ -1072,6 +1072,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public decimal NetPosition(MarketKey marketKey) => _positions.TryGetValue(marketKey, out VenuePosition? p) ? p.SignedQuantity : 0m;
 
+    bool IMatchingEngineHost.IsForcedClose(Order order) => _forcedCloses.ContainsValue(order);
+
     public void OnAccepted(Order order, VenueOrderId venueOrderId, UnixNanos ts)
     {
         bool changed = Reserve(order);

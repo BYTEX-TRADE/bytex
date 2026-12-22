@@ -20,6 +20,8 @@ internal interface IMatchingEngineHost
 
     decimal NetPosition(MarketKey marketKey);
 
+    bool IsForcedClose(Order order) => false;
+
     void OnAccepted(Order order, VenueOrderId venueOrderId, UnixNanos ts);
 
     void OnRejected(Order order, string reason, UnixNanos ts);
@@ -649,7 +651,7 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        if (order.IsReduceOnly && !_hedging && !WouldReduce(order))
+        if (order.IsReduceOnly && !_hedging && !_host.IsForcedClose(order) && !WouldReduce(order))
         {
             _host.OnRejected(order, "reduce-only order would increase position", ts);
             return;
@@ -1319,7 +1321,7 @@ internal sealed class OrderMatchingEngine
         decimal? budget = order.IsQuoteQuantity ? RemainingBudget(order) : null;
         decimal target = order.LeavesQuantity.Value;
         decimal planned = 0m;
-        bool reduce = order.IsReduceOnly && !_hedging;
+        bool reduce = order.IsReduceOnly && !_hedging && !_host.IsForcedClose(order);
         decimal capacity = reduce ? (WouldReduce(order) ? Math.Abs(_host.NetPosition(_instrument.Id)) : 0m) : decimal.MaxValue;
         List<(decimal Price, decimal Size)> plan = new();
         foreach ((decimal price, decimal size) in Reachable(order, limit))
@@ -1455,7 +1457,7 @@ internal sealed class OrderMatchingEngine
         // reduced the position would close what was left and open the other side with the rest. It closes at most what
         // is there, and whatever it cannot close is cancelled, as a venue does.
         bool cancelRemainder = false;
-        if (order.IsReduceOnly && !_hedging)
+        if (order.IsReduceOnly && !_hedging && !_host.IsForcedClose(order))
         {
             decimal room = Math.Abs(_host.NetPosition(_instrument.Id));
             if (!WouldReduce(order) || room <= 0m)
