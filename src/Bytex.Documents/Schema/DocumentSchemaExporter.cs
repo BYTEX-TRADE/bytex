@@ -246,7 +246,7 @@ public static class DocumentSchemaExporter
         foreach (ParamSpec spec in specs)
         {
             properties[spec.Name] = ParamSchema(spec);
-            if (spec.Required)
+            if (MustBePresent(spec))
             {
                 required.Add(spec.Name);
             }
@@ -260,6 +260,11 @@ public static class DocumentSchemaExporter
 
         return schema;
     }
+
+    // The validator's rule: a required object left out is not missing, because its own fields have defaults; it is
+    // missing only when one of those fields has to be written.
+    private static bool MustBePresent(ParamSpec spec) =>
+        spec.Required && (spec.Type != ParamType.Object || (spec.Fields ?? []).Any(MustBePresent));
 
     private static JsonObject ParamSchema(ParamSpec spec)
     {

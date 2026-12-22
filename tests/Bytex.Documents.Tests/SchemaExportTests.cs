@@ -113,6 +113,44 @@ public class SchemaExportTests
     // Why: an option carries a label and a sentence for a person to read, but what a document stores is still the
     // bare value, and the schema a document is validated against must keep listing exactly those.
     [Fact]
+    public void A_required_object_the_validator_fills_from_defaults_is_not_required_by_the_schema()
+    {
+        // The validator accepts an act.order with no sizing and a risk.exit with no stop or target: the objects'
+        // own fields have defaults, and those apply. A schema that requires them refuses documents the engine runs.
+        StrategyDocument doc = new()
+        {
+            Name = "defaults",
+            Instruments = [new InstrumentRef { Ref = "primary", MarketKey = "bx-market:v2/SIM/BTCUSDT" }],
+            CandleSeriesDefinitions = [new CandleSeriesRef { Ref = "main", Instrument = "primary" }],
+            Nodes =
+            [
+                new NodeDef { Id = "bars", Type = "data.bars", Params = JsonDocument.Parse("""{ "candleSeries": "main" }""").RootElement },
+                new NodeDef { Id = "avg", Type = "ind.ema" },
+                new NodeDef { Id = "above", Type = "cond.compare" },
+                new NodeDef { Id = "buy", Type = "act.order" },
+                new NodeDef { Id = "protect", Type = "risk.exit" },
+            ],
+            Edges =
+            [
+                new EdgeDef { From = "bars:bars", To = "avg:bars" },
+                new EdgeDef { From = "avg:value", To = "above:a" },
+                new EdgeDef { From = "above:out", To = "buy:trigger" },
+                new EdgeDef { From = "buy:position", To = "protect:position" },
+            ],
+        };
+        Assert.True(new Bytex.Documents.Validation.DocumentValidator().Validate(doc).IsValid);
+
+        JsonObject defs = Schema()["$defs"]!["nodeParams"]!.AsObject();
+        string[] Required(string type) => defs[type]!["required"]?.AsArray().Select(r => r!.GetValue<string>()).ToArray() ?? [];
+        Assert.DoesNotContain("sizing", Required("act.order"));
+        Assert.DoesNotContain("stop", Required("risk.exit"));
+        Assert.DoesNotContain("target", Required("risk.exit"));
+
+        // A required value with no default is still required by both.
+        Assert.Contains("candleSeries", Required("data.bars"));
+    }
+
+    [Fact]
     public void A_choice_in_the_schema_is_the_value_a_document_stores()
     {
         JsonObject schema = DocumentSchemaExporter.Export();
