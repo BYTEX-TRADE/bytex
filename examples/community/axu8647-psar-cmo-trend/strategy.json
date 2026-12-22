@@ -1,0 +1,285 @@
+{
+  "schemaVersion": "2.0",
+  "id": "axu8647-psar-cmo-trend",
+  "name": "PSAR flip with CMO gate",
+  "description": "Long-only trend following: enter when the close crosses above Parabolic SAR while Chande Momentum Oscillator is positive, protect with a stop under the SAR level, target 3R, trail to breakeven after 1R, cool down after a close.",
+  "metadata": {
+    "tags": [
+      "trend",
+      "psar",
+      "cmo",
+      "community"
+    ],
+    "difficulty": "simple",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "sarStep",
+      "type": "decimal",
+      "label": "SAR acceleration step",
+      "value": "0.02",
+      "min": "0.005",
+      "max": "0.1",
+      "step": "0.005"
+    },
+    {
+      "name": "sarMax",
+      "type": "decimal",
+      "label": "SAR acceleration maximum",
+      "value": "0.2",
+      "min": "0.05",
+      "max": "0.5",
+      "step": "0.05"
+    },
+    {
+      "name": "cmoPeriod",
+      "type": "int",
+      "label": "CMO period (bars)",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop offset below SAR (ATR)",
+      "value": "2",
+      "min": "0",
+      "max": "3",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "sar",
+      "type": "ind.psar",
+      "params": {
+        "step": {
+          "$param": "sarStep"
+        },
+        "maximum": {
+          "$param": "sarMax"
+        }
+      }
+    },
+    {
+      "id": "cmo",
+      "type": "ind.cmo",
+      "params": {
+        "period": {
+          "$param": "cmoPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "flipUp",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "cmoOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": 10
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 3,
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "3"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "sar:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "cmo:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "flipUp:value"
+    },
+    {
+      "from": "sar:value",
+      "to": "flipUp:reference"
+    },
+    {
+      "from": "cmo:value",
+      "to": "cmoOk:a"
+    },
+    {
+      "from": "flipUp:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "cmoOk:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "sar:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "sar:value",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "flipUp",
+        "cmoOk",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
