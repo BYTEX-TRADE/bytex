@@ -415,16 +415,18 @@ public sealed class LinearRegression : Indicator
 {
     public const int DefaultPeriod = 20;
 
-    private readonly RollingWindow _window;
+    private readonly decimal[] _buffer;
+    private int _head;
+    private int _count;
 
     public LinearRegression(int period = DefaultPeriod, PriceType priceType = PriceType.Last)
         : base($"LINREG({period})", priceType)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
-        _window = new RollingWindow(period);
+        _buffer = new decimal[period];
     }
 
-    public int Period => _window.Capacity;
+    public int Period => _buffer.Length;
 
     /// <summary>Change per step of the fitted line.</summary>
     public decimal Slope { get; private set; }
@@ -440,59 +442,114 @@ public sealed class LinearRegression : Indicator
 
     public override void UpdateRaw(decimal value)
     {
-        _window.Add(value);
+        _buffer[_head] = value;
+        _head = (_head + 1) % _buffer.Length;
+        if (_count < _buffer.Length)
+        {
+            _count++;
+        }
+
         HasInputs = true;
-        if (!_window.IsFull)
+        if (_count < _buffer.Length)
         {
             return;
         }
 
-        int n = _window.Count;
-        // Center before multiplying. Measure variation in units of the window's range so
-        // squaring neither erases small price steps nor overflows on large prices.
-        decimal origin = _window.Min();
-        decimal scale = _window.Max() - origin;
+        int n = _count;
+        // Center before multiplying. Scale by a power of ten only when the window span
+        // or regression accumulators would overflow decimal.
+        decimal origin = _buffer[0];
+        decimal max = origin;
+        for (int i = 1; i < n; i++)
+        {
+            decimal sample = _buffer[i];
+            if (sample < origin)
+            {
+                origin = sample;
+            }
+            else if (sample > max)
+            {
+                max = sample;
+            }
+        }
+
+        if (max == origin)
+        {
+            Slope = 0m;
+            Intercept = origin;
+            Value = origin;
+            RSquared = 1m;
+            IsInitialized = true;
+            return;
+        }
+
         decimal meanX = (n - 1) / 2m;
+        decimal bound = decimal.MaxValue / (n * (meanX + 1m));
+        decimal shift = 1m;
+        decimal originScaled = origin;
+        decimal scale = 0m;
+        while (true)
+        {
+            originScaled = shift == 1m ? origin : origin / shift;
+            decimal maxScaled = shift == 1m ? max : max / shift;
+            if ((originScaled >= 0m || maxScaled <= decimal.MaxValue + originScaled) && (maxScaled - originScaled) <= bound)
+            {
+                scale = maxScaled - originScaled;
+                break;
+            }
+
+            shift *= 10m;
+        }
+
         decimal sumY = 0m;
         decimal xx = 0m;
         decimal xy = 0m;
         for (int i = 0; i < n; i++)
         {
+            decimal sample = _buffer[(_head + i) % n];
             decimal x = i - meanX;
-            decimal y = _window[i] - origin;
+            decimal y = (shift == 1m ? sample : sample / shift) - originScaled;
             sumY += y;
             xx += x * x;
             xy += x * y;
         }
 
-        Slope = xy / xx;
+        decimal slopeScaled = xy / xx;
         decimal meanY = sumY / n;
-        Intercept = origin + (meanY - Slope * meanX);
-        Value = origin + (meanY + Slope * meanX);
-        RSquared = 1m;
+        decimal intercept = shift == 1m ? origin + (meanY - slopeScaled * meanX) : (originScaled + (meanY - slopeScaled * meanX)) * shift;
+        decimal fitted = shift == 1m ? origin + (meanY + slopeScaled * meanX) : (originScaled + (meanY + slopeScaled * meanX)) * shift;
+        decimal slope = shift == 1m ? slopeScaled : slopeScaled * shift;
+        decimal rSquared = 1m;
         if (scale > 0m)
         {
             decimal variation = 0m;
             decimal residual = 0m;
             for (int i = 0; i < n; i++)
             {
-                decimal centered = _window[i] - origin - meanY;
+                decimal sample = _buffer[(_head + i) % n];
+                decimal centered = (shift == 1m ? sample : sample / shift) - originScaled - meanY;
                 decimal deviation = centered / scale;
-                decimal error = (centered - Slope * (i - meanX)) / scale;
+                decimal error = (centered - slopeScaled * (i - meanX)) / scale;
                 variation += deviation * deviation;
                 residual += error * error;
             }
 
-            RSquared = Math.Clamp(1m - residual / variation, 0m, 1m);
+            rSquared = Math.Clamp(1m - residual / variation, 0m, 1m);
         }
 
+        Slope = slope;
+        Intercept = intercept;
+        Value = fitted;
+        RSquared = rSquared;
         IsInitialized = true;
     }
 
     public override void Reset()
     {
         base.Reset();
-        _window.Clear();
+        Array.Clear(_buffer);
+        _head = 0;
+        _count = 0;
         Slope = 0m;
         Intercept = 0m;
         Value = 0m;
