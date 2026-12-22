@@ -353,6 +353,7 @@ public sealed class TimeBarAggregator : BarAggregator
     private readonly bool _timestampOnClose;
     private UnixNanos _nextClose;
     private bool _started;
+    private long _generation;
     private long? _sourceInterval;
     private TimeEvent? _awaitingClose;
 
@@ -392,7 +393,14 @@ public sealed class TimeBarAggregator : BarAggregator
         // The Unix epoch is Thursday. Anchor weeks to the Monday of the same UTC week.
         long shift = CandleSeries.Spec.Aggregation == SamplingMethod.Week ? 3L * UnixNanos.NanosPerDay : 0L;
         _nextClose = now.AddNanos(shift).FloorTo(_intervalNanos).AddNanos(_intervalNanos - shift);
-        Clock.SetTimer(_timerName, TimeSpan.FromTicks(_intervalNanos / UnixNanos.NanosPerTick), _nextClose.AddNanos(-_intervalNanos), null, OnTimer);
+        long generation = ++_generation;
+        Clock.SetTimer(_timerName, TimeSpan.FromTicks(_intervalNanos / UnixNanos.NanosPerTick), _nextClose.AddNanos(-_intervalNanos), null, e =>
+        {
+            if (generation == _generation)
+            {
+                OnTimer(e);
+            }
+        });
     }
 
     public override void Stop()

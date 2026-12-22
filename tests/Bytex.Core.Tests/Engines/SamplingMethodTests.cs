@@ -33,6 +33,26 @@ public class SamplingMethodTests
     }
 
     [Fact]
+    public void A_queued_close_from_before_restart_cannot_discard_the_new_window()
+    {
+        TestClock clock = new(At(0, 0));
+        List<Bar> bars = [];
+        TimeBarAggregator time = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/1/last"), bars.Add, clock);
+        time.Start();
+        var queued = Assert.Single(clock.AdvanceTime(At(1, 0)));
+        time.Stop();
+        time.Start();
+        clock.SetTime(At(1, 10));
+        time.HandleTradeTick(Trade("50", "1", At(1, 10)));
+
+        queued.Handle();
+        clock.AdvanceAndRun(At(2, 0));
+
+        AssertBar(Assert.Single(bars), "50.00", "50.00", "50.00", "50.00", "1.000", At(2, 0));
+        Assert.Equal(0, time.Incomplete);
+    }
+
+    [Fact]
     public void Split_trade_volume_rounds_after_accumulation()
     {
         List<Bar> bars = [];
