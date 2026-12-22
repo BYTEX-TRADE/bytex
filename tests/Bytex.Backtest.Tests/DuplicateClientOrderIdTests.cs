@@ -1,8 +1,11 @@
 using Bytex.Backtest.Tests.Support;
+using Bytex.Core.Engines;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.TradingRuntime;
 
 namespace Bytex.Backtest.Tests;
 
@@ -42,5 +45,61 @@ public sealed class DuplicateClientOrderIdTests
         Assert.Equal(OrderStatus.Rejected, third!.Status);
         Assert.Equal(OrderStatus.Canceled, original!.Status);
         Assert.Equal(100m, sim.Balance(Currencies.USDT));
+    }
+
+    [Fact]
+    public void Duplicate_ids_inside_one_list_across_instruments_are_refused_before_either_leg_rests()
+    {
+        // The matching engines detect duplicate ids per instrument, so two legs of one list on different
+        // instruments under the same client order id would both be accepted - and the second leg's reservation,
+        // keyed by that id, would release the first leg's hold while it is still resting. The whole list is
+        // refused before anything is sent, so neither leg rests and the balance stays untouched.
+        CurrencyPair btc = TestInstruments.Spot(TestInstruments.Sim);
+        CurrencyPair eth = TestInstruments.EthSpot(TestInstruments.Sim);
+        using BacktestEngine engine = new(new BacktestEngineConfig
+        {
+            RunId = "duplicate-list-ids",
+            TradingRuntime = new TradingRuntimeConfig
+            {
+                Environment = TradingEnvironment.Backtest,
+                LoadState = false,
+                SaveState = false,
+                OrderPolicy = new OrderPolicyConfig { Bypass = true },
+            },
+        });
+        engine.AddInstrument(btc);
+        engine.AddInstrument(eth);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = TestInstruments.Sim,
+            StartingBalances = [new Money(100m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        });
+        ScriptedStrategy strategy = new(new ScriptedStrategyConfig
+        {
+            StrategyId = SimHarness.StrategyId,
+            QuoteSubscriptions = [btc.Id, eth.Id],
+        });
+        engine.AddStrategy(strategy);
+        engine.AddData([
+            Scripted.Quote(btc, 1000, 9.90m, 10.10m, size: 10m),
+            Scripted.Quote(eth, 1000, 9.90m, 10.10m, size: 10m),
+            Scripted.Quote(btc, 3000, 9.90m, 10.10m, size: 10m),
+        ]);
+        LimitOrder? btcLeg = null;
+        LimitOrder? ethLeg = null;
+        strategy.At(Scripted.Ms(2000), s =>
+        {
+            btcLeg = s.Orders.Limit(btc.Id, OrderSide.Buy, btc.MakeQuantity(10m), btc.MakePrice(10.00m), clientOrderId: new ClientOrderId("dup-list"));
+            ethLeg = s.Orders.Limit(eth.Id, OrderSide.Buy, eth.MakeQuantity(10m), eth.MakePrice(10.00m), clientOrderId: new ClientOrderId("dup-list"));
+            s.SubmitList(new OrderList(s.Orders.GenerateOrderListId(), [btcLeg, ethLeg]));
+        });
+
+        engine.Run();
+
+        Assert.Equal(OrderStatus.Initialized, btcLeg!.Status);
+        Assert.Equal(OrderStatus.Initialized, ethLeg!.Status);
+        Assert.Equal(0, engine.Exchanges[TestInstruments.Sim].OpenOrderCount);
+        Assert.Equal(100m, engine.Exchanges[TestInstruments.Sim].Balances[Currencies.USDT]);
     }
 }

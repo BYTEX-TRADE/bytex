@@ -327,8 +327,18 @@ public abstract class Strategy : RuntimeModule
     protected void SubmitOrderList(OrderList list, PositionId? positionId = null, ClientId? clientId = null)
     {
         ArgumentNullException.ThrowIfNull(list);
+        HashSet<ClientOrderId> seen = new();
         foreach (Order order in list.Orders)
         {
+            // Legs of one list are not in the cache yet, so the cache check below cannot see two legs sharing an
+            // id. Across instruments nothing downstream would catch it either - duplicate detection is per
+            // instrument - and the second leg's events and reservation would land on the first.
+            if (!seen.Add(order.ClientOrderId))
+            {
+                Log.LogWarning("SubmitOrderList ignored: client order id {ClientOrderId} is used by two legs of the list", order.ClientOrderId);
+                return;
+            }
+
             if (Cache.Order(order.ClientOrderId) is { } existing && !ReferenceEquals(existing, order))
             {
                 Log.LogWarning("SubmitOrderList ignored: client order id {ClientOrderId} already belongs to another order", order.ClientOrderId);
