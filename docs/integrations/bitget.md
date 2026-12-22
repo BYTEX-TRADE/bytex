@@ -59,7 +59,7 @@ order. A client that did not know it could not place one at all.
 
 Use the sandbox execution client with the public Bitget data client for paper
 trading: `examples/configs/sandbox-bitget-ema-cross.json` is a BTC/USDT spot node
-ready to run with `bytex run --config`, and needs no exchange credentials.
+ready to run with `bytex --plugins ./plugins run --config`, and needs no exchange credentials.
 
 ## Hosts
 
