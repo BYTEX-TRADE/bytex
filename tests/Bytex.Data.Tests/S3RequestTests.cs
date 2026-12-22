@@ -266,6 +266,27 @@ public sealed class S3RequestTests
         }
     }
 
+    [Fact]
+    public async Task Leading_whitespace_before_xml_declaration_is_accepted_by_list_and_error_handling()
+    {
+        (S3ObjectStore store, Recorder wire) = Store();
+        using (store)
+        {
+            wire.Status = HttpStatusCode.Conflict;
+            wire.Response = "\r\n <?xml version=\"1.0\"?><Error><Code>BucketAlreadyOwnedByYou</Code></Error>";
+            await store.CreateBucketIfMissingAsync();
+
+            wire.Status = HttpStatusCode.Forbidden;
+            wire.Response = " <?xml version=\"1.0\"?><Error><Code>AccessDenied</Code></Error>";
+            InvalidOperationException denied = Assert.Throws<InvalidOperationException>(() => store.ReadText("meta"));
+            Assert.Contains("(AccessDenied)", denied.Message, StringComparison.Ordinal);
+
+            wire.Status = HttpStatusCode.OK;
+            wire.Response = "\n <?xml version=\"1.0\"?><ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>";
+            Assert.Empty(store.List(""));
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
