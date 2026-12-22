@@ -80,6 +80,23 @@ public sealed class FundingTests
     }
 
     [Fact]
+    public void A_short_is_funded_on_the_ask_notional_it_would_pay_to_close()
+    {
+        // The venue values a short at the touch it must cross to close. On a 50 000 / 56 000 quote the
+        // funding notional is the ask's 56 000, so a positive 0.01 % rate pays the short 5.60, not 5.00.
+        using SimHarness sim = SimHarness.Perp(NoFees);
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(1m))))
+            .Quote(2000, 50_000.0m, 56_000.0m, size: 100m)
+            .Funding(2500, Rate)
+            .Run();
+
+        FundingPayment payment = Assert.Single(sim.Exchange.FundingPayments);
+        Assert.Equal(new Money(5.6m, Currencies.USDT), payment.Amount);
+        Assert.Equal(sim.Px(56_000.0m), payment.Price);
+    }
+
+    [Fact]
     public void Every_funding_time_charges_again()
     {
         using SimHarness sim = SimHarness.Perp(NoFees);

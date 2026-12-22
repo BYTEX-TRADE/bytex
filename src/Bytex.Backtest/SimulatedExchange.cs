@@ -469,8 +469,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             return;
         }
 
-        if (!_engines.TryGetValue(update.MarketKey, out OrderMatchingEngine? engine)
-            || engine.LatestPrice is not { } price
+        if (MarkPrice(update.MarketKey, position.SignedQuantity) is not { } price
             || price <= 0m)
         {
             _log.LogWarning("Funding rate {Rate} for {MarketKey} arrived before any price, so there is nothing to value the position at", update.Rate, update.MarketKey);
@@ -603,7 +602,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         {
             if (position.SignedQuantity == 0m
                 || !_instruments.TryGetValue(marketKey, out Instrument? instrument)
-                || MarkPrice(marketKey) is not { } price)
+                || MarkPrice(marketKey, position.SignedQuantity) is not { } price)
             {
                 continue;
             }
@@ -665,7 +664,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         foreach ((MarketKey marketKey, VenuePosition net) in _positions.ToList())
         {
             Instrument instrument = _instruments[marketKey];
-            if (!instrument.SettlementCurrency.Equals(currency) || MarkPrice(marketKey) is not { } price)
+            if (!instrument.SettlementCurrency.Equals(currency) || MarkPrice(marketKey, net.SignedQuantity) is not { } price)
             {
                 continue;
             }
@@ -725,10 +724,15 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         }
     }
 
-    /// <summary>The price the venue last saw for an instrument, which is what it values a position at.</summary>
-    private decimal? MarkPrice(MarketKey marketKey) =>
+    /// <summary>
+    /// The price the venue values a position at: the touch it must cross to close - bid for a long, ask for a
+    /// short - falling back to the latest price when no quote has been seen. Valuing a short at the bid
+    /// understates its loss by the spread and can skip a liquidation that should fire exactly when spreads
+    /// widen; Results.Mark already values positions this way.
+    /// </summary>
+    private decimal? MarkPrice(MarketKey marketKey, decimal signedQuantity) =>
         _engines.TryGetValue(marketKey, out OrderMatchingEngine? engine)
-            ? engine.LatestPrice
+            ? (signedQuantity < 0m ? engine.BestAsk : engine.BestBid) ?? engine.LatestPrice
             : null;
 
     /// <summary>The leverage this venue grants, per instrument, for the account to be told.</summary>
