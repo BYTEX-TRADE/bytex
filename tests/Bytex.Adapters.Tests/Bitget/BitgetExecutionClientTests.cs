@@ -105,7 +105,7 @@ public sealed class BitgetExecutionClientTests
         Assert.Equal(2900m, report.AvgPx);
     }
 
-    private static StubResponse Page(RecordedRequest request, bool futures, bool fills)
+    private static StubResponse Page(RecordedRequest request, bool futures, bool fills, string cTime = "1700000000000")
     {
         string? cursor = request.Query("idLessThan");
         int count = cursor is null ? 100 : 3;
@@ -119,7 +119,7 @@ public sealed class BitgetExecutionClientTests
             size = "1",
             price = "33",
             side = "buy",
-            cTime = "1700000000000",
+            cTime,
         }).ToArray();
         string payload = JsonSerializer.Serialize(rows);
         if (futures)
@@ -158,7 +158,7 @@ public sealed class BitgetExecutionClientTests
         string path = futures
             ? open ? "/api/v2/mix/order/orders-pending" : "/api/v2/mix/order/orders-history"
             : open ? SpotOpenOrders : "/api/v2/spot/trade/history-orders";
-        rig.Routes.On("GET", path, r => Page(r, futures, false));
+        rig.Routes.On("GET", path, r => Page(r, futures, false, cTime: "40"));
         var orders = await rig.Client.GenerateOrderStatusReportsAsync(rig.Instrument, UnixNanos.FromMilliseconds(20), UnixNanos.FromMilliseconds(60), open, CancellationToken.None);
         var requests = rig.Server.RequestsTo(path);
         Assert.All(requests, r =>
@@ -169,6 +169,56 @@ public sealed class BitgetExecutionClientTests
         });
         Assert.Equal(103, orders.Count);
         Assert.Equal("4", requests[1].Query("idLessThan"));
+    }
+
+    [Theory]
+    [InlineData(BitgetProductType.UsdtFutures)]
+    [InlineData(BitgetProductType.Spot)]
+    public async Task Order_status_reports_filter_out_of_range_and_sub_millisecond_bounds(BitgetProductType product)
+    {
+        await using Rig rig = await new Rig(product).ConnectAsync();
+        bool futures = product == BitgetProductType.UsdtFutures;
+        string path = futures ? "/api/v2/mix/order/orders-history" : "/api/v2/spot/trade/history-orders";
+        string rows = """
+            [
+              {"orderId":"before","symbol":"BTCUSDT","orderType":"limit","status":"filled","size":"1","price":"33","side":"buy","cTime":"1700000000000","uTime":"1700000000000"},
+              {"orderId":"first-in","symbol":"BTCUSDT","orderType":"limit","status":"filled","size":"1","price":"33","side":"buy","cTime":"1700000000001","uTime":"1700000000001"},
+              {"orderId":"last-in","symbol":"BTCUSDT","orderType":"limit","status":"filled","size":"1","price":"33","side":"buy","cTime":"1700000000002","uTime":"1700000000002"},
+              {"orderId":"after","symbol":"BTCUSDT","orderType":"limit","status":"filled","size":"1","price":"33","side":"buy","cTime":"1700000000003","uTime":"1700000000003"}
+            ]
+            """;
+        string payload = futures ? $$"""{"entrustedList":{{rows}},"endId":""}""" : rows;
+        rig.Routes.On("GET", path, BitgetPayloads.Envelope(payload));
+
+        var start = new UnixNanos(1700000000000_500_000L);
+        var end = new UnixNanos(1700000000002_500_000L);
+        var reports = await rig.Client.GenerateOrderStatusReportsAsync(rig.Instrument, start, end, openOnly: false, CancellationToken.None);
+        Assert.Equal(["first-in", "last-in"], reports.Select(r => r.VenueOrderId.Value).ToArray());
+    }
+
+    [Theory]
+    [InlineData(BitgetProductType.UsdtFutures)]
+    [InlineData(BitgetProductType.Spot)]
+    public async Task Fill_reports_filter_out_of_range_and_sub_millisecond_bounds(BitgetProductType product)
+    {
+        await using Rig rig = await new Rig(product).ConnectAsync();
+        bool futures = product == BitgetProductType.UsdtFutures;
+        string path = futures ? FuturesFills : SpotFills;
+        string rows = """
+            [
+              {"orderId":"o1","tradeId":"before","symbol":"BTCUSDT","size":"1","price":"33","side":"buy","tradeScope":"taker","cTime":"1700000000000"},
+              {"orderId":"o2","tradeId":"first-in","symbol":"BTCUSDT","size":"1","price":"33","side":"buy","tradeScope":"taker","cTime":"1700000000001"},
+              {"orderId":"o3","tradeId":"last-in","symbol":"BTCUSDT","size":"1","price":"33","side":"buy","tradeScope":"taker","cTime":"1700000000002"},
+              {"orderId":"o4","tradeId":"after","symbol":"BTCUSDT","size":"1","price":"33","side":"buy","tradeScope":"taker","cTime":"1700000000003"}
+            ]
+            """;
+        string payload = futures ? $$"""{"fillList":{{rows}},"endId":""}""" : rows;
+        rig.Routes.On("GET", path, BitgetPayloads.Envelope(payload));
+
+        var start = new UnixNanos(1700000000000_500_000L);
+        var end = new UnixNanos(1700000000002_500_000L);
+        var fills = await rig.Client.GenerateFillReportsAsync(rig.Instrument, null, start, end, CancellationToken.None);
+        Assert.Equal(["first-in", "last-in"], fills.Select(f => f.TradeId.Value).ToArray());
     }
 
     private static async Task<LimitOrder> WorkingOrder(Rig rig)

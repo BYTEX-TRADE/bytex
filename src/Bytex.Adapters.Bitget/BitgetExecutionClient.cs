@@ -1114,7 +1114,9 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         List<OrderStatusReport> reports = [];
         await foreach (JsonElement o in ReportRows(path, parameters, "orderId", ct).ConfigureAwait(false))
         {
-            if (ParseOrder(o, openOnly) is { } report)
+            if (ParseOrder(o, openOnly) is { } report
+                && (openOnly || ((start is not { } from || report.TsLast >= from)
+                    && (end is not { } to || report.TsLast <= to))))
             {
                 reports.Add(report);
             }
@@ -1156,6 +1158,12 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 continue;
             }
 
+            UnixNanos ts = x.Ms("cTime");
+            if ((start is { } from && ts < from) || (end is { } to && ts > to))
+            {
+                continue;
+            }
+
             // Spot reports a fill's price as an average and its size in base currency; the derivatives name the two
             // fields differently and mean the same thing.
             decimal price = x.Has("priceAvg") ? x.Dec("priceAvg") : x.Dec("price");
@@ -1172,7 +1180,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 instrument.MakePrice(price),
                 new Money(fee, feeCurrency),
                 string.Equals(x.Str("tradeScope"), "maker", StringComparison.OrdinalIgnoreCase) ? LiquiditySide.Maker : LiquiditySide.Taker,
-                x.Ms("cTime"),
+                ts,
                 Clock.Timestamp,
                 Guid.NewGuid(),
                 null));
