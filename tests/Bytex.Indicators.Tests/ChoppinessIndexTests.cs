@@ -68,9 +68,37 @@ public class ChoppinessIndexTests
                 }
 
                 decimal expected = 100m * DecimalMath.Log10(sumTr / (highest - lowest)) / DecimalMath.Log10(period);
-                Check.Close(Math.Clamp(expected, 0m, 100m), chop.Value, 0.000001m, because: $"index {i}");
+                Check.Close(expected, chop.Value, 0.000001m, because: $"index {i}");
             }
         }
+    }
+
+    [Fact]
+    public void A_gap_into_the_window_reads_above_one_hundred_uncapped()
+    {
+        // Previous close 13, then a 10-11 window: true ranges 1 and 3 sum to
+        // 4 over a range of 1, ratio 4, log10(4)/log10(2) = 2, so the
+        // formula gives 200. There is no cap at 100.
+        ChoppinessIndex chop = new(2);
+        chop.Update(Make.Bar(high: 11m, low: 10m, close: 13m));
+        chop.Update(Make.Bar(high: 11m, low: 10m, close: 10.5m));
+
+        Check.Close(200m, chop.Value, 0.000001m);
+    }
+
+    [Fact]
+    public void A_zero_range_window_reads_one_hundred_by_policy()
+    {
+        // Every bar at one price: highest high - lowest low is zero, and
+        // the documented policy is to read 100 rather than divide by it.
+        ChoppinessIndex chop = new(4);
+        for (int i = 0; i < 4; i++)
+        {
+            chop.Update(Make.Bar(high: 10m, low: 10m, close: 10m));
+        }
+
+        Assert.True(chop.IsInitialized);
+        Check.Close(100m, chop.Value, 0.000001m);
     }
 
     [Fact]

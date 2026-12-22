@@ -429,6 +429,12 @@ public sealed class AroonOscillator : Indicator
 /// Choppiness Index: 100 * log10(sum of true ranges over the period /
 /// (highest high - lowest low over the period)) / log10(period).
 /// Near 100 the market is chopping sideways; near 0 it is trending.
+/// The value is not capped at 100: a gap into the window can push the
+/// sum of true ranges past what the window's own range can account for,
+/// and the formula then reads above 100. When the window's range is zero
+/// (every bar at one price) there is nothing to divide by, and the value
+/// reads 100 by policy - a market that has not moved at all is as
+/// sideways as it gets.
 /// </summary>
 public sealed class ChoppinessIndex : Indicator
 {
@@ -489,10 +495,11 @@ public sealed class ChoppinessIndex : Indicator
         }
 
         decimal range = highest - lowest;
+        // Zero range (or no true range at all) reads 100 by policy; see the
+        // class summary. Otherwise the formula stands uncapped.
         Value = window < 2 || range <= 0m || sumTrueRange <= 0m
             ? 100m
             : 100m * DecimalMath.Log10(sumTrueRange / range) / DecimalMath.Log10(window);
-        Value = Math.Clamp(Value, 0m, 100m);
         IsInitialized = _count >= _period;
     }
 

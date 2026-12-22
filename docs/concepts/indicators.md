@@ -35,11 +35,22 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
+| CHOP | `ChoppinessIndex(period)` | `Value` |
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+CHOP (`ChoppinessIndex(period)`, factory name `CHOP`) reads
+100 × log10(sum of true ranges ÷ (highest high − lowest low)) ÷ log10(period)
+over the window, and its one output is `Value`. Near 100 the market is
+chopping sideways; near 0 it is trending. The value is **not capped at 100**:
+a gap into the window adds true range the window's own high–low span never
+covers, so the formula can read above 100, and it is reported as computed.
+When the window's range is zero — every bar at one price — there is nothing
+to divide by, and `Value` reads **100 by policy**: a market that has not
+moved at all is as sideways as it gets.
 
 ### Ichimoku: which cloud
 
