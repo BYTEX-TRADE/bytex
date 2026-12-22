@@ -87,6 +87,27 @@ public class PortfolioTests
     }
 
     [Fact]
+    public void Partially_filled_quote_orders_lock_their_remaining_converted_base_quantity()
+    {
+        Fixture f = new();
+        f.Portfolio.UpdateAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 2000m, 0m), (Currencies.BTC, 20m, 0m)));
+
+        Order buy = f.OpenOrder(TestOrders.Limit("Q-B", TestIds.BtcUsdt, OrderSide.Buy, "1000", "100.00", quoteQuantity: true));
+        buy.Apply(TestEvents.Updated(buy, "10.000"));
+        buy.Apply(TestEvents.Filled(buy, "T-1", "4.000", "100.00"));
+        f.Cache.UpdateOrder(buy);
+
+        Order sell = f.OpenOrder(TestOrders.Limit("Q-S", TestIds.BtcUsdt, OrderSide.Sell, "1000", "100.00", quoteQuantity: true));
+        sell.Apply(TestEvents.Updated(sell, "10.000"));
+        sell.Apply(TestEvents.Filled(sell, "T-2", "4.000", "100.00"));
+        f.Cache.UpdateOrder(sell);
+
+        var locks = f.Portfolio.BalancesLocked(TestIds.Binance);
+        Assert.Equal(Money.Parse("600 USDT"), locks[Currencies.USDT]);
+        Assert.Equal(Money.Parse("6 BTC"), locks[Currencies.BTC]);
+    }
+
+    [Fact]
     public void First_account_state_creates_a_cash_or_margin_account_by_type()
     {
         Fixture f = new();

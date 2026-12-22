@@ -111,20 +111,21 @@ public sealed class Portfolio : Component, IPortfolio
                 continue;
             }
 
-            if (order.IsQuoteQuantity && order.IsBuy)
+            bool quoteBudget = order.IsQuoteQuantity && order.FilledQuantity.IsZero;
+            if (quoteBudget && order.IsBuy)
             {
                 Accumulate(locked, new Money(order.LeavesQuantity.Value, instrument.QuoteCurrency));
                 continue;
             }
 
             Price? price = order.Price ?? order.TriggerPrice ?? _cache.Price(order.MarketKey, order.IsBuy ? PriceType.Ask : PriceType.Bid);
-            if (price is null && (order.IsBuy || order.IsQuoteQuantity))
+            if (price is null && (order.IsBuy || quoteBudget))
             {
                 continue;
             }
 
             Quantity quantity = order.LeavesQuantity;
-            if (order.IsQuoteQuantity)
+            if (quoteBudget)
             {
                 if (price is not { Value: > 0m } reference || instrument.Multiplier.IsZero)
                 {
