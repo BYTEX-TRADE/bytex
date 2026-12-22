@@ -113,6 +113,28 @@ public sealed class CatalogMaintenanceCommandTests : IDisposable
         Assert.Contains("Nothing to report", checked_.StdOut, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A file ends early rather than split records that share a timestamp, so the row count alone does not say how many
+    /// files there are. Here the 100,000th and 100,001st quotes share one: the files hold 99,999, 100,000 and 1.
+    /// </summary>
+    [Fact]
+    public async Task Consolidate_reports_the_files_it_left_when_a_tie_ends_one_early()
+    {
+        const int Rows = 2 * MarketArchive.MaxRowsPerFile;
+        string root = _temp.Combine("tied");
+        Directory.CreateDirectory(root);
+        MarketArchive catalog = new(root);
+        QuoteTick[] quotes = [.. Enumerable.Range(1, Rows).Select(i => Quote(i == MarketArchive.MaxRowsPerFile + 1 ? i - 1 : i))];
+        await catalog.WriteQuoteTicksAsync(quotes[..1_000]);
+        await catalog.WriteQuoteTicksAsync(quotes[1_000..]);
+
+        CliResult result = await CliRunner.RunAsync(["catalog", "consolidate", "--path", root]);
+
+        int held = Assert.Single(catalog.Entries()).FileCount;
+        Assert.Equal(3, held);
+        Assert.Contains($"-> {held}, {Rows} record(s)", result.StdOut, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Consolidating_something_the_catalog_does_not_hold_says_so_rather_than_succeeding_quietly()
     {

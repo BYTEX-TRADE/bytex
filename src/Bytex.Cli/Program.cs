@@ -694,9 +694,9 @@ internal static class Program
             {
                 int rows = await cat.ConsolidateAsync(entry.Kind, entry.Key, ct).ConfigureAwait(false);
 
-                // Not "-> 1": a data set past the file bound consolidates to the fewest files the bound allows, and
-                // the count is exactly that, so it is computed rather than assumed.
-                int files = (rows + MarketArchive.MaxRowsPerFile - 1) / MarketArchive.MaxRowsPerFile;
+                // Not "-> 1": a data set past the file bound consolidates to several files. Not the rows divided by the
+                // bound either, because a file ends early rather than split a tied timestamp. So it is read back.
+                int files = cat.Segments(entry.Kind, entry.Key).Count;
                 Console.WriteLine(rows == 0
                     ? $"{entry.Kind} {entry.Key}: already one file, left alone"
                     : $"{entry.Kind} {entry.Key}: {entry.FileCount} files -> {files}, {rows} record(s)");
