@@ -270,6 +270,26 @@ public sealed class HyperliquidDataClientTests
     }
 
     [Fact]
+    public async Task A_month_candle_is_stamped_at_the_first_of_the_next_month()
+    {
+        // October has 31 days, and the venue's own T on its candle is the last millisecond of 31 October. A close
+        // computed as thirty days after the open would stamp the bar on 31 October instead of 1 November.
+        DateTimeOffset oct = new(2026, 10, 1, 0, 0, 0, TimeSpan.Zero);
+        long octMs = oct.ToUnixTimeMilliseconds();
+        long novMs = oct.AddMonths(1).ToUnixTimeMilliseconds();
+        long decMs = oct.AddMonths(2).ToUnixTimeMilliseconds();
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Bars(new CandleSeries(rig.Btc, new SamplingRule(1, SamplingMethod.Month, PriceType.Last))), CancellationToken.None);
+        await rig.NextSubscriptionAsync();
+
+        await rig.Session.SendTextAsync(string.Create(System.Globalization.CultureInfo.InvariantCulture, $$$"""{"channel":"candle","data":{"t":{{{octMs}}},"T":{{{novMs - 1}}},"s":"BTC","i":"1M","o":"83000.0","c":"84000.0","h":"85000.0","l":"82000.0","v":"10.0","n":100}}"""));
+        await rig.Session.SendTextAsync(string.Create(System.Globalization.CultureInfo.InvariantCulture, $$$"""{"channel":"candle","data":{"t":{{{novMs}}},"T":{{{decMs - 1}}},"s":"BTC","i":"1M","o":"84000.0","c":"84100.0","h":"84200.0","l":"83900.0","v":"1.0","n":10}}"""));
+
+        Bar bar = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.Equal(UnixNanos.FromMilliseconds(novMs).ToDateTimeOffset(), bar.EventTime.ToDateTimeOffset());
+    }
+
+    [Fact]
     public async Task A_forming_candle_is_only_published_when_revisions_are_asked_for()
     {
         await using LoopbackServer server = new(request => request.Path == HyperliquidVenue.InfoPath

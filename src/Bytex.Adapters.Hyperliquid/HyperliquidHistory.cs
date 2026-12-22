@@ -77,7 +77,7 @@ public static class HyperliquidHistory
         // window entirely behind it.
         long earliestMs = Math.Max(0, (now.Value / UnixNanos.NanosPerMillisecond) - (HyperliquidVenue.CandleRetention * intervalMs));
         long wantedFromMs = start is { } s
-            ? s.Value / UnixNanos.NanosPerMillisecond - intervalMs
+            ? HyperliquidVenue.OpenMs(s.Value / UnixNanos.NanosPerMillisecond, candleSeries.Spec)
             : toMs - ((Math.Min(take, HyperliquidVenue.CandleRetention) + 1L) * intervalMs);
 
         long fromMs = Math.Max(0, Math.Max(wantedFromMs, earliestMs));
@@ -113,13 +113,15 @@ public static class HyperliquidHistory
 
         foreach (JsonElement row in data.EnumerateArray())
         {
+            // Bounded by the open here rather than by BarWindow.Closed's end test, which counts back a fixed
+            // interval from the close and would misplace a month candle's open by a day or two.
             long openMs = row.Long(CandleOpen);
-            if (openMs <= 0)
+            if (openMs <= 0 || openMs > toMs)
             {
                 continue;
             }
 
-            UnixNanos close = new((openMs * UnixNanos.NanosPerMillisecond) + interval);
+            UnixNanos close = UnixNanos.FromMilliseconds(HyperliquidVenue.CloseMs(openMs, candleSeries.Spec));
             bars.Add(new Bar(
                 candleSeries,
                 instrument.MakePrice(row.Dec(CandleOpenPrice)),
@@ -131,7 +133,7 @@ public static class HyperliquidHistory
                 close));
         }
 
-        IReadOnlyList<Bar> window = BarWindow.Closed(bars, candleSeries, start, end, now);
+        IReadOnlyList<Bar> window = BarWindow.Closed(bars, candleSeries, start, null, now);
         return BarWindow.Capped(window, start, take);
     }
 
