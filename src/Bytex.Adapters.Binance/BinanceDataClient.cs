@@ -67,12 +67,20 @@ public sealed class BinanceDataClient : DataClientBase
         // thing that can drop and leave a healthy client marked disconnected.
         bool split = _config.AccountType == BinanceAccountType.UsdMFutures;
         string wsBase = BinanceVenue.WsBase(_config);
-        _ws = CreateSocket(wsBase + (split ? "/public/stream" : "/stream"), market: false);
-        await _ws.ConnectAsync(ct).ConfigureAwait(false);
-        if (split)
+        try
         {
-            _wsMarket = CreateSocket(wsBase + "/market/stream", market: true);
-            await _wsMarket.ConnectAsync(ct).ConfigureAwait(false);
+            _ws = CreateSocket(wsBase + (split ? "/public/stream" : "/stream"), market: false);
+            await _ws.ConnectAsync(ct).ConfigureAwait(false);
+            if (split)
+            {
+                _wsMarket = CreateSocket(wsBase + "/market/stream", market: true);
+                await _wsMarket.ConnectAsync(ct).ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            await CloseSocketsAsync().ConfigureAwait(false);
+            throw;
         }
 
         NotifyConnected();
@@ -134,6 +142,12 @@ public sealed class BinanceDataClient : DataClientBase
 
     public override async Task DisconnectAsync(CancellationToken ct)
     {
+        await CloseSocketsAsync().ConfigureAwait(false);
+        NotifyDisconnected("disconnect requested");
+    }
+
+    private async Task CloseSocketsAsync()
+    {
         if (_ws is not null)
         {
             await _ws.DisposeAsync().ConfigureAwait(false);
@@ -145,8 +159,6 @@ public sealed class BinanceDataClient : DataClientBase
             await _wsMarket.DisposeAsync().ConfigureAwait(false);
             _wsMarket = null;
         }
-
-        NotifyDisconnected("disconnect requested");
     }
 
     protected override void OnDispose()
