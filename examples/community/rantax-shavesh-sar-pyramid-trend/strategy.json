@@ -1,0 +1,103 @@
+{
+  "schemaVersion": "2.0",
+  "id": "sar-pyramid-trend",
+  "name": "SAR trend pyramid",
+  "description": "Parabolic SAR flip into an uptrend starts the position, and each further leg of the trend is bought: a second unit when price trades 5% above the average entry, a third at 10%, each a fixed 12,500 USDT. The protective stop is a 3.5 ATR chandelier trail that only ever tightens, so the added units ride under one rising stop and are never averaged down. One position at a time, a 12-bar cooldown after a losing close, and the initial unit capped at 25% of balance / 25,000 USDT.",
+  "metadata": { "template": false, "tags": ["psar", "trend-following", "pyramiding", "atr-trail"], "difficulty": "intermediate", "runMode": "constant", "marketRegime": "trend" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/ETHUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 4, "aggregation": "hour", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1", "min": "0.1", "max": "5", "step": "0.1" },
+    { "name": "trailAtr", "type": "decimal", "label": "Trail distance (ATR)", "value": "3.5", "min": "1", "max": "10", "step": "0.1" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after a loss (bars)", "value": "12", "min": "1", "max": "100", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "psar", "type": "ind.psar", "params": { "step": "0.02", "maximum": "0.2" } },
+    { "id": "ema200", "type": "ind.ema", "params": { "period": 200 } },
+    { "id": "atr14", "type": "ind.atr", "params": { "period": 14 } },
+
+    { "id": "aboveEma", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "flipUp", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+
+    { "id": "maxPos", "type": "risk.maxPositions", "params": { "max": 1, "thisInstrumentOnly": true } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" } } },
+    { "id": "entry", "type": "cond.all" },
+
+    { "id": "buy", "type": "act.order", "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "25", "maxNotional": "25000" },
+        "onlyWhenFlat": true } },
+
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "price", "value": "0" } },
+        "target": { "unit": "none", "value": "0" },
+        "trail": { "enabled": true, "afterR": "0", "to": "atr", "value": { "$param": "trailAtr" } },
+        "anchor": "entry",
+        "timeStopBars": 0 } },
+
+    { "id": "pos", "type": "data.position" },
+
+    { "id": "level1", "type": "ind.math", "params": { "op": "multiply", "value": "1.05" } },
+    { "id": "level2", "type": "ind.math", "params": { "op": "multiply", "value": "1.10" } },
+    { "id": "above1", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "above2", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "oneUnit", "type": "cond.compare", "params": { "op": "eq", "value": 1 } },
+    { "id": "twoUnits", "type": "cond.compare", "params": { "op": "eq", "value": 2 } },
+    { "id": "add1", "type": "cond.all" },
+    { "id": "add2", "type": "cond.all" },
+    { "id": "buy2", "type": "act.order", "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "notional", "value": "12500", "maxPercentOfBalance": "12.5" },
+        "onlyWhenFlat": false } },
+    { "id": "buy3", "type": "act.order", "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "notional", "value": "12500", "maxPercentOfBalance": "12.5" },
+        "onlyWhenFlat": false } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "psar:bars" },
+    { "from": "bars:bars", "to": "ema200:bars" },
+    { "from": "bars:bars", "to": "atr14:bars" },
+
+    { "from": "bars:close", "to": "aboveEma:a" },
+    { "from": "ema200:value", "to": "aboveEma:b" },
+    { "from": "bars:close", "to": "flipUp:value" },
+    { "from": "psar:value", "to": "flipUp:reference" },
+
+    { "from": "flipUp:out", "to": "entry:a" },
+    { "from": "aboveEma:out", "to": "entry:b" },
+    { "from": "maxPos:ok", "to": "entry:c" },
+    { "from": "cooldown:ok", "to": "entry:d" },
+
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "psar:value", "to": "buy:stop" },
+
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "psar:value", "to": "protect:stopLevel" },
+    { "from": "atr14:value", "to": "protect:atr" },
+    { "from": "protect:stop", "to": "pos:stop" },
+
+    { "from": "pos:avgEntry", "to": "level1:a" },
+    { "from": "pos:avgEntry", "to": "level2:a" },
+    { "from": "pos:adds", "to": "oneUnit:a" },
+    { "from": "pos:adds", "to": "twoUnits:a" },
+
+    { "from": "bars:close", "to": "above1:a" },
+    { "from": "level1:value", "to": "above1:b" },
+    { "from": "above1:out", "to": "add1:a" },
+    { "from": "oneUnit:out", "to": "add1:b" },
+    { "from": "bars:close", "to": "above2:a" },
+    { "from": "level2:value", "to": "above2:b" },
+    { "from": "above2:out", "to": "add2:a" },
+    { "from": "twoUnits:out", "to": "add2:b" },
+
+    { "from": "add1:out", "to": "buy2:trigger" },
+    { "from": "add2:out", "to": "buy3:trigger" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
