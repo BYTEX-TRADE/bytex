@@ -41,6 +41,7 @@
         "marketKey": "bx-market:v2/SIM/BTCUSD",
         "candleSeries": "bx-candle:v2/SIM/BTCUSD/hour/6/last/provider",
         "requireTurnover": true,
+        "limitEntry": true,
         "exitAt": 1767225600,
         "notionalCap": 300
       }

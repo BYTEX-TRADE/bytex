@@ -31,6 +31,23 @@ internal static class Checks
         var fills = replay["fills"]!.AsArray();
         static decimal Read(JsonNode fill, string name) =>
             decimal.Parse(fill[name]!.GetValue<string>().Split(' ')[0], CultureInfo.InvariantCulture);
+        var buys = replay["orders"]!.AsArray().Where(o => o!["side"]!.GetValue<string>() == "buy").ToArray();
+        int canceled = 0;
+        foreach (var order in buys)
+        {
+            decimal limit = Read(order!, "price");
+            string status = order!["status"]!.GetValue<string>();
+            bool validFill = status == "filled" && order["avgPx"]!.GetValue<decimal>() <= limit;
+            bool skipped = status == "canceled" && Read(order, "filledQuantity") == 0m;
+            if (order["type"]!.GetValue<string>() != "limit" || order["timeInForce"]!.GetValue<string>() != "ioc" ||
+                limit * Read(order, "quantity") > 300m || !(validFill || skipped))
+            {
+                throw new InvalidDataException("Unexpected order, price, size or completion.");
+            }
+
+            canceled += skipped ? 1 : 0;
+        }
+
         decimal gross = 0m, fees = 0m, rounded = 0m;
         for (int i = 0; i < fills.Count; i += 2)
         {
@@ -50,7 +67,7 @@ internal static class Checks
         }
 
         var usd = replay["currencies"]!.AsArray().Single(c => c!["currency"]!.GetValue<string>() == "USD")!;
-        if (fills.Count != 54 || fees != usd["totalCommissions"]!.GetValue<decimal>() ||
+        if (buys.Length != 24 || canceled != 12 || fills.Count != 24 || fees != usd["totalCommissions"]!.GetValue<decimal>() ||
             rounded - fees != usd["totalPnl"]!.GetValue<decimal>() ||
             decimal.Round(10_000m + gross - fees, 2, MidpointRounding.ToEven) != usd["endingBalance"]!.GetValue<decimal>())
         {
@@ -93,8 +110,11 @@ internal static class Checks
         Expect(a.Observe(new Candle(101, 103, 7), true) is null, "old volume forgotten");
         var plan = a.Observe(new Candle(101, 104, 5), true);
         // 12 BTC cleared. Risk per BTC = (104 - 96) + (104 + 96) / 1000 = 8.20.
-        var expected = new Ticket(1.82926829m, 96, 120);
+        var expected = new Ticket(1.82926829m, 96, 104);
         Expect(plan == expected, "equality at deadline and manual sizing");
+        Expect(expected.Target == 120m, "target from decision, independent of fill");
+        Expect(!expected.IsIntact(96m) && !expected.IsIntact(95m), "entry invalid at or through stop");
+        Expect(expected.IsIntact(96.01m), "intact above stop");
         Expect(Reclaim.ShouldExit(expected, 96, 1), "stop boundary");
         Expect(Reclaim.ShouldExit(expected, 120, 1), "target boundary");
         Expect(!Reclaim.ShouldExit(expected, 104, 10) && Reclaim.ShouldExit(expected, 104, 11), "time exit");

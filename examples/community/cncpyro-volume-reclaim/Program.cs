@@ -18,7 +18,7 @@ internal static class Program
     private const string Home = "bin/reclaim";
     internal const string Entry = "examples/community/cncpyro-volume-reclaim";
     private const string ForwardDigest = "40EB2469285B922CDA9D98E290D8269EFE6F04984352051D6C6D5FBA660BE0A0";
-    private const string FixtureDigest = "A96020134DC6701E3ACDE44AD7021316C1D5306ED9304A14729D73941EE0DA23";
+    private const string FixtureDigest = "B60239585BCCD2190CFD373623FE7CEF3B4817F9E5EF8B9D89E0CB3F7DCAE893";
     private const long July = 1_782_864_000; // 2026-07-01 00:00 UTC, excluded
     private const int Step = 21_600;
     private const long Start = 1_735_689_600; // 2025-01-01 00:00 UTC
@@ -39,17 +39,40 @@ internal static class Program
             return 0;
         }
 
-        bool forward = args is ["forward"];
-        bool example = args is ["fixture"];
-        if ((!forward && !example && args is not ["prepare"]) || !File.Exists("Bytex.slnx"))
+        if (args.Length != 1 || !File.Exists("Bytex.slnx"))
         {
-            Console.Error.WriteLine("From repo root: check | fixture | prepare | forward | verify <result.json>");
+            Console.Error.WriteLine("From repo root: check | fixture | prepare | history | verify <result.json>");
             return 2;
         }
 
+        switch (args[0])
+        {
+            case "fixture":
+                await Prepare("fixture", Start, Start + 20 * Step, FixtureDigest);
+                break;
+            case "prepare":
+                await Prepare("2025", Start, End, Expected);
+                break;
+            case "history":
+                await Prepare("2021", 1609459200, 1640995200, "E9D4095328E309E60F9CEBFDEC87768B7CB9A2DC9AEA219D5F514F44D82D3407");
+                await Prepare("2022", 1640995200, 1672531200, "D1AE14F0D3C57FF6319F31698EF6180B0557A93606BEFE80DF1B0B9A4AC65BEB");
+                await Prepare("2023", 1672531200, 1704067200, "DBEF3BED009709A8C6765E8C0D7CBB860F5E40787F7EA52E5A957F8C30F2D6B0");
+                await Prepare("2024", 1704067200, 1735689600, "F5DB29679E0491D89E9603D428EF2A8C6C9F90741F6878A5070D5F50D4C32998");
+                await Prepare("2025", Start, End, Expected);
+                await Prepare("2026H1", End, July, ForwardDigest);
+                await Prepare("2026JulNov", July, 1796083200, "4B576B2A2724E11ABC48FB9E2CAEF72A8421F41876EF62BE879FB4186AE9A966");
+                break;
+            default:
+                return 2;
+        }
+
+        return 0;
+    }
+
+    private static async Task Prepare(string period, long from, long until, string expected)
+    {
         Directory.CreateDirectory(Home);
-        string expected = example ? FixtureDigest : forward ? ForwardDigest : Expected;
-        var rows = example ? Fixture() : await Download(forward ? End : Start, forward ? July : End);
+        var rows = period == "fixture" ? Fixture() : await Download(from, until);
         var text = new StringBuilder();
         foreach (var (t, row) in rows)
         {
@@ -100,9 +123,8 @@ internal static class Program
         // Point the CLI at one plugin, never at the directory full of dependency assemblies.
         Directory.CreateDirectory(Path.Combine(Home, "plugin"));
         File.Copy(typeof(Program).Assembly.Location, Path.Combine(Home, "plugin", "VolumeReclaim.dll"), true);
-        WriteComparisons(forward, example);
-        Console.WriteLine($"Prepared {series} in {dir}");
-        return 0;
+        WriteComparisons(period, until, digest);
+        Console.WriteLine($"Prepared {period} {series} in {dir}");
     }
 
     private static SortedDictionary<long, decimal[]> Fixture()
@@ -124,22 +146,29 @@ internal static class Program
         Add(100m, 102m, 30m); // touch erases the five
         Add(101m, 103m, 7m);
         Add(101m, 104m, 5m); // confirmation
-        Add(104m, 105m, 10_000m); // entry one bar later
+        Add(102m, 103m, 10_000m); // crosses the 104 cap one bar later
         Add(105m, 120m, 10_000m); // target
         Add(115m, 119m, 10_000m); // exit one bar later
         return rows;
     }
 
-    // Each diagnostic starts from the submitted configuration and changes one assumption.
-    private static void WriteComparisons(bool forward, bool example)
+    private static void WriteComparisons(string period, long until, string digest)
     {
         string original = File.ReadAllText(Path.Combine(Entry, "backtest.json"));
-        string[] comparisons = example ? ["fixture"] : forward ? ["forward"] : ["no-turnover", "first-cap", "double-fees"];
-        foreach (string id in comparisons)
+        string[] ids = period switch
+        {
+            "fixture" => ["fixture"],
+            "2025" => ["2025-limit", "2025-market", "no-turnover", "first-cap", "double-fees"],
+            _ => [period + "-limit", period + "-market"],
+        };
+        foreach (string id in ids)
         {
             var run = JsonNode.Parse(original)!;
             run["engine"]!["runId"] = id;
+            run["data"]![0]!["catalogPath"] = "./" + Home + "/" + digest[..16];
             var parameters = run["strategies"]![0]!["payload"]!;
+            parameters["exitAt"] = until;
+            parameters["limitEntry"] = !id.EndsWith("-market", StringComparison.Ordinal);
             switch (id)
             {
                 case "no-turnover":
@@ -153,14 +182,6 @@ internal static class Program
                     {
                         ["mode"] = "custom", ["maker"] = 0.002m, ["taker"] = 0.002m,
                     };
-                    break;
-                case "fixture":
-                    run["data"]![0]!["catalogPath"] = "./" + Home + "/" + FixtureDigest[..16];
-                    parameters["exitAt"] = Start + 20 * Step;
-                    break;
-                case "forward":
-                    run["data"]![0]!["catalogPath"] = "./" + Home + "/" + ForwardDigest[..16];
-                    parameters["exitAt"] = July;
                     break;
             }
 

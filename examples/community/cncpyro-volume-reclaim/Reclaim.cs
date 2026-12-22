@@ -21,6 +21,7 @@ public sealed record ReclaimConfig : StrategyConfig
     public required CandleSeries CandleSeries { get; init; }
     public decimal NotionalCap { get; init; } = 300m;
     public required long ExitAt { get; init; }
+    public bool LimitEntry { get; init; } = true;
     public bool RequireTurnover { get; init; } = true;
 }
 
@@ -84,7 +85,7 @@ public sealed class Reclaim(ReclaimConfig config) : Strategy<ReclaimConfig>(conf
         _next = null;
         if (!longPosition && !working && _sent.HasValue)
         {
-            // Flat after an exit, denial or rejection. Never infer a position from submission.
+            // Flat after exit, rejection, cancellation or invalidation. Never infer a position from submission.
             _sent = null;
             _closing = false;
             _cooldown = 4;
@@ -116,7 +117,18 @@ public sealed class Reclaim(ReclaimConfig config) : Strategy<ReclaimConfig>(conf
         {
             _sent = ticket;
             _held = 0;
-            SubmitOrder(OrderFactory.Market(Config.MarketKey, OrderSide.Buy, _pair.MakeQuantity(ticket.Quantity)));
+            var quantity = _pair.MakeQuantity(ticket.Quantity);
+            if (!Config.LimitEntry)
+            {
+                SubmitOrder(OrderFactory.Market(Config.MarketKey, OrderSide.Buy, quantity));
+            }
+            else if (ticket.IsIntact(bar.Low.Value))
+            {
+                // Use the PREVIOUS decision price. A gap up cancels the order.
+                // Never buy after the setup has already broken its low.
+                SubmitOrder(OrderFactory.Limit(Config.MarketKey, OrderSide.Buy, quantity,
+                    _pair.MakePrice(ticket.Decision), TimeInForce.Ioc));
+            }
         }
     }
 
