@@ -1,6 +1,7 @@
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using Bytex.Documents.Runtime;
@@ -198,4 +199,37 @@ public sealed class LevelBoundaryTests
         h.Eval(restored, 4, Command());
         Assert.Equal(2, h.Orders.Count);
     }
+
+    [Theory]
+    [InlineData("0.00002", "0")]
+    [InlineData("0.0004", "10")]
+    public void Ladder_is_not_placed_when_its_levels_are_below_the_instrument_minimum(string total, string minNotional)
+    {
+        // Four levels of 0.000005 BTC on a market that takes 0.00001 at least, or four levels of 0.0001 BTC worth 9 to
+        // 10 USDT where 10 is the least an order may be worth: the total passes, the levels do not.
+        Instrument btc = Fixtures.BtcUsdt();
+        Instrument market = new CurrencyPair(new InstrumentSpec
+        {
+            Id = btc.Id,
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.BTC,
+            PricePrecision = 2,
+            SizePrecision = 6,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(0.000001m, 6),
+            MinQuantity = new Quantity(0.00001m, 6),
+            MinNotional = Dec(minNotional) > 0m ? new Money(Dec(minNotional), Currencies.USDT) : null,
+            MakerFee = 0.001m,
+            TakerFee = 0.001m,
+        });
+        using NodeHarness h = new(market);
+        var node = h.Create("act.ladder", new { levels = 4, sizing = new { mode = "fixed", value = Dec(total) } });
+        var v = h.Eval(node, 1, new() { ["trigger"] = true, ["from"] = 90_000m, ["to"] = 100_000m });
+        Assert.Empty(h.Orders);
+        Assert.Equal(false, v["submitted"]);
+    }
+
+    private static decimal Dec(string value) => decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
 }

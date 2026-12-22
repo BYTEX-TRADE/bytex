@@ -1266,6 +1266,10 @@ internal static class ActionNodes
                     {
                         ctx.Emit("skip", "trigger ignored: size per level rounds to zero");
                     }
+                    else if (Unplaceable(instrument, each, from, to, levels) is { } why)
+                    {
+                        ctx.Emit("skip", "trigger ignored: " + why);
+                    }
                     else
                     {
                         _orders.Clear();
@@ -1301,6 +1305,33 @@ internal static class ActionNodes
             }
 
             _pendingSubmitted = false;
+        }
+
+        // The total passed the instrument's minimums when it was sized; the levels it is split into are what the venue
+        // sees, and a level it refuses leaves the ladder short of the size the document asked for.
+        private static string? Unplaceable(Instrument instrument, Quantity each, decimal from, decimal to, int levels)
+        {
+            if (instrument.MinQuantity is { } minimum && each.Value < minimum.Value)
+            {
+                return $"{F(each.Value)} per level is below the instrument minimum {minimum}";
+            }
+
+            if (instrument.MinNotional is not { } min)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < levels; i++)
+            {
+                Price price = instrument.MakePrice(from + (to - from) * i / (levels - 1));
+                Money value = instrument.NotionalValue(each, price, useQuoteForInverse: min.Currency.Equals(instrument.QuoteCurrency));
+                if (value.Currency.Equals(min.Currency) && value.Amount < min.Amount)
+                {
+                    return $"level {i + 1} of {levels} at {F(price.Value)} is worth {F(value.Amount)}, below the venue's minimum of {F(min.Amount)}";
+                }
+            }
+
+            return null;
         }
     }
 
