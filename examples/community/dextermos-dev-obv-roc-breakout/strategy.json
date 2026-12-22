@@ -1,0 +1,306 @@
+{
+  "schemaVersion": "2.0",
+  "id": "dextermos-dev-obv-roc-breakout",
+  "name": "OBV ROC DEMA Breakout",
+  "description": "Enters long on 1m bars when Rate of Change(10) > 0.1%, OBV slope(5) > 0 confirms volume accumulation, and close > DEMA(21), protected by a 1.5x ATR stop, 2.0R target, and +1R breakeven trail.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "obv",
+      "roc",
+      "dema",
+      "breakout",
+      "community"
+    ],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "simple",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rocPeriod",
+      "type": "int",
+      "label": "ROC period",
+      "value": "10",
+      "min": "2",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "rocMin",
+      "type": "decimal",
+      "label": "Minimum ROC (%)",
+      "value": "0.1",
+      "min": "0.01",
+      "max": "5.0",
+      "step": "0.05"
+    },
+    {
+      "name": "demaPeriod",
+      "type": "int",
+      "label": "DEMA period",
+      "value": "21",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "5.0",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R multiple)",
+      "value": "2.0",
+      "min": "1.0",
+      "max": "6.0",
+      "step": "0.1"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.25",
+      "min": "0.001",
+      "max": "10",
+      "step": "0.05"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "roc",
+      "type": "ind.roc",
+      "params": {
+        "period": {
+          "$param": "rocPeriod"
+        },
+        "priceType": "last"
+      }
+    },
+    {
+      "id": "obv",
+      "type": "ind.obv",
+      "params": {}
+    },
+    {
+      "id": "obvSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": 5
+      }
+    },
+    {
+      "id": "dema",
+      "type": "ind.dema",
+      "params": {
+        "period": {
+          "$param": "demaPeriod"
+        },
+        "priceType": "last"
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "rocBull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "rocMin"
+        }
+      }
+    },
+    {
+      "id": "obvRising",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "aboveDema",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "roc:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "obv:bars"
+    },
+    {
+      "from": "obv:value",
+      "to": "obvSlope:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "dema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "roc:value",
+      "to": "rocBull:a"
+    },
+    {
+      "from": "obvSlope:value",
+      "to": "obvRising:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveDema:a"
+    },
+    {
+      "from": "dema:value",
+      "to": "aboveDema:b"
+    },
+    {
+      "from": "rocBull:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "obvRising:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "aboveDema:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "rocBull",
+        "obvRising",
+        "aboveDema",
+        "setup"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
