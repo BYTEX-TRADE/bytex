@@ -13,7 +13,7 @@ A compiled C# `Strategy<PerpDualRegimeTrendConfig>` plugin for Binance USD-M per
 - **Per-Trade Risk Budget:** Allocates `1.5%` of free settlement balance divided by the `2.4 * ATR(14)` stop distance, capped at `70%` margin utilization times `1.80x` notional leverage cap, and quantized cleanly with `instrument.MakeQuantity(..., roundDown: true)`.
 - **Protective Stop & Two-Stage Ratchet:**
   1. Immediately attaches a `reduceOnly` `StopMarket` order (`TriggerType.LastPrice`) at entry fill using the entry `ATR(14)` snapshot (`2.4x` ATR).
-  2. Advances the stop via `ModifyOrder` (only when open and not pending) to breakeven `+ 0.15 * ATR` once favorable excursion hits `1.5x` ATR, then trails at `bestExtreme +/- 2.6 * ATR`.
+  2. On each eligible bar (both long and short paths), evaluates two independent stop candidates: (a) breakeven (`entry +/- 0.15 * ATR(14)`) once favorable excursion hits `1.5 * ATR(14)`, and (b) the `2.6 * ATR(14)` trailing stop (`bestExtreme -/+ 2.6 * ATR(14)`). Because the trail is checked on every eligible bar, it can tighten the stop via `ModifyOrder` (only when open and not pending) even before the `1.5 * ATR` breakeven trigger.
 - **Regime Flip Exit & Cooldown:** Flattens early via `CancelAllOrders` + `CloseAllPositions` if `EMA(21)` crosses against the position alongside `CMO(14)` reversing past `+/- 25`, followed by a `3`-bar cooldown.
 
 ## Verified Backtest Results (`2025-01-01` to `2025-12-31`, Engine `1.0.1`)
