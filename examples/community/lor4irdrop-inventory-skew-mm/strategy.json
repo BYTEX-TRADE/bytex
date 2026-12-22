@@ -1,0 +1,451 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Two-sided post-only limit quotes around a reservation price. The reservation price is an EMA fair value shifted against current inventory notional (Avellaneda-Stoikov style, linearised): the longer the book, the lower both quotes sit, so the ask gets keener and the bid backs away until inventory mean-reverts. Quotes are refreshed every few bars and expire if unfilled. Quoting stops outside a calm regime, at an inventory cap, at an exposure cap, or when the daily loss limit is hit; a regime break cancels everything and flattens.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "fair:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "zscore:value"
+    },
+    {
+      "from": "fair:value",
+      "to": "reservation:a"
+    },
+    {
+      "from": "skewShift:value",
+      "to": "reservation:b"
+    },
+    {
+      "from": "calmRegime:out",
+      "to": "bidGate:a"
+    },
+    {
+      "from": "belowCap:out",
+      "to": "bidGate:b"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "bidGate:c"
+    },
+    {
+      "from": "exposure:ok",
+      "to": "bidGate:d"
+    },
+    {
+      "from": "calmRegime:out",
+      "to": "askGate:a"
+    },
+    {
+      "from": "hasInventory:out",
+      "to": "askGate:b"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "askGate:c"
+    },
+    {
+      "from": "exposure:ok",
+      "to": "askGate:d"
+    },
+    {
+      "from": "requote:tick",
+      "to": "bidTrigger:in"
+    },
+    {
+      "from": "bidGate:out",
+      "to": "bidTrigger:enable"
+    },
+    {
+      "from": "requote:tick",
+      "to": "askTrigger:in"
+    },
+    {
+      "from": "askGate:out",
+      "to": "askTrigger:enable"
+    },
+    {
+      "from": "bidTrigger:out",
+      "to": "bid:trigger"
+    },
+    {
+      "from": "reservation:value",
+      "to": "bid:price"
+    },
+    {
+      "from": "atr:value",
+      "to": "bid:atr"
+    },
+    {
+      "from": "askTrigger:out",
+      "to": "ask:trigger"
+    },
+    {
+      "from": "reservation:value",
+      "to": "ask:price"
+    },
+    {
+      "from": "atr:value",
+      "to": "ask:atr"
+    },
+    {
+      "from": "zscore:value",
+      "to": "breakUp:a"
+    },
+    {
+      "from": "zscore:value",
+      "to": "breakDown:a"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "lossBreach:in"
+    },
+    {
+      "from": "breakUp:out",
+      "to": "killSwitch:a"
+    },
+    {
+      "from": "breakDown:out",
+      "to": "killSwitch:b"
+    },
+    {
+      "from": "lossBreach:out",
+      "to": "killSwitch:c"
+    },
+    {
+      "from": "killSwitch:out",
+      "to": "cancelAll:trigger"
+    },
+    {
+      "from": "killSwitch:out",
+      "to": "flatten:trigger"
+    },
+    {
+      "from": "zscore:value",
+      "to": "zAbove:a"
+    },
+    {
+      "from": "zscore:value",
+      "to": "zBelow:a"
+    },
+    {
+      "from": "zAbove:out",
+      "to": "calmRegime:a"
+    },
+    {
+      "from": "zBelow:out",
+      "to": "calmRegime:b"
+    },
+    {
+      "from": "exposure:exposure",
+      "to": "skewShift:a"
+    },
+    {
+      "from": "exposure:exposure",
+      "to": "belowCap:a"
+    },
+    {
+      "from": "exposure:exposure",
+      "to": "hasInventory:a"
+    }
+  ],
+  "id": "lor4irdrop-inventory-skew-mm",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "advanced",
+    "marketRegime": "ranging",
+    "runMode": "constant",
+    "tags": [
+      "market-making",
+      "inventory",
+      "mean-reversion",
+      "community"
+    ]
+  },
+  "name": "Inventory-skew market maker",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "fair",
+      "params": {
+        "period": {
+          "$param": "fairPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "zscore",
+      "params": {
+        "period": 60
+      },
+      "type": "ind.zscore"
+    },
+    {
+      "id": "skewShift",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "skewFraction"
+        }
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "reservation",
+      "params": {
+        "op": "subtract"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "requote",
+      "params": {
+        "everyBars": 5,
+        "fireImmediately": false
+      },
+      "type": "flow.timer"
+    },
+    {
+      "id": "belowCap",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "maxInventoryNotional"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "hasInventory",
+      "params": {
+        "op": "gte",
+        "value": "2000"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "dailyLoss",
+      "params": {
+        "limit": "2",
+        "unit": "percentOfBalance"
+      },
+      "type": "risk.dailyLoss"
+    },
+    {
+      "id": "exposure",
+      "params": {
+        "maxNotional": "30000"
+      },
+      "type": "risk.exposure"
+    },
+    {
+      "id": "bidGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "askGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "bidTrigger",
+      "type": "flow.gate"
+    },
+    {
+      "id": "askTrigger",
+      "type": "flow.gate"
+    },
+    {
+      "id": "bid",
+      "params": {
+        "cancelAfterBars": 5,
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "halfSpreadAtr"
+          }
+        },
+        "onlyWhenFlat": false,
+        "orderType": "limit",
+        "postOnly": true,
+        "side": "buy",
+        "sizing": {
+          "maxNotional": "5000",
+          "mode": "fixed",
+          "value": {
+            "$param": "quoteSize"
+          }
+        },
+        "tag": "mm-bid",
+        "tif": "gtc"
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "ask",
+      "params": {
+        "cancelAfterBars": 5,
+        "offset": {
+          "unit": "atr",
+          "value": {
+            "$param": "halfSpreadAtr"
+          }
+        },
+        "onlyWhenFlat": false,
+        "orderType": "limit",
+        "postOnly": true,
+        "reduceOnly": true,
+        "side": "sell",
+        "sizing": {
+          "maxNotional": "5000",
+          "mode": "fixed",
+          "value": {
+            "$param": "quoteSize"
+          }
+        },
+        "tag": "mm-ask",
+        "tif": "gtc"
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "breakUp",
+      "params": {
+        "op": "gt",
+        "value": "3"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "breakDown",
+      "params": {
+        "op": "lt",
+        "value": "-3"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "lossBreach",
+      "type": "cond.not"
+    },
+    {
+      "id": "killSwitch",
+      "type": "cond.any"
+    },
+    {
+      "id": "cancelAll",
+      "params": {
+        "scope": "all"
+      },
+      "type": "act.cancel"
+    },
+    {
+      "id": "flatten",
+      "type": "act.close"
+    },
+    {
+      "id": "zAbove",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "-2"
+      }
+    },
+    {
+      "id": "zBelow",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "2"
+      }
+    },
+    {
+      "id": "calmRegime",
+      "type": "cond.all"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Fair-value EMA period (bars)",
+      "max": "500",
+      "min": "5",
+      "name": "fairPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "60"
+    },
+    {
+      "label": "Quote size per side (BTC)",
+      "max": "1",
+      "min": "0.001",
+      "name": "quoteSize",
+      "step": "0.01",
+      "type": "decimal",
+      "value": "0.05"
+    },
+    {
+      "label": "Half-spread (x ATR)",
+      "max": "5",
+      "min": "0.1",
+      "name": "halfSpreadAtr",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1.5"
+    },
+    {
+      "label": "Reservation shift as a fraction of inventory notional",
+      "max": "0.2",
+      "min": "0",
+      "name": "skewFraction",
+      "step": "0.002",
+      "type": "decimal",
+      "value": "0.012"
+    },
+    {
+      "label": "Inventory cap: stop bidding above this notional (USDT)",
+      "max": "500000",
+      "min": "1000",
+      "name": "maxInventoryNotional",
+      "step": "1000",
+      "type": "decimal",
+      "value": "25000"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0"
+}
