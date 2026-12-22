@@ -1,0 +1,42 @@
+{
+  "engine": {
+    "runId": "kobayashi0309-macd-signal-trend",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "examples/community/kobayashi0309-macd-signal-trend/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "MACD signal cross with EMA trend and ADX strength filters (document)",
+      "payload": {
+        "documentPath": "examples/community/kobayashi0309-macd-signal-trend/strategy.json",
+        "strategyId": "MacdSignalTrend-001",
+        "parameterOverrides": {
+          "fast": 12,
+          "slow": 26,
+          "signal": 9,
+          "trend": 100
+        }
+      }
+    }
+  ],
+  "outputDirectory": "examples/community/kobayashi0309-macd-signal-trend/reports"
+}
