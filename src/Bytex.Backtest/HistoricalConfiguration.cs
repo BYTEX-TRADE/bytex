@@ -143,6 +143,12 @@ internal static class HistoricalConfiguration
             throw new InvalidOperationException("A historical strategy must carry its behavior inline.");
         }
 
+        JsonElement payload = strategy.Payload;
+        if (strategy.ProviderId == "bytex.document")
+        {
+            (config, payload) = DocumentSettings(strategy.Payload, strategy.Config);
+        }
+
         return new
         {
             strategy.ProviderId,
@@ -153,13 +159,13 @@ internal static class HistoricalConfiguration
             config.ManageContingentOrders,
             config.ManageGtdExpiry,
             config.UseHyphensInClientOrderIds,
-            Payload = strategy.ProviderId == "bytex.document" ? DocumentSettings(strategy.Payload) : strategy.Payload,
+            Payload = payload,
         };
     }
 
     // Only the document provider defines which names are presentation. A parameter named
     // "name" or a node ID used in an edge remains significant, as does every opaque plugin field.
-    private static JsonElement DocumentSettings(JsonElement payload)
+    private static (StrategyConfig Config, JsonElement Payload) DocumentSettings(JsonElement payload, StrategyConfig? nodeConfig)
     {
         var root = JsonNode.Parse(payload.GetRawText(), new JsonNodeOptions { PropertyNameCaseInsensitive = true }) as JsonObject
             ?? throw new InvalidOperationException("Expected an inline strategy document.");
@@ -167,17 +173,48 @@ internal static class HistoricalConfiguration
         {
             throw new InvalidOperationException("Historical warm-up must come from the selected input streams.");
         }
-        JsonObject document = root;
+
+        StrategyConfig fromPayload = new();
+        JsonObject document;
         if (root.TryGetPropertyValue("document", out JsonNode? inline))
         {
             document = inline?.AsObject() ?? throw new InvalidOperationException("Empty inline strategy document.");
+            fromPayload = payload.Deserialize<StrategyConfig>(BytexJson.Options) ?? new StrategyConfig();
+            root.Remove("document");
+            root["document"] = document;
             Remove(root, "strategyId", "runtimeModuleId", "orderIdTag", "logEvents", "logCommands",
-                "emitDecisionEvents", "decisionHistory", "warmupHistory");
-            if (root["parameterOverrides"] is JsonObject overrides)
+                "emitDecisionEvents", "decisionHistory", "warmupHistory", "warmupTimeout",
+                "omsType", "externalOrderClaims", "manageContingentOrders", "manageGtdExpiry", "useHyphensInClientOrderIds");
+            if (root.TryGetPropertyValue("parameterOverrides", out JsonNode? rawOverrides))
             {
-                NormalizeDecimals(overrides, overrides.Select(p => p.Key).ToArray());
+                root.Remove("parameterOverrides");
+                if (rawOverrides is JsonObject overrides && overrides.Count > 0)
+                {
+                    NormalizeDecimals(overrides, overrides.Select(p => p.Key).ToArray());
+                    root["parameterOverrides"] = overrides;
+                }
+                else if (rawOverrides is not null and not JsonObject)
+                {
+                    root["parameterOverrides"] = rawOverrides;
+                }
             }
         }
+        else
+        {
+            document = root;
+            root = new JsonObject { ["document"] = document };
+        }
+
+        StrategyConfig merged = nodeConfig is null
+            ? fromPayload
+            : fromPayload with
+            {
+                OmsType = nodeConfig.OmsType != Core.Model.OmsType.Unspecified ? nodeConfig.OmsType : fromPayload.OmsType,
+                ExternalOrderClaims = nodeConfig.ExternalOrderClaims.Count > 0 ? nodeConfig.ExternalOrderClaims : fromPayload.ExternalOrderClaims,
+                ManageContingentOrders = nodeConfig.ManageContingentOrders || fromPayload.ManageContingentOrders,
+                ManageGtdExpiry = nodeConfig.ManageGtdExpiry || fromPayload.ManageGtdExpiry,
+                UseHyphensInClientOrderIds = nodeConfig.UseHyphensInClientOrderIds && fromPayload.UseHyphensInClientOrderIds,
+            };
 
         Remove(document, "id", "name", "description", "metadata", "layout");
         if (document["fees"] is JsonObject fees)
@@ -196,7 +233,7 @@ internal static class HistoricalConfiguration
         }
         foreach (JsonObject node in Items(document, "nodes")) { node.Remove("label"); }
         foreach (JsonObject phase in Items(document, "phases")) { phase.Remove("name"); }
-        return JsonSerializer.SerializeToElement(root);
+        return (merged, JsonSerializer.SerializeToElement(root));
 
         static IEnumerable<JsonObject> Items(JsonObject obj, string name) =>
             obj[name]?.AsArray().OfType<JsonObject>() ?? [];

@@ -240,4 +240,71 @@ public sealed class HistoricalConfigurationTests
         }));
         Assert.Throws<InvalidOperationException>(() => HistoricalConfiguration.Hash(run, new Dictionary<MarketKey, Instrument>()));
     }
+
+    [Fact]
+    public void Equivalent_document_shapes_and_payload_or_node_strategy_settings_produce_the_same_hash()
+    {
+        BacktestRunConfig baseRun = Run();
+
+        // 1. Bare inline document vs wrapped {"document": ...} with empty/omitted parameterOverrides and warmupTimeout.
+        const string bareDoc = """
+            {
+              "id": "strategy-a", "name": "First",
+              "parameters": [{ "name": "fast", "type": "int", "value": 10 }],
+              "nodes": [{ "id": "ema", "type": "ind.ema", "params": { "period": { "$param": "fast" } } }]
+            }
+            """;
+        const string wrappedDoc = """
+            {
+              "Document": {
+                "parameters": [{ "name": "fast", "type": "int", "value": "10.0" }],
+                "nodes": [{ "id": "ema", "type": "ind.ema", "params": { "period": { "$param": "fast" } } }]
+              },
+              "parameterOverrides": {},
+              "warmupTimeout": "00:00:45"
+            }
+            """;
+        Assert.Equal(
+            Hash(baseRun with { Strategies = [Strategy(bareDoc)] }),
+            Hash(baseRun with { Strategies = [Strategy(wrappedDoc)] }));
+
+        // 2. Behavioral StrategyConfig settings in JSON payload vs StrategyDefinition.Config (matching DocumentStrategyProvider.ParsePayload).
+        const string settingsInPayload = """
+            {
+              "document": {
+                "parameters": [{ "name": "fast", "type": "int", "value": 10 }],
+                "nodes": [{ "id": "ema", "type": "ind.ema", "params": { "period": { "$param": "fast" } } }]
+              },
+              "omsType": "hedging",
+              "manageContingentOrders": true,
+              "manageGtdExpiry": true,
+              "useHyphensInClientOrderIds": false,
+              "externalOrderClaims": ["bx-market:v2/OKX/BTC-USDT-SWAP"]
+            }
+            """;
+        const string plainWrapped = """
+            {
+              "document": {
+                "parameters": [{ "name": "fast", "type": "int", "value": 10 }],
+                "nodes": [{ "id": "ema", "type": "ind.ema", "params": { "period": { "$param": "fast" } } }]
+              }
+            }
+            """;
+        var nodeConfig = new StrategyConfig
+        {
+            OmsType = OmsType.Hedging,
+            ManageContingentOrders = true,
+            ManageGtdExpiry = true,
+            UseHyphensInClientOrderIds = false,
+            ExternalOrderClaims = [Spec.Id],
+        };
+
+        string fromPayloadHash = Hash(baseRun with { Strategies = [Strategy(settingsInPayload)] });
+        string fromNodeConfigHash = Hash(baseRun with { Strategies = [Strategy(plainWrapped) with { Config = nodeConfig }] });
+        string fromBothHash = Hash(baseRun with { Strategies = [Strategy(settingsInPayload) with { Config = nodeConfig }] });
+
+        Assert.Equal(fromPayloadHash, fromNodeConfigHash);
+        Assert.Equal(fromPayloadHash, fromBothHash);
+        Assert.NotEqual(Hash(baseRun with { Strategies = [Strategy(plainWrapped)] }), fromPayloadHash);
+    }
 }
