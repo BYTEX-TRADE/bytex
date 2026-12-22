@@ -33,6 +33,41 @@ already stretched.
 - **Sizing**: risk 1% of balance on the stop (`riskPercent`), capped at 25%
   of balance notional (`maxPercentOfBalance`).
 
+## Data recipe (actual OHLCV used for result.json)
+
+The bars are **synthetic, not exchange data**. Exact generator is
+`gen_bars()` in `sim.py` (same code produced the CSV imported into the
+engine catalog):
+
+- Seed: `random.Random(20261221)` (Python stdlib Mersenne Twister).
+- Bars: 20,000 hourly bars, first open 60,000.00, timestamps starting
+  2024-01-01T00:00Z (1704067200000 ms), step 3,600,000 ms, last bar
+  2026-04-13T07:00Z.
+- Regimes: blocks of 2,000 bars cycling through (drift, vol) pairs
+  `(0.0006, 0.004), (0.0, 0.003), (-0.0006, 0.005), (0.0003, 0.008),
+  (0.0, 0.002)`.
+- Per bar: `open = previous close`;
+  `close = open * exp(gauss(drift, vol))`;
+  `high = max(open, close) * (1 + abs(gauss(0, vol/2)))`;
+  `low = min(open, close) * (1 - abs(gauss(0, vol/2)))`.
+  Draw order per bar is close, high, low.
+- **Volume: constant 1.0 BTC on every bar** (placeholder; the strategy
+  uses no volume input). CSV columns
+  `timestamp,open,high,low,close,volume`, prices rounded to 2 decimals.
+- Import: `catalog import-csv` as
+  `bx-candle:v2/BINANCE/BTCUSDT/minute/60/last/provider`.
+
+## Instrument (actual definition used)
+
+Added with `catalog add-instrument`; full JSON in `instrument.json`
+next to this README. Key fields: id `bx-market:v2/BINANCE/BTCUSDT`,
+CurrencyPair spot, base BTC / quote+settlement USDT, not inverse,
+`pricePrecision 2`, `priceIncrement 0.01`, **`sizePrecision 5`**,
+`sizeIncrement 0.00001`, `minQuantity 0.00001`, `minNotional 5 USDT`,
+`lotSize 1`, `multiplier 1`, maker/taker fee 0.001 (0.1%) each.
+So order quantities are rounded to 5 decimal places (0.00001 BTC steps),
+matching the fills in `result.json`.
+
 ## Reproduce
 
 ```sh
