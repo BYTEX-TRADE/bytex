@@ -25,7 +25,7 @@ Strong spot uptrends rarely move in straight lines; chasing breakouts leaves sto
 
 ## Market, Dataset, and Assumptions
 
-- **Engine commit:** `a0e400c3438e29dd0839bca6b081491c097606b2`
+- **Engine commit:** BYTEX Engine 1.0.1, `1aa9c579c9d94f5d4a79498b785a7e7b9a20720d`
 - **Market:** `bx-market:v2/BINANCE/ETHUSDT` (Binance spot)
 - **Candle series:** `bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider`
 - **Period:** `2025-01-01T00:00:00Z` to `2025-12-31T20:00:00Z` (`2,190` closed 4h bars)
@@ -119,20 +119,20 @@ The engine writes `reports/killdabeat91-hma-fib-obv-pullback-2025/result.json`, 
 | Total orders | `72` | orders |
 | Total fills | `43` | fills |
 | Positions | `22` (`21` closed, `1` open at year-end) | positions |
-| Win rate (closed) | `47.6%` (`10` winners / `11` losers) | percent |
+| Win rate (closed) | `42.9%` (`9` winners / `12` losers) | percent |
 | Starting balance | `100,000.00` | USDT |
-| Ending cash balance | `64,596.64` | USDT |
-| Ending ETH position (open) | `11.6827` | ETH |
-| Total equity (cash + marked ETH) | `99,313.42` | USDT |
-| Realized PnL | `-601.99` | USDT |
-| Unrealized PnL | `-84.58` | USDT |
-| Total PnL (net of fees) | `-686.58` (`-0.69%`) | USDT |
-| Commissions paid (0.10% spot) | `1,173.81` | USDT |
-| Maximum drawdown | `5,741.38` (`5.47%`) | USDT |
-| Profit factor | `0.96` | ratio |
-| Sharpe / Sortino ratio | `-0.04` / `-0.06` | ratio |
-| Expectancy per closed trade | `-27.01` | USDT |
+| Ending cash balance | `61,902.13` | USDT |
+| Ending ETH position (open) | `11.2206` | ETH |
+| Total equity (cash + marked ETH) | `95,245.71` | USDT |
+| Realized PnL | `-4,534.03` | USDT |
+| Unrealized PnL | `-220.26` | USDT |
+| Total PnL (net of fees) | `-4,754.29` (`-4.75%`) | USDT |
+| Commissions paid (0.10% spot) | `1,141.09` | USDT |
+| Maximum drawdown | `8,098.31` (`8.07%`) | USDT |
+| Profit factor | `0.73` | ratio |
+| Sharpe / Sortino ratio | `-0.46` / `-0.67` | ratio |
+| Expectancy per closed trade | `-214.31` | USDT |
 
 ### Interpreting the Run
 
-Across 2025, `ETHUSDT` spot declined roughly `-11.4%` (`3,355.20` -> `2,971.64 USDT`) with a mid-year drawdown exceeding `-50%`. The strategy stayed flat through most of the prolonged downtrends, kept peak-to-trough drawdown contained at `5.47%`, and generated slightly positive gross PnL (`+487.23 USDT` before commissions), but standard `0.10%` Binance spot taker/maker fees (`1,173.81 USDT` across 43 fills) pushed net return slightly negative (`-0.69%`). Lower fee tiers or limit-entry pullback fills at the Fibonacci `r382`/`r500` levels are natural next experiments via `bytex search`.
+Across 2025, `ETHUSDT` spot declined roughly `-11.4%` (`3,355.20` -> `2,971.64 USDT`) with a mid-year drawdown exceeding `-50%`. The strategy stayed flat through most of the prolonged downtrends, kept peak-to-trough drawdown contained at `8.07%`, and generated a gross loss of `-3,613.20 USDT` before commissions, which standard `0.10%` Binance spot taker/maker fees (`1,141.09 USDT` across 43 fills) widened to a net return of `-4.75%`. Lower fee tiers or limit-entry pullback fills at the Fibonacci `r382`/`r500` levels are natural next experiments via `bytex search`.
