@@ -951,11 +951,26 @@ public sealed class TradingNode : IAsyncDisposable
     /// this a four-hourly rule on a node restarted at 03:59 next runs at 07:59 rather than 04:00, and drifts again at
     /// every restart.
     /// </summary>
-    private void SaveClock()
+    private void SaveClock(IReadOnlyDictionary<string, TimerSchedule>? preservedNodeSchedules = null)
     {
         try
         {
-            _store!.SaveComponentState(ClockState, JsonSerializer.Serialize(_clock.Schedules(), BytexJson.Options));
+            IReadOnlyDictionary<string, TimerSchedule> current = _clock.Schedules();
+            if (preservedNodeSchedules is { Count: > 0 })
+            {
+                Dictionary<string, TimerSchedule> merged = new(current, StringComparer.Ordinal);
+                foreach (string name in new[] { "node-heartbeat", ReconcileTimer, SaveTimer })
+                {
+                    if (!merged.ContainsKey(name) && preservedNodeSchedules.TryGetValue(name, out TimerSchedule schedule))
+                    {
+                        merged[name] = schedule;
+                    }
+                }
+
+                current = merged;
+            }
+
+            _store!.SaveComponentState(ClockState, JsonSerializer.Serialize(current, BytexJson.Options));
         }
         catch (Exception e) when (e is NotSupportedException or JsonException)
         {
@@ -1026,6 +1041,7 @@ public sealed class TradingNode : IAsyncDisposable
         }
 
         _log.LogInformation("Stopping trading node {ModuleHostId}", ModuleHostId);
+        IReadOnlyDictionary<string, TimerSchedule>? nodeSchedules = _store is not null ? _clock.Schedules() : null;
         _clock.CancelTimer("node-heartbeat");
         _clock.CancelTimer(ReconcileTimer);
         _clock.CancelTimer(SaveTimer);
@@ -1051,8 +1067,11 @@ public sealed class TradingNode : IAsyncDisposable
 
         if (_store is not null)
         {
-            SaveClock();
-            await _loop.InvokeAsync(() => SaveStatesAsync(CollectState())).Unwrap().ConfigureAwait(false);
+            await _loop.InvokeAsync(() =>
+            {
+                SaveClock(nodeSchedules);
+                return SaveStatesAsync(CollectState());
+            }).Unwrap().ConfigureAwait(false);
         }
 
         await _loop.InvokeAsync(_tradingRuntime.Stop).ConfigureAwait(false);

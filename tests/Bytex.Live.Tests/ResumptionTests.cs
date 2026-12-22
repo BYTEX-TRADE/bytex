@@ -324,6 +324,27 @@ public sealed class ResumptionTests : IDisposable
         await node.StopAsync().WaitAsync(_timeout);
     }
 
+    [Fact]
+    public async Task Stopping_a_node_cleanly_preserves_its_repeating_timer_schedules_on_disk()
+    {
+        Rig rig = new();
+        await using TradingNode node = rig.Node(Config(TimeSpan.FromMilliseconds(50)) with
+        {
+            ReconciliationInterval = TimeSpan.FromMinutes(5),
+            HeartbeatInterval = TimeSpan.FromMinutes(1),
+        });
+
+        await node.StartAsync().WaitAsync(_timeout);
+        await WaitUntilAsync(() => File.Exists(ClockPath));
+
+        await node.StopAsync().WaitAsync(_timeout);
+
+        string afterStop = File.ReadAllText(ClockPath);
+        Assert.Contains("node-reconcile", afterStop, StringComparison.Ordinal);
+        Assert.Contains("node-save", afterStop, StringComparison.Ordinal);
+        Assert.Contains("node-heartbeat", afterStop, StringComparison.Ordinal);
+    }
+
     /// <summary>The phase as it stands on disk, or -1 where nothing has been written.</summary>
     private int Saved()
     {
