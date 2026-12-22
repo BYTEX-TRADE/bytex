@@ -204,6 +204,17 @@ public class NodeBoundaryTests
         Assert.Equal(expected, h.Eval(node, 420, trade: Trade(h, 481))[output]);
     }
 
+    [Theory]
+    [InlineData("inside", 420, 481, true)]
+    [InlineData("outside", 960, 961, true)]
+    [InlineData("open", 420, 481, true)]
+    public void Session_phase_uses_the_triggering_tick(string phase, int lastClose, int tradeMinute, bool expected)
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("cond.time.session", new { start = "08:00", end = "16:00", bars = 2, phase });
+        Assert.Equal(expected, h.Eval(node, lastClose, trade: Trade(h, tradeMinute))["out"]);
+    }
+
     [Fact]
     public void Funding_horizon_uses_tick_time()
     {
