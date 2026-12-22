@@ -52,21 +52,30 @@ public sealed class ExitBoundaryTests
         Assert.Empty(h.Canceled);
     }
 
-    [Fact]
-    public void An_overdue_time_stop_retries_only_after_its_close_fails()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_overdue_time_stop_retries_only_the_failed_leg(bool withOtherLeg)
     {
         using NodeHarness h = Started();
         var position = h.Open(1m, 100m);
+        var other = withOtherLeg ? h.Open(-2m, 100m) : null;
         var exit = h.Create("risk.exit", new { timeStopBars = 2 });
         var observer = (IOrderEventObserver)exit;
         h.Eval(exit, 1, new() { ["position"] = position.Id });
         List<MarketOrder> attempts = [];
-        h.OnClose = () =>
+        h.OnClose = leg =>
         {
-            var close = h.OrderFactory.Market(h.Market.Id, OrderSide.Sell, position.Quantity, reduceOnly: true, tags: ["CLOSE"]);
-            attempts.Add(close);
-            h.Store.AddOrder(close, position.Id);
+            var close = h.OrderFactory.Market(leg.MarketKey, leg.Side.ClosingSide(), leg.Quantity, reduceOnly: true, tags: ["CLOSE"]);
+            h.Store.AddOrder(close, leg.Id);
             observer.OnOrderEvent(close.InitEvent);
+            if (leg == other)
+            {
+                Accept(h, close);
+                return;
+            }
+
+            attempts.Add(close);
             if (attempts.Count == 1)
             {
                 close.Apply(new OrderRejected(close.ModuleHostId, close.StrategyId, close.MarketKey,
@@ -83,8 +92,14 @@ public sealed class ExitBoundaryTests
         h.Eval(exit, 3);
         h.Eval(exit, 3);
         Assert.Single(attempts);
+        int firstRequests = h.CloseRequests;
         h.Eval(exit, 4);
         Assert.Equal(2, attempts.Count);
+        Assert.Equal(firstRequests + 1, h.CloseRequests);
+        if (other is not null)
+        {
+            Assert.Equal(OrderStatus.Accepted, Assert.Single(h.Store.OrdersForPosition(other.Id)).Status);
+        }
 
         // A late notification for the first attempt cannot release the working retry.
         observer.OnOrderEvent(attempts[0].LastEvent);
@@ -98,6 +113,7 @@ public sealed class ExitBoundaryTests
         h.Eval(exit, 6);
         h.Eval(exit, 7);
         Assert.Equal(3, attempts.Count);
+        Assert.Equal(firstRequests + 2, h.CloseRequests);
         Assert.Empty(h.Canceled);
     }
 
@@ -108,7 +124,7 @@ public sealed class ExitBoundaryTests
         var position = h.Open(1m, 100m);
         var exit = h.Create("risk.exit", new { timeStopBars = 2 });
         h.Eval(exit, 1, new() { ["position"] = position.Id });
-        h.OnClose = () => h.Change(position, -1m, 100m, exit);
+        h.OnClose = leg => h.Change(leg, -1m, 100m, exit);
         var result = h.Eval(exit, 3);
         Assert.Equal(true, result["closed"]);
         Assert.Equal(false, result["managing"]);

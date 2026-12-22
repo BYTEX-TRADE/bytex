@@ -8,6 +8,7 @@ using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Portfolios;
 using Bytex.Core.Timing;
@@ -96,6 +97,11 @@ public interface IPhaseAware
     void OnPhaseEntered();
 
     void OnPhaseExited();
+}
+
+internal interface IPositionCloser
+{
+    void ClosePosition(Position position);
 }
 
 /// <summary>What the runtime lets nodes do: read state and trade through the owning strategy.</summary>

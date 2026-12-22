@@ -9,6 +9,7 @@ using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Portfolios;
 using Bytex.Core.Timing;
@@ -1142,7 +1143,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
     // ----- Services -----
 
-    private sealed class ServicesImpl : IStrategyServices
+    private sealed class ServicesImpl : IStrategyServices, IPositionCloser
     {
         private readonly DocumentStrategy _s;
 
@@ -1205,6 +1206,14 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             if (!_s._warming)
             {
                 _s.CancelAllOrders(marketKey);
+            }
+        }
+
+        public void ClosePosition(Position position)
+        {
+            if (!_s._warming && position.StrategyId == _s.StrategyId)
+            {
+                _s.ClosePosition(position);
             }
         }
 

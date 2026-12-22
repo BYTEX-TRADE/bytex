@@ -694,13 +694,25 @@ internal static class RiskNodes
             {
                 bool retry = _timeStop is { OrderId: { } closeId } attempt && ctx.Index > attempt.Bar &&
                     Services.Cache.Order(closeId)?.Status is OrderStatus.Denied or OrderStatus.Rejected or OrderStatus.Canceled or OrderStatus.Expired;
-                if (_timeStop is null || retry)
+                if (retry && Services is IPositionCloser closer)
                 {
+                    // Other legs may still have working closes from the original request.
+                    _timeStop = (ctx.Index, null);
+                    closer.ClosePosition(position);
+                }
+                else if (_timeStop is null || (retry && Services.Cache.PositionsOpen(
+                    marketKey: instrument.Id, strategyId: Services.StrategyId) is [var only] && only.Id == position.Id))
+                {
+                    // A host with only CloseAllPositions can retry safely on a single leg.
                     _timeStop = (ctx.Index, null);
                     Services.CloseAllPositions(instrument.Id);
-                    ctx.Emit("exit", $"time stop after {timeStop} bars");
+                }
+                else
+                {
+                    return;
                 }
 
+                ctx.Emit("exit", $"time stop after {timeStop} bars");
                 return;
             }
 

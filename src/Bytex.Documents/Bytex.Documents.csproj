@@ -9,6 +9,7 @@
     <ProjectReference Include="..\Bytex.Core\Bytex.Core.csproj" />
     <ProjectReference Include="..\Bytex.Indicators\Bytex.Indicators.csproj" />
     <InternalsVisibleTo Include="bytex" />
+    <InternalsVisibleTo Include="Bytex.Documents.Tests" />
   </ItemGroup>
 
   <ItemGroup>
