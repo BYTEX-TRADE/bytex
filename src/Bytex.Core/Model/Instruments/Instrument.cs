@@ -254,9 +254,23 @@ public abstract class Instrument
 
     public Money CalculateCommission(Quantity quantity, Price price, LiquiditySide liquiditySide, bool useQuoteForInverse = false)
     {
-        Money notional = SettlementValue(quantity, price, useQuoteForInverse);
+        // The fee is a share of the exact notional, rounded once: rounding the notional to the currency first can
+        // move a fee that sits next to a half unit onto the other side of it.
+        (decimal notional, Currency currency) = ExactSettlementValue(quantity, price, useQuoteForInverse);
         decimal rate = liquiditySide == LiquiditySide.Maker ? MakerFee : TakerFee;
-        return new Money(Math.Abs(notional.Amount) * rate, notional.Currency);
+        return new Money(Math.Abs(notional) * rate, currency);
+    }
+
+    // The amount SettlementValue rounds to its currency, before that rounding.
+    private (decimal Amount, Currency Currency) ExactSettlementValue(Quantity quantity, Price price, bool useQuoteForInverse)
+    {
+        decimal size = quantity.Value * Multiplier.Value;
+        if (!IsInverse)
+        {
+            return (size * price.Value, SettlementCurrency.Equals(QuoteCurrency) ? QuoteCurrency : SettlementCurrency);
+        }
+
+        return useQuoteForInverse ? (size, QuoteCurrency) : (size / price.Value, BaseCurrency ?? QuoteCurrency);
     }
 
     public override string ToString() => $"{GetType().Name}({Id})";
