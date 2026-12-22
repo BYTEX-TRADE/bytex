@@ -51,6 +51,75 @@ public class OrderFillTests
         Assert.Equal(99.4m, order.AvgPx);
     }
 
+    private static MarketOrder AcceptedQuoteMarket(string quoteQuantity = "1000.00")
+    {
+        MarketOrder order = MarketOrder.Create(BtcParams(quantity: quoteQuantity) with { QuoteQuantity = true });
+        order.Apply(Submitted(order));
+        order.Apply(Accepted(order));
+        return order;
+    }
+
+    [Fact]
+    public void A_quote_quantity_order_completes_on_the_quote_value_filled_not_the_base_quantity()
+    {
+        // Buy 1,000 USDT of BTC at 100,000: the whole order is 0.01 BTC. Comparing that base fill against the
+        // quote quantity 1,000 left the order partially filled with leaves of about 999.99 forever.
+        MarketOrder order = AcceptedQuoteMarket();
+
+        order.Apply(Fill(order, "0.005000", "100000.00", "T-1"));
+
+        Assert.Equal(OrderStatus.PartiallyFilled, order.Status);
+        Assert.Equal(Quantity.Parse("0.005000"), order.FilledQuantity); // base units actually received
+        Assert.Equal(Quantity.Parse("500.00"), order.LeavesQuantity); // quote units still to spend
+
+        order.Apply(Fill(order, "0.005000", "100000.00", "T-2"));
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal(Quantity.Parse("0.010000"), order.FilledQuantity);
+        Assert.True(order.LeavesQuantity.IsZero);
+        Assert.True(order.IsClosed);
+    }
+
+    [Fact]
+    public void A_quote_quantity_order_does_not_complete_on_a_partial_fill_of_a_cheap_asset()
+    {
+        // Buy 1,000 USDT of a 0.20 token: a first partial of 1,500 tokens is only 300 USDT spent, even though
+        // 1,500 already exceeds the quote quantity 1,000 as a bare number.
+        MarketOrder order = AcceptedQuoteMarket();
+
+        order.Apply(Fill(order, "1500.000000", "0.20", "T-1"));
+
+        Assert.Equal(OrderStatus.PartiallyFilled, order.Status);
+        Assert.Equal(Quantity.Parse("700.00"), order.LeavesQuantity);
+        Assert.True(order.IsOpen);
+
+        order.Apply(Fill(order, "3500.000000", "0.20", "T-2"));
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal(Quantity.Parse("5000.000000"), order.FilledQuantity);
+        Assert.True(order.LeavesQuantity.IsZero);
+    }
+
+    [Fact]
+    public void A_quote_quantity_order_restated_in_base_units_completes_on_base_quantity()
+    {
+        // The simulator and reconciliation reports restate a quote-quantity order's quantity in base units
+        // (1,000 USDT at 100,000 becomes 0.01 BTC); after that, fills complete it in base units again, and a
+        // 500 USDT partial must not be compared against the restated 0.01.
+        MarketOrder order = AcceptedQuoteMarket();
+        order.Apply(Updated(order, "0.010000"));
+
+        order.Apply(Fill(order, "0.005000", "100000.00", "T-1"));
+
+        Assert.Equal(OrderStatus.PartiallyFilled, order.Status);
+        Assert.Equal(Quantity.Parse("0.005000"), order.LeavesQuantity);
+
+        order.Apply(Fill(order, "0.005000", "100000.00", "T-2"));
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.True(order.LeavesQuantity.IsZero);
+    }
+
     [Fact]
     public void Average_price_is_weighted_by_fill_size_across_many_fills()
     {

@@ -30,6 +30,15 @@ public abstract class Order
     private OrderStatus _previousStatus;
     private decimal? _fillReferencePrice;
 
+    // For a quote-quantity order, Quantity is an amount of quote currency while every fill's LastQty is a base
+    // quantity, so completion has to be judged on the quote value the fills represent, not on base units. This is
+    // that running total. Once a venue update restates Quantity in base units (the simulator's conversion and
+    // reconciliation reports both do), _quoteQuantityConverted flips and the ordinary base comparison applies again.
+    private decimal _filledQuoteValue;
+    private bool _quoteQuantityConverted;
+
+    private bool QuantityIsQuote => IsQuoteQuantity && !_quoteQuantityConverted;
+
     protected Order(OrderInitialized init)
     {
         ArgumentNullException.ThrowIfNull(init);
@@ -343,7 +352,9 @@ public abstract class Order
         if (eventType == typeof(OrderFilled))
         {
             OrderFilled fill = (OrderFilled)e;
-            bool complete = FilledQuantity.Value + fill.LastQty.Value >= Quantity.Value;
+            bool complete = QuantityIsQuote
+                ? _filledQuoteValue + (fill.LastQty.Value * fill.LastPx.Value) >= Quantity.Value
+                : FilledQuantity.Value + fill.LastQty.Value >= Quantity.Value;
             eventType = complete ? typeof(FilledMarker) : typeof(PartialFillMarker);
         }
 
@@ -379,8 +390,16 @@ public abstract class Order
 
         if (updated.Quantity.Value > 0m)
         {
+            // A venue-reported quantity is in base units, so a quote-quantity order whose quantity is restated
+            // here has been converted: from now on Quantity, FilledQuantity and LeavesQuantity are all base.
+            if (IsQuoteQuantity && updated.Quantity.Value != Quantity.Value)
+            {
+                _quoteQuantityConverted = true;
+            }
+
             Quantity = updated.Quantity;
-            LeavesQuantity = new Quantity(Quantity.Value - FilledQuantity.Value, Math.Max(Quantity.Precision, FilledQuantity.Precision));
+            decimal filled = QuantityIsQuote ? _filledQuoteValue : FilledQuantity.Value;
+            LeavesQuantity = new Quantity(Math.Max(0m, Quantity.Value - filled), Math.Max(Quantity.Precision, FilledQuantity.Precision));
             if (LeavesQuantity.IsZero)
             {
                 Status = OrderStatus.Filled;
@@ -410,9 +429,17 @@ public abstract class Order
         decimal previousAvg = AvgPx ?? 0m;
         AvgPx = newFilled == 0m ? null : ((previousAvg * previousFilled) + (fill.LastPx.Value * fill.LastQty.Value)) / newFilled;
 
+        _filledQuoteValue += fill.LastQty.Value * fill.LastPx.Value;
+
+        // FilledQuantity is always base units, so its precision must not be capped by a quote quantity's currency
+        // precision; LeavesQuantity stays in whatever unit Quantity is currently expressed in.
         byte precision = Math.Max(FilledQuantity.Precision, fill.LastQty.Precision);
         FilledQuantity = new Quantity(newFilled, precision);
-        LeavesQuantity = new Quantity(Math.Max(0m, Quantity.Value - newFilled), Math.Max(Quantity.Precision, precision));
+        decimal filledForLeaves = QuantityIsQuote ? _filledQuoteValue : newFilled;
+        // Leaves stays in the unit Quantity is expressed in, at that unit's precision: a quote quantity's
+        // leaves are currency, not base units at the fill's precision.
+        byte leavesPrecision = QuantityIsQuote ? Quantity.Precision : Math.Max(Quantity.Precision, precision);
+        LeavesQuantity = new Quantity(Math.Max(0m, Quantity.Value - filledForLeaves), leavesPrecision);
 
         if (_commissions.TryGetValue(fill.Commission.Currency, out Money existing))
         {
