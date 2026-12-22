@@ -241,6 +241,24 @@ public sealed class GridNodeTests
     }
 
     [Fact]
+    public void A_range_whose_orders_are_all_rejected_by_the_venue_is_not_retried_every_bar()
+    {
+        Instrument instrument = Fixtures.BtcUsdt();
+        (decimal _, decimal high) = Range(instrument);
+        decimal aboveLow = instrument.MakePrice(high + 10_000m).Value;
+        decimal aboveHigh = instrument.MakePrice(high + 12_000m).Value;
+        string json = Document(aboveLow, aboveHigh, levels: 3)
+            .Replace("\"postOnly\": false", "\"postOnly\": true", StringComparison.Ordinal);
+
+        Run run = Go(json, bars: 25, instrument: instrument);
+
+        Assert.False((bool)run.Strategy.LastValues[Node + ":armed"]!);
+        Assert.Equal(3, Rungs(run, "entry").Count);
+        Assert.All(Rungs(run, "entry"), o => Assert.Equal(OrderStatus.Rejected, o.Status));
+        Assert.DoesNotContain(run.Strategy.Decisions, d => d.NodeId == Node && d.Kind == "order" && d.Message.Contains("grid armed", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_range_with_no_width_is_refused_once_and_said_so()
     {
         Instrument instrument = Fixtures.BtcUsdt();
