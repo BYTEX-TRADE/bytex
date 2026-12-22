@@ -12,7 +12,7 @@ A two-phase BYTEX version 2 strategy document (`strategy.json`) combining a macr
 | **Direction** | Long only (`act.order` market base entry + `act.dca` post-only limit rungs) |
 | **Base entry** | All of: (1) `ind.ema(12) > ind.ema(36)`, (2) `ind.mfi(14) < 35`, (3) `risk.exposure(25000 USDT)` ok, (4) `risk.cooldown(6 bars after loss)` ok |
 | **Safety ladder (`act.dca`)** | Triggered on `buy:filled`: up to `3` post-only limit buy rungs starting `1.2 * ATR(14)` below base fill, `stepScale: 1.4`, `volumeScale: 1.5`, `firstSize: 1.0`, capped by `maxTotalSize: 1200 LINK` |
-| **Exit & risk rules (`risk.exit`)** | `anchor: averageEntry` (dynamically re-prices exits as safety rungs fill): Stop Loss at `6.0 * ATR(14)` below average entry, Take Profit at `+3.0%` above average entry, breakeven trail (`+0.2%` lock-in) after `0.8R`, and `30`-bar (5-day) time stop (`timeStopBars: 30`) |
+| **Exit & risk rules (`risk.exit`)** | `anchor: averageEntry` (dynamically re-prices exits as safety rungs fill): Stop Loss at `4.5 * ATR(14)` below average entry, Take Profit at `+3.0%` above average entry, breakeven trail (`+0.2%` lock-in) after `0.8R`, and `30`-bar (5-day) time stop (`timeStopBars: 30`) |
 | **Position sizing** | Base order `2,500 USDT` notional (`maxPercentOfBalance: 10`, `maxNotional: 5000 USDT`) |
 | **Phases** | `scan` (evaluates entry signals while flat) -> `manage` on `buy:filled` -> `scan` on `protect:closed` |
 

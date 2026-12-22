@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "xyzyrai-dca-atr-safety-ladder",
   "name": "Trend-Gated MFI Safety Order Ladder",
-  "description": "Enters when EMA(48) sits above EMA(144) and 14-period Money Flow Index drops below 30, places up to 3 post-only ATR-scaled safety orders via act.dca, and protects the scaled position with averageEntry-anchored stop, target, breakeven trail, and 30-bar time stop.",
+  "description": "Enters when EMA(12) sits above EMA(36) and 14-period Money Flow Index drops below 35, places up to 3 post-only ATR-scaled safety orders via act.dca, and protects the scaled position with averageEntry-anchored stop, target, breakeven trail, and 30-bar time stop.",
   "metadata": {
     "tags": [
       "dca",
