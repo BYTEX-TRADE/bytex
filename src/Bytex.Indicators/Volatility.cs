@@ -56,6 +56,137 @@ public sealed class AverageTrueRange : Indicator
     }
 }
 
+/// <summary>
+/// Choppiness index over the last <c>period</c> bars:
+/// <c>100 * log10(sum(trueRange) / (highestHigh - lowestLow)) / log10(period)</c>.
+/// Near 100 the bars churn inside their range; towards 0 they travel through it in one direction.
+/// The first input's true range is its own high-low range; every later one also reaches to the previous close,
+/// which may belong to a bar that has already left the window.
+/// </summary>
+/// <remarks>
+/// The value is 0 and <see cref="Indicator.IsInitialized"/> is false until <c>period</c> bars have arrived, because the
+/// <c>log10(period)</c> normaliser only describes a full window. A window whose highest high equals its lowest low has no
+/// range to divide by: it made no progress at all, so it reads 100, the choppy end of the scale, instead of failing.
+/// The logarithms are taken in <see cref="decimal"/>, so a run gives the same figures on every machine and the two
+/// textbook end points are exact: a ratio of 1 is 0 and a ratio equal to the period is 100.
+/// </remarks>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly int _period;
+    private readonly decimal _lnPeriod;
+    private readonly RollingWindow _trueRanges;
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+    private decimal _lastClose;
+
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base($"CHOP({period})")
+    {
+        // log10(1) is 0, so a one-bar window has no scale to normalise by.
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        _period = period;
+        _lnPeriod = DecimalLog.Ln(period);
+        _trueRanges = new RollingWindow(period);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+    }
+
+    public int Period => _period;
+
+    /// <summary>0 for a window that moved straight through its range, 100 for one that went nowhere.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        decimal trueRange = high - low;
+        if (HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+        }
+
+        _lastClose = close;
+        HasInputs = true;
+        _trueRanges.Add(trueRange);
+        _highs.Add(high);
+        _lows.Add(low);
+
+        if (!_trueRanges.IsFull)
+        {
+            return;
+        }
+
+        IsInitialized = true;
+        decimal range = _highs.Max() - _lows.Min();
+        Value = range == 0m
+            ? Scales.Percent
+            : Scales.Percent * DecimalLog.Ln(_trueRanges.Sum / range) / _lnPeriod;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _trueRanges.Clear();
+        _highs.Clear();
+        _lows.Clear();
+        _lastClose = 0m;
+        Value = 0m;
+    }
+}
+
+/// <summary>Natural logarithm in <see cref="decimal"/>, for indicators whose formula is defined with one.</summary>
+internal static class DecimalLog
+{
+    // ln 2 to the 28 significant digits a decimal carries.
+    private const decimal Ln2 = 0.6931471805599453094172321215m;
+
+    /// <summary>
+    /// Halves or doubles the argument into [1, 2), which is exact for a decimal, then sums
+    /// <c>ln m = 2 * (z + z^3/3 + z^5/5 + ...)</c> with <c>z = (m - 1) / (m + 1) <= 1/3</c> until a term no longer changes it.
+    /// </summary>
+    internal static decimal Ln(decimal value)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, 0m);
+
+        int twos = 0;
+        while (value >= 2m)
+        {
+            value /= 2m;
+            twos++;
+        }
+
+        while (value < 1m)
+        {
+            value *= 2m;
+            twos--;
+        }
+
+        decimal z = (value - 1m) / (value + 1m);
+        decimal z2 = z * z;
+        decimal power = z;
+        decimal sum = 0m;
+        for (int n = 1; power != 0m; n += 2)
+        {
+            decimal next = sum + power / n;
+            if (next == sum)
+            {
+                break;
+            }
+
+            sum = next;
+            power *= z2;
+        }
+
+        return 2m * sum + twos * Ln2;
+    }
+}
+
 public sealed class BollingerBands : Indicator
 {
     private readonly RollingWindow _window;
