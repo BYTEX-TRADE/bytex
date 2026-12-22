@@ -318,6 +318,38 @@ public class ValidatorTests
         Assert.True(Check(Sound() with { Parameters = [period] }).IsValid);
     }
 
+    [Theory]
+    [InlineData("yes")]
+    [InlineData("maybe")]
+    [InlineData("2")]
+    [InlineData("")]
+    public void Declared_bool_parameters_reject_invalid_values(string value)
+    {
+        ParameterDef flag = new() { Name = "flag", Type = "bool", Value = value };
+        Block(Sound() with { Parameters = [flag] }, Codes.ParameterInvalid);
+    }
+
+    [Theory]
+    [InlineData("true")]
+    [InlineData("false")]
+    [InlineData("TRUE")]
+    [InlineData("0")]
+    [InlineData("1")]
+    public void Declared_bool_parameters_accept_valid_literals_and_numeric_overrides(string value)
+    {
+        ParameterDef flag = new() { Name = "flag", Type = "bool", Value = value };
+        Assert.True(Check(Sound() with { Parameters = [flag] }).IsValid);
+    }
+
+    [Fact]
+    public void Declared_enum_parameters_require_a_value_from_their_choices()
+    {
+        ParameterDef mode = new() { Name = "mode", Type = "enum", Value = "hold", Choices = ["buy", "sell"] };
+        Block(Sound() with { Parameters = [mode] }, Codes.ParameterInvalid);
+        Assert.True(Check(Sound() with { Parameters = [mode with { Value = "buy" }] }).IsValid);
+        Assert.True(Check(Sound() with { Parameters = [mode with { Choices = null }] }).IsValid);
+    }
+
     [Fact]
     public void A_node_has_its_own_id_and_a_type_the_catalog_knows()
     {
