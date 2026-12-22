@@ -441,4 +441,25 @@ public sealed class BinanceDataClientRequestTests
         Assert.Equal(Enumerable.Range(499, 1000), response.Data.Cast<Bar>().Select(IndexOf));
         Assert.Single(rig.Server.RequestsTo("/api/v3/klines"));
     }
+
+    /// <summary>
+    /// This venue's candles are built from trades: its klines carry the trades' open, high, low, close and volume, and
+    /// it publishes no bid, ask or mid candles. A series on one of those prices is refused by name, as a step this
+    /// venue does not offer is, rather than answered with trade candles under a name that says they are something
+    /// else.
+    /// </summary>
+    [Theory]
+    [InlineData("bx-candle:v2/BINANCE/BTCUSDT/minute/1/bid/provider")]
+    [InlineData("bx-candle:v2/BINANCE/BTCUSDT/minute/1/ask/provider")]
+    [InlineData("bx-candle:v2/BINANCE/BTCUSDT/minute/1/mid/provider")]
+    public async Task A_quote_priced_candle_series_is_refused_rather_than_served_from_trade_candles(string series)
+    {
+        await using Rig rig = new(barsAtVenue: 10);
+
+        DataResponse response = await rig.RequestAsync(Commands.RequestBars(CandleSeries.Parse(series), null, UnixNanos.FromMilliseconds(OpenOf(10)), 5));
+
+        Assert.True(response.IsError, "trade candles were served under a quote-priced series");
+        Assert.Empty(response.Data);
+        Assert.Empty(rig.Server.RequestsTo("/api/v3/klines"));
+    }
 }
