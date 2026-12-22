@@ -1,0 +1,446 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Arms itself only after Bollinger Bands have sat entirely inside a Keltner Channel for several bars, then buys the first close that breaks above the upper Bollinger Band while hourly momentum and a four-hour trend filter both point up. A percent stop, a 2R target, a breakeven trail after 1R, a time stop and a cooldown after every close bound the trade.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "kc:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "roc:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bb:upper",
+      "to": "upperInside:a"
+    },
+    {
+      "from": "kc:upper",
+      "to": "upperInside:b"
+    },
+    {
+      "from": "bb:lower",
+      "to": "lowerInside:a"
+    },
+    {
+      "from": "kc:lower",
+      "to": "lowerInside:b"
+    },
+    {
+      "from": "upperInside:out",
+      "to": "squeezed:a"
+    },
+    {
+      "from": "lowerInside:out",
+      "to": "squeezed:b"
+    },
+    {
+      "from": "squeezed:out",
+      "to": "squeezeHeld:in"
+    },
+    {
+      "from": "bars:close",
+      "to": "brokeDown:a"
+    },
+    {
+      "from": "bb:lower",
+      "to": "brokeDown:b"
+    },
+    {
+      "from": "brokeDown:out",
+      "to": "disarm:a"
+    },
+    {
+      "from": "position:open",
+      "to": "disarm:b"
+    },
+    {
+      "from": "squeezeHeld:out",
+      "to": "armed:set"
+    },
+    {
+      "from": "disarm:out",
+      "to": "armed:reset"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "bb:upper",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "roc:value",
+      "to": "momentumUp:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveTrend:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "aboveTrend:b"
+    },
+    {
+      "from": "armed:out",
+      "to": "signal:a"
+    },
+    {
+      "from": "breakout:out",
+      "to": "signal:b"
+    },
+    {
+      "from": "momentumUp:out",
+      "to": "signal:c"
+    },
+    {
+      "from": "aboveTrend:out",
+      "to": "signal:d"
+    },
+    {
+      "from": "signal:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "loboradionetwork-squeeze-release",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "volatility",
+      "squeeze",
+      "breakout",
+      "trend"
+    ],
+    "template": false
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Squeeze release with trend",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "bb",
+      "params": {
+        "k": "2",
+        "period": {
+          "$param": "bandPeriod"
+        }
+      },
+      "type": "ind.bbands"
+    },
+    {
+      "id": "kc",
+      "params": {
+        "atrPeriod": 10,
+        "k": "1.5",
+        "period": {
+          "$param": "bandPeriod"
+        }
+      },
+      "type": "ind.keltner"
+    },
+    {
+      "id": "roc",
+      "params": {
+        "period": {
+          "$param": "momentumPeriod"
+        }
+      },
+      "type": "ind.roc"
+    },
+    {
+      "id": "trend",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "upperInside",
+      "params": {
+        "op": "lt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "lowerInside",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "squeezed",
+      "type": "cond.all"
+    },
+    {
+      "id": "squeezeHeld",
+      "params": {
+        "bars": {
+          "$param": "squeezeBars"
+        }
+      },
+      "type": "cond.holdFor"
+    },
+    {
+      "id": "position",
+      "type": "data.position"
+    },
+    {
+      "id": "brokeDown",
+      "params": {
+        "op": "lt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "disarm",
+      "type": "cond.any"
+    },
+    {
+      "id": "armed",
+      "params": {
+        "resetOnPhaseEntry": true
+      },
+      "type": "flow.latch"
+    },
+    {
+      "id": "breakout",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "momentumUp",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "aboveTrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": true,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "signal",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "sizePct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "percent",
+            "value": {
+              "$param": "stopPct"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        },
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Bollinger/Keltner period (bars)",
+      "max": "60",
+      "min": "10",
+      "name": "bandPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "Bars squeezed before arming",
+      "max": "30",
+      "min": "1",
+      "name": "squeezeBars",
+      "step": "1",
+      "type": "int",
+      "value": "6"
+    },
+    {
+      "label": "ROC period (bars)",
+      "max": "240",
+      "min": "10",
+      "name": "momentumPeriod",
+      "step": "5",
+      "type": "int",
+      "value": "60"
+    },
+    {
+      "label": "Trend EMA period (bars)",
+      "max": "1440",
+      "min": "60",
+      "name": "trendPeriod",
+      "step": "10",
+      "type": "int",
+      "value": "240"
+    },
+    {
+      "label": "Stop distance (% of entry)",
+      "max": "5",
+      "min": "0.3",
+      "name": "stopPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1.2"
+    },
+    {
+      "label": "Target (R)",
+      "max": "5",
+      "min": "0.5",
+      "name": "targetR",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Time stop (bars)",
+      "max": "1440",
+      "min": "30",
+      "name": "timeStopBars",
+      "step": "10",
+      "type": "int",
+      "value": "360"
+    },
+    {
+      "label": "Cooldown after any close (bars)",
+      "max": "480",
+      "min": "1",
+      "name": "cooldownBars",
+      "step": "5",
+      "type": "int",
+      "value": "60"
+    },
+    {
+      "label": "Position size (% of free balance)",
+      "max": "50",
+      "min": "1",
+      "name": "sizePct",
+      "step": "1",
+      "type": "decimal",
+      "value": "10"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0"
+}
