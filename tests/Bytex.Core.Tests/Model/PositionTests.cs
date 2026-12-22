@@ -227,6 +227,34 @@ public class PositionTests
         Assert.Equal(1990m, position.AvgPxOpen);
     }
 
+    [Theory]
+    [InlineData("4.000")]
+    [InlineData("5.000")]
+    public void Realized_return_on_a_linear_flip_uses_the_closed_leg_entry_notional(string flipQty)
+    {
+        CryptoPerpetual perp = EthPerp();
+        Position position = new(perp, Fill(perp, OrderSide.Buy, "2.000", "100.00", "T-1"));
+
+        position.Apply(Fill(perp, OrderSide.Sell, flipQty, "120.00", "T-2"));
+
+        // Closed leg: 2 @ 100 -> 120 realizes 40 on 200 entry notional = 0.20 (even when the new short is larger).
+        Assert.Equal(Usdt("40.00"), position.RealizedPnl);
+        Assert.Equal(0.20m, position.RealizedReturn);
+    }
+
+    [Fact]
+    public void Realized_return_on_an_inverse_flip_uses_the_closed_leg_entry_notional()
+    {
+        CryptoPerpetual xbt = XbtUsdInverse();
+        Position position = new(xbt, Fill(xbt, OrderSide.Buy, "2000", "10000.0", "T-1"));
+
+        position.Apply(Fill(xbt, OrderSide.Sell, "4000", "20000.0", "T-2"));
+
+        // Closed leg: 2000 / 10000 = 0.2 BTC notional, PnL = (1/10000 - 1/20000) * 2000 = 0.1 BTC -> 0.50.
+        Assert.Equal(new Money(0.1m, Currencies.BTC), position.RealizedPnl);
+        Assert.Equal(0.5m, position.RealizedReturn);
+    }
+
     [Fact]
     public void A_flat_position_reopens_with_a_fresh_entry_price_and_keeps_its_realized_total()
     {

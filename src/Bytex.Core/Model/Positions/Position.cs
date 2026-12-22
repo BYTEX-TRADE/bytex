@@ -170,6 +170,8 @@ public sealed class Position
 
         byte precision = Math.Max(Quantity.Precision, fill.LastQty.Precision);
         decimal previous = _signedQuantity;
+        decimal previousOpenPx = AvgPxOpen;
+        decimal previousPeakQty = PeakQuantity.Value;
         decimal change = fill.IsBuy ? lastQty : -lastQty;
         if (previous == 0m || Math.Sign(previous) == Math.Sign(change))
         {
@@ -195,7 +197,8 @@ public sealed class Position
         // Retain sub-unit amounts between partial closes. Only the reported balance rounds to currency scale.
         RealizedPnl = new Money(_realized, SettlementCurrency);
         _signedQuantity += change;
-        if (_signedQuantity != 0m && Math.Sign(previous) != Math.Sign(_signedQuantity))
+        bool newLeg = _signedQuantity != 0m && Math.Sign(previous) != Math.Sign(_signedQuantity);
+        if (newLeg)
         {
             AvgPxClose = null;
             _closedQuantity = 0m;
@@ -216,7 +219,10 @@ public sealed class Position
             PeakQuantity = Quantity;
         }
 
-        RealizedReturn = CalculateReturn();
+        // A reversal realizes the previous leg before opening the opposite side.
+        RealizedReturn = newLeg && previous != 0m
+            ? CalculateReturn(previousOpenPx, previousPeakQty)
+            : CalculateReturn(AvgPxOpen, PeakQuantity.Value);
         Side = _signedQuantity > 0m ? PositionSide.Long : _signedQuantity < 0m ? PositionSide.Short : PositionSide.Flat;
         TsLast = fill.EventTime;
 
@@ -249,15 +255,15 @@ public sealed class Position
         return isLong ? raw : -raw;
     }
 
-    private decimal CalculateReturn()
+    private decimal CalculateReturn(decimal openPx, decimal peakQty)
     {
-        if (AvgPxOpen == 0m || PeakQuantity.IsZero)
+        if (openPx == 0m || peakQty == 0m)
         {
             return 0m;
         }
 
-        decimal face = PeakQuantity.Value * Instrument.Multiplier.Value;
-        decimal notional = IsInverse ? face / Math.Abs(AvgPxOpen) : face * Math.Abs(AvgPxOpen);
+        decimal face = peakQty * Instrument.Multiplier.Value;
+        decimal notional = IsInverse ? face / Math.Abs(openPx) : face * Math.Abs(openPx);
         return notional == 0m ? 0m : RealizedPnl.Amount / notional;
     }
 
