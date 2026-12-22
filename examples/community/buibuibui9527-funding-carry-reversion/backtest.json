@@ -1,0 +1,74 @@
+{
+  "closePositionsAtEnd": true,
+  "engine": {
+    "runId": "buibuibui9527-funding-carry-reversion",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "OKX",
+      "omsType": "netting",
+      "accountType": "margin",
+      "startingBalances": ["10000 USDT"],
+      "defaultLeverage": 3,
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-okx-funding",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/BTC-USDT-SWAP/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./catalog-okx-funding",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/OKX/BTC-USDT-SWAP"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.FundingCarryReversion.FundingCarryReversionStrategy",
+      "payload": {
+        "strategyId": "FundingCarryReversion-001",
+        "marketKey": "bx-market:v2/OKX/BTC-USDT-SWAP",
+        "candleSeries": "bx-candle:v2/OKX/BTC-USDT-SWAP/hour/1/last/provider",
+        "fundingLookback": 21,
+        "fundingZScoreEntry": 1.0,
+        "minAbsFundingRate": 0.00004,
+        "extremeFundingRate": 0.00009,
+        "fundingNormalizationBand": 0.00002,
+        "fastEmaPeriod": 24,
+        "macroEmaPeriod": 200,
+        "requireMacroRegimeAlignment": true,
+        "rsiPeriod": 14,
+        "atrPeriod": 14,
+        "shortRsiEntry": 58,
+        "longRsiEntry": 42,
+        "minEmaStretchAtr": 0.30,
+        "minAtrFraction": 0.0015,
+        "maxAtrFraction": 0.045,
+        "riskPerTradeFraction": 0.015,
+        "maxNotionalLeverage": 1.50,
+        "stopAtrMultiplier": 2.0,
+        "takeProfitAtrMultiplier": 3.5,
+        "normalizationExitMinAtr": 1.25,
+        "minHoldBars": 8,
+        "maxHoldBars": 96,
+        "cooldownBars": 4,
+        "maxDrawdownFraction": 0.10
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
