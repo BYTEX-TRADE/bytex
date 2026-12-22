@@ -1,0 +1,341 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only pullback entry. A 60-bar linear regression must slope upward with a clean fit (r-squared above the quality floor), so the drift is real and not noise. Inside that drift, the strategy waits for the stochastic %K to cross back above %D while %K is still low, which marks a shallow pullback turning up rather than a fresh breakout. Exits are a percent stop, a target at twice the stop distance, and a time stop. A cooldown after every close keeps the strategy from re-entering the same pullback bar after bar.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "stoch:bars"
+    },
+    {
+      "from": "trend:slope",
+      "to": "slopeUp:a"
+    },
+    {
+      "from": "trend:rSquared",
+      "to": "fitClean:a"
+    },
+    {
+      "from": "stoch:k",
+      "to": "stochTurn:value"
+    },
+    {
+      "from": "stoch:d",
+      "to": "stochTurn:reference"
+    },
+    {
+      "from": "stoch:k",
+      "to": "stochLow:a"
+    },
+    {
+      "from": "slopeUp:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "fitClean:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "stochTurn:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "stochLow:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "entry:out",
+      "to": "gate:in"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "gate:enable"
+    },
+    {
+      "from": "gate:out",
+      "to": "buy:trigger"
+    }
+  ],
+  "id": "dogsme-slope-gated-stoch-turn",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "community",
+      "pullback",
+      "stochastic",
+      "trend-filter"
+    ],
+    "template": false
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Slope-gated stochastic turn",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "trend",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      },
+      "type": "ind.linreg"
+    },
+    {
+      "id": "stoch",
+      "params": {
+        "d": {
+          "$param": "stochD"
+        },
+        "k": {
+          "$param": "stochK"
+        }
+      },
+      "type": "ind.stoch"
+    },
+    {
+      "id": "slopeUp",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "fitClean",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "minRSquared"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "stochTurn",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "stochLow",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "stochCeiling"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": true,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "percent",
+          "offset": {
+            "value": {
+              "$param": "stopPercent"
+            }
+          }
+        },
+        "target": {
+          "unit": "percent",
+          "value": {
+            "$param": "targetPercent"
+          }
+        },
+        "timeStopBars": 480,
+        "trail": {
+          "enabled": false
+        }
+      },
+      "type": "risk.exit"
+    },
+    {
+      "id": "gate",
+      "type": "flow.gate"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Regression lookback (bars)",
+      "max": "240",
+      "min": "20",
+      "name": "trendPeriod",
+      "step": "5",
+      "type": "int",
+      "value": "60"
+    },
+    {
+      "label": "Minimum regression r-squared",
+      "max": "0.95",
+      "min": "0",
+      "name": "minRSquared",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.35"
+    },
+    {
+      "label": "Stochastic %K period",
+      "max": "50",
+      "min": "5",
+      "name": "stochK",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "Stochastic %D smoothing",
+      "max": "10",
+      "min": "1",
+      "name": "stochD",
+      "step": "1",
+      "type": "int",
+      "value": "3"
+    },
+    {
+      "label": "%K must still be below",
+      "max": "80",
+      "min": "10",
+      "name": "stochCeiling",
+      "step": "5",
+      "type": "decimal",
+      "value": "40"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "1",
+      "min": "0.001",
+      "name": "size",
+      "step": "0.01",
+      "type": "decimal",
+      "value": "0.05"
+    },
+    {
+      "label": "Stop (% below the fill)",
+      "max": "10",
+      "min": "0.1",
+      "name": "stopPercent",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.6"
+    },
+    {
+      "label": "Target (% above the entry)",
+      "max": "20",
+      "min": "0.1",
+      "name": "targetPercent",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1.2"
+    },
+    {
+      "label": "Cooldown after a close (bars)",
+      "max": "1440",
+      "min": "0",
+      "name": "cooldownBars",
+      "step": "10",
+      "type": "int",
+      "value": "60"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "slopeUp",
+        "fitClean",
+        "stochTurn",
+        "stochLow",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
