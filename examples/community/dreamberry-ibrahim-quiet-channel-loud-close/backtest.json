@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "quiet-channel-loud-close-synthetic-5000", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "examples/community/dreamberry-ibrahim-quiet-channel-loud-close/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Quiet Channel, Loud Close (document)",
+      "payload": { "documentPath": "examples/community/dreamberry-ibrahim-quiet-channel-loud-close/strategy.json", "strategyId": "QuietChannelLoudClose-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
