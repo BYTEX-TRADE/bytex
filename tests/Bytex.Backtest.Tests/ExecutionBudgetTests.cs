@@ -260,4 +260,62 @@ public sealed class ExecutionBudgetTests
             .Quote(1400, 99m, 99.49m, size: 1m).Run();
         Assert.Equal(5m, Assert.Single(sim.Events.OfType<OrderFilled>()).LastQty.Value);
     }
+
+    [Fact]
+    public void Quote_budget_handles_tiny_price_and_step_without_dividing_by_zero()
+    {
+        CurrencyPair micro = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("MICROUSDT"), TestInstruments.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.BTC,
+            PricePrecision = 15,
+            SizePrecision = 14,
+            PriceIncrement = new Price(1e-15m, 15),
+            SizeIncrement = new Quantity(1e-14m, 14),
+            Multiplier = new Quantity(1m, 0),
+        });
+        using SimHarness sim = SimHarness.For(micro, new SimOptions
+        {
+            AccountType = AccountType.Cash,
+            StartingBalances = [new Money(100m, Currencies.USDT)],
+            BypassRisk = true,
+        });
+        sim.Quote(1000, 1e-15m, 1e-15m, size: 10_000m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, new Quantity(1e-12m, 12), quoteQuantity: true)))
+            .Quote(2000, 1e-15m, 1e-15m, size: 10_000m).Run();
+
+        Assert.Equal(1000m, Assert.Single(sim.Events.OfType<OrderFilled>()).LastQty.Value);
+    }
+
+    [Fact]
+    public void Quote_budget_handles_large_price_and_step_without_overflowing()
+    {
+        CurrencyPair macro = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("MACROUSDT"), TestInstruments.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.BTC,
+            PricePrecision = 0,
+            SizePrecision = 0,
+            PriceIncrement = new Price(1e18m, 0),
+            SizeIncrement = new Quantity(1e12m, 0),
+            Multiplier = new Quantity(1m, 0),
+        });
+        using SimHarness sim = SimHarness.For(macro, new SimOptions
+        {
+            AccountType = AccountType.Cash,
+            StartingBalances = [new Money(100_000m, Currencies.USDT)],
+            BypassRisk = true,
+        });
+        sim.Quote(1000, 1e18m, 1e18m, size: 10m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, new Quantity(1e18m, 0), quoteQuantity: true)))
+            .Quote(2000, 1e18m, 1e18m, size: 10m).Run();
+
+        Assert.Single(sim.Events.OfType<OrderRejected>());
+    }
 }

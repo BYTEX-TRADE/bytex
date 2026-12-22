@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
@@ -1586,15 +1587,85 @@ internal sealed class OrderMatchingEngine
 
     internal Quantity ContractsForQuote(decimal budget, decimal price)
     {
-        decimal unit = QuoteCost(price);
-        if (unit <= 0m || price <= 0m || budget <= 0m)
+        if (price <= 0m || budget <= 0m || _instrument.Multiplier.Value <= 0m)
         {
             return Quantity.Zero(_instrument.SizePrecision);
         }
 
-        // Divide a whole number of steps. A decimal quotient alone can round up across the boundary.
-        decimal step = unit * _instrument.SizeIncrement.Value;
-        return _instrument.MakeQuantity((budget - (budget % step)) / unit);
+        decimal inc = _instrument.SizeIncrement.Value;
+        try
+        {
+            decimal unit = QuoteCost(price);
+            decimal step = unit * inc;
+            if (unit > 0m && step > 0m && step.Scale >= unit.Scale + inc.Scale)
+            {
+                decimal remainder = budget % step;
+                decimal qty = (budget - remainder) / unit;
+                if (remainder.Scale >= Math.Max(budget.Scale, step.Scale))
+                {
+                    return _instrument.MakeQuantity(qty);
+                }
+            }
+        }
+        catch (OverflowException)
+        {
+            // Fall through to exact scaled integer arithmetic when the decimal step overflows.
+        }
+
+        BigInteger scale = (BigInteger)1e28m;
+        BigInteger budgetUnits = Units(budget);
+        BigInteger multiplierUnits = Units(_instrument.Multiplier.Value);
+        BigInteger incUnits = Units(inc);
+        BigInteger numerator;
+        BigInteger denominator;
+        if (_instrument.IsInverse)
+        {
+            numerator = budgetUnits * scale;
+            denominator = multiplierUnits * incUnits;
+        }
+        else
+        {
+            numerator = budgetUnits * scale * scale;
+            denominator = multiplierUnits * Units(price) * incUnits;
+        }
+
+        BigInteger steps = numerator / denominator;
+        return steps.IsZero
+            ? Quantity.Zero(_instrument.SizePrecision)
+            : _instrument.MakeQuantity(FromUnits(steps * incUnits));
+    }
+
+    private static BigInteger Units(decimal value)
+    {
+        decimal whole = decimal.Truncate(value);
+        return (BigInteger)whole * (BigInteger)1e28m + (BigInteger)((value - whole) * 1e28m);
+    }
+
+    private static decimal FromUnits(BigInteger exact)
+    {
+        BigInteger amount = BigInteger.Abs(exact);
+        BigInteger denominator = BigInteger.One;
+        for (int scale = 28; scale >= 0; scale--, denominator *= 10)
+        {
+            BigInteger n = BigInteger.DivRem(amount, denominator, out BigInteger rest);
+            int half = (2 * rest).CompareTo(denominator);
+            if (half > 0 || (half == 0 && !n.IsEven))
+            {
+                n++;
+            }
+
+            if (n <= (BigInteger)decimal.MaxValue)
+            {
+                return new decimal(
+                    unchecked((int)(uint)(n & uint.MaxValue)),
+                    unchecked((int)(uint)((n >> 32) & uint.MaxValue)),
+                    unchecked((int)(uint)(n >> 64)),
+                    exact.Sign < 0,
+                    (byte)scale);
+            }
+        }
+
+        throw new OverflowException("The converted quantity cannot be represented as a decimal.");
     }
 
     private decimal RemainingBudget(Order order) => order.FilledQuantity.IsZero
