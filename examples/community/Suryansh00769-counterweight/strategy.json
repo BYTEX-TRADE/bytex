@@ -1,0 +1,79 @@
+{
+  "schemaVersion": "2.0",
+  "id": "counterweight",
+  "name": "Counterweight",
+  "description": "Trade a one-bar reversal of the prior day's signed volume only when the floor has risen, the low holds and the close clears the prior high.",
+  "instruments": [
+    { "ref": "btc", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "fourHours", "instrument": "btc", "step": 4, "aggregation": "hour", "priceType": "last", "source": "provider" }
+  ],
+  "evaluation": "barClose",
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "fourHours" } },
+    { "id": "priorDay", "type": "level.range", "params": { "lookback": 6, "excludeCurrent": true } },
+    { "id": "lowChange", "type": "ind.slope", "params": { "lookback": 6 } },
+    { "id": "higherFloor", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "floorHeld", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "cleared", "type": "cond.compare", "params": { "op": "gt" } },
+
+    { "id": "obv", "type": "ind.obv" },
+    { "id": "sixBars", "type": "ind.slope", "params": { "lookback": 6 } },
+    { "id": "deficit", "type": "cond.compare", "params": { "op": "lt", "value": "0" } },
+    { "id": "priorDeficit", "type": "flow.delay", "params": { "bars": 1 } },
+    { "id": "sevenBars", "type": "ind.slope", "params": { "lookback": 7 } },
+    { "id": "surplus", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "confirmed", "type": "cond.all" },
+
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": 6, "afterAnyClose": true } },
+    { "id": "budget", "type": "risk.sizing", "params": {
+      "sizing": { "mode": "riskPercent", "value": "0.3", "maxPercentOfBalance": "15" }
+    } },
+    { "id": "enter", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": {
+      "side": "buy", "orderType": "market", "onlyWhenFlat": true
+    } },
+    { "id": "protect", "type": "risk.exit", "params": {
+      "stop": { "anchor": "level", "offset": { "unit": "ticks", "value": "0" } },
+      "target": { "unit": "none" },
+      "trail": { "enabled": true, "afterR": "1", "to": "atr", "value": "2" },
+      "timeStopBars": 42
+    } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "priorDay:bars" },
+    { "from": "priorDay:low", "to": "lowChange:value" },
+    { "from": "lowChange:value", "to": "higherFloor:a" },
+    { "from": "bars:low", "to": "floorHeld:a" },
+    { "from": "priorDay:low", "to": "floorHeld:b" },
+    { "from": "bars:close", "to": "cleared:a" },
+    { "from": "priorDay:high", "to": "cleared:b" },
+
+    { "from": "bars:bars", "to": "obv:bars" },
+    { "from": "obv:value", "to": "sixBars:value" },
+    { "from": "sixBars:value", "to": "deficit:a" },
+    { "from": "deficit:out", "to": "priorDeficit:in" },
+    { "from": "obv:value", "to": "sevenBars:value" },
+    { "from": "sevenBars:value", "to": "surplus:a" },
+    { "from": "priorDeficit:out", "to": "confirmed:a" },
+    { "from": "surplus:out", "to": "confirmed:b" },
+    { "from": "cleared:out", "to": "confirmed:c" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "atr:ready", "to": "confirmed:d" },
+
+    { "from": "bars:high", "to": "budget:entry" },
+    { "from": "priorDay:low", "to": "budget:stop" },
+    { "from": "higherFloor:out", "to": "enter:a" },
+    { "from": "floorHeld:out", "to": "enter:b" },
+    { "from": "confirmed:out", "to": "enter:c" },
+    { "from": "cooldown:ok", "to": "enter:d" },
+    { "from": "enter:out", "to": "buy:trigger" },
+    { "from": "budget:quantity", "to": "buy:quantity" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "priorDay:low", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "repeat": { "enabled": true }
+}
