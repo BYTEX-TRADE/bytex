@@ -1033,8 +1033,12 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         {
             foreach (PlannedNode node in plan.Nodes.Where(n => n.IsActive(old) && !n.IsActive(phaseId)))
             {
-                node.Sample?.Clear();
-                (node.Evaluator as IPhaseAware)?.OnPhaseExited();
+                if (node.Evaluator is IPhaseAware aware)
+                {
+                    node.Sample?.Clear();
+                    node.LastSample = null;
+                    aware.OnPhaseExited();
+                }
             }
         }
 

@@ -300,4 +300,72 @@ public class DocumentFrameTests
             strategy.Stop();
         }
     }
+
+    [Fact]
+    public void SamplesBars_nodes_preserve_or_reset_outputs_across_phase_reentry_on_same_source_bar()
+    {
+        using NodeHarness h = new();
+        StrategyDocument d = Document(
+            [Node("positive", "cond.compare", new { op = "gt", value = 0 }),
+                Node("hold", "cond.holdFor", new { bars = 3 }),
+                Node("z", "ind.zscore", new { period = 2 }),
+                Node("slope", "ind.slope", new { lookback = 2 }),
+                Node("timer", "flow.timer", new { everyBars = 8 }),
+                Node("primaryBars", "data.bars", new { candleSeries = "main" }),
+                Node("leave", "cond.compare", new { op = "eq", value = 11 }),
+                Node("rejoin", "cond.compare", new { op = "eq", value = 12 })],
+            [Wire("bars:close", "positive:a"), Wire("positive:out", "hold:in"),
+                Wire("bars:close", "z:value"), Wire("bars:close", "slope:value"),
+                Wire("timer:tick", "buy:trigger"),
+                Wire("primaryBars:close", "leave:a"), Wire("primaryBars:close", "rejoin:a")]);
+        d = d with
+        {
+            CandleSeriesDefinitions = [Sample.CandleSeriesDefinitions[0], Sample.CandleSeriesDefinitions[0] with { Ref = "slow", Step = 5 }],
+            Nodes = d.Nodes.Select(n => n.Id == "bars" ? Node("bars", "data.bars", new { candleSeries = "slow" }) : n).ToList(),
+            Phases =
+            [
+                new PhaseDef { Id = "active", Initial = true, Nodes = ["bars", "positive", "hold", "z", "slope", "timer", "buy", "primaryBars", "leave"] },
+                new PhaseDef { Id = "paused", Nodes = ["primaryBars", "rejoin"] },
+            ],
+            Transitions =
+            [
+                new TransitionDef { From = "active", To = "paused", On = "leave:out" },
+                new TransitionDef { From = "paused", To = "active", On = "rejoin:out" },
+            ],
+        };
+
+        var slow = DocumentValidator.ToCandleSeries(d.CandleSeriesDefinitions[1], h.Market.Id);
+        List<IData> input = [];
+        for (int i = 1; i <= 12; i++)
+        {
+            if (i == 5)
+            {
+                input.Add(h.Candle(i, 100m) with { CandleSeries = slow });
+            }
+            else if (i == 10)
+            {
+                input.Add(h.Candle(i, 102m) with { CandleSeries = slow });
+            }
+
+            input.Add(h.Candle(i, i));
+        }
+
+        // Minute 13 evaluates in "active" again while the 5m source bar from minute 10 has not changed.
+        input.Add(h.Candle(13, 13m));
+        DocumentStrategy reentered = Run(d, input).Strategy;
+        Assert.Equal("active", reentered.CurrentPhase);
+        Assert.Equal(true, reentered.LastValues["z:ready"]);
+        Assert.Equal(1m, reentered.LastValues["z:value"]);
+        Assert.Equal(false, reentered.LastValues["slope:ready"]);
+        Assert.Equal(1m, reentered.LastValues["hold:count"]);
+
+        // Minute 15 closes the 3rd slow bar (106m); slope must see [100, 102, 106] => (106 - 100) / 2 = 3,
+        // proving the minute-10 bar was not added twice during re-entry.
+        input.Add(h.Candle(14, 14m));
+        input.Add(h.Candle(15, 106m) with { CandleSeries = slow });
+        input.Add(h.Candle(15, 15m));
+        DocumentStrategy afterNextSlow = Run(d, input).Strategy;
+        Assert.Equal(true, afterNextSlow.LastValues["slope:ready"]);
+        Assert.Equal(3m, afterNextSlow.LastValues["slope:value"]);
+    }
 }
