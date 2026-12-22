@@ -1,0 +1,119 @@
+{
+  "engine": {
+    "runId": "saiyidinafadhailamal-perp-funding-trend",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "closePositionsAtEnd": true,
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "Netting",
+      "accountType": "Margin",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "defaultLeverage": 2,
+      "liquidate": true,
+      "barExecution": "OhlcPath",
+      "probSlippage": 0.1,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT-PERP/hour/4/last/provider",
+      "start": 1704081600000000000,
+      "end": 1796083200000000000
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT-PERP/hour/4/last/provider",
+      "start": 1704081600000000000,
+      "end": 1796083200000000000
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT-PERP/hour/4/last/provider",
+      "start": 1704081600000000000,
+      "end": 1796083200000000000
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSDT-PERP/hour/4/last/provider",
+      "start": 1704081600000000000,
+      "end": 1796083200000000000
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP",
+      "start": 1704081600000000000,
+      "end": 1796083200000000000
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/ETHUSDT-PERP",
+      "start": 1704081600000000000,
+      "end": 1796083200000000000
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/SOLUSDT-PERP",
+      "start": 1704081600000000000,
+      "end": 1796083200000000000
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/BNBUSDT-PERP",
+      "start": 1704081600000000000,
+      "end": 1796083200000000000
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "PerpFundingTrend.Strategy.PerpFundingTrendStrategy",
+      "payload": {
+        "strategyId": "PerpFundingTrend-001",
+        "candleSeries": [
+          "bx-candle:v2/BINANCE/BTCUSDT-PERP/hour/4/last/provider",
+          "bx-candle:v2/BINANCE/ETHUSDT-PERP/hour/4/last/provider",
+          "bx-candle:v2/BINANCE/SOLUSDT-PERP/hour/4/last/provider",
+          "bx-candle:v2/BINANCE/BNBUSDT-PERP/hour/4/last/provider"
+        ],
+        "fastTrendPeriod": 42,
+        "slowTrendPeriod": 168,
+        "volatilityPeriod": 60,
+        "fundingWindow": 9,
+        "barsPerDay": 6,
+        "targetDailyVol": 0.025,
+        "maxGrossLeverage": 1.20,
+        "maxSingleAssetWeight": 0.45,
+        "maxAdverseFunding8h": 0.0005,
+        "fundingDragThreshold8h": 0.0002,
+        "fundingDragScale": 0.65,
+        "allowShorts": true,
+        "enableFundingFilter": true,
+        "rebalanceBars": 12,
+        "deadbandWeight": 0.06,
+        "drawdownThrottlePct": 10.0,
+        "drawdownReleasePct": 5.0,
+        "throttleScale": 0.50,
+        "minOrderNotional": 25,
+        "minDailyVolFloor": 0.005,
+        "closePositionsOnStop": false
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
