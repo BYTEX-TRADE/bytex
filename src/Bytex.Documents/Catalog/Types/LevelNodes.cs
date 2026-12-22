@@ -357,13 +357,38 @@ internal static class LevelNodes
         }
     }
 
-    private sealed class VwapBandsNode : NodeBase, IBarObserver
+    private sealed class VwapBandsNode : NodeBase, IBarObserver, IStatefulNode
     {
         private readonly decimal _k;
         private readonly History _deviations;
         private DateOnly? _day;
         private decimal _pv;
         private decimal _volume;
+        private long? _last;
+
+        // The VWAP runs from the start of the UTC day, further back than a restart's warm-up reaches.
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
+        {
+            day = _day,
+            pv = _pv,
+            volume = _volume,
+            deviations = Enumerable.Range(0, _deviations.Count).Select(i => _deviations[i]).ToArray(),
+            last = _last,
+        });
+
+        public void LoadState(JsonElement state)
+        {
+            _day = state.GetProperty("day").Deserialize<DateOnly?>();
+            _pv = state.GetProperty("pv").GetDecimal();
+            _volume = state.GetProperty("volume").GetDecimal();
+            _deviations.Clear();
+            foreach (JsonElement deviation in state.GetProperty("deviations").EnumerateArray())
+            {
+                _deviations.Add(deviation.GetDecimal());
+            }
+
+            _last = state.GetProperty("last").Deserialize<long?>();
+        }
 
         public VwapBandsNode(NodeBuildContext ctx)
             : base(ctx)
@@ -374,6 +399,12 @@ internal static class LevelNodes
 
         public void OnBar(Bar bar)
         {
+            if (_last >= bar.EventTime.Value)
+            {
+                return;
+            }
+
+            _last = bar.EventTime.Value;
             DateOnly day = DateOnly.FromDateTime(BarMath.SessionTime(bar).UtcDateTime);
             if (_day != day)
             {
