@@ -17,6 +17,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | HMA | `HullMovingAverage(period)` | `Value` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
+| Stochastic RSI | `StochasticRsi(rsiPeriod, rangeLookback)` | `Value` 0–100 (unsmoothed), `RsiValue` |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
@@ -35,6 +36,14 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
+
+Stochastic RSI applies the stochastic calculation to initialized Wilder RSI
+readings only: the first `Value` needs `rsiPeriod + rangeLookback` prices
+(the RSI seeds on `rsiPeriod` changes, then the range fills with
+`rangeLookback` readings). The value is unsmoothed — no %K/%D averaging —
+and a flat RSI range reads 50, the midpoint, instead of either extreme.
+The factory key is `STOCHRSI`, with string parameters `period` (the RSI
+period) and `range` (the rolling-range lookback).
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
