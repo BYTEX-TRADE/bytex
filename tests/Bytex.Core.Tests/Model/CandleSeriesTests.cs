@@ -84,6 +84,18 @@ public class CandleSeriesTests
         Assert.Equal(TimeSpan.FromTicks(expectedNanos / 100), spec.Interval);
     }
 
+    [Theory]
+    [InlineData(106_752)]
+    [InlineData(213_504)]
+    public void A_bar_length_that_cannot_fit_in_nanoseconds_does_not_wrap(int days)
+    {
+        // A day is 86,400,000,000,000 ns. At most 106,751 whole days fit in a signed long.
+        SamplingRule spec = new(days, SamplingMethod.Day, PriceType.Last);
+
+        Assert.Throws<OverflowException>(() => spec.IntervalNanos);
+        Assert.Throws<OverflowException>(() => spec.Interval);
+    }
+
     [Fact]
     public void Interval_of_a_large_day_step_does_not_overflow_32_bit_arithmetic()
     {
