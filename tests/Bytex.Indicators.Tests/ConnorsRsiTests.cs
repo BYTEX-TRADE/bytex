@@ -96,4 +96,18 @@ public class ConnorsRsiTests
         Assert.False(crsi.HasInputs);
         Check.Close(0m, crsi.Value);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void A_non_positive_price_is_refused_before_any_state_moves(decimal price)
+    {
+        // The percent-rank component divides by the previous price; zero or negative prices have no
+        // meaningful rate of change and must not enter the streak or the rank window.
+        ConnorsRsi crsi = new(rsiPeriod: 2, streakPeriod: 2, rankPeriod: 3);
+        crsi.UpdateRaw(10m);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => crsi.UpdateRaw(price));
+        Assert.False(crsi.IsInitialized);
+    }
 }

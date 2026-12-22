@@ -128,6 +128,9 @@ public sealed class ConnorsRsi : Indicator
 
     public override void UpdateRaw(decimal value)
     {
+        // The percent-rank component divides by the previous price, so a zero or negative price has no
+        // meaningful rate of change. Refuse it before any state moves rather than ranking a nonsense move.
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, 0m);
         _rsi.UpdateRaw(value);
         if (!HasInputs)
         {
