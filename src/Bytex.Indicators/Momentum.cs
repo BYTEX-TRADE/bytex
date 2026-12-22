@@ -236,3 +236,67 @@ public sealed class ChandeMomentumOscillator : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Williams %R: where the close sits relative to the highest high over the lookback period, from -100 to 0.
+///
+/// <para>
+/// Like Stochastics %K inverted onto [-100, 0]: 0 means the close is at the period's highest high (overbought),
+/// -100 means it is at the period's lowest low (oversold). When the window is completely flat (highest high equals
+/// lowest low), the close sits at neither extreme and reports the midpoint (-50).
+/// </para>
+/// </summary>
+public sealed class WilliamsPercentR : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    /// <summary>Value when the window has no range: the close is neither at a high nor at a low.</summary>
+    private const decimal NeutralValue = -50m;
+
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+
+    public WilliamsPercentR(int period = DefaultPeriod)
+        : base($"WILLR({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+    }
+
+    public int Period => _highs.Capacity;
+
+    /// <summary>Value in the range -100 to 0.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        _highs.Add(high);
+        _lows.Add(low);
+        HasInputs = true;
+
+        if (!_highs.IsFull)
+        {
+            return;
+        }
+
+        decimal highest = _highs.Max();
+        decimal lowest = _lows.Min();
+        decimal range = highest - lowest;
+        Value = range == 0m ? NeutralValue : (highest - close) / range * -Scales.Percent;
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _highs.Clear();
+        _lows.Clear();
+        Value = 0m;
+    }
+}
