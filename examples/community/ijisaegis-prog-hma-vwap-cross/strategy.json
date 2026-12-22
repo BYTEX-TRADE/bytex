@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "2.0",
+  "id": "ijisaegis-prog-hma-vwap-cross",
+  "name": "HMA-VWAP Momentum Cross",
+  "description": "Buys 1-minute BTCUSDT bars when the 21-period Hull Moving Average crosses above daily VWAP and protects every position with a fixed percentage stop-loss and take-profit target.",
+  "metadata": {
+    "template": false,
+    "tags": ["community", "momentum", "hma", "vwap"],
+    "difficulty": "intermediate",
+    "runMode": "constant"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "hmaPeriod", "type": "decimal", "label": "HMA Period", "value": "21", "min": "5", "max": "100", "step": "1" },
+    { "name": "size", "type": "decimal", "label": "Trade Size (BTC)", "value": "0.02", "min": "0.001", "max": "5", "step": "0.005" },
+    { "name": "stopPercent", "type": "decimal", "label": "Stop (%)", "value": "0.8", "min": "0.1", "max": "20", "step": "0.1" },
+    { "name": "targetPercent", "type": "decimal", "label": "Target (%)", "value": "1.6", "min": "0.1", "max": "50", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "hma", "type": "ind.hma", "params": { "period": { "$param": "hmaPeriod" } } },
+    { "id": "vwap", "type": "ind.vwap" },
+    { "id": "crossAbove", "type": "cond.cross", "params": { "direction": "above" } },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "fixed", "value": { "$param": "size" } },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "percent", "offset": { "value": { "$param": "stopPercent" } } },
+        "target": { "unit": "percent", "value": { "$param": "targetPercent" } },
+        "trail": { "enabled": false },
+        "timeStopBars": 0
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "hma:bars" },
+    { "from": "bars:bars", "to": "vwap:bars" },
+    { "from": "hma:value", "to": "crossAbove:value" },
+    { "from": "vwap:value", "to": "crossAbove:reference" },
+    { "from": "crossAbove:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" }
+  ],
+  "repeat": { "enabled": true }
+}
