@@ -110,9 +110,8 @@ identity untouched. Left unset, no such header is sent.
 | StopMarket / MarketIfTouched | conditional `Market` with `triggerPrice`, `triggerDirection`, `triggerBy` |
 | StopLimit / LimitIfTouched | conditional `Limit` |
 
-`reduceOnly` on linear and inverse; it is left off an option order, because
-this venue's documentation of the field for that market could not be confirmed
-without a key and a rejected flag would fail the whole order. Modifications use
+`reduceOnly` on linear, inverse and option, the three markets the venue's
+create-order reference lists it for; spot has no position to reduce. Modifications use
 `order/amend` (quantity, price, trigger) for every family; whether the venue
 honours an option amend is unverified for the same reason. Cancel-all uses
 `order/cancel-all`.
