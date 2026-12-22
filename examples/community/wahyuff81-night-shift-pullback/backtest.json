@@ -1,0 +1,7 @@
+{
+  "engine": { "runId": "night-shift-pullback", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [{ "venue": "OKX", "accountType": "cash", "startingBalances": ["100000 USDT"] }],
+  "data": [{ "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/OKX/BTC-USDT/minute/15/last/provider" }],
+  "strategies": [{ "providerId": "bytex.document", "name": "Night Shift Pullback", "payload": { "documentPath": "./examples/community/wahyuff81-night-shift-pullback/strategy.json", "strategyId": "NightShiftPullback-001" } }],
+  "outputDirectory": "./reports"
+}
