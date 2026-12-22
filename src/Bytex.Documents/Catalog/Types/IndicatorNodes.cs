@@ -328,6 +328,7 @@ internal static class IndicatorNodes
         private readonly History _history;
         private readonly int _lookback;
         private readonly bool _percent;
+        private decimal? _lastValue;
 
         public SlopeNode(NodeBuildContext ctx)
             : base(ctx)
@@ -339,6 +340,17 @@ internal static class IndicatorNodes
 
         public override void Evaluate(EvalContext ctx)
         {
+            if (!ctx.IsBarClose)
+            {
+                ctx.Set("ready", _lastValue.HasValue);
+                if (_lastValue is { } cached)
+                {
+                    ctx.Set("value", cached);
+                }
+
+                return;
+            }
+
             if (ctx.Dec("value") is not { } v)
             {
                 ctx.Set("ready", false);
@@ -355,7 +367,9 @@ internal static class IndicatorNodes
 
             decimal older = _history.Back(_lookback);
             decimal slope = (v - older) / _lookback;
-            ctx.Set("value", _percent ? (older == 0m ? 0m : slope / older * 100m) : slope);
+            decimal value = _percent ? (older == 0m ? 0m : slope / older * 100m) : slope;
+            _lastValue = value;
+            ctx.Set("value", value);
         }
     }
 
@@ -424,6 +438,7 @@ internal static class IndicatorNodes
     private sealed class ZScoreNode : NodeBase
     {
         private readonly History _history;
+        private decimal? _lastValue;
 
         public ZScoreNode(NodeBuildContext ctx)
             : base(ctx)
@@ -433,6 +448,17 @@ internal static class IndicatorNodes
 
         public override void Evaluate(EvalContext ctx)
         {
+            if (!ctx.IsBarClose)
+            {
+                ctx.Set("ready", _lastValue.HasValue);
+                if (_lastValue is { } cached)
+                {
+                    ctx.Set("value", cached);
+                }
+
+                return;
+            }
+
             if (ctx.Dec("value") is not { } v)
             {
                 ctx.Set("ready", false);
@@ -447,7 +473,9 @@ internal static class IndicatorNodes
             }
 
             decimal sd = _history.StandardDeviation();
-            ctx.Set("value", sd == 0m ? 0m : (v - _history.Average) / sd);
+            decimal value = sd == 0m ? 0m : (v - _history.Average) / sd;
+            _lastValue = value;
+            ctx.Set("value", value);
         }
     }
 }
