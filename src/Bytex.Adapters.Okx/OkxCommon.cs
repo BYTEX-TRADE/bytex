@@ -646,20 +646,25 @@ public sealed class OkxHttp : IDisposable
         // The signature covers the path with its query exactly as it is sent, so the query is folded into the path
         // here rather than handed to the wrapper separately.
         string endpoint = query is { Count: > 0 } ? path + "?" + HttpClientWrapper.BuildQuery(query) : path;
-        Dictionary<string, string> headers = signed ? Sign(method.Method, endpoint, json ?? string.Empty) : new Dictionary<string, string>(StringComparer.Ordinal);
-        if (_demo)
-        {
-            // The demo account is the same address with this header on it, so it is set for public requests too:
-            // a node reading the demo account's candles and trading the real one would be a node whose data and
-            // whose fills came from two different places.
-            headers[OkxVenue.SimulatedTradingHeader] = OkxVenue.SimulatedTradingOn;
-        }
-
-        StringContent? content = string.IsNullOrEmpty(json) ? null : new StringContent(json, Encoding.UTF8, new MediaTypeHeaderValue("application/json"));
         string text;
         try
         {
-            text = await _http.SendAsync(method, endpoint, null, content, headers.Count > 0 ? headers : null, 1, ct).ConfigureAwait(false);
+            // Signed inside the factory, after the rate limiter lets the attempt through: a request that
+            // waits in the queue must not arrive stamped with when it joined it.
+            text = await _http.SendAsync(method, () =>
+            {
+                Dictionary<string, string> headers = signed ? Sign(method.Method, endpoint, json ?? string.Empty) : new Dictionary<string, string>(StringComparer.Ordinal);
+                if (_demo)
+                {
+                    // The demo account is the same address with this header on it, so it is set for public requests too:
+                    // a node reading the demo account's candles and trading the real one would be a node whose data and
+                    // whose fills came from two different places.
+                    headers[OkxVenue.SimulatedTradingHeader] = OkxVenue.SimulatedTradingOn;
+                }
+
+                StringContent? content = string.IsNullOrEmpty(json) ? null : new StringContent(json, Encoding.UTF8, new MediaTypeHeaderValue("application/json"));
+                return new HttpRequestSpec(endpoint, null, content, headers.Count > 0 ? headers : null);
+            }, 1, ct).ConfigureAwait(false);
         }
         catch (VenueHttpException e) when (TryError(e.Body) is { } error)
         {

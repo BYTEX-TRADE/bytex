@@ -125,6 +125,18 @@ public sealed class VenueHttpException : Exception
 }
 
 /// <summary>
+/// One attempt's worth of request, built by the caller at send time. Signed requests belong here: the factory
+/// runs after the rate limiter has let the attempt through, so the timestamp inside the signature describes when
+/// the request leaves, not when it joined an internal queue, and a retry is signed afresh instead of replaying
+/// bytes the venue may already have seen.
+/// </summary>
+public sealed record HttpRequestSpec(
+    string Path,
+    IReadOnlyDictionary<string, string>? Query = null,
+    HttpContent? Body = null,
+    IReadOnlyDictionary<string, string>? Headers = null);
+
+/// <summary>
 /// HTTP client with base URL, default headers, rate limiting, retries, and JSON helpers.
 /// </summary>
 public sealed class HttpClientWrapper : IDisposable
@@ -252,6 +264,38 @@ public sealed class HttpClientWrapper : IDisposable
         // headers and give every attempt a content of its own; otherwise a retried POST has nothing left to send.
         byte[]? payload = body is null ? null : await body.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
         List<KeyValuePair<string, IEnumerable<string>>>? contentHeaders = body?.Headers.ToList();
+        return await SendAttemptsAsync(method, () => Task.FromResult(new PreparedRequest(url, payload, contentHeaders, headers)), weight, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a request the factory builds per attempt, after the rate limiter has let that attempt through.
+    /// This is the signed-request path: signing before the limiter queue means a request that waits out a full
+    /// window arrives with a timestamp older than the venue's receive window and is refused for a delay that was
+    /// entirely internal, and a retry replays the same stale signature.
+    /// </summary>
+    public Task<string> SendAsync(HttpMethod method, Func<HttpRequestSpec> requestFactory, int weight, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(requestFactory);
+        return SendAttemptsAsync(method, async () =>
+        {
+            HttpRequestSpec spec = requestFactory();
+            string url = spec.Query is { Count: > 0 } ? spec.Path + (spec.Path.Contains('?') ? "&" : "?") + BuildQuery(spec.Query) : spec.Path;
+
+            // The factory made this content for one attempt; the bytes are what travels, so it is ours to dispose.
+            using HttpContent? body = spec.Body;
+            byte[]? payload = body is null ? null : await body.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+            return new PreparedRequest(url, payload, body?.Headers.ToList(), spec.Headers);
+        }, weight, ct);
+    }
+
+    private sealed record PreparedRequest(
+        string Url,
+        byte[]? Payload,
+        List<KeyValuePair<string, IEnumerable<string>>>? ContentHeaders,
+        IReadOnlyDictionary<string, string>? Headers);
+
+    private async Task<string> SendAttemptsAsync(HttpMethod method, Func<Task<PreparedRequest>> prepare, int weight, CancellationToken ct)
+    {
         for (int attempt = 1; ; attempt++)
         {
             if (_limiter is not null)
@@ -259,6 +303,11 @@ public sealed class HttpClientWrapper : IDisposable
                 await _limiter.WaitAsync(weight, ct).ConfigureAwait(false);
             }
 
+            PreparedRequest prepared = await prepare().ConfigureAwait(false);
+            string url = prepared.Url;
+            byte[]? payload = prepared.Payload;
+            List<KeyValuePair<string, IEnumerable<string>>>? contentHeaders = prepared.ContentHeaders;
+            IReadOnlyDictionary<string, string>? headers = prepared.Headers;
             using HttpRequestMessage request = new(method, url);
             if (payload is not null)
             {

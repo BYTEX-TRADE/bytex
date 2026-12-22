@@ -632,18 +632,26 @@ public sealed class BinanceHttp : IDisposable
             throw new InvalidOperationException("Binance API credentials are required for this request.");
         }
 
-        query = query is null ? new Dictionary<string, string>() : new Dictionary<string, string>(query);
-        query["timestamp"] = _clock.NowMs().ToString(CultureInfo.InvariantCulture);
-        query["recvWindow"] = _recvWindow.ToString(CultureInfo.InvariantCulture);
-        string queryString = HttpClientWrapper.BuildQuery(query);
-        string signature = HmacSigner.Sha256Hex(_apiSecret, queryString);
-        string url = $"{path}?{queryString}&signature={signature}";
+        Dictionary<string, string> unsigned = query is null ? new Dictionary<string, string>() : new Dictionary<string, string>(query);
         HttpClientWrapper transport = method == HttpMethod.Post && (path == Prefix + "/order" || path == "/api/v3/order/cancelReplace")
             ? _placements
             : _http;
         try
         {
-            string text = await transport.SendAsync(method, url, null, null, null, weight, ct).ConfigureAwait(false);
+            // Signed inside the factory, which runs after the rate limiter: a request that waits out the
+            // weight window must not arrive stamped with when it joined the queue, or the venue refuses it
+            // as outside recvWindow (-1021) for a delay that was entirely internal.
+            string text = await transport.SendAsync(method, () =>
+            {
+                Dictionary<string, string> signed = new(unsigned)
+                {
+                    ["timestamp"] = _clock.NowMs().ToString(CultureInfo.InvariantCulture),
+                    ["recvWindow"] = _recvWindow.ToString(CultureInfo.InvariantCulture),
+                };
+                string queryString = HttpClientWrapper.BuildQuery(signed);
+                string signature = HmacSigner.Sha256Hex(_apiSecret, queryString);
+                return new HttpRequestSpec($"{path}?{queryString}&signature={signature}");
+            }, weight, ct).ConfigureAwait(false);
             return JsonDocument.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text);
         }
         catch (VenueHttpException e) when (IsTimestampRefusal(e.Body))
