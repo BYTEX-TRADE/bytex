@@ -30,7 +30,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
-| Williams %R | `WilliamsPercentR(period)` | `Value` −100–0 |
+| Williams %R (`WILLR`) | `WilliamsPercentR(period)` | `Value` −100–0 |
 | Linear regression | `LinearRegression(period)` | `Value`, `Slope`, `Intercept`, `RSquared` |
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |

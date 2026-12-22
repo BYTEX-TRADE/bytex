@@ -311,7 +311,7 @@ public sealed class WilliamsPercentR : Indicator
     public const int DefaultPeriod = 14;
 
     public WilliamsPercentR(int period = DefaultPeriod)
-        : base($"WILLIAMSR({period})")
+        : base($"WILLR({period})")
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
         _highs = new RollingWindow(period);
