@@ -9,6 +9,7 @@ using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Timing;
 using Bytex.Core.Trading;
+using Bytex.Core.TradingRuntime;
 using Bytex.Live.Tests.Support;
 using Bytex.Persistence.Redis;
 
@@ -171,6 +172,38 @@ public sealed class RedisCacheDatabaseTests
         Assert.Equal(order.FilledQuantity, back.FilledQuantity);
         Assert.Equal(order.AvgPx, back.AvgPx);
         Assert.Equal(order.Events.Count, back.Events.Count);
+    }
+
+    [Fact]
+    public async Task A_reducing_close_trimmed_after_persistence_reloads_as_filled()
+    {
+        (RedisCacheDatabase db, _) = New();
+        TradingRuntimeConfig config = new() { ModuleHostId = _moduleHost, Cache = new() { Persist = true } };
+        using var runtime = new TradingRuntime(config, new TestClock(_ts), cacheDatabase: db);
+        Instrument instrument = Instrument();
+        runtime.Cache.AddInstrument(instrument);
+        var client = new FakeExecutionClient(new ClientId("SIM"), instrument.Id.Venue, runtime.Services, new Journal())
+        {
+            MarketFillPrice = 50_000m,
+        };
+        runtime.AddExecutionClient(client);
+        ProbeStrategy strategy = new();
+        runtime.ModuleHost.AddStrategy(strategy);
+        await client.ConnectAsync(default);
+        runtime.Start();
+        strategy.Submit(strategy.Orders.Market(instrument.Id, OrderSide.Buy, instrument.MakeQuantity(1m)));
+        runtime.OrderPolicy.SetTradingState(TradingState.Reducing);
+        MarketOrder close = strategy.Orders.Market(instrument.Id, OrderSide.Sell, instrument.MakeQuantity(1.001m));
+        strategy.Submit(close);
+        Assert.Equal(OrderStatus.Filled, close.Status);
+        runtime.Stop();
+
+        using var restarted = new TradingRuntime(config, new TestClock(_ts), cacheDatabase: db);
+        Order restored = Assert.IsType<MarketOrder>(restarted.Cache.Order(close.ClientOrderId));
+        Assert.Equal(1m, restored.Quantity.Value);
+        Assert.Equal(OrderStatus.Filled, restored.Status);
+        Assert.True(restored.LeavesQuantity.IsZero);
+        Assert.Empty(restarted.Cache.PositionsOpen());
     }
 
     [Fact]

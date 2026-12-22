@@ -98,18 +98,20 @@ public abstract class Order
 
     public Quantity Quantity { get; private set; }
 
-    /// <summary>
-    /// Reduces an order that has not left the process. Used when a launch limit caps the position in base-asset units.
-    /// </summary>
-    internal bool TrimQuantity(Quantity next)
+    private bool CanTrim(Quantity next) =>
+        Status == OrderStatus.Initialized && next.Value > 0m && next.Value < Quantity.Value;
+
+    /// <summary>Reduces a close to the available holding before submission.</summary>
+    internal bool TrimQuantity(Quantity next, UnixNanos now)
     {
-        if (Status != OrderStatus.Initialized || next.Value <= 0m || next.Value >= Quantity.Value)
+        if (!CanTrim(next))
         {
             return false;
         }
 
-        Quantity = next;
-        LeavesQuantity = new Quantity(Math.Max(0m, next.Value - FilledQuantity.Value), Quantity.Precision);
+        // The strategy may already have persisted OrderInitialized. Keep that prefix immutable.
+        Apply(new OrderUpdated(ModuleHostId, StrategyId, MarketKey, ClientOrderId, null, null, next, null, null,
+            Guid.NewGuid(), now, now) { IsQuantityTrim = true });
         return true;
     }
 
@@ -362,6 +364,17 @@ public abstract class Order
 
     private void ApplyUpdated(OrderUpdated updated)
     {
+        if (updated.IsQuantityTrim)
+        {
+            if (!CanTrim(updated.Quantity) || updated is not { Price: null, TriggerPrice: null, VenueOrderId: null, AccountId: null })
+            {
+                throw new InvalidOrderTransitionException(ClientOrderId, Status, nameof(OrderUpdated));
+            }
+
+            Quantity = LeavesQuantity = updated.Quantity;
+            return;
+        }
+
         if (IsClosed || Status == OrderStatus.Initialized)
         {
             throw new InvalidOrderTransitionException(ClientOrderId, Status, nameof(OrderUpdated));

@@ -142,7 +142,13 @@ public sealed record OrderUpdated(
     ModuleHostId ModuleHostId, StrategyId StrategyId, MarketKey MarketKey, ClientOrderId ClientOrderId,
     VenueOrderId? VenueOrderId, AccountId? AccountId, Quantity Quantity, Price? Price, Price? TriggerPrice,
     Guid EventId, UnixNanos EventTime, UnixNanos CreatedTime, bool Reconciliation = false)
-    : OrderEvent(ModuleHostId, StrategyId, MarketKey, ClientOrderId, VenueOrderId, AccountId, EventId, EventTime, CreatedTime, Reconciliation);
+    : OrderEvent(ModuleHostId, StrategyId, MarketKey, ClientOrderId, VenueOrderId, AccountId, EventId, EventTime, CreatedTime, Reconciliation)
+{
+    // Only the local risk policy can resize an order before submission.
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    internal bool IsQuantityTrim { get; init; }
+}
 
 public sealed record OrderFilled(
     ModuleHostId ModuleHostId, StrategyId StrategyId, MarketKey MarketKey, ClientOrderId ClientOrderId,
