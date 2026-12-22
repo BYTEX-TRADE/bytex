@@ -176,7 +176,13 @@ public abstract class BarAggregator
         CandleSeries = candleSeries;
         Handler = handler;
         Clock = clock;
-        Builder = new BarBuilder(candleSeries, instrument.PricePrecision, instrument.SizePrecision);
+
+        // A mid carries one decimal more than the sides it sits between (QuoteTick.Mid), because the mid of a one-tick
+        // spread is on a half tick. A bar of mids keeps that decimal rather than rounding it back onto the tick grid.
+        byte pricePrecision = candleSeries.Spec.PriceType == PriceType.Mid
+            ? (byte)Math.Min(instrument.PricePrecision + 1, Price.MaxPrecision)
+            : instrument.PricePrecision;
+        Builder = new BarBuilder(candleSeries, pricePrecision, instrument.SizePrecision);
     }
 
     public Instrument Instrument { get; }
