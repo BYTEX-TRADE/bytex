@@ -192,8 +192,10 @@ public sealed class NodeStore : IAsyncDisposable
                 {
                     record = JsonSerializer.Deserialize<JournalRecord>(line, Lines);
                 }
-                catch (JsonException)
+                catch (Exception e) when (e is JsonException or FormatException or ArgumentException or OverflowException)
                 {
+                    // The timestamp converter can reject a value even when the JSON itself is valid.
+                    continue;
                 }
 
                 if (record is not null)
