@@ -18,9 +18,10 @@ An original Version 2 JSON strategy for the BYTEX Trading Engine (`examples/comm
 ```sh
 dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/dextermos-dev-bb-rsi-mean-reversion/strategy.json
 ```
-2. Generate the deterministic 5,000-bar synthetic dataset (`seed=42`, oscillating mean-reverting series around `50,000 USDT` from `2025-01-01T00:01:00Z` to `2025-01-04T11:20:00Z`) and import it into `./catalog`:
+2. Generate the deterministic synthetic dataset (`market=SIM`, `instrument=bx-market:v2/SIM/BTCUSDT`, `bars=5000` 1m bars, `start=2025-01-01T00:01:00Z`, `seed=42`) and import it into `./catalog`:
 ```sh
-dotnet run --project src/Bytex.Cli -- catalog add-instrument --path ./catalog --file sim-btcusdt.json
+python3 examples/community/dextermos-dev-bb-rsi-mean-reversion/generate_bars.py --seed 42 --bars 5000 --start 2025-01-01T00:01:00Z --out btc_1m.csv
+dotnet run --project src/Bytex.Cli -- catalog add-instrument --path ./catalog --file examples/community/dextermos-dev-bb-rsi-mean-reversion/sim-btcusdt.json
 dotnet run --project src/Bytex.Cli -- catalog import-csv --path ./catalog --file btc_1m.csv --kind bars \
   --instrument bx-market:v2/SIM/BTCUSDT \
   --candle-series bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider \
@@ -32,8 +33,9 @@ dotnet run --project src/Bytex.Cli -- backtest --config examples/community/dexte
 ```
 
 ## Reported Figures (`result.json`)
-- **Bars / Speed:** `5,000` 1m bars processed in `0.169s`
-- **Orders / Positions:** `168` orders, `56` closed positions (`0` open)
+- **Market / Instrument:** `SIM` / `bx-market:v2/SIM/BTCUSDT` (`bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider`)
+- **Dataset:** `5,000` 1m bars (`2025-01-01T00:01:00Z` -> `2025-01-04T11:20:00Z`, `seed=42` via `generate_bars.py`) in `0.156s`
+- **Orders / Positions:** `348` orders, `116` closed positions (`0` open)
 - **Starting Balance:** `1,000,000.00 USDT` + `10.00 BTC`
-- **Ending USDT Balance:** `998,523.25 USDT` (`-1,476.75 USDT` / `-0.15%`, fees `1,380.63 USDT`)
-- **Max Drawdown:** `1,476.75 USDT` (`0.15%`)
+- **Ending USDT Balance:** `994,053.28 USDT` (`-5,946.72 USDT` / `-0.59%`, fees `2,893.50 USDT`)
+- **Max Drawdown:** `5,946.72 USDT` (`0.59%`)
