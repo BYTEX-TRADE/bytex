@@ -1,0 +1,77 @@
+{
+  "engine": {
+    "runId": "manmohan63-inventory-skew-reversion",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      },
+      "orderPolicy": {
+        "limits": {
+          "maxLossPerPeriod": "25000 USDT",
+          "lossPeriod": "1.00:00:00",
+          "onLossLimit": "stopTrading",
+          "maxExposure": "35%",
+          "maxWorkingOrdersPerInstrument": 4
+        }
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.Manmohan63.InventorySkewMeanReversion",
+      "payload": {
+        "strategyId": "InvSkewMR-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "fairValuePeriod": 60,
+        "bollingerMultiplier": 2.0,
+        "atrPeriod": 24,
+        "flowPressurePeriod": 14,
+        "trendEmaPeriod": 180,
+        "riskAversionGamma": 0.35,
+        "entrySigmaMultiple": 1.75,
+        "atrSpreadFactor": 0.50,
+        "minEdgeFraction": 0.0050,
+        "exitCushionSigma": 0.75,
+        "flowSkewSensitivity": 0.40,
+        "toxicFlowThreshold": 0.45,
+        "toxicFlowWidenAtr": 2.00,
+        "baseTradeSize": 0.50,
+        "minTradeSize": 0.10,
+        "targetAtrPct": 0.0015,
+        "maxInventoryLots": 3.0,
+        "scaleInCooldownBars": 15,
+        "stopAtrMultiple": 10.0,
+        "maxHoldBars": 360,
+        "maxDrawdownQuote": 25000,
+        "cooldownBars": 30,
+        "allowShort": true
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
