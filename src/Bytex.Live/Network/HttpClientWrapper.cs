@@ -57,6 +57,7 @@ public sealed class RateLimiter
     public static RateLimiter Shared(string key, int capacity, TimeSpan interval)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        key = NormalizeKey(key);
         RateLimiter limiter = _shared.GetOrAdd(key, _ => new RateLimiter(capacity, interval));
         if (limiter._capacity != capacity || limiter._interval != interval)
         {
@@ -66,6 +67,24 @@ public sealed class RateLimiter
         }
 
         return limiter;
+    }
+
+    // Callers build the key from a base address, and the same address can be spelled with a trailing
+    // slash or a differently-cased scheme/host. Those spellings are one venue connection and must share
+    // one budget, so the key is folded before it reaches the registry. Any path keeps its case.
+    private static string NormalizeKey(string key)
+    {
+        string trimmed = key.Trim().TrimEnd('/');
+        int scheme = trimmed.IndexOf("://", StringComparison.Ordinal);
+        if (scheme < 0)
+        {
+            return trimmed;
+        }
+
+        int path = trimmed.IndexOf('/', scheme + 3);
+        return path < 0
+            ? trimmed.ToLowerInvariant()
+            : trimmed[..path].ToLowerInvariant() + trimmed[path..];
     }
 
     public async Task WaitAsync(int weight = 1, CancellationToken ct = default)

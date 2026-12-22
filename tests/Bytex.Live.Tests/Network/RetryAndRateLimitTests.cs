@@ -118,6 +118,22 @@ public sealed class RetryAndRateLimitTests
     }
 
     [Fact]
+    public void Shared_keys_are_normalized_and_a_budget_mismatch_throws()
+    {
+        // The same base address spelled with a trailing slash or a differently-cased host is one venue
+        // connection, not two budgets; a second budget under that key is refused loudly.
+        string host = "venue-" + Guid.NewGuid().ToString("N") + ".example";
+        TimeSpan window = TimeSpan.FromSeconds(5);
+        RateLimiter first = RateLimiter.Shared($"test:https://{host}", 2, window);
+
+        Assert.Same(first, RateLimiter.Shared($"test:https://{host.ToUpperInvariant()}/", 2, window));
+        Assert.Throws<InvalidOperationException>(
+            () => RateLimiter.Shared($"test:https://{host}", 3, window));
+        Assert.Throws<InvalidOperationException>(
+            () => RateLimiter.Shared($"test:https://{host}", 2, TimeSpan.FromSeconds(6)));
+    }
+
+    [Fact]
     public void A_limiter_needs_a_positive_capacity()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new RateLimiter(0, TimeSpan.FromSeconds(1)));
