@@ -1,0 +1,371 @@
+{
+  "schemaVersion": "2.0",
+  "id": "idlewonder-donchian-rsq-breakout",
+  "name": "Donchian Breakout with R-Squared Trend-Quality Filter",
+  "description": "Buys BTC/USDT 1h closes above the prior 55-bar Donchian high only when a 100-bar linear regression has positive slope and R-squared above 0.35 (orderly trend), stops below the 20-bar Donchian low minus 0.5 ATR, and rides winners with a 3-ATR chandelier-style trail after +1R; no fixed target.",
+  "metadata": {
+    "tags": [
+      "breakout",
+      "donchian",
+      "linreg",
+      "r-squared",
+      "chandelier",
+      "btc",
+      "1h"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "entryLen",
+      "type": "int",
+      "label": "Breakout Donchian length",
+      "value": "55",
+      "min": "20",
+      "max": "200",
+      "step": "5"
+    },
+    {
+      "name": "exitLen",
+      "type": "int",
+      "label": "Stop Donchian length",
+      "value": "20",
+      "min": "5",
+      "max": "100",
+      "step": "5"
+    },
+    {
+      "name": "regLen",
+      "type": "int",
+      "label": "Regression window",
+      "value": "100",
+      "min": "30",
+      "max": "300",
+      "step": "10"
+    },
+    {
+      "name": "rsqMin",
+      "type": "decimal",
+      "label": "Minimum R-squared",
+      "value": "0.35",
+      "min": "0",
+      "max": "0.9",
+      "step": "0.05"
+    },
+    {
+      "name": "trailAtr",
+      "type": "decimal",
+      "label": "Trail distance (ATR)",
+      "value": "3",
+      "min": "1",
+      "max": "6",
+      "step": "0.5"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "1",
+      "min": "0.25",
+      "max": "3",
+      "step": "0.25"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after close (bars)",
+      "value": "4",
+      "min": "0",
+      "max": "48",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "dcEntry",
+      "type": "ind.donchian",
+      "params": {
+        "period": {
+          "$param": "entryLen"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "dcExit",
+      "type": "ind.donchian",
+      "params": {
+        "period": {
+          "$param": "exitLen"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "reg",
+      "type": "ind.linreg",
+      "params": {
+        "period": {
+          "$param": "regLen"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "breakout",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "slopeUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": 0
+      }
+    },
+    {
+      "id": "rsqOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "rsqMin"
+        }
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": 2,
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "riskOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "0.5"
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "atr",
+          "value": {
+            "$param": "trailAtr"
+          }
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "dcEntry:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "dcExit:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "reg:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "dcEntry:upper",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "reg:slope",
+      "to": "slopeUp:a"
+    },
+    {
+      "from": "reg:rSquared",
+      "to": "rsqOk:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "riskOk:a"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "riskOk:b"
+    },
+    {
+      "from": "maxPos:ok",
+      "to": "riskOk:c"
+    },
+    {
+      "from": "breakout:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "slopeUp:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "rsqOk:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "riskOk:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "dcExit:lower",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "dcExit:lower",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "breakout",
+        "slopeUp",
+        "rsqOk",
+        "riskOk",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
