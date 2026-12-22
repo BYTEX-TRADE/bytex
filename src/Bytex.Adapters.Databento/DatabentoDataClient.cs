@@ -218,6 +218,16 @@ public sealed class DatabentoDataClient : DataClientBase
         };
     }
 
+    internal static void RequireSingleSymbol(string symbol)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(symbol);
+        // A merged response cannot be mapped to the one market these loaders return.
+        if (symbol.Contains(',', StringComparison.Ordinal) || symbol.Trim().Equals("ALL_SYMBOLS", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("Databento history requires a single symbol for the requested market.", nameof(symbol));
+        }
+    }
+
     /// <summary>
     /// One request to the vendor, as rows keyed by its own column names.
     /// <para>
@@ -225,8 +235,11 @@ public sealed class DatabentoDataClient : DataClientBase
     /// which is how this vendor's own client authenticates.
     /// </para>
     /// </summary>
-    private IAsyncEnumerable<IReadOnlyDictionary<string, string>> RowsAsync(string schema, string symbol, UnixNanos start, UnixNanos end, CancellationToken ct) =>
-        FetchRowsAsync(_config.BaseUrl, _apiKey, _config.Dataset, _config.SymbolType, schema, symbol, start, end, ct);
+    private IAsyncEnumerable<IReadOnlyDictionary<string, string>> RowsAsync(string schema, string symbol, UnixNanos start, UnixNanos end, CancellationToken ct)
+    {
+        RequireSingleSymbol(symbol);
+        return FetchRowsAsync(_config.BaseUrl, _apiKey, _config.Dataset, _config.SymbolType, schema, symbol, start, end, ct);
+    }
 
     /// <summary>
     /// One request to the vendor, as rows keyed by its own column names, with nothing of a node about it.

@@ -45,7 +45,7 @@ public static class DatabentoHistory
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(instrument);
-        ArgumentException.ThrowIfNullOrWhiteSpace(symbol);
+        DatabentoDataClient.RequireSingleSymbol(symbol);
         ArgumentException.ThrowIfNullOrWhiteSpace(dataset);
 
         string schema = DatabentoDataClient.SchemaFor(candleSeries);

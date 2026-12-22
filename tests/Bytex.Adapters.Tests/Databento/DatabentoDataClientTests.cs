@@ -91,6 +91,44 @@ public sealed class DatabentoDataClientTests
         }
     }
 
+    [Theory]
+    [InlineData("ESZ4,NQZ4", false)]
+    [InlineData("ALL_SYMBOLS", false)]
+    [InlineData("ESZ4,NQZ4", true)]
+    [InlineData("ALL_SYMBOLS", true)]
+    public async Task Single_market_history_rejects_multi_symbol_queries_before_downloading(string symbol, bool standalone)
+    {
+        const string mixedTrades = TradesCsv +
+            "1704067203500000000,1704067203000000000,0,1,43,T,B,0,16500000000000,1,0,0,1004\n";
+        const string mixedBars = BarsCsv +
+            "1704067200000000000,34,1,43,16500000000000,16520000000000,16490000000000,16510000000000,200\n";
+        await using LoopbackServer server = new(new Routes()
+            .On("POST", "/v0/timeseries.get_range", standalone ? mixedBars : mixedTrades).Handle);
+        UnixNanos start = new(1_704_067_200_000_000_000);
+        UnixNanos end = start.Add(TimeSpan.FromMinutes(1));
+        if (standalone)
+        {
+            var series = new CandleSeries(_instrument, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+            await Assert.ThrowsAsync<ArgumentException>("symbol", () => DatabentoHistory.FetchBarsAsync(
+                Future(), series, symbol, "GLBX.MDP3", start, end, apiKey: "test-key", baseUrl: server.HttpBase));
+        }
+        else
+        {
+            var (runtime, client) = Client(server);
+            using var owner = runtime;
+            try
+            {
+                await Assert.ThrowsAsync<ArgumentException>("symbol", () => client.LoadTradesAsync(_instrument, symbol, start, end));
+            }
+            finally
+            {
+                client.Dispose();
+            }
+        }
+
+        Assert.Empty(server.Requests);
+    }
+
     [Fact]
     public async Task Partial_content_cannot_look_like_empty_history()
     {
