@@ -27,6 +27,42 @@ public sealed record WebSocketClientConfig
     /// <summary>Text to send as an application-level ping; null uses the WebSocket ping frame only.</summary>
     public string? PingMessage { get; init; }
 
+    /// <summary>
+    /// How long the peer may stay silent before the connection is treated as dead and reopened. Null derives the
+    /// deadline from <see cref="PingInterval"/> when <see cref="PingMessage"/> is set (see
+    /// <see cref="EffectiveSilenceTimeout"/>); set <see cref="Timeout.InfiniteTimeSpan"/> to switch the watchdog
+    /// off. It can also be set without a <see cref="PingMessage"/> for a stream that is known to be chatty.
+    /// </summary>
+    public TimeSpan? SilenceTimeout { get; init; }
+
+    /// <summary>
+    /// The silence deadline actually enforced, or null when no watchdog runs. A venue with an application-level
+    /// ping answers it (a pong message), so on a healthy connection something arrives at least every
+    /// <see cref="PingInterval"/>; three intervals of silence therefore means the peer is gone even though the
+    /// socket still looks open, while tolerating a late or lost pong. The thirty-second floor keeps a short ping
+    /// interval from turning scheduling jitter into a reconnection. Without a <see cref="PingMessage"/> there is
+    /// no such guarantee - a private stream may legitimately say nothing for hours - so no deadline is derived
+    /// and liveness is left to the protocol pong deadline (<see cref="EffectiveKeepAliveTimeout"/>).
+    /// </summary>
+    public TimeSpan? EffectiveSilenceTimeout =>
+        SilenceTimeout is { } configured
+            ? configured == Timeout.InfiniteTimeSpan ? null : configured
+            : PingMessage is not null && PingInterval > TimeSpan.Zero && PingInterval != Timeout.InfiniteTimeSpan
+                ? TimeSpan.FromTicks(Math.Max(PingInterval.Ticks * 3, TimeSpan.FromSeconds(30).Ticks))
+                : null;
+
+    /// <summary>
+    /// The deadline for a protocol pong, applied as <c>ClientWebSocketOptions.KeepAliveTimeout</c>. It is only
+    /// enforced when the protocol ping frame is the keepalive (<see cref="PingMessage"/> is null): venues that
+    /// expect an application-level ping may not answer control frames at all, and aborting those connections for
+    /// a missing protocol pong would break a healthy stream - their liveness is covered by
+    /// <see cref="EffectiveSilenceTimeout"/> instead. Two intervals gives the peer a full interval to answer.
+    /// </summary>
+    public TimeSpan EffectiveKeepAliveTimeout =>
+        PingMessage is null && PingInterval > TimeSpan.Zero && PingInterval != Timeout.InfiniteTimeSpan
+            ? TimeSpan.FromTicks(PingInterval.Ticks * 2)
+            : Timeout.InfiniteTimeSpan;
+
     public int ReceiveBufferSize { get; init; } = 64 * 1024;
 
     public IReadOnlyDictionary<string, string> Headers { get; init; } = new Dictionary<string, string>();
@@ -52,12 +88,24 @@ public sealed class WebSocketClient : IAsyncDisposable
     private Task? _receiveLoop;
     private Task? _sendLoop;
     private Task? _pingLoop;
+    private Task? _watchdogLoop;
     private int _reconnectAttempts;
     private bool _disposed;
+
+    /// <summary>When the peer last said anything, in <see cref="DateTimeOffset.UtcNow"/> ticks; read by the watchdog.</summary>
+    private long _lastReceivedTicks = DateTimeOffset.UtcNow.UtcTicks;
+
+    /// <summary>The socket the watchdog has already aborted, so one dead connection is only aborted once.</summary>
+    private ClientWebSocket? _watchdogAborted;
 
     public WebSocketClient(WebSocketClientConfig config, ILogger? logger = null)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
+        if (_config.SilenceTimeout is { } silence && silence != Timeout.InfiniteTimeSpan && silence <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(config), silence, "SilenceTimeout must be positive, or Timeout.InfiniteTimeSpan to disable the watchdog.");
+        }
+
         _log = logger ?? NullLogger.Instance;
     }
 
@@ -100,6 +148,7 @@ public sealed class WebSocketClient : IAsyncDisposable
             _receiveLoop = Task.Run(() => ReceiveLoopAsync(lifetime), CancellationToken.None);
             _sendLoop = Task.Run(() => SendLoopAsync(lifetime), CancellationToken.None);
             _pingLoop = Task.Run(() => PingLoopAsync(lifetime), CancellationToken.None);
+            _watchdogLoop = Task.Run(() => WatchdogLoopAsync(lifetime), CancellationToken.None);
         }
         finally
         {
@@ -118,8 +167,15 @@ public sealed class WebSocketClient : IAsyncDisposable
             }
 
             socket.Options.KeepAliveInterval = _config.PingInterval <= TimeSpan.Zero ? Timeout.InfiniteTimeSpan : _config.PingInterval;
+            // Without a timeout the runtime sends ping frames but never requires a pong, so a half-open connection
+            // (a dropped NAT mapping, a venue-side half-close) stays "open" forever. The deadline is only set where
+            // the protocol ping is the keepalive; see WebSocketClientConfig.EffectiveKeepAliveTimeout.
+            socket.Options.KeepAliveTimeout = _config.EffectiveKeepAliveTimeout;
             Uri url = _config.UrlProvider is { } provider ? await provider(ct).ConfigureAwait(false) : _config.Url;
             await socket.ConnectAsync(url, ct).ConfigureAwait(false);
+            // Stamped before the socket is published, so the watchdog never judges a fresh connection by the
+            // silence that killed its predecessor.
+            NoteReceived();
             _socket = socket;
             // Without the query: it may carry a connection token.
             _log.LogInformation("WebSocket connected to {Url}", url.GetLeftPart(UriPartial.Path));
@@ -228,6 +284,53 @@ public sealed class WebSocketClient : IAsyncDisposable
         }
     }
 
+    private void NoteReceived() => Interlocked.Exchange(ref _lastReceivedTicks, DateTimeOffset.UtcNow.UtcTicks);
+
+    /// <summary>
+    /// Aborts a connection the peer has gone silent on. A half-open socket never errors and never delivers, so
+    /// without this the receive loop blocks forever, <see cref="IsConnected"/> stays true and no reconnection
+    /// ever starts; aborting surfaces through the receive loop as an ordinary disconnect, which is what reports
+    /// <see cref="OnDisconnected"/> and drives the existing reconnect path.
+    /// </summary>
+    private async Task WatchdogLoopAsync(CancellationToken ct)
+    {
+        if (_config.EffectiveSilenceTimeout is not { } silence)
+        {
+            return;
+        }
+
+        // Checked often enough that detection lags the deadline by seconds at most, rarely enough to cost
+        // nothing next to a deadline measured in tens of seconds.
+        TimeSpan check = TimeSpan.FromTicks(Math.Clamp(silence.Ticks / 10, TimeSpan.FromMilliseconds(10).Ticks, TimeSpan.FromSeconds(5).Ticks));
+        try
+        {
+            using PeriodicTimer timer = new(check);
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+            {
+                ClientWebSocket? socket = _socket;
+                if (socket is not { State: WebSocketState.Open } || ReferenceEquals(socket, _watchdogAborted))
+                {
+                    continue;
+                }
+
+                TimeSpan quiet = DateTimeOffset.UtcNow - new DateTimeOffset(Interlocked.Read(ref _lastReceivedTicks), TimeSpan.Zero);
+                if (quiet > silence)
+                {
+                    _watchdogAborted = socket;
+                    _log.LogWarning(
+                        "WebSocket {Url} silent for {Quiet} (deadline {Silence}); treating the connection as dead and reconnecting",
+                        _config.Url,
+                        quiet,
+                        silence);
+                    socket.Abort();
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
     private async Task ReceiveLoopAsync(CancellationToken ct)
     {
         byte[] buffer = new byte[_config.ReceiveBufferSize];
@@ -248,6 +351,7 @@ public sealed class WebSocketClient : IAsyncDisposable
                 do
                 {
                     result = await socket.ReceiveAsync(buffer, ct).ConfigureAwait(false);
+                    NoteReceived();
                     if (result.MessageType == WebSocketMessageType.Close)
                     {
                         throw new WebSocketException($"Server closed connection: {result.CloseStatus} {result.CloseStatusDescription}");
@@ -277,11 +381,15 @@ public sealed class WebSocketClient : IAsyncDisposable
                     _log.LogError(e, "WebSocket message handler failed");
                 }
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 return;
             }
-            catch (Exception e) when (e is WebSocketException or IOException or ObjectDisposedException)
+            catch (Exception e) when (e is WebSocketException or IOException or ObjectDisposedException
+                // Aborting the socket - which is how the watchdog and the pong deadline kill a half-open
+                // connection - cancels the pending receive rather than faulting it. That cancellation is a
+                // disconnect to recover from, not a shutdown: our own token is checked above.
+                || (e is OperationCanceledException && socket.State != WebSocketState.Open))
             {
                 _log.LogWarning("WebSocket {Url} disconnected: {Message}", _config.Url, e.Message);
                 if (OnDisconnected is { } onDisconnected)
