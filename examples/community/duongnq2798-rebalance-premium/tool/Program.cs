@@ -43,10 +43,12 @@ async Task<int> RunAsync()
             return 0;
         case ["verify"]:
             return await new Verify(Entry, Work).RunAsync(stop.Token).ConfigureAwait(false);
+        case ["figures", string runId]:
+            return FiguresCommand.Run(Work, runId, Console.Out, Console.Error);
         case ["universe"]:
             return await Universe.CheckAsync($"{Entry}/backtest.json", $"{Work}/universe", stop.Token).ConfigureAwait(false);
         default:
-            Console.Error.WriteLine("Commands: prepare | verify | universe");
+            Console.Error.WriteLine("Commands: prepare | verify | figures <run-id> | universe");
             return 2;
     }
 }
