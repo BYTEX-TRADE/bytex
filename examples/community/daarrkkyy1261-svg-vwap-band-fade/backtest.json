@@ -17,7 +17,7 @@
   ],
   "data": [
     {
-      "catalogPath": "./catalog-a",
+      "catalogPath": "./catalog-a2",
       "dataKind": "bars",
       "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
     }

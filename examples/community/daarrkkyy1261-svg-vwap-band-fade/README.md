@@ -25,16 +25,16 @@ bars, so the risk the sizing rule measures is the risk the chart actually shows.
 - Data: **generated, not archived**, by the engine's own example project:
 
 ```sh
-dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog-a 20000
+dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog-a2 10000
 ```
 
-That writes `bx-market:v2/SIM/BTCUSDT` and 20,000 one-minute bars with `startPrice = 50000` and
+That writes `bx-market:v2/SIM/BTCUSDT` and 10,000 one-minute bars with `startPrice = 50000` and
 `seed = 7` (see `examples/Bytex.Examples/TestData.cs`, `RandomWalkBars`), covering
-2025-01-01T00:01Z to 2025-01-14T21:20Z.
+2025-01-01T00:01Z to 2025-01-07T22:40Z.
 
 **Write it into a directory that does not exist yet.** `write-sample-catalog` appends to a
 catalog that is already there, so a second run into the same directory gives a longer series and
-different figures. Every number below comes from one write into a clean `./catalog-a`.
+different figures. Every number below comes from one write into a clean `./catalog-a2`.
 
 ## Rules
 
@@ -69,22 +69,21 @@ configuration against the same catalog reproduces it exactly.
 
 | Figure | Value |
 | --- | --- |
-| Iterations | 20,000 |
-| Orders | 86 |
-| Positions | 23 (all closed) |
-| Win rate | 52.2% (12 winners, 11 losers) |
-| Average hold | 54 minutes |
-| Ending balance | 99,300.04 USDT from 100,000.00 |
-| Realised P&L | -699.96 USDT (-0.70%) |
-| Commissions | 4,533.76 USDT |
-| Max drawdown | 2,456.18 USDT (2.45%) |
-| Profit factor | 0.82 |
-| Expectancy | -30.43 USDT per trade |
+| Iterations | 10,000 |
+| Orders | 53 |
+| Positions | 13 (all closed) |
+| Win rate | 38.5% (5 winners, 8 losers) |
+| Average hold | 51 minutes |
+| Ending balance | 98,179.35 USDT from 100,000.00 |
+| Realised P&L | -1,820.65 USDT (-1.82%) |
+| Commissions | 2,565.45 USDT |
+| Max drawdown | 1,928.65 USDT (1.93%) |
+| Profit factor | 0.25 |
+| Expectancy | -140.05 USDT per trade |
 
-The honest reading: **the rule set is gross-positive and the fees decide it.** Gross P&L before
-commissions is about +3,834 USDT over 23 round trips; at 0.1% a side on a position sized to risk
-1% against a tight 10-bar stop, commissions are 4,533.76 USDT, and the run ends 699.96 USDT
-down. That is the finding worth publishing rather than hiding: on an instrument that charges 10
+The honest reading: **the fees decide it.** Gross P&L before commissions is +744.80 USDT over 13
+round trips; at 0.1% a side on a position sized to risk 1% against a tight 10-bar stop,
+commissions are 2,565.45 USDT, and the run ends 1,820.65 USDT down. That is the finding worth publishing rather than hiding: on an instrument that charges 10
 bps a side, a pullback entry with a tight structural stop has to win more than half its trades
 by a wider margin than this one does to survive its own turnover. Widening the stop (a 30-bar
 low instead of 10) cuts size and fees by roughly two thirds and is the first thing to try in a
