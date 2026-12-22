@@ -1,0 +1,359 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only pullback entry built from a lesson in my run report: on one-minute bars the shipped EMA 10/30 cross paid more in fees than it lost on trades. This strategy trades far less often. It only buys when price is in an uptrend (close above the slow EMA), has pulled back to the fast EMA and crossed back above it, RSI is in a reset band (not overbought, not washed out), and a cooldown after the last losing close has expired. The position is protected by an ATR stop, a 2R target, and a breakeven trail after 1R.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "fastEma:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "slowEma:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "uptrend:a"
+    },
+    {
+      "from": "slowEma:value",
+      "to": "uptrend:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "fastEma:value",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiReset:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiNotHot:a"
+    },
+    {
+      "from": "uptrend:out",
+      "to": "entryA:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entryA:b"
+    },
+    {
+      "from": "rsiReset:out",
+      "to": "entryA:c"
+    },
+    {
+      "from": "rsiNotHot:out",
+      "to": "entryA:d"
+    },
+    {
+      "from": "entryA:out",
+      "to": "entryB:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryB:b"
+    },
+    {
+      "from": "entryB:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "fastEma:value",
+      "to": "buy:stop"
+    }
+  ],
+  "id": "okexxxx-fee-aware-pullback",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "trend",
+      "pullback",
+      "fee-aware"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Fee-aware EMA pullback with RSI reset and cooldown",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "fastEma",
+      "params": {
+        "period": {
+          "$param": "fastPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "slowEma",
+      "params": {
+        "period": {
+          "$param": "slowPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "uptrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "reclaim",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "rsiReset",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "rsiLow"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rsiNotHot",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "rsiHigh"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "entryA",
+      "type": "cond.all"
+    },
+    {
+      "id": "entryB",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "10"
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 0,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Fast EMA (bars)",
+      "max": "100",
+      "min": "5",
+      "name": "fastPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "60"
+    },
+    {
+      "label": "Slow EMA trend filter (bars)",
+      "max": "300",
+      "min": "20",
+      "name": "slowPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "240"
+    },
+    {
+      "label": "RSI reset band low",
+      "max": "60",
+      "min": "20",
+      "name": "rsiLow",
+      "step": "1",
+      "type": "decimal",
+      "value": "40"
+    },
+    {
+      "label": "RSI reset band high",
+      "max": "85",
+      "min": "50",
+      "name": "rsiHigh",
+      "step": "1",
+      "type": "decimal",
+      "value": "65"
+    },
+    {
+      "label": "Cooldown after a losing close (bars)",
+      "max": "1000",
+      "min": "0",
+      "name": "cooldownBars",
+      "step": "5",
+      "type": "int",
+      "value": "480"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "5",
+      "min": "0.5",
+      "name": "atrMult",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "uptrend",
+        "reclaim",
+        "rsiReset",
+        "rsiNotHot",
+        "entryA",
+        "entryB"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
