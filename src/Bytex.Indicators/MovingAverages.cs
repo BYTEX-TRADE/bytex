@@ -146,6 +146,101 @@ public sealed class DoubleExponentialMovingAverage : MovingAverage
     }
 }
 
+/// <summary>
+/// Kaufman's Adaptive Moving Average (KAMA): an EMA whose smoothing constant adapts to how
+/// efficiently price is moving. Efficiency is the absolute net change over the lookback divided
+/// by the summed absolute one-bar changes; the smoothing constant interpolates between the slow
+/// and fast EMA constants by that efficiency and is then squared, so a choppy market (efficiency
+/// near 0) is smoothed at roughly the slow rate and a clean trend (efficiency 1) at the fast rate.
+/// The first window seeds the average with its mean; the first adaptive value is therefore the
+/// (period + 1)th input, which is also where <see cref="Indicator.IsInitialized"/> turns true.
+/// A window whose price path has zero length (every price equal) has efficiency 0.
+/// </summary>
+public sealed class KaufmanAdaptiveMovingAverage : Indicator
+{
+    /// <summary>The lookback this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 10;
+
+    /// <summary>The fast EMA period this indicator is conventionally used with.</summary>
+    public const int DefaultFastPeriod = 2;
+
+    /// <summary>The slow EMA period this indicator is conventionally used with.</summary>
+    public const int DefaultSlowPeriod = 30;
+
+    private readonly RollingWindow _window;
+    private readonly decimal _fastConstant;
+    private readonly decimal _slowConstant;
+    private decimal _seedTotal;
+
+    public KaufmanAdaptiveMovingAverage(
+        int period = DefaultPeriod,
+        int fastPeriod = DefaultFastPeriod,
+        int slowPeriod = DefaultSlowPeriod,
+        PriceType priceType = PriceType.Last)
+        : base($"KAMA({period},{fastPeriod},{slowPeriod})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+        Period = period;
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        _window = new RollingWindow(period + 1);
+        _fastConstant = 2m / (fastPeriod + 1m);
+        _slowConstant = 2m / (slowPeriod + 1m);
+    }
+
+    public int Period { get; }
+
+    public int FastPeriod { get; }
+
+    public int SlowPeriod { get; }
+
+    public decimal Value { get; private set; }
+
+    /// <summary>The efficiency ratio behind the most recent adaptive value; 0 before initialization.</summary>
+    public decimal EfficiencyRatio { get; private set; }
+
+    public int Count { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _window.Add(value);
+        HasInputs = true;
+        Count++;
+
+        if (Count <= Period)
+        {
+            // Seed: the mean of the first window. It is exposed as Value so a chart has a line
+            // from the first bar, but it is not yet the adaptive average the textbook defines.
+            _seedTotal += value;
+            Value = _seedTotal / Count;
+            return;
+        }
+
+        decimal path = 0m;
+        for (int i = 1; i < _window.Count; i++)
+        {
+            path += Math.Abs(_window[i] - _window[i - 1]);
+        }
+
+        EfficiencyRatio = path == 0m ? 0m : Math.Abs(value - _window[0]) / path;
+        decimal smoothing = EfficiencyRatio * (_fastConstant - _slowConstant) + _slowConstant;
+        Value += smoothing * smoothing * (value - Value);
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _window.Clear();
+        _seedTotal = 0m;
+        Value = 0m;
+        EfficiencyRatio = 0m;
+        Count = 0;
+    }
+}
+
 public sealed class HullMovingAverage : MovingAverage
 {
     private readonly WeightedMovingAverage _half;
