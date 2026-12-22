@@ -504,6 +504,10 @@ public sealed class DocumentValidator
             f.Add(new Finding(FindingLevel.Block, Codes.PhaseInitial, "Exactly one phase must be marked initial.", Fix: "Mark the entry phase as initial."));
         }
 
+        // A node listed in phases runs only while one of them is active, so a transition can fire only on a node that
+        // runs in the phase it leaves.
+        ILookup<string, string> membership = doc.Phases.SelectMany(p => p.Nodes, (p, nodeId) => (p.Id, nodeId))
+            .ToLookup(m => m.nodeId, m => m.Id, StringComparer.Ordinal);
         foreach (TransitionDef t in doc.Transitions)
         {
             if (!phaseIds.Contains(t.From) || !phaseIds.Contains(t.To))
@@ -520,6 +524,11 @@ public sealed class DocumentValidator
             else if (port.Kind is not (ValueKind.Pulse or ValueKind.Bool))
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.TransitionInvalid, $"Transition {t.From} → {t.To} must fire on a pulse or condition port, not {port.Kind}.", onNode, onPort));
+            }
+            else if (membership.Contains(onNode) && !membership[onNode].Contains(t.From, StringComparer.Ordinal))
+            {
+                f.Add(new Finding(FindingLevel.Block, Codes.TransitionInvalid, $"Transition {t.From} → {t.To} fires on node '{onNode}', which does not run in phase '{t.From}'.", onNode, onPort,
+                    Fix: $"Add '{onNode}' to phase '{t.From}', take it out of every phase, or fire the transition on a node that runs in '{t.From}'."));
             }
         }
     }
