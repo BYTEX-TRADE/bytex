@@ -4,6 +4,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add `Bytex.Indicators.ChoppinessIndex` and the `CHOP` factory key for measuring
+  the true-range path relative to the high-low span of a rolling window.
+
 ## [1.0.1]
 
 ### Engine and SDK
