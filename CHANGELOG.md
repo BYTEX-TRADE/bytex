@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Indicators
+
+- Add the Choppiness Index under the factory key `CHOP` (`ChoppinessIndex(period)`, default 14, period of at least two). It reports `100 * log10(sum(true range) / (highest high - lowest low)) / log10(period)` once the window is full, takes its logarithms in `decimal`, and reads 100 for a window with no price range.
+
 ## [1.0.1]
 
 ### Engine and SDK
