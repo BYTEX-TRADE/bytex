@@ -77,6 +77,24 @@ public sealed class SimulationModuleTests
     }
 
     [Fact]
+    public void Each_leg_of_a_hedged_pair_is_charged_its_own_rate()
+    {
+        // On a hedging venue a long and a short on one instrument are two positions, and both borrow: the long pays
+        // 50 000 x 0.0002 = 10 and the short 50 000 x 0.0005 = 25. Their net is flat, but neither leg is.
+        using SimHarness sim = SimHarness.Perp(WithRollover(0.0002m, 0.0005m) with { OmsType = OmsType.Hedging });
+        sim.Quote(OneSecond, 50_000.0m, 50_000.0m)
+            .At(OneSecond + 500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(OneSecond + 600, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(1m))))
+            .Quote(JustAfterRollover, 50_000.0m, 50_000.0m)
+            .Run();
+
+        Assert.Equal(2, sim.Positions.Count(p => p.IsOpen));
+        Assert.Equal(
+            new[] { new Money(-25m, Currencies.USDT), new Money(-10m, Currencies.USDT) },
+            sim.Exchange.ModuleCharges.Select(c => c.Amount).OrderBy(m => m.Amount).ToArray());
+    }
+
+    [Fact]
     public void A_negative_rate_pays_the_position_for_being_held()
     {
         using SimHarness sim = SimHarness.Perp(WithRollover(0m, -0.0002m));

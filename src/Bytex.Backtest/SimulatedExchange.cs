@@ -1799,7 +1799,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     /// notionals, and it can move money. There is no way from here to fill an order, cancel one or change a
     /// position, because a behaviour that needed to do those is the matching engine and belongs in it.
     /// </summary>
-    private sealed class ModuleState(SimulatedExchange exchange) : ISimulatedVenueState
+    private sealed class ModuleState(SimulatedExchange exchange) : ISimulatedVenueState, ISimulatedPositionLegs
     {
         public Venue Venue => exchange.Venue;
 
@@ -1819,11 +1819,21 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 ? engine.LatestPrice
                 : null;
 
-        public decimal? Notional(MarketKey marketKey)
+        public IReadOnlyList<(MarketKey MarketKey, decimal SignedQuantity)> PositionLegs =>
+            [.. exchange.Exposure()
+                .Where(p => p.Position.SignedQuantity != 0m)
+                .OrderBy(p => p.Key.Value, StringComparer.Ordinal)
+                .Select(p => (p.Key, p.Position.SignedQuantity))];
+
+        public decimal? Notional(MarketKey marketKey) =>
+            exchange._positions.TryGetValue(marketKey, out VenuePosition? position)
+                ? Notional(marketKey, position.SignedQuantity)
+                : null;
+
+        public decimal? Notional(MarketKey marketKey, decimal signedQuantity)
         {
             if (Instrument(marketKey) is not { } instrument
-                || !exchange._positions.TryGetValue(marketKey, out VenuePosition? position)
-                || position.SignedQuantity == 0m
+                || signedQuantity == 0m
                 || Price(marketKey) is not { } price
                 || price <= 0m)
             {
@@ -1832,7 +1842,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
             // Valued the way this venue values it, which is the same arithmetic funding uses: an inverse instrument
             // is quoted the other way up, and a contract is a multiple of the instrument's own unit.
-            decimal size = Math.Abs(position.SignedQuantity);
+            decimal size = Math.Abs(signedQuantity);
             return instrument.IsInverse
                 ? size * instrument.Multiplier.Value / price
                 : size * price * instrument.Multiplier.Value;
