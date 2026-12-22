@@ -424,3 +424,77 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// E. W. Dreiss's Choppiness Index over the last N bars (the current one included):
+/// 100 * log10(sum of the N true ranges / (highest high - lowest low)) / log10(N).
+///
+/// <para>
+/// It says how much of the movement went nowhere, not which way the rest went: 0 is a window that travelled in one
+/// direction with no overlap, 100 is one whose bars each covered the whole of its range. The oldest bar's true range
+/// reaches back to the close before the window, so a gap into the window can lift the value above 100; it is
+/// reported as computed. A window whose highest high equals its lowest low has not moved and reads 100.
+/// </para>
+/// </summary>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+    private readonly RollingWindow _trueRanges;
+    private decimal _lastClose;
+
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base($"CHOP({period})")
+    {
+        // log10(1) is zero, so a single bar has nothing to divide by.
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+        _trueRanges = new RollingWindow(period);
+    }
+
+    public int Period => _trueRanges.Capacity;
+
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        // Wilder's true range; the very first bar has no previous close to reach back to.
+        decimal trueRange = HasInputs ? Math.Max(high, _lastClose) - Math.Min(low, _lastClose) : high - low;
+        _highs.Add(high);
+        _lows.Add(low);
+        _trueRanges.Add(trueRange);
+        _lastClose = close;
+        HasInputs = true;
+
+        if (!_trueRanges.IsFull)
+        {
+            return;
+        }
+
+        decimal range = _highs.Max() - _lows.Min();
+
+        // Only the dimensionless ratio goes through floating point: decimal has no logarithm.
+        Value = range == 0m
+            ? Scales.Percent
+            : (decimal)(Math.Log10((double)(_trueRanges.Sum / range)) / Math.Log10(Period)) * Scales.Percent;
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _highs.Clear();
+        _lows.Clear();
+        _trueRanges.Clear();
+        _lastClose = 0m;
+        Value = 0m;
+    }
+}
