@@ -732,18 +732,31 @@ public sealed class BybitInverseAndOptionTests
     }
 
     [Fact]
-    public async Task An_option_order_carries_the_option_category_and_no_reduce_only_flag()
+    public async Task An_option_order_carries_the_option_category_and_no_reduce_only_flag_when_it_may_open()
     {
-        // reduceOnly is left off deliberately: this venue documents the field for its option market and that could
-        // not be confirmed without a key, and a flag the venue might reject would fail the whole order.
         await using BybitExecRig rig = new(BybitProductType.Option);
         rig.Routes.On("POST", "/v5/order/create", BybitPayloads.Envelope("""{"orderId":"1","orderLinkId":"x"}"""));
 
-        MarketOrder order = rig.Orders.Market(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.1m), reduceOnly: true);
+        MarketOrder order = rig.Orders.Market(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.1m));
         await rig.SubmitAsync(order);
 
         RecordedRequest sent = Assert.Single(rig.Server.RequestsTo("/v5/order/create"));
         BybitExecRig.AssertBody(sent, "category=option;symbol=BTC-25JUN27-106000-P-USDT;side=Buy;qty=0.1", "reduceOnly");
+    }
+
+    [Fact]
+    public async Task A_reduce_only_option_order_tells_the_venue_it_may_only_reduce()
+    {
+        // Bybit's create-order reference lists reduceOnly as valid for linear, inverse and option. Without it a
+        // closing sell on an option that is already flat writes a new short option instead of being refused.
+        await using BybitExecRig rig = new(BybitProductType.Option);
+        rig.Routes.On("POST", "/v5/order/create", BybitPayloads.Envelope("""{"orderId":"1","orderLinkId":"x"}"""));
+
+        MarketOrder order = rig.Orders.Market(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.1m), reduceOnly: true);
+        await rig.SubmitAsync(order);
+
+        RecordedRequest sent = Assert.Single(rig.Server.RequestsTo("/v5/order/create"));
+        BybitExecRig.AssertBody(sent, "category=option;symbol=BTC-25JUN27-106000-P-USDT;side=Sell;qty=0.1;reduceOnly=true", string.Empty);
     }
 
     [Fact]

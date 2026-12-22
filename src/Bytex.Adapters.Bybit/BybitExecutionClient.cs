@@ -463,10 +463,9 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             body["marketUnit"] = order.IsQuoteQuantity ? "quoteCoin" : "baseCoin";
         }
 
-        // The two contract families take it; spot has no position to reduce. It is left off an option order
-        // deliberately: this venue documents the field for its option market and that could not be confirmed
-        // without a key, and a flag the venue might reject would fail the whole order rather than the flag.
-        if (_config.ProductType is BybitProductType.Linear or BybitProductType.Inverse && order.IsReduceOnly)
+        // The venue documents reduceOnly as valid for linear, inverse and option; spot has no position to reduce.
+        // Leaving it off an option order turns a closing sell into one that can write a new short option.
+        if (_config.ProductType is BybitProductType.Linear or BybitProductType.Inverse or BybitProductType.Option && order.IsReduceOnly)
         {
             body["reduceOnly"] = true;
         }
