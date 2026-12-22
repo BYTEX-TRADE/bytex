@@ -14,6 +14,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | EMA | `ExponentialMovingAverage(period)` | `Value` |
 | WMA | `WeightedMovingAverage(period)` | `Value` |
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |
+| TEMA | `TripleExponentialMovingAverage(period)` | `Value` |
 | HMA | `HullMovingAverage(period)` | `Value` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
@@ -40,6 +41,12 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+`TripleExponentialMovingAverage` (`"TEMA"`, document node `ind.tema`) computes
+Mulloy's `3 × EMA1 − 3 × EMA2 + EMA3`, where each stage smooths the preceding
+stage with the same `period` and first-value EMA seeding. `IsInitialized` turns
+true on the `period`-th input; `period = 1` reproduces every input price
+exactly.
 
 ### Ichimoku: which cloud
 

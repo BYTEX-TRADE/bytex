@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Bytex.Indicators.Tests.Support;
 
 /// <summary>
@@ -92,6 +94,135 @@ internal static class Reference
         decimal[] first = EmaSeededWithFirstValue(x, period);
         decimal[] second = EmaSeededWithFirstValue(first, period);
         return first.Select((v, i) => 2m * v - second[i]).ToArray();
+    }
+
+    /// <summary>Mulloy's TEMA: 3 * EMA1 - 3 * EMA2 + EMA3, all three stages seeded with their first observation.</summary>
+    public static decimal[] Tema(IReadOnlyList<decimal> x, int period)
+    {
+        decimal[] first = EmaSeededWithFirstValue(x, period);
+        decimal[] second = EmaSeededWithFirstValue(first, period);
+        decimal[] third = EmaSeededWithFirstValue(second, period);
+        return first.Select((v, i) => 3m * v - 3m * second[i] + third[i]).ToArray();
+    }
+
+    /// <summary>
+    /// Exact rational-arithmetic TEMA using arbitrary-precision <see cref="BigInteger"/> fractions
+    /// (<c>alpha = 2 / (period + 1)</c>). Eliminates all intermediate rounding error across the three
+    /// recursive EMA stages before converting each exact output to <see cref="decimal"/>.
+    /// </summary>
+    public static decimal[] TemaExactRational(IReadOnlyList<decimal> x, int period)
+    {
+        if (x.Count == 0)
+        {
+            return [];
+        }
+
+        BigInteger p = period;
+        BigInteger denomStep = p + 1;
+        BigInteger keepNum = p - 1;
+        decimal[] result = new decimal[x.Count];
+
+        ExactRational e1 = ExactRational.FromDecimal(x[0]);
+        ExactRational e2 = e1;
+        ExactRational e3 = e1;
+        result[0] = x[0];
+
+        for (int i = 1; i < x.Count; i++)
+        {
+            ExactRational xi = ExactRational.FromDecimal(x[i]);
+            e1 = StepEma(xi, e1, keepNum, denomStep);
+            e2 = StepEma(e1, e2, keepNum, denomStep);
+            e3 = StepEma(e2, e3, keepNum, denomStep);
+
+            // 3 * e1 - 3 * e2 + e3 = e3 + 3 * (e1 - e2)
+            ExactRational tema = e3 + (e1 - e2).Scale(3);
+            result[i] = tema.ToDecimal();
+        }
+
+        return result;
+
+        static ExactRational StepEma(ExactRational input, ExactRational prev, BigInteger keep, BigInteger stepDenom) =>
+            (input.Scale(2) + prev.Scale(keep)).DivideBy(stepDenom);
+    }
+
+    private readonly struct ExactRational
+    {
+        public readonly BigInteger Num;
+        public readonly BigInteger Den;
+
+        private ExactRational(BigInteger num, BigInteger den)
+        {
+            if (den.Sign < 0)
+            {
+                num = -num;
+                den = -den;
+            }
+
+            if (num.IsZero)
+            {
+                Num = BigInteger.Zero;
+                Den = BigInteger.One;
+                return;
+            }
+
+            BigInteger g = BigInteger.GreatestCommonDivisor(BigInteger.Abs(num), den);
+            Num = num / g;
+            Den = den / g;
+        }
+
+        public static ExactRational FromDecimal(decimal value)
+        {
+            int[] bits = decimal.GetBits(value);
+            BigInteger mantissa =
+                (BigInteger)(uint)bits[0] |
+                ((BigInteger)(uint)bits[1] << 32) |
+                ((BigInteger)(uint)bits[2] << 64);
+            bool negative = (bits[3] & unchecked((int)0x80000000)) != 0;
+            int scale = (bits[3] >> 16) & 0x7F;
+            if (negative)
+            {
+                mantissa = -mantissa;
+            }
+
+            return new ExactRational(mantissa, BigInteger.Pow(10, scale));
+        }
+
+        public ExactRational Scale(BigInteger factor) => new(Num * factor, Den);
+
+        public ExactRational DivideBy(BigInteger divisor) => new(Num, Den * divisor);
+
+        public static ExactRational operator +(ExactRational a, ExactRational b) =>
+            new(a.Num * b.Den + b.Num * a.Den, a.Den * b.Den);
+
+        public static ExactRational operator -(ExactRational a, ExactRational b) =>
+            new(a.Num * b.Den - b.Num * a.Den, a.Den * b.Den);
+
+        public decimal ToDecimal()
+        {
+            if (Num.IsZero)
+            {
+                return 0m;
+            }
+
+            bool negative = Num.Sign < 0;
+            BigInteger absNum = BigInteger.Abs(Num);
+            BigInteger intPart = absNum / Den;
+            int intDigits = intPart.IsZero ? 1 : intPart.ToString().Length;
+            int fracDigits = Math.Clamp(26 - intDigits, 0, 24);
+
+            BigInteger scaled = absNum * BigInteger.Pow(10, fracDigits);
+            BigInteger q = BigInteger.DivRem(scaled, Den, out BigInteger rem);
+            BigInteger twiceRem = rem * 2;
+            if (twiceRem > Den || (twiceRem == Den && !q.IsEven))
+            {
+                q += 1;
+            }
+
+            int lo = unchecked((int)(uint)(q & 0xFFFFFFFF));
+            int mid = unchecked((int)(uint)((q >> 32) & 0xFFFFFFFF));
+            int hi = unchecked((int)(uint)((q >> 64) & 0xFFFFFFFF));
+            return new decimal(lo, mid, hi, negative, (byte)fracDigits);
+        }
     }
 
     /// <summary>

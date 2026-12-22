@@ -146,6 +146,48 @@ public sealed class DoubleExponentialMovingAverage : MovingAverage
     }
 }
 
+/// <summary>
+/// Triple Exponential Moving Average (Mulloy, 1994): <c>3 * EMA1 - 3 * EMA2 + EMA3</c>.
+/// Each stage smooths the preceding stage with the same period and first-value EMA seeding,
+/// initializing once <see cref="MovingAverage.Period"/> inputs have been observed.
+/// </summary>
+public sealed class TripleExponentialMovingAverage : MovingAverage
+{
+    private readonly ExponentialMovingAverage _ema1;
+    private readonly ExponentialMovingAverage _ema2;
+    private readonly ExponentialMovingAverage _ema3;
+
+    public TripleExponentialMovingAverage(int period, PriceType priceType = PriceType.Last)
+        : base("TEMA", period, priceType)
+    {
+        _ema1 = new ExponentialMovingAverage(period);
+        _ema2 = new ExponentialMovingAverage(period);
+        _ema3 = new ExponentialMovingAverage(period);
+    }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _ema1.UpdateRaw(value);
+        _ema2.UpdateRaw(_ema1.Value);
+        _ema3.UpdateRaw(_ema2.Value);
+        // Equivalent to 3 * EMA1 - 3 * EMA2 + EMA3, arranged as EMA3 + 3 * (EMA1 - EMA2) via
+        // repeated addition of the stage difference so large representable prices do not overflow 3m * EMA1.
+        decimal step = _ema1.Value - _ema2.Value;
+        Value = _ema3.Value + step + step + step;
+        HasInputs = true;
+        Count++;
+        IsInitialized = _ema3.IsInitialized;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema1.Reset();
+        _ema2.Reset();
+        _ema3.Reset();
+    }
+}
+
 public sealed class HullMovingAverage : MovingAverage
 {
     private readonly WeightedMovingAverage _half;
