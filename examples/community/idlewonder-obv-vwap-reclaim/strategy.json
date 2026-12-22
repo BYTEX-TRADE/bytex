@@ -1,0 +1,382 @@
+{
+  "schemaVersion": "2.0",
+  "id": "idlewonder-obv-vwap-reclaim",
+  "name": "Rolling-VWAP Reclaim with OBV Accumulation Confirmation",
+  "description": "Buys ETH/USDT 1h when close crosses back above the 50-bar rolling VWAP while on-balance volume is rising over 12 bars (volume confirms accumulation) and close is above EMA(200); stop below the lower VWAP band (k=2) minus 0.5 ATR, 2R target, breakeven after +1R, 48-bar time stop, daily-loss cap.",
+  "metadata": {
+    "tags": [
+      "vwap",
+      "obv",
+      "volume",
+      "trend",
+      "eth",
+      "1h"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/ETHUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "vwapLen",
+      "type": "int",
+      "label": "Rolling VWAP window",
+      "value": "50",
+      "min": "10",
+      "max": "300",
+      "step": "5"
+    },
+    {
+      "name": "bandK",
+      "type": "decimal",
+      "label": "VWAP band width (std devs)",
+      "value": "2",
+      "min": "0.5",
+      "max": "3",
+      "step": "0.25"
+    },
+    {
+      "name": "obvLook",
+      "type": "int",
+      "label": "OBV slope lookback (bars)",
+      "value": "12",
+      "min": "3",
+      "max": "72",
+      "step": "1"
+    },
+    {
+      "name": "emaPeriod",
+      "type": "int",
+      "label": "Trend EMA period",
+      "value": "200",
+      "min": "50",
+      "max": "400",
+      "step": "10"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "2",
+      "min": "1",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "1",
+      "min": "0.25",
+      "max": "3",
+      "step": "0.25"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after close (bars)",
+      "value": "12",
+      "min": "0",
+      "max": "48",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "vw",
+      "type": "level.vwapBands",
+      "params": {
+        "period": {
+          "$param": "vwapLen"
+        },
+        "k": {
+          "$param": "bandK"
+        }
+      }
+    },
+    {
+      "id": "obv",
+      "type": "ind.obv"
+    },
+    {
+      "id": "obvSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": {
+          "$param": "obvLook"
+        },
+        "percent": false
+      }
+    },
+    {
+      "id": "ema",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "reclaim",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "obvUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": 0
+      }
+    },
+    {
+      "id": "trendOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": 2,
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "riskOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "0.5"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 48
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "vw:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "obv:bars"
+    },
+    {
+      "from": "obv:value",
+      "to": "obvSlope:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "vw:vwap",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "obvSlope:value",
+      "to": "obvUp:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "trendOk:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "trendOk:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "riskOk:a"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "riskOk:b"
+    },
+    {
+      "from": "maxPos:ok",
+      "to": "riskOk:c"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "obvUp:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "trendOk:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "riskOk:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "vw:lower",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "vw:lower",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "reclaim",
+        "obvUp",
+        "trendOk",
+        "riskOk",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
