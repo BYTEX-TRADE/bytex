@@ -1,0 +1,39 @@
+{
+  "engine": {
+    "runId": "community-counterweight",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "start": "2022-01-01T04:00:00Z",
+  "end": "2026-01-01T00:00:00Z",
+  "closePositionsAtEnd": true,
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": ["10000 USDT"],
+      "barExecution": "ohlcPath",
+      "latency": "00:00:00",
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-counterweight",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Counterweight",
+      "payload": {
+        "documentPath": "./examples/community/Suryansh00769-counterweight/strategy.json",
+        "strategyId": "Counterweight-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
