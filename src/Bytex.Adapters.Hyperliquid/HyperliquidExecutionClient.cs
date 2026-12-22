@@ -862,15 +862,16 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     }
 
     /// <summary>
-    /// Prefer the venue's numeric id. A submitted order awaiting acknowledgement can also be
-    /// queried by the same wire client id that was sent with the order.
+    /// The <c>orderStatus</c> request to <c>POST /info</c> accepts a uint64 venue ID or a 16-byte
+    /// hex cloid in the <c>oid</c> field. Prefer the venue ID and use the wire cloid only while
+    /// a submitted order awaits acknowledgement.
     /// </summary>
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)
     {
         VenueOrderId? id = venueOrderId ?? (clientOrderId is { } c ? VenueId(c) : null);
 
         object oid;
-        if (id is { } vid && long.TryParse(vid.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long numeric))
+        if (id is { } vid && ulong.TryParse(vid.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong numeric))
         {
             oid = numeric;
         }

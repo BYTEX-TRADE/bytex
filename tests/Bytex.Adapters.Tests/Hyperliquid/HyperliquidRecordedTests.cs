@@ -227,7 +227,11 @@ public sealed class HyperliquidRecordedTests
         using Fixture f = new();
         var order = await f.OrderAsync(accepted: true, closed: true);
         string row = Row(cloid: HyperliquidVenue.CloidFor(order.ClientOrderId));
-        f.Read = _ => $"{{\"order\":{{\"order\":{row},\"status\":\"canceled\"}}}}";
+        f.Read = request =>
+        {
+            Assert.Equal(101UL, request.GetProperty("oid").GetUInt64());
+            return $"{{\"order\":{{\"order\":{row},\"status\":\"canceled\"}}}}";
+        };
         var report = await f.Exec.GenerateOrderStatusReportAsync(_btc, order.ClientOrderId, null, CancellationToken.None);
         Assert.Equal(order.ClientOrderId, report?.ClientOrderId);
     }

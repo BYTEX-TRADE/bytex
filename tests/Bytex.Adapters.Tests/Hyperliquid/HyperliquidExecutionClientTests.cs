@@ -776,19 +776,55 @@ public sealed class HyperliquidExecutionClientTests
     }
 
     [Fact]
-    public async Task An_order_status_query_needs_the_venues_own_id_and_says_nothing_without_one()
+    public async Task An_order_never_sent_to_the_venue_does_not_issue_a_status_query()
     {
-        // The venue answers by its numeric id only - there is no read that takes a client order id - so an order
-        // this node has no venue id for cannot be asked about at all.
+        // Only a submitted order awaiting acknowledgement can use its wire cloid as the fallback.
         await using Rig rig = await new Rig().ConnectAsync();
+        var initialized = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83000m)));
 
         OrderStatusReport? report = await rig.Client.GenerateOrderStatusReportAsync(
             rig.Btc.Id, new ClientOrderId("never-sent"), null, CancellationToken.None);
 
         Assert.Null(report);
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(rig.Btc.Id, initialized.ClientOrderId, null, CancellationToken.None));
         Assert.DoesNotContain(
             rig.Server.RequestsTo(HyperliquidVenue.InfoPath),
             r => r.Body.Contains(HyperliquidReads.OrderStatus, StringComparison.Ordinal));
+    }
+
+    // Both oid forms and the missing-order response are documented here.
+    // https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint#query-order-status-by-oid-or-cloid
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_pending_status_query_prefers_a_numeric_id_and_stops_on_unknown_oid(bool hasVenueId)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83000m)));
+        order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+            rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.TradingRuntime.TradingRuntime.Cache.UpdateOrder(order);
+        rig.Server.Handler = _ => StubResponse.Json("""{"status":"unknownOid"}""");
+        VenueOrderId? id = hasVenueId ? new VenueOrderId("18446744073709551615") : null;
+
+        var report = await rig.Client.GenerateOrderStatusReportAsync(rig.Btc.Id, order.ClientOrderId, id, CancellationToken.None);
+
+        Assert.Null(report);
+        var request = Assert.Single(rig.Server.RequestsTo(HyperliquidVenue.InfoPath),
+            r => r.Body.Contains(HyperliquidReads.OrderStatus, StringComparison.Ordinal));
+        Assert.Equal("POST", request.Method);
+        using JsonDocument body = JsonDocument.Parse(request.Body);
+        Assert.Equal(HyperliquidReads.OrderStatus, body.RootElement.GetProperty("type").GetString());
+        var oid = body.RootElement.GetProperty("oid");
+        if (hasVenueId)
+        {
+            Assert.Equal(ulong.MaxValue, oid.GetUInt64());
+        }
+        else
+        {
+            Assert.Equal(HyperliquidVenue.CloidFor(order.ClientOrderId), oid.GetString());
+            Assert.Matches("^0x[0-9a-f]{32}$", oid.GetString());
+        }
     }
 
     [Fact]
