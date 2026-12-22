@@ -132,6 +132,43 @@ internal static class Reference
         return result;
     }
 
+    /// <summary>
+    /// Unsmoothed Stochastic RSI (Chande &amp; Kroll, 1994): 100 * (RSI - min(RSI)) / (max(RSI) - min(RSI))
+    /// over the last <paramref name="lookbackPeriod"/> initialized Wilder RSI readings. A flat RSI range reads 50.
+    /// </summary>
+    public static decimal?[] StochasticRsi(IReadOnlyList<decimal> x, int rsiPeriod, int lookbackPeriod)
+    {
+        decimal?[] rsi = RsiWilder(x, rsiPeriod);
+        decimal?[] result = new decimal?[x.Count];
+        List<decimal> seen = [];
+
+        for (int i = 0; i < x.Count; i++)
+        {
+            if (rsi[i] is not { } current)
+            {
+                continue;
+            }
+
+            seen.Add(current);
+            if (seen.Count < lookbackPeriod)
+            {
+                continue;
+            }
+
+            decimal min = decimal.MaxValue;
+            decimal max = decimal.MinValue;
+            for (int j = seen.Count - lookbackPeriod; j < seen.Count; j++)
+            {
+                min = Math.Min(min, seen[j]);
+                max = Math.Max(max, seen[j]);
+            }
+
+            result[i] = max == min ? 50m : (current - min) * 100m / (max - min);
+        }
+
+        return result;
+    }
+
     /// <summary>MACD line = EMA(fast) - EMA(slow); signal = EMA(signal) of the MACD line; first-value seeding throughout.</summary>
     public static (decimal[] Macd, decimal[] Signal) Macd(IReadOnlyList<decimal> x, int fast, int slow, int signal)
     {
