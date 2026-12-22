@@ -1,0 +1,97 @@
+{
+  "engine": {
+    "runId": "newgodev-trend-quality-vol-parity-4majors-4h-2025",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Newgodev.Strategies.TrendQualityVolParity.TrendQualityVolParityStrategy",
+      "payload": {
+        "strategyId": "TrendQualityVolParity-001",
+        "venue": "BINANCE",
+        "quoteCurrency": "USDT",
+        "assets": [
+          {
+            "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+            "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+          },
+          {
+            "marketKey": "bx-market:v2/BINANCE/ETHUSDT",
+            "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider"
+          },
+          {
+            "marketKey": "bx-market:v2/BINANCE/SOLUSDT",
+            "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/4/last/provider"
+          },
+          {
+            "marketKey": "bx-market:v2/BINANCE/BNBUSDT",
+            "candleSeries": "bx-candle:v2/BINANCE/BNBUSDT/hour/4/last/provider"
+          }
+        ],
+        "fastEmaPeriod": 36,
+        "slowEmaPeriod": 180,
+        "atrPeriod": 14,
+        "efficiencyWindow": 30,
+        "momentumWindow": 90,
+        "minEfficiency": 0.25,
+        "maxPositions": 3,
+        "targetBarVolatility": 0.015,
+        "maxSingleAssetWeight": 0.40,
+        "maxGrossExposure": 0.90,
+        "rebalanceDeadband": 0.12,
+        "stopAtrMultiple": 5.0,
+        "softDrawdownLimit": 0.08,
+        "hardDrawdownLimit": 0.15,
+        "recoveryDrawdownLimit": 0.05,
+        "defensiveFloorScale": 0.25,
+        "incumbentScoreBonus": 1.25,
+        "cooldownBarsAfterStop": 6,
+        "minOrderNotionalQuote": 25.0,
+        "feeReserveRatio": 0.0025
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
