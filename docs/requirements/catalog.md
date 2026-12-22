@@ -112,7 +112,7 @@ Identifiers are stable and used in design notes, issues, and tests.
 
 | Id | Requirement | Tier |
 |---|---|---|
-| R7.1 | Moving averages: SMA, EMA, WMA, HMA, DEMA, VWAP | Release |
+| R7.1 | Moving averages: SMA, EMA, WMA, HMA, DEMA, TEMA, VWAP | Release |
 | R7.2 | Momentum: RSI, MACD, ROC, Stochastics | Release |
 | R7.3 | Volatility: ATR, Bollinger Bands, Keltner Channel, Donchian Channel | Release |
 | R7.4 | Trend: ADX, Aroon | Release |

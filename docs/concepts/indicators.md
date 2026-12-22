@@ -14,6 +14,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | EMA | `ExponentialMovingAverage(period)` | `Value` |
 | WMA | `WeightedMovingAverage(period)` | `Value` |
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |
+| TEMA | `TripleExponentialMovingAverage(period)` | `Value` = 3 × EMA1 − 3 × EMA2 + EMA3 |
 | HMA | `HullMovingAverage(period)` | `Value` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
@@ -35,6 +36,20 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
+
+TEMA smooths three times over the same period: EMA2 is the EMA of EMA1, and
+EMA3 the EMA of EMA2. Each stage starts at the first input, so `Value` is set
+from the first input on and `IsInitialized` turns true on input N. That is the
+engine's rule for the EMA family, not a sign that the value has settled: with
+period 20 the first input still has a weight of about −0.13 on input 20. With
+period 1 it returns the input. DEMA has no lag on a straight trend but falls
+behind when the trend speeds up at a steady rate; TEMA does not. On the squares
+1, 4, 9, 16, … with period 10, DEMA settles 40.5 below the input and TEMA
+settles on it. When the speed-up itself grows, TEMA falls behind too. Both
+overshoot a sudden step: with period 3, a step from 8 to 16 reads 15, 16.5,
+16.5, 16.25 in TEMA. At longer periods TEMA overshoots more: with period 10 the
+same step peaks at 17.22, against 16.88 for DEMA. In a strategy document the
+node is `ind.tema`, and it publishes `value` only once `ready` is true.
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper

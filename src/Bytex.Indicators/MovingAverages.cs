@@ -146,6 +146,63 @@ public sealed class DoubleExponentialMovingAverage : MovingAverage
     }
 }
 
+/// <summary>
+/// Triple exponential moving average (Mulloy, 1994): 3 * EMA1 - 3 * EMA2 + EMA3, where each stage smooths the one
+/// before it over the same period.
+/// </summary>
+public sealed class TripleExponentialMovingAverage : MovingAverage
+{
+    private readonly decimal _alpha;
+    private decimal _ema1;
+    private decimal _ema2;
+    private decimal _ema3;
+
+    public TripleExponentialMovingAverage(int period, PriceType priceType = PriceType.Last)
+        : base("TEMA", period, priceType)
+    {
+        _alpha = 2m / (period + 1m);
+    }
+
+    public override void UpdateRaw(decimal value)
+    {
+        // Compute before storing: an input whose result cannot be represented leaves all three stages where they were.
+        // That is why the stages are plain numbers here. An ExponentialMovingAverage stores as it computes.
+        decimal ema1 = Smooth(_ema1, value);
+        decimal ema2 = Smooth(_ema2, ema1);
+        decimal ema3 = Smooth(_ema3, ema2);
+
+        // The textbook form multiplies a price by three before subtracting. Stepping from EMA3 by the gap instead keeps
+        // every partial sum between EMA3 and the result, so rounding aside it overflows only where the result would.
+        decimal gap = ema1 - ema2;
+        decimal next = ema3 + gap + gap + gap;
+
+        _ema1 = ema1;
+        _ema2 = ema2;
+        _ema3 = ema3;
+        Value = next;
+        HasInputs = true;
+        Count++;
+        IsInitialized = Count >= Period;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema1 = 0m;
+        _ema2 = 0m;
+        _ema3 = 0m;
+    }
+
+    /// <summary>
+    /// One stage, by the rule of <see cref="ExponentialMovingAverage"/>: the first input is the seed, and an input equal
+    /// to the average leaves it exactly as it was.
+    /// </summary>
+    private decimal Smooth(decimal average, decimal input) =>
+        !HasInputs ? input
+        : input == average ? average
+        : _alpha * input + (1m - _alpha) * average;
+}
+
 public sealed class HullMovingAverage : MovingAverage
 {
     private readonly WeightedMovingAverage _half;
