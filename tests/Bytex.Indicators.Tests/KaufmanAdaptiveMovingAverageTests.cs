@@ -120,6 +120,42 @@ public class KaufmanAdaptiveMovingAverageTests
         }
     }
 
+    [Fact]
+    public void With_custom_fast_and_slow_periods_it_matches_the_starter_issue_examples()
+    {
+        // Lookback 2, fast period 2, slow period 3, so the constants are 2/3 and 1/2.
+        // Prices 10, 10, 14: efficiency 4/4 = 1, seed SMA(10, 10) = 10,
+        // KAMA = 10 + (2/3)^2 * (14 - 10) = 10 + 16/9.
+        KaufmanAdaptiveMovingAverage trending = new(2, fastPeriod: 2, slowPeriod: 3);
+        foreach (decimal v in new[] { 10m, 10m, 14m })
+        {
+            trending.UpdateRaw(v);
+        }
+
+        Assert.Equal(1m, trending.EfficiencyRatio);
+        Check.Close(10m + 16m / 9m, trending.Value);
+
+        // A fresh instance receiving 10, 12, 10: efficiency 0/4 = 0, seed SMA(10, 12) = 11,
+        // KAMA = 11 + (1/2)^2 * (10 - 11) = 10.75.
+        KaufmanAdaptiveMovingAverage roundTrip = new(2, fastPeriod: 2, slowPeriod: 3);
+        foreach (decimal v in new[] { 10m, 12m, 10m })
+        {
+            roundTrip.UpdateRaw(v);
+        }
+
+        Assert.Equal(0m, roundTrip.EfficiencyRatio);
+        Check.Close(10.75m, roundTrip.Value);
+    }
+
+    [Theory]
+    [InlineData(0, 30)]
+    [InlineData(30, 2)]
+    public void An_invalid_fast_or_slow_period_is_rejected(int fastPeriod, int slowPeriod)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new KaufmanAdaptiveMovingAverage(10, fastPeriod: fastPeriod, slowPeriod: slowPeriod));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-4)]
