@@ -1,5 +1,6 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
 
 namespace Bytex.Backtest.Tests;
@@ -33,6 +34,46 @@ public sealed class QueuePositionTests
         Assert.Equal(OrderStatus.Filled, resting!.Status);
         Assert.Empty(sim.Fills(conditional!));
         Assert.Equal(1, sim.Exchange.QueuePosition(conditional!));
+    }
+
+    [Fact]
+    public void A_marketable_limit_if_touched_yields_the_triggering_quote_to_a_resting_limit()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitIfTouchedOrder? conditional = null;
+        LimitOrder? resting = null;
+        sim.Quote(1000, 100m, 101m)
+            .At(1100, s => conditional = s.Submit(s.Orders.LimitIfTouched(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99m), sim.Px(100m))))
+            .At(1200, s => resting = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99m))))
+            .Quote(1500, 98m, 99m, size: 1m).Run();
+
+        Assert.Equal(OrderStatus.Filled, resting!.Status);
+        Assert.Equal(LiquiditySide.Maker, sim.SingleFill(resting).LiquiditySide);
+        Assert.Equal(OrderStatus.Triggered, conditional!.Status);
+        Assert.Empty(sim.Fills(conditional));
+        Assert.Equal(1, sim.Exchange.QueuePosition(conditional));
+    }
+
+    [Fact]
+    public void Simultaneous_sell_limits_take_only_the_depth_left_by_the_maker_in_fifo_order()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitIfTouchedOrder? conditional = null;
+        LimitIfTouchedOrder? second = null;
+        LimitOrder? resting = null;
+        sim.Quote(1000, 98m, 99m)
+            .At(1100, s => conditional = s.Submit(s.Orders.LimitIfTouched(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(100m), sim.Px(99m))))
+            .At(1150, s => second = s.Submit(s.Orders.LimitIfTouched(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(100m), sim.Px(99m))))
+            .At(1200, s => resting = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(100m))))
+            .Quote(1500, 100m, 101m, size: 1.5m).Run();
+
+        Assert.Equal([resting!.ClientOrderId, conditional!.ClientOrderId], sim.Events.OfType<OrderFilled>().Select(f => f.ClientOrderId));
+        Assert.Equal(1m, sim.SingleFill(resting).LastQty.Value);
+        OrderFilled taker = sim.SingleFill(conditional);
+        Assert.Equal(0.5m, taker.LastQty.Value);
+        Assert.Equal(LiquiditySide.Taker, taker.LiquiditySide);
+        Assert.Equal(OrderStatus.Triggered, second!.Status);
+        Assert.Equal(2, sim.Exchange.QueuePosition(second));
     }
 
     [Fact]

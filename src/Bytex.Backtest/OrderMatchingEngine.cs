@@ -941,6 +941,42 @@ internal sealed class OrderMatchingEngine
     /// <inheritdoc cref="OwnOrderBook.QueuePosition"/>
     public int? QueuePosition(ClientOrderId clientOrderId) => _queue.QueuePosition(clientOrderId);
 
+    private bool LimitTriggerReached(Order order) => order.Type switch
+    {
+        OrderType.LimitIfTouched => IsTouched(order.Side, order.TriggerPrice!.Value.Value, order.TriggerType),
+        OrderType.StopLimit or OrderType.TrailingStopLimit => IsStopTriggered(order.Side, CurrentTrigger(order), order.TriggerType),
+        _ => false,
+    };
+
+    private List<Order> MatchingSnapshot()
+    {
+        List<Order> snapshot = _orders.ToList();
+        // Trigger moves a limit to the back of the live queue, but this touch uses a snapshot.
+        // Move potential takers behind resting peers at their price, working backwards so two
+        // limits activating together retain their submission order.
+        for (int i = snapshot.Count - 2; i >= 0; i--)
+        {
+            Order order = snapshot[i];
+            if (order.Price is not { } price || !Crosses(order.Side, price.Value) || Auction(order)
+                || _triggered.Contains(order.ClientOrderId) || !LimitTriggerReached(order))
+            {
+                continue;
+            }
+
+            for (int j = snapshot.Count - 1; j > i; j--)
+            {
+                if (snapshot[j].Side == order.Side && RestingPrice(snapshot[j]) == price.Value)
+                {
+                    snapshot.RemoveAt(i);
+                    snapshot.Insert(j, order);
+                    break;
+                }
+            }
+        }
+
+        return snapshot;
+    }
+
     private void IterateOrders(bool isBarOpen, bool isBarClose, TriggerType? reference)
     {
         if (_orders.Count == 0)
@@ -948,7 +984,7 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        foreach (Order order in _orders.ToList())
+        foreach (Order order in reference is null ? MatchingSnapshot() : _orders.ToList())
         {
             if (!_orders.Contains(order))
             {
@@ -1049,7 +1085,8 @@ internal sealed class OrderMatchingEngine
 
             case OrderType.StopLimit:
             case OrderType.TrailingStopLimit:
-                if (!triggered && IsStopTriggered(order.Side, CurrentTrigger(order), order.TriggerType))
+            case OrderType.LimitIfTouched:
+                if (!triggered && LimitTriggerReached(order))
                 {
                     if (Trigger(order))
                     {
@@ -1089,21 +1126,6 @@ internal sealed class OrderMatchingEngine
                 else if (triggered)
                 {
                     FillMarket(order, LiquiditySide.Taker);
-                }
-
-                break;
-
-            case OrderType.LimitIfTouched:
-                if (!triggered && IsTouched(order.Side, order.TriggerPrice!.Value.Value, order.TriggerType))
-                {
-                    if (Trigger(order))
-                    {
-                        MatchTriggeredLimit(order);
-                    }
-                }
-                else if (triggered)
-                {
-                    MatchLimit(order, order.Price!.Value.Value, aggressive);
                 }
 
                 break;
