@@ -30,13 +30,13 @@ The engine writes the run result to `reports/chunjiedewojueduibuwu-donchian-dmi-
 
 ## Backtest results
 
-Produced directly from the unedited engine output saved in [`result.json`](result.json) (`runId: chunjiedewojueduibuwu-donchian-dmi-breakout-5000`, `2025-01-01T00:01:00Z` to `2025-01-04T11:20:00Z`, 5,000 bars):
+Produced directly from the unedited engine output saved in [`result.json`](result.json) on BYTEX Engine `1.0.1` (`9a6856b`, `runId: chunjiedewojueduibuwu-donchian-dmi-breakout-5000`, `2025-01-01T00:01:00Z` to `2025-01-04T11:20:00Z`, 5,000 bars):
 
 - Dataset: deterministic generated SIM/BTCUSDT, 5,000 one minute bars, seed 7.
-- Orders / positions: 117 orders, 39 closed positions (0 open), 11 winners / 28 losers (28.21% win rate), average duration 38m 29s.
-- Starting / ending USDT balance: `100,000.00` USDT → `99,353.06` USDT (`endingBalance: 99353.05761974`, BTC balance unchanged at `1.000000`).
-- Total / realized P&L: `-646.94` USDT (`-0.65%`, `realizedPnl: -646.94238026`, `unrealizedPnl: 0`), total commissions: `778.46` USDT (`778.45980296`).
-- Maximum drawdown: `718.92` USDT (`0.72%`, `maxDrawdown: 718.92013175`, `maxDrawdownPercent: 0.7184%`).
-- Profit factor / expectancy: `0.37` / `-16.59` USDT (`sharpeRatio: -10.35`, `sortinoRatio: -9.74`).
+- Orders / positions: 123 orders, 41 closed positions (0 open), 10 winners / 31 losers (24.39% win rate), average duration 33m 01s.
+- Starting / ending USDT balance: `100,000.00` USDT → `99,158.68` USDT (`endingBalance: 99158.67940873`, BTC balance unchanged at `1.000000`).
+- Total / realized P&L: `-841.32` USDT (`-0.84%`, `realizedPnl: -841.32059127`, `unrealizedPnl: 0`), total commissions: `817.82` USDT (`817.82487456`).
+- Maximum drawdown: `850.62` USDT (`0.85%`, `maxDrawdown: 850.62101246`, `maxDrawdownPercent: 0.8505%`).
+- Profit factor / expectancy: `0.30` / `-20.52` USDT (`sharpeRatio: -14.82`, `sortinoRatio: -11.66`).
 
-Note: On a 5,000-bar synthetic random walk with 0.10% taker fees per side, commissions (`778.46` USDT) exceed the gross price edge (`+131.52` USDT before fees). Treat this as a reproducibility and execution-mechanics run, not evidence of profitability. The summary reports aggregate outcomes; it does not establish that the daily loss gate was reached or isolate which exit rule closed each position. Inspect the run decisions or use targeted scenarios to verify those individual branches.
+Note: On a 5,000-bar synthetic random walk with 0.10% taker fees per side, total loss (`-841.32` USDT) consists primarily of commissions (`817.82` USDT) plus a small gross price drag (`-23.50` USDT before fees). Treat this as a reproducibility and execution-mechanics run, not evidence of profitability. The summary reports aggregate outcomes; it does not establish that the daily loss gate was reached or isolate which exit rule closed each position. Inspect the run decisions or use targeted scenarios to verify those individual branches.
