@@ -1,11 +1,13 @@
 # Build stage
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
-COPY global.json Directory.Build.props Directory.Packages.props Bytex.slnx ./
+COPY global.json Directory.Build.props Directory.Packages.props ./
 COPY src/ src/
 COPY examples/ examples/
 COPY README.md ./
-RUN dotnet restore Bytex.slnx
+# The two projects the image publishes, not the solution: that also lists the tests and benchmarks, which stay out of the image.
+RUN dotnet restore src/Bytex.Cli/Bytex.Cli.csproj
+RUN dotnet restore examples/Bytex.Examples/Bytex.Examples.csproj
 RUN dotnet publish src/Bytex.Cli/Bytex.Cli.csproj -c Release -o /app/cli --no-restore
 RUN dotnet publish examples/Bytex.Examples/Bytex.Examples.csproj -c Release -o /app/examples --no-restore
 
