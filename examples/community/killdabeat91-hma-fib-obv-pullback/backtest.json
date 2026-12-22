@@ -1,0 +1,39 @@
+{
+  "engine": {
+    "runId": "killdabeat91-hma-fib-obv-pullback-2025",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1.0,
+      "probSlippage": 0.0,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "HMA Trend Swing-Fibonacci OBV Pullback",
+      "payload": {
+        "documentPath": "examples/community/killdabeat91-hma-fib-obv-pullback/strategy.json",
+        "strategyId": "HmaFibObvPullback-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
