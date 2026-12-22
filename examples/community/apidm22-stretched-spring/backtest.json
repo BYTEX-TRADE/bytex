@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "apidm22-stretched-spring", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Stretched spring",
+      "payload": { "documentPath": "./examples/community/apidm22-stretched-spring/strategy.json", "strategyId": "StretchedSpring-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
