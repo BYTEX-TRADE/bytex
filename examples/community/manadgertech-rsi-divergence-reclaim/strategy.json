@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "manadgertech-rsi2-snapback",
   "name": "RSI-2 oversold snapback with a cooldown",
-  "description": "Buys a short-period RSI washout (RSI(2) below 5), then stands down for 60 bars after any close. The cooldown is the point: the raw signal fires far more often than the snapback pays for, so the edge has to survive turnover before it is worth taking. Stop at the swing low offset by 1.5 ATR(14), 3R target, trail to breakeven after 1R, 60-bar time stop.",
+  "description": "Buys a short-period RSI washout (RSI(2) below 5), then stands down for 60 bars after any close. The cooldown is the point: the raw signal fires far more often than the snapback pays for, so the edge has to survive turnover before it is worth taking. Stop at the swing low offset by 1.5 ATR(14), 2R target, trail to breakeven after 1R, 60-bar time stop.",
   "metadata": {
     "tags": [
       "mean-reversion",
