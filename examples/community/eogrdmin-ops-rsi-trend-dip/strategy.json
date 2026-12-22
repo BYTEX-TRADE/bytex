@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "2.0",
+  "id": "donchian-trend-breakout",
+  "name": "Donchian trend breakout (replaces RSI trend dip)",
+  "description": "Long-only Donchian channel breakout filtered by the EMA(200) trend: buy a close above the prior 30-bar high only in an uptrend, exit on a close below the prior 15-bar low. Replaces the original RSI-dip document after real-data testing showed the dip concept had no edge (see README).",
+  "metadata": { "tags": ["trend-following", "breakout", "donchian"], "createdWith": "bytex/0.1.0", "difficulty": "simple", "runMode": "constant", "marketRegime": "trending" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 4, "aggregation": "hour", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "entryPeriod", "type": "int", "label": "Donchian entry period (bars)", "value": "30", "min": "5", "max": "200", "step": "5" },
+    { "name": "exitPeriod", "type": "int", "label": "Donchian exit period (bars)", "value": "15", "min": "5", "max": "100", "step": "5" },
+    { "name": "trendEma", "type": "int", "label": "Trend EMA period", "value": "200", "min": "20", "max": "400", "step": "10" },
+    { "name": "percentOfBalance", "type": "decimal", "label": "Position size (% of balance)", "value": "10", "min": "1", "max": "100", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "entryChannel", "type": "ind.donchian", "params": { "period": { "$param": "entryPeriod" }, "excludeCurrent": true } },
+    { "id": "exitChannel", "type": "ind.donchian", "params": { "period": { "$param": "exitPeriod" }, "excludeCurrent": true } },
+    { "id": "trend", "type": "ind.ema", "params": { "period": { "$param": "trendEma" } } },
+    { "id": "breakout", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "uptrend", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "channelExit", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "percentOfBalance", "value": { "$param": "percentOfBalance" } }, "onlyWhenFlat": true } },
+    { "id": "exit", "type": "act.close" }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "entryChannel:bars" },
+    { "from": "bars:bars", "to": "exitChannel:bars" },
+    { "from": "bars:bars", "to": "trend:bars" },
+    { "from": "bars:close", "to": "breakout:a" },
+    { "from": "entryChannel:upper", "to": "breakout:b" },
+    { "from": "bars:close", "to": "uptrend:a" },
+    { "from": "trend:value", "to": "uptrend:b" },
+    { "from": "breakout:out", "to": "entry:a" },
+    { "from": "uptrend:out", "to": "entry:b" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "bars:close", "to": "channelExit:a" },
+    { "from": "exitChannel:lower", "to": "channelExit:b" },
+    { "from": "channelExit:out", "to": "exit:trigger" }
+  ],
+  "repeat": { "enabled": true }
+}

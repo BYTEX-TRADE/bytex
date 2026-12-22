@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "donchian-trend-breakout", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/4/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Donchian trend breakout",
+      "payload": { "documentPath": "./examples/community/eogrdmin-ops-rsi-trend-dip/strategy.json", "strategyId": "DonchianTrendBreakout-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
