@@ -116,6 +116,20 @@ public class RuntimeModuleTests
     }
 
     [Fact]
+    public void A_bad_snapshot_interval_does_not_reserve_the_module_subscription()
+    {
+        Fixture f = new();
+        var module = f.Running();
+        module.DoSubscribeBook(TestIds.BtcUsdt, TimeSpan.Zero);
+        Assert.False(f.Bus.HasSubscribers(Topics.BookSnapshots(TestIds.BtcUsdt)));
+
+        module.DoSubscribeBook(TestIds.BtcUsdt);
+        var request = Assert.IsType<SubscribeOrderBookSnapshots>(Assert.Single(f.DataCommands));
+        Assert.Equal(TimeSpan.FromSeconds(1), request.Interval);
+        Assert.True(f.Bus.HasSubscribers(request.Topic));
+    }
+
+    [Fact]
     public void Each_subscription_sends_its_command_and_feeds_its_documented_handler()
     {
         Fixture f = new();

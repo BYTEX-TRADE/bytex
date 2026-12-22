@@ -549,7 +549,19 @@ public abstract class RuntimeModule : Component
 
     protected void SubscribeOrderBook(MarketKey marketKey, BookType bookType = BookType.L2, int depth = 0, TimeSpan? interval = null, ClientId? clientId = null)
     {
-        SubscribeStream(new SubscribeOrderBookSnapshots(marketKey, bookType, depth, interval ?? TimeSpan.FromSeconds(1), clientId, Guid.NewGuid(), Clock.Timestamp), m => HandleOrderBook((OrderBook)m));
+        var command = new SubscribeOrderBookSnapshots(marketKey, bookType, depth, interval ?? TimeSpan.FromSeconds(1), clientId, Guid.NewGuid(), Clock.Timestamp);
+        // The bus logs endpoint errors without rolling back our local topic handler.
+        try
+        {
+            command.ValidateInterval(command.CreatedTime);
+        }
+        catch (Exception error) when (error is ArgumentOutOfRangeException or OverflowException)
+        {
+            Log.LogWarning(error, "Cannot schedule snapshots for {MarketKey} with interval {Interval}", marketKey, command.Interval);
+            return;
+        }
+
+        SubscribeStream(command, m => HandleOrderBook((OrderBook)m));
     }
 
     protected void SubscribeInstrumentStatus(MarketKey marketKey, ClientId? clientId = null)

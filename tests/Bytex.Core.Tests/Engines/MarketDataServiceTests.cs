@@ -849,6 +849,41 @@ public class MarketDataServiceTests
 
     private sealed record NewsItem(string Headline, UnixNanos EventTime, UnixNanos CreatedTime) : CustomData(EventTime, CreatedTime);
 
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(-1L)]
+    [InlineData(long.MaxValue)]
+    [InlineData(long.MaxValue / UnixNanos.NanosPerTick)]
+    public void An_invalid_snapshot_interval_does_not_block_a_valid_retry(long ticks)
+    {
+        Harness h = new();
+        var key = TestIds.BtcUsdt;
+        var snapshots = h.Record(Topics.BookSnapshots(key));
+        var request = new SubscribeOrderBookSnapshots(key, BookType.L2, 10, TimeSpan.FromTicks(ticks), null, Guid.NewGuid(), TestOrders.T0);
+        // The endpoint still reports invalid input to direct callers. The bus logs
+        // that error and returns, so a subsequent command must be free to retry.
+        if (ticks <= 0)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => h.Engine.Execute(request));
+        }
+        else
+        {
+            Assert.Throws<OverflowException>(() => h.Engine.Execute(request));
+        }
+
+        Assert.Empty(h.Engine.SubscribedTopics);
+        h.Execute(request);
+        h.Execute(request with { Interval = TimeSpan.FromSeconds(1), CommandId = Guid.NewGuid() });
+        h.Clock.AdvanceAndRun(At(0, 1));
+
+        Assert.Single(snapshots.Messages);
+        Assert.IsType<SubscribeOrderBookDeltas>(Assert.Single(h.Client.Subscriptions));
+        h.Execute(new UnsubscribeOrderBookSnapshots(key, null, Guid.NewGuid(), h.Clock.Timestamp));
+        Assert.Empty(h.Clock.TimerNames);
+        Assert.Empty(h.Engine.SubscribedTopics);
+        Assert.IsType<UnsubscribeOrderBookDeltas>(Assert.Single(h.Client.Unsubscriptions));
+    }
+
     [Fact]
     public void Failed_aggregation_can_be_retried_without_a_phantom_subscriber()
     {

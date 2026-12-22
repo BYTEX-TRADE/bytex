@@ -102,6 +102,13 @@ public sealed record SubscribeOrderBookDeltas(MarketKey MarketKey, BookType Book
 public sealed record SubscribeOrderBookSnapshots(MarketKey MarketKey, BookType BookType, int Depth, TimeSpan Interval, ClientId? ClientId, Guid CommandId, UnixNanos CreatedTime) : SubscribeCommand(ClientId, MarketKey.Venue, CommandId, CreatedTime)
 {
     public override string Topic => Topics.BookSnapshots(MarketKey);
+
+    internal void ValidateInterval(UnixNanos now)
+    {
+        // Both the repeating interval and its first deadline must fit the clock.
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(Interval, TimeSpan.Zero, "interval");
+        _ = now.AddNanos(checked(Interval.Ticks * UnixNanos.NanosPerTick));
+    }
 }
 
 public sealed record SubscribeInstrumentStatus(MarketKey MarketKey, ClientId? ClientId, Guid CommandId, UnixNanos CreatedTime) : SubscribeCommand(ClientId, MarketKey.Venue, CommandId, CreatedTime)
