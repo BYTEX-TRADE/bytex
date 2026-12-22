@@ -665,6 +665,15 @@ public sealed class OrderPolicy : Component
             return qty;
         }
 
+        if (!order.IsQuoteQuantity && order.DisplayQuantity is { } display)
+        {
+            string? displayReason = CheckDisplayQuantity(instrument, order.Quantity, display);
+            if (displayReason is not null)
+            {
+                return displayReason;
+            }
+        }
+
         if (order.Price is { } price)
         {
             string? px = CheckPrice(instrument, price);
@@ -873,6 +882,36 @@ public sealed class OrderPolicy : Component
         if (instrument.MinQuantity is { } min && quantity < min)
         {
             return $"QUANTITY_LESS_THAN_MIN: {quantity} < {min}";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The display quantity is the visible slice of an iceberg: it must be a positive part of the
+    /// order on the instrument's size grid. Zero shows nothing, more than the order shows more
+    /// than there is, and an off-grid slice is one the venue cannot hold.
+    /// </summary>
+    private static string? CheckDisplayQuantity(Instrument instrument, Quantity quantity, Quantity display)
+    {
+        if (display.IsZero)
+        {
+            return "DISPLAY_QUANTITY_ZERO";
+        }
+
+        if (display.Value > quantity.Value)
+        {
+            return $"DISPLAY_QUANTITY_EXCEEDS_QUANTITY: {display} > {quantity}";
+        }
+
+        if (display.Precision > instrument.SizePrecision)
+        {
+            return $"DISPLAY_QUANTITY_PRECISION: {display.Precision} > instrument size precision {instrument.SizePrecision}";
+        }
+
+        if (instrument.SizeIncrement.Value > 0m && display.Value % instrument.SizeIncrement.Value != 0m)
+        {
+            return $"DISPLAY_QUANTITY_INCREMENT: {display} is not a multiple of the size step {instrument.SizeIncrement}";
         }
 
         return null;
