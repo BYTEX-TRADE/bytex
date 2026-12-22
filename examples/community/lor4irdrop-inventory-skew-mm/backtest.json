@@ -1,0 +1,35 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+      "catalogPath": "./catalog",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "lor4irdrop-inventory-skew-mm",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "Inventory-skew market maker",
+      "payload": {
+        "documentPath": "examples/community/lor4irdrop-inventory-skew-mm/strategy.json",
+        "strategyId": "InventorySkewMm-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "venue": "SIM"
+    }
+  ]
+}
