@@ -947,7 +947,7 @@ internal static class RiskNodes
 
         public void OnPositionEvent(PositionEvent e)
         {
-            if (e is PositionClosed closed && closed.MarketKey == Ctx.MarketKey && (P.Bool("afterAnyClose", false) || closed.RealizedPnl.Amount < 0m))
+            if (e is PositionClosed closed && closed.MarketKey == Ctx.MarketKey && closed.StrategyId == Services.StrategyId && (P.Bool("afterAnyClose", false) || closed.RealizedPnl.Amount < 0m))
             {
                 _pendingTrigger = true;
             }
