@@ -244,6 +244,25 @@ public sealed class HyperliquidRecordedTests
     }
 
     [Fact]
+    public async Task A_market_order_status_is_reported_as_an_immediate_market_order()
+    {
+        using Fixture f = new();
+        await f.Exec.Instruments.LoadAllAsync(CancellationToken.None);
+        // The venue's own orderStatus example: a market order is orderType "Market" with tif "FrontendMarket".
+        string row = JsonSerializer.Serialize(new
+        {
+            coin = "BTC", side = "A", limitPx = "82000", sz = "0.0", oid = 101, timestamp = 1700000000000L,
+            triggerCondition = "N/A", isTrigger = false, triggerPx = "0.0", isPositionTpsl = false,
+            reduceOnly = false, orderType = "Market", origSz = ".1", tif = "FrontendMarket",
+        });
+        f.Read = _ => $"{{\"order\":{{\"order\":{row},\"status\":\"filled\",\"statusTimestamp\":1700000000010}}}}";
+        var report = await f.Exec.GenerateOrderStatusReportAsync(_btc, null, new VenueOrderId("101"), CancellationToken.None);
+        Assert.Equal(OrderType.Market, report!.OrderType);
+        Assert.Equal(TimeInForce.Ioc, report.TimeInForce);
+        Assert.Equal(OrderStatus.Filled, report.OrderStatus);
+    }
+
+    [Fact]
     public async Task Fill_or_kill_cannot_be_submitted_as_a_resting_order()
     {
         using Fixture f = new();

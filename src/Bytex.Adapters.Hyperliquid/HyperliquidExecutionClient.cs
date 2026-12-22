@@ -1084,6 +1084,9 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             (true, false) when takeProfit => OrderType.LimitIfTouched,
             (true, true) => OrderType.StopMarket,
             (true, false) => OrderType.StopLimit,
+
+            // An untriggered "Market" order: the venue's own reads name it so, with the FrontendMarket policy.
+            (false, true) => OrderType.Market,
             _ => OrderType.Limit,
         };
 
@@ -1098,7 +1101,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
 
             // A resting order is good till cancelled by definition: an immediate-or-cancel order never rests, and a
             // post-only order that rested is indistinguishable from a plain one once it has.
-            o.Str("tif") == HyperliquidActions.Ioc ? TimeInForce.Ioc : TimeInForce.Gtc,
+            o.Str("tif") is HyperliquidActions.Ioc or FrontendMarket ? TimeInForce.Ioc : TimeInForce.Gtc,
             status switch
             {
                 HyperliquidChannels.StatusOpen => original > size ? OrderStatus.PartiallyFilled : OrderStatus.Accepted,
@@ -1153,6 +1156,9 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     private const string OrderTypeField = "orderType";
     private const string OriginalSize = "origSz";
     private const string ReduceOnly = "reduceOnly";
+
+    /// <summary>The policy the venue reports on a market order, which fills now or not at all.</summary>
+    private const string FrontendMarket = "FrontendMarket";
 }
 
 /// <summary>
