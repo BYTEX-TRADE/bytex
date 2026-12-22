@@ -1,0 +1,35 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+      "catalogPath": "./catalog-cloud",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "cloud-edge-reclaim",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "Cloud edge reclaim",
+      "payload": {
+        "documentPath": "examples/community/arumannn-cloud-edge-reclaim/strategy.json",
+        "strategyId": "CloudEdgeReclaim-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "venue": "BINANCE"
+    }
+  ]
+}
