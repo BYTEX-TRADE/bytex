@@ -39,4 +39,31 @@ public sealed class OkxVenueClockTests
         long driftMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - at.ToUnixTimeMilliseconds();
         Assert.True(driftMs > 55_000, $"stamp {stamped} was only {driftMs} ms behind the host, not corrected to the venue");
     }
+
+    [Fact]
+    public async Task A_failed_time_read_keeps_the_previous_offset_and_signing_continues()
+    {
+        // The time endpoint being down must not take trading down with it: the offset stays unadjusted
+        // (host clock, as before this fix) and the signed request still goes out.
+        Routes routes = new Routes()
+            .On("GET", OkxVenue.TimePath, _ => StubResponse.Error(500, "time is down"))
+            .On("GET", BalancePath, OkxPayloads.AccountBalance);
+        await using LoopbackServer server = new(routes.Handle);
+        using OkxHttp http = new(new OkxExecutionClientConfig
+        {
+            ApiKey = "k",
+            ApiSecret = "s",
+            ApiPassphrase = "p",
+            BaseUrlHttp = server.HttpBase,
+        }, requireCredentials: true);
+
+        await http.MeasureClockAsync(CancellationToken.None);
+        await http.GetSignedAsync(BalancePath, null, CancellationToken.None);
+
+        string stamped = server.RequestsTo(BalancePath).Single().Header(OkxVenue.HeaderTimestamp)!;
+        DateTimeOffset at = DateTimeOffset.ParseExact(
+            stamped, OkxVenue.TimestampFormat, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
+        long driftMs = Math.Abs(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - at.ToUnixTimeMilliseconds());
+        Assert.True(driftMs < 5_000, $"stamp {stamped} drifted {driftMs} ms from the host after a failed time read");
+    }
 }
