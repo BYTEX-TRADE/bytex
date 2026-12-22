@@ -1026,16 +1026,13 @@ public sealed class DocumentValidator
         var active = doc.Nodes.Where(n => !n.Disabled).Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
         var wired = doc.Edges.Where(e => active.Contains(EdgeDef.Split(e.From).NodeId))
             .Select(e => e.To).ToHashSet(StringComparer.Ordinal);
-        Dictionary<string, int> lookbacks = new(StringComparer.Ordinal);
+        Dictionary<string, int> lookbacks = WarmupPlan.SeriesLookbacks(doc, _catalog, parameters, texts, sources);
         foreach (NodeDef n in doc.Nodes.Where(n => !n.Disabled))
         {
             NodeParams p = new(n.Params, parameters, texts);
             string? source = sources[n.Id];
             string instrumentRef = p.StrOrNull("instrument") ?? (source is null ? null : doc.CandleSeries(source)?.Instrument) ?? doc.Instruments[0].Ref;
             Instrument instrument = resolved[n.Id] = instruments[instrumentRef]!;
-            string series = source ?? doc.CandleSeriesDefinitions[0].Ref;
-            int lookback = WarmupPlan.Lookback(_catalog.Find(n.Type)!, p);
-            lookbacks[series] = Math.Max(lookbacks.GetValueOrDefault(series), lookback);
 
             if (n.Type == "level.pinned" && p.Dec("price", 0m) is { } price && price > 0m)
             {

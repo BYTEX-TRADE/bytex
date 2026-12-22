@@ -346,4 +346,142 @@ public sealed class WarmupAndSnapshotTests
         Assert.True(Condition(entering, "anywhere").Output);
         Assert.Equal("0", Condition(entering, "anywhere").Params["value"]);
     }
+
+    [Fact]
+    public void Chained_series_indicators_accumulate_warmup_depth_and_are_ready_on_the_first_live_bar()
+    {
+        const string chainedDocument = """
+            {
+              "schemaVersion": "2.0",
+              "id": "warmup-chained-series",
+              "name": "Chained RSI into Z-score",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "rsi", "type": "ind.rsi", "params": { "period": 14 } },
+                { "id": "zs", "type": "ind.zscore", "params": { "period": 20 } },
+                { "id": "high", "type": "cond.compare", "params": { "op": "gt", "value": 2 } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "bars:bars", "to": "rsi:bars" },
+                { "from": "rsi:value", "to": "zs:value" },
+                { "from": "zs:value", "to": "high:a" },
+                { "from": "high:out", "to": "buy:trigger" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        // RSI(14) needs 14 prior bars before emitting; Z-score(20) needs 20 RSI samples -> 14 + 20 = 34 lookback, 35 needed.
+        IReadOnlyList<Bar> bars = Bars(40);
+        (_, DocumentStrategy strategy) = Run(chainedDocument, [bars[34]], c => c with { WarmupHistory = bars.Take(34).ToList() });
+
+        WarmupState state = Assert.Single(strategy.Warmup);
+        Assert.Equal(35, state.Needed);
+        Assert.True(strategy.IsWarmedUp);
+        Assert.Equal(true, strategy.LastValues["zs:ready"]);
+        Assert.True(strategy.LastValues.ContainsKey("zs:value"));
+    }
+
+    [Fact]
+    public void Three_stage_series_chain_accumulates_full_warmup_depth()
+    {
+        const string threeStageDocument = """
+            {
+              "schemaVersion": "2.0",
+              "id": "warmup-three-stage",
+              "name": "EMA -> Slope -> Z-score",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "ema", "type": "ind.ema", "params": { "period": 10 } },
+                { "id": "slope", "type": "ind.slope", "params": { "lookback": 5 } },
+                { "id": "zs", "type": "ind.zscore", "params": { "period": 12 } },
+                { "id": "pos", "type": "cond.compare", "params": { "op": "gt", "value": 0 } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "bars:bars", "to": "ema:bars" },
+                { "from": "ema:value", "to": "slope:value" },
+                { "from": "slope:value", "to": "zs:value" },
+                { "from": "zs:value", "to": "pos:a" },
+                { "from": "pos:out", "to": "buy:trigger" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        // 10 (ema) + 5 (slope) + 12 (zscore) = 27 lookback -> 28 needed.
+        IReadOnlyList<Bar> bars = Bars(35);
+        (_, DocumentStrategy strategy) = Run(threeStageDocument, [bars[27]], c => c with { WarmupHistory = bars.Take(27).ToList() });
+
+        Assert.Equal(28, Assert.Single(strategy.Warmup).Needed);
+        Assert.True(strategy.IsWarmedUp);
+        Assert.Equal(true, strategy.LastValues["zs:ready"]);
+        Assert.True(strategy.LastValues.ContainsKey("zs:value"));
+    }
+
+    [Fact]
+    public void Parabolic_sar_and_engulfing_request_their_prior_bar_for_warmup()
+    {
+        const string psarDocument = """
+            {
+              "schemaVersion": "2.0",
+              "id": "warmup-psar",
+              "name": "PSAR warmup",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "psar", "type": "ind.psar", "params": { "step": 0.02, "maximum": 0.2 } },
+                { "id": "up", "type": "cond.compare", "params": { "op": "gt", "value": 0 } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "bars:bars", "to": "psar:bars" },
+                { "from": "psar:direction", "to": "up:a" },
+                { "from": "up:out", "to": "buy:trigger" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        const string engulfingDocument = """
+            {
+              "schemaVersion": "2.0",
+              "id": "warmup-engulfing",
+              "name": "Engulfing warmup",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "eng", "type": "cond.pattern.engulfing", "params": { "direction": "bullish" } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "bars:bars", "to": "eng:bars" },
+                { "from": "eng:out", "to": "buy:trigger" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        IReadOnlyList<Bar> bars = Bars(10);
+        (_, DocumentStrategy psar) = Run(psarDocument, [bars[1]], c => c with { WarmupHistory = [bars[0]] });
+        Assert.Equal(2, Assert.Single(psar.Warmup).Needed);
+        Assert.Equal(1, psar.Warmup[0].FromHistory);
+        Assert.Equal(true, psar.LastValues["psar:ready"]);
+
+        UnixNanos t0 = bars[0].EventTime;
+        UnixNanos t1 = bars[1].EventTime;
+        Bar prevDown = new(_candleSeries, _instrument.MakePrice(100m), _instrument.MakePrice(100.5m), _instrument.MakePrice(98.5m), _instrument.MakePrice(99m), _instrument.MakeQuantity(5m), t0, t0);
+        Bar liveUp = new(_candleSeries, _instrument.MakePrice(98m), _instrument.MakePrice(101.5m), _instrument.MakePrice(97.5m), _instrument.MakePrice(101m), _instrument.MakeQuantity(5m), t1, t1);
+        (_, DocumentStrategy engulf) = Run(engulfingDocument, [liveUp], c => c with { WarmupHistory = [prevDown] });
+        Assert.Equal(2, Assert.Single(engulf.Warmup).Needed);
+        Assert.Equal(1, engulf.Warmup[0].FromHistory);
+        Assert.Equal(true, engulf.LastValues["eng:out"]);
+    }
 }
