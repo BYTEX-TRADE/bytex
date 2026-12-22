@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "abcliu110-divergence-rejection",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Divergence rejection (document)",
+      "payload": {
+        "documentPath": "./examples/community/abcliu110-divergence-rejection/strategy.json",
+        "strategyId": "DivergenceRejection-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

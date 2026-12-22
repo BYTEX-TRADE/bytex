@@ -1,0 +1,71 @@
+{
+  "schemaVersion": "2.0",
+  "id": "abcliu110-divergence-rejection",
+  "name": "Divergence rejection",
+  "description": "Buys a bullish RSI divergence only when the same bar also shows a bullish rejection candle (pin bar or engulfing).",
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "divLookback", "type": "int", "label": "Divergence lookback (bars)", "value": "20", "min": "3", "max": "200", "step": "1" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Stop distance (ATR)", "value": "1.5", "min": "0.5", "max": "5", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Target (R)", "value": "2", "min": "0.5", "max": "6", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "0.5", "min": "0.1", "max": "5", "step": "0.1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss limit (% of balance)", "value": "2", "min": "0.5", "max": "20", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown bars after a loss", "value": "30", "min": "1", "max": "10000", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": 14 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "divergence", "type": "cond.pattern.divergence", "params": { "type": "bullish", "lookback": { "$param": "divLookback" } } },
+    { "id": "pin", "type": "cond.pattern.pinBar", "params": { "direction": "bullish" } },
+    { "id": "engulf", "type": "cond.pattern.engulfing", "params": { "direction": "bullish" } },
+    { "id": "rejection", "type": "cond.any" },
+    { "id": "dailyOk", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "cooledDown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "signal", "type": "cond.all" },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "atrScaled", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtrMult" } } },
+    { "id": "stopLevel", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "size", "type": "risk.sizing", "params": { "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "20" } } },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "price", "value": "0" } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" } } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "pin:bars" },
+    { "from": "bars:bars", "to": "engulf:bars" },
+    { "from": "bars:close", "to": "divergence:price" },
+    { "from": "rsi:value", "to": "divergence:oscillator" },
+    { "from": "pin:out", "to": "rejection:a" },
+    { "from": "engulf:out", "to": "rejection:b" },
+    { "from": "divergence:out", "to": "signal:a" },
+    { "from": "rejection:out", "to": "signal:b" },
+    { "from": "signal:out", "to": "entry:a" },
+    { "from": "dailyOk:ok", "to": "entry:b" },
+    { "from": "cooledDown:ok", "to": "entry:c" },
+    { "from": "atr:value", "to": "atrScaled:a" },
+    { "from": "bars:close", "to": "stopLevel:a" },
+    { "from": "atrScaled:value", "to": "stopLevel:b" },
+    { "from": "bars:close", "to": "size:entry" },
+    { "from": "stopLevel:value", "to": "size:stop" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "size:quantity", "to": "buy:quantity" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "stopLevel:value", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["divergence", "pin", "engulf", "rejection", "signal", "entry"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}
