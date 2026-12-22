@@ -247,13 +247,34 @@ public sealed class OkxDataClientTests
     }
 
     [Fact]
+    public async Task A_trade_subscription_asks_for_every_match_on_the_business_socket()
+    {
+        // The venue's plain "trades" channel sends one message per taker order and price, merging its matches under
+        // the last match's id, while the REST trades endpoint and the trade archive list every match. "trades-all",
+        // on the business path, is the channel that sends one match per message.
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Trades(_pair), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Quotes(_pair), CancellationToken.None);
+
+        // The quote subscription is the marker: whatever reached the public socket before it is the trade one.
+        Assert.Equal(("tickers", "BTC-USDT"), Subscription(await rig.Public.ReceiveTextAsync()));
+        Assert.Equal(("trades-all", "BTC-USDT"), Subscription(await rig.Business.ReceiveTextAsync()));
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeTradeTicks(_pair, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        string sent = await rig.Business.ReceiveTextAsync();
+        Assert.Equal("unsubscribe", Op(sent));
+        Assert.Equal(("trades-all", "BTC-USDT"), Subscription(sent));
+    }
+
+    [Fact]
     public async Task A_spot_trade_carries_the_takers_side()
     {
         await using Rig rig = new();
         await rig.ConnectAsync();
         await rig.Client.SubscribeAsync(Commands.Trades(_pair), CancellationToken.None);
 
-        await rig.Public.SendTextAsync(OkxPayloads.SpotTrade);
+        await rig.Business.SendTextAsync(OkxPayloads.SpotAllTrade);
         TradeTick trade = Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
 
         Assert.Equal(83772.6m, trade.Price.Value);
@@ -269,7 +290,7 @@ public sealed class OkxDataClientTests
         await rig.ConnectAsync();
         await rig.Client.SubscribeAsync(Commands.Trades(_perpetual), CancellationToken.None);
 
-        await rig.Public.SendTextAsync(OkxPayloads.SwapTrade);
+        await rig.Business.SendTextAsync(OkxPayloads.SwapAllTrade);
         TradeTick trade = Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
 
         Assert.Equal(3m, trade.Size.Value);

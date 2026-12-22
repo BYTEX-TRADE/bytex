@@ -37,7 +37,12 @@ public sealed class OkxDataClient : DataClientBase
     /// <summary>Best bid and ask and nothing else; the venue's ticker channel carries exactly that plus statistics.</summary>
     private const string ChannelTickers = "tickers";
 
-    private const string ChannelTrades = "trades";
+    /// <summary>
+    /// Every match, one per message. The venue's plain <c>trades</c> channel merges the matches of one taker order at
+    /// one price into a single message under the last match's id, while the REST trades endpoint and the daily trade
+    /// archive list each match; this channel is the one that agrees with them. It lives on the business path.
+    /// </summary>
+    private const string ChannelTrades = "trades-all";
 
     /// <summary>The five-level snapshot the venue pushes whole, for a subscription that asked for a shallow book.</summary>
     private const string ChannelBooks5 = "books5";
@@ -233,7 +238,7 @@ public sealed class OkxDataClient : DataClientBase
                 return;
 
             case SubscribeTradeTicks t:
-                Add(ChannelTrades, Raw(t.MarketKey));
+                Add(ChannelTrades, Raw(t.MarketKey), business: true);
                 return;
 
             case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last:
@@ -382,12 +387,14 @@ public sealed class OkxDataClient : DataClientBase
     }
 
     /// <summary>
-    /// Sends a subscription to whichever socket carries that channel. Candles go to the business socket and
-    /// everything else to the public one, which is the whole of the difference between them.
+    /// Sends a subscription to whichever socket carries that channel. Candles and every-match trades go to the
+    /// business socket and everything else to the public one, which is the whole of the difference between them.
     /// </summary>
     private void Send(string channel, string instId, bool subscribe)
     {
-        WebSocketClient? socket = channel.StartsWith(ChannelCandlePrefix, StringComparison.Ordinal) ? _business : _public;
+        WebSocketClient? socket = channel.StartsWith(ChannelCandlePrefix, StringComparison.Ordinal) || channel == ChannelTrades
+            ? _business
+            : _public;
         socket?.SendText(OkxStream.Subscribe(channel, instId, subscribe));
     }
 
