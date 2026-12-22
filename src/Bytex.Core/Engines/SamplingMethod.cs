@@ -405,6 +405,8 @@ public sealed class TimeBarAggregator : BarAggregator
             _awaitingClose = null;
             Builder.DiscardWindow(retainClose: false);
         }
+
+        Builder.Reset();
     }
 
     protected override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime)
