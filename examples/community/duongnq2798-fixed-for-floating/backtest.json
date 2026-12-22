@@ -1,0 +1,130 @@
+{
+  "engine": {
+    "runId": "fixed-for-floating",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "orderPolicy": {
+        "limits": {
+          "maxLossPerPeriod": "10%",
+          "lossPeriod": "1.00:00:00",
+          "onLossLimit": "flatten",
+          "maxExposure": "300%",
+          "maxOpenPositions": 8,
+          "maxWorkingOrders": 6
+        }
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "margin",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "defaultLeverage": 10,
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.1,
+      "fees": {
+        "mode": "custom",
+        "maker": 0.001,
+        "taker": 0.001,
+        "note": "5 bp Binance taker fee plus 5 bp assumed slippage"
+      }
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "FixedForFloating.FixedForFloatingStrategy",
+      "payload": {
+        "strategyId": "FixedForFloating-001",
+        "perpetuals": [
+          "bx-market:v2/BINANCE/BTCUSDT-PERP",
+          "bx-market:v2/BINANCE/ETHUSDT-PERP"
+        ],
+        "decisionHourUtc": 1,
+        "fundingLookbackDays": 14,
+        "fundingHalfLifeDays": 14,
+        "neutralFundingRate": 0.1095,
+        "costPerFill": 0.001,
+        "entryHurdle": 0.005,
+        "exitBand": 0.004,
+        "allowPayFloating": false,
+        "minDaysToEnter": 21,
+        "exitDaysBeforeExpiry": 3,
+        "legFraction": 0.5,
+        "maxLegFraction": 0.75,
+        "swapStop": 0.03,
+        "maxDrawdown": 0.1,
+        "coolOffDays": 14,
+        "maxUnmatchedHours": 6,
+        "execution": "nextOpen",
+        "volumeShare": 0.05,
+        "maxClipFraction": 0.1,
+        "minOrderNotional": 100
+      }
+    }
+  ],
+  "start": "2021-01-01T00:00:00Z",
+  "end": "2026-11-30T23:59:59Z",
+  "closePositionsAtEnd": false,
+  "data": [
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_210326/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_210625/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_210924/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_211231/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_220325/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_220624/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_220930/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_221230/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_230331/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_230630/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_230929/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_231229/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_240329/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_240628/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_240927/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_241227/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_250328/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_250627/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_250926/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_251226/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_260327/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_260626/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_260925/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_261225/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT_270326/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT-PERP/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_210326/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_210625/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_210924/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_211231/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_220325/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_220624/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_220930/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_221230/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_230331/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_230630/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_230929/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_231229/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_240329/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_240628/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_240927/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_241227/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_250328/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_250627/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_250926/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_251226/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_260327/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_260626/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_260925/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_261225/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT_270326/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT-PERP/hour/1/last/provider"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "funding", "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP"},
+    {"catalogPath": "./data/fixed-for-floating/catalog", "dataKind": "funding", "marketKey": "bx-market:v2/BINANCE/ETHUSDT-PERP"}
+  ]
+}

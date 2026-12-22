@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 320" width="760" height="320" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12" role="img" aria-labelledby="t d">
+<title id="t">Average funding by year against the 10.95% the forecast returns to</title>
+<desc id="d">Percent a year. BTC: 30.6 in 2021, 4.2 in 2022, 7.9 in 2023, 11.9 in 2024, 5.1 in 2025, 3.4 in 2026 to November. ETH: 37.5, 0.8, 8.3, 13.0, 4.9 and 2.2. Both holdout years, 2025 and 2026, are below 10.95.</desc>
+<rect x="0.5" y="0.5" width="759" height="319" rx="6" fill="#ffffff" stroke="#d0d0d0"/>
+<rect x="512.0" y="46" width="232.0" height="230" fill="#f3f3f3"/>
+<text x="16.0" y="27.0" fill="#191919" text-anchor="start" font-weight="600">Average funding, % a year</text>
+<rect x="196" y="17" width="12" height="12" rx="2" fill="#257de0"/>
+<text x="213.0" y="27.0" fill="#191919" text-anchor="start">BTC</text>
+<rect x="250" y="17" width="12" height="12" rx="2" fill="#f47230"/>
+<text x="267.0" y="27.0" fill="#191919" text-anchor="start">ETH</text>
+<text x="56.0" y="61.0" fill="#5f5f5f" text-anchor="start">Development</text>
+<text x="520.0" y="61.0" fill="#5f5f5f" text-anchor="start">Holdout</text>
+<path d="M48 276.0H744" stroke="#b8b8b8"/>
+<text x="40.0" y="280.0" fill="#5f5f5f" text-anchor="end">0</text>
+<path d="M48 225.5H744" stroke="#e7e7e7"/>
+<text x="40.0" y="229.5" fill="#5f5f5f" text-anchor="end">10</text>
+<path d="M48 175.0H744" stroke="#e7e7e7"/>
+<text x="40.0" y="179.0" fill="#5f5f5f" text-anchor="end">20</text>
+<path d="M48 124.5H744" stroke="#e7e7e7"/>
+<text x="40.0" y="128.5" fill="#5f5f5f" text-anchor="end">30</text>
+<path d="M48 74.0H744" stroke="#e7e7e7"/>
+<text x="40.0" y="78.0" fill="#5f5f5f" text-anchor="end">40</text>
+<path d="M81.0 276V125.5q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V276z" fill="#257de0"/>
+<path d="M107.0 276V90.6q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V276z" fill="#f47230"/>
+<text x="106.0" y="296.0" fill="#5f5f5f" text-anchor="middle">2021</text>
+<path d="M197.0 276V258.8q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V276z" fill="#257de0"/>
+<path d="M223.0 276V274.0q0 -2.0 2.0 -2.0h20.0q2.0 0 2.0 2.0V276z" fill="#f47230"/>
+<text x="222.0" y="296.0" fill="#5f5f5f" text-anchor="middle">2022</text>
+<path d="M313.0 276V240.1q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V276z" fill="#257de0"/>
+<path d="M339.0 276V238.1q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V276z" fill="#f47230"/>
+<text x="338.0" y="296.0" fill="#5f5f5f" text-anchor="middle">2023</text>
+<path d="M429.0 276V219.9q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V276z" fill="#257de0"/>
+<path d="M455.0 276V214.3q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V276z" fill="#f47230"/>
+<text x="454.0" y="296.0" fill="#5f5f5f" text-anchor="middle">2024</text>
+<path d="M545.0 276V254.2q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V276z" fill="#257de0"/>
+<path d="M571.0 276V255.3q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V276z" fill="#f47230"/>
+<text x="570.0" y="296.0" fill="#5f5f5f" text-anchor="middle">2025</text>
+<path d="M661.0 276V262.8q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V276z" fill="#257de0"/>
+<path d="M687.0 276V268.9q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V276z" fill="#f47230"/>
+<text x="686.0" y="296.0" fill="#5f5f5f" text-anchor="middle">2026 to Nov</text>
+<path d="M48 220.7H744" stroke="#5f5f5f" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="93.0" y="115.5" fill="#191919" text-anchor="middle">30.6</text>
+<rect x="107.0" y="70.6" width="24" height="12" fill="#ffffff"/>
+<text x="119.0" y="80.6" fill="#191919" text-anchor="middle">37.5</text>
+<text x="209.0" y="248.8" fill="#191919" text-anchor="middle">4.2</text>
+<text x="235.0" y="266.0" fill="#191919" text-anchor="middle">0.8</text>
+<rect x="313.0" y="220.1" width="24" height="12" fill="#ffffff"/>
+<text x="325.0" y="230.1" fill="#191919" text-anchor="middle">7.9</text>
+<rect x="339.0" y="218.1" width="24" height="12" fill="#ffffff"/>
+<text x="351.0" y="228.1" fill="#191919" text-anchor="middle">8.3</text>
+<text x="441.0" y="209.9" fill="#191919" text-anchor="middle">11.9</text>
+<text x="467.0" y="204.3" fill="#191919" text-anchor="middle">13.0</text>
+<text x="557.0" y="244.2" fill="#191919" text-anchor="middle">5.1</text>
+<text x="583.0" y="245.3" fill="#191919" text-anchor="middle">4.9</text>
+<text x="673.0" y="252.8" fill="#191919" text-anchor="middle">3.4</text>
+<text x="699.0" y="258.9" fill="#191919" text-anchor="middle">2.2</text>
+<text x="736.0" y="212.7" fill="#191919" text-anchor="end" font-weight="600">10.95%, what the forecast assumed</text>
+</svg>

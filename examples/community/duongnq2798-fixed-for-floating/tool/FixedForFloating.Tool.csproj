@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FixedForFloating.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../FixedForFloating.csproj" />
+    <ProjectReference Include="../../../../src/Bytex.Core/Bytex.Core.csproj" />
+    <ProjectReference Include="../../../../src/Bytex.Data/Bytex.Data.csproj" />
+    <ProjectReference Include="../../../../src/Bytex.Backtest/Bytex.Backtest.csproj" />
+  </ItemGroup>
+
+</Project>
