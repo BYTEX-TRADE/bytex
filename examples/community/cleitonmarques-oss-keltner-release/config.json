@@ -1,0 +1,1 @@
+{"atr_period":14,"band_multiplier":1.5,"compression_bars":5,"ema_period":20,"fee_bps":10,"max_extension_atr":1.0,"notes":"Starting parameters, not optimized. Fees/slippage charged on entry and exit. One position at a time; exit on close back inside the channel.","position_size_fraction":1.0,"slippage_bps":5}

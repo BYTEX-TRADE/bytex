@@ -53,3 +53,23 @@ Use o fluxo de backtest/paper do Bytex antes de qualquer uso real, com os mesmos
 ## Aviso
 
 Conteúdo educacional. Trading envolve risco de perda, inclusive do capital investido. Faça sua própria avaliação e nunca opere com dinheiro que você não pode perder.
+
+## Arquivos executáveis (atualização pedida na revisão)
+
+- `strategy.py` — implementação executável das regras acima (EMA/ATR,
+  compressão, entrada no rompimento, saída ao fechar dentro do canal,
+  taxas + slippage na entrada e na saída). Só biblioteca padrão.
+- `config.json` — configuração exata do backtest (EMA 20, ATR 14,
+  bandas 1,5×ATR, compressão mínima de 5 candles, extensão máxima
+  1×ATR, fee 10 bps, slippage 5 bps).
+- `backtest.py` — runner: `python3 backtest.py` roda com dados
+  sintéticos determinísticos (seed 42) só para provar que executa;
+  `python3 backtest.py candles.csv` roda nos seus dados OHLC.
+- `DATA.md` — instruções de dados: formato CSV exato e como registrar
+  ativo/timeframe/período/taxas para o resultado ser reproduzível.
+- `ENGINE_RESULT.json` — resultado da execução local determinística
+  (500 candles sintéticos, 12 trades). **Dados sintéticos não são
+  dados de mercado**: esse número não é performance da estratégia e
+  não substitui o resultado reportado de -0,45% nem um backtest no
+  Engine com dados reais, que deve ser rodado e anexado com ativo,
+  período e timeframe identificados.
