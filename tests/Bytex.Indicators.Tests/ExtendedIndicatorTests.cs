@@ -282,6 +282,28 @@ public class ExtendedIndicatorTests
         Assert.True(supertrend.Value > 80m, "in a downtrend the stop is above price");
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void A_supertrend_flip_cannot_activate_a_band_already_crossed_by_the_close(int initialDirection)
+    {
+        Supertrend trend = new();
+        for (int i = 0; i < 10; i++)
+        {
+            trend.Update(Make.Bar(100.1m, 99.9m, 100m + initialDirection * 0.1m));
+        }
+
+        Assert.Equal(initialDirection, trend.Direction);
+        decimal close = 100m + initialDirection;
+        trend.Update(initialDirection == 1 ? Make.Bar(110m, 100m, close) : Make.Bar(100m, 90m, close));
+
+        // ATR rises from 0.2 to 1.18. The old opposite band is already behind the close.
+        Assert.True(trend.Flipped);
+        Assert.Equal(-initialDirection, trend.Direction);
+        Assert.Equal(initialDirection == 1 ? 108.54m : 91.46m, trend.Value);
+        Assert.Equal(trend.Direction == 1 ? trend.Lower : trend.Upper, trend.Value);
+    }
+
     // ----- Parabolic SAR -----
 
     [Fact]
