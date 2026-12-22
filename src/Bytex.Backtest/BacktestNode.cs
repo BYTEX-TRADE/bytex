@@ -1,6 +1,7 @@
 using System.Globalization;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -338,6 +339,7 @@ public sealed record BacktestRunConfig
     /// <summary>
     /// Target number of elements per batch, or null to read the whole period at once. A batch includes
     /// every remaining event at its final timestamp so dispatch order and equity samples stay intact.
+    /// Startup history is read separately on request. A limited lookback retains only the requested rows.
     ///
     /// <para>
     /// Set it and the run pulls from the catalog as it goes, merging its data configs by timestamp and letting go of
@@ -668,10 +670,8 @@ public sealed partial class BacktestNode
     /// chunk once it has been dispatched.
     ///
     /// <para>
-    /// The merge takes whichever source's next element is earliest, so what is held is one element per source and
-    /// one chunk - never a period. Reading each source into a list and sorting them together would put the whole
-    /// dataset back in memory while still looking as though a chunk size applied, which is the way this feature
-    /// fails quietly.
+    /// The merge holds one head per source plus a chunk, including ties at its final timestamp. A startup
+    /// request streams the matching earlier ranges separately, with the request limit applied after merging.
     /// </para>
     /// </summary>
     private static async Task RunInChunksAsync(BacktestEngine engine, BacktestRunConfig run, IReadOnlyDictionary<string, MarketArchive> catalogs, int chunk, CancellationToken ct)
@@ -681,12 +681,114 @@ public sealed partial class BacktestNode
             throw new InvalidOperationException($"A chunk of {chunk} elements is not a chunk; leave it unset to read the whole period at once.");
         }
 
+        List<BacktestDataConfig> active = [];
+        List<BacktestDataConfig> earlier = [];
+        foreach (BacktestDataConfig data in run.Data)
+        {
+            UnixNanos? from = data.Start ?? run.Start;
+            UnixNanos? through = data.End ?? run.End;
+            if (run.Start is { } start && data.Start < start)
+            {
+                // Catalog bounds are inclusive. Rows at the start belong to dispatch, never to OnStart.
+                earlier.Add(data with { End = through < start ? through : start.AddNanos(-1) });
+                from = start;
+            }
+
+            active.Add(data with { Start = from, End = through });
+        }
+
+        if (earlier.Count > 0)
+        {
+            // OnStart expects a synchronous response. Open only the requested streams, in dispatch order.
+            engine.PreStartHistory = request => MergeStreams(HistoryFor(earlier, request), catalogs, ct).ToBlockingEnumerable(ct);
+        }
+
+        List<IData> batch = new(chunk);
+        void Dispatch(UnixNanos? end, bool streaming)
+        {
+            engine.AddData(batch);
+            engine.Run(run.Start, end, streaming);
+            engine.PreStartHistory = null;
+            ct.ThrowIfCancellationRequested();
+            engine.ReleaseDispatched();
+            batch.Clear();
+        }
+
+        await foreach (IData next in MergeStreams(active, catalogs, ct).ConfigureAwait(false))
+        {
+            // A stream can extend beyond the run. The final batch need not retain its unused tail.
+            if (batch.Count > 0 && next.CreatedTime > run.End)
+            {
+                break;
+            }
+
+            // A book snapshot or several data sources may share one timestamp. Dispatch them together.
+            if (batch.Count >= chunk && next.CreatedTime > batch[^1].CreatedTime)
+            {
+                // Only the final batch may advance the clock to the requested end of the run.
+                Dispatch(batch[^1].CreatedTime, streaming: true);
+                if (engine.StoppedOnFault)
+                {
+                    if (!run.ClosePositionsAtEnd)
+                    {
+                        engine.End();
+                    }
+                    return;
+                }
+            }
+
+            batch.Add(next);
+        }
+
+        // A history-only run still starts and stops. One skipped row supplies its original end time.
+        if (batch.Count == 0 && earlier.Count > 0 &&
+            await MergeStreams(earlier, catalogs, ct).LastOrDefaultAsync(ct).ConfigureAwait(false) is { } last)
+        {
+            batch.Add(last);
+        }
+
+        if (batch.Count == 0)
+        {
+            throw new InvalidOperationException("No data has been added to the backtest engine.");
+        }
+        Dispatch(run.End, streaming: run.ClosePositionsAtEnd);
+    }
+
+    private static IEnumerable<BacktestDataConfig> HistoryFor(IEnumerable<BacktestDataConfig> earlier, RequestCommand request)
+    {
+        foreach (BacktestDataConfig data in earlier)
+        {
+            bool matches = data.DataKind.ToLowerInvariant() switch
+            {
+                "quotes" => request is RequestQuoteTicks quotes && quotes.MarketKey == data.MarketKey,
+                "trades" => request is RequestTradeTicks trades && trades.MarketKey == data.MarketKey,
+                "bars" => request is RequestBars bars && bars.CandleSeries == data.CandleSeries,
+                "funding" => request is RequestFundingRates rates && rates.MarketKey == data.MarketKey,
+                _ => false,
+            };
+            if (!matches)
+            {
+                continue;
+            }
+
+            UnixNanos? from = request.Start > data.Start ? request.Start : data.Start;
+            UnixNanos? through = request.End < data.End ? request.End : data.End;
+            if (from <= through)
+            {
+                yield return data with { Start = from, End = through };
+            }
+        }
+    }
+
+    private static async IAsyncEnumerable<IData> MergeStreams(IEnumerable<BacktestDataConfig> streams,
+        IReadOnlyDictionary<string, MarketArchive> catalogs, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
         List<IAsyncEnumerator<IData>> sources = [];
         try
         {
-            foreach (BacktestDataConfig dataConfig in run.Data)
+            foreach (BacktestDataConfig dataConfig in streams)
             {
-                IAsyncEnumerator<IData> source = StreamFor(catalogs[dataConfig.CatalogPath], dataConfig, run, ct).GetAsyncEnumerator(ct);
+                IAsyncEnumerator<IData> source = StreamFor(catalogs[dataConfig.CatalogPath], dataConfig, ct).GetAsyncEnumerator(ct);
                 sources.Add(source);
                 if (!await source.MoveNextAsync().ConfigureAwait(false))
                 {
@@ -695,7 +797,6 @@ public sealed partial class BacktestNode
                 }
             }
 
-            List<IData> batch = new(chunk);
             while (sources.Count > 0)
             {
                 // The earliest head across the sources. With a handful of configs a scan is cheaper than a heap and
@@ -709,42 +810,13 @@ public sealed partial class BacktestNode
                     }
                 }
 
-                // A book snapshot or several data sources may share one timestamp. Dispatch them together.
-                IData next = sources[earliest].Current;
-                if (batch.Count >= chunk && next.CreatedTime > batch[^1].CreatedTime &&
-                    (run.End is null || batch[^1].CreatedTime < run.End.Value))
-                {
-                    engine.AddData(batch);
-                    // Only the final batch may advance the clock to the requested end of the run.
-                    engine.Run(run.Start, batch[^1].CreatedTime, streaming: true);
-                    engine.ReleaseDispatched();
-                    if (engine.StoppedOnFault)
-                    {
-                        if (!run.ClosePositionsAtEnd)
-                        {
-                            engine.End();
-                        }
-                        return;
-                    }
-                    batch.Clear();
-                }
-
-                batch.Add(next);
+                yield return sources[earliest].Current;
                 if (!await sources[earliest].MoveNextAsync().ConfigureAwait(false))
                 {
                     await sources[earliest].DisposeAsync().ConfigureAwait(false);
                     sources.RemoveAt(earliest);
                 }
             }
-
-            if (batch.Count == 0)
-            {
-                throw new InvalidOperationException("No data has been added to the backtest engine.");
-            }
-            engine.AddData(batch);
-            // Stop only after the final batch so strategy shutdown orders match the buffered path.
-            engine.Run(run.Start, run.End, streaming: run.ClosePositionsAtEnd);
-            engine.ReleaseDispatched();
         }
         finally
         {
@@ -756,10 +828,10 @@ public sealed partial class BacktestNode
     }
 
     /// <summary>The catalog's streaming read for one data config, as the element type a run is fed.</summary>
-    private static async IAsyncEnumerable<IData> StreamFor(MarketArchive catalog, BacktestDataConfig dataConfig, BacktestRunConfig run, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    private static async IAsyncEnumerable<IData> StreamFor(MarketArchive catalog, BacktestDataConfig dataConfig, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
-        UnixNanos? start = dataConfig.Start ?? run.Start;
-        UnixNanos? end = dataConfig.End ?? run.End;
+        UnixNanos? start = dataConfig.Start;
+        UnixNanos? end = dataConfig.End;
 
         IAsyncEnumerable<IData> source = dataConfig.DataKind.ToLowerInvariant() switch
         {

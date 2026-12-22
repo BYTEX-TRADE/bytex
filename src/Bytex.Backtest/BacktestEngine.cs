@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using Bytex.Core.Caching;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.TradingRuntime;
@@ -57,6 +58,7 @@ public sealed class BacktestEngine : IDisposable
     private int _dispatched;
     private UnixNanos? _lastDispatchedTs;
     private int _lastDispatchedOrder = -1;
+    private ExceptionDispatchInfo? _historyReadFailure;
     private bool _accountsInitialized;
     private bool _disposed;
 
@@ -93,6 +95,9 @@ public sealed class BacktestEngine : IDisposable
     public IReadOnlyDictionary<Venue, SimulatedExchange> Exchanges => _exchanges;
 
     public IReadOnlyList<IData> Data => _data;
+
+    // A chunked run can answer first-batch lookbacks without adding the prefix to the dispatch queue.
+    internal Func<RequestCommand, IEnumerable<IData>>? PreStartHistory { get; set; }
 
     // Installed only for historical execution. A read or prefetch is not a dispatch.
     internal Action<IData>? HistoricalDispatch { get; set; }
@@ -305,6 +310,7 @@ public sealed class BacktestEngine : IDisposable
             }
 
             _tradingRuntime.Start();
+            _historyReadFailure?.Throw();
         }
 
         _log.LogInformation("Running backtest {RunId} from {Start} to {End} over {Count} elements", _config.RunId, first, last, _sorted.Count);
@@ -380,6 +386,7 @@ public sealed class BacktestEngine : IDisposable
             End();
         }
 
+        _historyReadFailure?.Throw();
         stopwatch.Stop();
         Elapsed += stopwatch.Elapsed;
         RunFinished = UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow);
@@ -604,6 +611,11 @@ public sealed class BacktestEngine : IDisposable
         IEnumerable<IData> query = HistoricalDispatch is null
             ? _sorted.TakeWhile((d, index) => d.CreatedTime < now || (d.CreatedTime == now && index < _dispatched))
             : _sorted.Take(_dispatched).Where(d => d.CreatedTime <= now);
+        if (PreStartHistory is { } earlier && BacktestStart is { } start)
+        {
+            query = earlier(request).Concat(query.SkipWhile(d => d.CreatedTime < start));
+        }
+
         query = request switch
         {
             RequestFundingRates rates => query.OfType<FundingRateUpdate>().Where(f => f.MarketKey == rates.MarketKey).Cast<IData>(),
@@ -623,13 +635,23 @@ public sealed class BacktestEngine : IDisposable
             query = query.Where(d => d.CreatedTime <= e);
         }
 
-        List<IData> result = query.ToList();
-        if (request.Limit is { } limit && result.Count > limit)
+        // Bound the working set before materializing the reply, including for a latest-N request.
+        if (request.Limit is { } limit)
         {
-            result = request.Start is null ? result.Skip(result.Count - limit).ToList() : result.Take(limit).ToList();
+            query = request.Start is null ? query.TakeLast(limit) : query.Take(limit);
         }
 
-        return result;
+        try
+        {
+            return query.ToList();
+        }
+        catch (Exception error) when (PreStartHistory is not null)
+        {
+            // The data service converts a failed request into a response. A failed catalog read must
+            // still fail the run, even when the requesting module ignores the response error.
+            _historyReadFailure ??= ExceptionDispatchInfo.Capture(error);
+            throw;
+        }
     }
 
     // ----- Results -----
@@ -745,6 +767,7 @@ public sealed class BacktestEngine : IDisposable
         }
 
         _accountsInitialized = false;
+        _historyReadFailure = null;
         ClosedAtEnd = false;
         _fills.Clear();
         _equity.Clear();
