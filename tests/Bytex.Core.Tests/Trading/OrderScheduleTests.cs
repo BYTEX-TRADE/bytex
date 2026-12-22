@@ -238,6 +238,34 @@ public class OrderScheduleTests
         Assert.Equal("P-E1", f.Algorithm.SpawnIdentifier(parent));
     }
 
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    [InlineData(2, 2)]
+    public void Twap_never_submits_a_slice_at_or_after_the_parent_deadline(int deadlineSeconds, int expectedSlices)
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(4), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy(new StrategyConfig { StrategyId = TestIds.Strategy, ManageGtdExpiry = false });
+        var deadline = TestOrders.T0 + TimeSpan.FromSeconds(deadlineSeconds);
+        var parent = strategy.Factory.Limit(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"),
+            Price.Parse("49000.00"), TimeInForce.Gtd, deadline, orderScheduleId: schedule.OrderScheduleId);
+
+        strategy.DoSubmit(parent);
+        for (int second = 1; second <= 4; second++)
+        {
+            h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(second));
+        }
+
+        var submitted = h.Client.Received<SubmitOrder>().ToList();
+        Assert.Equal(expectedSlices, submitted.Count);
+        Assert.All(submitted, command => Assert.Equal(deadline, command.Order.ExpireTime));
+        Assert.Equal(OrderStatus.Expired, parent.Status);
+        Assert.Empty(schedule.Working);
+        Assert.DoesNotContain(h.Clock.TimerNames, name => name.Contains("twap-", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Reset_discards_pending_pieces_and_their_timers()
     {
