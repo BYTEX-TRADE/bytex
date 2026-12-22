@@ -38,51 +38,40 @@ internal abstract class NodeBase : INodeEvaluator
 
         decimal? price = null;
         UnixNanos time = default;
-        // Each cache window is newest first. Skip updates unavailable to this frame.
+        UnixNanos frameTime = ctx.EventTime;
+        // Windows are in arrival order. Strict comparisons keep trades ahead of quotes, then bars on ties.
+        bool Newer(UnixNanos candidate) => candidate <= frameTime && (price is null || candidate > time);
+
         for (int i = 0; Services.Cache.TradeTick(key, i) is { } trade; i++)
         {
-            if (trade.EventTime > ctx.EventTime)
+            if (Newer(trade.EventTime))
             {
-                continue;
+                price = trade.Price.Value;
+                time = trade.EventTime;
+                if (time == frameTime) { return price; }
             }
-
-            price = trade.Price.Value;
-            time = trade.EventTime;
-            break;
         }
 
         for (int i = 0; Services.Cache.QuoteTick(key, i) is { } quote; i++)
         {
-            if (quote.EventTime > ctx.EventTime)
-            {
-                continue;
-            }
-
-            if (price is null || quote.EventTime > time)
+            if (Newer(quote.EventTime))
             {
                 price = (quote.Bid.Value + quote.Ask.Value) / 2m;
                 time = quote.EventTime;
+                if (time == frameTime) { return price; }
             }
-
-            break;
         }
 
         foreach (var series in Services.Cache.CandleSeriesDefinitions(key))
         {
             for (int i = 0; Services.Cache.Bar(series, i) is { } bar; i++)
             {
-                if (bar.IsRevision || bar.EventTime > ctx.EventTime)
-                {
-                    continue;
-                }
-
-                if (price is null || bar.EventTime > time)
+                if (!bar.IsRevision && Newer(bar.EventTime))
                 {
                     price = bar.Close.Value;
                     time = bar.EventTime;
+                    if (time == frameTime) { return price; }
                 }
-
-                break;
             }
         }
 
