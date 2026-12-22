@@ -574,7 +574,7 @@ public sealed class OkxHttp : IDisposable
         _demo = settings.DemoTrading;
         _http = new HttpClientWrapper(
             new Uri(OkxVenue.HttpBase(settings)),
-            new RateLimiter(OkxVenue.RequestsPerWindow, OkxVenue.RequestWindow),
+            RateLimiter.Shared($"okx:{OkxVenue.HttpBase(settings)}", OkxVenue.RequestsPerWindow, OkxVenue.RequestWindow),
             new RetryPolicy(),
             logger);
 

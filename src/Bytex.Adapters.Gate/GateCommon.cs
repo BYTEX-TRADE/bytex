@@ -356,7 +356,7 @@ public sealed class GateHttp : IDisposable
         _credentials = requireCredentials ? GateVenue.Credentials(settings) : GateVenue.OptionalCredentials(settings);
         _http = new HttpClientWrapper(
             new Uri(GateVenue.HttpBase(settings)),
-            new RateLimiter(GateVenue.RequestsPerWindow, GateVenue.RequestWindow),
+            RateLimiter.Shared($"gate:{GateVenue.HttpBase(settings)}", GateVenue.RequestsPerWindow, GateVenue.RequestWindow),
             new RetryPolicy(),
             logger,
             defaultHeaders: settings.ProductType == GateProductType.Spot ? null : GateFuturesVenue.DecimalSizes);
