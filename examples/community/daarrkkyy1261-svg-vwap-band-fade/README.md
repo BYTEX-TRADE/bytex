@@ -61,9 +61,13 @@ dotnet run --project src/Bytex.Cli -- documents validate --document examples/com
 dotnet run --project src/Bytex.Cli -- backtest --config examples/community/daarrkkyy1261-svg-vwap-band-fade/backtest.json --output ./reports
 ```
 
-The run was made on engine commit `a0e400c3438e29dd0839bca6b081491c097606b2`. `result.json` in
-this directory is the engine's own output for that run, and a second run of the same
-configuration against the same catalog reproduces it exactly.
+The run was made on engine commit `a0e400c3438e29dd0839bca6b081491c097606b2`, and a second run of
+the same configuration against the same catalog reproduces every figure exactly.
+
+`result.json` here is that run's engine output with one change: the `equityCurves` samples are
+kept at every tenth point so the file can be committed through the GitHub web upload. Every other
+array - currencies, orders, fills, positions, trades, accounts - is complete and unmodified, and
+the command above writes the full file with every sample.
 
 ## What the run says
 
