@@ -17,7 +17,7 @@
   ],
   "data": [
     {
-      "catalogPath": "./catalog",
+      "catalogPath": "./catalog-b",
       "dataKind": "bars",
       "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
     }
@@ -30,8 +30,8 @@
         "documentPath": "examples/community/daarrkkyy1261-svg-session-breakout/strategy.json",
         "strategyId": "SessionBreakout-001",
         "parameterOverrides": {
-          "confirmBars": 10,
-          "adxFloor": 28
+          "confirmBars": 30,
+          "adxFloor": 30
         }
       }
     }
