@@ -540,6 +540,37 @@ public class OrderBookTests
     }
 
     [Fact]
+    public void An_L1_book_rebuilt_from_a_snapshot_batch_keeps_the_best_level_of_each_side()
+    {
+        // Venues list a ladder best first (Hyperliquid l2Book, Binance /depth), each level an add after the clear.
+        OrderBook book = new(_btc, BookType.L1);
+        OrderBookDeltas snapshot = new(
+            _btc,
+            [
+                OrderBookDelta.Clear(_btc, 7, At(1), At(1)),
+                Delta(BookAction.Add, OrderSide.Buy, "100.00", "1", sequence: 7, t: 1),
+                Delta(BookAction.Add, OrderSide.Buy, "99.00", "2", sequence: 7, t: 1),
+                Delta(BookAction.Add, OrderSide.Sell, "100.50", "3", sequence: 7, t: 1),
+                Delta(BookAction.Add, OrderSide.Sell, "101.00", "4", sequence: 7, t: 1),
+            ],
+            RecordFlags.Snapshot | RecordFlags.Last,
+            7,
+            At(1),
+            At(1));
+
+        book.Apply(snapshot);
+
+        Assert.Equal(Price.Parse("100.00"), book.BestBidPrice);
+        Assert.Equal(Quantity.Parse("1"), book.BestBidSize);
+        Assert.Equal(Price.Parse("100.50"), book.BestAskPrice);
+        Assert.Equal(Quantity.Parse("3"), book.BestAskSize);
+        Assert.Equal(1, book.BidLevelCount);
+        Assert.Equal(1, book.AskLevelCount);
+        Assert.Equal(7UL, book.Sequence);
+        Assert.Equal(5, book.UpdateCount);
+    }
+
+    [Fact]
     public void An_L1_book_ignores_a_level_with_no_size_when_it_picks_the_best_one()
     {
         OrderBook book = new(_btc, BookType.L1);
