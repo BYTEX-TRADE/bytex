@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Ajarne</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="Audit.cs;Data.cs;Verify.cs;Hours.cs" />
+    <ProjectReference Include="../../../src/Bytex.Core/Bytex.Core.csproj" Private="false" />
+  </ItemGroup>
+
+</Project>
