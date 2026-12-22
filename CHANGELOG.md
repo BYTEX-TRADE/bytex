@@ -4,6 +4,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `Bytex.Indicators.StochasticRelativeStrengthIndex` and the `STOCHRSI` factory
+  key expose unsmoothed Stochastic RSI with independent RSI and range periods.
+  Both periods default to 14. A flat RSI window reads 50.
+
 ## [1.0.1]
 
 ### Engine and SDK
