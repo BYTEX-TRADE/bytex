@@ -1362,7 +1362,15 @@ public sealed class OrderPolicy : Component
         }
 
         var key = (venue, currency);
-        if (!_high.TryGetValue(key, out Level peak) || pnl > peak.Pnl)
+        if (!_high.TryGetValue(key, out Level peak))
+        {
+            // The node's starting level is the first high: a fall before the first look is a fall from it.
+            PeriodMark start = StartMark(venue);
+            peak = new Level(start.Realized(currency) + start.Unrealized(currency), start.Equity(currency));
+            _high[key] = peak;
+        }
+
+        if (pnl > peak.Pnl)
         {
             _high[key] = new Level(pnl, equity);
         }
