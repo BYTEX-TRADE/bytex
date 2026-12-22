@@ -544,8 +544,12 @@ internal static class ConditionNodes
                 toEnd += TimeSpan.FromDays(1);
             }
 
+            // A time bar is stamped at its close: the bar stamped at the start traded before it, and the Nth bar of
+            // the session closes N intervals after it.
             TimeSpan sinceStart = now - start;
-            bool opening = barNanos > 0 ? sinceStart.Ticks * 100L < bars * (decimal)barNanos : _barsSinceStart <= bars;
+            bool opening = barNanos > 0
+                ? sinceStart > TimeSpan.Zero && sinceStart.Ticks * 100L <= bars * (decimal)barNanos
+                : _barsSinceStart <= bars;
             bool closing = inside && barNanos > 0 && toEnd.Ticks * 100L < bars * (decimal)barNanos;
             ctx.Set("out", P.Str("phase", "inside") switch
             {
