@@ -803,13 +803,21 @@ public sealed class OkxDataClient : DataClientBase
     private async Task<IReadOnlyList<IData>> FetchTradesAsync(RequestTradeTicks request, CancellationToken ct)
     {
         Instrument instrument = RequireLoaded(Find(request.MarketKey), request.MarketKey);
+        if (request.Limit is <= 0 || (request.Start is { } lower && request.End is { } upper && lower > upper))
+        {
+            return [];
+        }
 
+        // Recent trades do not accept time bounds. Read their full page before trimming when a window is specified.
+        int fetchLimit = request.Start is null && request.End is null && request.Limit is { } unanchored
+            ? Math.Min(unanchored, OkxVenue.TradePage)
+            : OkxVenue.TradePage;
         JsonElement data = await _http.GetPublicAsync(
             "/api/v5/market/trades",
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["instId"] = Raw(request.MarketKey),
-                ["limit"] = Math.Min(request.Limit ?? OkxVenue.TradePage, OkxVenue.TradePage).ToString(CultureInfo.InvariantCulture),
+                ["limit"] = fetchLimit.ToString(CultureInfo.InvariantCulture),
             },
             ct).ConfigureAwait(false);
 
@@ -834,6 +842,8 @@ public sealed class OkxDataClient : DataClientBase
 
         // The entire page is newest first, including ties within one millisecond.
         trades.Reverse();
-        return [.. trades.OrderBy(t => t.EventTime.Value).Cast<IData>()];
+        int wanted = request.Limit ?? trades.Count;
+        IOrderedEnumerable<TradeTick> ordered = trades.OrderBy(t => t.EventTime.Value);
+        return [.. (request.Start is null ? ordered.TakeLast(wanted) : ordered.Take(wanted)).Cast<IData>()];
     }
 }
