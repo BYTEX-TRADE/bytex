@@ -173,13 +173,20 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
         decimal cmo = CalculateCmo();
 
         decimal channelWidth = (2m * Config.KeltnerAtrMultiple * _atr) / _ema;
+        bool withinCompressionWindow;
         if (channelWidth <= Config.MaxChannelWidthFraction)
         {
             _squeezeBarsRemaining = Config.CompressionLookback;
+            withinCompressionWindow = true;
         }
         else if (_squeezeBarsRemaining > 0)
         {
+            withinCompressionWindow = true;
             _squeezeBarsRemaining--;
+        }
+        else
+        {
+            withinCompressionWindow = false;
         }
 
         bool crossedUpper = priorClose is decimal oldClose
@@ -193,6 +200,11 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
         if (drawdown >= Config.MaxDrawdownFraction)
         {
             _halted = true;
+        }
+
+        if (_halted)
+        {
+            CancelOpenEntryOrder();
             SubmitExit();
             return;
         }
@@ -218,7 +230,7 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
         }
 
         if (!_halted
-            && _squeezeBarsRemaining > 0
+            && withinCompressionWindow
             && crossedUpper
             && roc >= Config.MinimumRoc
             && cmo >= Config.MinimumCmo)
@@ -371,6 +383,15 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
         var order = OrderFactory.Market(Config.MarketKey, OrderSide.Buy, quantity);
         _pendingOrderId = order.ClientOrderId;
         SubmitOrder(order);
+    }
+
+    private void CancelOpenEntryOrder()
+    {
+        if (_pendingOrderId is ClientOrderId id
+            && Cache.Order(id) is { IsOpen: true, Side: OrderSide.Buy } openEntry)
+        {
+            CancelOrder(openEntry);
+        }
     }
 
     private void SubmitExit()
