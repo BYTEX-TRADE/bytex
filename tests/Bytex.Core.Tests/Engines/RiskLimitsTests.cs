@@ -59,6 +59,21 @@ public class RiskLimitsTests
         Assert.Null(limit);
     }
 
+    [Theory]
+    [InlineData("1,5%")]
+    [InlineData("0,25%")]
+    [InlineData("2,,5%")]
+    public void A_malformed_percentage_cannot_silently_raise_the_equity_risk_limit(string text)
+    {
+        Money equity = new(10_000m, Currencies.USD);
+        Assert.Equal(new Money(150m, Currencies.USD), RiskLimit.Parse(" 1.5 % ").In(Currencies.USD, equity));
+        Assert.Equal(new Money(1_500m, Currencies.USD), RiskLimit.Parse("1,500 USD").Amount);
+
+        Assert.False(RiskLimit.TryParse(text, out RiskLimit? limit));
+        Assert.Null(limit);
+        Assert.Throws<FormatException>(() => RiskLimit.Parse(text));
+    }
+
     [Fact]
     public void An_amount_and_a_share_of_equity_are_told_apart()
     {
