@@ -80,6 +80,19 @@ public interface ISimulatedVenueState
 }
 
 /// <summary>
+/// The positions a venue holds one by one. On a hedging venue a long and a short on one instrument are two positions,
+/// and a charge made per position has to see each of them rather than their net.
+/// </summary>
+internal interface ISimulatedPositionLegs
+{
+    /// <summary>Every open position, one entry per leg, negative when short.</summary>
+    IReadOnlyList<(MarketKey MarketKey, decimal SignedQuantity)> PositionLegs { get; }
+
+    /// <summary>The notional of that much of the instrument, valued as <see cref="ISimulatedVenueState.Notional"/> is.</summary>
+    decimal? Notional(MarketKey marketKey, decimal signedQuantity);
+}
+
+/// <summary>
 /// Interest on a position held across a rollover time (R8.19), which is how a venue charges for the money behind a
 /// leveraged position - separately from funding, and on instruments that have no funding at all.
 /// <para>
@@ -198,7 +211,8 @@ public sealed class RolloverInterestModule : ISimulationModule
 
     private void ChargeOnce(UnixNanos now, ISimulatedVenueState venue, DateOnly day)
     {
-        foreach ((MarketKey marketKey, decimal signed) in venue.OpenPositions)
+        ISimulatedPositionLegs? legs = venue as ISimulatedPositionLegs;
+        foreach ((MarketKey marketKey, decimal signed) in legs?.PositionLegs ?? venue.OpenPositions)
         {
             if (signed == 0m)
             {
@@ -210,7 +224,7 @@ public sealed class RolloverInterestModule : ISimulationModule
                 continue;
             }
 
-            if (venue.Notional(marketKey) is not { } notional)
+            if ((legs is null ? venue.Notional(marketKey) : legs.Notional(marketKey, signed)) is not { } notional)
             {
                 venue.Log.LogWarning(
                     "Rollover on {Day} for {MarketKey} found no price to value the position at, so no interest was charged",
