@@ -27,6 +27,28 @@ public sealed class KucoinExecutionClientTests
     private const string Passphrase = "test-passphrase";
 
     [Fact]
+    public async Task Adopted_spot_order_change_without_client_oid_matches_by_venue_order_id()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var adopted = rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.5m), rig.Px(50000m));
+        TrackedOrders.Accept(adopted, rig.Client.AccountId, "6720da3fa30a360007f5f832");
+        rig.Track(adopted);
+
+        var sentinel = rig.Track(rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.5m), rig.Px(50000m)));
+
+        // Private stream delivers a match for the adopted order with empty clientOid, followed by a sentinel event.
+        await rig.Session.SendTextAsync(KucoinPayloads.OrderChange(string.Empty, "match", "match",
+            ",\"tradeId\":\"T-ADOPTED-1\",\"liquidity\":\"taker\",\"matchPrice\":\"50000\",\"matchSize\":\"0.2\""));
+        await rig.Session.SendTextAsync(KucoinPayloads.OrderChange(sentinel.ClientOrderId.Value, "canceled", "done"));
+
+        OrderEvent first = await rig.Sink.NextOrderEventAsync();
+        OrderFilled fill = Assert.IsType<OrderFilled>(first);
+        Assert.Equal(adopted.ClientOrderId, fill.ClientOrderId);
+        Assert.Equal(new VenueOrderId("6720da3fa30a360007f5f832"), fill.VenueOrderId);
+        Assert.Equal(0.2m, fill.LastQty.Value);
+    }
+
+    [Fact]
     public async Task Previously_working_symbol_recovers_full_quote_buy_and_fill()
     {
         await using Rig rig = await new Rig().ConnectAsync();
