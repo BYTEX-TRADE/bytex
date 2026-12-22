@@ -73,6 +73,33 @@ public sealed class ExamplePluginNodeTests
     }
 
     [Fact]
+    public void The_range_node_without_a_threshold_uses_the_default_its_catalog_entry_advertises()
+    {
+        // The catalog, the schema and the builder all say a range node left without a threshold counts a bar as wide
+        // above 0.002 of its close. The shipped document sets 0.002 explicitly, so the same document with the
+        // threshold left out has to behave exactly like it.
+        NodeCatalog catalog = Catalog();
+        ParamSpec threshold = Assert.Single(catalog.Find("example.range")!.Params, p => p.Name == "threshold");
+        Assert.Equal("0.002", threshold.Default);
+
+        string json = ExampleNodesPlugin.ExampleDocumentJson()
+            .Replace(", \"params\": { \"threshold\": { \"$param\": \"wideAbove\" } }", string.Empty, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"threshold\"", json, StringComparison.Ordinal);
+
+        // Independently of the node: the first day of the random walk has bars that travel more than 0.002 of their
+        // close, and none that travel 0.01, so a node that reads 0.002 passes one of them and a node that reads
+        // anything as large as 0.01 passes none.
+        IReadOnlyList<Bar> bars = Fixtures.RandomWalkBars(Fixtures.BtcUsdt(), Fixtures.MinuteBars(Fixtures.BtcUsdt()), 200);
+        Assert.Contains(bars, b => (b.High.Value - b.Low.Value) / b.Close.Value > 0.002m);
+        Assert.DoesNotContain(bars, b => (b.High.Value - b.Low.Value) / b.Close.Value > 0.01m);
+
+        (_, DocumentStrategy strategy) = Fixtures.RunBacktest(DocumentJson.Deserialize(json), bars: 200, catalog: catalog);
+
+        Assert.Single(strategy.Decisions, d => d.Kind == "fired" && d.NodeId == OnceNodeId);
+        Assert.Single(strategy.Decisions, d => d.Kind == "order" && d.NodeId == "buy");
+    }
+
+    [Fact]
     public void The_stateful_node_fires_at_most_once_a_day()
     {
         // Fifty hours of bars, so the day rolls over twice while the strategy runs.
