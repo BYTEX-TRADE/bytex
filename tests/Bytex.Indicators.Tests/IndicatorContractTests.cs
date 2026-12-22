@@ -155,6 +155,8 @@ public class IndicatorContractTests
     [InlineData("KC", "period=5;atr=3", 5)]
     [InlineData("KC", "period=3;atr=5", 5)]
     // %D with a period of 1 is %K itself, so nothing beyond the %K window is needed.
+    // RSI(5) initializes on bar 6; three initialized readings fill the range on bar 8.
+    [InlineData("STOCHRSI", "period=5;range=3", 8)]
     [InlineData("STOCH", "k=5;d=1", 5)]
     public void IsInitialized_flips_on_exactly_the_expected_bar(string name, string parameters, int expectedBars)
     {

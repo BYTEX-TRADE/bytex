@@ -4,6 +4,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Stochastic RSI indicator (`STOCHRSI` factory key): stochastic calculation
+  over initialized Wilder RSI readings, unsmoothed 0-100, flat range reads 50.
+
 ## [1.0.1]
 
 ### Engine and SDK
