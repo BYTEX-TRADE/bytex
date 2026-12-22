@@ -35,6 +35,7 @@ internal static class Check
         DonchianChannel dc => [dc.Upper, dc.Middle, dc.Lower],
         AverageDirectionalIndex adx => [adx.Value, adx.PlusDi, adx.MinusDi],
         AroonOscillator aroon => [aroon.AroonUp, aroon.AroonDown, aroon.Value],
+        VortexIndicator vortex => [vortex.PlusVi, vortex.MinusVi, vortex.Value],
         Ichimoku ichimoku => [ichimoku.ConversionLine, ichimoku.BaseLine, ichimoku.SpanAAhead, ichimoku.SpanBAhead, ichimoku.CloudTop, ichimoku.CloudBottom, ichimoku.ChikouReference],
         Supertrend supertrend => [supertrend.Value, supertrend.Direction, supertrend.Upper, supertrend.Lower],
         ParabolicSar psar => [psar.Value, psar.Direction],

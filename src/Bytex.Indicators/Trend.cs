@@ -499,3 +499,119 @@ public sealed class LinearRegression : Indicator
         RSquared = 0m;
     }
 }
+
+/// <summary>
+/// Vortex Indicator (VI+ and VI-) as defined by Etienne Botes and Douglas Siepman (2010).
+///
+/// <para>
+/// Measures positive and negative trend movement across consecutive bars relative to True Range:
+/// <c>VM+ = |High - Prior Low|</c>, <c>VM- = |Low - Prior High|</c>, and
+/// <c>TR = max(High - Low, |High - Prior Close|, |Low - Prior Close|)</c>.
+/// Over a window of <c>period</c> bar-to-bar transitions (<c>period + 1</c> bars),
+/// <c>PlusVi = Sum(VM+) / Sum(TR)</c>, <c>MinusVi = Sum(VM-) / Sum(TR)</c>, and
+/// <c>Value = PlusVi - MinusVi</c>.
+/// </para>
+/// </summary>
+public sealed class VortexIndicator : Indicator
+{
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _vmPlus;
+    private readonly RollingWindow _vmMinus;
+    private readonly RollingWindow _trueRange;
+    private decimal _previousHigh;
+    private decimal _previousLow;
+    private decimal _previousClose;
+
+    public VortexIndicator(int period = DefaultPeriod)
+        : base($"VORTEX({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _vmPlus = new RollingWindow(period);
+        _vmMinus = new RollingWindow(period);
+        _trueRange = new RollingWindow(period);
+    }
+
+    public int Period => _trueRange.Capacity;
+
+    /// <summary>Positive vortex movement ratio: <c>Sum(VM+) / Sum(TR)</c>.</summary>
+    public decimal PlusVi { get; private set; }
+
+    /// <summary>Negative vortex movement ratio: <c>Sum(VM-) / Sum(TR)</c>.</summary>
+    public decimal MinusVi { get; private set; }
+
+    /// <summary>Net vortex oscillator: <c>PlusVi - MinusVi</c>.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar)
+    {
+        decimal high = bar.High.Value;
+        decimal low = bar.Low.Value;
+        decimal close = bar.Close.Value;
+
+        if (!HasInputs)
+        {
+            _previousHigh = high;
+            _previousLow = low;
+            _previousClose = close;
+            HasInputs = true;
+            return;
+        }
+
+        decimal vmPlus = Math.Abs(high - _previousLow);
+        decimal vmMinus = Math.Abs(low - _previousHigh);
+        decimal trueRange = Math.Max(
+            high - low,
+            Math.Max(Math.Abs(high - _previousClose), Math.Abs(low - _previousClose)));
+
+        _previousHigh = high;
+        _previousLow = low;
+        _previousClose = close;
+
+        _vmPlus.Add(vmPlus);
+        _vmMinus.Add(vmMinus);
+        _trueRange.Add(trueRange);
+
+        if (!_trueRange.IsFull)
+        {
+            return;
+        }
+
+        decimal sumTr = _trueRange.Sum;
+        if (sumTr == 0m)
+        {
+            PlusVi = 0m;
+            MinusVi = 0m;
+            Value = 0m;
+        }
+        else
+        {
+            PlusVi = _vmPlus.Sum / sumTr;
+            MinusVi = _vmMinus.Sum / sumTr;
+            Value = PlusVi - MinusVi;
+        }
+
+        IsInitialized = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("Vortex indicator is built from the high, low and close of consecutive bars, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) => throw new NotSupportedException("Vortex indicator needs bars.");
+
+    public override void Update(TradeTick tick) => throw new NotSupportedException("Vortex indicator needs bars.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _vmPlus.Clear();
+        _vmMinus.Clear();
+        _trueRange.Clear();
+        _previousHigh = 0m;
+        _previousLow = 0m;
+        _previousClose = 0m;
+        PlusVi = 0m;
+        MinusVi = 0m;
+        Value = 0m;
+    }
+}
