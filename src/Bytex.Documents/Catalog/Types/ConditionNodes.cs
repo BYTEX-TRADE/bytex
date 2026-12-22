@@ -519,7 +519,7 @@ internal static class ConditionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            DateTimeOffset t = BarMath.Time(ctx.Bar);
+            DateTimeOffset t = ctx.EventTime.ToDateTimeOffset();
             TimeOnly now = TimeOnly.FromDateTime(t.UtcDateTime);
             TimeOnly start = P.Time("start", new TimeOnly(0, 0));
             TimeOnly end = P.Time("end", new TimeOnly(23, 59));
