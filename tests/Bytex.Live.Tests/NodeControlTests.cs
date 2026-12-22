@@ -1003,4 +1003,37 @@ public sealed class NodeControlTests
         Assert.False(reconciliation.TryGetProperty("lastFailureTs", out JsonElement lastFailure) && lastFailure.ValueKind != JsonValueKind.Null,
             "a node whose checks have all succeeded reports no time for a failure");
     }
+
+    [Fact]
+    public async Task A_limits_command_without_limits_is_answered_with_what_the_node_still_enforces()
+    {
+        // A host that sent nothing to set is told nothing changed, as one that sent unreadable limits is, rather than
+        // left waiting for a status that never comes.
+        await using Rig rig = await StartAsync();
+        await using NodeControlClient client = await NodeControlClient.ConnectAsync(rig.Channel, _timeout);
+        using CancellationTokenSource limit = new(_timeout);
+        await using IAsyncEnumerator<ControlMessage> messages = client.ReadAsync(limit.Token).GetAsyncEnumerator();
+        await NextAsync(messages, ControlProtocol.Hello);
+        await client.SetLimitsAsync(new RiskLimits { MaxWorkingOrders = 1 });
+        await NextAsync(messages, ControlProtocol.Status);
+
+        await client.SendAsync(ControlProtocol.CmdLimits);
+        await client.RequestViewAsync();
+
+        // Commands are answered in the order they were sent, so the answer to the limits comes before the view.
+        string? answered = null;
+        while (answered is null && await messages.MoveNextAsync())
+        {
+            if (messages.Current.Type is ControlProtocol.Status or ControlProtocol.View)
+            {
+                answered = messages.Current.Type;
+                if (answered == ControlProtocol.Status)
+                {
+                    Assert.Equal(1, messages.Current.Payload!.Value.GetProperty("limits").GetProperty("maxWorkingOrders").GetInt32());
+                }
+            }
+        }
+
+        Assert.Equal(ControlProtocol.Status, answered);
+    }
 }
