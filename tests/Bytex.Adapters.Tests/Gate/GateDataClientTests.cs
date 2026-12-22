@@ -340,6 +340,24 @@ public sealed class GateDataClientTests
     }
 
     [Fact]
+    public async Task A_derivative_internal_trade_is_not_published_as_a_market_trade()
+    {
+        // The venue flags an insurance-fund or ADL takeover of a liquidation with is_internal: it did not match on
+        // the book, its price may deviate, and the venue leaves it out of its own candles.
+        await using Rig rig = await ConnectAsync(GateProductType.Futures);
+        await Client(rig).SubscribeAsync(Commands.Trades(MarketKey.Parse("bx-market:v2/GATE/BTC_USDT")), CancellationToken.None);
+        await rig.Session.ReceiveTextAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"time":1790359195,"time_ms":1790359195732,"channel":"futures.trades","event":"update","result":[{"id":842235618,"size":-40,"create_time":1790359195,"create_time_ms":1790359195700,"price":"79000.0","contract":"BTC_USDT","is_internal":true},{"id":842235619,"size":-3,"create_time":1790359195,"create_time_ms":1790359195732,"price":"83746.9","contract":"BTC_USDT"}]}
+            """);
+        TradeTick trade = Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+
+        Assert.Equal(new TradeId("842235619"), trade.TradeId);
+        Assert.Equal(83746.9m, trade.Price.Value);
+    }
+
+    [Fact]
     public async Task A_derivative_candles_volume_is_contracts_where_spot_puts_the_quote_volume()
     {
         // One letter, one venue, two markets, two meanings: `v` counts CONTRACTS here and quote units on spot, and

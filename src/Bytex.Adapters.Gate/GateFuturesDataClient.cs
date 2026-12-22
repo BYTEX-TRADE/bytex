@@ -472,7 +472,9 @@ public class GateFuturesDataClient : DataClientBase
     /// </summary>
     private void HandleTrade(JsonElement d)
     {
-        if (Find(GateFuturesVenue.ToMarketKey(d.Str("contract"))) is not { } instrument)
+        // An internal trade is the insurance fund or an ADL counterparty taking over a liquidation. It did not match
+        // on the book, its price may deviate, and the venue keeps it out of its own candles.
+        if (d.Bool("is_internal") || Find(GateFuturesVenue.ToMarketKey(d.Str("contract"))) is not { } instrument)
         {
             return;
         }
