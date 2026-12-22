@@ -42,6 +42,14 @@ public sealed class HyperliquidDataClient : DataClientBase
 
     /// <summary>The newest state of each forming candle, so the one before it can be published when it closes.</summary>
     private readonly Dictionary<CandleSeries, Bar> _lastForming = new();
+
+    /// <summary>
+    /// The newest trade published per coin: its time, and the ids of the trades published at that time. The venue
+    /// opens every trades subscription with its most recent trades, and a reconnect subscribes again, so the first
+    /// frame on a new socket repeats trades already published. Trades arrive oldest first, so one older than the
+    /// newest published, or as old and already seen, has been published before.
+    /// </summary>
+    private readonly Dictionary<string, (long Time, HashSet<string> TradeIds)> _newestTrade = new(StringComparer.Ordinal);
     private readonly object _gate = new();
     private WebSocketClient? _ws;
     private CancellationTokenSource? _closer;
@@ -418,7 +426,8 @@ public sealed class HyperliquidDataClient : DataClientBase
         foreach (JsonElement row in d.EnumerateArray().OrderBy(row => row.Long(HyperliquidChannels.Time)))
         {
             Instrument? instrument = InstrumentFor(row.Str(HyperliquidChannels.Coin));
-            if (instrument is null)
+            if (instrument is null
+                || !IsNewTrade(row.Str(HyperliquidChannels.Coin), row.Long(HyperliquidChannels.Time), row.Str(HyperliquidChannels.TradeId)))
             {
                 continue;
             }
@@ -443,6 +452,21 @@ public sealed class HyperliquidDataClient : DataClientBase
                 new TradeId(id),
                 timestamp,
                 Clock.Timestamp));
+        }
+    }
+
+    /// <summary>Whether a trade has not been published yet; see <see cref="_newestTrade"/>.</summary>
+    private bool IsNewTrade(string coin, long time, string tradeId)
+    {
+        lock (_gate)
+        {
+            if (_newestTrade.TryGetValue(coin, out (long Time, HashSet<string> TradeIds) newest) && time <= newest.Time)
+            {
+                return time == newest.Time && newest.TradeIds.Add(tradeId);
+            }
+
+            _newestTrade[coin] = (time, new HashSet<string>(StringComparer.Ordinal) { tradeId });
+            return true;
         }
     }
 

@@ -207,6 +207,30 @@ public sealed class HyperliquidDataClientTests
     }
 
     [Fact]
+    public async Task Trades_the_venue_repeats_after_a_reconnect_are_not_published_twice()
+    {
+        // The venue opens every trades subscription with its latest trades, and a reconnect subscribes again - so
+        // the first frame on the new socket repeats trades this client already published. Published again, every
+        // bar or volume figure built from trades counts them twice.
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Trades(rig.Btc), CancellationToken.None);
+        await rig.NextSubscriptionAsync();
+        await rig.Session.SendTextAsync(HyperliquidPayloads.TradesChannel);
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+
+        rig.Session.Drop();
+        WsSession second = await rig.Server.NextSessionAsync();
+        await second.ReceiveTextAsync();
+        await second.SendTextAsync(HyperliquidPayloads.TradesChannelAfterReconnect);
+
+        // Only the trade made while the socket was down is new.
+        TradeTick next = Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(new TradeId("918273645501234"), next.TradeId);
+        Assert.Equal(83771m, next.Price.Value);
+    }
+
+    [Fact]
     public async Task The_best_bid_and_ask_are_told_apart_by_position_in_an_array()
     {
         // There are no named bid and ask fields on this channel. Reading them the other way round gives a crossed
