@@ -153,6 +153,11 @@ public sealed class TradingNode : IAsyncDisposable
         _loop = new LiveTradingRuntimeLoop(config.QueueCapacity, _loggerFactory);
         _clock = new LiveClock(handler => _loop.Post(handler.Handle));
         _tradingRuntime = new TradingRuntime(config.TradingRuntime, _clock, _loggerFactory, cacheDatabase, _loop.Post);
+
+        // A client answers a QueryOrder from its own I/O continuation. Apply it on the runtime thread like the sink does.
+        OrderCoordinator coordinator = _tradingRuntime.OrderCoordinator;
+        _tradingRuntime.MessageBus.Register(Core.Model.Commands.Endpoints.OrderCoordinatorProcess,
+            message => _loop.Post(() => coordinator.Process(message)));
         if (config.ReconciliationInterval > TimeSpan.Zero)
         {
             _tradingRuntime.MessageBus.Subscribe(Topics.AllOrderEvents, _ => Interlocked.Increment(ref _executionRevision));

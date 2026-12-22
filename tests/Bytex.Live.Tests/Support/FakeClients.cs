@@ -252,6 +252,12 @@ internal sealed class FakeExecutionClient : ExecutionClientBase
 
         return Answer?.Invoke(ct) ?? Task.FromResult(MassStatus);
     }
+
+    /// <summary>The venue's answer to a single-order query; null answers that the venue knows no such order.</summary>
+    public Task<OrderStatusReport?>? OrderStatus { get; set; }
+
+    public override Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct) =>
+        OrderStatus ?? Task.FromResult<OrderStatusReport?>(null);
 }
 
 internal sealed class FakeDataClientFactory : IDataClientFactory
