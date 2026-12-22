@@ -173,6 +173,85 @@ public sealed class MoneyFlowIndex : Indicator
 }
 
 /// <summary>
+/// Chaikin money flow: volume-weighted closing pressure over a rolling window of bars, from -1 to 1.
+/// </summary>
+public sealed class ChaikinMoneyFlow : Indicator
+{
+    public const int DefaultPeriod = 20;
+
+    private readonly RollingWindow _signedVolume;
+    private readonly RollingWindow _volume;
+
+    public ChaikinMoneyFlow(int period = DefaultPeriod)
+        : base($"CMF({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _signedVolume = new RollingWindow(period);
+        _volume = new RollingWindow(period);
+    }
+
+    public int Period => _volume.Capacity;
+
+    /// <summary>Value from -1 to 1, or 0 when total window volume is zero.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar)
+    {
+        decimal high = bar.High.Value;
+        decimal low = bar.Low.Value;
+        decimal close = bar.Close.Value;
+        decimal volume = bar.Volume.Value;
+        decimal range = high - low;
+
+        decimal signedVolume = 0m;
+        if (range != 0m && volume != 0m)
+        {
+            // Algebraically equal to (2 * close - high - low), without doubling large prices.
+            decimal numerator = (close - low) - (high - close);
+            if (numerator != 0m)
+            {
+                decimal absNumerator = Math.Abs(numerator);
+                signedVolume = absNumerator <= decimal.MaxValue / volume
+                    ? (numerator * volume) / range
+                    : (numerator / range) * volume;
+            }
+        }
+
+        // Update total volume first. Since |signedVolume| <= volume, a representable volume sum guarantees
+        // the signed volume sum also fits, keeping both windows atomic on overflow.
+        _volume.Add(volume);
+        _signedVolume.Add(signedVolume);
+        HasInputs = true;
+
+        if (!_volume.IsFull)
+        {
+            return;
+        }
+
+        decimal totalVolume = _volume.Sum;
+        Value = totalVolume == 0m ? 0m : _signedVolume.Sum / totalVolume;
+        IsInitialized = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("Chaikin money flow needs bar range and volume, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("Chaikin money flow needs bar range and volume, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("Chaikin money flow is built from bars, whose range and volume cover the full period.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _signedVolume.Clear();
+        _volume.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// Chande momentum oscillator: what share of the period's movement went one way, from -100 to 100 (R7.8).
 ///
 /// <para>
