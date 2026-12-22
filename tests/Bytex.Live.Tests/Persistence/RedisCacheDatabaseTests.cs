@@ -312,6 +312,44 @@ public sealed class RedisCacheDatabaseTests
     }
 
     [Fact]
+    public void Corrupt_currency_instrument_or_order_list_entries_are_skipped_without_hiding_healthy_entries()
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        Instrument instrument = Instrument();
+        db.AddCurrency(Currencies.USDT);
+        db.AddInstrument(instrument);
+        Order entry = Submitted(instrument, "O-ENTRY");
+        Order exit = Submitted(instrument, "O-EXIT");
+        db.AddOrderList(new OrderList(new OrderListId("OL-1"), [entry, exit]));
+
+        // Inject corrupt JSON / empty object records alongside healthy ones.
+        store.SetAdd("bytex:TESTER-001:index:currencies", "!bad-empty");
+        store.StringSet("bytex:TESTER-001:currencies:!bad-empty", "{}"u8.ToArray());
+        store.SetAdd("bytex:TESTER-001:index:currencies", "!bad-json");
+        store.StringSet("bytex:TESTER-001:currencies:!bad-json", "not json"u8.ToArray());
+
+        store.SetAdd("bytex:TESTER-001:index:instruments", "!bad-empty");
+        store.StringSet("bytex:TESTER-001:instruments:!bad-empty", "{}"u8.ToArray());
+        store.SetAdd("bytex:TESTER-001:index:instruments", "!bad-json");
+        store.StringSet("bytex:TESTER-001:instruments:!bad-json", "not json"u8.ToArray());
+
+        store.SetAdd("bytex:TESTER-001:index:orderlists", "!bad-empty");
+        store.StringSet("bytex:TESTER-001:orderlists:!bad-empty", "{}"u8.ToArray());
+        store.SetAdd("bytex:TESTER-001:index:orderlists", "!bad-json");
+        store.StringSet("bytex:TESTER-001:orderlists:!bad-json", "not json"u8.ToArray());
+
+        Currency healthyCurrency = Assert.Single(db.LoadCurrencies());
+        Assert.Equal(Currencies.USDT, healthyCurrency);
+
+        Instrument healthyInstrument = Assert.Single(db.LoadInstruments());
+        Assert.Equal(instrument.Id, healthyInstrument.Id);
+
+        Dictionary<ClientOrderId, Order> loaded = new() { [entry.ClientOrderId] = entry, [exit.ClientOrderId] = exit };
+        OrderList healthyList = Assert.Single(db.LoadOrderLists(loaded));
+        Assert.Equal(new OrderListId("OL-1"), healthyList.Id);
+    }
+
+    [Fact]
     public void A_list_whose_orders_are_not_all_loaded_is_not_handed_back_as_a_shorter_one()
     {
         // A bracket missing a leg would read as a complete bracket to everything downstream, and the leg it is missing

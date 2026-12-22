@@ -86,9 +86,21 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         foreach (string id in _db.SetMembers(IndexKey("currencies")))
         {
             string? json = Text(_db.StringGet(Key("currencies", id)));
-            if (json is not null && JsonSerializer.Deserialize<CurrencyDto>(json, BytexJson.Options) is { } dto)
+            if (json is null)
             {
-                result.Add(new Currency(dto.Code, dto.Precision, dto.IsoCode, dto.Name, dto.Type));
+                continue;
+            }
+
+            try
+            {
+                if (JsonSerializer.Deserialize<CurrencyDto>(json, BytexJson.Options) is { } dto)
+                {
+                    result.Add(new Currency(dto.Code, dto.Precision, dto.IsoCode, dto.Name, dto.Type));
+                }
+            }
+            catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
+            {
+                _log.LogError(e, "Failed to rebuild {Kind} entry {EntryId} from the store", "currencies", id);
             }
         }
 
@@ -109,9 +121,18 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         List<Instrument> result = new();
         foreach (string id in _db.SetMembers(IndexKey("instruments")))
         {
-            if (Text(_db.StringGet(Key("instruments", id))) is { } json)
+            if (Text(_db.StringGet(Key("instruments", id))) is not { } json)
+            {
+                continue;
+            }
+
+            try
             {
                 result.Add(InstrumentJson.Deserialize(json));
+            }
+            catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
+            {
+                _log.LogError(e, "Failed to rebuild {Kind} entry {EntryId} from the store", "instruments", id);
             }
         }
 
@@ -319,28 +340,42 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         List<OrderList> result = new();
         foreach (string id in _db.SetMembers(IndexKey("orderlists")))
         {
-            if (Text(_db.StringGet(Key("orderlists", id))) is not { } json
-                || JsonSerializer.Deserialize<OrderListDto>(json, BytexJson.Options) is not { } dto)
+            if (Text(_db.StringGet(Key("orderlists", id))) is not { } json)
             {
                 continue;
             }
 
-            List<Order> members = new(dto.OrderIds.Count);
-            foreach (string orderId in dto.OrderIds)
+            try
             {
-                if (!orders.TryGetValue(new ClientOrderId(orderId), out Order? order))
+                if (JsonSerializer.Deserialize<OrderListDto>(json, BytexJson.Options) is not { } dto
+                    || string.IsNullOrWhiteSpace(dto.Id)
+                    || dto.OrderIds is null)
                 {
-                    _log.LogWarning("Cannot rebuild order list {OrderListId}: order {ClientOrderId} is not loaded", id, orderId);
-                    members.Clear();
-                    break;
+                    _log.LogError("Failed to rebuild {Kind} entry {EntryId} from the store: missing required order list fields", "orderlists", id);
+                    continue;
                 }
 
-                members.Add(order);
-            }
+                List<Order> members = new(dto.OrderIds.Count);
+                foreach (string orderId in dto.OrderIds)
+                {
+                    if (!orders.TryGetValue(new ClientOrderId(orderId), out Order? order))
+                    {
+                        _log.LogWarning("Cannot rebuild order list {OrderListId}: order {ClientOrderId} is not loaded", id, orderId);
+                        members.Clear();
+                        break;
+                    }
 
-            if (members.Count > 0)
+                    members.Add(order);
+                }
+
+                if (members.Count > 0)
+                {
+                    result.Add(new OrderList(new OrderListId(dto.Id), members));
+                }
+            }
+            catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
             {
-                result.Add(new OrderList(new OrderListId(dto.Id), members));
+                _log.LogError(e, "Failed to rebuild {Kind} entry {EntryId} from the store", "orderlists", id);
             }
         }
 
