@@ -1,0 +1,282 @@
+{
+  "schemaVersion": "2.0",
+  "id": "ironcodetrade-ichimoku-cmo-breakout",
+  "name": "Ichimoku Cloud + CMO Breakout",
+  "description": "Enters long when price breaks above the Ichimoku cloud top with Tenkan-sen above Kijun-sen and Chande Momentum Oscillator (CMO) confirming upward momentum; manages risk with an ATR-based stop, 2.5R profit target, and breakeven trail after 1R.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "trend",
+      "breakout",
+      "ichimoku",
+      "cmo",
+      "community"
+    ],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "cmoPeriod",
+      "type": "int",
+      "label": "CMO period",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "cmoMin",
+      "type": "decimal",
+      "label": "Minimum CMO",
+      "value": "15",
+      "min": "0",
+      "max": "60",
+      "step": "5"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "2.0",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "1.0",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "ichi",
+      "type": "ind.ichimoku",
+      "params": {
+        "conversion": 9,
+        "base": 26,
+        "spanB": 52
+      }
+    },
+    {
+      "id": "cmo",
+      "type": "ind.cmo",
+      "params": {
+        "period": {
+          "$param": "cmoPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "breakCloud",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "tkBull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "cmoBull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "cmoMin"
+        }
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2.5"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 180
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "ichi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "cmo:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakCloud:value"
+    },
+    {
+      "from": "ichi:cloudTop",
+      "to": "breakCloud:reference"
+    },
+    {
+      "from": "ichi:conversion",
+      "to": "tkBull:a"
+    },
+    {
+      "from": "ichi:base",
+      "to": "tkBull:b"
+    },
+    {
+      "from": "cmo:value",
+      "to": "cmoBull:a"
+    },
+    {
+      "from": "breakCloud:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "tkBull:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "cmoBull:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "ichi:cloudBottom",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "breakCloud",
+        "tkBull",
+        "cmoBull",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}

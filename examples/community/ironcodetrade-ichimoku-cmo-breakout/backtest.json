@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "ironcodetrade-ichimoku-cmo-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Ichimoku Cloud + CMO Breakout",
+      "payload": {
+        "documentPath": "examples/community/ironcodetrade-ichimoku-cmo-breakout/strategy.json",
+        "strategyId": "ironcodetrade-ichimoku-cmo-breakout-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
