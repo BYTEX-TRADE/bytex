@@ -517,6 +517,10 @@ public sealed class DocumentValidator
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.TransitionInvalid, $"Transition {t.From} → {t.To} fires on unknown port '{t.On}'."));
             }
+            else if (nodes[onNode].Disabled)
+            {
+                f.Add(new Finding(FindingLevel.Block, Codes.TransitionInvalid, $"Transition {t.From} → {t.To} fires on disabled node '{onNode}'.", onNode, onPort, Fix: $"Enable node '{onNode}', or trigger the transition from an active node."));
+            }
             else if (port.Kind is not (ValueKind.Pulse or ValueKind.Bool))
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.TransitionInvalid, $"Transition {t.From} → {t.To} must fire on a pulse or condition port, not {port.Kind}.", onNode, onPort));
