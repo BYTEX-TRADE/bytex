@@ -141,9 +141,19 @@ public class NodeBoundaryTests
     {
         using NodeHarness h = new();
         INodeEvaluator node = h.Create("cond.time.session", new { start = "08:00", end = "16:00", bars = 2, phase = "open" });
-        Assert.Equal(true, h.Eval(node, 480)["out"]);
+        Assert.Equal(true, h.Eval(node, 481)["out"]);
         Assert.Equal(false, h.Eval(node, 600)["out"]);
-        Assert.Equal(true, h.Eval(node, 480 + 1440)["out"]);
+        Assert.Equal(true, h.Eval(node, 481 + 1440)["out"]);
+    }
+
+    [Fact]
+    public void Open_window_starts_with_the_first_bar_that_closes_inside_the_session()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("cond.time.session", new { start = "08:00", end = "16:00", bars = 2, phase = "open" });
+        // Minute bars are close-stamped: the bar stamped 08:00 traded 07:59-08:00, before the session opened.
+        int[] open = Enumerable.Range(478, 8).Where(minute => h.Eval(node, minute)["out"] is true).ToArray();
+        Assert.Equal([481, 482], open);
     }
 
     [Fact]
