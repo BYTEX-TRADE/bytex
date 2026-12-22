@@ -1,0 +1,99 @@
+{
+  "engine": {
+    "runId": "saiyidinafadhailamal-breadth-vol-parity",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "closePositionsAtEnd": true,
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "OhlcPath",
+      "probSlippage": 0.1,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider",
+      "start": 1704081600000000000,
+      "end": 1796083200000000000
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider",
+      "start": 1704081600000000000,
+      "end": 1796083200000000000
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/4/last/provider",
+      "start": 1704081600000000000,
+      "end": 1796083200000000000
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSDT/hour/4/last/provider",
+      "start": 1704081600000000000,
+      "end": 1796083200000000000
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSDT/hour/4/last/provider",
+      "start": 1704081600000000000,
+      "end": 1796083200000000000
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSDT/hour/4/last/provider",
+      "start": 1704081600000000000,
+      "end": 1796083200000000000
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "BreadthVolParity.Strategy.BreadthVolParityRotation",
+      "payload": {
+        "strategyId": "BreadthVolParity-001",
+        "candleSeries": [
+          "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider",
+          "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider",
+          "bx-candle:v2/BINANCE/SOLUSDT/hour/4/last/provider",
+          "bx-candle:v2/BINANCE/BNBUSDT/hour/4/last/provider",
+          "bx-candle:v2/BINANCE/XRPUSDT/hour/4/last/provider",
+          "bx-candle:v2/BINANCE/LINKUSDT/hour/4/last/provider"
+        ],
+        "trendPeriod": 120,
+        "volatilityPeriod": 60,
+        "barsPerDay": 6,
+        "topK": 3,
+        "minBreadth": 0.50,
+        "targetDailyVol": 0.035,
+        "maxGrossExposure": 0.95,
+        "maxSingleAssetWeight": 0.40,
+        "rebalanceBars": 12,
+        "deadbandWeight": 0.05,
+        "drawdownThrottlePct": 8.0,
+        "drawdownReleasePct": 4.0,
+        "throttleScale": 0.50,
+        "minOrderNotional": 25,
+        "minDailyVolFloor": 0.005,
+        "closePositionsOnStop": false
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
