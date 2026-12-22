@@ -1,0 +1,499 @@
+{
+  "schemaVersion": "2.0",
+  "id": "apidm22-stretched-spring",
+  "name": "Stretched spring",
+  "description": "Long-only hourly BTC mean reversion with a latched setup: when price is statistically stretched below its 48-bar regression line and the regression fit is poor (range, not a clean downtrend), the setup latches; entry then waits for rejection confirmation \u2014 a bullish engulfing bar or a bullish pin bar \u2014 with money flow above its floor and rising. The latch resets if stretch reverts above -0.5 sigma or a clean trend forms (R-squared above 0.7). Stop under the 48-bar range low (0.5 ATR buffer), 2R target, breakeven trail after 1R, 72-bar time stop, 12-bar cooldown after a close.",
+  "metadata": {
+    "tags": [
+      "mean-reversion",
+      "btc",
+      "hourly"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "linregPeriod",
+      "type": "int",
+      "label": "Regression lookback (bars)",
+      "value": "48",
+      "min": "12",
+      "max": "240",
+      "step": "1"
+    },
+    {
+      "name": "zPeriod",
+      "type": "int",
+      "label": "Stretch z-score lookback (bars)",
+      "value": "96",
+      "min": "24",
+      "max": "480",
+      "step": "1"
+    },
+    {
+      "name": "zEntry",
+      "type": "decimal",
+      "label": "Enter when stretch z-score is below",
+      "value": "-1.5",
+      "min": "-4",
+      "max": "-0.5",
+      "step": "0.1"
+    },
+    {
+      "name": "r2Cap",
+      "type": "decimal",
+      "label": "Regression R-squared cap (range filter)",
+      "value": "0.35",
+      "min": "0.05",
+      "max": "0.95",
+      "step": "0.05"
+    },
+    {
+      "name": "mfiFloor",
+      "type": "decimal",
+      "label": "MFI floor",
+      "value": "25",
+      "min": "5",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Buffer under range low (ATR)",
+      "value": "0.5",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "trend",
+      "type": "ind.linreg",
+      "params": {
+        "period": {
+          "$param": "linregPeriod"
+        }
+      }
+    },
+    {
+      "id": "stretch",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "stretchZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      }
+    },
+    {
+      "id": "mfi",
+      "type": "ind.mfi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "mfiSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": 3
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "stretched",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "zEntry"
+        }
+      }
+    },
+    {
+      "id": "ranging",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "r2Cap"
+        }
+      }
+    },
+    {
+      "id": "flowFloor",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "mfiFloor"
+        }
+      }
+    },
+    {
+      "id": "flowUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "engulf",
+      "type": "cond.pattern.engulfing",
+      "params": {
+        "direction": "bullish"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 12,
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "setupA",
+      "type": "cond.all"
+    },
+    {
+      "id": "setupB",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 72
+      }
+    },
+    {
+      "id": "range",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "linregPeriod"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "setupLatch",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "reverted",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "-0.5"
+      }
+    },
+    {
+      "id": "trendFormed",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0.7"
+      }
+    },
+    {
+      "id": "resetSetup",
+      "type": "cond.any"
+    },
+    {
+      "id": "pin",
+      "type": "cond.pattern.pinBar",
+      "params": {
+        "direction": "bullish"
+      }
+    },
+    {
+      "id": "confirm",
+      "type": "cond.any"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "mfi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "engulf:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "stretch:value"
+    },
+    {
+      "from": "trend:value",
+      "to": "stretch:reference"
+    },
+    {
+      "from": "stretch:value",
+      "to": "stretchZ:value"
+    },
+    {
+      "from": "mfi:value",
+      "to": "mfiSlope:value"
+    },
+    {
+      "from": "stretchZ:value",
+      "to": "stretched:a"
+    },
+    {
+      "from": "trend:rSquared",
+      "to": "ranging:a"
+    },
+    {
+      "from": "mfi:value",
+      "to": "flowFloor:a"
+    },
+    {
+      "from": "mfiSlope:value",
+      "to": "flowUp:a"
+    },
+    {
+      "from": "stretched:out",
+      "to": "setupA:a"
+    },
+    {
+      "from": "ranging:out",
+      "to": "setupA:b"
+    },
+    {
+      "from": "setupB:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "range:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "range:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "setupA:out",
+      "to": "setupLatch:set"
+    },
+    {
+      "from": "stretchZ:value",
+      "to": "reverted:a"
+    },
+    {
+      "from": "trend:rSquared",
+      "to": "trendFormed:a"
+    },
+    {
+      "from": "reverted:out",
+      "to": "resetSetup:a"
+    },
+    {
+      "from": "trendFormed:out",
+      "to": "resetSetup:b"
+    },
+    {
+      "from": "resetSetup:out",
+      "to": "setupLatch:reset"
+    },
+    {
+      "from": "setupLatch:out",
+      "to": "setupB:a"
+    },
+    {
+      "from": "flowFloor:out",
+      "to": "setupB:c"
+    },
+    {
+      "from": "flowUp:out",
+      "to": "setupB:d"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "bars:bars",
+      "to": "pin:bars"
+    },
+    {
+      "from": "engulf:out",
+      "to": "confirm:a"
+    },
+    {
+      "from": "pin:out",
+      "to": "confirm:b"
+    },
+    {
+      "from": "confirm:out",
+      "to": "setupB:b"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "stretched",
+        "ranging",
+        "flowFloor",
+        "flowUp",
+        "engulf",
+        "setupA",
+        "setupB",
+        "entry",
+        "reverted",
+        "trendFormed",
+        "resetSetup",
+        "pin",
+        "confirm"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
