@@ -146,6 +146,82 @@ public sealed class DoubleExponentialMovingAverage : MovingAverage
     }
 }
 
+/// <summary>
+/// Kaufman's adaptive moving average (KAMA). The smoothing constant interpolates between the slow and fast
+/// EMA constants by the efficiency ratio - absolute net change over the lookback divided by the summed
+/// absolute bar-to-bar changes - and the interpolation is squared, so a clean trend tracks price closely
+/// while a noisy, directionless path barely moves the average. The seed is the mean of the first
+/// <c>period</c> inputs; the first adaptive value arrives on input <c>period + 1</c>, which is when
+/// <see cref="Indicator.IsInitialized"/> turns true. A flat price path has an efficiency ratio of zero.
+/// </summary>
+public sealed class KaufmanAdaptiveMovingAverage : MovingAverage
+{
+    public new const int DefaultPeriod = 10;
+
+    public const int DefaultFastPeriod = 2;
+
+    public const int DefaultSlowPeriod = 30;
+
+    private readonly RollingWindow _window;
+    private readonly decimal _fastAlpha;
+    private readonly decimal _slowAlpha;
+
+    public KaufmanAdaptiveMovingAverage(
+        int period = DefaultPeriod,
+        int fastPeriod = DefaultFastPeriod,
+        int slowPeriod = DefaultSlowPeriod,
+        PriceType priceType = PriceType.Last)
+        : base("KAMA", period, priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        _fastAlpha = 2m / (fastPeriod + 1);
+        _slowAlpha = 2m / (slowPeriod + 1);
+        _window = new RollingWindow(period + 1);
+    }
+
+    public int FastPeriod { get; }
+
+    public int SlowPeriod { get; }
+
+    /// <summary>The efficiency ratio behind the most recent smoothing constant; zero before initialization.</summary>
+    public decimal EfficiencyRatio { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _window.Add(value);
+        HasInputs = true;
+        Count++;
+
+        if (Count <= Period)
+        {
+            // Seed: the mean of the first window, reported as the running mean while it fills.
+            Value = _window.Average;
+            return;
+        }
+
+        decimal path = 0m;
+        for (int i = 1; i < _window.Count; i++)
+        {
+            path += Math.Abs(_window[i] - _window[i - 1]);
+        }
+
+        EfficiencyRatio = path == 0m ? 0m : Math.Abs(value - _window[0]) / path;
+        decimal smoothing = EfficiencyRatio * (_fastAlpha - _slowAlpha) + _slowAlpha;
+        Value += smoothing * smoothing * (value - Value);
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _window.Clear();
+        EfficiencyRatio = 0m;
+    }
+}
+
 public sealed class HullMovingAverage : MovingAverage
 {
     private readonly WeightedMovingAverage _half;
