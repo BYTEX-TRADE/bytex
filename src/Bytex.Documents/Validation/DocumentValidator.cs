@@ -185,7 +185,8 @@ public sealed class DocumentValidator
     internal ValidationReport ValidateConfigured(DocumentStrategyConfig config)
     {
         StrategyDocument doc = config.Document;
-        ValidationReport saved = Validate(doc);
+        EmptyValidationContext context = new(config.Environment ?? TradingEnvironment.Backtest);
+        ValidationReport saved = Validate(doc, context);
         if (!saved.IsValid || config.ParameterOverrides is not { Count: > 0 } overrides)
         {
             return saved;
@@ -207,7 +208,7 @@ public sealed class DocumentValidator
         {
             Parameters = doc.Parameters.Select(p => overrides.TryGetValue(p.Name, out decimal value)
                 ? p with { Value = DocumentJson.FormatDecimal(value) } : p).ToList(),
-        });
+        }, context);
     }
 
     private static bool Named<T>(string text) where T : struct, Enum =>
