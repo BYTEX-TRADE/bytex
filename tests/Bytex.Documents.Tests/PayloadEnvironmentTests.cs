@@ -83,6 +83,45 @@ public sealed class PayloadEnvironmentTests
         Assert.Null(strategy.Config.Environment);
     }
 
+    [Fact]
+    public void Validate_configured_applies_the_configured_live_environment_to_semantic_checks()
+    {
+        const string aiDocJson = """
+            {
+              "schemaVersion": "2.0",
+              "id": "live-ai-check",
+              "name": "Live AI check",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "parameters": [],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "news", "type": "event.proximity", "params": { "before": 30, "after": 30, "includeAiClassified": true } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "news:near", "to": "buy:trigger" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        string payloadJson = $$"""{ "environment": "live", "document": {{aiDocJson}} }""";
+        StrategyDefinition definition = new(DocumentStrategyProvider.ProviderId, "live-ai-check", JsonDocument.Parse(payloadJson).RootElement.Clone());
+        DocumentStrategyProvider provider = new();
+
+        ValidationResult result = provider.Validate(definition);
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.Contains("AI-classified", StringComparison.OrdinalIgnoreCase));
+
+        DocumentStrategyConfig liveConfig = new()
+        {
+            Document = DocumentJson.Deserialize(aiDocJson),
+            Environment = TradingEnvironment.Live,
+        };
+        Assert.Throws<InvalidOperationException>(() => new DocumentStrategy(liveConfig));
+    }
+
     [Theory]
     [MemberData(nameof(ShapesWithoutAnEnvironment))]
     public void Every_shape_reads_the_same_document(string shape)
