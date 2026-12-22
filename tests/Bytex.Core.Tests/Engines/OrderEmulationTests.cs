@@ -240,6 +240,37 @@ public class OrderEmulationTests
     }
 
     [Fact]
+    public void Releasing_an_emulated_order_preserves_its_original_sizing_reference_for_market_orders()
+    {
+        ExecHarness h = new();
+        StopMarketOrder stop = StopMarketOrder.Create(Emulated("E-1", OrderSide.Buy), Price.Parse("51000.00"));
+        stop.SetSizingReferencePrice(50000.25m);
+        h.Submit(stop);
+
+        Traded(h, "51100.00");
+
+        Order released = Routed(h);
+        Assert.Equal(50000.25m, released.InitEvent.SizingReferencePrice);
+        Assert.Equal(Price.Parse("51100.00"), Assert.Single(released.Events.OfType<OrderReleased>()).ReleasedPrice);
+        Assert.Same(released, h.Cache.Order(stop.ClientOrderId));
+    }
+
+    [Fact]
+    public void Releasing_an_emulated_order_preserves_its_original_sizing_reference_for_limit_orders()
+    {
+        ExecHarness h = new();
+        StopLimitOrder stop = StopLimitOrder.Create(Emulated("E-2", OrderSide.Sell), Price.Parse("49000.00"), Price.Parse("49500.00"));
+        stop.SetSizingReferencePrice(50000.25m);
+        h.Submit(stop);
+
+        Traded(h, "49400.00");
+
+        Order released = Routed(h);
+        Assert.Equal(50000.25m, released.InitEvent.SizingReferencePrice);
+        Assert.Equal(Price.Parse("49000.00"), released.Price);
+    }
+
+    [Fact]
     public void A_released_order_keeps_what_its_owner_gave_it()
     {
         ExecHarness h = new();
