@@ -415,6 +415,63 @@ public sealed class GateDataClientTests
         Assert.Equal(UnixNanos.FromSeconds(1790380800), funding.NextFundingTime);
     }
 
+    // ----- fractional contract sizes -----
+
+    // The venue truncates every derivative size toward zero unless the connection or request carries the
+    // X-Gate-Size-Decimal: 1 header, documented in its futures changelog of 2025-12-09. The stub answers the way the
+    // venue does, with the payload recorded on a connection with or without that header.
+    private static bool AsksForDecimalSizes(IReadOnlyDictionary<string, string> headers) =>
+        headers.TryGetValue("X-Gate-Size-Decimal", out string? flag) && flag == "1";
+
+    [Fact]
+    public async Task A_fractional_contract_quote_keeps_the_tenths_of_a_contract()
+    {
+        // ETH_USDT contracts are 0.01 ETH and trade in tenths. The recorded best bid is 4633.4 contracts, which is
+        // 46.334 ETH, and the best ask is 0.1 contract, which is 0.001 ETH. Truncated, the ask reads as empty.
+        await using Rig rig = await ConnectAsync(GateProductType.Futures);
+        await Client(rig).SubscribeAsync(Commands.Quotes(MarketKey.Parse("bx-market:v2/GATE/ETH_USDT")), CancellationToken.None);
+        await rig.Session.ReceiveTextAsync();
+
+        await rig.Session.SendTextAsync(AsksForDecimalSizes(rig.Session.Headers)
+            ? GatePayloads.FuturesFractionalBookTicker
+            : GatePayloads.FuturesFractionalBookTickerTruncated);
+        QuoteTick quote = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+
+        Assert.Equal(1391.22m, quote.Bid.Value);
+        Assert.Equal(46.334m, quote.BidSize.Value);
+        Assert.Equal(0.001m, quote.AskSize.Value);
+    }
+
+    [Fact]
+    public async Task A_fractional_contract_rest_trade_keeps_its_size_and_its_side()
+    {
+        // A tenth of a contract sold is size -0.1. Truncated to 0, the sign that carries the taker's side is gone
+        // too, and the sale is reported as a buy of nothing.
+        await using Rig rig = await ConnectAsync(GateProductType.Futures);
+        rig.Server.Handler = new Routes()
+            .On("GET", "/api/v4/futures/usdt/contracts", GatePayloads.FuturesContracts)
+            .On("GET", "/api/v4/futures/usdt/trades", r => StubResponse.Json(AsksForDecimalSizes(r.Headers)
+                ? GatePayloads.FuturesFractionalTrades
+                : GatePayloads.FuturesFractionalTradesTruncated))
+            .Handle;
+
+        await Client(rig).RequestAsync(
+            Commands.RequestTrades(MarketKey.Parse("bx-market:v2/GATE/ETH_USDT")),
+            CancellationToken.None);
+
+        DataResponse response = await rig.Sink.NextResponseAsync();
+        Assert.Null(response.Error);
+        Assert.Equal(2, response.Data.Count);
+
+        TradeTick bought = Assert.IsType<TradeTick>(response.Data[0]);
+        Assert.Equal(AggressorSide.Buyer, bought.Aggressor);
+        Assert.Equal(0.001m, bought.Size.Value);
+
+        TradeTick sold = Assert.IsType<TradeTick>(response.Data[1]);
+        Assert.Equal(AggressorSide.Seller, sold.Aggressor);
+        Assert.Equal(0.001m, sold.Size.Value);
+    }
+
     // ----- delivery -----
 
     [Fact]

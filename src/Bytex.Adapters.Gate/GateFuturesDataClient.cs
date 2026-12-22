@@ -83,6 +83,7 @@ public class GateFuturesDataClient : DataClientBase
                 Headers = GateFuturesVenue.DecimalSizes,
                 PingMessage = GateStream.Ping(GateStream.FuturesPrefix),
                 PingInterval = GateVenue.DefaultPingInterval,
+                Headers = GateStream.DecimalSizes,
             },
             Log)
         {
