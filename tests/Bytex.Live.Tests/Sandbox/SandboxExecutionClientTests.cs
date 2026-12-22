@@ -608,6 +608,38 @@ public sealed class SandboxExecutionClientTests
         Assert.Equal(specified ? OrderStatus.Filled : OrderStatus.Denied, order.Status);
     }
 
+    [Theory]
+    [InlineData(TriggerType.MarkPrice)]
+    [InlineData(TriggerType.IndexPrice)]
+    public async Task A_paper_reference_stop_triggers_on_its_own_price_stream(TriggerType type)
+    {
+        // The simulated exchange judges a mark or index stop only on that price (the backtest feeds it the same
+        // updates). A paper venue that never passes them on leaves such a stop resting forever.
+        using Harness h = new();
+        await h.ConnectAsync();
+        void Reference(decimal price, int seconds)
+        {
+            UnixNanos when = _t0.Add(TimeSpan.FromSeconds(seconds));
+            h.Clock.SetTime(when);
+            h.TradingRuntime.MarketDataService.OnData(type == TriggerType.MarkPrice
+                ? new MarkPriceUpdate(h.Instrument.Id, h.Instrument.MakePrice(price), when, when)
+                : new IndexPriceUpdate(h.Instrument.Id, h.Instrument.MakePrice(price), when, when));
+        }
+
+        h.Quote(100m, 100.1m, 1);
+        Reference(100m, 1);
+        StopMarketOrder order = h.Strategy.Orders.StopMarket(h.Instrument.Id, OrderSide.Sell, h.Instrument.MakeQuantity(1m), h.Instrument.MakePrice(99m), type);
+        h.Strategy.Submit(order);
+        h.Quote(98m, 98.1m, 2); // The touch alone does not trigger a reference stop.
+        h.Quote(99.3m, 99.4m, 3);
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+
+        Reference(98.9m, 4);
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal(99.3m, Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>()).LastPx.Value);
+    }
+
     [Fact]
     public async Task Funding_is_applied_once_per_published_update_only_while_connected()
     {

@@ -256,6 +256,8 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         if (_restored) { RequireFreshMarket(); }
 
         Subscribe($"data.funding.{Venue}.*", m => OnMarketData((IData)m));
+        Subscribe($"data.mark.{Venue}.*", m => OnMarketData((IData)m));
+        Subscribe($"data.index.{Venue}.*", m => OnMarketData((IData)m));
         Subscribe($"data.quotes.{Venue}.*", m => OnMarketData((IData)m));
         Subscribe($"data.trades.{Venue}.*", m => OnMarketData((IData)m));
         Subscribe(Topics.AllBars, m =>
@@ -594,6 +596,12 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         {
             case FundingRateUpdate funding:
                 _exchange.ProcessFundingRate(funding);
+                break;
+            case MarkPriceUpdate mark:
+                _exchange.ProcessReference(mark.MarketKey, TriggerType.MarkPrice, mark.Value, mark.EventTime);
+                break;
+            case IndexPriceUpdate index:
+                _exchange.ProcessReference(index.MarketKey, TriggerType.IndexPrice, index.Value, index.EventTime);
                 break;
             case QuoteTick quote:
                 _exchange.ProcessQuoteTick(quote);
