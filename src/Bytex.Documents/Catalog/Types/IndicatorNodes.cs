@@ -22,6 +22,7 @@ internal static class IndicatorNodes
         yield return Single("ind.ema", "EMA", "Exponential moving average", "EMA {period}", p => new ExponentialMovingAverage(p.Int("period", 20), PriceTypeOf(p)), i => ((ExponentialMovingAverage)i).Value, P.Int("period", 20));
         yield return Single("ind.wma", "WMA", "Weighted moving average", "WMA {period}", p => new WeightedMovingAverage(p.Int("period", 20), PriceTypeOf(p)), i => ((WeightedMovingAverage)i).Value, P.Int("period", 20));
         yield return Single("ind.dema", "DEMA", "Double exponential moving average", "DEMA {period}", p => new DoubleExponentialMovingAverage(p.Int("period", 20), PriceTypeOf(p)), i => ((DoubleExponentialMovingAverage)i).Value, P.Int("period", 20));
+        yield return Single("ind.kama", "KAMA", "Kaufman adaptive moving average", "KAMA {period}", p => new KaufmanAdaptiveMovingAverage(p.Int("period", 10), PriceTypeOf(p), p.Int("fastPeriod", KaufmanAdaptiveMovingAverage.DefaultFastPeriod), p.Int("slowPeriod", KaufmanAdaptiveMovingAverage.DefaultSlowPeriod)), i => ((KaufmanAdaptiveMovingAverage)i).Value, P.Int("period", 10), P.Int("fastPeriod", KaufmanAdaptiveMovingAverage.DefaultFastPeriod), P.Int("slowPeriod", KaufmanAdaptiveMovingAverage.DefaultSlowPeriod));
         yield return Single("ind.hma", "HMA", "Hull moving average", "HMA {period}", p => new HullMovingAverage(p.Int("period", 20), PriceTypeOf(p)), i => ((HullMovingAverage)i).Value, P.Int("period", 20));
         yield return Single("ind.vwap", "VWAP", "Volume-weighted average price, resetting daily", "VWAP (daily)", _ => new VolumeWeightedAveragePrice(), i => ((VolumeWeightedAveragePrice)i).Value);
         yield return Single("ind.rsi", "RSI", "Relative strength index, 0 to 100", "RSI {period}", p => new RelativeStrengthIndex(p.Int("period", 14), PriceTypeOf(p)), i => ((RelativeStrengthIndex)i).Value, P.Int("period", 14));
@@ -197,6 +198,7 @@ internal static class IndicatorNodes
         ["ind.wma:value"] = (PortUnit.Price, null, null),
         ["ind.dema:value"] = (PortUnit.Price, null, null),
         ["ind.hma:value"] = (PortUnit.Price, null, null),
+        ["ind.kama:value"] = (PortUnit.Price, null, null),
         ["ind.vwap:value"] = (PortUnit.Price, null, null),
         ["ind.rsi:value"] = (PortUnit.Percent, 0m, 100m),
         ["ind.roc:value"] = (PortUnit.Percent, null, null),

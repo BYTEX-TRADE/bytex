@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Kaufman's adaptive moving average (`KaufmanAdaptiveMovingAverage`, factory name `KAMA`, document node `ind.kama`): an exponential average whose smoothing constant follows the efficiency ratio of the last period, so it tracks a trend closely and nearly stops in noise. The first value is on bar `period + 1`, seeded with the simple average of the first period, and `EfficiencyRatio` exposes the ratio itself.
+
 ## [1.0.1]
 
 ### Engine and SDK

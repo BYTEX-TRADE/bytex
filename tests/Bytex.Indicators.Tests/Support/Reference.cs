@@ -362,6 +362,44 @@ internal static class Reference
         return (upValues, downValues);
     }
 
+    /// <summary>
+    /// Kaufman's adaptive moving average from the published formula: efficiency ratio over the period,
+    /// smoothing constant [ER * (2/3 - 2/31) + 2/31]^2, seeded with the simple average of the first
+    /// period so the first value is at index period. Recomputed from the raw series at every index.
+    /// </summary>
+    public static decimal?[] Kama(IReadOnlyList<decimal> x, int period)
+    {
+        decimal?[] result = new decimal?[x.Count];
+        decimal kama = 0m;
+        for (int i = period; i < x.Count; i++)
+        {
+            decimal volatility = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                volatility += Math.Abs(x[j] - x[j - 1]);
+            }
+
+            decimal efficiency = volatility == 0m ? 0m : Math.Abs(x[i] - x[i - period]) / volatility;
+            decimal smoothing = efficiency * (2m / 3m - 2m / 31m) + 2m / 31m;
+            smoothing *= smoothing;
+            if (i == period)
+            {
+                decimal seed = 0m;
+                for (int j = 0; j < period; j++)
+                {
+                    seed += x[j];
+                }
+
+                kama = seed / period;
+            }
+
+            kama += smoothing * (x[i] - kama);
+            result[i] = kama;
+        }
+
+        return result;
+    }
+
     /// <summary>Square root by interval halving; slow, but obviously correct and independent of the engine's Newton iteration.</summary>
     public static decimal SqrtByBisection(decimal value)
     {
