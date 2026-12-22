@@ -150,7 +150,9 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
     private readonly Dictionary<MarketKey, QuoteTick> _freshQuotes = new();
     private readonly Dictionary<MarketKey, int> _seenBookUpdates = new();
     private readonly HashSet<MarketKey> _freshBars = new();
-    private readonly Dictionary<MarketKey, (int BookRevision, QuoteTick? Quote)> _recoveryTouches = new();
+    private readonly Dictionary<MarketKey, (int BookRevision, RecoveryQuote? Quote)> _recoveryTouches = new();
+
+    private readonly record struct RecoveryQuote(UnixNanos EventTime, decimal Bid, decimal Ask, decimal BidSize, decimal AskSize);
 
     // Indicators retain their history. Only the executable venue loses its previous prices.
     internal void RequireFreshMarket()
@@ -675,8 +677,9 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             }
             else if (CurrentQuote(market) is { } quote)
             {
-                // Distinct bids and asks can share an exchange timestamp. A later receipt alone is a replay.
-                if (NewRecoveryTouch(market, (0, quote with { CreatedTime = default })))
+                // Receipt time and display precision can change without any new liquidity.
+                RecoveryQuote revision = new(quote.EventTime, quote.Bid.Value, quote.Ask.Value, quote.BidSize.Value, quote.AskSize.Value);
+                if (NewRecoveryTouch(market, (0, revision)))
                 {
                     _exchange.ProcessQuoteTick(quote);
                 }
@@ -692,7 +695,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         SaveCheckpoint();
     }
 
-    private bool NewRecoveryTouch(MarketKey id, (int BookRevision, QuoteTick? Quote) touch)
+    private bool NewRecoveryTouch(MarketKey id, (int BookRevision, RecoveryQuote? Quote) touch)
     {
         if (_recoveryTouches.TryGetValue(id, out var previous) && previous == touch) { return false; }
         _recoveryTouches[id] = touch;
