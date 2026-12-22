@@ -1,0 +1,396 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "hour",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 4
+    }
+  ],
+  "description": "Long-only pullback: EMA21 > EMA34 > EMA90 with close above EMA90 and within 2% above EMA21, entering when Stochastic %K(5) crosses above %D(3) while %K is below 40. Stop 2.5 ATR, target 3R, no breakeven trail, 60-bar time stop.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "ema21:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema34:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema90:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "stoch:bars"
+    },
+    {
+      "from": "ema21:value",
+      "to": "ema21cap:a"
+    },
+    {
+      "from": "ema21:value",
+      "to": "stackFast:a"
+    },
+    {
+      "from": "ema34:value",
+      "to": "stackFast:b"
+    },
+    {
+      "from": "ema34:value",
+      "to": "stackSlow:a"
+    },
+    {
+      "from": "ema90:value",
+      "to": "stackSlow:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveTrend:a"
+    },
+    {
+      "from": "ema90:value",
+      "to": "aboveTrend:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "inPullback:a"
+    },
+    {
+      "from": "ema21cap:value",
+      "to": "inPullback:b"
+    },
+    {
+      "from": "stoch:k",
+      "to": "stochLow:a"
+    },
+    {
+      "from": "stoch:k",
+      "to": "stochCross:value"
+    },
+    {
+      "from": "stoch:d",
+      "to": "stochCross:reference"
+    },
+    {
+      "from": "stackFast:out",
+      "to": "trendOk:a"
+    },
+    {
+      "from": "stackSlow:out",
+      "to": "trendOk:b"
+    },
+    {
+      "from": "aboveTrend:out",
+      "to": "trendOk:c"
+    },
+    {
+      "from": "inPullback:out",
+      "to": "trendOk:d"
+    },
+    {
+      "from": "trendOk:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "stochLow:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "stochCross:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrDist:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrDist:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "adhais23-ema-stack-stoch-pullback",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/GATE/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "tags": [
+      "pullback",
+      "ema",
+      "stochastic",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "EMA stack stochastic pullback (BTCUSDT 4h)",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "ema21",
+      "params": {
+        "period": 21
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "ema34",
+      "params": {
+        "period": 34
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "ema90",
+      "params": {
+        "period": 90
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "stoch",
+      "params": {
+        "d": 3,
+        "k": 5
+      },
+      "type": "ind.stoch"
+    },
+    {
+      "id": "ema21cap",
+      "params": {
+        "op": "multiply",
+        "value": "1.02"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "stackFast",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "stackSlow",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "aboveTrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "inPullback",
+      "params": {
+        "op": "lt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "stochLow",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "stochCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "stochCross",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "trendOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "atrDist",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "atrMult"
+        }
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "stopPrice",
+      "params": {
+        "op": "subtract"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "3"
+        },
+        "timeStopBars": 60,
+        "trail": {
+          "enabled": false
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Stop distance (ATR)",
+      "max": "5",
+      "min": "0.5",
+      "name": "atrMult",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "2.5"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1"
+    },
+    {
+      "label": "Stochastic %K cap",
+      "max": "90",
+      "min": "10",
+      "name": "stochCap",
+      "step": "1",
+      "type": "decimal",
+      "value": "40"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "stackFast",
+        "stackSlow",
+        "aboveTrend",
+        "inPullback",
+        "stochLow",
+        "stochCross",
+        "trendOk",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
