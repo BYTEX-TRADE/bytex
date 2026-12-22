@@ -506,4 +506,95 @@ public class ModuleHostTests
         host.RemoveRuntimeModule(other.RuntimeModuleId);
         Assert.Empty(h.TradingRuntime.MarketDataService.SubscribedTopics);
     }
+
+    private sealed class FailingNeedyStrategy : ProbeStrategy, INeedsOrderSchedules
+    {
+        private readonly OrderSchedule _first;
+
+        public FailingNeedyStrategy(string id, OrderSchedule first, params MarketKey[] claims)
+            : base(new StrategyConfig { StrategyId = new StrategyId(id), OmsType = OmsType.Hedging, ExternalOrderClaims = claims }) =>
+            _first = first;
+
+        public IEnumerable<OrderSchedule> RequiredOrderSchedules()
+        {
+            yield return _first;
+            throw new InvalidOperationException("schedule discovery failed");
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Add_strategy_rolls_back_strategy_claims_and_yielded_schedule_when_schedule_discovery_throws(bool hostRunning)
+    {
+        using TradingRuntimeHarness h = new();
+        ModuleHost host = h.TradingRuntime.ModuleHost;
+        if (hostRunning)
+        {
+            host.Start();
+        }
+
+        TwapSchedule yielded = NewTwap();
+        FailingNeedyStrategy failing = new("S-FAIL", yielded, TestIds.BtcUsdt);
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => host.AddStrategy(failing));
+        Assert.Equal("schedule discovery failed", error.Message);
+
+        Assert.Empty(host.Strategies);
+        Assert.Empty(host.OrderSchedules);
+        Assert.False(host.RemoveStrategy(failing.StrategyId));
+        Assert.Equal(ComponentState.Disposed, failing.State);
+        Assert.Equal(ComponentState.Disposed, yielded.State);
+
+        // The strategy ID, external order claim and schedule ID must be free again.
+        NeedyStrategy replacement = new("S-FAIL", NewTwap);
+        host.AddStrategy(NewStrategy("S-CLAIM", OmsType.Hedging, TestIds.BtcUsdt));
+        host.RemoveStrategy(new StrategyId("S-CLAIM"));
+        host.AddStrategy(replacement);
+        Assert.Single(host.Strategies);
+        Assert.Single(host.OrderSchedules);
+    }
+
+    [Fact]
+    public void Add_strategy_rollback_preserves_a_preexisting_host_schedule()
+    {
+        using TradingRuntimeHarness h = new();
+        ModuleHost host = h.TradingRuntime.ModuleHost;
+        TwapSchedule hostOwned = NewTwap();
+        host.AddOrderSchedule(hostOwned);
+
+        FailingNeedyStrategy failing = new("S-FAIL", NewTwap(), TestIds.BtcUsdt);
+        Assert.Throws<InvalidOperationException>(() => host.AddStrategy(failing));
+
+        Assert.Empty(host.Strategies);
+        Assert.Equal(ComponentState.Disposed, failing.State);
+        Assert.Same(hostOwned, Assert.Single(host.OrderSchedules));
+        Assert.NotEqual(ComponentState.Disposed, hostOwned.State);
+
+        host.AddStrategy(NewStrategy("S-CLAIM", OmsType.Unspecified, TestIds.BtcUsdt));
+        Assert.Single(host.Strategies);
+    }
+
+    private sealed class BrokenSchedule : OrderSchedule
+    {
+        protected override void OnOrder(Order order) { }
+
+        protected override void OnStart() => throw new InvalidOperationException("schedule start failed");
+    }
+
+    [Fact]
+    public void A_failed_schedule_start_releases_the_schedule_and_its_requesting_strategy()
+    {
+        using TradingRuntimeHarness h = new();
+        var host = h.TradingRuntime.ModuleHost;
+        host.Start();
+        BrokenSchedule schedule = new();
+        var strategy = new NeedyStrategy("S-FAIL", () => schedule);
+        var error = Assert.Throws<InvalidOperationException>(() => host.AddStrategy(strategy));
+        Assert.Equal("schedule start failed", error.Message);
+        Assert.Empty(host.Strategies);
+        Assert.Empty(host.OrderSchedules);
+        Assert.True(schedule.IsDisposed);
+        Assert.True(strategy.IsDisposed);
+    }
 }
