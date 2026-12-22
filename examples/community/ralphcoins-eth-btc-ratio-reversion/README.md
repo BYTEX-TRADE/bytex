@@ -6,20 +6,20 @@ ETH and BTC move together most of the time, but the ETH/BTC ratio swings around 
 |---|---|
 | Traded market | `bx-market:v2/KUCOIN/ETH-USDT`, spot, long only |
 | Read-only market | `bx-market:v2/KUCOIN/BTC-USDT`, spot |
-| Timeframe | one-day UTC candles on both markets, evaluated when the ETH day closes |
+| Timeframe | one-day UTC candles on both markets, evaluated when the ETH bar closes; the BTC close read at that point is the previous UTC day's close |
 | Format | version 2 strategy document, no C# |
 | Engine | commit `a0e400c3438e29dd0839bca6b081491c097606b2` (0.11.0), .NET SDK 10.0.405 |
 
 ## The idea in one paragraph
 
-A relative-value trade needs two prices. Here the first is ETH/USDT and the second is BTC/USDT; their ratio is one series. The z-score of that ratio over the last 20 daily closes tells us how far today's ratio sits from its own recent mean, in units of its own recent standard deviation. A reading below −2 says ETH has sold off against BTC by an unusually large amount compared with the previous month. The strategy buys ETH/USDT at the next day's open and exits when the ratio closes back at its mean (z ≥ 0), when the protective stop is hit, or after 30 days. It is a relative-value reversion trade, not a trend or breakout signal on ETH alone, and it uses no oscillators, crossovers or chart patterns.
+A relative-value trade needs two prices. Here the first is ETH/USDT and the second is BTC/USDT; their ratio is one series. The strategy is evaluated on each completed ETH daily bar. At each timestamp the ETH bar is processed before the BTC bar, so when the ratio is computed on an ETH bar's close, `ethBars:close` is today's ETH close while `btcBars:close` still holds the previous UTC day's BTC close; the ratio is therefore today's ETH close divided by the previous UTC day's BTC close. The z-score of that ratio over the last 20 daily values tells us how far the current ratio sits from its own recent mean, in units of its own recent standard deviation. A reading below −2 says ETH has sold off against BTC by an unusually large amount compared with the previous month. The strategy buys ETH/USDT at the next day's open and exits when the ratio closes back at its mean (z ≥ 0), when the protective stop is hit, or after 30 days. It is a relative-value reversion trade, not a trend or breakout signal on ETH alone, and it uses no oscillators, crossovers or chart patterns.
 
 ## Rules
 
 | Step | Rule |
 |---|---|
-| Ratio | ETH close ÷ BTC close on the same UTC day |
-| Reading | `ind.zscore` over the last **20** daily ratios, population standard deviation, including today's close (0 when the deviation is zero) |
+| Ratio | today's ETH close ÷ the previous UTC day's BTC close (at each timestamp the ETH bar is evaluated before the BTC bar, so `btcBars:close` is the prior UTC day's close) |
+| Reading | `ind.zscore` over the last **20** daily ratios, population standard deviation, including the current ETH day's ratio (0 when the deviation is zero) |
 | Entry | ratio z-score **≤ −2.0**; market buy ETH/USDT on the next daily open, only when flat |
 | Exit | ratio z-score **≥ 0.0** (market close), or the resting stop, or the 30-bar time stop, whichever comes first |
 | Stop | **3 × ATR(14)** below the fill, placed when the position opens |
@@ -37,10 +37,10 @@ KuCoin public spot candles, no API key and no account:
 GET https://api.kucoin.com/api/v1/market/candles?type=1day&symbol=<ETH-USDT|BTC-USDT>&startAt=<unix>&endAt=<unix>
 ```
 
-- Window: **2022-12-01T00:00:00Z through 2026-11-30** (the last closed bar is 2026-11-30; 1,461 daily bars per symbol, no gaps).
-- `fetch_data.py` (Python 3 standard library only) downloads both series, writes `eth-usdt-1d.csv` and `btc-usdt-1d.csv` with columns `timestamp,open,high,low,close,volume` (`timestamp` in Unix milliseconds, timestamps are the bar open time as KuCoin returns them), and checks each file against its SHA-256 digest:
-  - `eth-usdt-1d.csv`: `e8541efacceacfd44d4c7d6357afb9295a235bf236850f5779cf203df71c313a`
-  - `btc-usdt-1d.csv`: `9ae75f89c4d8375c0260e51543fe10ea91c353c2feb75dd07d970aac50d22bfa`
+- Window: KuCoin daily candles opening **2022-12-01T00:00:00Z through 2026-11-30T00:00:00Z** (the last bar closes 2026-12-01T00:00:00Z; 1,461 daily bars per symbol, no gaps).
+- `fetch_data.py` (Python 3 standard library only) downloads both series and writes `eth-usdt-1d.csv` and `btc-usdt-1d.csv` with columns `timestamp,open,high,low,close,volume`. KuCoin stamps each candle at its open time, while Bytex treats a bar timestamp as its close time (the KuCoin adapter adds one day to the open, and the CSV loader uses the CSV timestamp verbatim as `EventTime` and `CreatedTime`), so the CSVs store each bar's close time, `open timestamp + 1 day` (**2022-12-02T00:00:00Z through 2026-12-01T00:00:00Z**). The script checks each file against its SHA-256 digest:
+  - `eth-usdt-1d.csv`: `9652eb723c99d9c385e4ef7b597409ab3e6711ab8971ae5b2f3471a9634ee438`
+  - `btc-usdt-1d.csv`: `e9b5c802881663bd4247b7528e25f99009b401ac0c33954960a1674865a6af7e`
 - `fetch_data.py` also writes `eth-usdt.instrument.json` and `btc-usdt.instrument.json`, the KuCoin spot instrument definitions captured with `bytex catalog fetch-instruments --venue KUCOIN --quote USDT` on 2026-12-15. They pin the contract: 0.1 % maker and 0.1 % taker fee, spot cash account, price increment 0.01 with 7 size decimals for ETH-USDT and price increment 0.1 with 8 size decimals for BTC-USDT. Keeping the definitions in the script lets the run reproduce without depending on the exchange's current symbol list.
 
 The downloaded CSVs and the catalog are not committed; `data/` is in the repository's `.gitignore`. Sharing the fetch script, window and checksums keeps the submission reproducible without redistributing an exchange dataset.
@@ -89,7 +89,7 @@ dotnet run --project src/Bytex.Cli -- backtest \
 
 ## Result
 
-Starting balance **100,000 USDT**, cash account at venue `KUCOIN`, OHLC-path bar execution, 0.1 % fee on both sides. Period 2022-12-01 to 2026-11-30, 2,922 bar events (1,461 per market). All figures below are read from `result.json`; the currency is **USDT** and the unit is the whole account unless a price is named.
+Starting balance **100,000 USDT**, cash account at venue `KUCOIN`, OHLC-path bar execution, 0.1 % fee on both sides. Period 2022-12-02 to 2026-12-01, 2,922 bar events (1,461 per market). All figures below are read from `result.json`; the currency is **USDT** and the unit is the whole account unless a price is named.
 
 | Figure | Value |
 |---|---:|
@@ -107,11 +107,11 @@ Starting balance **100,000 USDT**, cash account at venue `KUCOIN`, OHLC-path bar
 | Sharpe / Sortino | 0.61 / 0.98 |
 | Average duration | 7 days 12 hours |
 
-The first trade opened on 2023-01-24; the strategy is flat at the end of the sample, so ending cash and ending equity are the same.
+The first trade opened on 2023-01-25; the strategy is flat at the end of the sample, so ending cash and ending equity are the same.
 
 ## Sensitivity, and what this result does and does not say
 
-The defaults were chosen after looking at this four-year sample, so the table below is a **sensitivity check, not an out-of-sample test**. Each row is the same document run through `bytex backtest` with one parameter override; everything else is the committed default (risk 2 %, 100,000 USDT start).
+The defaults were chosen after looking at this four-year sample, so the table below is a **sensitivity check, not an out-of-sample test**. Each row is the same document run through `bytex backtest` with one parameter override; everything else is the committed default (risk 2 %, 100,000 USDT start). Every row, including the committed defaults, was produced from this committed configuration and therefore uses the prior-day BTC leg described under Rules; no row uses a same-day BTC close or a reordered data feed.
 
 | Change from default | Trades | Win rate | Return | Max DD | Profit factor |
 |---|---:|---:|---:|---:|---:|

@@ -3,8 +3,13 @@
 
 Source: KuCoin public spot candles endpoint (no API key, no account):
   GET https://api.kucoin.com/api/v1/market/candles?type=1day&symbol=<symbol>&startAt=<unix>&endAt=<unix>
-Window: 2022-12-01T00:00:00Z through 2026-11-30 (the last close is 2026-11-30T00:00:00Z,
-        stamped 2026-11-30T00:00:00Z by the engine). 1,461 daily candles per symbol.
+Window: candles opening 2022-12-01T00:00:00Z through 2026-11-30T00:00:00Z, closing
+        2022-12-02T00:00:00Z through 2026-12-01T00:00:00Z (the last bar is stamped
+        2026-12-01T00:00:00Z in the CSVs and by the engine). 1,461 daily candles per symbol.
+KuCoin returns each candle stamped at its open time. Bytex treats a bar timestamp as its
+close time (the KuCoin adapter adds one day to the open; the CSV loader takes the CSV
+timestamp as EventTime and CreatedTime), so the CSVs store each candle's close time:
+open timestamp + 1 day.
 The two resulting CSV files are checked against the SHA-256 digests recorded below.
 The script also writes the two KuCoin spot instrument definitions used for the catalog.
 """
@@ -22,14 +27,16 @@ from datetime import datetime, timezone
 START = int(datetime(2022, 12, 1, tzinfo=timezone.utc).timestamp())
 END = int(datetime(2026, 12, 1, tzinfo=timezone.utc).timestamp())
 EXPECTED_ROWS = 1461
+DAY_SECONDS = 24 * 60 * 60
+DAY_MS = DAY_SECONDS * 1000
 SYMBOLS = {
     "eth-usdt": {
         "kucoin": "ETH-USDT",
-        "expected_sha256": "e8541efacceacfd44d4c7d6357afb9295a235bf236850f5779cf203df71c313a",
+        "expected_sha256": "9652eb723c99d9c385e4ef7b597409ab3e6711ab8971ae5b2f3471a9634ee438",
     },
     "btc-usdt": {
         "kucoin": "BTC-USDT",
-        "expected_sha256": "9ae75f89c4d8375c0260e51543fe10ea91c353c2feb75dd07d970aac50d22bfa",
+        "expected_sha256": "e9b5c802881663bd4247b7528e25f99009b401ac0c33954960a1674865a6af7e",
     },
 }
 INSTRUMENTS = {
@@ -72,9 +79,10 @@ def fetch_symbol(symbol):
         for item in data:
             timestamp = int(item[0])
             if START <= timestamp < END:
-                # KuCoin returns [time, open, close, high, low, volume, turnover].
+                # KuCoin returns [time, open, close, high, low, volume, turnover]
+                # with time at the candle open; stamp the bar at its close.
                 rows[timestamp] = (
-                    timestamp * 1000,
+                    (timestamp + DAY_SECONDS) * 1000,
                     item[1],
                     item[3],
                     item[4],
@@ -90,7 +98,7 @@ def fetch_symbol(symbol):
     if len(ordered) != EXPECTED_ROWS:
         raise RuntimeError(f"{symbol}: expected {EXPECTED_ROWS} rows, got {len(ordered)}")
     for previous, current in zip(ordered, ordered[1:]):
-        if current[0] - previous[0] != 24 * 60 * 60 * 1000:
+        if current[0] - previous[0] != DAY_MS:
             raise RuntimeError(f"{symbol}: gap between {previous[0]} and {current[0]}")
     return ordered
 
