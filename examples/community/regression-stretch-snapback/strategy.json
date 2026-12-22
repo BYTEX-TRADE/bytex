@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "2.0",
+  "id": "regression-stretch-snapback",
+  "name": "Regression stretch snapback",
+  "description": "Buys when price stretches far below its 60 bar linear regression line while the regression slope is still positive and the fit is strong (rSquared above 0.5). A stretched rubber band inside a real uptrend, not a falling knife.",
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "period", "type": "int", "value": "60", "min": "20", "max": "240" },
+    { "name": "stretchPercent", "type": "decimal", "value": "-0.35", "min": "-5", "max": "-0.05" },
+    { "name": "minFit", "type": "decimal", "value": "0.5", "min": "0", "max": "1" },
+    { "name": "size", "type": "decimal", "value": "0.2", "min": "0.001", "max": "10" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "price", "type": "data.price" },
+    { "id": "reg", "type": "ind.linreg", "params": { "period": { "$param": "period" } } },
+    { "id": "dist", "type": "ind.distance", "params": { "unit": "percent" } },
+    { "id": "stretched", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "stretchPercent" } } },
+    { "id": "slopeUp", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "fitStrong", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "minFit" } } },
+    { "id": "all", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": { "$param": "size" } }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "percent", "offset": { "value": "1.2" } }, "target": { "unit": "percent", "value": "2.4" }, "trail": { "enabled": false }, "timeStopBars": 180 } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "reg:bars" },
+    { "from": "price:value", "to": "dist:value" },
+    { "from": "reg:value", "to": "dist:reference" },
+    { "from": "dist:value", "to": "stretched:a" },
+    { "from": "reg:slope", "to": "slopeUp:a" },
+    { "from": "reg:rSquared", "to": "fitStrong:a" },
+    { "from": "stretched:out", "to": "all:a" },
+    { "from": "slopeUp:out", "to": "all:b" },
+    { "from": "fitStrong:out", "to": "all:c" },
+    { "from": "all:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" }
+  ],
+  "repeat": { "enabled": true }
+}
