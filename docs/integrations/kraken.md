@@ -100,6 +100,26 @@ says so rather than claiming a key is safe that nothing checked.
 Use the sandbox execution client with either Kraken data client for paper
 trading.
 
+The [Kraken EMA crossover example](../../examples/configs/sandbox-kraken-ema-cross.json)
+builds one-minute candles from public BTC/USD spot trades. The only execution
+client is `SANDBOX`. It simulates trades locally with 100,000 USD and 1 BTC
+in a cash account. No exchange credentials are needed.
+
+Run these commands from the repository root with a clean plugins directory.
+
+```sh
+dotnet build examples/Bytex.Examples -c Release
+mkdir -p plugins
+cp examples/Bytex.Examples/bin/Release/net10.0/Bytex.Examples.dll plugins/
+dotnet run -c Release --project src/Bytex.Cli -- --plugins ./plugins run \
+  --config examples/configs/sandbox-kraken-ema-cross.json --duration 00:30:00
+```
+
+Check for `KRAKEN-SANDBOX` and a growing `data` count in the minute
+heartbeats. The 5/13 EMA strategy needs 13 completed candles before it can
+trade. A healthy feed can produce no orders if the signal stays flat or
+bearish. A `Filled` line reports a simulated fill.
+
 ## Spot
 
 ### Data

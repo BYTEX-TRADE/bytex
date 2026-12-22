@@ -1,7 +1,13 @@
 using System.Text.Json;
+using Bytex.Adapters.Kraken;
 using Bytex.Backtest;
+using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Serialization;
+using Bytex.Examples.Strategies;
 using Bytex.Live;
+using Bytex.Live.Sandbox;
 
 namespace Bytex.Cli.Tests;
 
@@ -232,6 +238,36 @@ public sealed class ShippedExampleTests
             "realizedPnl", "realizedReturn", "tsOpened");
         ValidateRows<AccountReportRow>(Read(root, "accounts", JsonValueKind.Array),
             "accountId", "timestamp", "currency", "total", "locked", "free");
+    }
+
+    [Fact]
+    public void Kraken_sandbox_routes_the_loaded_spot_market_to_local_execution_only()
+    {
+        // Client configs and the strategy payload are opaque to the node JSON round trip.
+        // Each may parse successfully and still point at a different market or venue.
+        string path = Path.Combine(Examples().FullName, "configs", "sandbox-kraken-ema-cross.json");
+        TradingNodeConfig node = JsonSerializer.Deserialize<TradingNodeConfig>(File.ReadAllText(path), BytexJson.Options)!;
+        Assert.Equal(TradingEnvironment.Sandbox, node.TradingRuntime.Environment);
+
+        ClientEntry execution = Assert.Single(node.ExecutionClients);
+        Assert.Equal("SANDBOX", execution.Factory);
+        var paper = Assert.IsType<JsonElement>(execution.Config).Deserialize<SandboxExecutionClientConfig>(BytexJson.Options)!;
+        Assert.Equal("KRAKEN", paper.Venue);
+        Assert.Equal(AccountType.Cash, paper.AccountType);
+
+        ClientEntry data = Assert.Single(node.DataClients);
+        Assert.Equal("KRAKEN", data.Factory);
+        var spot = Assert.IsType<JsonElement>(data.Config).Deserialize<KrakenDataClientConfig>(BytexJson.Options)!;
+        Assert.Equal(KrakenProductType.Spot, spot.ProductType);
+        Assert.False(spot.InstrumentProvider.LoadAll);
+        MarketKey market = Assert.Single(spot.InstrumentProvider.LoadIds);
+        Assert.Equal(MarketKey.Parse("bx-market:v2/KRAKEN/BTC-USD"), market);
+
+        var strategy = Assert.Single(node.Strategies);
+        Assert.Equal(typeof(EmaCross).FullName, strategy.Name);
+        var ema = strategy.Payload.Deserialize<EmaCrossConfig>(BytexJson.Options)!;
+        Assert.Equal(market, ema.MarketKey);
+        Assert.Equal(new CandleSeries(market, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last), CandleOrigin.Computed), ema.CandleSeries);
     }
 
     [Fact]
