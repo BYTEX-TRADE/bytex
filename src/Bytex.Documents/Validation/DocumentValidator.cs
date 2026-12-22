@@ -309,29 +309,76 @@ public sealed class DocumentValidator
         HashSet<string> parameterNames = new(StringComparer.Ordinal);
         foreach (ParameterDef p in doc.Parameters)
         {
+            void Invalid(string message) =>
+                f.Add(new Finding(FindingLevel.Block, Codes.ParameterInvalid, message));
+
             if (!parameterNames.Add(p.Name))
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.ParameterDuplicate, $"Parameter '{p.Name}' is declared twice."));
             }
 
-            if (p.Type is "decimal" or "int")
+            // A declaration that contradicts itself must stop here, not resolve to a different
+            // value when the strategy starts: an unknown type, choices that cannot be picked
+            // from, a minimum that cannot be read and so never binds.
+            if (string.IsNullOrWhiteSpace(p.Name))
             {
-                if (!TryDec(p.Value, out decimal v))
-                {
-                    f.Add(new Finding(FindingLevel.Block, Codes.ParameterInvalid, $"Parameter '{p.Name}' has a non-numeric value '{p.Value}'."));
-                }
-                else
-                {
-                    if (p.Min is not null && TryDec(p.Min, out decimal min) && v < min)
+                Invalid("A parameter has no name.");
+            }
+
+            switch (p.Type)
+            {
+                case "decimal" or "int":
+                    if (!TryDec(p.Value, out decimal v))
                     {
-                        f.Add(new Finding(FindingLevel.Block, Codes.ParameterInvalid, $"Parameter '{p.Name}' value {p.Value} is below its minimum {p.Min}."));
+                        Invalid($"Parameter '{p.Name}' has a non-numeric value '{p.Value}'.");
+                    }
+                    else
+                    {
+                        if (p.Min is not null && TryDec(p.Min, out decimal min) && v < min)
+                        {
+                            Invalid($"Parameter '{p.Name}' value {p.Value} is below its minimum {p.Min}.");
+                        }
+
+                        if (p.Max is not null && TryDec(p.Max, out decimal max) && v > max)
+                        {
+                            Invalid($"Parameter '{p.Name}' value {p.Value} is above its maximum {p.Max}.");
+                        }
                     }
 
-                    if (p.Max is not null && TryDec(p.Max, out decimal max) && v > max)
+                    if (p.Min is not null && !TryDec(p.Min, out _))
                     {
-                        f.Add(new Finding(FindingLevel.Block, Codes.ParameterInvalid, $"Parameter '{p.Name}' value {p.Value} is above its maximum {p.Max}."));
+                        Invalid($"Parameter '{p.Name}' has a minimum '{p.Min}' that is not a number.");
                     }
-                }
+
+                    if (p.Max is not null && !TryDec(p.Max, out _))
+                    {
+                        Invalid($"Parameter '{p.Name}' has a maximum '{p.Max}' that is not a number.");
+                    }
+
+                    if (p.Step is not null && (!TryDec(p.Step, out decimal step) || step <= 0m))
+                    {
+                        Invalid($"Parameter '{p.Name}' has a step '{p.Step}' that is not a positive number.");
+                    }
+
+                    break;
+                case "bool":
+                    break;
+                case "enum":
+                    if (p.Choices is { } choices)
+                    {
+                        if (choices.Count == 0 || choices.Any(string.IsNullOrWhiteSpace)
+                            || choices.Distinct(StringComparer.Ordinal).Count() != choices.Count)
+                        {
+                            Invalid($"Parameter '{p.Name}' has choices that cannot be picked from.");
+                        }
+                    }
+
+                    break;
+                case "string":
+                    break;
+                default:
+                    Invalid($"Parameter '{p.Name}' has unknown type '{p.Type}'.");
+                    break;
             }
         }
 
