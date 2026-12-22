@@ -758,6 +758,30 @@ public sealed class GateExecutionClientTests
     }
 
     [Fact]
+    public async Task A_position_report_keeps_a_fractional_contract_size()
+    {
+        // Signed derivative requests carry X-Gate-Size-Decimal, so on a contract with enable_decimal the venue answers
+        // tenths of a contract. ETH_USDT is 0.01 ETH a contract and ARIA_USDT 100 ARIA a contract: 4633.4 contracts
+        // is 46.334 ETH long and -0.5 contracts is 50 ARIA short.
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+        rig.Routes.On("GET", "/api/v4/futures/usdt/positions", request => StubResponse.Json(
+            request.Header("X-Gate-Size-Decimal") == "1"
+                ? """[{"contract":"ETH_USDT","size":"4633.4","entry_price":"2690","mode":"single"},{"contract":"ARIA_USDT","size":"-0.5","entry_price":"0.0377","mode":"single"}]"""
+                : """[{"contract":"ETH_USDT","size":4633,"entry_price":"2690","mode":"single"},{"contract":"ARIA_USDT","size":0,"entry_price":"0.0377","mode":"single"}]"""));
+
+        IReadOnlyList<PositionStatusReport> positions =
+            await rig.Client.GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None);
+
+        PositionStatusReport eth = positions.Single(p => p.MarketKey == MarketKey.Parse("bx-market:v2/GATE/ETH_USDT"));
+        Assert.Equal(PositionSide.Long, eth.PositionSide);
+        Assert.Equal(46.334m, eth.Quantity.Value);
+
+        PositionStatusReport aria = positions.Single(p => p.MarketKey == MarketKey.Parse("bx-market:v2/GATE/ARIA_USDT"));
+        Assert.Equal(PositionSide.Short, aria.PositionSide);
+        Assert.Equal(50m, aria.Quantity.Value);
+    }
+
+    [Fact]
     public async Task A_spot_account_has_no_position_to_report()
     {
         await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();

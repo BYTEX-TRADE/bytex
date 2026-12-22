@@ -893,7 +893,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
                 AccountId,
                 instrument.Id,
                 contracts > 0m ? PositionSide.Long : PositionSide.Short,
-                GateFuturesVenue.ToQuantity(instrument, Math.Abs(contracts)),
+                GateFuturesVenue.MarketQuantity(instrument, Math.Abs(contracts)),
                 Clock.Timestamp,
                 Clock.Timestamp,
                 Guid.NewGuid(),
