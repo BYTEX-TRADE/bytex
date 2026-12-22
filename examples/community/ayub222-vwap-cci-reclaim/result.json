@@ -1,0 +1,17 @@
+{
+  "strategy": "ayub222-vwap-cci-reclaim",
+  "author": "ayub222",
+  "data": "synthetic",
+  "bars": 5000,
+  "orders": 69,
+  "positions": 23,
+  "winRatePercent": 21.7,
+  "pnlPercent": -0.39,
+  "feeDominated": true,
+  "build": {
+    "status": "success",
+    "runtime": ".NET 10"
+  },
+  "note": "Hasil negatif dan didominasi biaya; data sintetis, bukan klaim profitabilitas.",
+  "issue": "https://github.com/BYTEX-TRADE/bytex/issues/3303"
+}
