@@ -1,0 +1,73 @@
+{
+  "engine": {
+    "runId": "xh1994-book-imbalance-mm",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "bookType": "l2",
+      "startingBalances": ["100000 USDT"],
+      "probFillOnLimit": 0.72,
+      "probSlippage": 0.15,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-book-imbalance",
+      "dataKind": "book_deltas",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "start": "2025-02-01T00:00:00Z",
+      "end": "2025-02-08T00:00:00Z"
+    },
+    {
+      "catalogPath": "./catalog-book-imbalance",
+      "dataKind": "trades",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "start": "2025-02-01T00:00:00Z",
+      "end": "2025-02-08T00:00:00Z"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Xh1994.BookImbalanceMm.BookImbalanceMmStrategy",
+      "payload": {
+        "strategyId": "BookImbMm-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "depthLevels": 5,
+        "imbalanceEmaPeriod": 4,
+        "midEmaPeriod": 24,
+        "volatilityWindow": 24,
+        "entryImbalance": 0.32,
+        "confirmedImbalance": 0.22,
+        "exitImbalanceFlip": -0.30,
+        "emergencyFlipThreshold": -0.58,
+        "orderSizeBtc": 0.25,
+        "maxInventoryBtc": 0.50,
+        "minSpreadTicks": 4,
+        "maxSpreadTicks": 120,
+        "requoteDriftTicks": 25,
+        "maxMeanStepVolatilityUsdt": 65.0,
+        "trendPullbackAllowanceUsdt": 80.0,
+        "minFeeCoverBps": 6.0,
+        "targetProfitBps": 22.0,
+        "stopLossBps": 22.0,
+        "maxHoldUpdates": 48,
+        "cooldownUpdates": 10,
+        "maxSessionDrawdownUsdt": 1500.0
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
