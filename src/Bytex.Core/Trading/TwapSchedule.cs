@@ -227,6 +227,31 @@ public sealed class TwapSchedule : OrderSchedule
                 return new Slicing(1, order.Quantity, total, step, 0);
             }
 
+            if (!order.IsQuoteQuantity && !order.IsReduceOnly && order.Price is { Value: > 0m } limit
+                && instrument.MinNotional is { Amount: > 0m } floor)
+            {
+                // The limit fixes each lot's value. Find the largest count for which
+                // even the smaller slices pass the same currency rounding as OrderPolicy.
+                int low = 1;
+                int high = count;
+                while (low < high)
+                {
+                    int candidate = low + (high - low + 1) / 2;
+                    var smallest = new Quantity(decimal.Floor(lots / candidate) * step, precision);
+                    Money value = instrument.NotionalValue(smallest, limit, useQuoteForInverse: floor.Currency == instrument.QuoteCurrency);
+                    if (value.Currency == floor.Currency && value.Amount < floor.Amount)
+                    {
+                        high = candidate - 1;
+                    }
+                    else
+                    {
+                        low = candidate;
+                    }
+                }
+
+                count = low;
+            }
+
             decimal even = decimal.Floor(lots / count);
             return new Slicing(count, new Quantity(even * step, precision), total, step, (int)(lots % count));
         }

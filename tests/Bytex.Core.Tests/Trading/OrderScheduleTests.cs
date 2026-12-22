@@ -360,6 +360,39 @@ public class OrderScheduleTests
         Assert.All(split.Children, x => Assert.Equal(parent.ClientOrderId, x.ExecSpawnId));
     }
 
+    [Theory]
+    [InlineData("0.011", "1000.00", 3)]
+    [InlineData("0.009", "999.00", 2)]
+    [InlineData("0.005", "1000.00", 1)]
+    [InlineData("0.030", "1000.00", 10)]
+    public void Twap_limit_slices_respect_the_minimum_notional(string size, string price, int expected)
+    {
+        using TradingRuntimeHarness h = new();
+        var minimum = new Money(3m, Currencies.USDT);
+        var instrument = TestInstruments.BtcUsdt(minNotional: minimum);
+        h.Cache.AddInstrument(instrument);
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(10), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        var limit = Price.Parse(price);
+        var parent = strategy.Factory.Limit(instrument.Id, OrderSide.Buy, Quantity.Parse(size), limit,
+            orderScheduleId: schedule.OrderScheduleId);
+
+        strategy.DoSubmit(parent);
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(10));
+
+        var sent = h.Client.Received<SubmitOrder>().Select(c => c.Order).ToList();
+        Assert.Equal(expected, sent.Count);
+        Assert.Equal(expected, h.Cache.OrdersForExecSpawn(parent.ClientOrderId).Count);
+        Assert.Equal(parent.Quantity.Value, sent.Sum(o => o.Quantity.Value));
+        Assert.All(sent, child =>
+        {
+            Assert.Equal(limit, child.Price);
+            Assert.True(instrument.NotionalValue(child.Quantity, limit) >= minimum);
+        });
+        Assert.Empty(schedule.Working);
+    }
+
     [Fact]
     public void The_second_slice_keeps_the_format_after_removing_the_originating_strategy()
     {
