@@ -1,0 +1,284 @@
+{
+  "schemaVersion": "2.0",
+  "id": "keltner-roc-breakout",
+  "name": "Keltner breakout with momentum confirmation",
+  "description": "Long only. Buys a close above the upper Keltner band while the 20-bar rate of change is positive; sells on a close back below the Keltner middle line or on an ATR stop.",
+  "metadata": {
+    "tags": [
+      "trend-following",
+      "breakout",
+      "keltner",
+      "community"
+    ],
+    "difficulty": "simple",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "kPeriod",
+      "type": "int",
+      "label": "Keltner EMA period",
+      "value": "20",
+      "min": "5",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "kMult",
+      "type": "decimal",
+      "label": "Keltner width (ATR)",
+      "value": "2",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "rocPeriod",
+      "type": "int",
+      "label": "Momentum period (bars)",
+      "value": "20",
+      "min": "2",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.5"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.1",
+      "min": "0.001",
+      "max": "10",
+      "step": "0.01"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "kc",
+      "type": "ind.keltner",
+      "params": {
+        "period": {
+          "$param": "kPeriod"
+        },
+        "k": {
+          "$param": "kMult"
+        }
+      }
+    },
+    {
+      "id": "roc",
+      "type": "ind.roc",
+      "params": {
+        "period": {
+          "$param": "rocPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "brk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "mom",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        }
+      }
+    },
+    {
+      "id": "exitc",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "sell",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "kc:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "roc:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "brk:a"
+    },
+    {
+      "from": "kc:upper",
+      "to": "brk:b"
+    },
+    {
+      "from": "roc:value",
+      "to": "mom:a"
+    },
+    {
+      "from": "brk:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "mom:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "exitc:a"
+    },
+    {
+      "from": "kc:middle",
+      "to": "exitc:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "exitc:out",
+      "to": "sell:trigger"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Waiting for a setup",
+      "nodes": [
+        "brk",
+        "mom",
+        "setup"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": [
+        "exitc",
+        "sell"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "sell:filled"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
