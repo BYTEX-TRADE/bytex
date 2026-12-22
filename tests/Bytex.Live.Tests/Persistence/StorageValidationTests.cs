@@ -112,6 +112,18 @@ public sealed class StorageValidationTests
     }
 
     [Theory]
+    [InlineData("a:b")]
+    [InlineData("a b")]
+    [InlineData("a\tb")]
+    [InlineData("a\u0001b")]
+    public void PostgreSql_cache_namespaces_reject_colons_whitespace_and_control_characters(string invalid)
+    {
+        PostgresCacheConfig config = new() { ModuleHostId = "node", CreateSchema = false };
+        Assert.Throws<ArgumentException>(() => new PostgresCacheDatabase(config with { KeyPrefix = invalid }));
+        Assert.Throws<ArgumentException>(() => new PostgresCacheDatabase(config with { ModuleHostId = invalid }));
+    }
+
+    [Theory]
     [InlineData(0, 1)]
     [InlineData(-1, 1)]
     [InlineData(1, 0)]

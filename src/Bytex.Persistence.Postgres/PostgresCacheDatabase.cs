@@ -105,9 +105,18 @@ public sealed class PostgresCacheDatabase : ICacheDatabase, IDisposable
     private static void Validate(PostgresCacheConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
-        ArgumentException.ThrowIfNullOrWhiteSpace(config.KeyPrefix);
-        ArgumentException.ThrowIfNullOrWhiteSpace(config.ModuleHostId);
+        CheckPart(config.KeyPrefix, nameof(config.KeyPrefix));
+        CheckPart(config.ModuleHostId, nameof(config.ModuleHostId));
         PostgresStore.ValidateTablePrefix(config.TablePrefix);
+
+        static void CheckPart(string part, string name)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(part, name);
+            if (part.Any(c => c == ':' || char.IsWhiteSpace(c) || char.IsControl(c)))
+            {
+                throw new ArgumentException("Cache key components cannot contain colons, whitespace or control characters.", name);
+            }
+        }
     }
 
     private static KeyValueCacheDatabase Build(PostgresCacheConfig config, IKeyValueStore store, ILoggerFactory? loggerFactory) =>
