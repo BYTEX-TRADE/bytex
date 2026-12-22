@@ -1,0 +1,309 @@
+{
+  "schemaVersion": "2.0",
+  "id": "ralphcoins-eth-btc-ratio-reversion",
+  "name": "ETH/BTC ratio z-score reversion",
+  "description": "Long ETH/USDT when the ETH/BTC ratio is at least two standard deviations below its 20-day mean; exit when the ratio returns to or above its mean, with a 3-ATR stop, a 30-day time stop and risk-based sizing.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "relative-value",
+      "mean-reversion",
+      "eth-btc-ratio",
+      "zscore"
+    ],
+    "createdWith": "bytex/0.10.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "eth",
+      "marketKey": "bx-market:v2/KUCOIN/ETH-USDT"
+    },
+    {
+      "ref": "btc",
+      "marketKey": "bx-market:v2/KUCOIN/BTC-USDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "ethDay",
+      "instrument": "eth",
+      "step": 1,
+      "aggregation": "day",
+      "priceType": "last",
+      "source": "provider"
+    },
+    {
+      "ref": "btcDay",
+      "instrument": "btc",
+      "step": 1,
+      "aggregation": "day",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "lookback",
+      "type": "int",
+      "label": "Ratio z-score lookback (days)",
+      "value": "20",
+      "min": "10",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "entryZ",
+      "type": "decimal",
+      "label": "Entry z-score",
+      "value": "-2.0",
+      "min": "-4",
+      "max": "-0.5",
+      "step": "0.1"
+    },
+    {
+      "name": "exitZ",
+      "type": "decimal",
+      "label": "Exit z-score",
+      "value": "0.0",
+      "min": "-0.5",
+      "max": "3",
+      "step": "0.1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop (x ATR)",
+      "value": "3",
+      "min": "1",
+      "max": "8",
+      "step": "0.5"
+    },
+    {
+      "name": "timeStop",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "30",
+      "min": "0",
+      "max": "180",
+      "step": "1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "2",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "maxBalancePct",
+      "type": "decimal",
+      "label": "Max position (% of balance)",
+      "value": "50",
+      "min": "5",
+      "max": "100",
+      "step": "5"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "ethBars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "ethDay"
+      }
+    },
+    {
+      "id": "btcBars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "btcDay"
+      }
+    },
+    {
+      "id": "ratio",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "z",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "lookback"
+        }
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "entryZ"
+        }
+      }
+    },
+    {
+      "id": "exit",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "exitZ"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "stopDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": {
+            "$param": "maxBalancePct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "close",
+      "type": "act.close"
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "price",
+            "value": "0"
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false
+        },
+        "timeStopBars": {
+          "$param": "timeStop"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "ethBars:close",
+      "to": "ratio:a"
+    },
+    {
+      "from": "btcBars:close",
+      "to": "ratio:b"
+    },
+    {
+      "from": "ratio:value",
+      "to": "z:value"
+    },
+    {
+      "from": "z:value",
+      "to": "entry:a"
+    },
+    {
+      "from": "z:value",
+      "to": "exit:a"
+    },
+    {
+      "from": "ethBars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopDist:a"
+    },
+    {
+      "from": "ethBars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "stopDist:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "exit:out",
+      "to": "close:trigger"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
