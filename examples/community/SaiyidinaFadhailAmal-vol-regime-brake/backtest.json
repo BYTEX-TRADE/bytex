@@ -1,0 +1,41 @@
+{
+  "engine": {
+    "runId": "saiyidinafadhailamal-vol-regime-brake",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "closePositionsAtEnd": true,
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "OhlcPath",
+      "probSlippage": 0.1,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+      "start": 1704070800000000000,
+      "end": 1796083200000000000
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Adaptive Volatility-Compression Breakout with Stateful Drawdown Brake",
+      "payload": {
+        "documentPath": "examples/community/SaiyidinaFadhailAmal-vol-regime-brake/strategy.json",
+        "strategyId": "VolRegimeBrake-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
