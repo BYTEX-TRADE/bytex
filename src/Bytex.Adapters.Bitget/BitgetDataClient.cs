@@ -908,7 +908,13 @@ public sealed class BitgetDataClient : DataClientBase
         RequireLoaded(_instruments.Find(request.MarketKey) ?? Services.Cache.Instrument(request.MarketKey), request.MarketKey);
 
         IReadOnlyList<FundingRateUpdate> rates = await BitgetHistory
-            .FetchFundingRatesAsync(_http, request.MarketKey, request.Start?.ToMilliseconds(), request.End?.ToMilliseconds(), request.Limit, ct)
+            .FetchFundingRatesAsync(
+                _http,
+                request.MarketKey,
+                request.Start is { } start ? (long)decimal.Ceiling(start.Value / (decimal)UnixNanos.NanosPerMillisecond) : null,
+                request.End?.ToMilliseconds(),
+                request.Limit,
+                ct)
             .ConfigureAwait(false);
 
         return [.. rates.Cast<IData>()];
