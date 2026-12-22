@@ -111,6 +111,24 @@ public sealed class ExitBoundaryTests
         Assert.Same(order, Assert.Single(h.Canceled));
     }
 
+    [Fact]
+    public void A_rejected_downsize_with_no_price_change_keeps_the_over_covering_order()
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(3m, 100m);
+        var exit = h.Create("risk.exit", new { trail = new { enabled = false } });
+        h.Eval(exit, 1, new() { ["position"] = position.Id });
+        Order stop = h.Orders[0];
+        h.Change(position, -1m, 100m, exit);
+        Assert.Equal(2m, Assert.Single(h.Modified, item => item.Order == stop).Quantity?.Value);
+
+        ((IOrderEventObserver)exit).OnOrderEvent(new OrderModifyRejected(stop.ModuleHostId, stop.StrategyId, stop.MarketKey,
+            stop.ClientOrderId, stop.VenueOrderId, null, "downsize refused", Guid.NewGuid(), default, default));
+
+        Assert.Equal(2, h.Orders.Count);
+        Assert.Empty(h.Canceled);
+    }
+
     [Theory]
     [InlineData("risk.exit", 0)]
     [InlineData("risk.exit", -1)]

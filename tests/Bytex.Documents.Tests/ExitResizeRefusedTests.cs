@@ -162,6 +162,149 @@ public sealed class ExitResizeRefusedTests
         Assert.Single(EverPlaced(run, "exit:stop"));
     }
 
+    private static Bar BarAt(Instrument instrument, CandleSeries series, int minute, decimal open, decimal high, decimal low, decimal close)
+    {
+        UnixNanos ts = new UnixNanos(1_700_000_000_000_000_000L) + TimeSpan.FromMinutes(minute);
+        return new Bar(series, instrument.MakePrice(open), instrument.MakePrice(high), instrument.MakePrice(low), instrument.MakePrice(close),
+            instrument.MakeQuantity(10m), ts, ts);
+    }
+
+    private static Run GoCustom(string json, IReadOnlyList<Bar> bars, bool refusesAmends = true)
+    {
+        StrategyDocument document = DocumentJson.Deserialize(json);
+        ValidationReport report = new DocumentValidator().Validate(document);
+        Assert.True(report.IsValid, string.Join("; ", report.Findings.Select(f => f.Code + " " + f.Message)));
+
+        Instrument instrument = Fixtures.BtcUsdt();
+        BacktestEngine engine = new(new BacktestEngineConfig { RunId = "exit-amend-refused-custom" });
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Cash,
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
+            RefusesOrderAmends = refusesAmends,
+        });
+
+        engine.AddData(bars.Cast<IData>());
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = _strategy });
+        engine.AddStrategy(strategy);
+        engine.Run();
+        return new Run(strategy, engine.TradingRuntime.Cache, instrument, engine);
+    }
+
+    [Fact]
+    public void On_a_venue_that_cannot_amend_a_trailing_stop_still_tightens_by_replacement()
+    {
+        const string trailingDoc = """
+            {
+              "schemaVersion": "2.0",
+              "id": "trail-refused",
+              "name": "Trail on a venue that refuses amends",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "clock", "type": "flow.timer", "params": { "everyBars": 1, "fireImmediately": true } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.10" }, "onlyWhenFlat": true } },
+                { "id": "protect", "type": "risk.exit", "params": {
+                    "stop": { "anchor": "percent", "offset": { "unit": "percent", "value": "1" } },
+                    "target": { "unit": "none" },
+                    "trail": { "enabled": true, "afterR": 1, "to": "breakeven", "value": "0" }
+                  } }
+              ],
+              "edges": [
+                { "from": "clock:tick", "to": "buy:trigger" },
+                { "from": "buy:position", "to": "protect:position" }
+              ],
+              "repeat": { "enabled": false }
+            }
+            """;
+
+        Instrument instrument = Fixtures.BtcUsdt();
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+        // Bar 1: enters long at 100, initial stop at 99 (1R = 1).
+        // Bar 2: rallies to 102 (+2R >= 1R) -> trail moves stop to breakeven (100); venue refuses amend.
+        // Bar 3: stays at 101.5 -> stop must be resting at 100 (NOT stranded at 99).
+        Bar[] bars =
+        [
+            BarAt(instrument, series, 1, 100m, 100.5m, 99.5m, 100m),
+            BarAt(instrument, series, 2, 100.5m, 102.2m, 100.2m, 102m),
+            BarAt(instrument, series, 3, 102m, 102m, 101m, 101.5m),
+        ];
+
+        Run run = GoCustom(trailingDoc, bars, refusesAmends: true);
+        using BacktestEngine _ = run.Engine;
+
+        Position position = Assert.Single(run.Cache.PositionsOpen(marketKey: run.Instrument.Id, strategyId: _strategy));
+        Order stop = Resting(run, "exit:stop");
+        decimal expectedBreakeven = instrument.MakePrice(position.AvgPxOpen).Value;
+        Assert.Equal(expectedBreakeven, stop.TriggerPrice!.Value.Value);
+        Assert.Equal(position.Quantity.Value, stop.Quantity.Value);
+        Assert.True(stop.IsReduceOnly);
+        Assert.Equal(2, EverPlaced(run, "exit:stop").Count);
+        Assert.Single(AllResting(run, "exit:stop"));
+    }
+
+    [Fact]
+    public void On_a_venue_that_cannot_amend_an_average_entry_reprice_replaces_at_the_new_levels()
+    {
+        const string averageEntryDoc = """
+            {
+              "schemaVersion": "2.0",
+              "id": "avg-entry-refused",
+              "name": "Average-entry reprice on a venue that refuses amends",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "clock", "type": "flow.timer", "params": { "everyBars": 2, "fireImmediately": false } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.10" }, "onlyWhenFlat": false } },
+                { "id": "protect", "type": "risk.exit", "params": {
+                    "stop": { "anchor": "percent", "offset": { "unit": "percent", "value": "2" } },
+                    "target": { "unit": "r", "value": "2" },
+                    "trail": { "enabled": false },
+                    "anchor": "averageEntry"
+                  } }
+              ],
+              "edges": [
+                { "from": "clock:tick", "to": "buy:trigger" },
+                { "from": "buy:position", "to": "protect:position" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        Instrument instrument = Fixtures.BtcUsdt();
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+        // Bar 2: buy 0.10 @ 100 -> stop 98, target 104.
+        // Bar 4: buy 0.10 @ 99 -> avg entry 99.50 -> new stop 97.51, new target 103.48; venue refuses amend.
+        // Bar 5: calm bar -> both stop and target must sit at the repriced levels with full 0.20 quantity.
+        Bar[] bars =
+        [
+            BarAt(instrument, series, 1, 100m, 100.2m, 99.8m, 100m),
+            BarAt(instrument, series, 2, 100m, 100.2m, 99.8m, 100m),
+            BarAt(instrument, series, 3, 99.6m, 99.8m, 99.4m, 99.5m),
+            BarAt(instrument, series, 4, 99m, 99.2m, 98.8m, 99m),
+            BarAt(instrument, series, 5, 99.1m, 99.3m, 98.9m, 99.1m),
+        ];
+
+        Run run = GoCustom(averageEntryDoc, bars, refusesAmends: true);
+        using BacktestEngine _ = run.Engine;
+
+        Position position = Assert.Single(run.Cache.PositionsOpen(marketKey: run.Instrument.Id, strategyId: _strategy));
+        decimal average = position.AvgPxOpen;
+        decimal expectedStop = instrument.MakePrice(average * 0.98m).Value;
+        decimal expectedTarget = instrument.MakePrice(average + 2m * (average - expectedStop)).Value;
+
+        Order stop = Resting(run, "exit:stop");
+        Order target = Resting(run, "exit:target");
+        Assert.Equal(position.Quantity.Value, stop.Quantity.Value);
+        Assert.Equal(position.Quantity.Value, target.Quantity.Value);
+        Assert.Equal(expectedStop, stop.TriggerPrice!.Value.Value);
+        Assert.Equal(expectedTarget, target.Price!.Value.Value);
+    }
+
     // TWO TESTS WERE REMOVED FROM HERE, and what they were meant to cover is worth writing down rather than
     // leaving as a gap somebody has to rediscover.
     //
