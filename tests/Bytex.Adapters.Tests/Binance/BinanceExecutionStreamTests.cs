@@ -225,6 +225,49 @@ public sealed class BinanceExecutionStreamTests
         Assert.Equal(1_568_879_465_650_000_000L, fill.EventTime.Value);
     }
 
+    private static string AlgoUpdate(string clientAlgoId, string status, string orderId = "") => $$$"""
+        {"e":"ALGO_UPDATE","T":1750515742297,"E":1750515742303,"o":{"caid":"{{{clientAlgoId}}}","aid":2148719,"at":"CONDITIONAL","o":"STOP_MARKET","s":"BTCUSDT","S":"SELL","ps":"BOTH","f":"GTC","q":"0.250","X":"{{{status}}}","ai":"{{{orderId}}}","tp":"24000","p":"0","wt":"CONTRACT_PRICE","pm":"NONE","cp":false,"pP":false,"R":false,"tt":0,"gtd":0,"rm":""}}
+        """;
+
+    // A USD-margined conditional order lives on the venue's algo service: its acceptance and cancellation arrive as
+    // ALGO_UPDATE, and once triggered, its fills are those of the matching-engine order named by the event's "ai".
+    [Fact]
+    public async Task Usdm_algo_updates_drive_a_stop_through_acceptance_trigger_and_fill()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        WsSession session = await rig.ConnectAsync(FuturesBalance);
+        StopMarketOrder order = rig.Orders.StopMarket(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.25m), rig.Px(24_000m));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        await session.SendTextAsync(AlgoUpdate(order.ClientOrderId.Value, "NEW"));
+        OrderAccepted accepted = await rig.Sink.NextOrderEventAsync<OrderAccepted>();
+        Assert.Equal(order.ClientOrderId, accepted.ClientOrderId);
+        Assert.Equal(new VenueOrderId("2148719"), accepted.VenueOrderId);
+
+        await session.SendTextAsync(AlgoUpdate(order.ClientOrderId.Value, "TRIGGERED", "8886790"));
+        await session.SendTextAsync("""
+            {"e":"ORDER_TRADE_UPDATE","E":1568879465651,"T":1568879465650,"o":{"s":"BTCUSDT","c":"autogen-child","S":"SELL","o":"MARKET","f":"GTC","q":"0.250","p":"0","ap":"23999.5","sp":"0","x":"TRADE","X":"FILLED","i":8886790,"l":"0.250","z":"0.250","L":"23999.5","N":"USDT","n":"3.0","T":1568879465650,"t":5550,"b":"0","a":"0","m":false,"R":false,"wt":"CONTRACT_PRICE","ot":"MARKET","ps":"BOTH","cp":false,"rp":"0"}}
+            """);
+        OrderFilled fill = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal(order.ClientOrderId, fill.ClientOrderId);
+        Assert.Equal(new Quantity(0.25m, 3), fill.LastQty);
+    }
+
+    [Fact]
+    public async Task A_canceled_usdm_algo_update_cancels_the_stop()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        WsSession session = await rig.ConnectAsync(FuturesBalance);
+        StopMarketOrder order = rig.Orders.StopMarket(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.25m), rig.Px(24_000m));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        await session.SendTextAsync(AlgoUpdate(order.ClientOrderId.Value, "CANCELED"));
+
+        OrderCanceled canceled = await rig.Sink.NextOrderEventAsync<OrderCanceled>();
+        Assert.Equal(order.ClientOrderId, canceled.ClientOrderId);
+        Assert.Equal(new VenueOrderId("2148719"), canceled.VenueOrderId);
+    }
+
     [Fact]
     public async Task A_futures_TAKE_PROFIT_fill_is_reported_as_LimitIfTouched()
     {

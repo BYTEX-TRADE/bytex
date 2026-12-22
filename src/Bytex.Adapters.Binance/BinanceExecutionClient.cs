@@ -28,6 +28,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     private readonly Dictionary<Currency, decimal> _held = [];
     private readonly object _replaceGate = new();
     private readonly HashSet<(ClientOrderId Client, VenueOrderId Venue)> _superseded = [];
+    private readonly Dictionary<string, ClientOrderId> _triggered = [];
     private WebSocketClient? _userStream;
     private string? _listenKey;
     private Task? _keepAlive;
@@ -66,6 +67,17 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     }
 
     private string OrderPath => _http.Prefix + "/order";
+
+    /// <summary>
+    /// Where USD-margined futures take a conditional order. The venue moved STOP_MARKET, STOP, TAKE_PROFIT_MARKET,
+    /// TAKE_PROFIT and TRAILING_STOP_MARKET to its algo service on 2025-12-09 and refuses them on /fapi/v1/order
+    /// with -4120 since.
+    /// </summary>
+    private const string AlgoOrderPath = "/fapi/v1/algoOrder";
+
+    private bool IsAlgo(OrderType type) =>
+        _config.AccountType == BinanceAccountType.UsdMFutures
+        && type is OrderType.StopMarket or OrderType.StopLimit or OrderType.MarketIfTouched or OrderType.LimitIfTouched or OrderType.TrailingStopMarket;
 
     /// <summary>
     /// Every instrument this client may trade: what the node holds for this venue, plus anything its own provider
@@ -353,6 +365,9 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 case "ACCOUNT_UPDATE":
                     HandleFuturesAccount(root);
                     break;
+                case "ALGO_UPDATE" when _config.AccountType == BinanceAccountType.UsdMFutures:
+                    HandleAlgoUpdate(root.GetProperty("o"), root.Ms("E"));
+                    break;
                 case "eventStreamTerminated" when !_futures:
                     _spotSubscription = null;
                     NotifyDisconnected("Spot subscription ended");
@@ -390,7 +405,19 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         VenueOrderId venueOrderId = new(o.Long("i").ToString(CultureInfo.InvariantCulture));
         // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
         // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(EngineId(clientOrderIdText).Value, venueOrderId.Value) is not { } order)
+        Order? placed = OrderPlacedHere(EngineId(clientOrderIdText).Value, venueOrderId.Value);
+        if (placed is null)
+        {
+            // The order a triggered algo order placed in the matching engine, known by the order id ALGO_UPDATE gave.
+            ClientOrderId parent;
+            lock (_replaceGate)
+            {
+                if (!_triggered.TryGetValue(venueOrderId.Value, out parent)) { return; }
+            }
+            placed = OrderPlacedHere(parent.Value, null);
+        }
+
+        if (placed is not { } order)
         {
             return;
         }
@@ -463,6 +490,37 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
                     break;
                 }
+        }
+    }
+
+    private void HandleAlgoUpdate(JsonElement o, UnixNanos ts)
+    {
+        string? clientAlgoId = o.StrOpt("caid");
+        if (string.IsNullOrEmpty(clientAlgoId) || OrderPlacedHere(EngineId(clientAlgoId).Value, null) is not { } order)
+        {
+            return;
+        }
+
+        VenueOrderId algoId = new(o.Long("aid").ToString(CultureInfo.InvariantCulture));
+        if (o.StrOpt("ai") is { Length: > 0 } placedId)
+        {
+            lock (_replaceGate) { _triggered[placedId] = order.ClientOrderId; }
+        }
+
+        switch (o.Str("X"))
+        {
+            case "NEW" when order.Status is OrderStatus.Submitted or OrderStatus.Initialized:
+                GenerateOrderAccepted(order.StrategyId, order.MarketKey, order.ClientOrderId, algoId, ts);
+                break;
+            case "CANCELED":
+                GenerateOrderCanceled(order.StrategyId, order.MarketKey, order.ClientOrderId, algoId, ts);
+                break;
+            case "EXPIRED":
+                GenerateOrderExpired(order.StrategyId, order.MarketKey, order.ClientOrderId, algoId, ts);
+                break;
+            case "REJECTED":
+                GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, o.StrOpt("rm") is { Length: > 0 } reason ? reason : "rejected by venue", ts);
+                break;
         }
     }
 
@@ -580,7 +638,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
         try
         {
-            using JsonDocument doc = await _http.PostSignedAsync(OrderPath, query, 1, ct).ConfigureAwait(false);
+            using JsonDocument doc = await _http.PostSignedAsync(IsAlgo(order.Type) ? AlgoOrderPath : OrderPath, query, 1, ct).ConfigureAwait(false);
             // Acceptance and fills arrive on the user stream; the REST response is used only to catch synchronous rejections.
             if (doc.RootElement.TryGetProperty("code", out JsonElement code) && code.ValueKind == JsonValueKind.Number && code.GetInt32() < 0)
             {
@@ -768,6 +826,16 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             q["goodTillDate"] = expire.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
         }
 
+        if (IsAlgo(order.Type))
+        {
+            // The algo service names three of these fields differently and needs to be told the kind of algo.
+            q["algoType"] = "CONDITIONAL";
+            q["clientAlgoId"] = q["newClientOrderId"];
+            q.Remove("newClientOrderId");
+            if (q.Remove("stopPrice", out string? trigger)) { q["triggerPrice"] = trigger; }
+            if (q.Remove("activationPrice", out string? activate)) { q["activatePrice"] = activate; }
+        }
+
         return q;
     }
 
@@ -886,7 +954,24 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         try
         {
             Dictionary<string, string> q = new() { ["symbol"] = BinanceVenue.ToRawSymbol(command.MarketKey), ["origClientOrderId"] = VenueOid(command.ClientOrderId) };
-            using JsonDocument doc = await _http.DeleteSignedAsync(OrderPath, q, 1, ct).ConfigureAwait(false);
+            string path = OrderPath;
+            if (Services.Cache.Order(command.ClientOrderId) is { } cached && IsAlgo(cached.Type))
+            {
+                string? placed;
+                lock (_replaceGate) { placed = _triggered.FirstOrDefault(t => t.Value == command.ClientOrderId).Key; }
+                if (placed is null)
+                {
+                    path = AlgoOrderPath;
+                    q = new() { ["clientAlgoId"] = VenueOid(command.ClientOrderId) };
+                }
+                else
+                {
+                    // Triggered: what rests now is the matching-engine order the algo placed.
+                    q = new() { ["symbol"] = BinanceVenue.ToRawSymbol(command.MarketKey), ["orderId"] = placed };
+                }
+            }
+
+            using JsonDocument doc = await _http.DeleteSignedAsync(path, q, 1, ct).ConfigureAwait(false);
             // The cancel confirmation arrives on the user stream.
         }
         catch (VenueHttpException e)
