@@ -243,7 +243,13 @@ public sealed class OrderBook
             return null;
         }
 
-        return new Price(cost / quantity.Value, precision);
+        decimal average = cost / quantity.Value;
+        while (precision < Price.MaxPrecision && decimal.Round(average, precision, MidpointRounding.ToEven) != average)
+        {
+            precision++;
+        }
+
+        return new Price(average, precision);
     }
 
     /// <summary>
