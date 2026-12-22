@@ -564,8 +564,16 @@ public sealed class Cache : ICache
                 streams.Add(group.Key, window);
             }
 
-            var newest = window.ToList().Concat(group.Reverse())
-                .OrderByDescending(item => item.EventTime.Value)
+            var ordered = window.ToList().Concat(group.Reverse())
+                .OrderByDescending(item => item.EventTime.Value);
+            if (group.Key is CandleSeries { Spec.IsTimeAggregated: true })
+            {
+                // A history backfill may be the only close after a disconnect.
+                // Prefer it to a forming revision, keeping live data first on ties.
+                ordered = ordered.ThenBy(item => item is Bar { IsRevision: true });
+            }
+
+            var newest = ordered
                 .DistinctBy(identity)
                 .Take(Math.Max(1, capacity))
                 .ToArray();
