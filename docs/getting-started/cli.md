@@ -278,6 +278,7 @@ When a check fails, `failure` names the reason:
 |---|---|
 | `env_file_missing` | The environment file does not exist or cannot be read |
 | `no_key_in_file` | The file has no key or no secret for this venue; nothing was sent |
+| `invalid_timeout` | `--timeout` is negative, infinite, `NaN` or over 4294967.294 seconds; nothing was sent |
 | `venue_unknown` | `--venue` is not one of `BINANCE`, `BITGET`, `BYBIT`, `GATE`, `HYPERLIQUID`, `KRAKEN`, `KUCOIN` or `OKX` |
 | `bad_key` | The venue does not know the key (Bybit 10003, Binance -2014, KuCoin 400003, Kraken `EAPI:Invalid key`, Gate `INVALID_KEY`, Bitget 40037) |
 | `bad_key_or_ip` | Binance -2015: the key, the calling address or the permissions are wrong; the venue does not say which |
@@ -285,6 +286,7 @@ When a check fails, `failure` names the reason:
 | `key_expired` | Bybit 33004 |
 | `ip_not_allowed` | The key is bound to other addresses (Bybit 10010) |
 | `clock_skew` | The machine's clock is outside the venue's window (Bybit 10002, Binance -1021) |
+| `wrong_environment` | The key is for another OKX environment, usually demo trading; this check always asks the live account (OKX 50101). The key itself is good |
 | `permission_denied` | The key is valid but may not read its own account (Bybit 10005, Binance -1002) |
 | `geo_blocked` | The venue refuses this location (HTTP 451, a 403 that says so, Bybit 10009 and 10024) |
 | `unreachable` | No connection, or no answer within `--timeout` |
