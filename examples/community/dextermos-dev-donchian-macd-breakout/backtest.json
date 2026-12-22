@@ -1,0 +1,48 @@
+{
+  "engine": {
+    "runId": "dextermos-dev-donchian-macd-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["1000000 USDT", "10 BTC"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Donchian MACD Momentum Breakout",
+      "payload": {
+        "documentPath": "examples/community/dextermos-dev-donchian-macd-breakout/strategy.json",
+        "strategyId": "DonchianMacdBreakout-001",
+        "parameterOverrides": {
+          "dcPeriod": 20,
+          "macdFast": 12,
+          "macdSlow": 26,
+          "macdSignal": 9,
+          "stopAtr": "1.5",
+          "targetR": "2.5",
+          "size": "0.25"
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
