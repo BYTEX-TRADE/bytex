@@ -2,7 +2,7 @@
 
 Author: Ilhamzjr (Discord: ilhamjr3249)
 
-A long-only document strategy that buys a close through the upper Bollinger Band (20, 2 sigma) only when the move is confirmed by trend and money flow:
+A long-only document strategy for the BTCUSDT market that buys a close through the upper Bollinger Band (20, 2 sigma) only when the move is confirmed by trend and money flow:
 
 - ADX(14) above 20, so the market is actually trending;
 - +DI above 20 and -DI below 20, so the trend direction is up;
@@ -22,7 +22,7 @@ bytex backtest --config ./backtest.json
 
 `backtest.json` is copied from `examples/configs/backtest-document.json` with `documentPath` pointing at `./strategy.json` and the parameter overrides matching the document defaults. The data is the generated SIM catalog, so no account, API key, or capital is needed. `result.json` is the output of that backtest run.
 
-## Backtest result (generated SIM catalog, 5,000 one-minute bars)
+## Backtest result (BTCUSDT, generated SIM catalog, 5,000 one-minute bars)
 
 Validation: `Volatility squeeze release: valid (0 warnings)`.
 
@@ -35,14 +35,14 @@ Copied from `result.json` (run `document-volatility-squeeze-release`):
 | Positions | 13 (12 closed, 1 open at the end) |
 | Winners / losers | 9 / 3 |
 | Win rate | 75% |
-| Total PnL | +53,228.49 USDT |
+| Total PnL | +53,228.86 USDT |
 | Return | +5.32% |
-| Max drawdown | 16,025.07 USDT (1.54%) |
+| Max drawdown | 16,025.88 USDT (1.54%) |
 | Sharpe | 14.27 |
 | Profit factor | 4.23 |
-| Expectancy | 4,585.40 USDT |
-| Average win / average loss | 7,599.83 / -4,997.80 USDT |
-| Largest win / largest loss | 17,998.74 / -10,000.03 USDT |
+| Expectancy | 4,585.18 USDT |
+| Average win / average loss | 8,005.32 / -5,675.25 USDT |
+| Largest win / largest loss | 15,414.12 / -9,205.41 USDT |
 | USDT balance | 1,000,000 -> 7,375.72 (the rest is held as 28.18 BTC) |
 
 This is a generated-data smoke test, not evidence of an edge: 12 closed trades on synthetic bars. It shows the document validates, trades, sizes by risk, and exits as designed.
