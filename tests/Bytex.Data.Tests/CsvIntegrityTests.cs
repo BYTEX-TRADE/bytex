@@ -90,6 +90,21 @@ public sealed class CsvIntegrityTests : IDisposable
     }
 
     [Fact]
+    public void A_row_wider_than_its_header_cannot_shift_the_trade_price_and_size()
+    {
+        const string header = "timestamp,trade_id,price,size";
+        var instrument = TestInstruments.BtcUsdt();
+        string valid = _temp.WriteLines("quoted.csv", header, "2024-01-01T00:00:00Z,\"venue,123\",42500,0.125");
+        var trade = Assert.Single(CsvLoader.LoadTradeTicks(valid, instrument));
+        Assert.Equal("venue,123", trade.TradeId.Value);
+        Assert.Equal(42500m, trade.Price.Value);
+        Assert.Equal(0.125m, trade.Size.Value);
+
+        string shifted = _temp.WriteLines("shifted.csv", header, "2024-01-01T00:00:00Z,venue,123,42500,0.125");
+        Assert.Throws<FormatException>(() => CsvLoader.LoadTradeTicks(shifted, instrument));
+    }
+
+    [Fact]
     public void Duplicate_column_names_cannot_hide_a_different_price()
     {
         string path = _temp.WriteLines("ambiguous.csv", "timestamp,Last,size,LAST", "2024-01-01T00:00:00Z,100,1,1");
