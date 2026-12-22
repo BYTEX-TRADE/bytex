@@ -61,6 +61,40 @@ public sealed class S3BoundaryTests
         Assert.True(store.Exists("test"));
     }
 
+    [Theory]
+    [InlineData("a/b")]
+    [InlineData("a.b/c")]
+    [InlineData("bucket/")]
+    [InlineData("a\\b")]
+    [InlineData("a b")]
+    [InlineData("a\u0001b")]
+    public void Bucket_names_reject_path_separators_whitespace_and_control_characters(string badBucket)
+    {
+        using Wire wire = new(_ => new StringContent(""));
+        using HttpClient client = new(wire);
+        Assert.Throws<ArgumentException>(() => new S3ObjectStore(
+            Config with { Bucket = badBucket, Endpoint = "https://storage.example.com" }, Credentials, client));
+        Assert.Throws<ArgumentException>(() => new S3ObjectStore(
+            Config with { Bucket = badBucket, Endpoint = null }, Credentials, client));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("eu-west-1/evil")]
+    [InlineData("eu-west-1<x>")]
+    [InlineData("-us-east-1")]
+    [InlineData("us-east-1-")]
+    public void Region_names_reject_blank_or_non_ascii_token_characters(string badRegion)
+    {
+        using Wire wire = new(_ => new StringContent(""));
+        using HttpClient client = new(wire);
+        Assert.Throws<ArgumentException>(() => new S3ObjectStore(
+            Config with { Region = badRegion, Endpoint = "https://storage.example.com" }, Credentials, client));
+        Assert.Throws<ArgumentException>(() => new S3ObjectStore(
+            Config with { Region = badRegion, Endpoint = null }, Credentials, client));
+    }
+
     [Fact]
     public void Encoded_query_keys_and_values_determine_signature_order()
     {

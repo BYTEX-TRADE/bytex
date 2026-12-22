@@ -83,8 +83,8 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     public S3ObjectStore(S3ObjectStoreConfig config, S3Credentials? credentials = null, HttpClient? http = null)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
-        ArgumentException.ThrowIfNullOrWhiteSpace(config.Bucket);
-        ValidatePath(config.Bucket);
+        ValidateBucket(config.Bucket);
+        ValidateRegion(config.Region);
         ValidatePath(config.Prefix);
         // Resolved when the first request is signed rather than here, so that naming a location is not the same as
         // having keys for it: a configuration is checked, printed and passed around in places that never read a byte.
@@ -498,6 +498,24 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         FileShare.None,
         bufferSize: 81920,
         FileOptions.DeleteOnClose);
+
+    private static void ValidateBucket(string bucket)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(bucket, nameof(bucket));
+        if (bucket is "." or ".." || bucket.Any(c => c is '/' or '\\' || char.IsWhiteSpace(c) || char.IsControl(c)))
+        {
+            throw new ArgumentException($"Invalid S3 bucket name '{bucket}'.", nameof(bucket));
+        }
+    }
+
+    private static void ValidateRegion(string region)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(region, nameof(region));
+        if (region[0] == '-' || region[^1] == '-' || region.Any(c => !(char.IsAsciiLetterOrDigit(c) || c == '-')))
+        {
+            throw new ArgumentException($"Invalid S3 region '{region}'.", nameof(region));
+        }
+    }
 
     /// <summary>Runs one of the synchronous operations. See <see cref="IObjectStore"/> for why three of them are.</summary>
     private static T Block<T>(Task<T> task) => task.GetAwaiter().GetResult();
