@@ -95,6 +95,46 @@ internal static class Reference
     }
 
     /// <summary>
+    /// Kaufman's adaptive average: ER = |net change| / path over the lookback,
+    /// SC = (ER * (fastest - slowest) + slowest)^2, K = previous + SC * (x - previous),
+    /// seeded with the mean of the first window. Undefined before index <paramref name="period"/>.
+    /// </summary>
+    public static decimal?[] Kama(IReadOnlyList<decimal> x, int period, int fast, int slow)
+    {
+        decimal?[] result = new decimal?[x.Count];
+        if (x.Count <= period)
+        {
+            return result;
+        }
+
+        decimal fastest = 2m / (fast + 1m);
+        decimal slowest = 2m / (slow + 1m);
+        decimal previous = 0m;
+        for (int i = 0; i < period; i++)
+        {
+            previous += x[i];
+        }
+
+        previous /= period;
+        for (int i = period; i < x.Count; i++)
+        {
+            decimal path = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                path += Math.Abs(x[j] - x[j - 1]);
+            }
+
+            decimal net = Math.Abs(x[i] - x[i - period]);
+            decimal er = path == 0m ? 0m : Math.Min(net / path, 1m);
+            decimal step = er * (fastest - slowest) + slowest;
+            previous += step * step * (x[i] - previous);
+            result[i] = previous;
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Wilder RSI: the first average gain/loss is the simple mean of the first N changes, later ones are
     /// smoothed as (previous * (N - 1) + current) / N. No losses at all gives 100.
     /// </summary>

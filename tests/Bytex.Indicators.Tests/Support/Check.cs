@@ -24,6 +24,7 @@ internal static class Check
     {
         MovingAverage ma => [ma.Value],
         VolumeWeightedAveragePrice vwap => [vwap.Value],
+        KaufmanAdaptiveMovingAverage kama => [kama.Value, kama.EfficiencyRatio, kama.SmoothingConstant],
         RelativeStrengthIndex rsi => [rsi.Value],
         MovingAverageConvergenceDivergence macd => [macd.Value, macd.Signal, macd.Histogram],
         RateOfChange roc => [roc.Value],

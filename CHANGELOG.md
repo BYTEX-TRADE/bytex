@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Kaufman's Adaptive Moving Average (`KAMA`) in `Bytex.Indicators`, with `period`, `fast`, `slow` and `priceType` parameters and the `KAMA` factory key.
+
 ## [1.0.1]
 
 ### Engine and SDK
