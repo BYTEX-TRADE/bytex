@@ -28,7 +28,6 @@ public sealed partial class BacktestNode
     {
         ArgumentNullException.ThrowIfNull(run);
         ct.ThrowIfCancellationRequested();
-        var primary = PrimaryDispatch is null ? null : run.Data.FirstOrDefault()?.CandleSeries;
         run = HistoricalSettings(run, session);
         var catalogs = session == null ? OpenCatalogs(run.Data) :
             new Dictionary<string, MarketArchive>(StringComparer.Ordinal) { [session.Location] = new(session) };
@@ -103,6 +102,9 @@ public sealed partial class BacktestNode
         }
         inputs.SetDocumentOrder(documents.SelectMany(d => d.Markets).Distinct(),
             documents.SelectMany(d => d.Series).Distinct());
+        CandleSeries? primary = PrimaryDispatch is null ? null :
+            documents.SelectMany(d => d.Series).Where(s => s.IsProvider).Select(static s => (CandleSeries?)s).FirstOrDefault() ??
+            run.Data.Select(d => d.CandleSeries).FirstOrDefault(s => s is not null);
         var events = inputs.Order(active);
         var candidates = inputs.OrderWarmup(earlier).Cast<Bar>().ToArray();
 
