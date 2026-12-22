@@ -1,0 +1,21 @@
+{
+  "engine": { "runId": "second-wind-breakout", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT", "0 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Second Wind Breakout",
+      "payload": {
+        "documentPath": "./examples/community/j8gvf7jg4h-cpu-second-wind-breakout/strategy.json",
+        "strategyId": "SecondWindBreakout-001",
+        "parameterOverrides": {}
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
