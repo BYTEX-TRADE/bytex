@@ -21,6 +21,7 @@ public sealed class BarBuilder
     private decimal _close;
     private decimal _volume;
     private decimal _lastClose;
+    private UnixNanos _firstChildTime;
 
     internal bool HasLastClose { get; private set; }
 
@@ -85,24 +86,25 @@ public sealed class BarBuilder
 
     public void UpdateBar(Bar bar) => UpdateBar(bar, bar.Volume.Value);
 
-    internal void UpdateBar(Bar bar, decimal volume)
+    internal void UpdateBar(Bar bar, decimal volume, bool orderByTime = false)
     {
-        if (_open is null)
+        bool first = _open is null;
+        if (first || (orderByTime && bar.EventTime < _firstChildTime))
         {
             _open = bar.Open.Value;
-            _high = bar.High.Value;
-            _low = bar.Low.Value;
-        }
-        else
-        {
-            _high = Math.Max(_high, bar.High.Value);
-            _low = Math.Min(_low, bar.Low.Value);
+            _firstChildTime = bar.EventTime;
         }
 
-        _close = bar.Close.Value;
+        _high = first ? bar.High.Value : Math.Max(_high, bar.High.Value);
+        _low = first ? bar.Low.Value : Math.Min(_low, bar.Low.Value);
+        if (first || !orderByTime || bar.EventTime >= TsLast)
+        {
+            _close = bar.Close.Value;
+            TsLast = bar.EventTime;
+        }
+
         _volume += volume;
         Count++;
-        TsLast = bar.EventTime;
     }
 
     public void Reset()
@@ -354,6 +356,7 @@ public sealed class TimeBarAggregator : BarAggregator
     private UnixNanos _nextClose;
     private bool _started;
     private long? _sourceInterval;
+    private readonly HashSet<UnixNanos> _childCloses = [];
     private TimeEvent? _awaitingClose;
 
     /// <summary>
@@ -401,8 +404,7 @@ public sealed class TimeBarAggregator : BarAggregator
         {
             Clock.CancelTimer(_timerName);
             _started = false;
-            _sourceInterval = null;
-            _awaitingClose = null;
+            ResetSource();
             Builder.DiscardWindow(retainClose: false);
         }
     }
@@ -431,29 +433,31 @@ public sealed class TimeBarAggregator : BarAggregator
         }
 
         DiscardExpiredWindow(bar.EventTime);
-        if (_awaitingClose is { } pending)
-        {
-            if (pending.EventTime == bar.EventTime && _sourceInterval == bar.CandleSeries.Spec.IntervalNanos)
-            {
-                base.HandleBar(bar);
-                _awaitingClose = null;
-                Finish(pending.EventTime, bar.CreatedTime > pending.CreatedTime ? bar.CreatedTime : pending.CreatedTime);
-            }
-
-            return;
-        }
-
-        if (bar.EventTime <= _nextClose.AddNanos(-_intervalNanos))
+        UnixNanos close = _awaitingClose?.EventTime ?? _nextClose;
+        if (bar.EventTime <= close.AddNanos(-_intervalNanos))
         {
             return;
         }
 
         _sourceInterval ??= bar.CandleSeries.Spec.IntervalNanos;
-        // A replayed close would add its volume twice and could move the timer's last child backwards.
-        if (_sourceInterval == bar.CandleSeries.Spec.IntervalNanos && (!Builder.IsInitialized || bar.EventTime > Builder.TsLast))
+        // A late child contributes once, but only the latest close controls the timer.
+        if (_sourceInterval != bar.CandleSeries.Spec.IntervalNanos || !_childCloses.Add(bar.EventTime))
         {
-            base.HandleBar(bar);
+            return;
         }
+
+        Builder.UpdateBar(bar, bar.Volume.Value, orderByTime: true);
+        if (_awaitingClose is { } pending && bar.EventTime == pending.EventTime)
+        {
+            Finish(pending.EventTime, bar.CreatedTime > pending.CreatedTime ? bar.CreatedTime : pending.CreatedTime);
+        }
+    }
+
+    private void ResetSource()
+    {
+        _sourceInterval = null;
+        _awaitingClose = null;
+        _childCloses.Clear();
     }
 
     private void DiscardExpiredWindow(UnixNanos time)
@@ -462,8 +466,7 @@ public sealed class TimeBarAggregator : BarAggregator
         {
             Incomplete++;
             Builder.DiscardWindow(retainClose: true);
-            _awaitingClose = null;
-            _sourceInterval = null;
+            ResetSource();
         }
     }
 
@@ -493,7 +496,7 @@ public sealed class TimeBarAggregator : BarAggregator
 
     private void Finish(UnixNanos closeTime, UnixNanos createdTime)
     {
-        _sourceInterval = null;
+        ResetSource();
         UnixNanos openTime = closeTime.AddNanos(-_intervalNanos);
         if (openTime < _watchingFrom)
         {
