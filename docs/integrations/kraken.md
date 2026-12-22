@@ -98,7 +98,11 @@ rights or its address restrictions, so those facts come back null and a check
 says so rather than claiming a key is safe that nothing checked.
 
 Use the sandbox execution client with either Kraken data client for paper
-trading.
+trading: `examples/configs/sandbox-kraken-ema-cross.json` runs the shipped
+EMA crossover example against live Kraken spot `BTC-USD` public data and
+computed 1-minute candles with local simulated fills (`100000 USD` and
+`1 BTC`), ready to run with `bytex --plugins ./plugins run --config
+examples/configs/sandbox-kraken-ema-cross.json` (no credentials required).
 
 ## Spot
 
