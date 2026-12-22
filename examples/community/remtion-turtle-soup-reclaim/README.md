@@ -27,11 +27,21 @@ break.
 | Reclaim | Current bar's `close` > range low |
 | Filter | RSI(14) < `rsiCap` (45) — the reclaim must not already be a strong momentum bar |
 | Entry | Buy at market, only when flat |
-| Size | Risk `riskPct` (0.5%) of equity per trade, distance to stop sized from ATR |
-| Stop | Range low minus `stopBufferAtr` × ATR(14) |
-| Target | `targetR` (1.5R) |
-| Trail | After 1R, stop to breakeven |
+| Size | Risk `riskPct` (0.5%) of equity per trade. Sizing reference is the **range low** (`range:low`, wired to the order's `stop` input): quantity = free USDT balance × `riskPct`% ÷ (entry price − range low). No ATR buffer is part of this distance. |
+| Protective stop (exit) | Anchored at the same range low and moved below it by the separate protective offset `stopBufferAtr` × ATR(14): range low − `stopBufferAtr` × ATR(14). This offset belongs to the exit stop only, not to sizing. |
+| Target | `targetR` (1.5R), where 1R is the entry-to-protective-stop distance (entry − buffered stop) |
+| Trail | After 1R (same entry-to-protective-stop R), stop to breakeven |
 | Exit | Stop, target, or protective trail; the cycle restarts when the position closes |
+
+**Sizing reference vs protective offset.** These are two separate inputs. The `buy` (`act.order`)
+node has `range:low → buy:stop`, and `riskPercent` sizing reads that `stop` input, so the position
+is sized against the unbuffered range low. The `protect` (`risk.exit`) node takes the same
+`range:low` as its `stopLevel` anchor and applies its own `offset` of `stopBufferAtr` × ATR(14);
+that offset only places the protective stop and sets R for the target and the trail, and does not
+change the order quantity. (The order's `atr` port is wired, but the order has no `offset`, so it
+has no effect on the order.) Because the buffered stop sits slightly farther away than the sizing
+distance, a stop-out at the protective stop can cost slightly more than `riskPct`% of equity — the
+extra is the `stopBufferAtr` × ATR(14) buffer times the position size.
 
 Parameters live at the top of `strategy.json` and are all overridable through `backtest.json`.
 
