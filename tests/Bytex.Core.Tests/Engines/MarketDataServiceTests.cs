@@ -254,6 +254,47 @@ public class MarketDataServiceTests
     }
 
     [Fact]
+    public void A_delayed_trade_counts_only_in_windows_that_are_still_open()
+    {
+        Harness h = new(new MarketDataServiceConfig { ValidateDataSequence = true });
+        var one = Minutes(1, CandleOrigin.Computed);
+        var five = Minutes(5, CandleOrigin.Computed);
+        h.Execute(new SubscribeBars(one, null, Guid.NewGuid(), TestOrders.T0));
+        h.Execute(new SubscribeBars(five, null, Guid.NewGuid(), TestOrders.T0));
+
+        h.Engine.Process(Trade("100", "1", At(0, 10), "FIRST"));
+        h.Clock.AdvanceAndRun(At(1, 0));
+        // The feed is in order, but the last trade of minute zero arrived after its timer.
+        h.Engine.Process(Trade("90", "3", At(0, 59), "LATE") with { CreatedTime = At(1, 0) });
+        h.Engine.Process(Trade("101", "2", At(1, 0), "BOUNDARY"));
+        h.Clock.AdvanceAndRun(At(5, 0));
+
+        var wide = Assert.Single(h.Cache.Bars(five));
+        Assert.Equal((90m, 6m), (wide.Low.Value, wide.Volume.Value));
+        var bars = h.Cache.Bars(one);
+        Assert.Equal(2, bars.Count);
+        Assert.Equal((At(2, 0), 101m, 101m, 2m), (bars[0].EventTime, bars[0].Open.Value, bars[0].Low.Value, bars[0].Volume.Value));
+        Assert.Equal(1m, bars[1].Volume.Value);
+    }
+
+    [Fact]
+    public void A_delayed_trade_cannot_select_the_source_of_the_next_window()
+    {
+        Harness h = new();
+        var two = Minutes(2, CandleOrigin.Computed);
+        h.Execute(new SubscribeBars(two, null, Guid.NewGuid(), TestOrders.T0));
+        h.Clock.AdvanceAndRun(At(2, 1));
+        h.Engine.Process(Trade("90", "9", At(1, 59)) with { CreatedTime = At(2, 1) });
+        h.Clock.AdvanceAndRun(At(3, 0));
+        h.Engine.Process(Close(Minutes(1), 3, "2"));
+        h.Clock.AdvanceAndRun(At(4, 0));
+        h.Engine.Process(Close(Minutes(1), 4, "3"));
+
+        var bar = Assert.Single(h.Cache.Bars(two));
+        Assert.Equal((At(4, 0), 100m, 5m), (bar.EventTime, bar.Open.Value, bar.Volume.Value));
+    }
+
+    [Fact]
     public void Subscription_is_sent_to_the_client_of_the_instrument_venue()
     {
         Harness h = new();

@@ -414,6 +414,13 @@ public sealed class TimeBarAggregator : BarAggregator
             Start();
         }
 
+        // A tick can be in sequence but arrive after its window closed. It must not
+        // select the next window's source. A tick exactly at the open belongs to it.
+        if (eventTime < _nextClose.AddNanos(-_intervalNanos))
+        {
+            return;
+        }
+
         // A target window consumes one source only. Zero denotes the underlying tick feed.
         DiscardExpiredWindow(eventTime);
         _sourceInterval ??= 0;
