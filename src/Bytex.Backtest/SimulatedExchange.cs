@@ -1549,12 +1549,15 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         {
             if (position.SignedQuantity == 0m
                 || !_instruments.TryGetValue(marketKey, out Instrument? instrument)
-                || !instrument.SettlementCurrency.Equals(currency)
-                || MarkPrice(marketKey) is not { } price)
+                || !instrument.SettlementCurrency.Equals(currency))
             {
                 continue;
             }
 
+            // No price seen for this market since the position opened: value it at its entry price, so it
+            // contributes no unrealized PnL - the same position CheckMargin takes when it skips a market
+            // with no price. Admission never invents a profit or a loss the venue has not observed.
+            decimal price = MarkPrice(marketKey) ?? position.AvgPx;
             total += Unrealized(instrument, position, price);
         }
 
