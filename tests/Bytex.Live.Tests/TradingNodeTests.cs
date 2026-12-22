@@ -46,6 +46,44 @@ public sealed class TradingNodeTests
         Assert.Empty(rig.Exec.Submitted);
     }
 
+    // A venue answers a single-order query from its own I/O continuation. What the answer changes - the cached order,
+    // the events a strategy hears - belongs on the runtime thread like every other venue message.
+    [Fact]
+    public async Task A_query_orders_answer_is_applied_on_the_runtime_thread()
+    {
+        Rig rig = new();
+        await using TradingNode node = rig.Node();
+        StartupOrder strategy = new(rig.Instrument);
+        node.AddStrategy(strategy);
+        await node.StartAsync().WaitAsync(_timeout);
+        await node.Loop.InvokeAsync(() => { }).WaitAsync(_timeout);
+        Order entry = strategy.Entry!;
+        Assert.Equal(OrderStatus.Accepted, entry.Status);
+
+        TaskCompletionSource<bool> canceled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await node.Loop.InvokeAsync(() => node.TradingRuntime.MessageBus.Subscribe(Core.Model.Commands.Topics.AllOrderEvents, message =>
+        {
+            if (message is Core.Model.Events.OrderCanceled)
+            {
+                canceled.TrySetResult(node.Loop.IsOnLoopThread);
+            }
+        })).WaitAsync(_timeout);
+
+        TaskCompletionSource<OrderStatusReport?> answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.Exec.OrderStatus = answer.Task;
+        await node.Loop.InvokeAsync(() => node.TradingRuntime.MessageBus.Send(Core.Model.Commands.Endpoints.OrderCoordinatorExecute,
+            new Core.Model.Commands.QueryOrder(entry.ModuleHostId, entry.StrategyId, entry.MarketKey, entry.ClientOrderId, entry.VenueOrderId,
+                null, Guid.NewGuid(), node.TradingRuntime.Clock.Timestamp))).WaitAsync(_timeout);
+
+        UnixNanos ts = node.TradingRuntime.Clock.Timestamp;
+        answer.SetResult(new OrderStatusReport(rig.Exec.AccountId, entry.MarketKey, entry.ClientOrderId, entry.VenueOrderId!.Value, entry.Side,
+            entry.Type, entry.TimeInForce, OrderStatus.Canceled, entry.Quantity, entry.FilledQuantity, ts, ts, ts, Guid.NewGuid()));
+
+        Assert.True(await canceled.Task.WaitAsync(_timeout), "The venue's answer was applied off the runtime thread");
+        await node.Loop.InvokeAsync(() => { }).WaitAsync(_timeout);
+        Assert.Equal(OrderStatus.Canceled, entry.Status);
+    }
+
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(15);
 
     private sealed class Rig
