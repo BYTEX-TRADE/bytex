@@ -1,0 +1,244 @@
+{
+    "candleSeriesDefinitions": [
+        {
+            "aggregation": "hour",
+            "instrument": "primary",
+            "priceType": "last",
+            "ref": "main",
+            "source": "provider",
+            "step": 1
+        }
+    ],
+    "description": "Long-only 1h BTC strategy: buy an up bar while price is above the 50-bar EMA and RSI(14) has reset into the 40-60 band (pullback cooled, not overbought). Exit via entry-relative stop, target, or time stop.",
+    "edges": [
+        {
+            "from": "bars:bars",
+            "to": "ema:bars"
+        },
+        {
+            "from": "bars:bars",
+            "to": "rsi:bars"
+        },
+        {
+            "from": "bars:close",
+            "to": "aboveTrend:a"
+        },
+        {
+            "from": "ema:value",
+            "to": "aboveTrend:b"
+        },
+        {
+            "from": "rsi:value",
+            "to": "rsiFloor:a"
+        },
+        {
+            "from": "rsi:value",
+            "to": "rsiCeiling:a"
+        },
+        {
+            "from": "bars:close",
+            "to": "upBar:a"
+        },
+        {
+            "from": "bars:open",
+            "to": "upBar:b"
+        },
+        {
+            "from": "aboveTrend:out",
+            "to": "trendAndReset:a"
+        },
+        {
+            "from": "rsiFloor:out",
+            "to": "trendAndReset:b"
+        },
+        {
+            "from": "rsiCeiling:out",
+            "to": "resetAndUp:a"
+        },
+        {
+            "from": "upBar:out",
+            "to": "resetAndUp:b"
+        },
+        {
+            "from": "trendAndReset:out",
+            "to": "entry:a"
+        },
+        {
+            "from": "resetAndUp:out",
+            "to": "entry:b"
+        },
+        {
+            "from": "entry:out",
+            "to": "buy:trigger"
+        },
+        {
+            "from": "buy:position",
+            "to": "protect:position"
+        }
+    ],
+    "id": "trend-pullback-rsi-reset",
+    "instruments": [
+        {
+            "marketKey": "bx-market:v2/SIM/BTCUSDT",
+            "ref": "primary"
+        }
+    ],
+    "name": "Trend pullback RSI reset",
+    "nodes": [
+        {
+            "id": "bars",
+            "params": {
+                "candleSeries": "main"
+            },
+            "type": "data.bars"
+        },
+        {
+            "id": "ema",
+            "params": {
+                "period": {
+                    "$param": "emaPeriod"
+                }
+            },
+            "type": "ind.ema"
+        },
+        {
+            "id": "rsi",
+            "params": {
+                "period": {
+                    "$param": "rsiPeriod"
+                }
+            },
+            "type": "ind.rsi"
+        },
+        {
+            "id": "aboveTrend",
+            "params": {
+                "op": "gt"
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "rsiFloor",
+            "params": {
+                "op": "gt",
+                "value": "40"
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "rsiCeiling",
+            "params": {
+                "op": "lt",
+                "value": "60"
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "upBar",
+            "params": {
+                "op": "gt"
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "trendAndReset",
+            "type": "cond.all"
+        },
+        {
+            "id": "resetAndUp",
+            "type": "cond.all"
+        },
+        {
+            "id": "entry",
+            "type": "cond.all"
+        },
+        {
+            "id": "buy",
+            "params": {
+                "onlyWhenFlat": true,
+                "orderType": "market",
+                "side": "buy",
+                "sizing": {
+                    "maxPercentOfBalance": "25",
+                    "mode": "percentOfBalance",
+                    "value": "25"
+                }
+            },
+            "type": "act.order"
+        },
+        {
+            "id": "protect",
+            "params": {
+                "stop": {
+                    "anchor": "entry",
+                    "offset": {
+                        "unit": "percent",
+                        "value": "0.8"
+                    }
+                },
+                "target": {
+                    "unit": "percent",
+                    "value": "1.6"
+                },
+                "timeStopBars": 60,
+                "trail": {
+                    "enabled": false
+                }
+            },
+            "type": "risk.exit"
+        }
+    ],
+    "parameters": [
+        {
+            "max": "200",
+            "min": "10",
+            "name": "emaPeriod",
+            "type": "int",
+            "value": "50"
+        },
+        {
+            "max": "50",
+            "min": "2",
+            "name": "rsiPeriod",
+            "type": "int",
+            "value": "14"
+        }
+    ],
+    "phases": [
+        {
+            "id": "scan",
+            "initial": true,
+            "name": "Scan",
+            "nodes": [
+                "aboveTrend",
+                "rsiFloor",
+                "rsiCeiling",
+                "upBar",
+                "trendAndReset",
+                "resetAndUp",
+                "entry"
+            ]
+        },
+        {
+            "id": "manage",
+            "name": "Manage",
+            "nodes": []
+        }
+    ],
+    "repeat": {
+        "enabled": true
+    },
+    "schemaVersion": "2.0",
+    "transitions": [
+        {
+            "from": "scan",
+            "on": "buy:filled",
+            "to": "manage"
+        },
+        {
+            "from": "manage",
+            "on": "protect:closed",
+            "to": "scan"
+        }
+    ]
+}
