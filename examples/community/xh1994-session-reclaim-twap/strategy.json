@@ -1,0 +1,310 @@
+{
+  "schemaVersion": "2.0",
+  "id": "xh1994-session-reclaim-twap",
+  "name": "Session VWAP Reclaim with LinReg R2 Gate and TWAP Execution",
+  "description": "Enters long via a 4-slice TWAP schedule when price trades above the 00:00 UTC session open and reclaims daily VWAP from below while 24-bar linear-regression slope is positive, R-squared confirms directional linearity, and RSI/VWAP-band filters reject overextension. Sizes by account riskPercent against a structural range-low ATR stop and re-anchors protection across TWAP fills.",
+  "metadata": {
+    "template": false,
+    "tags": ["session", "vwap", "linreg", "twap", "multi-phase"],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "minSessionBars", "type": "int", "label": "Min bars into UTC session", "value": "30", "min": "5", "max": "360", "step": "5" },
+    { "name": "rangeLookback", "type": "int", "label": "Structural stop lookback (bars)", "value": "30", "min": "10", "max": "240", "step": "5" },
+    { "name": "linregPeriod", "type": "int", "label": "Linear regression period", "value": "24", "min": "10", "max": "120", "step": "2" },
+    { "name": "minRSquared", "type": "decimal", "label": "Minimum LinReg R-squared", "value": "0.18", "min": "0.05", "max": "0.90", "step": "0.01" },
+    { "name": "rsiCeiling", "type": "decimal", "label": "Maximum entry RSI", "value": "66", "min": "50", "max": "85", "step": "1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (% balance)", "value": "0.18", "min": "0.05", "max": "3.0", "step": "0.01" },
+    { "name": "stopAtrOffset", "type": "decimal", "label": "ATR buffer below range low", "value": "1.2", "min": "0.2", "max": "4.0", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R multiple)", "value": "2.6", "min": "1.0", "max": "6.0", "step": "0.2" },
+    { "name": "dailyLossLimitUsdt", "type": "decimal", "label": "Daily loss cap (USDT)", "value": "2500", "min": "100", "max": "50000", "step": "100" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after loss (bars)", "value": "25", "min": "1", "max": "240", "step": "5" }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": { "candleSeries": "main" }
+    },
+    {
+      "id": "session",
+      "type": "level.session",
+      "params": { "boundary": "00:00" }
+    },
+    {
+      "id": "vwapBands",
+      "type": "level.vwapBands",
+      "params": { "k": "1.6", "period": 60 }
+    },
+    {
+      "id": "range",
+      "type": "level.range",
+      "params": { "lookback": { "$param": "rangeLookback" }, "excludeCurrent": true }
+    },
+    {
+      "id": "linreg",
+      "type": "ind.linreg",
+      "params": { "period": { "$param": "linregPeriod" } }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": { "period": 14 }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": { "period": 14 }
+    },
+    {
+      "id": "sessionMature",
+      "type": "cond.compare",
+      "params": { "op": "gte", "value": { "$param": "minSessionBars" } }
+    },
+    {
+      "id": "aboveSessionOpen",
+      "type": "cond.compare",
+      "params": { "op": "gt" }
+    },
+    {
+      "id": "reclaimVwap",
+      "type": "cond.cross",
+      "params": { "direction": "above", "confirm": "barClose" }
+    },
+    {
+      "id": "notOverextended",
+      "type": "cond.compare",
+      "params": { "op": "lt" }
+    },
+    {
+      "id": "slopePositive",
+      "type": "cond.compare",
+      "params": { "op": "gt", "value": "0" }
+    },
+    {
+      "id": "trendQualityOk",
+      "type": "cond.compare",
+      "params": { "op": "gte", "value": { "$param": "minRSquared" } }
+    },
+    {
+      "id": "notOverbought",
+      "type": "cond.compare",
+      "params": { "op": "lt", "value": { "$param": "rsiCeiling" } }
+    },
+    {
+      "id": "dailyLossOk",
+      "type": "risk.dailyLoss",
+      "params": { "limit": { "$param": "dailyLossLimitUsdt" }, "unit": "quote" }
+    },
+    {
+      "id": "cooldownOk",
+      "type": "risk.cooldown",
+      "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false }
+    },
+    {
+      "id": "exposureOk",
+      "type": "risk.exposure",
+      "params": { "maxNotional": "45000" }
+    },
+    {
+      "id": "structureGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "momentumGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "riskGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "entrySignal",
+      "type": "cond.all"
+    },
+    {
+      "id": "stopOffset",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": { "$param": "stopAtrOffset" }
+      }
+    },
+    {
+      "id": "bufferedStop",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "sizer",
+      "type": "risk.sizing",
+      "params": {
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxNotional": "35000",
+          "maxPercentOfBalance": "35"
+        }
+      }
+    },
+    {
+      "id": "buyTwap",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": "0.1"
+        },
+        "onlyWhenFlat": true,
+        "work": {
+          "algorithm": "twap",
+          "horizonMinutes": "4",
+          "intervalMinutes": "1"
+        },
+        "cancelAfterBars": 0,
+        "tag": "SESSION_RECLAIM_TWAP"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": { "$param": "stopAtrOffset" }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": { "$param": "targetR" }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1.2",
+          "to": "breakeven",
+          "value": "0.15"
+        },
+        "anchor": "averageEntry",
+        "timeStopBars": 180
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "session:bars" },
+    { "from": "bars:bars", "to": "vwapBands:bars" },
+    { "from": "bars:bars", "to": "range:bars" },
+    { "from": "bars:bars", "to": "linreg:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+
+    { "from": "session:barsInSession", "to": "sessionMature:a" },
+    { "from": "bars:close", "to": "aboveSessionOpen:a" },
+    { "from": "session:open", "to": "aboveSessionOpen:b" },
+    { "from": "bars:close", "to": "reclaimVwap:value" },
+    { "from": "vwapBands:vwap", "to": "reclaimVwap:reference" },
+    { "from": "bars:close", "to": "notOverextended:a" },
+    { "from": "vwapBands:upper", "to": "notOverextended:b" },
+
+    { "from": "linreg:slope", "to": "slopePositive:a" },
+    { "from": "linreg:rSquared", "to": "trendQualityOk:a" },
+    { "from": "rsi:value", "to": "notOverbought:a" },
+
+    { "from": "sessionMature:out", "to": "structureGate:a" },
+    { "from": "aboveSessionOpen:out", "to": "structureGate:b" },
+    { "from": "reclaimVwap:out", "to": "structureGate:c" },
+    { "from": "notOverextended:out", "to": "structureGate:d" },
+
+    { "from": "slopePositive:out", "to": "momentumGate:a" },
+    { "from": "trendQualityOk:out", "to": "momentumGate:b" },
+    { "from": "notOverbought:out", "to": "momentumGate:c" },
+    { "from": "range:ready", "to": "momentumGate:d" },
+
+    { "from": "dailyLossOk:ok", "to": "riskGate:a" },
+    { "from": "cooldownOk:ok", "to": "riskGate:b" },
+    { "from": "exposureOk:ok", "to": "riskGate:c" },
+    { "from": "vwapBands:ready", "to": "riskGate:d" },
+
+    { "from": "structureGate:out", "to": "entrySignal:a" },
+    { "from": "momentumGate:out", "to": "entrySignal:b" },
+    { "from": "riskGate:out", "to": "entrySignal:c" },
+    { "from": "sizer:ok", "to": "entrySignal:d" },
+
+    { "from": "atr:value", "to": "stopOffset:a" },
+    { "from": "range:low", "to": "bufferedStop:a" },
+    { "from": "stopOffset:value", "to": "bufferedStop:b" },
+
+    { "from": "bars:close", "to": "sizer:entry" },
+    { "from": "bufferedStop:value", "to": "sizer:stop" },
+
+    { "from": "entrySignal:out", "to": "buyTwap:trigger" },
+    { "from": "sizer:quantity", "to": "buyTwap:quantity" },
+
+    { "from": "buyTwap:position", "to": "protect:position" },
+    { "from": "range:low", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "scout",
+      "name": "Scout session VWAP reclaim",
+      "nodes": [
+        "sessionMature",
+        "aboveSessionOpen",
+        "reclaimVwap",
+        "notOverextended",
+        "slopePositive",
+        "trendQualityOk",
+        "notOverbought",
+        "structureGate",
+        "momentumGate",
+        "riskGate",
+        "entrySignal"
+      ],
+      "initial": true
+    },
+    {
+      "id": "working",
+      "name": "TWAP slicing entry",
+      "nodes": []
+    },
+    {
+      "id": "manage",
+      "name": "Manage protected position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "scout", "to": "working", "on": "buyTwap:submitted" },
+    { "from": "working", "to": "manage", "on": "buyTwap:filled" },
+    { "from": "working", "to": "scout", "on": "buyTwap:rejected" },
+    { "from": "working", "to": "scout", "on": "protect:closed" },
+    { "from": "manage", "to": "scout", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
