@@ -211,6 +211,14 @@ public sealed class Trix : Indicator
             Value = (_ema3.Value / _previousEma3 - 1m) * Scales.Percent;
             IsInitialized = _ema3.IsInitialized;
         }
+        else
+        {
+            // No previous reading, or the previous third stage was zero: the
+            // change is undefined, so report zero and uninitialized rather
+            // than retaining an earlier value.
+            Value = 0m;
+            IsInitialized = false;
+        }
 
         _previousEma3 = _ema3.Value;
         _hasPrevious = true;

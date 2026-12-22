@@ -81,6 +81,28 @@ public class TrixTests
     }
 
     [Fact]
+    public void After_the_third_stage_falls_to_zero_the_next_value_is_zero_and_uninitialized()
+    {
+        // Period 1 makes every stage track the input, so the third stage can
+        // fall exactly to zero. The drop itself reads -100 and stays
+        // initialized; the following observation has a zero previous stage,
+        // so it must report zero and uninitialized instead of retaining -100.
+        Trix trix = new(1);
+        trix.UpdateRaw(8m);
+        trix.UpdateRaw(0m);
+        Assert.True(trix.IsInitialized);
+        Assert.Equal(-100m, trix.Value);
+
+        trix.UpdateRaw(8m);
+        Assert.False(trix.IsInitialized);
+        Assert.Equal(0m, trix.Value);
+
+        trix.UpdateRaw(16m); // against a previous third stage of 8 again
+        Assert.True(trix.IsInitialized);
+        Assert.Equal(100m, trix.Value);
+    }
+
+    [Fact]
     public void A_negative_period_is_rejected()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new Trix(-1));
