@@ -643,6 +643,13 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         }
 
         _subscriptions.Clear();
+        foreach (MarketKey marketKey in _bookRequested)
+        {
+            Services.MessageBus.Send(
+                Endpoints.MarketDataServiceExecute,
+                new UnsubscribeOrderBookDeltas(marketKey, null, Guid.NewGuid(), Services.Clock.Timestamp));
+        }
+        _bookRequested.Clear();
         NotifyDisconnected("disconnect requested");
         return Task.CompletedTask;
     }
