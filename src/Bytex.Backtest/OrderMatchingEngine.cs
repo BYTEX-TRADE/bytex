@@ -1344,15 +1344,21 @@ internal sealed class OrderMatchingEngine
 
             plan.Add((price, take));
             planned += take;
-            if (order.Type == OrderType.MarketToLimit || planned == target || planned == capacity)
-            {
-                break;
-            }
-
             if (budget is not null)
             {
                 budget -= take * QuoteCost(executionPrice);
             }
+
+            if (order.Type == OrderType.MarketToLimit || planned == target || planned == capacity)
+            {
+                break;
+            }
+        }
+
+        if (budget is { } remainingBudget && limit is { } restingLimit
+            && order.Type != OrderType.MarketToLimit && planned < capacity)
+        {
+            target = Math.Min(capacity, planned + ContractsForQuote(Math.Max(0m, remainingBudget), restingLimit).Value);
         }
 
         if (order.TimeInForce == TimeInForce.Fok && planned < target)

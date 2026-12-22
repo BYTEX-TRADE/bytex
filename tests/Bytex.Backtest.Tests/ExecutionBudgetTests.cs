@@ -114,6 +114,30 @@ public sealed class ExecutionBudgetTests
     }
 
     [Fact]
+    public void Quote_limit_walk_prices_its_resting_remainder_at_the_limit_price()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            StartingBalances = [new Money(600m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        });
+        LimitOrder? order = null;
+        sim.Book(1000, 99m, 100m, size: 1m)
+            .Book(1001, 98m, 300m, size: 10m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(500m), sim.Px(200m), quoteQuantity: true)))
+            .BookSnapshot(2000, 98m, 300m, size: 10m, levels: 1)
+            .Run();
+
+        // Filled 1.000 @ 100 ($100 spent); remaining $400 resting @ limit $200 = 2.000 units, locking $400 and leaving $100 free.
+        Assert.Equal(OrderStatus.PartiallyFilled, order!.Status);
+        Assert.Equal(1m, order.FilledQuantity.Value);
+        Assert.Equal(2m, order.LeavesQuantity.Value);
+        Assert.Equal(3m, order.Quantity.Value);
+        Assert.Equal(new Money(400m, Currencies.USDT), sim.Account.BalanceLocked(Currencies.USDT));
+        Assert.Equal(new Money(100m, Currencies.USDT), sim.Account.BalanceFree(Currencies.USDT));
+    }
+
+    [Fact]
     public void Quote_fok_compares_depth_in_executable_units()
     {
         using SimHarness sim = SimHarness.Spot();
