@@ -1,0 +1,375 @@
+{
+  "schemaVersion": "2.0",
+  "id": "idlewonder-supertrend-mfi-breakout",
+  "name": "Supertrend MFI Donchian Breakout",
+  "description": "Buys ETH/USDT 1h 20-bar Donchian breakouts confirmed by bullish Supertrend direction and Money Flow Index in the 52-82 volume-accumulation band, with Supertrend+ATR stop, 3R target, 1.2R breakeven trail, 96-bar time stop, cooldown, and daily loss cap.",
+  "metadata": {
+    "tags": [
+      "breakout",
+      "supertrend",
+      "mfi",
+      "donchian",
+      "eth",
+      "1h"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/ETHUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "donchianPeriod",
+      "type": "int",
+      "label": "Donchian breakout lookback",
+      "value": "20",
+      "min": "10",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "mfiMin",
+      "type": "decimal",
+      "label": "Minimum MFI (volume confirmation)",
+      "value": "52",
+      "min": "30",
+      "max": "70",
+      "step": "1"
+    },
+    {
+      "name": "mfiMax",
+      "type": "decimal",
+      "label": "Maximum MFI (avoid blowoff)",
+      "value": "82",
+      "min": "65",
+      "max": "95",
+      "step": "1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "1",
+      "min": "0.25",
+      "max": "3",
+      "step": "0.25"
+    },
+    {
+      "name": "stopAtrBuffer",
+      "type": "decimal",
+      "label": "Stop buffer below Supertrend (ATR)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "2",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "st",
+      "type": "ind.supertrend",
+      "params": {
+        "period": 10,
+        "multiplier": 3
+      }
+    },
+    {
+      "id": "mfi",
+      "type": "ind.mfi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "donchian",
+      "type": "ind.donchian",
+      "params": {
+        "period": {
+          "$param": "donchianPeriod"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "stBull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": 0
+      }
+    },
+    {
+      "id": "mfiAboveMin",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "mfiMin"
+        }
+      }
+    },
+    {
+      "id": "mfiBelowMax",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "mfiMax"
+        }
+      }
+    },
+    {
+      "id": "breakout",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 8,
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": 2.5,
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "mfiBand",
+      "type": "cond.all"
+    },
+    {
+      "id": "riskOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtrBuffer"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "3"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1.2",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 96
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "st:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "mfi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "donchian:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "st:direction",
+      "to": "stBull:a"
+    },
+    {
+      "from": "mfi:value",
+      "to": "mfiAboveMin:a"
+    },
+    {
+      "from": "mfi:value",
+      "to": "mfiBelowMax:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "donchian:upper",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "mfiAboveMin:out",
+      "to": "mfiBand:a"
+    },
+    {
+      "from": "mfiBelowMax:out",
+      "to": "mfiBand:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "riskOk:a"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "riskOk:b"
+    },
+    {
+      "from": "maxPos:ok",
+      "to": "riskOk:c"
+    },
+    {
+      "from": "stBull:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "mfiBand:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "breakout:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "riskOk:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "st:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "st:value",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "stBull",
+        "mfiAboveMin",
+        "mfiBelowMax",
+        "breakout",
+        "mfiBand",
+        "riskOk",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}

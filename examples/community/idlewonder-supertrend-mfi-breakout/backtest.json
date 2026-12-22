@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "idlewonder-supertrend-mfi-breakout-eth-1h-2025h2",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Supertrend MFI Donchian Breakout",
+      "payload": {
+        "documentPath": "examples/community/idlewonder-supertrend-mfi-breakout/strategy.json",
+        "strategyId": "SupertrendMfiBreakout-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
