@@ -483,7 +483,7 @@ public sealed class BybitHttp : IDisposable
             _apiSecret = Secrets.Optional(settings.ApiSecret, BybitVenue.EnvApiSecret);
         }
 
-        _http = new HttpClientWrapper(new Uri(BybitVenue.HttpBase(settings)), new RateLimiter(BybitVenue.RequestsPerWindow, BybitVenue.RequestWindow), new RetryPolicy(), logger);
+        _http = new HttpClientWrapper(new Uri(BybitVenue.HttpBase(settings)), RateLimiter.Shared($"bybit:{BybitVenue.HttpBase(settings)}", BybitVenue.RequestsPerWindow, BybitVenue.RequestWindow), new RetryPolicy(), logger);
         _clock = new VenueClock(BybitVenue.Venue.Value, logger);
     }
 

@@ -599,7 +599,7 @@ public sealed class BitgetHttp : IDisposable
         Market = BitgetVenue.Market(settings);
         _http = new HttpClientWrapper(
             new Uri(BitgetVenue.HttpBase(settings)),
-            new RateLimiter(BitgetVenue.RequestsPerWindow, BitgetVenue.RequestWindow),
+            RateLimiter.Shared($"bitget:{BitgetVenue.HttpBase(settings)}", BitgetVenue.RequestsPerWindow, BitgetVenue.RequestWindow),
             new RetryPolicy(),
             logger,
             defaultHeaders: new Dictionary<string, string>(StringComparer.Ordinal) { [BitgetVenue.LocaleHeader] = BitgetVenue.Locale });

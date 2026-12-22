@@ -92,6 +92,32 @@ public sealed class RetryAndRateLimitTests
     }
 
     [Fact]
+    public async Task Two_clients_sharing_a_venue_key_draw_from_one_budget_not_two()
+    {
+        // Why: a node runs data + execution clients for one venue. With a limiter each, the aggregate
+        // allowance was double the designed budget and the venue answered 429 while nothing local throttled.
+        string key = "test-venue:" + Guid.NewGuid().ToString("N");
+        TimeSpan window = TimeSpan.FromMilliseconds(400);
+        RateLimiter data = RateLimiter.Shared(key, 2, window);
+        RateLimiter execution = RateLimiter.Shared(key, 2, window);
+        Assert.Same(data, execution);
+
+        Stopwatch watch = Stopwatch.StartNew();
+        await data.WaitAsync();
+        await execution.WaitAsync();
+        TimeSpan withinBudget = watch.Elapsed;
+        await data.WaitAsync(); // third request across both clients: over the shared budget of 2
+        TimeSpan overBudget = watch.Elapsed;
+
+        Assert.True(withinBudget < window, $"first two took {withinBudget.TotalMilliseconds} ms");
+        Assert.True(overBudget >= window - TimeSpan.FromMilliseconds(50),
+            $"third request passed after only {overBudget.TotalMilliseconds} ms; the clients are not sharing one budget");
+
+        // A different base address (spot vs futures, mainnet vs testnet) is a different budget.
+        Assert.NotSame(data, RateLimiter.Shared(key + "-futures", 2, window));
+    }
+
+    [Fact]
     public void A_limiter_needs_a_positive_capacity()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new RateLimiter(0, TimeSpan.FromSeconds(1)));

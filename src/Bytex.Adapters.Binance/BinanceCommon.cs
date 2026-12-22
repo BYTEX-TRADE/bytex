@@ -542,7 +542,7 @@ public sealed class BinanceHttp : IDisposable
         }
 
         Uri origin = new(BinanceVenue.HttpBase(settings));
-        RateLimiter limiter = new(BinanceVenue.RequestWeightPerMinute, TimeSpan.FromMinutes(1));
+        RateLimiter limiter = RateLimiter.Shared($"binance:{origin}", BinanceVenue.RequestWeightPerMinute, TimeSpan.FromMinutes(1));
         _http = new HttpClientWrapper(origin, limiter, new RetryPolicy(), logger, defaultHeaders: headers);
         // A server error can arrive after acceptance. Never repeat a placement while its outcome is unknown.
         _placements = new HttpClientWrapper(origin, limiter, RetryPolicy.None, logger, defaultHeaders: headers);

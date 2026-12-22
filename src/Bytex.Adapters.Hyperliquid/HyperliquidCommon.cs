@@ -801,7 +801,7 @@ public sealed class HyperliquidHttp : IDisposable
 
         _http = new HttpClientWrapper(
             new Uri(HyperliquidVenue.HttpBase(settings)),
-            new RateLimiter(HyperliquidVenue.RequestsPerWindow, HyperliquidVenue.RequestWindow),
+            RateLimiter.Shared($"hyperliquid:{HyperliquidVenue.HttpBase(settings)}", HyperliquidVenue.RequestsPerWindow, HyperliquidVenue.RequestWindow),
             new RetryPolicy(),
             logger);
 
