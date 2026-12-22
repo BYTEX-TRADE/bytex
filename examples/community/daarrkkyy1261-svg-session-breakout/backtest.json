@@ -1,0 +1,40 @@
+{
+  "engine": {
+    "runId": "session-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-b",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Opening drive continuation",
+      "payload": {
+        "documentPath": "examples/community/daarrkkyy1261-svg-session-breakout/strategy.json",
+        "strategyId": "SessionBreakout-001",
+        "parameterOverrides": {
+          "confirmBars": 30,
+          "adxFloor": 30
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
