@@ -1,0 +1,31 @@
+{
+  "engine": {
+    "runId": "devtino2605-linreg-mfi-pullback",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-linreg-mfi",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Linear Regression Quality-Gated MFI Pullback",
+      "payload": {
+        "documentPath": "examples/community/devtino2605-linreg-mfi-pullback/strategy.json",
+        "strategyId": "LinRegMfiPullback-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
