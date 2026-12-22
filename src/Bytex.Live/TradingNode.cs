@@ -298,9 +298,17 @@ public sealed class TradingNode : IAsyncDisposable
     /// <summary>Lets a halted node trade again. A node that was not halted is left as it is.</summary>
     public void Resume()
     {
-        if (_executionClients.Any(client => client is Sandbox.SandboxExecutionClient { RecoveryCloseOnly: true }))
+        if (!TryResume())
         {
             throw new InvalidOperationException("Cannot release a recovery-only venue.");
+        }
+    }
+
+    internal bool TryResume()
+    {
+        if (_executionClients.Any(client => client is Sandbox.SandboxExecutionClient { RecoveryCloseOnly: true }))
+        {
+            return false;
         }
         _loop.Post(() =>
         {
@@ -316,6 +324,7 @@ public sealed class TradingNode : IAsyncDisposable
             _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Active);
             _log.LogWarning("Trading node {ModuleHostId} released", ModuleHostId);
         });
+        return true;
     }
 
     /// <summary>
