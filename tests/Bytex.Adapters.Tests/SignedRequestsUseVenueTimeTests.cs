@@ -172,7 +172,9 @@ public sealed class SignedRequestsUseVenueTimeTests
             string[] lines = File.ReadAllLines(file);
             for (int i = 0; i < lines.Length; i++)
             {
-                if (!Regex.IsMatch(lines[i], @"UtcNow\.ToUnixTime(Milli)?[Ss]econds\(\)", RegexOptions.None, TimeSpan.FromSeconds(1)))
+                // Unix milliseconds are not the only spelling: OKX signs an ISO 8601 string, and formatting the host
+                // clock directly slipped past a check that only looked for the Unix forms.
+                if (!Regex.IsMatch(lines[i], @"UtcNow\.(ToUnixTime(Milli)?[Ss]econds\(\)|ToString\()", RegexOptions.None, TimeSpan.FromSeconds(1)))
                 {
                     continue;
                 }

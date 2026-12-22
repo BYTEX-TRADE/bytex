@@ -294,6 +294,15 @@ public static class OkxVenue
     /// <inheritdoc cref="TooManyRequestsBackoff"/>
     public const int TooManyRequestsAttempts = 3;
 
+    /// <summary>Where the venue says what time it thinks it is. Public, so it can be read before a key exists.</summary>
+    public const string TimePath = "/api/v5/public/time";
+
+    /// <summary>
+    /// The venue refusing a signed request because its timestamp is too far from the venue's own clock. The offset
+    /// it was signed with is known wrong from that moment, so it is measured again before the next signed request.
+    /// </summary>
+    public const string ErrorTimestampExpired = "50102";
+
     /// <summary>The window <see cref="RequestsPerWindow"/> is counted over.</summary>
     public static readonly TimeSpan RequestWindow = TimeSpan.FromSeconds(2);
 
@@ -565,6 +574,7 @@ public sealed class OkxHttp : IDisposable
     private readonly OkxCredentials? _credentials;
     private readonly bool _demo;
     private readonly ILogger? _log;
+    private readonly VenueClock _clock;
 
     public OkxHttp(IOkxSettings settings, ILogger? logger = null, bool requireCredentials = false)
     {
@@ -578,7 +588,30 @@ public sealed class OkxHttp : IDisposable
             new RetryPolicy(),
             logger);
 
+        _clock = new VenueClock(OkxVenue.Venue.Value, logger);
         InstrumentType = settings.InstrumentType;
+    }
+
+    /// <summary>The venue's time now, for the private socket login, which signs seconds rather than ISO text.</summary>
+    internal DateTimeOffset VenueNow => DateTimeOffset.FromUnixTimeMilliseconds(_clock.NowMs());
+
+    /// <summary>
+    /// Measures the venue's clock now. Connecting calls this, so the first signed request does not have to pay for
+    /// it and does not depend on a second endpoint being up.
+    /// </summary>
+    public Task MeasureClockAsync(CancellationToken ct) => _clock.MeasureAsync(ReadVenueTimeMsAsync, ct);
+
+    /// <summary>Re-measures only when the offset is stale - after a refusal, or once it has aged out.</summary>
+    private Task SyncClockAsync(CancellationToken ct) => _clock.EnsureFreshAsync(ReadVenueTimeMsAsync, ct);
+
+    /// <summary>
+    /// The venue's time, so a signed request is stamped with it rather than with this machine's clock. Read from
+    /// the public endpoint, so it works before a key is configured.
+    /// </summary>
+    private async Task<long> ReadVenueTimeMsAsync(CancellationToken ct)
+    {
+        JsonElement data = await GetPublicAsync(OkxVenue.TimePath, null, ct).ConfigureAwait(false);
+        return data[0].Long("ts");
     }
 
     public bool HasCredentials => _credentials is not null;
@@ -620,11 +653,21 @@ public sealed class OkxHttp : IDisposable
     /// </summary>
     private async Task<JsonElement> SendAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query, string? json, bool signed, CancellationToken ct)
     {
+        if (signed)
+        {
+            await SyncClockAsync(ct).ConfigureAwait(false);
+        }
+
         for (int attempt = 1; ; attempt++)
         {
             try
             {
                 return await SendOnceAsync(method, path, query, json, signed, ct).ConfigureAwait(false);
+            }
+            catch (OkxApiException e) when (e.Code == OkxVenue.ErrorTimestampExpired)
+            {
+                _clock.MarkStale();
+                throw;
             }
             catch (OkxApiException e) when (e.Code == OkxVenue.ErrorTooManyRequests && attempt < OkxVenue.TooManyRequestsAttempts)
             {
@@ -674,8 +717,10 @@ public sealed class OkxHttp : IDisposable
         OkxCredentials c = _credentials ?? throw new InvalidOperationException("OKX API credentials are required for this request.");
 
         // ISO 8601 to the millisecond, and the same string is both signed and sent. Every other venue here signs Unix
-        // milliseconds, so a shared timestamp helper would have produced a signature this venue rejects.
-        string timestamp = DateTimeOffset.UtcNow.ToString(OkxVenue.TimestampFormat, CultureInfo.InvariantCulture);
+        // milliseconds, so a shared timestamp helper would have produced a signature this venue rejects. The clock
+        // it is read from is the venue's, measured at connect - a drifted host otherwise fails every signed call
+        // while public data keeps flowing.
+        string timestamp = VenueNow.ToString(OkxVenue.TimestampFormat, CultureInfo.InvariantCulture);
         return new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [OkxVenue.HeaderApiKey] = c.Key,
