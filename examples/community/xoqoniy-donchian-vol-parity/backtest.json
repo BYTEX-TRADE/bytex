@@ -1,0 +1,43 @@
+{
+  "engine": {
+    "runId": "xoqoniy-donchian-vol-parity-btc4h-2024-2025",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-btc4h-2024-2025",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Xoqoniy.Strategies.DonchianVolatilityParity",
+      "payload": {
+        "strategyId": "DonchianVolParity-001",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider",
+        "entryChannelPeriod": 55,
+        "exitChannelPeriod": 20,
+        "trendEmaPeriod": 100,
+        "obvSmaPeriod": 20,
+        "atrPeriod": 14,
+        "initialStopAtr": 2.0,
+        "trailStopAtr": 3.0,
+        "riskPerTradePct": 1.0,
+        "maxBalancePct": 30.0,
+        "maxDrawdownPct": 12.0,
+        "lossCooldownBars": 6
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
