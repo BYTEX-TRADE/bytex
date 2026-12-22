@@ -78,6 +78,109 @@ public sealed class RelativeStrengthIndex : Indicator
 }
 
 /// <summary>
+/// Connors RSI: the average of a short RSI, an RSI of the up/down streak length, and the percent rank of the
+/// one-bar rate of change. Three different questions - how far, how persistently, and how unusually - averaged
+/// onto the same 0-100 scale, which is what makes it react faster than a plain RSI without a single component
+/// being able to pin it alone.
+/// </summary>
+public sealed class ConnorsRsi : Indicator
+{
+    /// <summary>The periods this indicator is conventionally used with.</summary>
+    public const int DefaultRsiPeriod = 3;
+
+    /// <inheritdoc cref="DefaultRsiPeriod"/>
+    public const int DefaultStreakPeriod = 2;
+
+    /// <inheritdoc cref="DefaultRsiPeriod"/>
+    public const int DefaultRankPeriod = 100;
+
+    private readonly RelativeStrengthIndex _rsi;
+    private readonly RelativeStrengthIndex _streakRsi;
+    private readonly RollingWindow _rocWindow;
+    private decimal _last;
+    private int _streak;
+    private bool _rankReady;
+
+    public ConnorsRsi(
+        int rsiPeriod = DefaultRsiPeriod,
+        int streakPeriod = DefaultStreakPeriod,
+        int rankPeriod = DefaultRankPeriod,
+        PriceType priceType = PriceType.Last)
+        : base($"CRSI({rsiPeriod},{streakPeriod},{rankPeriod})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(rankPeriod, 1);
+        _rsi = new RelativeStrengthIndex(rsiPeriod);
+        _streakRsi = new RelativeStrengthIndex(streakPeriod);
+        _rocWindow = new RollingWindow(rankPeriod);
+    }
+
+    /// <summary>Value in the range 0–100.</summary>
+    public decimal Value { get; private set; }
+
+    /// <summary>The plain RSI component.</summary>
+    public decimal RsiValue => _rsi.Value;
+
+    /// <summary>The RSI of the streak-length component.</summary>
+    public decimal StreakRsiValue => _streakRsi.Value;
+
+    /// <summary>Where the latest one-bar move ranks among the moves before it, 0–100.</summary>
+    public decimal PercentRankValue { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _rsi.UpdateRaw(value);
+        if (!HasInputs)
+        {
+            _last = value;
+            HasInputs = true;
+            return;
+        }
+
+        decimal change = value - _last;
+        _streak = change > 0m ? Math.Max(_streak, 0) + 1 : change < 0m ? Math.Min(_streak, 0) - 1 : 0;
+        _streakRsi.UpdateRaw(_streak);
+
+        if (_last != 0m)
+        {
+            decimal roc = change / _last * Scales.Percent;
+            if (_rocWindow.Count > 0)
+            {
+                int below = 0;
+                for (int i = 0; i < _rocWindow.Count; i++)
+                {
+                    if (_rocWindow[i] < roc)
+                    {
+                        below++;
+                    }
+                }
+
+                PercentRankValue = below * Scales.Percent / _rocWindow.Count;
+                _rankReady = _rocWindow.IsFull;
+            }
+
+            _rocWindow.Add(roc);
+        }
+
+        _last = value;
+        Value = (_rsi.Value + _streakRsi.Value + PercentRankValue) / 3m;
+        IsInitialized = _rsi.IsInitialized && _streakRsi.IsInitialized && _rankReady;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _rsi.Reset();
+        _streakRsi.Reset();
+        _rocWindow.Clear();
+        _last = 0m;
+        _streak = 0;
+        _rankReady = false;
+        Value = 0m;
+        PercentRankValue = 0m;
+    }
+}
+
+/// <summary>
 /// Moving average convergence/divergence.
 /// </summary>
 public sealed class MovingAverageConvergenceDivergence : Indicator
