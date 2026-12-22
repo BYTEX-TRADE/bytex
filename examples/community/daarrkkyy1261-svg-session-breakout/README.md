@@ -30,6 +30,10 @@ dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog-b
 2025-01-07T22:40Z (`examples/Bytex.Examples/TestData.cs`, `RandomWalkBars`). The directory is
 `./catalog-b` so it can sit beside the catalog another entry generated.
 
+**Write it into a directory that does not exist yet.** `write-sample-catalog` appends to a
+catalog that is already there, so a second write into the same directory gives a longer series
+and different figures. Every number below comes from one write into a clean `./catalog-b`.
+
 ## Rules
 
 | | |
