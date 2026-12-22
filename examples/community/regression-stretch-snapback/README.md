@@ -26,6 +26,3 @@ dotnet run --project src/Bytex.Cli -- backtest --config examples/community/regre
 win rate 66.7%. End balance 100,201.65 USDT, realized PnL +201.65 USDT,
 fees 125.69 USDT, max drawdown 130.85 USDT, profit factor 3.78.
 Synthetic data; figures are the engine output, not a profitability claim.
-
-AI disclosure: AI tools drafted the document and this README; the validator
-and backtest were run locally and the figures above are the engine output.
