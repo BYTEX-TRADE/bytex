@@ -36,9 +36,9 @@ KuCoin public spot candles, no API key and no account:
 GET https://api.kucoin.com/api/v1/market/candles?type=1day&symbol=BTC-USDT&startAt=<unix>&endAt=<unix>
 ```
 
-- Window: **2022-12-01T00:00:00Z through 2026-11-30** (the last closed bar is 2026-11-30; 1,461 daily bars, no gaps).
-- `fetch_data.py` (Python 3 standard library only) downloads the series, writes `btc-usdt-1d.csv` with columns `timestamp,open,high,low,close,volume` (`timestamp` in Unix milliseconds, the bar open time as KuCoin returns it), and checks the file against its SHA-256 digest:
-  - `btc-usdt-1d.csv`: `9ae75f89c4d8375c0260e51543fe10ea91c353c2feb75dd07d970aac50d22bfa`
+- Window: KuCoin daily candles opening **2022-12-01T00:00:00Z through 2026-11-30T00:00:00Z** (the last bar closes 2026-12-01T00:00:00Z; 1,461 daily bars, no gaps).
+- `fetch_data.py` (Python 3 standard library only) downloads the series and writes `btc-usdt-1d.csv` with columns `timestamp,open,high,low,close,volume`. KuCoin stamps each candle at its open time, while Bytex treats a bar timestamp as its close time (the KuCoin adapter adds one day to the open, and the CSV loader uses the CSV timestamp verbatim as `EventTime` and `CreatedTime`), so the CSV stores each bar's close time, `open timestamp + 1 day` (**2022-12-02T00:00:00Z through 2026-12-01T00:00:00Z**). The script checks the file against its SHA-256 digest:
+  - `btc-usdt-1d.csv`: `e9b5c802881663bd4247b7528e25f99009b401ac0c33954960a1674865a6af7e`
 - `fetch_data.py` also writes `btc-usdt.instrument.json`, the KuCoin spot instrument definition captured with `bytex catalog fetch-instruments --venue KUCOIN --quote USDT` on 2026-12-15. It pins the contract: 0.1 % maker and 0.1 % taker fee, price increment 0.1, size precision 8, spot cash account. Keeping the definition in the script lets the run reproduce without depending on the exchange's current symbol list.
 
 The downloaded CSV and catalog are not committed; `data/` is in the repository's `.gitignore`. The fetch script, fixed window and checksum make the run reproducible without redistributing an exchange dataset.
@@ -77,7 +77,7 @@ dotnet run --project src/Bytex.Cli -- backtest \
 
 ## Result
 
-Starting balance **100,000 USDT**, cash account at venue `KUCOIN`, OHLC-path bar execution, 0.1 % fee on both sides. Period 2022-12-01 to 2026-11-30, 1,461 daily bar events. All figures are read from `result.json`; the currency is **USDT** and amounts are whole-account values unless a price is named.
+Starting balance **100,000 USDT**, cash account at venue `KUCOIN`, OHLC-path bar execution, 0.1 % fee on both sides. Period 2022-12-02 to 2026-12-01, 1,461 daily bar events. All figures are read from `result.json`; the currency is **USDT** and amounts are whole-account values unless a price is named.
 
 | Figure | Value |
 |---|---:|
@@ -95,7 +95,7 @@ Starting balance **100,000 USDT**, cash account at venue `KUCOIN`, OHLC-path bar
 | Sharpe / Sortino | 0.59 / 0.98 |
 | Average duration | 23 days 5 hours 32 minutes |
 
-The first trade opened on 2023-01-29. The strategy is flat at the end of the sample, so ending cash and ending equity are the same.
+The first trade opened on 2023-01-30. The strategy is flat at the end of the sample, so ending cash and ending equity are the same.
 
 ## Sensitivity, and what this result does and does not say
 
