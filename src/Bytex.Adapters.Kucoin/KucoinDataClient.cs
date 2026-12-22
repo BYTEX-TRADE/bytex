@@ -527,15 +527,26 @@ public sealed class KucoinDataClient : DataClientBase
         Instrument instrument = RequireLoaded(_instruments.Find(request.MarketKey) ?? Services.Cache.Instrument(request.MarketKey), request.MarketKey);
 
         JsonElement data = await _http.GetPublicAsync("/api/v1/market/histories", new Dictionary<string, string> { ["symbol"] = KucoinVenue.ToRawSymbol(request.MarketKey) }, ct).ConfigureAwait(false);
-        List<IData> trades = new();
+        List<TradeTick> trades = [];
         foreach (JsonElement t in data.EnumerateArray())
         {
             UnixNanos ts = t.Ns("time");
+            if ((request.Start is { } from && ts < from) || (request.End is { } to && ts > to))
+            {
+                continue;
+            }
+
             trades.Add(new TradeTick(instrument.Id, instrument.MakePrice(t.Dec("price")), instrument.MakeQuantity(t.Dec("size")),
                 t.Str("side") == "buy" ? AggressorSide.Buyer : AggressorSide.Seller, new TradeId(t.Str("sequence")), ts, ts));
         }
 
-        return trades.OrderBy(t => t.EventTime).TakeLast(request.Limit ?? trades.Count).ToList();
+        IEnumerable<TradeTick> ordered = trades.OrderBy(t => t.EventTime.Value);
+        if (request.Limit is { } limit)
+        {
+            ordered = request.Start is null ? ordered.TakeLast(limit) : ordered.Take(limit);
+        }
+
+        return [.. ordered.Cast<IData>()];
     }
 }
 
