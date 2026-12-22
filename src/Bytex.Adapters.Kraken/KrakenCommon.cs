@@ -362,6 +362,7 @@ public sealed record KrakenCredentials(string Key, string Secret)
 public sealed class KrakenHttp : IDisposable
 {
     private readonly HttpClientWrapper _http;
+    private readonly HttpClientWrapper _placements;
     private readonly KrakenCredentials? _credentials;
     private long _nonce;
 
@@ -370,13 +371,14 @@ public sealed class KrakenHttp : IDisposable
         ArgumentNullException.ThrowIfNull(settings);
         _credentials = requireCredentials ? KrakenVenue.Credentials(settings) : KrakenVenue.OptionalCredentials(settings);
         ProductType = settings.ProductType;
-        _http = new HttpClientWrapper(
-            new Uri(KrakenVenue.HttpBase(settings)),
-            new RateLimiter(
-                ProductType == KrakenProductType.Futures ? KrakenFuturesVenue.RequestsPerWindow : KrakenVenue.RequestsPerWindow,
-                ProductType == KrakenProductType.Futures ? KrakenFuturesVenue.RequestWindow : KrakenVenue.RequestWindow),
-            new RetryPolicy(),
-            logger);
+        RateLimiter limiter = new(
+            ProductType == KrakenProductType.Futures ? KrakenFuturesVenue.RequestsPerWindow : KrakenVenue.RequestsPerWindow,
+            ProductType == KrakenProductType.Futures ? KrakenFuturesVenue.RequestWindow : KrakenVenue.RequestWindow);
+        _http = new HttpClientWrapper(new Uri(KrakenVenue.HttpBase(settings)), limiter, new RetryPolicy(), logger);
+        // A server error can arrive after acceptance. Never repeat a placement while its outcome is unknown:
+        // the replay carries the same nonce, which this venue requires to strictly increase, so its refusal
+        // would be reported as Rejected for an order that is live. Same treatment Binance already had.
+        _placements = new HttpClientWrapper(new Uri(KrakenVenue.HttpBase(settings)), limiter, RetryPolicy.None, logger);
 
         // A nonce must never repeat and must never go backwards for a key, and the venue keeps the highest one it has
         // seen. Milliseconds since the epoch with a counter behind it means two requests in the same millisecond -
@@ -474,7 +476,7 @@ public sealed class KrakenHttp : IDisposable
         };
 
         using StringContent content = new(body, Encoding.UTF8, "application/x-www-form-urlencoded");
-        return await _http.SendAsync(HttpMethod.Post, path, null, content, headers, 1, ct).ConfigureAwait(false);
+        return await TransportFor(path).SendAsync(HttpMethod.Post, path, null, content, headers, 1, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -505,7 +507,7 @@ public sealed class KrakenHttp : IDisposable
 
         // A POST or a PUT carries the same data as a form body, which is what the signature was taken over.
         using StringContent content = new(data, Encoding.UTF8, "application/x-www-form-urlencoded");
-        return await _http.SendAsync(method, path, null, content, headers, 1, ct).ConfigureAwait(false);
+        return await TransportFor(path).SendAsync(method, path, null, content, headers, 1, ct).ConfigureAwait(false);
     }
 
     /// <summary>The spot signature, exposed so a test can check it against the venue's own worked example.</summary>
@@ -612,7 +614,14 @@ public sealed class KrakenHttp : IDisposable
             : "error";
     }
 
-    public void Dispose() => _http.Dispose();
+    private HttpClientWrapper TransportFor(string path) =>
+        path.EndsWith("/private/AddOrder", StringComparison.Ordinal) || path == KrakenFuturesVenue.SendOrderPath ? _placements : _http;
+
+    public void Dispose()
+    {
+        _placements.Dispose();
+        _http.Dispose();
+    }
 }
 
 public sealed class KrakenApiException : Exception

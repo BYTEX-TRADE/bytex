@@ -562,6 +562,7 @@ public sealed record OkxCredentials(string Key, string Secret, string Passphrase
 public sealed class OkxHttp : IDisposable
 {
     private readonly HttpClientWrapper _http;
+    private readonly HttpClientWrapper _placements;
     private readonly OkxCredentials? _credentials;
     private readonly bool _demo;
     private readonly ILogger? _log;
@@ -572,11 +573,13 @@ public sealed class OkxHttp : IDisposable
         ArgumentNullException.ThrowIfNull(settings);
         _credentials = requireCredentials ? OkxVenue.Credentials(settings) : OkxVenue.OptionalCredentials(settings);
         _demo = settings.DemoTrading;
-        _http = new HttpClientWrapper(
-            new Uri(OkxVenue.HttpBase(settings)),
-            new RateLimiter(OkxVenue.RequestsPerWindow, OkxVenue.RequestWindow),
-            new RetryPolicy(),
-            logger);
+        RateLimiter limiter = new(OkxVenue.RequestsPerWindow, OkxVenue.RequestWindow);
+        _http = new HttpClientWrapper(new Uri(OkxVenue.HttpBase(settings)), limiter, new RetryPolicy(), logger);
+        // A server error can arrive after acceptance. Never repeat a placement while its outcome is unknown:
+        // the replay is the identical signed bytes, and its refusal would be reported as Rejected for an
+        // order that is live. Same treatment Binance already had. (The 50011 repeat above is different:
+        // that refusal says the request did not happen.)
+        _placements = new HttpClientWrapper(new Uri(OkxVenue.HttpBase(settings)), limiter, RetryPolicy.None, logger);
 
         InstrumentType = settings.InstrumentType;
     }
@@ -659,7 +662,8 @@ public sealed class OkxHttp : IDisposable
         string text;
         try
         {
-            text = await _http.SendAsync(method, endpoint, null, content, headers.Count > 0 ? headers : null, 1, ct).ConfigureAwait(false);
+            HttpClientWrapper transport = method == HttpMethod.Post && path == "/api/v5/trade/order" ? _placements : _http;
+            text = await transport.SendAsync(method, endpoint, null, content, headers.Count > 0 ? headers : null, 1, ct).ConfigureAwait(false);
         }
         catch (VenueHttpException e) when (TryError(e.Body) is { } error)
         {
@@ -737,7 +741,11 @@ public sealed class OkxHttp : IDisposable
         }
     }
 
-    public void Dispose() => _http.Dispose();
+    public void Dispose()
+    {
+        _placements.Dispose();
+        _http.Dispose();
+    }
 }
 
 public sealed class OkxApiException : Exception

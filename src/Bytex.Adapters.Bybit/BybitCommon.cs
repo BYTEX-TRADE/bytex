@@ -459,6 +459,7 @@ public static class BybitVenue
 public sealed class BybitHttp : IDisposable
 {
     private readonly HttpClientWrapper _http;
+    private readonly HttpClientWrapper _placements;
     private readonly string? _apiKey;
     private readonly string? _apiSecret;
     private readonly int _recvWindow;
@@ -483,7 +484,12 @@ public sealed class BybitHttp : IDisposable
             _apiSecret = Secrets.Optional(settings.ApiSecret, BybitVenue.EnvApiSecret);
         }
 
-        _http = new HttpClientWrapper(new Uri(BybitVenue.HttpBase(settings)), new RateLimiter(BybitVenue.RequestsPerWindow, BybitVenue.RequestWindow), new RetryPolicy(), logger);
+        RateLimiter limiter = new(BybitVenue.RequestsPerWindow, BybitVenue.RequestWindow);
+        _http = new HttpClientWrapper(new Uri(BybitVenue.HttpBase(settings)), limiter, new RetryPolicy(), logger);
+        // A server error can arrive after acceptance. Never repeat a placement while its outcome is unknown:
+        // the replay carries the same signed timestamp and the venue's refusal would be reported as Rejected
+        // for an order that is live. Same treatment Binance already had.
+        _placements = new HttpClientWrapper(new Uri(BybitVenue.HttpBase(settings)), limiter, RetryPolicy.None, logger);
         _clock = new VenueClock(BybitVenue.Venue.Value, logger);
     }
 
@@ -532,7 +538,8 @@ public sealed class BybitHttp : IDisposable
 
         try
         {
-            string text = await _http.SendAsync(HttpMethod.Post, path, null, content, headers, 1, ct).ConfigureAwait(false);
+            HttpClientWrapper transport = path == "/v5/order/create" ? _placements : _http;
+            string text = await transport.SendAsync(HttpMethod.Post, path, null, content, headers, 1, ct).ConfigureAwait(false);
             return Unwrap(text);
         }
         catch (BybitApiException e) when (e.Code == BybitVenue.TimestampRefusedCode)
@@ -599,7 +606,11 @@ public sealed class BybitHttp : IDisposable
         return root.TryGetProperty("result", out JsonElement result) ? result.Clone() : root.Clone();
     }
 
-    public void Dispose() => _http.Dispose();
+    public void Dispose()
+    {
+        _placements.Dispose();
+        _http.Dispose();
+    }
 }
 
 public sealed class BybitApiException : Exception
