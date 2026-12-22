@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Bytex.Core.TradingRuntime;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Identifiers;
@@ -222,6 +224,47 @@ public sealed class NodeStoreTests : IDisposable
         Assert.Equal(new byte[] { 3 }, restored.LoadState(slash)!["size"]);
         Assert.Null(restored.LoadState(new RuntimeModuleId("Momentum+BTC-001")));
         Assert.True(File.Exists(Path.Combine(restored.StateDirectory, "Momentum_BTC-001.json")));
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("", true)]
+    [InlineData("node.", false)]
+    public async Task Legacy_sanitized_state_needs_an_explicit_owner_before_load_or_save(string prefix, bool literal)
+    {
+        NodeStoreConfig config = new() { Directory = _directory };
+        RuntimeModuleId plain = new(prefix + "Momentum_BTC-001");
+        RuntimeModuleId colon = new(prefix + "Momentum:BTC-001");
+        RuntimeModuleId slash = new(prefix + "Momentum/BTC-001");
+        RuntimeModuleId confirmed = literal ? plain : colon;
+        const string legacy = """{"size":"Ag=="}""";
+        await using (NodeStore store = new(config))
+        {
+            string directory = prefix.Length == 0 ? store.StateDirectory : Path.Combine(store.StateDirectory, "modules");
+            Directory.CreateDirectory(directory);
+            string path = Path.Combine(directory, plain.Value + ".json");
+            File.WriteAllText(path, legacy);
+            foreach (var candidate in new[] { plain, colon, slash })
+            {
+                var error = Assert.Throws<InvalidDataException>(() => store.LoadState(candidate));
+                Assert.Contains(path, error.Message);
+                Assert.Contains(candidate.Value, error.Message);
+                Assert.Throws<InvalidDataException>(() => store.SaveState(candidate, new Dictionary<string, byte[]>()));
+                Assert.Equal(legacy, File.ReadAllText(path));
+            }
+
+            // Only an operator who knows the owner can move the original bytes to its exact path.
+            string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(confirmed.Value)));
+            string destination = Path.Combine(store.StateDirectory, "modules", $"id-{hash}.json");
+            Assert.Contains(destination, Assert.Throws<InvalidDataException>(() => store.LoadState(confirmed)).Message);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Move(path, destination);
+        }
+
+        await using NodeStore restored = new(config);
+        Assert.Equal(new byte[] { 2 }, restored.LoadState(confirmed)!["size"]);
+        Assert.Null(restored.LoadState(literal ? colon : plain));
+        Assert.Null(restored.LoadState(slash));
     }
 
     [Fact]
