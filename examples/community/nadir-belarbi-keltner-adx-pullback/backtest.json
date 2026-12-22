@@ -1,0 +1,31 @@
+{
+  "engine": {
+    "runId": "nadir-belarbi-keltner-adx-pullback",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Keltner + ADX + RSI Trend Pullback",
+      "payload": {
+        "documentPath": "examples/community/nadir-belarbi-keltner-adx-pullback/strategy.json",
+        "strategyId": "KeltnerAdxPullback-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
