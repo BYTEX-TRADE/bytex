@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -82,8 +83,7 @@ public static class BitgetHistory
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(instrument);
 
-        long interval = candleSeries.Spec.IntervalNanos;
-        if (interval <= 0)
+        if (candleSeries.Spec.IntervalNanos <= 0)
         {
             throw new ArgumentException($"Bar type {candleSeries} is not time-aggregated; Bitget history has time bars only.", nameof(candleSeries));
         }
@@ -91,11 +91,11 @@ public static class BitgetHistory
         // No limit and a start means "the window", not "a page of it": this endpoint answers backwards from its end,
         // so a page cap with a start given would return the LAST page of the window and silently drop the beginning.
         int wanted = BarWindow.Wanted(limit, start, BitgetVenue.HistoryCandlePage);
-        long lastOpen = Math.Min((end ?? now).Value, now.Value);
+        long lastOpenMs = Math.Min((end ?? now).ToMilliseconds(), now.ToMilliseconds());
         long? startMs = start is { } from ? from.ToMilliseconds() : null;
         // Past the CLOSE of the last candle wanted, not past its open: the venue keeps candles whose close is at or
         // before this, so a bound at the last open asks for the candle before the one asked for.
-        long endExclusiveMs = ((lastOpen + interval) / UnixNanos.NanosPerMillisecond) + 1;
+        long endExclusiveMs = CloseMs(lastOpenMs, candleSeries.Spec) + 1;
 
         List<Bar> bars = [];
         HashSet<long> eligible = [];
@@ -109,8 +109,8 @@ public static class BitgetHistory
                 count++;
                 long openMs = row[0].LongValue();
                 oldest = Math.Min(oldest, openMs);
-                UnixNanos close = UnixNanos.FromMilliseconds(openMs).AddNanos(interval);
-                if (close > now || close.Value - interval > lastOpen || !eligible.Add(openMs))
+                UnixNanos close = UnixNanos.FromMilliseconds(CloseMs(openMs, candleSeries.Spec));
+                if (close > now || openMs > lastOpenMs || !eligible.Add(openMs))
                 {
                     continue;
                 }
@@ -145,6 +145,11 @@ public static class BitgetHistory
 
         return BarWindow.Capped(BarWindow.Closed(bars, candleSeries, start, end, now), start, wanted);
     }
+
+    internal static long CloseMs(long openMs, SamplingRule rule) =>
+        rule.Aggregation == SamplingMethod.Month
+            ? DateTimeOffset.FromUnixTimeMilliseconds(openMs).AddMonths(rule.Step).ToUnixTimeMilliseconds()
+            : openMs + rule.IntervalNanos / UnixNanos.NanosPerMillisecond;
 
     private static Task<JsonElement> CandlesAsync(BitgetHttp http, CandleSeries candleSeries, long endExclusiveMs, CancellationToken ct)
     {

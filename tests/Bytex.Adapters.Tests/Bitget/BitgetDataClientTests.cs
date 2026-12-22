@@ -144,6 +144,26 @@ public sealed class BitgetDataClientTests
     }
 
     [Fact]
+    public async Task Bitget_utc_months_close_at_the_next_calendar_boundary()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var months = CandleSeries.Parse("bx-candle:v2/BITGET/BTCUSDT/month/1/last/provider");
+        await rig.Client.SubscribeAsync(Commands.Bars(months), CancellationToken.None);
+        await rig.NextControlMessageAsync();
+
+        foreach (string open in new[] { "1704067200000", "1706745600000", "1709251200000" })
+        {
+            string row = BitgetPayloads.CandleUpdate(open, "83720", "2");
+            await rig.Session.SendTextAsync(row.Replace("candle1m", "candle1Mutc", StringComparison.Ordinal));
+        }
+
+        var january = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        var february = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.Equal(UnixNanos.Parse("2024-02-01T00:00:00Z"), january.EventTime);
+        Assert.Equal(UnixNanos.Parse("2024-03-01T00:00:00Z"), february.EventTime);
+    }
+
+    [Fact]
     public async Task A_newer_snapshot_finalizes_the_candle_in_progress_once()
     {
         await using Rig rig = await new Rig().ConnectAsync();
