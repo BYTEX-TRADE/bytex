@@ -82,6 +82,8 @@ public sealed class RunCommandAddStrategyTests
                     ? [.. list.EnumerateArray().Select(s => s.TryGetProperty("id", out JsonElement id) ? id.GetString() ?? string.Empty : string.Empty)]
                     : [];
 
+                // It has answered, and nothing below needs the rest of its 45 seconds.
+                await client.StopAsync();
                 return (ok, reason, ids, (await run).AllOutput);
             }
 
