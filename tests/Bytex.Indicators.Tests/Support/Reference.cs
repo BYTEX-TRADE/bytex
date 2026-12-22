@@ -188,6 +188,33 @@ internal static class Reference
         return (k, d);
     }
 
+    /// <summary>
+    /// Stochastic RSI: stochastic of initialized Wilder RSI readings over <paramref name="stochPeriod"/> values.
+    /// RSI of period N is first defined at index N; the first Stochastic RSI is then at index N + stochPeriod - 1.
+    /// A zero RSI range is reported as the 50 midpoint.
+    /// </summary>
+    public static decimal?[] StochasticRsi(IReadOnlyList<decimal> closes, int rsiPeriod, int stochPeriod)
+    {
+        decimal?[] rsi = RsiWilder(closes, rsiPeriod);
+        decimal?[] result = new decimal?[closes.Count];
+        for (int i = rsiPeriod + stochPeriod - 1; i < closes.Count; i++)
+        {
+            decimal lowest = decimal.MaxValue;
+            decimal highest = decimal.MinValue;
+            for (int j = i - stochPeriod + 1; j <= i; j++)
+            {
+                decimal value = rsi[j]!.Value;
+                lowest = Math.Min(lowest, value);
+                highest = Math.Max(highest, value);
+            }
+
+            decimal range = highest - lowest;
+            result[i] = range == 0m ? 50m : (rsi[i]!.Value - lowest) / range * 100m;
+        }
+
+        return result;
+    }
+
     /// <summary>Granville's OBV: add the volume on an up close, subtract it on a down close, starting from zero.</summary>
     public static decimal[] Obv(IReadOnlyList<Ohlcv> bars)
     {

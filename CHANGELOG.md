@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Indicators
+
+- Add Stochastic RSI (`StochasticRsi`, factory key `STOCHRSI`) with separate RSI and rolling-range lookbacks. The unsmoothed value is on a 0–100 scale; a flat RSI window reads 50. The first textbook value arrives on price `rsiPeriod + stochPeriod`.
+
 ## [1.0.1]
 
 ### Engine and SDK
