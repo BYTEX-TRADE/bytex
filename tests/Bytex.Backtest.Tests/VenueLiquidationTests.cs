@@ -36,6 +36,23 @@ public sealed class VenueLiquidationTests
     }
 
     [Fact]
+    public void A_short_is_liquidated_at_the_ask_it_must_pay_to_close()
+    {
+        // Valuing a short at the bid understates its loss by the spread: on this quote the bid says the
+        // position is flat and equity covers maintenance, while the ask the short actually pays to close
+        // puts equity far below it. Results.Mark already values longs at bid and shorts at ask; the venue
+        // path was the inconsistent one, and liquidation is modelled at the touch.
+        using SimHarness sim = SimHarness.Perp(Thin);
+        sim.Quote(1000, 50000m, 50000m)
+            .At(1100, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(1m))))
+            .Quote(2000, 50000m, 56000m, size: 100m)
+            .Quote(3000, 50000m, 56000m, size: 100m).Run();
+
+        Assert.Single(sim.Exchange.Liquidations);
+        Assert.True(Assert.Single(sim.Positions).IsClosed);
+    }
+
+    [Fact]
     public void One_forced_close_survives_partial_execution_across_candles()
     {
         using SimHarness sim = SimHarness.Perp(Thin);
