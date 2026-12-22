@@ -1,0 +1,62 @@
+{
+  "schemaVersion": "2.0",
+  "id": "weekend-box",
+  "name": "Weekend box",
+  "description": "Measures the Saturday and Sunday range as one box. If the box is quiet for its volatility regime, rests one buy stop just above it on Monday morning and withdraws it on Monday night. The stop sits at the bottom of the box and a 48 hour time stop ends the trade midweek.",
+  "metadata": { "tags": ["breakout", "calendar", "long-only", "spot"], "createdWith": "hand-written", "difficulty": "intermediate", "runMode": "constant", "marketRegime": "any" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" } ],
+  "candleSeriesDefinitions": [
+    { "ref": "hourly", "instrument": "primary", "step": 1, "aggregation": "hour", "priceType": "last", "source": "provider" },
+    { "ref": "daily", "instrument": "primary", "step": 1, "aggregation": "day", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "quiet", "type": "decimal", "label": "Widest box that counts as quiet (daily ATR)", "value": "1.5", "min": "0.5", "max": "5", "step": "0.25" },
+    { "name": "trendDays", "type": "int", "label": "Daily trend EMA", "value": "50", "min": "10", "max": "200", "step": "10" },
+    { "name": "holdBars", "type": "int", "label": "Time stop (hours)", "value": "48", "min": "12", "max": "108", "step": "12" },
+    { "name": "riskPct", "type": "decimal", "label": "Balance at risk per trade (%)", "value": "1", "min": "0.1", "max": "2", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "hours", "type": "data.bars", "params": { "candleSeries": "hourly" } },
+    { "id": "days", "type": "data.bars", "params": { "candleSeries": "daily" } },
+    { "id": "box", "type": "level.range", "params": { "lookback": 2, "excludeCurrent": false } },
+    { "id": "dayAtr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "trend", "type": "ind.ema", "params": { "period": { "$param": "trendDays" } } },
+    { "id": "quietLimit", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "quiet" } } },
+    { "id": "monday", "type": "cond.time.window", "params": { "from": "01:00", "to": "02:00", "days": "mon" } },
+    { "id": "isQuiet", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "aboveTrend", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "stillInside", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "setup", "type": "cond.all" },
+    { "id": "enter", "type": "act.order", "params": {
+        "side": "buy", "orderType": "stopMarket", "offset": { "unit": "percent", "value": "0.05" },
+        "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "50" },
+        "onlyWhenFlat": true, "cancelAfterBars": 22 } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "percent", "value": "0" } },
+        "target": { "unit": "none", "value": "0" },
+        "trail": { "enabled": false, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": { "$param": "holdBars" } } }
+  ],
+  "edges": [
+    { "from": "days:bars", "to": "box:bars" },
+    { "from": "days:bars", "to": "dayAtr:bars" },
+    { "from": "days:bars", "to": "trend:bars" },
+    { "from": "dayAtr:value", "to": "quietLimit:a" },
+    { "from": "box:width", "to": "isQuiet:a" },
+    { "from": "quietLimit:value", "to": "isQuiet:b" },
+    { "from": "hours:close", "to": "aboveTrend:a" },
+    { "from": "trend:value", "to": "aboveTrend:b" },
+    { "from": "hours:close", "to": "stillInside:a" },
+    { "from": "box:high", "to": "stillInside:b" },
+    { "from": "monday:out", "to": "setup:a" },
+    { "from": "isQuiet:out", "to": "setup:b" },
+    { "from": "aboveTrend:out", "to": "setup:c" },
+    { "from": "stillInside:out", "to": "setup:d" },
+    { "from": "setup:out", "to": "enter:trigger" },
+    { "from": "box:high", "to": "enter:price" },
+    { "from": "box:low", "to": "enter:stop" },
+    { "from": "enter:position", "to": "protect:position" },
+    { "from": "box:low", "to": "protect:stopLevel" }
+  ],
+  "repeat": { "enabled": true }
+}
