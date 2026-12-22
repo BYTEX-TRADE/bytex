@@ -309,8 +309,8 @@ internal static class ConditionNodes
                 return;
             }
 
-            decimal b = ctx.IsConnected("b") ? ctx.Dec("b") ?? decimal.MinValue : P.Dec("value", 0m);
-            if (b == decimal.MinValue)
+            decimal? operand = ctx.IsConnected("b") ? ctx.Dec("b") : P.Dec("value", 0m);
+            if (operand is not { } b)
             {
                 ctx.Set("out", false);
                 return;

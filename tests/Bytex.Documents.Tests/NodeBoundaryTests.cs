@@ -286,4 +286,34 @@ public class NodeBoundaryTests
         decimal a = 10000m / 1001, b = 10000m / 1002;
         Assert.Equal((a * a + b * b) / 2m, width * width, 16);
     }
+
+    [Theory]
+    [InlineData("gt", 0, false, true)]
+    [InlineData("eq", -1, false, true)]
+    [InlineData("gt", 0, true, true)]
+    public void Compare_accepts_decimal_min_value_as_a_literal_or_connected_operand(
+        string op, int aSelector, bool connected, bool expected)
+    {
+        using NodeHarness h = new();
+        decimal a = aSelector < 0 ? decimal.MinValue : 0m;
+        string minText = decimal.MinValue.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        INodeEvaluator node = connected
+            ? h.Create("cond.compare", new { op }, inputs: ["a", "b"])
+            : h.Create("cond.compare", new { op, value = minText }, inputs: ["a"]);
+
+        Dictionary<string, object?> values = connected
+            ? new() { ["a"] = a, ["b"] = decimal.MinValue }
+            : new() { ["a"] = a };
+
+        Assert.Equal(expected, h.Eval(node, 1, values)["out"]);
+    }
+
+    [Fact]
+    public void Compare_returns_false_when_a_connected_b_input_is_missing()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("cond.compare", new { op = "gt", value = 0 }, inputs: ["a", "b"]);
+
+        Assert.Equal(false, h.Eval(node, 1, new() { ["a"] = 10m, ["b"] = null })["out"]);
+    }
 }
