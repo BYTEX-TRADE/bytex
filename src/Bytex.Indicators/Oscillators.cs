@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Primitives;
@@ -73,6 +74,59 @@ public sealed class RelativeStrengthIndex : Indicator
         _avgLoss = 0m;
         _last = 0m;
         _count = 0;
+        Value = 0m;
+    }
+}
+
+/// <summary>
+/// Unsmoothed position of the latest Wilder RSI within a window of initialized RSI readings.
+/// </summary>
+public sealed class StochasticRelativeStrengthIndex : Indicator
+{
+    public const int DefaultRsiPeriod = RelativeStrengthIndex.DefaultPeriod;
+    public const int DefaultRangePeriod = Stochastics.DefaultKPeriod;
+
+    private readonly RelativeStrengthIndex _rsi;
+    private readonly RollingWindow _readings;
+
+    public StochasticRelativeStrengthIndex(int rsiPeriod = DefaultRsiPeriod, int rangePeriod = DefaultRangePeriod, PriceType priceType = PriceType.Last)
+        : base(string.Create(CultureInfo.InvariantCulture, $"STOCHRSI({rsiPeriod},{rangePeriod})"), priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(rsiPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(rangePeriod, 1);
+        _rsi = new RelativeStrengthIndex(rsiPeriod);
+        _readings = new RollingWindow(rangePeriod);
+    }
+
+    /// <summary>Value from 0 to 100, with a flat RSI window at 50.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _rsi.UpdateRaw(value);
+        HasInputs = true;
+        if (!_rsi.IsInitialized)
+        {
+            return;
+        }
+
+        _readings.Add(_rsi.Value);
+        if (!_readings.IsFull)
+        {
+            return;
+        }
+
+        decimal low = _readings.Min();
+        decimal range = _readings.Max() - low;
+        Value = range == 0m ? Scales.Percent / 2m : Scales.Percent * (_rsi.Value - low) / range;
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _rsi.Reset();
+        _readings.Clear();
         Value = 0m;
     }
 }

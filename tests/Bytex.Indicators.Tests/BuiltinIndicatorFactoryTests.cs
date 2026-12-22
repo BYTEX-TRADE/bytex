@@ -15,7 +15,7 @@ public class BuiltinIndicatorFactoryTests
     {
         string[] documented =
         [
-            "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
+            "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "STOCHRSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
             "ICHIMOKU", "SUPERTREND", "PSAR", "CCI", "MFI", "CMO", "LINREG", "BOOKIMB",
         ];
 
@@ -42,6 +42,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("HMA", typeof(HullMovingAverage), "HMA(20)")]
     [InlineData("VWAP", typeof(VolumeWeightedAveragePrice), "VWAP")]
     [InlineData("RSI", typeof(RelativeStrengthIndex), "RSI(14)")]
+    [InlineData("STOCHRSI", typeof(StochasticRelativeStrengthIndex), "STOCHRSI(14,14)")]
     [InlineData("MACD", typeof(MovingAverageConvergenceDivergence), "MACD(12,26,9)")]
     [InlineData("ROC", typeof(RateOfChange), "ROC(10)")]
     [InlineData("STOCH", typeof(Stochastics), "STOCH(14,3)")]
@@ -69,6 +70,9 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("DEMA", "period=30", "DEMA(30)")]
     [InlineData("HMA", "period=16", "HMA(16)")]
     [InlineData("RSI", "period=2", "RSI(2)")]
+    [InlineData("STOCHRSI", "rsi=2;range=3", "STOCHRSI(2,3)")]
+    [InlineData("STOCHRSI", "rsi=2", "STOCHRSI(2,14)")]
+    [InlineData("STOCHRSI", "range=3", "STOCHRSI(14,3)")]
     [InlineData("MACD", "fast=5;slow=35;signal=5", "MACD(5,35,5)")]
     [InlineData("MACD", "slow=30", "MACD(12,30,9)")]
     [InlineData("ROC", "period=1", "ROC(1)")]
@@ -108,6 +112,26 @@ public class BuiltinIndicatorFactoryTests
         SimpleMovingAverage sma = Assert.IsType<SimpleMovingAverage>(indicator);
         Assert.Equal(Enum.Parse<PriceType>(priceType, ignoreCase: true), sma.PriceType);
         Assert.Equal(Series.Parse(expected)[0], sma.Value);
+    }
+
+    [Fact]
+    public void Stochastic_RSI_uses_the_selected_quote_side()
+    {
+        // The spread widens and narrows around a constant midpoint. The two sides have opposite momentum.
+        StochasticRelativeStrengthIndex bid = Assert.IsType<StochasticRelativeStrengthIndex>(
+            _factory.Create("stochrsi", Parameters("rsi=1;range=2;priceType=Bid")));
+        StochasticRelativeStrengthIndex ask = Assert.IsType<StochasticRelativeStrengthIndex>(
+            _factory.Create("STOCHRSI", Parameters("rsi=1;range=2;priceType=Ask")));
+        foreach (StochasticRelativeStrengthIndex indicator in new[] { bid, ask })
+        {
+            indicator.Update(Make.Quote(99m, 101m));
+            indicator.Update(Make.Quote(98m, 102m));
+            indicator.Update(Make.Quote(99m, 101m));
+            Assert.True(indicator.IsInitialized);
+        }
+
+        Assert.Equal(100m, bid.Value);
+        Assert.Equal(0m, ask.Value);
     }
 
     [Fact]
