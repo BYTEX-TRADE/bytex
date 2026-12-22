@@ -29,8 +29,8 @@ public sealed class RunCommandLimitsTests
     /// </summary>
     private static async Task<JsonElement> StatusOfAsync(string config, params string[] options)
     {
-        // How long the node is given to come up and answer: a cold runner needs longer than a developer's machine,
-        // and the run is only as long as the answer needs.
+        // How long the node is given to come up and answer: a cold runner needs longer than a developer's machine.
+        // It is told to stop once it has answered, so the run is only as long as the answer needs.
         string channel = "bytex-cli-" + Guid.NewGuid().ToString("N")[..8];
         Task<CliResult> run = CliRunner.RunAsync(["run", "--config", config, "--control", channel, "--duration", "00:00:45", .. options], timeout: TimeSpan.FromMinutes(3));
         try
@@ -50,6 +50,7 @@ public sealed class RunCommandLimitsTests
                 last = messages.Current.Payload!.Value.Clone();
                 if (last.Value.GetProperty("running").GetBoolean())
                 {
+                    await client.StopAsync();
                     return last.Value;
                 }
 
