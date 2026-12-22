@@ -187,6 +187,88 @@ public sealed class HullMovingAverage : MovingAverage
 }
 
 /// <summary>
+/// Kaufman's adaptive moving average: an exponential average whose smoothing constant follows how
+/// efficiently price travelled over the period. The efficiency ratio is the net move divided by the
+/// sum of the absolute one-bar moves, so it is 1 on a straight trend and near 0 in noise; the
+/// smoothing constant interpolates between the slow and fast constants with that ratio and is
+/// squared, which is what makes the average nearly stop in a sideways market instead of whipsawing.
+/// </summary>
+public sealed class KaufmanAdaptiveMovingAverage : MovingAverage
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public new const int DefaultPeriod = 10;
+
+    /// <summary>Kaufman's fast constant, reached when price moves in a straight line.</summary>
+    public const int DefaultFastPeriod = 2;
+
+    /// <summary>Kaufman's slow constant, approached when price goes nowhere net.</summary>
+    public const int DefaultSlowPeriod = 30;
+
+    private static readonly decimal FastConstant = 2m / (DefaultFastPeriod + 1m);
+    private static readonly decimal SlowConstant = 2m / (DefaultSlowPeriod + 1m);
+
+    private readonly RollingWindow _prices;
+    private readonly RollingWindow _changes;
+
+    public KaufmanAdaptiveMovingAverage(int period, PriceType priceType = PriceType.Last)
+        : base("KAMA", period, priceType)
+    {
+        // The efficiency ratio compares the newest price with the one a period ago, so the window
+        // holds one more price than the period, and one absolute change per bar of the period.
+        _prices = new RollingWindow(period + 1);
+        _changes = new RollingWindow(period);
+    }
+
+    /// <summary>
+    /// The latest efficiency ratio, 0 to 1. Zero until the first value exists, and zero on a flat
+    /// window, where there is no movement to be efficient about.
+    /// </summary>
+    public decimal EfficiencyRatio { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        if (HasInputs)
+        {
+            _changes.Add(Math.Abs(value - _prices.Latest));
+        }
+
+        _prices.Add(value);
+        HasInputs = true;
+        Count++;
+
+        if (!_changes.IsFull)
+        {
+            return;
+        }
+
+        decimal volatility = _changes.Sum;
+        EfficiencyRatio = volatility == 0m ? 0m : Math.Abs(value - _prices.Oldest) / volatility;
+        decimal smoothing = EfficiencyRatio * (FastConstant - SlowConstant) + SlowConstant;
+        smoothing *= smoothing;
+
+        if (!IsInitialized)
+        {
+            // Seeded with the simple average of the first period, the convention Kaufman's own
+            // examples use, so the first value is an average of the prices already seen rather
+            // than a jump from the oldest one. It exists on input period + 1, the first bar whose
+            // efficiency ratio covers a full period of changes.
+            Value = (_prices.Sum - value) / Period;
+            IsInitialized = true;
+        }
+
+        Value += smoothing * (value - Value);
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _prices.Clear();
+        _changes.Clear();
+        EfficiencyRatio = 0m;
+    }
+}
+
+/// <summary>
 /// Volume-weighted average price, reset at the start of each day (UTC).
 /// </summary>
 public sealed class VolumeWeightedAveragePrice : Indicator
