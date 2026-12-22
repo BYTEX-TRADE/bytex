@@ -945,6 +945,8 @@ internal static class ActionNodes
 
         /// <summary>The range the venue would not take, so the same range is not tried again bar after bar.</summary>
         private (decimal From, decimal To)? _refused;
+        private (decimal From, decimal To)? _armedRange;
+        private bool _anyFilled;
 
         public GridNode(NodeBuildContext ctx)
             : base(ctx)
@@ -1075,6 +1077,13 @@ internal static class ActionNodes
                 level.Price = price.Value;
                 level.Size = size.Value;
                 Enter(instrument, level, ctx.Index);
+                if (level.Entry.PendingRejected)
+                {
+                    ctx.Emit("reject", $"level {level.Key} at {F(level.Price)} left the grid: {level.Entry.LastReason ?? "refused"}");
+                    _levels.Remove(level.Key);
+                    continue;
+                }
+
                 placed++;
             }
 
@@ -1086,6 +1095,8 @@ internal static class ActionNodes
             }
 
             _armed = true;
+            _armedRange = (low, high);
+            _anyFilled = false;
             _refused = null;
             ctx.Emit("order", $"grid armed: {placed} {(placed == 1 ? "level" : "levels")} from {F(low)} to {F(high)}, {F(size.Value)} each, {F(P.Dec("profitPerGrid", 0.5m))}% per grid",
                 new Dictionary<string, string>(StringComparer.Ordinal)
@@ -1101,11 +1112,14 @@ internal static class ActionNodes
             bool isLong = P.Str("side", "buy") == "buy";
             decimal profit = P.Dec("profitPerGrid", 0.5m) / 100m;
             List<string> dead = new();
+            int rejectedInWork = 0;
+            int canceledInWork = 0;
             foreach (NodeLevel level in _levels.All)
             {
                 if (Completed(level.Entry, Services))
                 {
                     _pendingFilled = true;
+                    _anyFilled = true;
                     Price target = instrument.MakePrice(isLong ? level.Price * (1m + profit) : level.Price * (1m - profit));
                     LimitOrder order = Services.OrderFactory.Limit(instrument.Id, isLong ? OrderSide.Sell : OrderSide.Buy, instrument.MakeQuantity(level.Size), target,
                         Tif(P.Str("tif", "gtc")), postOnly: P.Bool("postOnly", true), tags: ["grid:" + level.Key, "grid:exit", "node:" + NodeId]);
@@ -1130,11 +1144,13 @@ internal static class ActionNodes
                     string reason = (level.Entry.PendingRejected ? level.Entry.LastReason : level.Exit.LastReason) ?? "refused";
                     ctx.Emit("reject", $"level {level.Key} at {F(level.Price)} left the grid: {reason}");
                     dead.Add(level.Key);
+                    rejectedInWork++;
                 }
                 else if (!level.IsWorking && !level.Entry.PendingFilled && !level.Exit.PendingFilled)
                 {
                     ctx.Emit("cancel", $"level {level.Key} at {F(level.Price)} left the grid with no working order");
                     dead.Add(level.Key);
+                    canceledInWork++;
                 }
             }
 
@@ -1146,6 +1162,12 @@ internal static class ActionNodes
             if (_levels.Count == 0)
             {
                 _armed = false;
+                if (!_anyFilled && rejectedInWork > 0 && canceledInWork == 0)
+                {
+                    _refused = _armedRange;
+                }
+
+                _armedRange = null;
                 ctx.Emit("skip", "the grid has no levels left");
             }
         }
