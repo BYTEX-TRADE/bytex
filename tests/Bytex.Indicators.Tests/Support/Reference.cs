@@ -86,6 +86,15 @@ internal static class Reference
         return result;
     }
 
+    /// <summary>Mulloy's TEMA: 3 * EMA1 - 3 * EMA2 + EMA3, all three EMAs seeded with their first observation.</summary>
+    public static decimal[] Tema(IReadOnlyList<decimal> x, int period)
+    {
+        decimal[] first = EmaSeededWithFirstValue(x, period);
+        decimal[] second = EmaSeededWithFirstValue(first, period);
+        decimal[] third = EmaSeededWithFirstValue(second, period);
+        return first.Select((v, i) => 3m * v - 3m * second[i] + third[i]).ToArray();
+    }
+
     /// <summary>Mulloy's DEMA: 2 * EMA - EMA(EMA), both EMAs seeded with their first observation.</summary>
     public static decimal[] Dema(IReadOnlyList<decimal> x, int period)
     {
