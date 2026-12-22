@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "axu8647-psar-cmo-trend",
   "name": "PSAR flip with CMO gate",
-  "description": "Long-only trend following: enter when the close crosses above Parabolic SAR while Chande Momentum Oscillator is above +10 and price is above its 200-bar EMA (long-term trend filter), protect with a stop under the SAR level, target 3R, trail to breakeven after 1R, cool down after a close. All indicator parameters are textbook defaults (SAR 0.02/0.2, CMO 14, ATR 14, EMA 200); see README robustness section.",
+  "description": "Long-only trend following: enter when the close crosses above Parabolic SAR while Chande Momentum Oscillator is above +10, price is above its 200-bar EMA and the 50-bar EMA is above the 200-bar EMA (trend alignment), protect with a stop under the SAR level, target 3R, trail to breakeven after 1R, cool down after a close. All indicator parameters are textbook defaults (SAR 0.02/0.2, CMO 14, ATR 14, EMA 50/200); see README robustness and long-window sections.",
   "metadata": {
     "tags": [
       "trend",
@@ -195,6 +195,20 @@
       "params": {
         "op": "gt"
       }
+    },
+    {
+      "id": "ema50",
+      "type": "ind.ema",
+      "params": {
+        "period": 50
+      }
+    },
+    {
+      "id": "alignOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
     }
   ],
   "edges": [
@@ -273,6 +287,22 @@
     {
       "from": "trendOk:out",
       "to": "entry:d"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema50:bars"
+    },
+    {
+      "from": "ema50:value",
+      "to": "alignOk:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "alignOk:b"
+    },
+    {
+      "from": "alignOk:out",
+      "to": "entry:e"
     }
   ],
   "phases": [
@@ -283,7 +313,8 @@
         "flipUp",
         "cmoOk",
         "entry",
-        "trendOk"
+        "trendOk",
+        "alignOk"
       ],
       "initial": true
     },
