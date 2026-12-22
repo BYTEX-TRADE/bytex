@@ -565,6 +565,97 @@ public class SamplingMethodTests
         AssertBar(Assert.Single(bars), "100.00", "103.00", "98.00", "99.25", "15.000", At(5, 0));
     }
 
+    private static Bar Minute(int n)
+    {
+        CandleSeries source = Type("bx-sampling:v2/minute/1/last") with { Source = CandleOrigin.Provider };
+        Price price = new(100m + n, 2);
+        return new Bar(source, price, price, price, price, new Quantity(n, 3), At(n, 0), At(n, 0));
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void A_late_minute_counts_once_without_moving_the_last_child_backwards(int lateAfter)
+    {
+        List<Bar> bars = [];
+        TestClock clock = new(At(0, 0));
+        TimeBarAggregator time = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/5/last"), bars.Add, clock);
+        time.Start();
+        foreach (int minute in new[] { 1, 3, 4 })
+        {
+            clock.AdvanceAndRun(At(minute, 0));
+            time.HandleBar(Minute(minute));
+            if (minute == lateAfter)
+            {
+                clock.AdvanceAndRun(At(minute, 1));
+                time.HandleBar(Minute(2) with { CreatedTime = clock.Timestamp });
+            }
+        }
+
+        clock.AdvanceAndRun(At(5, 0));
+        Assert.Empty(bars);
+        time.HandleBar(Minute(5));
+        AssertBar(Assert.Single(bars), "101.00", "105.00", "101.00", "105.00", "15.000", At(5, 0));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Replayed_closes_from_one_provider_do_not_inflate_a_computed_time_bar(int repeatedMinute)
+    {
+        List<Bar> bars = [];
+        TestClock clock = new(At(0, 0));
+        TimeBarAggregator time = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/3/last"), bars.Add, clock);
+        time.Start();
+        clock.AdvanceAndRun(At(1, 0));
+        time.HandleBar(Minute(1));
+        clock.AdvanceAndRun(At(2, 0));
+        time.HandleBar(Minute(2));
+        clock.AdvanceAndRun(At(2, 1));
+        time.HandleBar(Minute(repeatedMinute) with { CreatedTime = At(2, 1), Volume = Quantity.Parse("99") });
+        clock.AdvanceAndRun(At(3, 0));
+        Assert.Empty(bars);
+        time.HandleBar(Minute(3));
+
+        AssertBar(Assert.Single(bars), "101.00", "103.00", "101.00", "103.00", "6.000", At(3, 0));
+    }
+
+    [Fact]
+    public void Restarting_forgets_seen_closes_and_uses_child_times_for_open_and_close()
+    {
+        List<Bar> bars = [];
+        TestClock clock = new(At(0, 0));
+        TimeBarAggregator time = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/3/last"), bars.Add, clock);
+        time.HandleBar(Minute(1) with { Volume = Quantity.Parse("99") });
+        time.Stop();
+
+        time.HandleBar(Minute(2));
+        time.HandleBar(Minute(3));
+        time.HandleBar(Minute(1));
+        time.HandleBar(Minute(1));
+        clock.AdvanceAndRun(At(3, 0));
+
+        AssertBar(Assert.Single(bars), "101.00", "103.00", "101.00", "103.00", "6.000", At(3, 0));
+    }
+
+    [Fact]
+    public void A_window_waiting_for_its_final_child_accepts_a_missing_minute_only_once()
+    {
+        List<Bar> bars = [];
+        TestClock clock = new(At(0, 0));
+        TimeBarAggregator time = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/3/last"), bars.Add, clock);
+        time.Start();
+        clock.AdvanceAndRun(At(2, 0));
+        time.HandleBar(Minute(2));
+        clock.AdvanceAndRun(At(3, 0));
+        time.HandleBar(Minute(1) with { CreatedTime = clock.Timestamp });
+        time.HandleBar(Minute(1) with { CreatedTime = clock.Timestamp });
+        Assert.Empty(bars);
+        time.HandleBar(Minute(3));
+
+        AssertBar(Assert.Single(bars), "101.00", "103.00", "101.00", "103.00", "6.000", At(3, 0));
+    }
+
     [Fact]
     public void Time_aggregator_refuses_a_specification_that_is_not_time_based()
     {
