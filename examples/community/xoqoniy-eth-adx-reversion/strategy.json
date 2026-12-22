@@ -1,0 +1,141 @@
+{
+  "schemaVersion": "2.0",
+  "id": "xoqoniy-eth-adx-reversion",
+  "name": "ETH ADX-filtered Bollinger lower-band reclaim",
+  "description": "Long-only 4h mean-reversion strategy on ETHUSDT. Enters when a bullish bar closes back above the lower Bollinger Band while ADX stays below 28 (non-trending regime) and RSI sits below 45. Sizes by risk percent with a 25% balance cap and exits via a 2.0 ATR stop, 2.0R target, breakeven trail after 1.0R, and 30-bar time stop.",
+  "metadata": {
+    "tags": ["mean-reversion", "bollinger", "adx", "rsi", "ethusdt"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/ETHUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "bbPeriod", "type": "int", "label": "Bollinger period", "value": "20", "min": "10", "max": "50", "step": "1" },
+    { "name": "bbWidth", "type": "decimal", "label": "Bollinger std dev (k)", "value": "2", "min": "1.5", "max": "3", "step": "0.1" },
+    { "name": "adxMax", "type": "decimal", "label": "Max ADX (ranging filter)", "value": "28", "min": "15", "max": "45", "step": "1" },
+    { "name": "rsiMax", "type": "decimal", "label": "Max RSI on reclaim", "value": "45", "min": "25", "max": "60", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Stop distance (ATR)", "value": "2", "min": "1", "max": "4", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R)", "value": "2", "min": "1", "max": "4", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1", "min": "0.2", "max": "3", "step": "0.1" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "30", "min": "6", "max": "120", "step": "6" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after loss (bars)", "value": "6", "min": "1", "max": "36", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "bb", "type": "ind.bbands", "params": { "period": { "$param": "bbPeriod" }, "k": { "$param": "bbWidth" } } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": 14 } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": 14 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "stopDist", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtr" } } },
+    { "id": "stopLevel", "type": "ind.math", "params": { "op": "subtract" } },
+
+    { "id": "reclaim", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "ranging", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "adxMax" } } },
+    { "id": "rsiLow", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "rsiMax" } } },
+    { "id": "greenBar", "type": "cond.compare", "params": { "op": "gt" } },
+
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": "2", "unit": "percentOfBalance" } },
+    { "id": "maxPos", "type": "risk.maxPositions", "params": { "max": 1, "thisInstrumentOnly": true } },
+
+    { "id": "signalOk", "type": "cond.all" },
+    { "id": "guardsOk", "type": "cond.all" },
+    { "id": "entryOk", "type": "cond.all" },
+
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": "25"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtr" } }
+        },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0.1" },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "bb:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+
+    { "from": "atr:value", "to": "stopDist:a" },
+    { "from": "bars:close", "to": "stopLevel:a" },
+    { "from": "stopDist:value", "to": "stopLevel:b" },
+
+    { "from": "bars:close", "to": "reclaim:value" },
+    { "from": "bb:lower", "to": "reclaim:reference" },
+    { "from": "adx:value", "to": "ranging:a" },
+    { "from": "rsi:value", "to": "rsiLow:a" },
+    { "from": "bars:close", "to": "greenBar:a" },
+    { "from": "bars:open", "to": "greenBar:b" },
+
+    { "from": "reclaim:out", "to": "signalOk:a" },
+    { "from": "ranging:out", "to": "signalOk:b" },
+    { "from": "rsiLow:out", "to": "signalOk:c" },
+    { "from": "greenBar:out", "to": "signalOk:d" },
+
+    { "from": "cooldown:ok", "to": "guardsOk:a" },
+    { "from": "dailyLoss:ok", "to": "guardsOk:b" },
+    { "from": "maxPos:ok", "to": "guardsOk:c" },
+
+    { "from": "signalOk:out", "to": "entryOk:a" },
+    { "from": "guardsOk:out", "to": "entryOk:b" },
+
+    { "from": "entryOk:out", "to": "buy:trigger" },
+    { "from": "stopLevel:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": ["reclaim", "ranging", "rsiLow", "greenBar", "signalOk", "guardsOk", "entryOk"],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
