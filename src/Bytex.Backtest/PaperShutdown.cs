@@ -41,9 +41,7 @@ internal static class PaperShutdown
 
         if (closePositions)
         {
-            StrategyId idOwner = config?.OrderIdTag is { } tag ? new StrategyId($"{owner.Value.Split('-')[0]}-{tag}") : owner;
-            OrderFactory factory = new(moduleHostId, owner, runtime.Clock, runtime.Cache.Orders(strategyId: owner).Count + 1000,
-                useHyphens: config?.UseHyphensInClientOrderIds ?? true, idOwner: idOwner);
+            OrderFactory factory = CreateFactory(runtime, owner, config);
             bool halted = runtime.OrderPolicy.TradingState == TradingState.Halted;
             try
             {
@@ -67,10 +65,23 @@ internal static class PaperShutdown
         }
     }
 
+    internal static OrderFactory CreateFactory(TradingRuntime runtime, StrategyId owner, StrategyConfig? config)
+    {
+        StrategyId idOwner = config?.OrderIdTag is { } tag ? new StrategyId($"{owner.Value.Split('-')[0]}-{tag}") : owner;
+        return new OrderFactory(runtime.ModuleHostId, owner, runtime.Clock, runtime.Cache.Orders(strategyId: owner).Count + 1000,
+            useHyphens: config?.UseHyphensInClientOrderIds ?? true, idOwner: idOwner);
+    }
+
     internal static MarketOrder ClosePosition(TradingRuntime runtime, OrderFactory factory, Position position,
         Action<SubmitOrder, Action>? recovery)
     {
-        MarketOrder order = factory.Market(position.MarketKey, position.Side.ClosingSide(), position.Quantity, reduceOnly: true, tags: ["SHUTDOWN"]);
+        ClientOrderId clientOrderId;
+        do
+        {
+            clientOrderId = factory.GenerateClientOrderId();
+        }
+        while (runtime.Cache.OrderExists(clientOrderId));
+        MarketOrder order = factory.Market(position.MarketKey, position.Side.ClosingSide(), position.Quantity, reduceOnly: true, tags: ["SHUTDOWN"], clientOrderId: clientOrderId);
         runtime.Cache.AddOrder(order, position.Id);
         var command = new SubmitOrder(runtime.ModuleHostId, position.StrategyId, order, position.Id, null, null, Guid.NewGuid(), runtime.Clock.Timestamp);
         void Dispatch() => runtime.MessageBus.Send(Endpoints.OrderPolicyExecute, command);
