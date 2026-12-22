@@ -355,17 +355,15 @@ internal static class RiskNodes
                 return;
             }
 
-            if (_stopOrder == original)
+            // A second scale-in can resize the original while this acknowledgement is in flight.
+            Order? previous = Services.Cache.Order(original);
+            bool originalCoversMore = previous is { IsOpen: true, Status: not OrderStatus.PendingCancel }
+                && _managed is { } id && Services.Cache.Position(id) is { IsOpen: true } position
+                && replacement.LeavesQuantity.Value < position.Quantity.Value
+                && previous.LeavesQuantity.Value > replacement.LeavesQuantity.Value;
+            if (originalCoversMore || (_stopOrder != original && _targetOrder != original))
             {
-                _stopOrder = replacement.ClientOrderId;
-            }
-            else if (_targetOrder == original)
-            {
-                _targetOrder = replacement.ClientOrderId;
-            }
-            else
-            {
-                // The node released this position while the replacement was in flight.
+                // The replacement is stale or the node already released this position.
                 if (replacement.IsOpen)
                 {
                     Services.CancelOrder(replacement);
@@ -373,7 +371,16 @@ internal static class RiskNodes
                 return;
             }
 
-            if (Services.Cache.Order(original) is { IsOpen: true } previous)
+            if (_stopOrder == original)
+            {
+                _stopOrder = replacement.ClientOrderId;
+            }
+            else
+            {
+                _targetOrder = replacement.ClientOrderId;
+            }
+
+            if (previous is { IsOpen: true })
             {
                 Services.CancelOrder(previous);
             }
