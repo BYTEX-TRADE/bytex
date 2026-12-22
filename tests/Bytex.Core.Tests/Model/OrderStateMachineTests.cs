@@ -1,3 +1,4 @@
+using Bytex.Core.Caching;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
@@ -473,5 +474,53 @@ public class OrderStateMachineTests
         Assert.Null(stop.Price);
         Assert.Equal(Price.Parse("95.50"), stopLimit.Price);
         Assert.Equal(Price.Parse("96.00"), stopLimit.TriggerPrice);
+    }
+
+    [Fact]
+    public void Pending_cancel_accepts_a_racing_trigger_and_survives_cancel_rejection_and_replay()
+    {
+        Cache cache = new();
+        StopLimitOrder stopLimit = StopLimitOrder.Create(BtcParams(OrderSide.Sell, "10.000000"), Price.Parse("94.50"), Price.Parse("95.00"));
+        cache.AddOrder(stopLimit);
+        stopLimit.Apply(Submitted(stopLimit, t: 1));
+        cache.UpdateOrder(stopLimit);
+        stopLimit.Apply(Accepted(stopLimit, t: 2));
+        cache.UpdateOrder(stopLimit);
+        stopLimit.Apply(PendingCancel(stopLimit, t: 3));
+        cache.UpdateOrder(stopLimit);
+
+        stopLimit.Apply(Triggered(stopLimit, t: 4));
+        cache.UpdateOrder(stopLimit);
+
+        Assert.Equal(OrderStatus.Triggered, stopLimit.Status);
+        Assert.True(stopLimit.IsOpen);
+        Assert.Equal(0m, cache.OwnOrders.SizeAhead(stopLimit.ClientOrderId));
+
+        stopLimit.Apply(CancelRejected(stopLimit, t: 5));
+        cache.UpdateOrder(stopLimit);
+        Assert.Equal(OrderStatus.Triggered, stopLimit.Status);
+
+        stopLimit.Apply(Fill(stopLimit, "10.000000", "94.50", "T-1", t: 6));
+        cache.UpdateOrder(stopLimit);
+        Assert.Equal(OrderStatus.Filled, stopLimit.Status);
+
+        Order replayed = OrderUnpacker.FromEvents(stopLimit.Events);
+        Assert.Equal(OrderStatus.Filled, replayed.Status);
+        Assert.Equal(stopLimit.EventCount, replayed.EventCount);
+    }
+
+    [Fact]
+    public void Pending_cancel_triggered_can_still_be_canceled()
+    {
+        StopLimitOrder stopLimit = StopLimitOrder.Create(BtcParams(OrderSide.Sell, "10.000000"), Price.Parse("94.50"), Price.Parse("95.00"));
+        stopLimit.Apply(Submitted(stopLimit, t: 1));
+        stopLimit.Apply(Accepted(stopLimit, t: 2));
+        stopLimit.Apply(PendingCancel(stopLimit, t: 3));
+        stopLimit.Apply(Triggered(stopLimit, t: 4));
+        stopLimit.Apply(Canceled(stopLimit, t: 5));
+
+        Assert.Equal(OrderStatus.Canceled, stopLimit.Status);
+        Assert.True(stopLimit.IsClosed);
+        Assert.Equal(At(5), stopLimit.TsClosed);
     }
 }

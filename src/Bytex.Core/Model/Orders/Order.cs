@@ -530,6 +530,7 @@ public abstract class Order
         Add(OrderStatus.PendingCancel, pendingCancel, OrderStatus.PendingCancel);
         Add(OrderStatus.PendingCancel, canceled, OrderStatus.Canceled);
         Add(OrderStatus.PendingCancel, accepted, OrderStatus.Accepted);
+        Add(OrderStatus.PendingCancel, triggered, OrderStatus.Triggered);
         Add(OrderStatus.PendingCancel, expired, OrderStatus.Expired);
         Add(OrderStatus.PendingCancel, triggered, OrderStatus.Triggered);
         Add(OrderStatus.PendingCancel, partial, OrderStatus.PartiallyFilled);
