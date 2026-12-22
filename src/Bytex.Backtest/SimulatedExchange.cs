@@ -404,6 +404,13 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             throw new InvalidOperationException($"Cannot restore order {order.ClientOrderId}: instrument {order.MarketKey} is not registered with simulated venue {Venue}.");
         }
 
+        // Restoring over a live order registered under the same id (on any instrument) would evict it from the
+        // registry and release its reservation, exactly as a duplicate submission would.
+        if (IsDuplicateOfLiveOrder(order))
+        {
+            throw new InvalidOperationException($"Cannot restore order {order.ClientOrderId}: another live order is already registered under that client order id at simulated venue {Venue}.");
+        }
+
         engine.RestoreOrder(order, venueOrderId, state);
         ReseedOrderIds(order, venueOrderId);
 
@@ -891,14 +898,43 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     private bool IsRegistered(Order order) =>
         _orders.TryGetValue(order.ClientOrderId, out Order? registered) && ReferenceEquals(registered, order);
 
+    // A live order already registered under this id, if it is not this order. The matching engines only detect
+    // duplicate ids per instrument, so the venue - whose registry and reservations are keyed by id alone - has
+    // to refuse a duplicate on another instrument itself, before its reservation releases the original's hold.
+    private bool IsDuplicateOfLiveOrder(Order order) =>
+        _orders.TryGetValue(order.ClientOrderId, out Order? registered) &&
+        !ReferenceEquals(registered, order) && !registered.IsClosed;
+
+    // An earlier leg under this id may have closed synchronously during admission; the id then belongs to the
+    // order now being worked, so cancel/modify routing by id reaches it rather than the closed leg.
+    private void ClaimClosedId(Order order)
+    {
+        if (_orders.TryGetValue(order.ClientOrderId, out Order? registered) &&
+            !ReferenceEquals(registered, order) && registered.IsClosed)
+        {
+            _orders[order.ClientOrderId] = order;
+        }
+    }
+
+    // Registers the order under its id unless a live order already holds it, and says whether this order is
+    // the registered one. A duplicate must not evict the original: it is still resting, still reserved, and
+    // still cancellable by that id. A closed registration, though, frees the id.
+    private bool Register(Order order)
+    {
+        if (!_orders.TryGetValue(order.ClientOrderId, out Order? registered) || registered.IsClosed)
+        {
+            _orders[order.ClientOrderId] = order;
+        }
+
+        return IsRegistered(order);
+    }
+
     internal void Submit(SubmitOrder command)
     {
         Order order = command.Order;
-        // A duplicate client order id is rejected by the matching engine, but it must not first evict the order
-        // already registered under that id: the original is still resting, still reserved, and still cancellable
-        // by that id. Nor may it be marked inserting under that id, or a cancel-all aimed at the resting
-        // original would withdraw the duplicate instead and cancel it in the original's place.
-        if (_orders.TryAdd(order.ClientOrderId, order))
+        // A duplicate must not be marked inserting under the original's id either, or a cancel-all aimed at
+        // the resting original would withdraw the duplicate instead and cancel it in the original's place.
+        if (Register(order))
         {
             _inserting.Add(order.ClientOrderId);
         }
@@ -917,6 +953,15 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 OnCanceled(order, ts);
                 return;
             }
+
+            if (IsDuplicateOfLiveOrder(order))
+            {
+                OnRejected(order, "duplicate client order id", ts);
+                return;
+            }
+
+            ClaimClosedId(order);
+
             if (!_engines.TryGetValue(order.MarketKey, out OrderMatchingEngine? engine))
             {
                 OnRejected(order, $"instrument {order.MarketKey} not registered with simulated venue {Venue}", ts);
@@ -937,7 +982,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     {
         foreach (Order order in command.OrderList.Orders)
         {
-            if (_orders.TryAdd(order.ClientOrderId, order))
+            if (Register(order))
             {
                 _inserting.Add(order.ClientOrderId);
             }
@@ -992,6 +1037,16 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             // OTO: the parent is worked now; children are accepted but held until the parent fills.
             if (first.Contingency == ContingencyType.Oto)
             {
+                if (IsDuplicateOfLiveOrder(first))
+                {
+                    foreach (Order order in command.OrderList.Orders)
+                    {
+                        OnRejected(order, "duplicate client order id", ts);
+                    }
+
+                    return;
+                }
+
                 if (Unaffordable(first) is { } why)
                 {
                     // Without the entry the children have nothing to exit, so the whole list is refused.
@@ -1031,6 +1086,14 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                         continue;
                     }
 
+                    if (IsDuplicateOfLiveOrder(child))
+                    {
+                        OnRejected(child, "duplicate client order id", ts);
+                        continue;
+                    }
+
+                    ClaimClosedId(child);
+
                     _pendingChildren.Add(child);
                     bool held = Reserve(child);
                     VenueOrderId childId = NextVenueOrderId();
@@ -1060,6 +1123,14 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 {
                     continue;
                 }
+
+                if (IsDuplicateOfLiveOrder(order))
+                {
+                    OnRejected(order, "duplicate client order id", ts);
+                    continue;
+                }
+
+                ClaimClosedId(order);
 
                 if (Unaffordable(order) is { } why)
                 {
