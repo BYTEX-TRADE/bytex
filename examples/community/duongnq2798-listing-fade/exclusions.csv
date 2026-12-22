@@ -1,0 +1,42 @@
+symbol,may_stand_in,reason
+1000BTTCUSDT,yes,redenomination of BTT
+1000LUNCUSDT,yes,rename of LUNA
+ALLUSDT,no,index
+ANTUSDT,no,ticker of an equity contract at the freeze
+AUSDT,yes,rename of EOS
+AWEUSDT,yes,rename of STPT
+BLUEBIRDUSDT,no,index
+BNTUSDT,yes,traded before (funding archive from 2021-01)
+BNXUSDT,yes,no funding archive in the window
+BTCDOMUSDT,no,index
+BTCUSDT,no,the hedge
+COMBOUSDT,yes,rename of COCOS
+DEFIUSDT,no,index
+DODOXUSDT,yes,relisting of DODO
+DUSDT,yes,rename of DAR
+FOOTBALLUSDT,no,index
+FORMUSDT,yes,rename of BNX
+FRAXUSDT,yes,rename of FXS
+GUSDT,yes,rename of GAL
+HEIUSDT,yes,rename of LIT
+KAIAUSDT,yes,rename of KLAY
+LUNA2USDT,yes,successor of LUNA
+NOMUSDT,yes,rename of OMNI
+NUUSDT,no,ticker of an equity contract at the freeze
+PAXGUSDT,no,gold token
+POLUSDT,yes,rename of MATIC
+PUMPBTCUSDT,yes,rename of the first PUMP contract
+RAYSOLUSDT,yes,relisting of RAY
+RENDERUSDT,yes,rename of RNDR
+SKYUSDT,yes,rename of MKR
+SUSDT,yes,rename of FTM
+TSLAUSDT,no,not a crypto asset
+TUSDT,yes,merger of NU and KEEP
+USDCUSDT,no,stablecoin
+VICUSDT,yes,rename of TOMO
+XAGUSDT,no,not a crypto asset
+XAUUSDT,no,not a crypto asset
+XPDUSDT,no,not a crypto asset
+XPTUSDT,no,not a crypto asset
+币安人生USDT,no,non-ASCII ticker
+我踏马来了USDT,no,non-ASCII ticker

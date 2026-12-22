@@ -32,6 +32,7 @@ The strategy, the configuration and the committed result have not changed since 
 * `verify` names exits forced by the engine's limit, checks that every other timed exit comes after exactly 30 days, and prints the monthly mean, the loss per short as a share of equity and the stop slippage that would remove the profit.
 * `prepare` wrote a fixed limit of 11 open positions into every configuration, so the first run with 20 names was held to 10 by the engine and proved nothing. The limit now follows the number of names. The run with 20 was repeated and its figure below corrected, on the development period only.
 * `prepare` refuses to give a changed run the name of the shipped one.
+* The `universe` command and `exclusions.csv` were added. They only check `universe.csv`; no run reads them.
 
 The other holdout runs are the ones the criteria and the README announce: double cost, high first, low first, settlement funding, one placebo and three established-coin draws. No other rule or parameter was run on the holdout.
 
@@ -39,9 +40,15 @@ The two periods share some calendar time. The last development shorts were held 
 
 ## Universe and control picks
 
-`universe.csv` was written by a script that is not included, from the names, first days and file lists of the archive and the contract types in Binance's exchange information. A listing is eligible unless its row gives a reason for exclusion. Eligible listings are sorted by first day, then symbol, and the first ten of each month are `included`. The cut falls between contracts of the same day in six holdout and two development months.
+`universe.csv` was first written by a script that is not included, from the names, first days and file lists of the archive and the contract types in Binance's exchange information. The `universe` command of the tool now rebuilds it from the archive's current file list and `exclusions.csv`. Run on 2026-12-22, after the freeze, it gave the shipped file byte for byte.
 
-A stand-in must be a crypto contract in USDT with an ASCII ticker, first traded at least 365 days before the listing, with candle and funding files for the month of the entry. BTC, stablecoins, gold and indices are left out. With the candidates in alphabetical order, draw 1 takes the one at SHA-256(symbol) modulo their number, and draws 2 and 3 hash the symbol followed by `#1` and `#2`. A stand-in that had stopped trading is left out of its control run.
+`exclusions.csv` holds what a file list cannot show. The renames come from my reading of ticker history. The index, metal and equity contracts come from the exchange information of the day of the freeze, except FOOTBALLUSDT and BLUEBIRDUSDT, which were no longer in it and which I marked as indices by hand. `may_stand_in` says whether a contract that is not a new listing may still replace one in a control. The file was written after the freeze, from the lists the first script used.
+
+Files of later months cannot change the result. If Binance adds or rewrites a file dated inside the two periods, the command counts every file first, then only those written before the freeze. If neither attempt gives the shipped bytes, it prints the rows that differ, saves the rebuilt file under `data/listing-fade/` and exits with an error.
+
+A listing is eligible unless its row gives a reason for exclusion. Eligible listings are sorted by first day, then symbol, and the first ten of each month are `included`. The cut falls between contracts of the same day in six holdout and two development months.
+
+A stand-in must be a crypto contract in USDT with an ASCII ticker, first traded at least 365 days before the listing, with candle and funding files for the month of the entry. BTC, stablecoins, gold and indices are left out. So are the coins NU and ANT, because their tickers named equity contracts on the day of the freeze and the first script went by that day's types. I made one exception by hand: MDT, whose ticker also named an equity contract that day, was kept as the older coin, both as a listing and as a stand-in. Leaving NU and ANT out uses later knowledge about the ticker, not about prices. It makes no difference for NU. With ANT allowed, 112 of the 315 included listings would have had other stand-ins; I have not run that. With the candidates in alphabetical order, draw 1 takes the one at SHA-256(symbol) modulo their number, and draws 2 and 3 hash the symbol followed by `#1` and `#2`. A stand-in that had stopped trading is left out of its control run.
 
 ## Every configuration tried on the development period
 

@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace ListingFade.Tool;
 
-/// <summary>Command line of the entry: <c>prepare</c> builds a catalog and its run configuration, <c>verify</c> checks a result.</summary>
+/// <summary>Command line of the entry: <c>prepare</c> builds a catalog and its run configuration, <c>verify</c> checks a result, <c>universe</c> rebuilds the list of listings.</summary>
 public static class Program
 {
     /// <summary>Everything written locally goes under this git-ignored directory of the repository root.</summary>
@@ -19,10 +19,11 @@ public static class Program
             {
                 "prepare" => await Prepare.RunAsync(options),
                 "verify" => await Verify.RunAsync(options),
+                "universe" => args.Length == 1 ? await Universe.RunAsync() : throw new ArgumentException("universe takes no options."),
                 _ => Usage(),
             };
         }
-        catch (Exception e) when (e is ArgumentException or FormatException or InvalidDataException or IOException or HttpRequestException)
+        catch (Exception e) when (e is ArgumentException or FormatException or InvalidDataException or IOException or HttpRequestException or TaskCanceledException)
         {
             Console.Error.WriteLine("error: " + e.Message);
             return 1;
@@ -38,9 +39,11 @@ public static class Program
                     [--name <run>] [--param <key>=<value>]... [--taker-fee 0.0005] [--volume-share 0.1|off]
                     [--bar-execution ohlcPath|highFirst|lowFirst] [--funding daily|settlement]
             verify  [--run <run>] [--against <run>,<run>...] [--reports reports]
+            universe
 
             A run that changes a parameter, a cost or a fill rule needs its own --name.
             Without --run, verify checks the committed configuration and compares with the committed result.
+            universe rebuilds universe.csv from the archive's file list and exclusions.csv and compares it.
             """);
         return 2;
     }

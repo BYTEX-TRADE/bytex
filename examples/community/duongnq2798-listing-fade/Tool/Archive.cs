@@ -66,7 +66,7 @@ public sealed class Archive(string cacheDirectory)
     public IReadOnlyList<(UnixNanos Time, decimal Rate)> Funding(Window window) => window.FundingFiles.SelectMany(Rows).Select(f =>
         (UnixNanos.FromMilliseconds(Whole(f[0])).AddNanos(UnixNanos.NanosPerHour / 2).FloorTo(UnixNanos.NanosPerHour), Number(f[2]))).ToList();
 
-    private static async Task<byte[]> DownloadAsync(HttpClient http, string url, CancellationToken ct)
+    internal static async Task<byte[]> DownloadAsync(HttpClient http, string url, CancellationToken ct)
     {
         for (int attempt = 1; ; attempt++)
         {
