@@ -679,10 +679,12 @@ internal static class Program
             MarketArchive cat = new(parseResult.GetValue(path)!);
             string? onlyKind = parseResult.GetValue(consolidateKind);
             string? onlyKey = parseResult.GetValue(consolidateKey);
+            // Normalize candle syntax without folding the case of a venue or symbol.
+            if (CandleSeries.TryParse(onlyKey, out var series)) { onlyKey = series.ToString(); }
 
             CatalogEntry[] targets = [.. cat.Entries()
                 .Where(e => onlyKind is null || string.Equals(e.Kind, onlyKind, StringComparison.OrdinalIgnoreCase))
-                .Where(e => onlyKey is null || string.Equals(e.Key, onlyKey, StringComparison.OrdinalIgnoreCase))];
+                .Where(e => onlyKey is null || string.Equals(e.Key, onlyKey, StringComparison.Ordinal))];
 
             if (targets.Length == 0)
             {
