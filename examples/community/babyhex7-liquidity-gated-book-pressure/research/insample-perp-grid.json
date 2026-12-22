@@ -1,0 +1,315 @@
+{
+  "run": {
+    "engine": {
+      "runId": "lgbp-perp-insample",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false,
+        "orderCoordinator": {
+          "logEvents": false
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "margin",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "bookType": "L2"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./data-lgbp/catalog-perp-2024",
+        "dataKind": "book_depth",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP"
+      },
+      {
+        "catalogPath": "./data-lgbp/catalog-perp-2024",
+        "dataKind": "funding",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Babyhex7.LiquidityGatedBookPressure.LiquidityGatedBookPressure",
+        "payload": {
+          "strategyId": "LGBP-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP",
+          "allowShort": true
+        }
+      }
+    ],
+    "outputDirectory": "./reports-lgbp/perp-insample",
+    "chunkSize": 20000
+  },
+  "instruments": [],
+  "parameterSets": [
+    {
+      "values": {
+        "breakoutMinutes": "15",
+        "pressureThreshold": "0.1",
+        "targetR": "1.5",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "15",
+        "pressureThreshold": "0.1",
+        "targetR": "2.0",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "15",
+        "pressureThreshold": "0.1",
+        "targetR": "3.0",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "15",
+        "pressureThreshold": "0.2",
+        "targetR": "1.5",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "15",
+        "pressureThreshold": "0.2",
+        "targetR": "2.0",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "15",
+        "pressureThreshold": "0.2",
+        "targetR": "3.0",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "15",
+        "pressureThreshold": "0.3",
+        "targetR": "1.5",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "15",
+        "pressureThreshold": "0.3",
+        "targetR": "2.0",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "15",
+        "pressureThreshold": "0.3",
+        "targetR": "3.0",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "30",
+        "pressureThreshold": "0.1",
+        "targetR": "1.5",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "30",
+        "pressureThreshold": "0.1",
+        "targetR": "2.0",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "30",
+        "pressureThreshold": "0.1",
+        "targetR": "3.0",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "30",
+        "pressureThreshold": "0.2",
+        "targetR": "1.5",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "30",
+        "pressureThreshold": "0.2",
+        "targetR": "2.0",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "30",
+        "pressureThreshold": "0.2",
+        "targetR": "3.0",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "30",
+        "pressureThreshold": "0.3",
+        "targetR": "1.5",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "30",
+        "pressureThreshold": "0.3",
+        "targetR": "2.0",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "30",
+        "pressureThreshold": "0.3",
+        "targetR": "3.0",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "60",
+        "pressureThreshold": "0.1",
+        "targetR": "1.5",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "60",
+        "pressureThreshold": "0.1",
+        "targetR": "2.0",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "60",
+        "pressureThreshold": "0.1",
+        "targetR": "3.0",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "60",
+        "pressureThreshold": "0.2",
+        "targetR": "1.5",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "60",
+        "pressureThreshold": "0.2",
+        "targetR": "2.0",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "60",
+        "pressureThreshold": "0.2",
+        "targetR": "3.0",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "60",
+        "pressureThreshold": "0.3",
+        "targetR": "1.5",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "60",
+        "pressureThreshold": "0.3",
+        "targetR": "2.0",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "60",
+        "pressureThreshold": "0.3",
+        "targetR": "3.0",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "30",
+        "pressureThreshold": "0.2",
+        "targetR": "2.0",
+        "depthQualityRatio": "0.5",
+        "execution": "naive"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "30",
+        "pressureThreshold": "0.2",
+        "targetR": "2.0",
+        "depthQualityRatio": "0"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "30",
+        "pressureThreshold": "-1",
+        "targetR": "2.0",
+        "depthQualityRatio": "0.5"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "30",
+        "pressureThreshold": "-1",
+        "targetR": "2.0",
+        "depthQualityRatio": "0"
+      }
+    },
+    {
+      "values": {
+        "breakoutMinutes": "30",
+        "pressureThreshold": "0.2",
+        "targetR": "2.0",
+        "depthQualityRatio": "0.5",
+        "allowShort": "false"
+      }
+    }
+  ],
+  "maxParallel": 2,
+  "reportName": "lgbp-perp-insample"
+}

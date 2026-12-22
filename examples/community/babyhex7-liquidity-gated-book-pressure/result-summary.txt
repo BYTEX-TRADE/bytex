@@ -1,0 +1,7 @@
+Backtest lgbp-oos (BACKTESTER-001)
+  Period:      2025-01-01T00:00:00.0150000Z -> 2025-12-01T23:59:59.8977100Z
+  Iterations:  1036780 in 47.256s
+  Orders:      198   Positions: 96 (closed 96, open 0)
+  Win rate:    34.4 %   Winners: 33   Losers: 63   Avg duration: 01:39:11.6628417
+  [USDT] start 100,000.00  end 95,417.70782383  pnl -4,582.29217617 (-4.58%)  realized -4,582.29217617  unrealized 0.00  fees 4,695.6719261
+           max drawdown 6,577.46203075 (6.51%)  sharpe -9.86  sortino -8.96  profit factor 0.56  expectancy -47.64

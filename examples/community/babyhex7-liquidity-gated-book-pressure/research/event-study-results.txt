@@ -1,0 +1,16 @@
+thin=False bidheavy=False H=  300 n= 181 mean=   1.64bps median=   1.47 hit=0.53
+thin=False bidheavy=False H=  900 n= 181 mean=  -1.40bps median=  -3.42 hit=0.45
+thin=False bidheavy=False H= 1800 n= 181 mean=  -0.72bps median=   0.45 hit=0.50
+thin=False bidheavy=False H= 3600 n= 181 mean= -12.13bps median=  -7.03 hit=0.44
+thin=False bidheavy=True  H=  300 n= 427 mean=   1.74bps median=   1.22 hit=0.54
+thin=False bidheavy=True  H=  900 n= 427 mean=   1.97bps median=   0.90 hit=0.52
+thin=False bidheavy=True  H= 1800 n= 427 mean=   4.29bps median=   1.73 hit=0.55
+thin=False bidheavy=True  H= 3600 n= 427 mean=   4.23bps median=   3.57 hit=0.52
+thin=True  bidheavy=False H=  300 n= 239 mean=   1.92bps median=   1.19 hit=0.54
+thin=True  bidheavy=False H=  900 n= 239 mean=   1.67bps median=   0.86 hit=0.51
+thin=True  bidheavy=False H= 1800 n= 239 mean=   3.14bps median=   3.44 hit=0.53
+thin=True  bidheavy=False H= 3600 n= 239 mean=  -4.87bps median=  -0.17 hit=0.50
+thin=True  bidheavy=True  H=  300 n=1325 mean=   0.09bps median=  -0.31 hit=0.49
+thin=True  bidheavy=True  H=  900 n=1325 mean=  -0.50bps median=  -1.21 hit=0.47
+thin=True  bidheavy=True  H= 1800 n=1325 mean=   0.56bps median=   1.18 hit=0.52
+thin=True  bidheavy=True  H= 3600 n=1325 mean=  -0.49bps median=  -0.84 hit=0.49
