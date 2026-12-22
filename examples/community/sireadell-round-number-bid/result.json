@@ -1,11 +1,11 @@
 {
   "runId": "sireadell-round-number-bid",
   "moduleHostId": "BACKTESTER-001",
-  "runStarted": 1797271142156967300,
-  "runFinished": 1797271143026733100,
+  "runStarted": 1797930712091174000,
+  "runFinished": 1797930712911777600,
   "backtestStart": 1735689660000000000,
   "backtestEnd": 1735989600000000000,
-  "elapsedSeconds": 0.8696923,
+  "elapsedSeconds": 0.8204546,
   "iterations": 5000,
   "totalEvents": 1572,
   "totalOrders": 377,
@@ -37,7 +37,7 @@
       "unrealizedPnl": 0,
       "totalPnl": 0,
       "totalCommissions": 0,
-      "returnPercent": 0,
+      "returnPercent": 0.4346300,
       "maxDrawdown": 0,
       "maxDrawdownPercent": 0,
       "sharpeRatio": 0,
@@ -40086,7 +40086,11 @@
       "avgPx": 50005.00,
       "slippage": 0.00,
       "createdTime": 1735689780000000000,
-      "tsLast": 1735689840000000000
+      "tsLast": 1735689840000000000,
+      "sizingReferencePrice": 50005.00,
+      "estimatedQuoteNotional": "2499.99997500 USDT",
+      "executedQuoteNotional": "2499.99997500 USDT",
+      "quoteCommission": "2.49999998 USDT"
     },
     {
       "clientOrderId": "O-20250101-000400-001-001-2",
@@ -40102,7 +40106,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735689840000000000,
-      "tsLast": 1735691760000000000
+      "tsLast": 1735691760000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-000400-001-001-3",
@@ -40119,7 +40125,9 @@
       "avgPx": 50230.02,
       "slippage": 0.00,
       "createdTime": 1735689840000000000,
-      "tsLast": 1735691760000000000
+      "tsLast": 1735691760000000000,
+      "executedQuoteNotional": "2511.24984990 USDT",
+      "quoteCommission": "2.51124985 USDT"
     },
     {
       "clientOrderId": "O-20250101-004300-001-001-4",
@@ -40136,7 +40144,11 @@
       "avgPx": 50255.00,
       "slippage": 0.00,
       "createdTime": 1735692180000000000,
-      "tsLast": 1735692300000000000
+      "tsLast": 1735692300000000000,
+      "sizingReferencePrice": 50255.00,
+      "estimatedQuoteNotional": "2499.98523000 USDT",
+      "executedQuoteNotional": "2499.98523000 USDT",
+      "quoteCommission": "2.49998523 USDT"
     },
     {
       "clientOrderId": "O-20250101-004500-001-001-5",
@@ -40153,7 +40165,9 @@
       "avgPx": 50129.36,
       "slippage": 0.00,
       "createdTime": 1735692300000000000,
-      "tsLast": 1735693260000000000
+      "tsLast": 1735693260000000000,
+      "executedQuoteNotional": "2493.73514256 USDT",
+      "quoteCommission": "2.49373514 USDT"
     },
     {
       "clientOrderId": "O-20250101-004500-001-001-6",
@@ -40169,7 +40183,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735692300000000000,
-      "tsLast": 1735693260000000000
+      "tsLast": 1735693260000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-011900-001-001-7",
@@ -40186,7 +40202,11 @@
       "avgPx": 50005.00,
       "slippage": 0.00,
       "createdTime": 1735694340000000000,
-      "tsLast": 1735694400000000000
+      "tsLast": 1735694400000000000,
+      "sizingReferencePrice": 50005.00,
+      "estimatedQuoteNotional": "2499.94997000 USDT",
+      "executedQuoteNotional": "2499.94997000 USDT",
+      "quoteCommission": "2.49994997 USDT"
     },
     {
       "clientOrderId": "O-20250101-012000-001-001-8",
@@ -40203,7 +40223,9 @@
       "avgPx": 49879.99,
       "slippage": 0.00,
       "createdTime": 1735694400000000000,
-      "tsLast": 1735696140000000000
+      "tsLast": 1735696140000000000,
+      "executedQuoteNotional": "2493.70022006 USDT",
+      "quoteCommission": "2.49370022 USDT"
     },
     {
       "clientOrderId": "O-20250101-012000-001-001-9",
@@ -40219,7 +40241,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735694400000000000,
-      "tsLast": 1735696140000000000
+      "tsLast": 1735696140000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-015700-001-001-10",
@@ -40236,7 +40260,11 @@
       "avgPx": 50005.00,
       "slippage": 0.00,
       "createdTime": 1735696620000000000,
-      "tsLast": 1735696740000000000
+      "tsLast": 1735696740000000000,
+      "sizingReferencePrice": 50005.00,
+      "estimatedQuoteNotional": "2499.94997000 USDT",
+      "executedQuoteNotional": "2499.94997000 USDT",
+      "quoteCommission": "2.49994997 USDT"
     },
     {
       "clientOrderId": "O-20250101-015900-001-001-12",
@@ -40252,7 +40280,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735696740000000000,
-      "tsLast": 1735697760000000000
+      "tsLast": 1735697760000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-015900-001-001-11",
@@ -40269,7 +40299,9 @@
       "avgPx": 49879.99,
       "slippage": 0.00,
       "createdTime": 1735696740000000000,
-      "tsLast": 1735697760000000000
+      "tsLast": 1735697760000000000,
+      "executedQuoteNotional": "2493.70022006 USDT",
+      "quoteCommission": "2.49370022 USDT"
     },
     {
       "clientOrderId": "O-20250101-022400-001-001-13",
@@ -40286,7 +40318,11 @@
       "avgPx": 49755.00,
       "slippage": 0.00,
       "createdTime": 1735698240000000000,
-      "tsLast": 1735698420000000000
+      "tsLast": 1735698420000000000,
+      "sizingReferencePrice": 49755.00,
+      "estimatedQuoteNotional": "2499.89022000 USDT",
+      "executedQuoteNotional": "2499.89022000 USDT",
+      "quoteCommission": "2.49989022 USDT"
     },
     {
       "clientOrderId": "O-20250101-022700-001-001-14",
@@ -40302,7 +40338,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735698420000000000,
-      "tsLast": 1735700100000000000
+      "tsLast": 1735700100000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-022700-001-001-15",
@@ -40319,7 +40357,9 @@
       "avgPx": 49978.90,
       "slippage": 0.00,
       "createdTime": 1735698420000000000,
-      "tsLast": 1735700100000000000
+      "tsLast": 1735700100000000000,
+      "executedQuoteNotional": "2511.13985160 USDT",
+      "quoteCommission": "2.51113985 USDT"
     },
     {
       "clientOrderId": "O-20250101-030600-001-001-16",
@@ -40336,7 +40376,11 @@
       "avgPx": 50005.00,
       "slippage": 0.00,
       "createdTime": 1735700760000000000,
-      "tsLast": 1735700820000000000
+      "tsLast": 1735700820000000000,
+      "sizingReferencePrice": 50005.00,
+      "estimatedQuoteNotional": "2499.89996500 USDT",
+      "executedQuoteNotional": "2499.89996500 USDT",
+      "quoteCommission": "2.49989996 USDT"
     },
     {
       "clientOrderId": "O-20250101-030700-001-001-17",
@@ -40352,7 +40396,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735700820000000000,
-      "tsLast": 1735701780000000000
+      "tsLast": 1735701780000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-030700-001-001-18",
@@ -40369,7 +40415,9 @@
       "avgPx": 50230.02,
       "slippage": 0.00,
       "createdTime": 1735700820000000000,
-      "tsLast": 1735701780000000000
+      "tsLast": 1735701780000000000,
+      "executedQuoteNotional": "2511.14938986 USDT",
+      "quoteCommission": "2.51114939 USDT"
     },
     {
       "clientOrderId": "O-20250101-034100-001-001-19",
@@ -40386,7 +40434,11 @@
       "avgPx": 50255.00,
       "slippage": 0.00,
       "createdTime": 1735702860000000000,
-      "tsLast": 1735702920000000000
+      "tsLast": 1735702920000000000,
+      "sizingReferencePrice": 50255.00,
+      "estimatedQuoteNotional": "2499.93497500 USDT",
+      "executedQuoteNotional": "2499.93497500 USDT",
+      "quoteCommission": "2.49993498 USDT"
     },
     {
       "clientOrderId": "O-20250101-034200-001-001-20",
@@ -40403,7 +40455,9 @@
       "avgPx": 50129.36,
       "slippage": 0.00,
       "createdTime": 1735702920000000000,
-      "tsLast": 1735703460000000000
+      "tsLast": 1735703460000000000,
+      "executedQuoteNotional": "2493.68501320 USDT",
+      "quoteCommission": "2.49368501 USDT"
     },
     {
       "clientOrderId": "O-20250101-034200-001-001-21",
@@ -40419,7 +40473,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735702920000000000,
-      "tsLast": 1735703460000000000
+      "tsLast": 1735703460000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-035800-001-001-22",
@@ -40435,7 +40491,11 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735703880000000000,
-      "tsLast": 1735704780000000000
+      "tsLast": 1735704780000000000,
+      "sizingReferencePrice": 50005.00,
+      "estimatedQuoteNotional": "2499.89996500 USDT",
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-041700-001-001-23",
@@ -40452,7 +40512,11 @@
       "avgPx": 50005.00,
       "slippage": 0.00,
       "createdTime": 1735705020000000000,
-      "tsLast": 1735705080000000000
+      "tsLast": 1735705080000000000,
+      "sizingReferencePrice": 50005.00,
+      "estimatedQuoteNotional": "2499.89996500 USDT",
+      "executedQuoteNotional": "2499.89996500 USDT",
+      "quoteCommission": "2.49989996 USDT"
     },
     {
       "clientOrderId": "O-20250101-041800-001-001-24",
@@ -40469,7 +40533,9 @@
       "avgPx": 49879.99,
       "slippage": 0.00,
       "createdTime": 1735705080000000000,
-      "tsLast": 1735709580000000000
+      "tsLast": 1735709580000000000,
+      "executedQuoteNotional": "2493.65034007 USDT",
+      "quoteCommission": "2.49365034 USDT"
     },
     {
       "clientOrderId": "O-20250101-041800-001-001-25",
@@ -40485,7 +40551,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735705080000000000,
-      "tsLast": 1735709580000000000
+      "tsLast": 1735709580000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-053800-001-001-26",
@@ -40502,7 +40570,11 @@
       "avgPx": 49755.00,
       "slippage": 0.00,
       "createdTime": 1735709880000000000,
-      "tsLast": 1735710060000000000
+      "tsLast": 1735710060000000000,
+      "sizingReferencePrice": 49755.00,
+      "estimatedQuoteNotional": "2499.89022000 USDT",
+      "executedQuoteNotional": "2499.89022000 USDT",
+      "quoteCommission": "2.49989022 USDT"
     },
     {
       "clientOrderId": "O-20250101-054100-001-001-27",
@@ -40518,7 +40590,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735710060000000000,
-      "tsLast": 1735712880000000000
+      "tsLast": 1735712880000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-054100-001-001-28",
@@ -40535,7 +40609,9 @@
       "avgPx": 49978.90,
       "slippage": 0.00,
       "createdTime": 1735710060000000000,
-      "tsLast": 1735712880000000000
+      "tsLast": 1735712880000000000,
+      "executedQuoteNotional": "2511.13985160 USDT",
+      "quoteCommission": "2.51113985 USDT"
     },
     {
       "clientOrderId": "O-20250101-063400-001-001-29",
@@ -40552,7 +40628,11 @@
       "avgPx": 50000.20,
       "slippage": -4.80,
       "createdTime": 1735713240000000000,
-      "tsLast": 1735713240000000000
+      "tsLast": 1735713240000000000,
+      "sizingReferencePrice": 50005.00,
+      "estimatedQuoteNotional": "2499.89996500 USDT",
+      "executedQuoteNotional": "2499.65999860 USDT",
+      "quoteCommission": "2.49966000 USDT"
     },
     {
       "clientOrderId": "O-20250101-063400-001-001-30",
@@ -40569,7 +40649,9 @@
       "avgPx": 49875.20,
       "slippage": 0.00,
       "createdTime": 1735713240000000000,
-      "tsLast": 1735713840000000000
+      "tsLast": 1735713840000000000,
+      "executedQuoteNotional": "2493.41087360 USDT",
+      "quoteCommission": "2.49341087 USDT"
     },
     {
       "clientOrderId": "O-20250101-063400-001-001-31",
@@ -40585,7 +40667,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735713240000000000,
-      "tsLast": 1735713840000000000
+      "tsLast": 1735713840000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-065600-001-001-32",
@@ -40602,7 +40686,11 @@
       "avgPx": 50005.00,
       "slippage": 0.00,
       "createdTime": 1735714560000000000,
-      "tsLast": 1735714620000000000
+      "tsLast": 1735714620000000000,
+      "sizingReferencePrice": 50005.00,
+      "estimatedQuoteNotional": "2499.84996000 USDT",
+      "executedQuoteNotional": "2499.84996000 USDT",
+      "quoteCommission": "2.49984996 USDT"
     },
     {
       "clientOrderId": "O-20250101-065700-001-001-34",
@@ -40618,7 +40706,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735714620000000000,
-      "tsLast": 1735716000000000000
+      "tsLast": 1735716000000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-065700-001-001-33",
@@ -40635,7 +40725,9 @@
       "avgPx": 49879.99,
       "slippage": 0.00,
       "createdTime": 1735714620000000000,
-      "tsLast": 1735716000000000000
+      "tsLast": 1735716000000000000,
+      "executedQuoteNotional": "2493.60046008 USDT",
+      "quoteCommission": "2.49360046 USDT"
     },
     {
       "clientOrderId": "O-20250101-072900-001-001-35",
@@ -40652,7 +40744,11 @@
       "avgPx": 49755.00,
       "slippage": 0.00,
       "createdTime": 1735716540000000000,
-      "tsLast": 1735716660000000000
+      "tsLast": 1735716660000000000,
+      "sizingReferencePrice": 49755.00,
+      "estimatedQuoteNotional": "2499.84046500 USDT",
+      "executedQuoteNotional": "2499.84046500 USDT",
+      "quoteCommission": "2.49984046 USDT"
     },
     {
       "clientOrderId": "O-20250101-073100-001-001-36",
@@ -40669,7 +40765,9 @@
       "avgPx": 49630.61,
       "slippage": 0.00,
       "createdTime": 1735716660000000000,
-      "tsLast": 1735718160000000000
+      "tsLast": 1735718160000000000,
+      "executedQuoteNotional": "2493.59073823 USDT",
+      "quoteCommission": "2.49359074 USDT"
     },
     {
       "clientOrderId": "O-20250101-073100-001-001-37",
@@ -40685,7 +40783,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735716660000000000,
-      "tsLast": 1735718160000000000
+      "tsLast": 1735718160000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-081700-001-001-38",
@@ -40702,7 +40802,11 @@
       "avgPx": 49505.00,
       "slippage": 0.00,
       "createdTime": 1735719420000000000,
-      "tsLast": 1735719480000000000
+      "tsLast": 1735719480000000000,
+      "sizingReferencePrice": 49505.00,
+      "estimatedQuoteNotional": "2499.80448000 USDT",
+      "executedQuoteNotional": "2499.80448000 USDT",
+      "quoteCommission": "2.49980448 USDT"
     },
     {
       "clientOrderId": "O-20250101-081800-001-001-39",
@@ -40718,7 +40822,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735719480000000000,
-      "tsLast": 1735721940000000000
+      "tsLast": 1735721940000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-081800-001-001-40",
@@ -40735,7 +40841,9 @@
       "avgPx": 49727.77,
       "slippage": 0.00,
       "createdTime": 1735719480000000000,
-      "tsLast": 1735721940000000000
+      "tsLast": 1735721940000000000,
+      "executedQuoteNotional": "2511.05347392 USDT",
+      "quoteCommission": "2.51105347 USDT"
     },
     {
       "clientOrderId": "O-20250101-090500-001-001-41",
@@ -40752,7 +40860,11 @@
       "avgPx": 49505.00,
       "slippage": 0.00,
       "createdTime": 1735722300000000000,
-      "tsLast": 1735722360000000000
+      "tsLast": 1735722360000000000,
+      "sizingReferencePrice": 49505.00,
+      "estimatedQuoteNotional": "2499.80448000 USDT",
+      "executedQuoteNotional": "2499.80448000 USDT",
+      "quoteCommission": "2.49980448 USDT"
     },
     {
       "clientOrderId": "O-20250101-090600-001-001-42",
@@ -40769,7 +40881,9 @@
       "avgPx": 49381.24,
       "slippage": 0.00,
       "createdTime": 1735722360000000000,
-      "tsLast": 1735722780000000000
+      "tsLast": 1735722780000000000,
+      "executedQuoteNotional": "2493.55509504 USDT",
+      "quoteCommission": "2.49355510 USDT"
     },
     {
       "clientOrderId": "O-20250101-090600-001-001-43",
@@ -40785,7 +40899,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735722360000000000,
-      "tsLast": 1735722780000000000
+      "tsLast": 1735722780000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-094300-001-001-44",
@@ -40802,7 +40918,11 @@
       "avgPx": 49505.00,
       "slippage": 0.00,
       "createdTime": 1735724580000000000,
-      "tsLast": 1735724640000000000
+      "tsLast": 1735724640000000000,
+      "sizingReferencePrice": 49505.00,
+      "estimatedQuoteNotional": "2499.80448000 USDT",
+      "executedQuoteNotional": "2499.80448000 USDT",
+      "quoteCommission": "2.49980448 USDT"
     },
     {
       "clientOrderId": "O-20250101-094400-001-001-46",
@@ -40818,7 +40938,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735724640000000000,
-      "tsLast": 1735724880000000000
+      "tsLast": 1735724880000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-094400-001-001-45",
@@ -40835,7 +40957,9 @@
       "avgPx": 49381.24,
       "slippage": 0.00,
       "createdTime": 1735724640000000000,
-      "tsLast": 1735724880000000000
+      "tsLast": 1735724880000000000,
+      "executedQuoteNotional": "2493.55509504 USDT",
+      "quoteCommission": "2.49355510 USDT"
     },
     {
       "clientOrderId": "O-20250101-101200-001-001-47",
@@ -40852,7 +40976,11 @@
       "avgPx": 49255.00,
       "slippage": 0.00,
       "createdTime": 1735726320000000000,
-      "tsLast": 1735726380000000000
+      "tsLast": 1735726380000000000,
+      "sizingReferencePrice": 49255.00,
+      "estimatedQuoteNotional": "2499.78976000 USDT",
+      "executedQuoteNotional": "2499.78976000 USDT",
+      "quoteCommission": "2.49978976 USDT"
     },
     {
       "clientOrderId": "O-20250101-101300-001-001-48",
@@ -40868,7 +40996,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735726380000000000,
-      "tsLast": 1735728000000000000
+      "tsLast": 1735728000000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-101300-001-001-49",
@@ -40885,7 +41015,9 @@
       "avgPx": 49476.65,
       "slippage": 0.00,
       "createdTime": 1735726380000000000,
-      "tsLast": 1735728000000000000
+      "tsLast": 1735728000000000000,
+      "executedQuoteNotional": "2511.03894080 USDT",
+      "quoteCommission": "2.51103894 USDT"
     },
     {
       "clientOrderId": "O-20250101-105400-001-001-50",
@@ -40902,7 +41034,11 @@
       "avgPx": 49255.00,
       "slippage": 0.00,
       "createdTime": 1735728840000000000,
-      "tsLast": 1735729080000000000
+      "tsLast": 1735729080000000000,
+      "sizingReferencePrice": 49255.00,
+      "estimatedQuoteNotional": "2499.78976000 USDT",
+      "executedQuoteNotional": "2499.78976000 USDT",
+      "quoteCommission": "2.49978976 USDT"
     },
     {
       "clientOrderId": "O-20250101-105800-001-001-51",
@@ -40919,7 +41055,9 @@
       "avgPx": 49131.86,
       "slippage": 0.00,
       "createdTime": 1735729080000000000,
-      "tsLast": 1735730700000000000
+      "tsLast": 1735730700000000000,
+      "executedQuoteNotional": "2493.54015872 USDT",
+      "quoteCommission": "2.49354016 USDT"
     },
     {
       "clientOrderId": "O-20250101-105800-001-001-52",
@@ -40935,7 +41073,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735729080000000000,
-      "tsLast": 1735730700000000000
+      "tsLast": 1735730700000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-113200-001-001-53",
@@ -40952,7 +41092,11 @@
       "avgPx": 49005.00,
       "slippage": 0.00,
       "createdTime": 1735731120000000000,
-      "tsLast": 1735731360000000000
+      "tsLast": 1735731360000000000,
+      "sizingReferencePrice": 49005.00,
+      "estimatedQuoteNotional": "2499.74505000 USDT",
+      "executedQuoteNotional": "2499.74505000 USDT",
+      "quoteCommission": "2.49974505 USDT"
     },
     {
       "clientOrderId": "O-20250101-113600-001-001-54",
@@ -40968,7 +41112,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735731360000000000,
-      "tsLast": 1735732080000000000
+      "tsLast": 1735732080000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-113600-001-001-55",
@@ -40985,7 +41131,9 @@
       "avgPx": 49225.52,
       "slippage": 0.00,
       "createdTime": 1735731360000000000,
-      "tsLast": 1735732080000000000
+      "tsLast": 1735732080000000000,
+      "executedQuoteNotional": "2510.99377520 USDT",
+      "quoteCommission": "2.51099378 USDT"
     },
     {
       "clientOrderId": "O-20250101-115600-001-001-56",
@@ -41002,7 +41150,11 @@
       "avgPx": 49255.00,
       "slippage": 0.00,
       "createdTime": 1735732560000000000,
-      "tsLast": 1735732620000000000
+      "tsLast": 1735732620000000000,
+      "sizingReferencePrice": 49255.00,
+      "estimatedQuoteNotional": "2499.78976000 USDT",
+      "executedQuoteNotional": "2499.78976000 USDT",
+      "quoteCommission": "2.49978976 USDT"
     },
     {
       "clientOrderId": "O-20250101-115700-001-001-58",
@@ -41019,7 +41171,9 @@
       "avgPx": 49476.65,
       "slippage": 0.00,
       "createdTime": 1735732620000000000,
-      "tsLast": 1735737180000000000
+      "tsLast": 1735737180000000000,
+      "executedQuoteNotional": "2511.03894080 USDT",
+      "quoteCommission": "2.51103894 USDT"
     },
     {
       "clientOrderId": "O-20250101-115700-001-001-57",
@@ -41035,7 +41189,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735732620000000000,
-      "tsLast": 1735737180000000000
+      "tsLast": 1735737180000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-131700-001-001-59",
@@ -41052,7 +41208,11 @@
       "avgPx": 49505.00,
       "slippage": 0.00,
       "createdTime": 1735737420000000000,
-      "tsLast": 1735737540000000000
+      "tsLast": 1735737540000000000,
+      "sizingReferencePrice": 49505.00,
+      "estimatedQuoteNotional": "2499.80448000 USDT",
+      "executedQuoteNotional": "2499.80448000 USDT",
+      "quoteCommission": "2.49980448 USDT"
     },
     {
       "clientOrderId": "O-20250101-131900-001-001-60",
@@ -41068,7 +41228,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735737540000000000,
-      "tsLast": 1735739160000000000
+      "tsLast": 1735739160000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-131900-001-001-61",
@@ -41085,7 +41247,9 @@
       "avgPx": 49727.77,
       "slippage": 0.00,
       "createdTime": 1735737540000000000,
-      "tsLast": 1735739160000000000
+      "tsLast": 1735739160000000000,
+      "executedQuoteNotional": "2511.05347392 USDT",
+      "quoteCommission": "2.51105347 USDT"
     },
     {
       "clientOrderId": "O-20250101-143800-001-001-62",
@@ -41102,7 +41266,11 @@
       "avgPx": 49755.00,
       "slippage": 0.00,
       "createdTime": 1735742280000000000,
-      "tsLast": 1735742340000000000
+      "tsLast": 1735742340000000000,
+      "sizingReferencePrice": 49755.00,
+      "estimatedQuoteNotional": "2499.79071000 USDT",
+      "executedQuoteNotional": "2499.79071000 USDT",
+      "quoteCommission": "2.49979071 USDT"
     },
     {
       "clientOrderId": "O-20250101-143900-001-001-63",
@@ -41119,7 +41287,9 @@
       "avgPx": 49630.61,
       "slippage": 0.00,
       "createdTime": 1735742340000000000,
-      "tsLast": 1735745160000000000
+      "tsLast": 1735745160000000000,
+      "executedQuoteNotional": "2493.54110762 USDT",
+      "quoteCommission": "2.49354111 USDT"
     },
     {
       "clientOrderId": "O-20250101-143900-001-001-64",
@@ -41135,7 +41305,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735742340000000000,
-      "tsLast": 1735745160000000000
+      "tsLast": 1735745160000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-154100-001-001-65",
@@ -41152,7 +41324,11 @@
       "avgPx": 49755.00,
       "slippage": 0.00,
       "createdTime": 1735746060000000000,
-      "tsLast": 1735746120000000000
+      "tsLast": 1735746120000000000,
+      "sizingReferencePrice": 49755.00,
+      "estimatedQuoteNotional": "2499.79071000 USDT",
+      "executedQuoteNotional": "2499.79071000 USDT",
+      "quoteCommission": "2.49979071 USDT"
     },
     {
       "clientOrderId": "O-20250101-154200-001-001-66",
@@ -41168,7 +41344,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735746120000000000,
-      "tsLast": 1735748700000000000
+      "tsLast": 1735748700000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-154200-001-001-67",
@@ -41185,7 +41363,9 @@
       "avgPx": 49978.90,
       "slippage": 0.00,
       "createdTime": 1735746120000000000,
-      "tsLast": 1735748700000000000
+      "tsLast": 1735748700000000000,
+      "executedQuoteNotional": "2511.03989380 USDT",
+      "quoteCommission": "2.51103989 USDT"
     },
     {
       "clientOrderId": "O-20250101-163100-001-001-68",
@@ -41202,7 +41382,11 @@
       "avgPx": 49755.00,
       "slippage": 0.00,
       "createdTime": 1735749060000000000,
-      "tsLast": 1735749120000000000
+      "tsLast": 1735749120000000000,
+      "sizingReferencePrice": 49755.00,
+      "estimatedQuoteNotional": "2499.79071000 USDT",
+      "executedQuoteNotional": "2499.79071000 USDT",
+      "quoteCommission": "2.49979071 USDT"
     },
     {
       "clientOrderId": "O-20250101-163200-001-001-70",
@@ -41218,7 +41402,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735749120000000000,
-      "tsLast": 1735750680000000000
+      "tsLast": 1735750680000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-163200-001-001-69",
@@ -41235,7 +41421,9 @@
       "avgPx": 49630.61,
       "slippage": 0.00,
       "createdTime": 1735749120000000000,
-      "tsLast": 1735750680000000000
+      "tsLast": 1735750680000000000,
+      "executedQuoteNotional": "2493.54110762 USDT",
+      "quoteCommission": "2.49354111 USDT"
     },
     {
       "clientOrderId": "O-20250101-170100-001-001-71",
@@ -41252,7 +41440,11 @@
       "avgPx": 49755.00,
       "slippage": 0.00,
       "createdTime": 1735750860000000000,
-      "tsLast": 1735750920000000000
+      "tsLast": 1735750920000000000,
+      "sizingReferencePrice": 49755.00,
+      "estimatedQuoteNotional": "2499.74095500 USDT",
+      "executedQuoteNotional": "2499.74095500 USDT",
+      "quoteCommission": "2.49974096 USDT"
     },
     {
       "clientOrderId": "O-20250101-170200-001-001-72",
@@ -41268,7 +41460,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735750920000000000,
-      "tsLast": 1735759140000000000
+      "tsLast": 1735759140000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-170200-001-001-73",
@@ -41285,7 +41479,9 @@
       "avgPx": 49978.90,
       "slippage": 0.00,
       "createdTime": 1735750920000000000,
-      "tsLast": 1735759140000000000
+      "tsLast": 1735759140000000000,
+      "executedQuoteNotional": "2510.98991490 USDT",
+      "quoteCommission": "2.51098991 USDT"
     },
     {
       "clientOrderId": "O-20250101-200600-001-001-74",
@@ -41302,7 +41498,11 @@
       "avgPx": 49755.00,
       "slippage": 0.00,
       "createdTime": 1735761960000000000,
-      "tsLast": 1735762020000000000
+      "tsLast": 1735762020000000000,
+      "sizingReferencePrice": 49755.00,
+      "estimatedQuoteNotional": "2499.79071000 USDT",
+      "executedQuoteNotional": "2499.79071000 USDT",
+      "quoteCommission": "2.49979071 USDT"
     },
     {
       "clientOrderId": "O-20250101-200700-001-001-75",
@@ -41319,7 +41519,9 @@
       "avgPx": 49630.61,
       "slippage": 0.00,
       "createdTime": 1735762020000000000,
-      "tsLast": 1735766040000000000
+      "tsLast": 1735766040000000000,
+      "executedQuoteNotional": "2493.54110762 USDT",
+      "quoteCommission": "2.49354111 USDT"
     },
     {
       "clientOrderId": "O-20250101-200700-001-001-76",
@@ -41335,7 +41537,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735762020000000000,
-      "tsLast": 1735766040000000000
+      "tsLast": 1735766040000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-211900-001-001-77",
@@ -41352,7 +41556,11 @@
       "avgPx": 49750.10,
       "slippage": -4.90,
       "createdTime": 1735766340000000000,
-      "tsLast": 1735766340000000000
+      "tsLast": 1735766340000000000,
+      "sizingReferencePrice": 49755.00,
+      "estimatedQuoteNotional": "2499.74095500 USDT",
+      "executedQuoteNotional": "2499.49477410 USDT",
+      "quoteCommission": "2.49949477 USDT"
     },
     {
       "clientOrderId": "O-20250101-211900-001-001-78",
@@ -41368,7 +41576,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735766340000000000,
-      "tsLast": 1735768020000000000
+      "tsLast": 1735768020000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-211900-001-001-79",
@@ -41385,7 +41595,9 @@
       "avgPx": 49973.98,
       "slippage": 0.00,
       "createdTime": 1735766340000000000,
-      "tsLast": 1735768020000000000
+      "tsLast": 1735768020000000000,
+      "executedQuoteNotional": "2510.74272918 USDT",
+      "quoteCommission": "2.51074273 USDT"
     },
     {
       "clientOrderId": "O-20250101-214900-001-001-80",
@@ -41402,7 +41614,11 @@
       "avgPx": 50005.00,
       "slippage": 0.00,
       "createdTime": 1735768140000000000,
-      "tsLast": 1735768200000000000
+      "tsLast": 1735768200000000000,
+      "sizingReferencePrice": 50005.00,
+      "estimatedQuoteNotional": "2499.74995000 USDT",
+      "executedQuoteNotional": "2499.74995000 USDT",
+      "quoteCommission": "2.49974995 USDT"
     },
     {
       "clientOrderId": "O-20250101-215000-001-001-81",
@@ -41419,7 +41635,9 @@
       "avgPx": 49879.99,
       "slippage": 0.00,
       "createdTime": 1735768200000000000,
-      "tsLast": 1735770120000000000
+      "tsLast": 1735770120000000000,
+      "executedQuoteNotional": "2493.50070010 USDT",
+      "quoteCommission": "2.49350070 USDT"
     },
     {
       "clientOrderId": "O-20250101-215000-001-001-82",
@@ -41435,7 +41653,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735768200000000000,
-      "tsLast": 1735770120000000000
+      "tsLast": 1735770120000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-222700-001-001-83",
@@ -41452,7 +41672,11 @@
       "avgPx": 49755.00,
       "slippage": 0.00,
       "createdTime": 1735770420000000000,
-      "tsLast": 1735770540000000000
+      "tsLast": 1735770540000000000,
+      "sizingReferencePrice": 49755.00,
+      "estimatedQuoteNotional": "2499.74095500 USDT",
+      "executedQuoteNotional": "2499.74095500 USDT",
+      "quoteCommission": "2.49974096 USDT"
     },
     {
       "clientOrderId": "O-20250101-222900-001-001-84",
@@ -41469,7 +41693,9 @@
       "avgPx": 49630.61,
       "slippage": 0.00,
       "createdTime": 1735770540000000000,
-      "tsLast": 1735772100000000000
+      "tsLast": 1735772100000000000,
+      "executedQuoteNotional": "2493.49147701 USDT",
+      "quoteCommission": "2.49349148 USDT"
     },
     {
       "clientOrderId": "O-20250101-222900-001-001-85",
@@ -41485,7 +41711,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735770540000000000,
-      "tsLast": 1735772100000000000
+      "tsLast": 1735772100000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250101-233000-001-001-86",
@@ -41502,7 +41730,11 @@
       "avgPx": 49755.00,
       "slippage": 0.00,
       "createdTime": 1735774200000000000,
-      "tsLast": 1735774320000000000
+      "tsLast": 1735774320000000000,
+      "sizingReferencePrice": 49755.00,
+      "estimatedQuoteNotional": "2499.69120000 USDT",
+      "executedQuoteNotional": "2499.69120000 USDT",
+      "quoteCommission": "2.49969120 USDT"
     },
     {
       "clientOrderId": "O-20250101-233200-001-001-87",
@@ -41519,7 +41751,9 @@
       "avgPx": 49630.61,
       "slippage": 0.00,
       "createdTime": 1735774320000000000,
-      "tsLast": 1735775580000000000
+      "tsLast": 1735775580000000000,
+      "executedQuoteNotional": "2493.44184640 USDT",
+      "quoteCommission": "2.49344185 USDT"
     },
     {
       "clientOrderId": "O-20250101-233200-001-001-88",
@@ -41535,7 +41769,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735774320000000000,
-      "tsLast": 1735775580000000000
+      "tsLast": 1735775580000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-002900-001-001-89",
@@ -41552,7 +41788,11 @@
       "avgPx": 49755.00,
       "slippage": 0.00,
       "createdTime": 1735777740000000000,
-      "tsLast": 1735777800000000000
+      "tsLast": 1735777800000000000,
+      "sizingReferencePrice": 49755.00,
+      "estimatedQuoteNotional": "2499.69120000 USDT",
+      "executedQuoteNotional": "2499.69120000 USDT",
+      "quoteCommission": "2.49969120 USDT"
     },
     {
       "clientOrderId": "O-20250102-003000-001-001-91",
@@ -41569,7 +41809,9 @@
       "avgPx": 49978.90,
       "slippage": 0.00,
       "createdTime": 1735777800000000000,
-      "tsLast": 1735778700000000000
+      "tsLast": 1735778700000000000,
+      "executedQuoteNotional": "2510.93993600 USDT",
+      "quoteCommission": "2.51093994 USDT"
     },
     {
       "clientOrderId": "O-20250102-003000-001-001-90",
@@ -41585,7 +41827,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735777800000000000,
-      "tsLast": 1735778700000000000
+      "tsLast": 1735778700000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-004700-001-001-92",
@@ -41602,7 +41846,11 @@
       "avgPx": 50005.00,
       "slippage": 0.00,
       "createdTime": 1735778820000000000,
-      "tsLast": 1735778880000000000
+      "tsLast": 1735778880000000000,
+      "sizingReferencePrice": 50005.00,
+      "estimatedQuoteNotional": "2499.69994500 USDT",
+      "executedQuoteNotional": "2499.69994500 USDT",
+      "quoteCommission": "2.49969994 USDT"
     },
     {
       "clientOrderId": "O-20250102-004800-001-001-94",
@@ -41619,7 +41867,9 @@
       "avgPx": 50230.02,
       "slippage": 0.00,
       "createdTime": 1735778880000000000,
-      "tsLast": 1735779660000000000
+      "tsLast": 1735779660000000000,
+      "executedQuoteNotional": "2510.94846978 USDT",
+      "quoteCommission": "2.51094847 USDT"
     },
     {
       "clientOrderId": "O-20250102-004800-001-001-93",
@@ -41635,7 +41885,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735778880000000000,
-      "tsLast": 1735779660000000000
+      "tsLast": 1735779660000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-014400-001-001-95",
@@ -41652,7 +41904,11 @@
       "avgPx": 50005.00,
       "slippage": 0.00,
       "createdTime": 1735782240000000000,
-      "tsLast": 1735782480000000000
+      "tsLast": 1735782480000000000,
+      "sizingReferencePrice": 50005.00,
+      "estimatedQuoteNotional": "2499.69994500 USDT",
+      "executedQuoteNotional": "2499.69994500 USDT",
+      "quoteCommission": "2.49969994 USDT"
     },
     {
       "clientOrderId": "O-20250102-014800-001-001-96",
@@ -41668,7 +41924,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735782480000000000,
-      "tsLast": 1735783680000000000
+      "tsLast": 1735783680000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-014800-001-001-97",
@@ -41685,7 +41943,9 @@
       "avgPx": 50230.02,
       "slippage": 0.00,
       "createdTime": 1735782480000000000,
-      "tsLast": 1735783680000000000
+      "tsLast": 1735783680000000000,
+      "executedQuoteNotional": "2510.94846978 USDT",
+      "quoteCommission": "2.51094847 USDT"
     },
     {
       "clientOrderId": "O-20250102-020900-001-001-98",
@@ -41702,7 +41962,11 @@
       "avgPx": 50251.20,
       "slippage": -3.80,
       "createdTime": 1735783740000000000,
-      "tsLast": 1735783740000000000
+      "tsLast": 1735783740000000000,
+      "sizingReferencePrice": 50255.00,
+      "estimatedQuoteNotional": "2499.73395500 USDT",
+      "executedQuoteNotional": "2499.54493920 USDT",
+      "quoteCommission": "2.49954494 USDT"
     },
     {
       "clientOrderId": "O-20250102-020900-001-001-99",
@@ -41718,7 +41982,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735783740000000000,
-      "tsLast": 1735784580000000000
+      "tsLast": 1735784580000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-020900-001-001-100",
@@ -41735,7 +42001,9 @@
       "avgPx": 50477.33,
       "slippage": 0.00,
       "createdTime": 1735783740000000000,
-      "tsLast": 1735784580000000000
+      "tsLast": 1735784580000000000,
+      "executedQuoteNotional": "2510.79287153 USDT",
+      "quoteCommission": "2.51079287 USDT"
     },
     {
       "clientOrderId": "O-20250102-022500-001-001-101",
@@ -41752,7 +42020,11 @@
       "avgPx": 50505.00,
       "slippage": 0.00,
       "createdTime": 1735784700000000000,
-      "tsLast": 1735784760000000000
+      "tsLast": 1735784760000000000,
+      "sizingReferencePrice": 50505.00,
+      "estimatedQuoteNotional": "2499.74497500 USDT",
+      "executedQuoteNotional": "2499.74497500 USDT",
+      "quoteCommission": "2.49974498 USDT"
     },
     {
       "clientOrderId": "O-20250102-022600-001-001-102",
@@ -41768,7 +42040,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735784760000000000,
-      "tsLast": 1735786080000000000
+      "tsLast": 1735786080000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-022600-001-001-103",
@@ -41785,7 +42059,9 @@
       "avgPx": 50732.27,
       "slippage": 0.00,
       "createdTime": 1735784760000000000,
-      "tsLast": 1735786080000000000
+      "tsLast": 1735786080000000000,
+      "executedQuoteNotional": "2510.99370365 USDT",
+      "quoteCommission": "2.51099370 USDT"
     },
     {
       "clientOrderId": "O-20250102-024900-001-001-104",
@@ -41802,7 +42078,11 @@
       "avgPx": 50755.00,
       "slippage": 0.00,
       "createdTime": 1735786140000000000,
-      "tsLast": 1735786200000000000
+      "tsLast": 1735786200000000000,
+      "sizingReferencePrice": 50755.00,
+      "estimatedQuoteNotional": "2499.78526000 USDT",
+      "executedQuoteNotional": "2499.78526000 USDT",
+      "quoteCommission": "2.49978526 USDT"
     },
     {
       "clientOrderId": "O-20250102-025000-001-001-106",
@@ -41819,7 +42099,9 @@
       "avgPx": 50983.40,
       "slippage": 0.00,
       "createdTime": 1735786200000000000,
-      "tsLast": 1735786980000000000
+      "tsLast": 1735786980000000000,
+      "executedQuoteNotional": "2511.03441680 USDT",
+      "quoteCommission": "2.51103442 USDT"
     },
     {
       "clientOrderId": "O-20250102-025000-001-001-105",
@@ -41835,7 +42117,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735786200000000000,
-      "tsLast": 1735786980000000000
+      "tsLast": 1735786980000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-030700-001-001-107",
@@ -41852,7 +42136,11 @@
       "avgPx": 50755.00,
       "slippage": 0.00,
       "createdTime": 1735787220000000000,
-      "tsLast": 1735787280000000000
+      "tsLast": 1735787280000000000,
+      "sizingReferencePrice": 50755.00,
+      "estimatedQuoteNotional": "2499.78526000 USDT",
+      "executedQuoteNotional": "2499.78526000 USDT",
+      "quoteCommission": "2.49978526 USDT"
     },
     {
       "clientOrderId": "O-20250102-030800-001-001-108",
@@ -41868,7 +42156,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735787280000000000,
-      "tsLast": 1735788540000000000
+      "tsLast": 1735788540000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-030800-001-001-109",
@@ -41885,7 +42175,9 @@
       "avgPx": 50983.40,
       "slippage": 0.00,
       "createdTime": 1735787280000000000,
-      "tsLast": 1735788540000000000
+      "tsLast": 1735788540000000000,
+      "executedQuoteNotional": "2511.03441680 USDT",
+      "quoteCommission": "2.51103442 USDT"
     },
     {
       "clientOrderId": "O-20250102-033000-001-001-110",
@@ -41902,7 +42194,11 @@
       "avgPx": 51005.00,
       "slippage": 0.00,
       "createdTime": 1735788600000000000,
-      "tsLast": 1735788660000000000
+      "tsLast": 1735788660000000000,
+      "sizingReferencePrice": 51005.00,
+      "estimatedQuoteNotional": "2499.80605500 USDT",
+      "executedQuoteNotional": "2499.80605500 USDT",
+      "quoteCommission": "2.49980606 USDT"
     },
     {
       "clientOrderId": "O-20250102-033100-001-001-111",
@@ -41919,7 +42215,9 @@
       "avgPx": 50877.49,
       "slippage": 0.00,
       "createdTime": 1735788660000000000,
-      "tsLast": 1735789140000000000
+      "tsLast": 1735789140000000000,
+      "executedQuoteNotional": "2493.55666239 USDT",
+      "quoteCommission": "2.49355666 USDT"
     },
     {
       "clientOrderId": "O-20250102-033100-001-001-112",
@@ -41935,7 +42233,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735788660000000000,
-      "tsLast": 1735789140000000000
+      "tsLast": 1735789140000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-035500-001-001-113",
@@ -41952,7 +42252,11 @@
       "avgPx": 51005.00,
       "slippage": 0.00,
       "createdTime": 1735790100000000000,
-      "tsLast": 1735790160000000000
+      "tsLast": 1735790160000000000,
+      "sizingReferencePrice": 51005.00,
+      "estimatedQuoteNotional": "2499.75505000 USDT",
+      "executedQuoteNotional": "2499.75505000 USDT",
+      "quoteCommission": "2.49975505 USDT"
     },
     {
       "clientOrderId": "O-20250102-035600-001-001-114",
@@ -41968,7 +42272,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735790160000000000,
-      "tsLast": 1735794420000000000
+      "tsLast": 1735794420000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-035600-001-001-115",
@@ -41985,7 +42291,9 @@
       "avgPx": 51234.52,
       "slippage": 0.00,
       "createdTime": 1735790160000000000,
-      "tsLast": 1735794420000000000
+      "tsLast": 1735794420000000000,
+      "executedQuoteNotional": "2511.00382520 USDT",
+      "quoteCommission": "2.51100383 USDT"
     },
     {
       "clientOrderId": "O-20250102-051200-001-001-116",
@@ -42002,7 +42310,11 @@
       "avgPx": 51255.00,
       "slippage": 0.00,
       "createdTime": 1735794720000000000,
-      "tsLast": 1735794780000000000
+      "tsLast": 1735794780000000000,
+      "sizingReferencePrice": 51255.00,
+      "estimatedQuoteNotional": "2499.75760500 USDT",
+      "executedQuoteNotional": "2499.75760500 USDT",
+      "quoteCommission": "2.49975760 USDT"
     },
     {
       "clientOrderId": "O-20250102-051300-001-001-118",
@@ -42018,7 +42330,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735794780000000000,
-      "tsLast": 1735795260000000000
+      "tsLast": 1735795260000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-051300-001-001-117",
@@ -42035,7 +42349,9 @@
       "avgPx": 51126.86,
       "slippage": 0.00,
       "createdTime": 1735794780000000000,
-      "tsLast": 1735795260000000000
+      "tsLast": 1735795260000000000,
+      "executedQuoteNotional": "2493.50808906 USDT",
+      "quoteCommission": "2.49350809 USDT"
     },
     {
       "clientOrderId": "O-20250102-060200-001-001-119",
@@ -42052,7 +42368,11 @@
       "avgPx": 51255.00,
       "slippage": 0.00,
       "createdTime": 1735797720000000000,
-      "tsLast": 1735797840000000000
+      "tsLast": 1735797840000000000,
+      "sizingReferencePrice": 51255.00,
+      "estimatedQuoteNotional": "2499.75760500 USDT",
+      "executedQuoteNotional": "2499.75760500 USDT",
+      "quoteCommission": "2.49975760 USDT"
     },
     {
       "clientOrderId": "O-20250102-060400-001-001-120",
@@ -42069,7 +42389,9 @@
       "avgPx": 51126.86,
       "slippage": 0.00,
       "createdTime": 1735797840000000000,
-      "tsLast": 1735799100000000000
+      "tsLast": 1735799100000000000,
+      "executedQuoteNotional": "2493.50808906 USDT",
+      "quoteCommission": "2.49350809 USDT"
     },
     {
       "clientOrderId": "O-20250102-060400-001-001-121",
@@ -42085,7 +42407,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735797840000000000,
-      "tsLast": 1735799100000000000
+      "tsLast": 1735799100000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-070200-001-001-122",
@@ -42102,7 +42426,11 @@
       "avgPx": 51255.00,
       "slippage": 0.00,
       "createdTime": 1735801320000000000,
-      "tsLast": 1735801380000000000
+      "tsLast": 1735801380000000000,
+      "sizingReferencePrice": 51255.00,
+      "estimatedQuoteNotional": "2499.70635000 USDT",
+      "executedQuoteNotional": "2499.70635000 USDT",
+      "quoteCommission": "2.49970635 USDT"
     },
     {
       "clientOrderId": "O-20250102-070300-001-001-123",
@@ -42119,7 +42447,9 @@
       "avgPx": 51126.86,
       "slippage": 0.00,
       "createdTime": 1735801380000000000,
-      "tsLast": 1735801920000000000
+      "tsLast": 1735801920000000000,
+      "executedQuoteNotional": "2493.45696220 USDT",
+      "quoteCommission": "2.49345696 USDT"
     },
     {
       "clientOrderId": "O-20250102-070300-001-001-124",
@@ -42135,7 +42465,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735801380000000000,
-      "tsLast": 1735801920000000000
+      "tsLast": 1735801920000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-073800-001-001-125",
@@ -42152,7 +42484,11 @@
       "avgPx": 51253.47,
       "slippage": -1.53,
       "createdTime": 1735803480000000000,
-      "tsLast": 1735803480000000000
+      "tsLast": 1735803480000000000,
+      "sizingReferencePrice": 51255.00,
+      "estimatedQuoteNotional": "2499.70635000 USDT",
+      "executedQuoteNotional": "2499.63173190 USDT",
+      "quoteCommission": "2.49963173 USDT"
     },
     {
       "clientOrderId": "O-20250102-073800-001-001-126",
@@ -42168,7 +42504,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735803480000000000,
-      "tsLast": 1735805220000000000
+      "tsLast": 1735805220000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-073800-001-001-127",
@@ -42185,7 +42523,9 @@
       "avgPx": 51484.11,
       "slippage": 0.00,
       "createdTime": 1735803480000000000,
-      "tsLast": 1735805220000000000
+      "tsLast": 1735805220000000000,
+      "executedQuoteNotional": "2510.88004470 USDT",
+      "quoteCommission": "2.51088004 USDT"
     },
     {
       "clientOrderId": "O-20250102-082000-001-001-130",
@@ -42201,7 +42541,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735806000000000000,
-      "tsLast": 1735806600000000000
+      "tsLast": 1735806600000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-082000-001-001-128",
@@ -42218,7 +42560,11 @@
       "avgPx": 51501.64,
       "slippage": -3.36,
       "createdTime": 1735806000000000000,
-      "tsLast": 1735806000000000000
+      "tsLast": 1735806000000000000,
+      "sizingReferencePrice": 51505.00,
+      "estimatedQuoteNotional": "2499.69216500 USDT",
+      "executedQuoteNotional": "2499.52909412 USDT",
+      "quoteCommission": "2.49952909 USDT"
     },
     {
       "clientOrderId": "O-20250102-082000-001-001-129",
@@ -42235,7 +42581,9 @@
       "avgPx": 51372.89,
       "slippage": 0.00,
       "createdTime": 1735806000000000000,
-      "tsLast": 1735806600000000000
+      "tsLast": 1735806600000000000,
+      "executedQuoteNotional": "2493.28047037 USDT",
+      "quoteCommission": "2.49328047 USDT"
     },
     {
       "clientOrderId": "O-20250102-084300-001-001-131",
@@ -42252,7 +42600,11 @@
       "avgPx": 51505.00,
       "slippage": 0.00,
       "createdTime": 1735807380000000000,
-      "tsLast": 1735807440000000000
+      "tsLast": 1735807440000000000,
+      "sizingReferencePrice": 51505.00,
+      "estimatedQuoteNotional": "2499.69216500 USDT",
+      "executedQuoteNotional": "2499.69216500 USDT",
+      "quoteCommission": "2.49969216 USDT"
     },
     {
       "clientOrderId": "O-20250102-084400-001-001-132",
@@ -42268,7 +42620,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735807440000000000,
-      "tsLast": 1735808040000000000
+      "tsLast": 1735808040000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-084400-001-001-133",
@@ -42285,7 +42639,9 @@
       "avgPx": 51736.77,
       "slippage": 0.00,
       "createdTime": 1735807440000000000,
-      "tsLast": 1735808040000000000
+      "tsLast": 1735808040000000000,
+      "executedQuoteNotional": "2510.94065841 USDT",
+      "quoteCommission": "2.51094066 USDT"
     },
     {
       "clientOrderId": "O-20250102-091000-001-001-134",
@@ -42301,7 +42657,11 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735809000000000000,
-      "tsLast": 1735809900000000000
+      "tsLast": 1735809900000000000,
+      "sizingReferencePrice": 51505.00,
+      "estimatedQuoteNotional": "2499.69216500 USDT",
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-093300-001-001-135",
@@ -42318,7 +42678,11 @@
       "avgPx": 51755.00,
       "slippage": 0.00,
       "createdTime": 1735810380000000000,
-      "tsLast": 1735810440000000000
+      "tsLast": 1735810440000000000,
+      "sizingReferencePrice": 51755.00,
+      "estimatedQuoteNotional": "2499.71474500 USDT",
+      "executedQuoteNotional": "2499.71474500 USDT",
+      "quoteCommission": "2.49971474 USDT"
     },
     {
       "clientOrderId": "O-20250102-093400-001-001-137",
@@ -42335,7 +42699,9 @@
       "avgPx": 51987.90,
       "slippage": 0.00,
       "createdTime": 1735810440000000000,
-      "tsLast": 1735812180000000000
+      "tsLast": 1735812180000000000,
+      "executedQuoteNotional": "2510.96358210 USDT",
+      "quoteCommission": "2.51096358 USDT"
     },
     {
       "clientOrderId": "O-20250102-093400-001-001-136",
@@ -42351,7 +42717,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735810440000000000,
-      "tsLast": 1735812180000000000
+      "tsLast": 1735812180000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-101600-001-001-138",
@@ -42368,7 +42736,11 @@
       "avgPx": 51755.00,
       "slippage": 0.00,
       "createdTime": 1735812960000000000,
-      "tsLast": 1735813140000000000
+      "tsLast": 1735813140000000000,
+      "sizingReferencePrice": 51755.00,
+      "estimatedQuoteNotional": "2499.71474500 USDT",
+      "executedQuoteNotional": "2499.71474500 USDT",
+      "quoteCommission": "2.49971474 USDT"
     },
     {
       "clientOrderId": "O-20250102-101900-001-001-139",
@@ -42385,7 +42757,9 @@
       "avgPx": 51625.61,
       "slippage": 0.00,
       "createdTime": 1735813140000000000,
-      "tsLast": 1735813560000000000
+      "tsLast": 1735813560000000000,
+      "executedQuoteNotional": "2493.46533739 USDT",
+      "quoteCommission": "2.49346534 USDT"
     },
     {
       "clientOrderId": "O-20250102-101900-001-001-140",
@@ -42401,7 +42775,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735813140000000000,
-      "tsLast": 1735813560000000000
+      "tsLast": 1735813560000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-103200-001-001-141",
@@ -42418,7 +42794,11 @@
       "avgPx": 51505.00,
       "slippage": 0.00,
       "createdTime": 1735813920000000000,
-      "tsLast": 1735814040000000000
+      "tsLast": 1735814040000000000,
+      "sizingReferencePrice": 51505.00,
+      "estimatedQuoteNotional": "2499.69216500 USDT",
+      "executedQuoteNotional": "2499.69216500 USDT",
+      "quoteCommission": "2.49969216 USDT"
     },
     {
       "clientOrderId": "O-20250102-103400-001-001-142",
@@ -42434,7 +42814,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735814040000000000,
-      "tsLast": 1735815600000000000
+      "tsLast": 1735815600000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-103400-001-001-143",
@@ -42451,7 +42833,9 @@
       "avgPx": 51736.77,
       "slippage": 0.00,
       "createdTime": 1735814040000000000,
-      "tsLast": 1735815600000000000
+      "tsLast": 1735815600000000000,
+      "executedQuoteNotional": "2510.94065841 USDT",
+      "quoteCommission": "2.51094066 USDT"
     },
     {
       "clientOrderId": "O-20250102-110300-001-001-144",
@@ -42468,7 +42852,11 @@
       "avgPx": 51750.37,
       "slippage": -4.63,
       "createdTime": 1735815780000000000,
-      "tsLast": 1735815780000000000
+      "tsLast": 1735815780000000000,
+      "sizingReferencePrice": 51755.00,
+      "estimatedQuoteNotional": "2499.71474500 USDT",
+      "executedQuoteNotional": "2499.49112063 USDT",
+      "quoteCommission": "2.49949112 USDT"
     },
     {
       "clientOrderId": "O-20250102-110300-001-001-145",
@@ -42484,7 +42872,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735815780000000000,
-      "tsLast": 1735817640000000000
+      "tsLast": 1735817640000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-110300-001-001-146",
@@ -42501,7 +42891,9 @@
       "avgPx": 51983.25,
       "slippage": 0.00,
       "createdTime": 1735815780000000000,
-      "tsLast": 1735817640000000000
+      "tsLast": 1735817640000000000,
+      "executedQuoteNotional": "2510.73899175 USDT",
+      "quoteCommission": "2.51073899 USDT"
     },
     {
       "clientOrderId": "O-20250102-114900-001-001-147",
@@ -42518,7 +42910,11 @@
       "avgPx": 52005.00,
       "slippage": 0.00,
       "createdTime": 1735818540000000000,
-      "tsLast": 1735818600000000000
+      "tsLast": 1735818600000000000,
+      "sizingReferencePrice": 52005.00,
+      "estimatedQuoteNotional": "2499.72433500 USDT",
+      "executedQuoteNotional": "2499.72433500 USDT",
+      "quoteCommission": "2.49972434 USDT"
     },
     {
       "clientOrderId": "O-20250102-115000-001-001-148",
@@ -42534,7 +42930,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735818600000000000,
-      "tsLast": 1735819380000000000
+      "tsLast": 1735819380000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-115000-001-001-149",
@@ -42551,7 +42949,9 @@
       "avgPx": 52239.02,
       "slippage": 0.00,
       "createdTime": 1735818600000000000,
-      "tsLast": 1735819380000000000
+      "tsLast": 1735819380000000000,
+      "executedQuoteNotional": "2510.97297434 USDT",
+      "quoteCommission": "2.51097297 USDT"
     },
     {
       "clientOrderId": "O-20250102-120400-001-001-150",
@@ -42568,7 +42968,11 @@
       "avgPx": 52255.00,
       "slippage": 0.00,
       "createdTime": 1735819440000000000,
-      "tsLast": 1735819500000000000
+      "tsLast": 1735819500000000000,
+      "sizingReferencePrice": 52255.00,
+      "estimatedQuoteNotional": "2499.72243500 USDT",
+      "executedQuoteNotional": "2499.72243500 USDT",
+      "quoteCommission": "2.49972244 USDT"
     },
     {
       "clientOrderId": "O-20250102-120500-001-001-152",
@@ -42584,7 +42988,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735819500000000000,
-      "tsLast": 1735820940000000000
+      "tsLast": 1735820940000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-120500-001-001-151",
@@ -42601,7 +43007,9 @@
       "avgPx": 52124.36,
       "slippage": 0.00,
       "createdTime": 1735819500000000000,
-      "tsLast": 1735820940000000000
+      "tsLast": 1735820940000000000,
+      "executedQuoteNotional": "2493.47300932 USDT",
+      "quoteCommission": "2.49347301 USDT"
     },
     {
       "clientOrderId": "O-20250102-123700-001-001-153",
@@ -42618,7 +43026,11 @@
       "avgPx": 52255.00,
       "slippage": 0.00,
       "createdTime": 1735821420000000000,
-      "tsLast": 1735821540000000000
+      "tsLast": 1735821540000000000,
+      "sizingReferencePrice": 52255.00,
+      "estimatedQuoteNotional": "2499.72243500 USDT",
+      "executedQuoteNotional": "2499.72243500 USDT",
+      "quoteCommission": "2.49972244 USDT"
     },
     {
       "clientOrderId": "O-20250102-123900-001-001-154",
@@ -42635,7 +43047,9 @@
       "avgPx": 52124.36,
       "slippage": 0.00,
       "createdTime": 1735821540000000000,
-      "tsLast": 1735824120000000000
+      "tsLast": 1735824120000000000,
+      "executedQuoteNotional": "2493.47300932 USDT",
+      "quoteCommission": "2.49347301 USDT"
     },
     {
       "clientOrderId": "O-20250102-123900-001-001-155",
@@ -42651,7 +43065,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735821540000000000,
-      "tsLast": 1735824120000000000
+      "tsLast": 1735824120000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-133600-001-001-156",
@@ -42668,7 +43084,11 @@
       "avgPx": 52255.00,
       "slippage": 0.00,
       "createdTime": 1735824960000000000,
-      "tsLast": 1735825020000000000
+      "tsLast": 1735825020000000000,
+      "sizingReferencePrice": 52255.00,
+      "estimatedQuoteNotional": "2499.67018000 USDT",
+      "executedQuoteNotional": "2499.67018000 USDT",
+      "quoteCommission": "2.49967018 USDT"
     },
     {
       "clientOrderId": "O-20250102-133700-001-001-157",
@@ -42685,7 +43105,9 @@
       "avgPx": 52124.36,
       "slippage": 0.00,
       "createdTime": 1735825020000000000,
-      "tsLast": 1735825260000000000
+      "tsLast": 1735825260000000000,
+      "executedQuoteNotional": "2493.42088496 USDT",
+      "quoteCommission": "2.49342088 USDT"
     },
     {
       "clientOrderId": "O-20250102-133700-001-001-158",
@@ -42701,7 +43123,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735825020000000000,
-      "tsLast": 1735825260000000000
+      "tsLast": 1735825260000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-134800-001-001-159",
@@ -42718,7 +43142,11 @@
       "avgPx": 52005.00,
       "slippage": 0.00,
       "createdTime": 1735825680000000000,
-      "tsLast": 1735825740000000000
+      "tsLast": 1735825740000000000,
+      "sizingReferencePrice": 52005.00,
+      "estimatedQuoteNotional": "2499.67233000 USDT",
+      "executedQuoteNotional": "2499.67233000 USDT",
+      "quoteCommission": "2.49967233 USDT"
     },
     {
       "clientOrderId": "O-20250102-134900-001-001-161",
@@ -42735,7 +43163,9 @@
       "avgPx": 52239.02,
       "slippage": 0.00,
       "createdTime": 1735825740000000000,
-      "tsLast": 1735828320000000000
+      "tsLast": 1735828320000000000,
+      "executedQuoteNotional": "2510.92073532 USDT",
+      "quoteCommission": "2.51092074 USDT"
     },
     {
       "clientOrderId": "O-20250102-134900-001-001-160",
@@ -42751,7 +43181,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735825740000000000,
-      "tsLast": 1735828320000000000
+      "tsLast": 1735828320000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-145000-001-001-162",
@@ -42767,7 +43199,11 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735829400000000000,
-      "tsLast": 1735830300000000000
+      "tsLast": 1735830300000000000,
+      "sizingReferencePrice": 52005.00,
+      "estimatedQuoteNotional": "2499.67233000 USDT",
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-150600-001-001-163",
@@ -42784,7 +43220,11 @@
       "avgPx": 52255.00,
       "slippage": 0.00,
       "createdTime": 1735830360000000000,
-      "tsLast": 1735830420000000000
+      "tsLast": 1735830420000000000,
+      "sizingReferencePrice": 52255.00,
+      "estimatedQuoteNotional": "2499.67018000 USDT",
+      "executedQuoteNotional": "2499.67018000 USDT",
+      "quoteCommission": "2.49967018 USDT"
     },
     {
       "clientOrderId": "O-20250102-150700-001-001-164",
@@ -42800,7 +43240,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735830420000000000,
-      "tsLast": 1735830900000000000
+      "tsLast": 1735830900000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-150700-001-001-165",
@@ -42817,7 +43259,9 @@
       "avgPx": 52490.15,
       "slippage": 0.00,
       "createdTime": 1735830420000000000,
-      "tsLast": 1735830900000000000
+      "tsLast": 1735830900000000000,
+      "executedQuoteNotional": "2510.91881540 USDT",
+      "quoteCommission": "2.51091882 USDT"
     },
     {
       "clientOrderId": "O-20250102-151800-001-001-166",
@@ -42834,7 +43278,11 @@
       "avgPx": 52505.00,
       "slippage": 0.00,
       "createdTime": 1735831080000000000,
-      "tsLast": 1735831200000000000
+      "tsLast": 1735831200000000000,
+      "sizingReferencePrice": 52505.00,
+      "estimatedQuoteNotional": "2499.65804000 USDT",
+      "executedQuoteNotional": "2499.65804000 USDT",
+      "quoteCommission": "2.49965804 USDT"
     },
     {
       "clientOrderId": "O-20250102-152000-001-001-167",
@@ -42850,7 +43298,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735831200000000000,
-      "tsLast": 1735832880000000000
+      "tsLast": 1735832880000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-152000-001-001-168",
@@ -42867,7 +43317,9 @@
       "avgPx": 52741.27,
       "slippage": 0.00,
       "createdTime": 1735831200000000000,
-      "tsLast": 1735832880000000000
+      "tsLast": 1735832880000000000,
+      "executedQuoteNotional": "2510.90638216 USDT",
+      "quoteCommission": "2.51090638 USDT"
     },
     {
       "clientOrderId": "O-20250102-155000-001-001-169",
@@ -42884,7 +43336,11 @@
       "avgPx": 52754.99,
       "slippage": -0.01,
       "createdTime": 1735833000000000000,
-      "tsLast": 1735833000000000000
+      "tsLast": 1735833000000000000,
+      "sizingReferencePrice": 52755.00,
+      "estimatedQuoteNotional": "2499.69016500 USDT",
+      "executedQuoteNotional": "2499.68969117 USDT",
+      "quoteCommission": "2.49968969 USDT"
     },
     {
       "clientOrderId": "O-20250102-155000-001-001-170",
@@ -42901,7 +43357,9 @@
       "avgPx": 52623.10,
       "slippage": 0.00,
       "createdTime": 1735833000000000000,
-      "tsLast": 1735835100000000000
+      "tsLast": 1735835100000000000,
+      "executedQuoteNotional": "2493.44034730 USDT",
+      "quoteCommission": "2.49344035 USDT"
     },
     {
       "clientOrderId": "O-20250102-155000-001-001-171",
@@ -42917,7 +43375,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735833000000000000,
-      "tsLast": 1735835100000000000
+      "tsLast": 1735835100000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-163300-001-001-172",
@@ -42933,7 +43393,11 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735835580000000000,
-      "tsLast": 1735836480000000000
+      "tsLast": 1735836480000000000,
+      "sizingReferencePrice": 52505.00,
+      "estimatedQuoteNotional": "2499.65804000 USDT",
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-172400-001-001-173",
@@ -42950,7 +43414,11 @@
       "avgPx": 52755.00,
       "slippage": 0.00,
       "createdTime": 1735838640000000000,
-      "tsLast": 1735838700000000000
+      "tsLast": 1735838700000000000,
+      "sizingReferencePrice": 52755.00,
+      "estimatedQuoteNotional": "2499.69016500 USDT",
+      "executedQuoteNotional": "2499.69016500 USDT",
+      "quoteCommission": "2.49969016 USDT"
     },
     {
       "clientOrderId": "O-20250102-172500-001-001-175",
@@ -42966,7 +43434,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735838700000000000,
-      "tsLast": 1735842000000000000
+      "tsLast": 1735842000000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-172500-001-001-174",
@@ -42983,7 +43453,9 @@
       "avgPx": 52623.11,
       "slippage": 0.00,
       "createdTime": 1735838700000000000,
-      "tsLast": 1735842000000000000
+      "tsLast": 1735842000000000000,
+      "executedQuoteNotional": "2493.44082113 USDT",
+      "quoteCommission": "2.49344082 USDT"
     },
     {
       "clientOrderId": "O-20250102-183400-001-001-176",
@@ -43000,7 +43472,11 @@
       "avgPx": 52755.00,
       "slippage": 0.00,
       "createdTime": 1735842840000000000,
-      "tsLast": 1735842900000000000
+      "tsLast": 1735842900000000000,
+      "sizingReferencePrice": 52755.00,
+      "estimatedQuoteNotional": "2499.63741000 USDT",
+      "executedQuoteNotional": "2499.63741000 USDT",
+      "quoteCommission": "2.49963741 USDT"
     },
     {
       "clientOrderId": "O-20250102-183500-001-001-177",
@@ -43017,7 +43493,9 @@
       "avgPx": 52623.11,
       "slippage": 0.00,
       "createdTime": 1735842900000000000,
-      "tsLast": 1735843800000000000
+      "tsLast": 1735843800000000000,
+      "executedQuoteNotional": "2493.38819802 USDT",
+      "quoteCommission": "2.49338820 USDT"
     },
     {
       "clientOrderId": "O-20250102-183500-001-001-178",
@@ -43033,7 +43511,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735842900000000000,
-      "tsLast": 1735843800000000000
+      "tsLast": 1735843800000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-185500-001-001-179",
@@ -43050,7 +43530,11 @@
       "avgPx": 52755.00,
       "slippage": 0.00,
       "createdTime": 1735844100000000000,
-      "tsLast": 1735844160000000000
+      "tsLast": 1735844160000000000,
+      "sizingReferencePrice": 52755.00,
+      "estimatedQuoteNotional": "2499.58465500 USDT",
+      "executedQuoteNotional": "2499.58465500 USDT",
+      "quoteCommission": "2.49958466 USDT"
     },
     {
       "clientOrderId": "O-20250102-185600-001-001-180",
@@ -43066,7 +43550,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735844160000000000,
-      "tsLast": 1735846140000000000
+      "tsLast": 1735846140000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-185600-001-001-181",
@@ -43083,7 +43569,9 @@
       "avgPx": 52992.40,
       "slippage": 0.00,
       "createdTime": 1735844160000000000,
-      "tsLast": 1735846140000000000
+      "tsLast": 1735846140000000000,
+      "executedQuoteNotional": "2510.83290440 USDT",
+      "quoteCommission": "2.51083290 USDT"
     },
     {
       "clientOrderId": "O-20250102-193000-001-001-182",
@@ -43100,7 +43588,11 @@
       "avgPx": 53005.00,
       "slippage": 0.00,
       "createdTime": 1735846200000000000,
-      "tsLast": 1735846260000000000
+      "tsLast": 1735846260000000000,
+      "sizingReferencePrice": 53005.00,
+      "estimatedQuoteNotional": "2499.60979000 USDT",
+      "executedQuoteNotional": "2499.60979000 USDT",
+      "quoteCommission": "2.49960979 USDT"
     },
     {
       "clientOrderId": "O-20250102-193100-001-001-183",
@@ -43116,7 +43608,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735846260000000000,
-      "tsLast": 1735846860000000000
+      "tsLast": 1735846860000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-193100-001-001-184",
@@ -43133,7 +43627,9 @@
       "avgPx": 53243.52,
       "slippage": 0.00,
       "createdTime": 1735846260000000000,
-      "tsLast": 1735846860000000000
+      "tsLast": 1735846860000000000,
+      "executedQuoteNotional": "2510.85791616 USDT",
+      "quoteCommission": "2.51085792 USDT"
     },
     {
       "clientOrderId": "O-20250102-194400-001-001-186",
@@ -43149,7 +43645,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735847040000000000,
-      "tsLast": 1735849380000000000
+      "tsLast": 1735849380000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-194400-001-001-187",
@@ -43166,7 +43664,9 @@
       "avgPx": 53489.72,
       "slippage": 0.00,
       "createdTime": 1735847040000000000,
-      "tsLast": 1735849380000000000
+      "tsLast": 1735849380000000000,
+      "executedQuoteNotional": "2510.64698764 USDT",
+      "quoteCommission": "2.51064699 USDT"
     },
     {
       "clientOrderId": "O-20250102-194400-001-001-185",
@@ -43183,7 +43683,11 @@
       "avgPx": 53250.09,
       "slippage": -4.91,
       "createdTime": 1735847040000000000,
-      "tsLast": 1735847040000000000
+      "tsLast": 1735847040000000000,
+      "sizingReferencePrice": 53255.00,
+      "estimatedQuoteNotional": "2499.62993500 USDT",
+      "executedQuoteNotional": "2499.39947433 USDT",
+      "quoteCommission": "2.49939947 USDT"
     },
     {
       "clientOrderId": "O-20250102-203000-001-001-190",
@@ -43199,7 +43703,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735849800000000000,
-      "tsLast": 1735850220000000000
+      "tsLast": 1735850220000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-203000-001-001-189",
@@ -43216,7 +43722,9 @@
       "avgPx": 53371.00,
       "slippage": 0.00,
       "createdTime": 1735849800000000000,
-      "tsLast": 1735850220000000000
+      "tsLast": 1735850220000000000,
+      "executedQuoteNotional": "2493.38637800 USDT",
+      "quoteCommission": "2.49338638 USDT"
     },
     {
       "clientOrderId": "O-20250102-203000-001-001-188",
@@ -43233,7 +43741,11 @@
       "avgPx": 53504.76,
       "slippage": -0.24,
       "createdTime": 1735849800000000000,
-      "tsLast": 1735849800000000000
+      "tsLast": 1735849800000000000,
+      "sizingReferencePrice": 53505.00,
+      "estimatedQuoteNotional": "2499.64659000 USDT",
+      "executedQuoteNotional": "2499.63537768 USDT",
+      "quoteCommission": "2.49963538 USDT"
     },
     {
       "clientOrderId": "O-20250102-205700-001-001-191",
@@ -43249,7 +43761,11 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735851420000000000,
-      "tsLast": 1735852320000000000
+      "tsLast": 1735852320000000000,
+      "sizingReferencePrice": 53255.00,
+      "estimatedQuoteNotional": "2499.62993500 USDT",
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-213600-001-001-192",
@@ -43266,7 +43782,11 @@
       "avgPx": 53505.00,
       "slippage": 0.00,
       "createdTime": 1735853760000000000,
-      "tsLast": 1735854120000000000
+      "tsLast": 1735854120000000000,
+      "sizingReferencePrice": 53505.00,
+      "estimatedQuoteNotional": "2499.64659000 USDT",
+      "executedQuoteNotional": "2499.64659000 USDT",
+      "quoteCommission": "2.49964659 USDT"
     },
     {
       "clientOrderId": "O-20250102-214200-001-001-193",
@@ -43283,7 +43803,9 @@
       "avgPx": 53371.24,
       "slippage": 0.00,
       "createdTime": 1735854120000000000,
-      "tsLast": 1735854420000000000
+      "tsLast": 1735854420000000000,
+      "executedQuoteNotional": "2493.39759032 USDT",
+      "quoteCommission": "2.49339759 USDT"
     },
     {
       "clientOrderId": "O-20250102-214200-001-001-194",
@@ -43299,7 +43821,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735854120000000000,
-      "tsLast": 1735854420000000000
+      "tsLast": 1735854420000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-215700-001-001-195",
@@ -43316,7 +43840,11 @@
       "avgPx": 53505.00,
       "slippage": 0.00,
       "createdTime": 1735855020000000000,
-      "tsLast": 1735855140000000000
+      "tsLast": 1735855140000000000,
+      "sizingReferencePrice": 53505.00,
+      "estimatedQuoteNotional": "2499.59308500 USDT",
+      "executedQuoteNotional": "2499.59308500 USDT",
+      "quoteCommission": "2.49959308 USDT"
     },
     {
       "clientOrderId": "O-20250102-215900-001-001-196",
@@ -43332,7 +43860,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735855140000000000,
-      "tsLast": 1735856520000000000
+      "tsLast": 1735856520000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-215900-001-001-197",
@@ -43349,7 +43879,9 @@
       "avgPx": 53745.77,
       "slippage": 0.00,
       "createdTime": 1735855140000000000,
-      "tsLast": 1735856520000000000
+      "tsLast": 1735856520000000000,
+      "executedQuoteNotional": "2510.84113709 USDT",
+      "quoteCommission": "2.51084114 USDT"
     },
     {
       "clientOrderId": "O-20250102-222400-001-001-199",
@@ -43365,7 +43897,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735856640000000000,
-      "tsLast": 1735859940000000000
+      "tsLast": 1735859940000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-222400-001-001-200",
@@ -43382,7 +43916,9 @@
       "avgPx": 53994.12,
       "slippage": 0.00,
       "createdTime": 1735856640000000000,
-      "tsLast": 1735859940000000000
+      "tsLast": 1735859940000000000,
+      "executedQuoteNotional": "2510.72658000 USDT",
+      "quoteCommission": "2.51072658 USDT"
     },
     {
       "clientOrderId": "O-20250102-222400-001-001-198",
@@ -43399,7 +43935,11 @@
       "avgPx": 53752.23,
       "slippage": -2.77,
       "createdTime": 1735856640000000000,
-      "tsLast": 1735856640000000000
+      "tsLast": 1735856640000000000,
+      "sizingReferencePrice": 53755.00,
+      "estimatedQuoteNotional": "2499.60750000 USDT",
+      "executedQuoteNotional": "2499.47869500 USDT",
+      "quoteCommission": "2.49947870 USDT"
     },
     {
       "clientOrderId": "O-20250102-232200-001-001-201",
@@ -43416,7 +43956,11 @@
       "avgPx": 54005.00,
       "slippage": 0.00,
       "createdTime": 1735860120000000000,
-      "tsLast": 1735860180000000000
+      "tsLast": 1735860180000000000,
+      "sizingReferencePrice": 54005.00,
+      "estimatedQuoteNotional": "2499.62142500 USDT",
+      "executedQuoteNotional": "2499.62142500 USDT",
+      "quoteCommission": "2.49962142 USDT"
     },
     {
       "clientOrderId": "O-20250102-232300-001-001-202",
@@ -43432,7 +43976,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735860180000000000,
-      "tsLast": 1735860540000000000
+      "tsLast": 1735860540000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-232300-001-001-203",
@@ -43449,7 +43995,9 @@
       "avgPx": 54248.02,
       "slippage": 0.00,
       "createdTime": 1735860180000000000,
-      "tsLast": 1735860540000000000
+      "tsLast": 1735860540000000000,
+      "executedQuoteNotional": "2510.86960570 USDT",
+      "quoteCommission": "2.51086961 USDT"
     },
     {
       "clientOrderId": "O-20250102-233100-001-001-204",
@@ -43466,7 +44014,11 @@
       "avgPx": 54255.00,
       "slippage": 0.00,
       "createdTime": 1735860660000000000,
-      "tsLast": 1735860720000000000
+      "tsLast": 1735860720000000000,
+      "sizingReferencePrice": 54255.00,
+      "estimatedQuoteNotional": "2499.63636000 USDT",
+      "executedQuoteNotional": "2499.63636000 USDT",
+      "quoteCommission": "2.49963636 USDT"
     },
     {
       "clientOrderId": "O-20250102-233200-001-001-205",
@@ -43482,7 +44034,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735860720000000000,
-      "tsLast": 1735863000000000000
+      "tsLast": 1735863000000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250102-233200-001-001-206",
@@ -43499,7 +44053,9 @@
       "avgPx": 54499.15,
       "slippage": 0.00,
       "createdTime": 1735860720000000000,
-      "tsLast": 1735863000000000000
+      "tsLast": 1735863000000000000,
+      "executedQuoteNotional": "2510.88483880 USDT",
+      "quoteCommission": "2.51088484 USDT"
     },
     {
       "clientOrderId": "O-20250103-002000-001-001-207",
@@ -43516,7 +44072,11 @@
       "avgPx": 54255.00,
       "slippage": 0.00,
       "createdTime": 1735863600000000000,
-      "tsLast": 1735863660000000000
+      "tsLast": 1735863660000000000,
+      "sizingReferencePrice": 54255.00,
+      "estimatedQuoteNotional": "2499.63636000 USDT",
+      "executedQuoteNotional": "2499.63636000 USDT",
+      "quoteCommission": "2.49963636 USDT"
     },
     {
       "clientOrderId": "O-20250103-002100-001-001-209",
@@ -43532,7 +44092,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735863660000000000,
-      "tsLast": 1735864200000000000
+      "tsLast": 1735864200000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-002100-001-001-208",
@@ -43549,7 +44111,9 @@
       "avgPx": 54119.36,
       "slippage": 0.00,
       "createdTime": 1735863660000000000,
-      "tsLast": 1735864200000000000
+      "tsLast": 1735864200000000000,
+      "executedQuoteNotional": "2493.38715392 USDT",
+      "quoteCommission": "2.49338715 USDT"
     },
     {
       "clientOrderId": "O-20250103-004000-001-001-211",
@@ -43565,7 +44129,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735864800000000000,
-      "tsLast": 1735866480000000000
+      "tsLast": 1735866480000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-004000-001-001-212",
@@ -43582,7 +44148,9 @@
       "avgPx": 54498.08,
       "slippage": 0.00,
       "createdTime": 1735864800000000000,
-      "tsLast": 1735866480000000000
+      "tsLast": 1735866480000000000,
+      "executedQuoteNotional": "2510.83554176 USDT",
+      "quoteCommission": "2.51083554 USDT"
     },
     {
       "clientOrderId": "O-20250103-004000-001-001-210",
@@ -43599,7 +44167,11 @@
       "avgPx": 54253.94,
       "slippage": -1.06,
       "createdTime": 1735864800000000000,
-      "tsLast": 1735864800000000000
+      "tsLast": 1735864800000000000,
+      "sizingReferencePrice": 54255.00,
+      "estimatedQuoteNotional": "2499.63636000 USDT",
+      "executedQuoteNotional": "2499.58752368 USDT",
+      "quoteCommission": "2.49958752 USDT"
     },
     {
       "clientOrderId": "O-20250103-010900-001-001-213",
@@ -43616,7 +44188,11 @@
       "avgPx": 54505.00,
       "slippage": 0.00,
       "createdTime": 1735866540000000000,
-      "tsLast": 1735866780000000000
+      "tsLast": 1735866780000000000,
+      "sizingReferencePrice": 54505.00,
+      "estimatedQuoteNotional": "2499.65380500 USDT",
+      "executedQuoteNotional": "2499.65380500 USDT",
+      "quoteCommission": "2.49965380 USDT"
     },
     {
       "clientOrderId": "O-20250103-011300-001-001-214",
@@ -43633,7 +44209,9 @@
       "avgPx": 54368.74,
       "slippage": 0.00,
       "createdTime": 1735866780000000000,
-      "tsLast": 1735867080000000000
+      "tsLast": 1735867080000000000,
+      "executedQuoteNotional": "2493.40478514 USDT",
+      "quoteCommission": "2.49340479 USDT"
     },
     {
       "clientOrderId": "O-20250103-011300-001-001-215",
@@ -43649,7 +44227,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735866780000000000,
-      "tsLast": 1735867080000000000
+      "tsLast": 1735867080000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-012400-001-001-216",
@@ -43666,7 +44246,11 @@
       "avgPx": 54255.00,
       "slippage": 0.00,
       "createdTime": 1735867440000000000,
-      "tsLast": 1735867500000000000
+      "tsLast": 1735867500000000000,
+      "sizingReferencePrice": 54255.00,
+      "estimatedQuoteNotional": "2499.63636000 USDT",
+      "executedQuoteNotional": "2499.63636000 USDT",
+      "quoteCommission": "2.49963636 USDT"
     },
     {
       "clientOrderId": "O-20250103-012500-001-001-217",
@@ -43683,7 +44267,9 @@
       "avgPx": 54119.36,
       "slippage": 0.00,
       "createdTime": 1735867500000000000,
-      "tsLast": 1735868340000000000
+      "tsLast": 1735868340000000000,
+      "executedQuoteNotional": "2493.38715392 USDT",
+      "quoteCommission": "2.49338715 USDT"
     },
     {
       "clientOrderId": "O-20250103-012500-001-001-218",
@@ -43699,7 +44285,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735867500000000000,
-      "tsLast": 1735868340000000000
+      "tsLast": 1735868340000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-014200-001-001-221",
@@ -43716,7 +44304,9 @@
       "avgPx": 54497.09,
       "slippage": 0.00,
       "createdTime": 1735868520000000000,
-      "tsLast": 1735869060000000000
+      "tsLast": 1735869060000000000,
+      "executedQuoteNotional": "2510.73543339 USDT",
+      "quoteCommission": "2.51073543 USDT"
     },
     {
       "clientOrderId": "O-20250103-014200-001-001-219",
@@ -43733,7 +44323,11 @@
       "avgPx": 54252.95,
       "slippage": -2.05,
       "createdTime": 1735868520000000000,
-      "tsLast": 1735868520000000000
+      "tsLast": 1735868520000000000,
+      "sizingReferencePrice": 54255.00,
+      "estimatedQuoteNotional": "2499.58210500 USDT",
+      "executedQuoteNotional": "2499.48765945 USDT",
+      "quoteCommission": "2.49948766 USDT"
     },
     {
       "clientOrderId": "O-20250103-014200-001-001-220",
@@ -43749,7 +44343,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735868520000000000,
-      "tsLast": 1735869060000000000
+      "tsLast": 1735869060000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-021100-001-001-222",
@@ -43766,7 +44362,11 @@
       "avgPx": 54255.00,
       "slippage": 0.00,
       "createdTime": 1735870260000000000,
-      "tsLast": 1735870440000000000
+      "tsLast": 1735870440000000000,
+      "sizingReferencePrice": 54255.00,
+      "estimatedQuoteNotional": "2499.63636000 USDT",
+      "executedQuoteNotional": "2499.63636000 USDT",
+      "quoteCommission": "2.49963636 USDT"
     },
     {
       "clientOrderId": "O-20250103-021400-001-001-224",
@@ -43783,7 +44383,9 @@
       "avgPx": 54499.15,
       "slippage": 0.00,
       "createdTime": 1735870440000000000,
-      "tsLast": 1735871520000000000
+      "tsLast": 1735871520000000000,
+      "executedQuoteNotional": "2510.88483880 USDT",
+      "quoteCommission": "2.51088484 USDT"
     },
     {
       "clientOrderId": "O-20250103-021400-001-001-223",
@@ -43799,7 +44401,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735870440000000000,
-      "tsLast": 1735871520000000000
+      "tsLast": 1735871520000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-023300-001-001-225",
@@ -43816,7 +44420,11 @@
       "avgPx": 54505.00,
       "slippage": 0.00,
       "createdTime": 1735871580000000000,
-      "tsLast": 1735871640000000000
+      "tsLast": 1735871640000000000,
+      "sizingReferencePrice": 54505.00,
+      "estimatedQuoteNotional": "2499.59930000 USDT",
+      "executedQuoteNotional": "2499.59930000 USDT",
+      "quoteCommission": "2.49959930 USDT"
     },
     {
       "clientOrderId": "O-20250103-023400-001-001-226",
@@ -43833,7 +44441,9 @@
       "avgPx": 54368.74,
       "slippage": 0.00,
       "createdTime": 1735871640000000000,
-      "tsLast": 1735872660000000000
+      "tsLast": 1735872660000000000,
+      "executedQuoteNotional": "2493.35041640 USDT",
+      "quoteCommission": "2.49335042 USDT"
     },
     {
       "clientOrderId": "O-20250103-023400-001-001-227",
@@ -43849,7 +44459,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735871640000000000,
-      "tsLast": 1735872660000000000
+      "tsLast": 1735872660000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-030400-001-001-228",
@@ -43866,7 +44478,11 @@
       "avgPx": 54505.00,
       "slippage": 0.00,
       "createdTime": 1735873440000000000,
-      "tsLast": 1735873560000000000
+      "tsLast": 1735873560000000000,
+      "sizingReferencePrice": 54505.00,
+      "estimatedQuoteNotional": "2499.59930000 USDT",
+      "executedQuoteNotional": "2499.59930000 USDT",
+      "quoteCommission": "2.49959930 USDT"
     },
     {
       "clientOrderId": "O-20250103-030600-001-001-229",
@@ -43882,7 +44498,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735873560000000000,
-      "tsLast": 1735876680000000000
+      "tsLast": 1735876680000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-030600-001-001-230",
@@ -43899,7 +44517,9 @@
       "avgPx": 54750.27,
       "slippage": 0.00,
       "createdTime": 1735873560000000000,
-      "tsLast": 1735876680000000000
+      "tsLast": 1735876680000000000,
+      "executedQuoteNotional": "2510.84738220 USDT",
+      "quoteCommission": "2.51084738 USDT"
     },
     {
       "clientOrderId": "O-20250103-040100-001-001-231",
@@ -43916,7 +44536,11 @@
       "avgPx": 54755.00,
       "slippage": 0.00,
       "createdTime": 1735876860000000000,
-      "tsLast": 1735876920000000000
+      "tsLast": 1735876920000000000,
+      "sizingReferencePrice": 54755.00,
+      "estimatedQuoteNotional": "2499.62050500 USDT",
+      "executedQuoteNotional": "2499.62050500 USDT",
+      "quoteCommission": "2.49962050 USDT"
     },
     {
       "clientOrderId": "O-20250103-040200-001-001-233",
@@ -43932,7 +44556,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735876920000000000,
-      "tsLast": 1735877700000000000
+      "tsLast": 1735877700000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-040200-001-001-232",
@@ -43949,7 +44575,9 @@
       "avgPx": 54618.11,
       "slippage": 0.00,
       "createdTime": 1735876920000000000,
-      "tsLast": 1735877700000000000
+      "tsLast": 1735877700000000000,
+      "executedQuoteNotional": "2493.37133961 USDT",
+      "quoteCommission": "2.49337134 USDT"
     },
     {
       "clientOrderId": "O-20250103-042000-001-001-234",
@@ -43966,7 +44594,11 @@
       "avgPx": 54505.00,
       "slippage": 0.00,
       "createdTime": 1735878000000000000,
-      "tsLast": 1735878060000000000
+      "tsLast": 1735878060000000000,
+      "sizingReferencePrice": 54505.00,
+      "estimatedQuoteNotional": "2499.59930000 USDT",
+      "executedQuoteNotional": "2499.59930000 USDT",
+      "quoteCommission": "2.49959930 USDT"
     },
     {
       "clientOrderId": "O-20250103-042100-001-001-236",
@@ -43983,7 +44615,9 @@
       "avgPx": 54750.27,
       "slippage": 0.00,
       "createdTime": 1735878060000000000,
-      "tsLast": 1735879080000000000
+      "tsLast": 1735879080000000000,
+      "executedQuoteNotional": "2510.84738220 USDT",
+      "quoteCommission": "2.51084738 USDT"
     },
     {
       "clientOrderId": "O-20250103-042100-001-001-235",
@@ -43999,7 +44633,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735878060000000000,
-      "tsLast": 1735879080000000000
+      "tsLast": 1735879080000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-044300-001-001-237",
@@ -44016,7 +44652,11 @@
       "avgPx": 54751.04,
       "slippage": -3.96,
       "createdTime": 1735879380000000000,
-      "tsLast": 1735879380000000000
+      "tsLast": 1735879380000000000,
+      "sizingReferencePrice": 54755.00,
+      "estimatedQuoteNotional": "2499.62050500 USDT",
+      "executedQuoteNotional": "2499.43972704 USDT",
+      "quoteCommission": "2.49943973 USDT"
     },
     {
       "clientOrderId": "O-20250103-044300-001-001-238",
@@ -44032,7 +44672,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735879380000000000,
-      "tsLast": 1735880280000000000
+      "tsLast": 1735880280000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-044300-001-001-239",
@@ -44049,7 +44691,9 @@
       "avgPx": 54997.42,
       "slippage": 0.00,
       "createdTime": 1735879380000000000,
-      "tsLast": 1735880280000000000
+      "tsLast": 1735880280000000000,
+      "executedQuoteNotional": "2510.68722042 USDT",
+      "quoteCommission": "2.51068722 USDT"
     },
     {
       "clientOrderId": "O-20250103-050400-001-001-240",
@@ -44066,7 +44710,11 @@
       "avgPx": 55003.18,
       "slippage": -1.82,
       "createdTime": 1735880640000000000,
-      "tsLast": 1735880640000000000
+      "tsLast": 1735880640000000000,
+      "sizingReferencePrice": 55005.00,
+      "estimatedQuoteNotional": "2499.59221500 USDT",
+      "executedQuoteNotional": "2499.50950874 USDT",
+      "quoteCommission": "2.49950951 USDT"
     },
     {
       "clientOrderId": "O-20250103-050400-001-001-241",
@@ -44083,7 +44731,9 @@
       "avgPx": 54865.67,
       "slippage": 0.00,
       "createdTime": 1735880640000000000,
-      "tsLast": 1735881000000000000
+      "tsLast": 1735881000000000000,
+      "executedQuoteNotional": "2493.26064181 USDT",
+      "quoteCommission": "2.49326064 USDT"
     },
     {
       "clientOrderId": "O-20250103-050400-001-001-242",
@@ -44099,7 +44749,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735880640000000000,
-      "tsLast": 1735881000000000000
+      "tsLast": 1735881000000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-053200-001-001-243",
@@ -44116,7 +44768,11 @@
       "avgPx": 54755.00,
       "slippage": 0.00,
       "createdTime": 1735882320000000000,
-      "tsLast": 1735882440000000000
+      "tsLast": 1735882440000000000,
+      "sizingReferencePrice": 54755.00,
+      "estimatedQuoteNotional": "2499.56575000 USDT",
+      "executedQuoteNotional": "2499.56575000 USDT",
+      "quoteCommission": "2.49956575 USDT"
     },
     {
       "clientOrderId": "O-20250103-053400-001-001-244",
@@ -44132,7 +44788,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735882440000000000,
-      "tsLast": 1735886460000000000
+      "tsLast": 1735886460000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-053400-001-001-245",
@@ -44149,7 +44807,9 @@
       "avgPx": 55001.40,
       "slippage": 0.00,
       "createdTime": 1735882440000000000,
-      "tsLast": 1735886460000000000
+      "tsLast": 1735886460000000000,
+      "executedQuoteNotional": "2510.81391000 USDT",
+      "quoteCommission": "2.51081391 USDT"
     },
     {
       "clientOrderId": "O-20250103-064500-001-001-246",
@@ -44166,7 +44826,11 @@
       "avgPx": 55005.00,
       "slippage": 0.00,
       "createdTime": 1735886700000000000,
-      "tsLast": 1735886940000000000
+      "tsLast": 1735886940000000000,
+      "sizingReferencePrice": 55005.00,
+      "estimatedQuoteNotional": "2499.59221500 USDT",
+      "executedQuoteNotional": "2499.59221500 USDT",
+      "quoteCommission": "2.49959222 USDT"
     },
     {
       "clientOrderId": "O-20250103-064900-001-001-248",
@@ -44182,7 +44846,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735886940000000000,
-      "tsLast": 1735889220000000000
+      "tsLast": 1735889220000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-064900-001-001-247",
@@ -44199,7 +44865,9 @@
       "avgPx": 54867.49,
       "slippage": 0.00,
       "createdTime": 1735886940000000000,
-      "tsLast": 1735889220000000000
+      "tsLast": 1735889220000000000,
+      "executedQuoteNotional": "2493.34334807 USDT",
+      "quoteCommission": "2.49334335 USDT"
     },
     {
       "clientOrderId": "O-20250103-073600-001-001-249",
@@ -44216,7 +44884,11 @@
       "avgPx": 54755.00,
       "slippage": 0.00,
       "createdTime": 1735889760000000000,
-      "tsLast": 1735890240000000000
+      "tsLast": 1735890240000000000,
+      "sizingReferencePrice": 54755.00,
+      "estimatedQuoteNotional": "2499.56575000 USDT",
+      "executedQuoteNotional": "2499.56575000 USDT",
+      "quoteCommission": "2.49956575 USDT"
     },
     {
       "clientOrderId": "O-20250103-074400-001-001-250",
@@ -44233,7 +44905,9 @@
       "avgPx": 54618.11,
       "slippage": 0.00,
       "createdTime": 1735890240000000000,
-      "tsLast": 1735895640000000000
+      "tsLast": 1735895640000000000,
+      "executedQuoteNotional": "2493.31672150 USDT",
+      "quoteCommission": "2.49331672 USDT"
     },
     {
       "clientOrderId": "O-20250103-074400-001-001-251",
@@ -44249,7 +44923,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735890240000000000,
-      "tsLast": 1735895640000000000
+      "tsLast": 1735895640000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-095300-001-001-252",
@@ -44266,7 +44942,11 @@
       "avgPx": 54505.00,
       "slippage": 0.00,
       "createdTime": 1735897980000000000,
-      "tsLast": 1735898160000000000
+      "tsLast": 1735898160000000000,
+      "sizingReferencePrice": 54505.00,
+      "estimatedQuoteNotional": "2499.54479500 USDT",
+      "executedQuoteNotional": "2499.54479500 USDT",
+      "quoteCommission": "2.49954480 USDT"
     },
     {
       "clientOrderId": "O-20250103-095600-001-001-253",
@@ -44282,7 +44962,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735898160000000000,
-      "tsLast": 1735899720000000000
+      "tsLast": 1735899720000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-095600-001-001-254",
@@ -44299,7 +44981,9 @@
       "avgPx": 54750.27,
       "slippage": 0.00,
       "createdTime": 1735898160000000000,
-      "tsLast": 1735899720000000000
+      "tsLast": 1735899720000000000,
+      "executedQuoteNotional": "2510.79263193 USDT",
+      "quoteCommission": "2.51079263 USDT"
     },
     {
       "clientOrderId": "O-20250103-102700-001-001-255",
@@ -44316,7 +45000,11 @@
       "avgPx": 54755.00,
       "slippage": 0.00,
       "createdTime": 1735900020000000000,
-      "tsLast": 1735900080000000000
+      "tsLast": 1735900080000000000,
+      "sizingReferencePrice": 54755.00,
+      "estimatedQuoteNotional": "2499.56575000 USDT",
+      "executedQuoteNotional": "2499.56575000 USDT",
+      "quoteCommission": "2.49956575 USDT"
     },
     {
       "clientOrderId": "O-20250103-102800-001-001-256",
@@ -44333,7 +45021,9 @@
       "avgPx": 54618.11,
       "slippage": 0.00,
       "createdTime": 1735900080000000000,
-      "tsLast": 1735900260000000000
+      "tsLast": 1735900260000000000,
+      "executedQuoteNotional": "2493.31672150 USDT",
+      "quoteCommission": "2.49331672 USDT"
     },
     {
       "clientOrderId": "O-20250103-102800-001-001-257",
@@ -44349,7 +45039,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735900080000000000,
-      "tsLast": 1735900260000000000
+      "tsLast": 1735900260000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-103700-001-001-258",
@@ -44366,7 +45058,11 @@
       "avgPx": 54755.00,
       "slippage": 0.00,
       "createdTime": 1735900620000000000,
-      "tsLast": 1735900680000000000
+      "tsLast": 1735900680000000000,
+      "sizingReferencePrice": 54755.00,
+      "estimatedQuoteNotional": "2499.51099500 USDT",
+      "executedQuoteNotional": "2499.51099500 USDT",
+      "quoteCommission": "2.49951100 USDT"
     },
     {
       "clientOrderId": "O-20250103-103800-001-001-260",
@@ -44382,7 +45078,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735900680000000000,
-      "tsLast": 1735900800000000000
+      "tsLast": 1735900800000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-103800-001-001-259",
@@ -44399,7 +45097,9 @@
       "avgPx": 54618.11,
       "slippage": 0.00,
       "createdTime": 1735900680000000000,
-      "tsLast": 1735900800000000000
+      "tsLast": 1735900800000000000,
+      "executedQuoteNotional": "2493.26210339 USDT",
+      "quoteCommission": "2.49326210 USDT"
     },
     {
       "clientOrderId": "O-20250103-105700-001-001-261",
@@ -44416,7 +45116,11 @@
       "avgPx": 54750.66,
       "slippage": -4.34,
       "createdTime": 1735901820000000000,
-      "tsLast": 1735901820000000000
+      "tsLast": 1735901820000000000,
+      "sizingReferencePrice": 54755.00,
+      "estimatedQuoteNotional": "2499.51099500 USDT",
+      "executedQuoteNotional": "2499.31287834 USDT",
+      "quoteCommission": "2.49931288 USDT"
     },
     {
       "clientOrderId": "O-20250103-105700-001-001-262",
@@ -44433,7 +45137,9 @@
       "avgPx": 54613.78,
       "slippage": 0.00,
       "createdTime": 1735901820000000000,
-      "tsLast": 1735907040000000000
+      "tsLast": 1735907040000000000,
+      "executedQuoteNotional": "2493.06444322 USDT",
+      "quoteCommission": "2.49306444 USDT"
     },
     {
       "clientOrderId": "O-20250103-105700-001-001-263",
@@ -44449,7 +45155,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735901820000000000,
-      "tsLast": 1735907040000000000
+      "tsLast": 1735907040000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-123300-001-001-264",
@@ -44466,7 +45174,11 @@
       "avgPx": 54755.00,
       "slippage": 0.00,
       "createdTime": 1735907580000000000,
-      "tsLast": 1735907640000000000
+      "tsLast": 1735907640000000000,
+      "sizingReferencePrice": 54755.00,
+      "estimatedQuoteNotional": "2499.45624000 USDT",
+      "executedQuoteNotional": "2499.45624000 USDT",
+      "quoteCommission": "2.49945624 USDT"
     },
     {
       "clientOrderId": "O-20250103-123400-001-001-265",
@@ -44482,7 +45194,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735907640000000000,
-      "tsLast": 1735910040000000000
+      "tsLast": 1735910040000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-123400-001-001-266",
@@ -44499,7 +45213,9 @@
       "avgPx": 55001.40,
       "slippage": 0.00,
       "createdTime": 1735907640000000000,
-      "tsLast": 1735910040000000000
+      "tsLast": 1735910040000000000,
+      "executedQuoteNotional": "2510.70390720 USDT",
+      "quoteCommission": "2.51070391 USDT"
     },
     {
       "clientOrderId": "O-20250103-131500-001-001-267",
@@ -44516,7 +45232,11 @@
       "avgPx": 55004.91,
       "slippage": -0.09,
       "createdTime": 1735910100000000000,
-      "tsLast": 1735910100000000000
+      "tsLast": 1735910100000000000,
+      "sizingReferencePrice": 55005.00,
+      "estimatedQuoteNotional": "2499.48220500 USDT",
+      "executedQuoteNotional": "2499.47811531 USDT",
+      "quoteCommission": "2.49947812 USDT"
     },
     {
       "clientOrderId": "O-20250103-131500-001-001-268",
@@ -44533,7 +45253,9 @@
       "avgPx": 54867.40,
       "slippage": 0.00,
       "createdTime": 1735910100000000000,
-      "tsLast": 1735913100000000000
+      "tsLast": 1735913100000000000,
+      "executedQuoteNotional": "2493.22952340 USDT",
+      "quoteCommission": "2.49322952 USDT"
     },
     {
       "clientOrderId": "O-20250103-131500-001-001-269",
@@ -44549,7 +45271,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735910100000000000,
-      "tsLast": 1735913100000000000
+      "tsLast": 1735913100000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-143100-001-001-270",
@@ -44566,7 +45290,11 @@
       "avgPx": 54755.00,
       "slippage": 0.00,
       "createdTime": 1735914660000000000,
-      "tsLast": 1735914780000000000
+      "tsLast": 1735914780000000000,
+      "sizingReferencePrice": 54755.00,
+      "estimatedQuoteNotional": "2499.45624000 USDT",
+      "executedQuoteNotional": "2499.45624000 USDT",
+      "quoteCommission": "2.49945624 USDT"
     },
     {
       "clientOrderId": "O-20250103-143300-001-001-272",
@@ -44582,7 +45310,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735914780000000000,
-      "tsLast": 1735915020000000000
+      "tsLast": 1735915020000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-143300-001-001-271",
@@ -44599,7 +45329,9 @@
       "avgPx": 54618.11,
       "slippage": 0.00,
       "createdTime": 1735914780000000000,
-      "tsLast": 1735915020000000000
+      "tsLast": 1735915020000000000,
+      "executedQuoteNotional": "2493.20748528 USDT",
+      "quoteCommission": "2.49320749 USDT"
     },
     {
       "clientOrderId": "O-20250103-145000-001-001-273",
@@ -44616,7 +45348,11 @@
       "avgPx": 54755.00,
       "slippage": 0.00,
       "createdTime": 1735915800000000000,
-      "tsLast": 1735915920000000000
+      "tsLast": 1735915920000000000,
+      "sizingReferencePrice": 54755.00,
+      "estimatedQuoteNotional": "2499.45624000 USDT",
+      "executedQuoteNotional": "2499.45624000 USDT",
+      "quoteCommission": "2.49945624 USDT"
     },
     {
       "clientOrderId": "O-20250103-145200-001-001-274",
@@ -44632,7 +45368,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735915920000000000,
-      "tsLast": 1735918440000000000
+      "tsLast": 1735918440000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-145200-001-001-275",
@@ -44649,7 +45387,9 @@
       "avgPx": 55001.40,
       "slippage": 0.00,
       "createdTime": 1735915920000000000,
-      "tsLast": 1735918440000000000
+      "tsLast": 1735918440000000000,
+      "executedQuoteNotional": "2510.70390720 USDT",
+      "quoteCommission": "2.51070391 USDT"
     },
     {
       "clientOrderId": "O-20250103-153500-001-001-276",
@@ -44666,7 +45406,11 @@
       "avgPx": 55005.00,
       "slippage": 0.00,
       "createdTime": 1735918500000000000,
-      "tsLast": 1735918560000000000
+      "tsLast": 1735918560000000000,
+      "sizingReferencePrice": 55005.00,
+      "estimatedQuoteNotional": "2499.42720000 USDT",
+      "executedQuoteNotional": "2499.42720000 USDT",
+      "quoteCommission": "2.49942720 USDT"
     },
     {
       "clientOrderId": "O-20250103-153600-001-001-277",
@@ -44682,7 +45426,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735918560000000000,
-      "tsLast": 1735919280000000000
+      "tsLast": 1735919280000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-153600-001-001-278",
@@ -44699,7 +45445,9 @@
       "avgPx": 55252.52,
       "slippage": 0.00,
       "createdTime": 1735918560000000000,
-      "tsLast": 1735919280000000000
+      "tsLast": 1735919280000000000,
+      "executedQuoteNotional": "2510.67450880 USDT",
+      "quoteCommission": "2.51067451 USDT"
     },
     {
       "clientOrderId": "O-20250103-155000-001-001-279",
@@ -44716,7 +45464,11 @@
       "avgPx": 55255.00,
       "slippage": 0.00,
       "createdTime": 1735919400000000000,
-      "tsLast": 1735919520000000000
+      "tsLast": 1735919520000000000,
+      "sizingReferencePrice": 55255.00,
+      "estimatedQuoteNotional": "2499.45992500 USDT",
+      "executedQuoteNotional": "2499.45992500 USDT",
+      "quoteCommission": "2.49945992 USDT"
     },
     {
       "clientOrderId": "O-20250103-155200-001-001-280",
@@ -44732,7 +45484,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735919520000000000,
-      "tsLast": 1735920300000000000
+      "tsLast": 1735920300000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-155200-001-001-281",
@@ -44749,7 +45503,9 @@
       "avgPx": 55503.65,
       "slippage": 0.00,
       "createdTime": 1735919520000000000,
-      "tsLast": 1735920300000000000
+      "tsLast": 1735920300000000000,
+      "executedQuoteNotional": "2510.70760775 USDT",
+      "quoteCommission": "2.51070761 USDT"
     },
     {
       "clientOrderId": "O-20250103-161900-001-001-282",
@@ -44766,7 +45522,11 @@
       "avgPx": 55505.00,
       "slippage": 0.00,
       "createdTime": 1735921140000000000,
-      "tsLast": 1735921200000000000
+      "tsLast": 1735921200000000000,
+      "sizingReferencePrice": 55505.00,
+      "estimatedQuoteNotional": "2499.50116000 USDT",
+      "executedQuoteNotional": "2499.50116000 USDT",
+      "quoteCommission": "2.49950116 USDT"
     },
     {
       "clientOrderId": "O-20250103-162000-001-001-284",
@@ -44783,7 +45543,9 @@
       "avgPx": 55754.77,
       "slippage": 0.00,
       "createdTime": 1735921200000000000,
-      "tsLast": 1735921920000000000
+      "tsLast": 1735921920000000000,
+      "executedQuoteNotional": "2510.74880264 USDT",
+      "quoteCommission": "2.51074880 USDT"
     },
     {
       "clientOrderId": "O-20250103-162000-001-001-283",
@@ -44799,7 +45561,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735921200000000000,
-      "tsLast": 1735921920000000000
+      "tsLast": 1735921920000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-165800-001-001-285",
@@ -44816,7 +45580,11 @@
       "avgPx": 55505.00,
       "slippage": 0.00,
       "createdTime": 1735923480000000000,
-      "tsLast": 1735923540000000000
+      "tsLast": 1735923540000000000,
+      "sizingReferencePrice": 55505.00,
+      "estimatedQuoteNotional": "2499.50116000 USDT",
+      "executedQuoteNotional": "2499.50116000 USDT",
+      "quoteCommission": "2.49950116 USDT"
     },
     {
       "clientOrderId": "O-20250103-165900-001-001-286",
@@ -44832,7 +45600,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735923540000000000,
-      "tsLast": 1735925460000000000
+      "tsLast": 1735925460000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-165900-001-001-287",
@@ -44849,7 +45619,9 @@
       "avgPx": 55754.77,
       "slippage": 0.00,
       "createdTime": 1735923540000000000,
-      "tsLast": 1735925460000000000
+      "tsLast": 1735925460000000000,
+      "executedQuoteNotional": "2510.74880264 USDT",
+      "quoteCommission": "2.51074880 USDT"
     },
     {
       "clientOrderId": "O-20250103-173200-001-001-288",
@@ -44866,7 +45638,11 @@
       "avgPx": 55755.00,
       "slippage": 0.00,
       "createdTime": 1735925520000000000,
-      "tsLast": 1735925580000000000
+      "tsLast": 1735925580000000000,
+      "sizingReferencePrice": 55755.00,
+      "estimatedQuoteNotional": "2499.49665000 USDT",
+      "executedQuoteNotional": "2499.49665000 USDT",
+      "quoteCommission": "2.49949665 USDT"
     },
     {
       "clientOrderId": "O-20250103-173300-001-001-289",
@@ -44882,7 +45658,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735925580000000000,
-      "tsLast": 1735926420000000000
+      "tsLast": 1735926420000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-173300-001-001-290",
@@ -44899,7 +45677,9 @@
       "avgPx": 56005.90,
       "slippage": 0.00,
       "createdTime": 1735925580000000000,
-      "tsLast": 1735926420000000000
+      "tsLast": 1735926420000000000,
+      "executedQuoteNotional": "2510.74449700 USDT",
+      "quoteCommission": "2.51074450 USDT"
     },
     {
       "clientOrderId": "O-20250103-175300-001-001-291",
@@ -44916,7 +45696,11 @@
       "avgPx": 56005.00,
       "slippage": 0.00,
       "createdTime": 1735926780000000000,
-      "tsLast": 1735926840000000000
+      "tsLast": 1735926840000000000,
+      "sizingReferencePrice": 56005.00,
+      "estimatedQuoteNotional": "2499.50315000 USDT",
+      "executedQuoteNotional": "2499.50315000 USDT",
+      "quoteCommission": "2.49950315 USDT"
     },
     {
       "clientOrderId": "O-20250103-175400-001-001-292",
@@ -44932,7 +45716,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735926840000000000,
-      "tsLast": 1735927740000000000
+      "tsLast": 1735927740000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-175400-001-001-293",
@@ -44949,7 +45735,9 @@
       "avgPx": 56257.02,
       "slippage": 0.00,
       "createdTime": 1735926840000000000,
-      "tsLast": 1735927740000000000
+      "tsLast": 1735927740000000000,
+      "executedQuoteNotional": "2510.75080260 USDT",
+      "quoteCommission": "2.51075080 USDT"
     },
     {
       "clientOrderId": "O-20250103-181100-001-001-295",
@@ -44966,7 +45754,9 @@
       "avgPx": 56111.10,
       "slippage": 0.00,
       "createdTime": 1735927860000000000,
-      "tsLast": 1735928400000000000
+      "tsLast": 1735928400000000000,
+      "executedQuoteNotional": "2493.12839520 USDT",
+      "quoteCommission": "2.49312840 USDT"
     },
     {
       "clientOrderId": "O-20250103-181100-001-001-296",
@@ -44982,7 +45772,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735927860000000000,
-      "tsLast": 1735928400000000000
+      "tsLast": 1735928400000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-181100-001-001-294",
@@ -44999,7 +45791,11 @@
       "avgPx": 56251.73,
       "slippage": -3.27,
       "createdTime": 1735927860000000000,
-      "tsLast": 1735927860000000000
+      "tsLast": 1735927860000000000,
+      "sizingReferencePrice": 56255.00,
+      "estimatedQuoteNotional": "2499.52216000 USDT",
+      "executedQuoteNotional": "2499.37686736 USDT",
+      "quoteCommission": "2.49937687 USDT"
     },
     {
       "clientOrderId": "O-20250103-182800-001-001-297",
@@ -45016,7 +45812,11 @@
       "avgPx": 56251.13,
       "slippage": -3.87,
       "createdTime": 1735928880000000000,
-      "tsLast": 1735928880000000000
+      "tsLast": 1735928880000000000,
+      "sizingReferencePrice": 56255.00,
+      "estimatedQuoteNotional": "2499.52216000 USDT",
+      "executedQuoteNotional": "2499.35020816 USDT",
+      "quoteCommission": "2.49935021 USDT"
     },
     {
       "clientOrderId": "O-20250103-182800-001-001-298",
@@ -45033,7 +45833,9 @@
       "avgPx": 56110.50,
       "slippage": 0.00,
       "createdTime": 1735928880000000000,
-      "tsLast": 1735931640000000000
+      "tsLast": 1735931640000000000,
+      "executedQuoteNotional": "2493.10173600 USDT",
+      "quoteCommission": "2.49310174 USDT"
     },
     {
       "clientOrderId": "O-20250103-182800-001-001-299",
@@ -45049,7 +45851,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735928880000000000,
-      "tsLast": 1735931640000000000
+      "tsLast": 1735931640000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-192400-001-001-300",
@@ -45066,7 +45870,11 @@
       "avgPx": 56250.62,
       "slippage": -4.38,
       "createdTime": 1735932240000000000,
-      "tsLast": 1735932240000000000
+      "tsLast": 1735932240000000000,
+      "sizingReferencePrice": 56255.00,
+      "estimatedQuoteNotional": "2499.46590500 USDT",
+      "executedQuoteNotional": "2499.27129722 USDT",
+      "quoteCommission": "2.49927130 USDT"
     },
     {
       "clientOrderId": "O-20250103-192400-001-001-301",
@@ -45082,7 +45890,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735932240000000000,
-      "tsLast": 1735934580000000000
+      "tsLast": 1735934580000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-192400-001-001-302",
@@ -45099,7 +45909,9 @@
       "avgPx": 56503.75,
       "slippage": 0.00,
       "createdTime": 1735932240000000000,
-      "tsLast": 1735934580000000000
+      "tsLast": 1735934580000000000,
+      "executedQuoteNotional": "2510.51811625 USDT",
+      "quoteCommission": "2.51051812 USDT"
     },
     {
       "clientOrderId": "O-20250103-200700-001-001-303",
@@ -45116,7 +45928,11 @@
       "avgPx": 56505.00,
       "slippage": 0.00,
       "createdTime": 1735934820000000000,
-      "tsLast": 1735934880000000000
+      "tsLast": 1735934880000000000,
+      "sizingReferencePrice": 56505.00,
+      "estimatedQuoteNotional": "2499.49867500 USDT",
+      "executedQuoteNotional": "2499.49867500 USDT",
+      "quoteCommission": "2.49949868 USDT"
     },
     {
       "clientOrderId": "O-20250103-200800-001-001-304",
@@ -45133,7 +45949,9 @@
       "avgPx": 56363.74,
       "slippage": 0.00,
       "createdTime": 1735934880000000000,
-      "tsLast": 1735935180000000000
+      "tsLast": 1735935180000000000,
+      "executedQuoteNotional": "2493.25003890 USDT",
+      "quoteCommission": "2.49325004 USDT"
     },
     {
       "clientOrderId": "O-20250103-200800-001-001-305",
@@ -45149,7 +45967,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735934880000000000,
-      "tsLast": 1735935180000000000
+      "tsLast": 1735935180000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-202600-001-001-306",
@@ -45166,7 +45986,11 @@
       "avgPx": 56505.00,
       "slippage": 0.00,
       "createdTime": 1735935960000000000,
-      "tsLast": 1735936260000000000
+      "tsLast": 1735936260000000000,
+      "sizingReferencePrice": 56505.00,
+      "estimatedQuoteNotional": "2499.49867500 USDT",
+      "executedQuoteNotional": "2499.49867500 USDT",
+      "quoteCommission": "2.49949868 USDT"
     },
     {
       "clientOrderId": "O-20250103-203100-001-001-308",
@@ -45183,7 +46007,9 @@
       "avgPx": 56759.27,
       "slippage": 0.00,
       "createdTime": 1735936260000000000,
-      "tsLast": 1735937400000000000
+      "tsLast": 1735937400000000000,
+      "executedQuoteNotional": "2510.74630845 USDT",
+      "quoteCommission": "2.51074631 USDT"
     },
     {
       "clientOrderId": "O-20250103-203100-001-001-307",
@@ -45199,7 +46025,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735936260000000000,
-      "tsLast": 1735937400000000000
+      "tsLast": 1735937400000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-205100-001-001-309",
@@ -45216,7 +46044,11 @@
       "avgPx": 56755.00,
       "slippage": 0.00,
       "createdTime": 1735937460000000000,
-      "tsLast": 1735937760000000000
+      "tsLast": 1735937760000000000,
+      "sizingReferencePrice": 56755.00,
+      "estimatedQuoteNotional": "2499.49020000 USDT",
+      "executedQuoteNotional": "2499.49020000 USDT",
+      "quoteCommission": "2.49949020 USDT"
     },
     {
       "clientOrderId": "O-20250103-205600-001-001-310",
@@ -45233,7 +46065,9 @@
       "avgPx": 56613.11,
       "slippage": 0.00,
       "createdTime": 1735937760000000000,
-      "tsLast": 1735938300000000000
+      "tsLast": 1735938300000000000,
+      "executedQuoteNotional": "2493.24136440 USDT",
+      "quoteCommission": "2.49324136 USDT"
     },
     {
       "clientOrderId": "O-20250103-205600-001-001-311",
@@ -45249,7 +46083,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735937760000000000,
-      "tsLast": 1735938300000000000
+      "tsLast": 1735938300000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-210900-001-001-312",
@@ -45266,7 +46102,11 @@
       "avgPx": 56752.46,
       "slippage": -2.54,
       "createdTime": 1735938540000000000,
-      "tsLast": 1735938540000000000
+      "tsLast": 1735938540000000000,
+      "sizingReferencePrice": 56755.00,
+      "estimatedQuoteNotional": "2499.49020000 USDT",
+      "executedQuoteNotional": "2499.37833840 USDT",
+      "quoteCommission": "2.49937834 USDT"
     },
     {
       "clientOrderId": "O-20250103-210900-001-001-313",
@@ -45283,7 +46123,9 @@
       "avgPx": 56610.58,
       "slippage": 0.00,
       "createdTime": 1735938540000000000,
-      "tsLast": 1735940160000000000
+      "tsLast": 1735940160000000000,
+      "executedQuoteNotional": "2493.12994320 USDT",
+      "quoteCommission": "2.49312994 USDT"
     },
     {
       "clientOrderId": "O-20250103-210900-001-001-314",
@@ -45299,7 +46141,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735938540000000000,
-      "tsLast": 1735940160000000000
+      "tsLast": 1735940160000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-214100-001-001-315",
@@ -45315,7 +46159,11 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735940460000000000,
-      "tsLast": 1735941360000000000
+      "tsLast": 1735941360000000000,
+      "sizingReferencePrice": 56505.00,
+      "estimatedQuoteNotional": "2499.44217000 USDT",
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-220000-001-001-316",
@@ -45332,7 +46180,11 @@
       "avgPx": 56505.00,
       "slippage": 0.00,
       "createdTime": 1735941600000000000,
-      "tsLast": 1735941660000000000
+      "tsLast": 1735941660000000000,
+      "sizingReferencePrice": 56505.00,
+      "estimatedQuoteNotional": "2499.44217000 USDT",
+      "executedQuoteNotional": "2499.44217000 USDT",
+      "quoteCommission": "2.49944217 USDT"
     },
     {
       "clientOrderId": "O-20250103-220100-001-001-317",
@@ -45348,7 +46200,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735941660000000000,
-      "tsLast": 1735943220000000000
+      "tsLast": 1735943220000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-220100-001-001-318",
@@ -45365,7 +46219,9 @@
       "avgPx": 56759.27,
       "slippage": 0.00,
       "createdTime": 1735941660000000000,
-      "tsLast": 1735943220000000000
+      "tsLast": 1735943220000000000,
+      "executedQuoteNotional": "2510.68954918 USDT",
+      "quoteCommission": "2.51068955 USDT"
     },
     {
       "clientOrderId": "O-20250103-222800-001-001-319",
@@ -45381,7 +46237,11 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735943280000000000,
-      "tsLast": 1735944180000000000
+      "tsLast": 1735944180000000000,
+      "sizingReferencePrice": 56755.00,
+      "estimatedQuoteNotional": "2499.43344500 USDT",
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-225100-001-001-320",
@@ -45398,7 +46258,11 @@
       "avgPx": 57005.00,
       "slippage": 0.00,
       "createdTime": 1735944660000000000,
-      "tsLast": 1735944720000000000
+      "tsLast": 1735944720000000000,
+      "sizingReferencePrice": 57005.00,
+      "estimatedQuoteNotional": "2499.44123000 USDT",
+      "executedQuoteNotional": "2499.44123000 USDT",
+      "quoteCommission": "2.49944123 USDT"
     },
     {
       "clientOrderId": "O-20250103-225200-001-001-321",
@@ -45415,7 +46279,9 @@
       "avgPx": 56862.49,
       "slippage": 0.00,
       "createdTime": 1735944720000000000,
-      "tsLast": 1735945380000000000
+      "tsLast": 1735945380000000000,
+      "executedQuoteNotional": "2493.19273654 USDT",
+      "quoteCommission": "2.49319274 USDT"
     },
     {
       "clientOrderId": "O-20250103-225200-001-001-322",
@@ -45431,7 +46297,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735944720000000000,
-      "tsLast": 1735945380000000000
+      "tsLast": 1735945380000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-230900-001-001-323",
@@ -45448,7 +46316,11 @@
       "avgPx": 57005.00,
       "slippage": 0.00,
       "createdTime": 1735945740000000000,
-      "tsLast": 1735945800000000000
+      "tsLast": 1735945800000000000,
+      "sizingReferencePrice": 57005.00,
+      "estimatedQuoteNotional": "2499.44123000 USDT",
+      "executedQuoteNotional": "2499.44123000 USDT",
+      "quoteCommission": "2.49944123 USDT"
     },
     {
       "clientOrderId": "O-20250103-231000-001-001-324",
@@ -45464,7 +46336,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735945800000000000,
-      "tsLast": 1735946640000000000
+      "tsLast": 1735946640000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-231000-001-001-325",
@@ -45481,7 +46355,9 @@
       "avgPx": 57261.52,
       "slippage": 0.00,
       "createdTime": 1735945800000000000,
-      "tsLast": 1735946640000000000
+      "tsLast": 1735946640000000000,
+      "executedQuoteNotional": "2510.68860592 USDT",
+      "quoteCommission": "2.51068861 USDT"
     },
     {
       "clientOrderId": "O-20250103-232500-001-001-326",
@@ -45498,7 +46374,11 @@
       "avgPx": 57255.00,
       "slippage": 0.00,
       "createdTime": 1735946700000000000,
-      "tsLast": 1735946760000000000
+      "tsLast": 1735946760000000000,
+      "sizingReferencePrice": 57255.00,
+      "estimatedQuoteNotional": "2499.46702500 USDT",
+      "executedQuoteNotional": "2499.46702500 USDT",
+      "quoteCommission": "2.49946702 USDT"
     },
     {
       "clientOrderId": "O-20250103-232600-001-001-327",
@@ -45514,7 +46394,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735946760000000000,
-      "tsLast": 1735947240000000000
+      "tsLast": 1735947240000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250103-232600-001-001-328",
@@ -45531,7 +46413,9 @@
       "avgPx": 57512.65,
       "slippage": 0.00,
       "createdTime": 1735946760000000000,
-      "tsLast": 1735947240000000000
+      "tsLast": 1735947240000000000,
+      "executedQuoteNotional": "2510.71473575 USDT",
+      "quoteCommission": "2.51071474 USDT"
     },
     {
       "clientOrderId": "O-20250103-234300-001-001-329",
@@ -45548,7 +46432,11 @@
       "avgPx": 57255.00,
       "slippage": 0.00,
       "createdTime": 1735947780000000000,
-      "tsLast": 1735947840000000000
+      "tsLast": 1735947840000000000,
+      "sizingReferencePrice": 57255.00,
+      "estimatedQuoteNotional": "2499.46702500 USDT",
+      "executedQuoteNotional": "2499.46702500 USDT",
+      "quoteCommission": "2.49946702 USDT"
     },
     {
       "clientOrderId": "O-20250103-234400-001-001-331",
@@ -45565,7 +46453,9 @@
       "avgPx": 57512.65,
       "slippage": 0.00,
       "createdTime": 1735947840000000000,
-      "tsLast": 1735953420000000000
+      "tsLast": 1735953420000000000,
+      "executedQuoteNotional": "2510.71473575 USDT",
+      "quoteCommission": "2.51071474 USDT"
     },
     {
       "clientOrderId": "O-20250103-234400-001-001-330",
@@ -45581,7 +46471,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735947840000000000,
-      "tsLast": 1735953420000000000
+      "tsLast": 1735953420000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250104-011800-001-001-332",
@@ -45598,7 +46490,11 @@
       "avgPx": 57505.00,
       "slippage": 0.00,
       "createdTime": 1735953480000000000,
-      "tsLast": 1735953540000000000
+      "tsLast": 1735953540000000000,
+      "sizingReferencePrice": 57505.00,
+      "estimatedQuoteNotional": "2499.45482500 USDT",
+      "executedQuoteNotional": "2499.45482500 USDT",
+      "quoteCommission": "2.49945482 USDT"
     },
     {
       "clientOrderId": "O-20250104-011900-001-001-333",
@@ -45614,7 +46510,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735953540000000000,
-      "tsLast": 1735955340000000000
+      "tsLast": 1735955340000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250104-011900-001-001-334",
@@ -45631,7 +46529,9 @@
       "avgPx": 57763.77,
       "slippage": 0.00,
       "createdTime": 1735953540000000000,
-      "tsLast": 1735955340000000000
+      "tsLast": 1735955340000000000,
+      "executedQuoteNotional": "2510.70226305 USDT",
+      "quoteCommission": "2.51070226 USDT"
     },
     {
       "clientOrderId": "O-20250104-020400-001-001-335",
@@ -45648,7 +46548,11 @@
       "avgPx": 57505.00,
       "slippage": 0.00,
       "createdTime": 1735956240000000000,
-      "tsLast": 1735956300000000000
+      "tsLast": 1735956300000000000,
+      "sizingReferencePrice": 57505.00,
+      "estimatedQuoteNotional": "2499.51233000 USDT",
+      "executedQuoteNotional": "2499.51233000 USDT",
+      "quoteCommission": "2.49951233 USDT"
     },
     {
       "clientOrderId": "O-20250104-020500-001-001-336",
@@ -45665,7 +46569,9 @@
       "avgPx": 57361.24,
       "slippage": 0.00,
       "createdTime": 1735956300000000000,
-      "tsLast": 1735957200000000000
+      "tsLast": 1735957200000000000,
+      "executedQuoteNotional": "2493.26365784 USDT",
+      "quoteCommission": "2.49326366 USDT"
     },
     {
       "clientOrderId": "O-20250104-020500-001-001-337",
@@ -45681,7 +46587,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735956300000000000,
-      "tsLast": 1735957200000000000
+      "tsLast": 1735957200000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250104-025400-001-001-338",
@@ -45698,7 +46606,11 @@
       "avgPx": 57255.00,
       "slippage": 0.00,
       "createdTime": 1735959240000000000,
-      "tsLast": 1735959300000000000
+      "tsLast": 1735959300000000000,
+      "sizingReferencePrice": 57255.00,
+      "estimatedQuoteNotional": "2499.46702500 USDT",
+      "executedQuoteNotional": "2499.46702500 USDT",
+      "quoteCommission": "2.49946702 USDT"
     },
     {
       "clientOrderId": "O-20250104-025500-001-001-339",
@@ -45715,7 +46627,9 @@
       "avgPx": 57111.86,
       "slippage": 0.00,
       "createdTime": 1735959300000000000,
-      "tsLast": 1735960980000000000
+      "tsLast": 1735960980000000000,
+      "executedQuoteNotional": "2493.21824830 USDT",
+      "quoteCommission": "2.49321825 USDT"
     },
     {
       "clientOrderId": "O-20250104-025500-001-001-340",
@@ -45731,7 +46645,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735959300000000000,
-      "tsLast": 1735960980000000000
+      "tsLast": 1735960980000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250104-032500-001-001-341",
@@ -45748,7 +46664,11 @@
       "avgPx": 57005.00,
       "slippage": 0.00,
       "createdTime": 1735961100000000000,
-      "tsLast": 1735961160000000000
+      "tsLast": 1735961160000000000,
+      "sizingReferencePrice": 57005.00,
+      "estimatedQuoteNotional": "2499.44123000 USDT",
+      "executedQuoteNotional": "2499.44123000 USDT",
+      "quoteCommission": "2.49944123 USDT"
     },
     {
       "clientOrderId": "O-20250104-032600-001-001-343",
@@ -45764,7 +46684,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735961160000000000,
-      "tsLast": 1735963200000000000
+      "tsLast": 1735963200000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250104-032600-001-001-342",
@@ -45781,7 +46703,9 @@
       "avgPx": 56862.49,
       "slippage": 0.00,
       "createdTime": 1735961160000000000,
-      "tsLast": 1735963200000000000
+      "tsLast": 1735963200000000000,
+      "executedQuoteNotional": "2493.19273654 USDT",
+      "quoteCommission": "2.49319274 USDT"
     },
     {
       "clientOrderId": "O-20250104-044100-001-001-344",
@@ -45798,7 +46722,11 @@
       "avgPx": 57005.00,
       "slippage": 0.00,
       "createdTime": 1735965660000000000,
-      "tsLast": 1735965720000000000
+      "tsLast": 1735965720000000000,
+      "sizingReferencePrice": 57005.00,
+      "estimatedQuoteNotional": "2499.38422500 USDT",
+      "executedQuoteNotional": "2499.38422500 USDT",
+      "quoteCommission": "2.49938422 USDT"
     },
     {
       "clientOrderId": "O-20250104-044200-001-001-345",
@@ -45814,7 +46742,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735965720000000000,
-      "tsLast": 1735966920000000000
+      "tsLast": 1735966920000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250104-044200-001-001-346",
@@ -45831,7 +46761,9 @@
       "avgPx": 57261.52,
       "slippage": 0.00,
       "createdTime": 1735965720000000000,
-      "tsLast": 1735966920000000000
+      "tsLast": 1735966920000000000,
+      "executedQuoteNotional": "2510.63134440 USDT",
+      "quoteCommission": "2.51063134 USDT"
     },
     {
       "clientOrderId": "O-20250104-050400-001-001-347",
@@ -45848,7 +46780,11 @@
       "avgPx": 57255.00,
       "slippage": 0.00,
       "createdTime": 1735967040000000000,
-      "tsLast": 1735967400000000000
+      "tsLast": 1735967400000000000,
+      "sizingReferencePrice": 57255.00,
+      "estimatedQuoteNotional": "2499.40977000 USDT",
+      "executedQuoteNotional": "2499.40977000 USDT",
+      "quoteCommission": "2.49940977 USDT"
     },
     {
       "clientOrderId": "O-20250104-051000-001-001-348",
@@ -45865,7 +46801,9 @@
       "avgPx": 57111.86,
       "slippage": 0.00,
       "createdTime": 1735967400000000000,
-      "tsLast": 1735968060000000000
+      "tsLast": 1735968060000000000,
+      "executedQuoteNotional": "2493.16113644 USDT",
+      "quoteCommission": "2.49316114 USDT"
     },
     {
       "clientOrderId": "O-20250104-051000-001-001-349",
@@ -45881,7 +46819,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735967400000000000,
-      "tsLast": 1735968060000000000
+      "tsLast": 1735968060000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250104-052900-001-001-350",
@@ -45898,7 +46838,11 @@
       "avgPx": 57255.00,
       "slippage": 0.00,
       "createdTime": 1735968540000000000,
-      "tsLast": 1735968600000000000
+      "tsLast": 1735968600000000000,
+      "sizingReferencePrice": 57255.00,
+      "estimatedQuoteNotional": "2499.40977000 USDT",
+      "executedQuoteNotional": "2499.40977000 USDT",
+      "quoteCommission": "2.49940977 USDT"
     },
     {
       "clientOrderId": "O-20250104-053000-001-001-351",
@@ -45915,7 +46859,9 @@
       "avgPx": 57111.86,
       "slippage": 0.00,
       "createdTime": 1735968600000000000,
-      "tsLast": 1735969200000000000
+      "tsLast": 1735969200000000000,
+      "executedQuoteNotional": "2493.16113644 USDT",
+      "quoteCommission": "2.49316114 USDT"
     },
     {
       "clientOrderId": "O-20250104-053000-001-001-352",
@@ -45931,7 +46877,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735968600000000000,
-      "tsLast": 1735969200000000000
+      "tsLast": 1735969200000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250104-054600-001-001-353",
@@ -45948,7 +46896,11 @@
       "avgPx": 57005.00,
       "slippage": 0.00,
       "createdTime": 1735969560000000000,
-      "tsLast": 1735969680000000000
+      "tsLast": 1735969680000000000,
+      "sizingReferencePrice": 57005.00,
+      "estimatedQuoteNotional": "2499.38422500 USDT",
+      "executedQuoteNotional": "2499.38422500 USDT",
+      "quoteCommission": "2.49938422 USDT"
     },
     {
       "clientOrderId": "O-20250104-054800-001-001-355",
@@ -45965,7 +46917,9 @@
       "avgPx": 57261.52,
       "slippage": 0.00,
       "createdTime": 1735969680000000000,
-      "tsLast": 1735970700000000000
+      "tsLast": 1735970700000000000,
+      "executedQuoteNotional": "2510.63134440 USDT",
+      "quoteCommission": "2.51063134 USDT"
     },
     {
       "clientOrderId": "O-20250104-054800-001-001-354",
@@ -45981,7 +46935,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735969680000000000,
-      "tsLast": 1735970700000000000
+      "tsLast": 1735970700000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250104-060700-001-001-356",
@@ -45998,7 +46954,11 @@
       "avgPx": 57255.00,
       "slippage": 0.00,
       "createdTime": 1735970820000000000,
-      "tsLast": 1735970880000000000
+      "tsLast": 1735970880000000000,
+      "sizingReferencePrice": 57255.00,
+      "estimatedQuoteNotional": "2499.35251500 USDT",
+      "executedQuoteNotional": "2499.35251500 USDT",
+      "quoteCommission": "2.49935252 USDT"
     },
     {
       "clientOrderId": "O-20250104-060800-001-001-357",
@@ -46014,7 +46974,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735970880000000000,
-      "tsLast": 1735976640000000000
+      "tsLast": 1735976640000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250104-060800-001-001-358",
@@ -46031,7 +46993,9 @@
       "avgPx": 57512.65,
       "slippage": 0.00,
       "createdTime": 1735970880000000000,
-      "tsLast": 1735976640000000000
+      "tsLast": 1735976640000000000,
+      "executedQuoteNotional": "2510.59971045 USDT",
+      "quoteCommission": "2.51059971 USDT"
     },
     {
       "clientOrderId": "O-20250104-074900-001-001-359",
@@ -46047,7 +47011,11 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735976940000000000,
-      "tsLast": 1735977840000000000
+      "tsLast": 1735977840000000000,
+      "sizingReferencePrice": 57505.00,
+      "estimatedQuoteNotional": "2499.39732000 USDT",
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250104-082400-001-001-360",
@@ -46064,7 +47032,11 @@
       "avgPx": 57755.00,
       "slippage": 0.00,
       "createdTime": 1735979040000000000,
-      "tsLast": 1735979100000000000
+      "tsLast": 1735979100000000000,
+      "sizingReferencePrice": 57755.00,
+      "estimatedQuoteNotional": "2499.40538000 USDT",
+      "executedQuoteNotional": "2499.40538000 USDT",
+      "quoteCommission": "2.49940538 USDT"
     },
     {
       "clientOrderId": "O-20250104-082500-001-001-361",
@@ -46081,7 +47053,9 @@
       "avgPx": 57610.61,
       "slippage": 0.00,
       "createdTime": 1735979100000000000,
-      "tsLast": 1735979640000000000
+      "tsLast": 1735979640000000000,
+      "executedQuoteNotional": "2493.15675836 USDT",
+      "quoteCommission": "2.49315676 USDT"
     },
     {
       "clientOrderId": "O-20250104-082500-001-001-362",
@@ -46097,7 +47071,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735979100000000000,
-      "tsLast": 1735979640000000000
+      "tsLast": 1735979640000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250104-090000-001-001-363",
@@ -46114,7 +47090,11 @@
       "avgPx": 57505.00,
       "slippage": 0.00,
       "createdTime": 1735981200000000000,
-      "tsLast": 1735981320000000000
+      "tsLast": 1735981320000000000,
+      "sizingReferencePrice": 57505.00,
+      "estimatedQuoteNotional": "2499.33981500 USDT",
+      "executedQuoteNotional": "2499.33981500 USDT",
+      "quoteCommission": "2.49933982 USDT"
     },
     {
       "clientOrderId": "O-20250104-090200-001-001-365",
@@ -46131,7 +47111,9 @@
       "avgPx": 57763.77,
       "slippage": 0.00,
       "createdTime": 1735981320000000000,
-      "tsLast": 1735984320000000000
+      "tsLast": 1735984320000000000,
+      "executedQuoteNotional": "2510.58673551 USDT",
+      "quoteCommission": "2.51058674 USDT"
     },
     {
       "clientOrderId": "O-20250104-090200-001-001-364",
@@ -46147,7 +47129,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735981320000000000,
-      "tsLast": 1735984320000000000
+      "tsLast": 1735984320000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250104-101000-001-001-366",
@@ -46164,7 +47148,11 @@
       "avgPx": 57505.00,
       "slippage": 0.00,
       "createdTime": 1735985400000000000,
-      "tsLast": 1735985520000000000
+      "tsLast": 1735985520000000000,
+      "sizingReferencePrice": 57505.00,
+      "estimatedQuoteNotional": "2499.39732000 USDT",
+      "executedQuoteNotional": "2499.39732000 USDT",
+      "quoteCommission": "2.49939732 USDT"
     },
     {
       "clientOrderId": "O-20250104-101200-001-001-367",
@@ -46180,7 +47168,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735985520000000000,
-      "tsLast": 1735986480000000000
+      "tsLast": 1735986480000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250104-101200-001-001-368",
@@ -46197,7 +47187,9 @@
       "avgPx": 57763.77,
       "slippage": 0.00,
       "createdTime": 1735985520000000000,
-      "tsLast": 1735986480000000000
+      "tsLast": 1735986480000000000,
+      "executedQuoteNotional": "2510.64449928 USDT",
+      "quoteCommission": "2.51064450 USDT"
     },
     {
       "clientOrderId": "O-20250104-102900-001-001-369",
@@ -46214,7 +47206,11 @@
       "avgPx": 57755.00,
       "slippage": 0.00,
       "createdTime": 1735986540000000000,
-      "tsLast": 1735986600000000000
+      "tsLast": 1735986600000000000,
+      "sizingReferencePrice": 57755.00,
+      "estimatedQuoteNotional": "2499.40538000 USDT",
+      "executedQuoteNotional": "2499.40538000 USDT",
+      "quoteCommission": "2.49940538 USDT"
     },
     {
       "clientOrderId": "O-20250104-103000-001-001-370",
@@ -46231,7 +47227,9 @@
       "avgPx": 57610.61,
       "slippage": 0.00,
       "createdTime": 1735986600000000000,
-      "tsLast": 1735986840000000000
+      "tsLast": 1735986840000000000,
+      "executedQuoteNotional": "2493.15675836 USDT",
+      "quoteCommission": "2.49315676 USDT"
     },
     {
       "clientOrderId": "O-20250104-103000-001-001-371",
@@ -46247,7 +47245,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735986600000000000,
-      "tsLast": 1735986840000000000
+      "tsLast": 1735986840000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250104-104300-001-001-372",
@@ -46264,7 +47264,11 @@
       "avgPx": 57505.00,
       "slippage": 0.00,
       "createdTime": 1735987380000000000,
-      "tsLast": 1735987500000000000
+      "tsLast": 1735987500000000000,
+      "sizingReferencePrice": 57505.00,
+      "estimatedQuoteNotional": "2499.33981500 USDT",
+      "executedQuoteNotional": "2499.33981500 USDT",
+      "quoteCommission": "2.49933982 USDT"
     },
     {
       "clientOrderId": "O-20250104-104500-001-001-373",
@@ -46281,7 +47285,9 @@
       "avgPx": 57361.24,
       "slippage": 0.00,
       "createdTime": 1735987500000000000,
-      "tsLast": 1735988220000000000
+      "tsLast": 1735988220000000000,
+      "executedQuoteNotional": "2493.09157412 USDT",
+      "quoteCommission": "2.49309157 USDT"
     },
     {
       "clientOrderId": "O-20250104-104500-001-001-374",
@@ -46297,7 +47303,9 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1735987500000000000,
-      "tsLast": 1735988220000000000
+      "tsLast": 1735988220000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250104-111100-001-001-376",
@@ -46313,7 +47321,9 @@
       "status": "accepted",
       "slippage": 0,
       "createdTime": 1735989060000000000,
-      "tsLast": 1735989060000000000
+      "tsLast": 1735989060000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     },
     {
       "clientOrderId": "O-20250104-111100-001-001-375",
@@ -46330,7 +47340,11 @@
       "avgPx": 57501.30,
       "slippage": -3.70,
       "createdTime": 1735989060000000000,
-      "tsLast": 1735989060000000000
+      "tsLast": 1735989060000000000,
+      "sizingReferencePrice": 57505.00,
+      "estimatedQuoteNotional": "2499.33981500 USDT",
+      "executedQuoteNotional": "2499.17900190 USDT",
+      "quoteCommission": "2.49917900 USDT"
     },
     {
       "clientOrderId": "O-20250104-111100-001-001-377",
@@ -46346,7 +47360,9 @@
       "status": "accepted",
       "slippage": 0,
       "createdTime": 1735989060000000000,
-      "tsLast": 1735989060000000000
+      "tsLast": 1735989060000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
     }
   ],
   "fills": [
@@ -49306,7 +50322,8 @@
       "realizedReturn": 0.0024954500529545005295450053,
       "tsOpened": 1735689840000000000,
       "tsClosed": 1735691760000000000,
-      "duration": "00:32:00"
+      "duration": "00:32:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-2",
@@ -49322,7 +50339,8 @@
       "realizedReturn": -0.0044975496955236011534356145,
       "tsOpened": 1735692300000000000,
       "tsClosed": 1735693260000000000,
-      "duration": "00:16:00"
+      "duration": "00:16:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-3",
@@ -49338,7 +50356,8 @@
       "realizedReturn": -0.0044974500549705000696473938,
       "tsOpened": 1735694400000000000,
       "tsClosed": 1735696140000000000,
-      "duration": "00:29:00"
+      "duration": "00:29:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-4",
@@ -49354,7 +50373,8 @@
       "realizedReturn": -0.0044974500549705000696473938,
       "tsOpened": 1735696740000000000,
       "tsClosed": 1735697760000000000,
-      "duration": "00:17:00"
+      "duration": "00:17:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-5",
@@ -49370,7 +50390,8 @@
       "realizedReturn": 0.0024955501966002331094363016,
       "tsOpened": 1735698420000000000,
       "tsClosed": 1735700100000000000,
-      "duration": "00:28:00"
+      "duration": "00:28:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-6",
@@ -49386,7 +50407,8 @@
       "realizedReturn": 0.0024954500569385783402737077,
       "tsOpened": 1735700820000000000,
       "tsClosed": 1735701780000000000,
-      "duration": "00:16:00"
+      "duration": "00:16:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-7",
@@ -49402,7 +50424,8 @@
       "realizedReturn": -0.004497549697267625930950464,
       "tsOpened": 1735702920000000000,
       "tsClosed": 1735703460000000000,
-      "duration": "00:09:00"
+      "duration": "00:09:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-8",
@@ -49418,7 +50441,8 @@
       "realizedReturn": -0.0044974500529664193983058038,
       "tsOpened": 1735705080000000000,
       "tsClosed": 1735709580000000000,
-      "duration": "01:15:00"
+      "duration": "01:15:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-9",
@@ -49434,7 +50458,8 @@
       "realizedReturn": 0.0024955501966002331094363016,
       "tsOpened": 1735710060000000000,
       "tsClosed": 1735712880000000000,
-      "duration": "00:47:00"
+      "duration": "00:47:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-10",
@@ -49450,7 +50475,8 @@
       "realizedReturn": -0.0044974900091598401433890114,
       "tsOpened": 1735713240000000000,
       "tsClosed": 1735713840000000000,
-      "duration": "00:10:00"
+      "duration": "00:10:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-11",
@@ -49466,7 +50492,8 @@
       "realizedReturn": -0.0044974500549624986293177371,
       "tsOpened": 1735714620000000000,
       "tsClosed": 1735716000000000000,
-      "duration": "00:23:00"
+      "duration": "00:23:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-12",
@@ -49482,7 +50509,8 @@
       "realizedReturn": -0.004497550194668122551572506,
       "tsOpened": 1735716660000000000,
       "tsClosed": 1735718160000000000,
-      "duration": "00:25:00"
+      "duration": "00:25:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-13",
@@ -49498,7 +50526,8 @@
       "realizedReturn": 0.0024954495521185720892859589,
       "tsOpened": 1735719480000000000,
       "tsClosed": 1735721940000000000,
-      "duration": "00:41:00"
+      "duration": "00:41:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-14",
@@ -49514,7 +50543,8 @@
       "realizedReturn": -0.0044974495525346046263586183,
       "tsOpened": 1735722360000000000,
       "tsClosed": 1735722780000000000,
-      "duration": "00:07:00"
+      "duration": "00:07:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-15",
@@ -49530,7 +50560,8 @@
       "realizedReturn": -0.0044974495525346046263586183,
       "tsOpened": 1735724640000000000,
       "tsClosed": 1735724880000000000,
-      "duration": "00:04:00"
+      "duration": "00:04:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-16",
@@ -49546,7 +50577,8 @@
       "realizedReturn": 0.0024955507058321576611306704,
       "tsOpened": 1735726380000000000,
       "tsClosed": 1735728000000000000,
-      "duration": "00:27:00"
+      "duration": "00:27:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-17",
@@ -49562,7 +50594,8 @@
       "realizedReturn": -0.004497550706024173808920635,
       "tsOpened": 1735729080000000000,
       "tsClosed": 1735730700000000000,
-      "duration": "00:27:00"
+      "duration": "00:27:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-18",
@@ -49578,7 +50611,8 @@
       "realizedReturn": 0.0024954490338924763547386562,
       "tsOpened": 1735731360000000000,
       "tsClosed": 1735732080000000000,
-      "duration": "00:12:00"
+      "duration": "00:12:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-19",
@@ -49594,7 +50628,8 @@
       "realizedReturn": 0.0024955507058321576611306704,
       "tsOpened": 1735732620000000000,
       "tsClosed": 1735737180000000000,
-      "duration": "01:16:00"
+      "duration": "01:16:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-20",
@@ -49610,7 +50645,8 @@
       "realizedReturn": 0.0024954495521185720892859589,
       "tsOpened": 1735737540000000000,
       "tsClosed": 1735739160000000000,
-      "duration": "00:27:00"
+      "duration": "00:27:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-21",
@@ -49626,7 +50662,8 @@
       "realizedReturn": -0.0044975501969122847088266841,
       "tsOpened": 1735742340000000000,
       "tsClosed": 1735745160000000000,
-      "duration": "00:47:00"
+      "duration": "00:47:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-22",
@@ -49642,7 +50679,8 @@
       "realizedReturn": 0.0024955501974803322634957708,
       "tsOpened": 1735746120000000000,
       "tsClosed": 1735748700000000000,
-      "duration": "00:43:00"
+      "duration": "00:43:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-23",
@@ -49658,7 +50696,8 @@
       "realizedReturn": -0.0044975501969122847088266841,
       "tsOpened": 1735749120000000000,
       "tsClosed": 1735750680000000000,
-      "duration": "00:26:00"
+      "duration": "00:26:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-24",
@@ -49674,7 +50713,8 @@
       "realizedReturn": 0.0024955501959202008593726465,
       "tsOpened": 1735750920000000000,
       "tsClosed": 1735759140000000000,
-      "duration": "02:17:00"
+      "duration": "02:17:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-25",
@@ -49690,7 +50730,8 @@
       "realizedReturn": -0.0044975501969122847088266841,
       "tsOpened": 1735762020000000000,
       "tsClosed": 1735766040000000000,
-      "duration": "01:07:00"
+      "duration": "01:07:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-26",
@@ -49706,7 +50747,8 @@
       "realizedReturn": 0.0024955913669577613861033117,
       "tsOpened": 1735766340000000000,
       "tsClosed": 1735768020000000000,
-      "duration": "00:28:00"
+      "duration": "00:28:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-27",
@@ -49722,7 +50764,8 @@
       "realizedReturn": -0.0044974500549544965487448055,
       "tsOpened": 1735768200000000000,
       "tsClosed": 1735770120000000000,
-      "duration": "00:32:00"
+      "duration": "00:32:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-28",
@@ -49738,7 +50781,8 @@
       "realizedReturn": -0.0044975501991565362019681755,
       "tsOpened": 1735770540000000000,
       "tsClosed": 1735772100000000000,
-      "duration": "00:26:00"
+      "duration": "00:26:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-29",
@@ -49754,7 +50798,8 @@
       "realizedReturn": -0.0044975501974003828952952269,
       "tsOpened": 1735774320000000000,
       "tsClosed": 1735775580000000000,
-      "duration": "00:21:00"
+      "duration": "00:21:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-30",
@@ -49770,7 +50815,8 @@
       "realizedReturn": 0.0024955501943600073481076383,
       "tsOpened": 1735777800000000000,
       "tsClosed": 1735778700000000000,
-      "duration": "00:15:00"
+      "duration": "00:15:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-31",
@@ -49786,7 +50832,8 @@
       "realizedReturn": 0.0024954500569067300595552079,
       "tsOpened": 1735778880000000000,
       "tsClosed": 1735779660000000000,
-      "duration": "00:13:00"
+      "duration": "00:13:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-32",
@@ -49802,7 +50849,8 @@
       "realizedReturn": 0.0024954500569067300595552079,
       "tsOpened": 1735782480000000000,
       "tsClosed": 1735783680000000000,
-      "duration": "00:20:00"
+      "duration": "00:20:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-33",
@@ -49818,7 +50866,8 @@
       "realizedReturn": 0.0024954920482431468660029443,
       "tsOpened": 1735783740000000000,
       "tsClosed": 1735784580000000000,
-      "duration": "00:14:00"
+      "duration": "00:14:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-34",
@@ -49834,7 +50883,8 @@
       "realizedReturn": 0.0024954505489104943595296156,
       "tsOpened": 1735784760000000000,
       "tsClosed": 1735786080000000000,
-      "duration": "00:22:00"
+      "duration": "00:22:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-35",
@@ -49850,7 +50900,8 @@
       "realizedReturn": 0.0024955492056945723409858013,
       "tsOpened": 1735786200000000000,
       "tsClosed": 1735786980000000000,
-      "duration": "00:13:00"
+      "duration": "00:13:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-36",
@@ -49866,7 +50917,8 @@
       "realizedReturn": 0.0024955492056945723409858013,
       "tsOpened": 1735787280000000000,
       "tsClosed": 1735788540000000000,
-      "duration": "00:21:00"
+      "duration": "00:21:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-37",
@@ -49882,7 +50934,8 @@
       "realizedReturn": -0.0044974510352564131220171798,
       "tsOpened": 1735788660000000000,
       "tsClosed": 1735789140000000000,
-      "duration": "00:08:00"
+      "duration": "00:08:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-38",
@@ -49898,7 +50951,8 @@
       "realizedReturn": 0.0024954510322921439842675785,
       "tsOpened": 1735790160000000000,
       "tsClosed": 1735794420000000000,
-      "duration": "01:11:00"
+      "duration": "01:11:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-39",
@@ -49914,7 +50968,8 @@
       "realizedReturn": -0.0044975487253293104792854506,
       "tsOpened": 1735794780000000000,
       "tsClosed": 1735795260000000000,
-      "duration": "00:08:00"
+      "duration": "00:08:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-40",
@@ -49930,7 +50985,8 @@
       "realizedReturn": -0.0044975487253293104792854506,
       "tsOpened": 1735797840000000000,
       "tsClosed": 1735799100000000000,
-      "duration": "00:21:00"
+      "duration": "00:21:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-41",
@@ -49946,7 +51002,8 @@
       "realizedReturn": -0.0044975487260733645774032618,
       "tsOpened": 1735801380000000000,
       "tsClosed": 1735801920000000000,
-      "duration": "00:09:00"
+      "duration": "00:09:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-42",
@@ -49962,7 +51019,8 @@
       "realizedReturn": 0.0024954880154520093128443294,
       "tsOpened": 1735803480000000000,
       "tsClosed": 1735805220000000000,
-      "duration": "00:29:00"
+      "duration": "00:29:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-43",
@@ -49978,7 +51036,8 @@
       "realizedReturn": -0.0044974204686974167878024748,
       "tsOpened": 1735806000000000000,
       "tsClosed": 1735806600000000000,
-      "duration": "00:10:00"
+      "duration": "00:10:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-44",
@@ -49994,7 +51053,8 @@
       "realizedReturn": 0.002495451510926346404738201,
       "tsOpened": 1735807440000000000,
       "tsClosed": 1735808040000000000,
-      "duration": "00:10:00"
+      "duration": "00:10:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-45",
@@ -50010,7 +51070,8 @@
       "realizedReturn": 0.0024955482590474538325772047,
       "tsOpened": 1735810440000000000,
       "tsClosed": 1735812180000000000,
-      "duration": "00:29:00"
+      "duration": "00:29:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-46",
@@ -50026,7 +51087,8 @@
       "realizedReturn": -0.0044975482552510206519584298,
       "tsOpened": 1735813140000000000,
       "tsClosed": 1735813560000000000,
-      "duration": "00:07:00"
+      "duration": "00:07:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-47",
@@ -50042,7 +51104,8 @@
       "realizedReturn": 0.002495451510926346404738201,
       "tsOpened": 1735814040000000000,
       "tsClosed": 1735815600000000000,
-      "duration": "00:26:00"
+      "duration": "00:26:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-48",
@@ -50058,7 +51121,8 @@
       "realizedReturn": 0.0024955643804918956624619277,
       "tsOpened": 1735815780000000000,
       "tsClosed": 1735817640000000000,
-      "duration": "00:31:00"
+      "duration": "00:31:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-49",
@@ -50074,7 +51138,8 @@
       "realizedReturn": 0.0024954519755075313134478086,
       "tsOpened": 1735818600000000000,
       "tsClosed": 1735819380000000000,
-      "duration": "00:13:00"
+      "duration": "00:13:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-50",
@@ -50090,7 +51155,8 @@
       "realizedReturn": -0.0044975477967416810418793557,
       "tsOpened": 1735819500000000000,
       "tsClosed": 1735820940000000000,
-      "duration": "00:24:00"
+      "duration": "00:24:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-51",
@@ -50106,7 +51172,8 @@
       "realizedReturn": -0.0044975477967416810418793557,
       "tsOpened": 1735821540000000000,
       "tsClosed": 1735824120000000000,
-      "duration": "00:43:00"
+      "duration": "00:43:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-52",
@@ -50122,7 +51189,8 @@
       "realizedReturn": -0.0044975477924851669831097477,
       "tsOpened": 1735825020000000000,
       "tsClosed": 1735825260000000000,
-      "duration": "00:04:00"
+      "duration": "00:04:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-53",
@@ -50138,7 +51206,8 @@
       "realizedReturn": 0.0024954519738993150354230628,
       "tsOpened": 1735825740000000000,
       "tsClosed": 1735828320000000000,
-      "duration": "00:43:00"
+      "duration": "00:43:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-54",
@@ -50154,7 +51223,8 @@
       "realizedReturn": 0.002495547792629185983248398,
       "tsOpened": 1735830420000000000,
       "tsClosed": 1735830900000000000,
-      "duration": "00:08:00"
+      "duration": "00:08:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-55",
@@ -50170,7 +51240,8 @@
       "realizedReturn": 0.0024954524339657275680796722,
       "tsOpened": 1735831200000000000,
       "tsClosed": 1735832880000000000,
-      "duration": "00:28:00"
+      "duration": "00:28:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-56",
@@ -50186,7 +51257,8 @@
       "realizedReturn": -0.0044975478155202012517967238,
       "tsOpened": 1735833000000000000,
       "tsClosed": 1735835100000000000,
-      "duration": "00:35:00"
+      "duration": "00:35:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-57",
@@ -50202,7 +51274,8 @@
       "realizedReturn": -0.0044975473390319155814256684,
       "tsOpened": 1735838700000000000,
       "tsClosed": 1735842000000000000,
-      "duration": "00:55:00"
+      "duration": "00:55:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-58",
@@ -50218,7 +51291,8 @@
       "realizedReturn": -0.0044975473422763343904346511,
       "tsOpened": 1735842900000000000,
       "tsClosed": 1735843800000000000,
-      "duration": "00:15:00"
+      "duration": "00:15:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-59",
@@ -50234,7 +51308,8 @@
       "realizedReturn": 0.0024955473412441796255146237,
       "tsOpened": 1735844160000000000,
       "tsClosed": 1735846140000000000,
-      "duration": "00:33:00"
+      "duration": "00:33:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-60",
@@ -50250,7 +51325,8 @@
       "realizedReturn": 0.002495452880267363651188132,
       "tsOpened": 1735846260000000000,
       "tsClosed": 1735846860000000000,
-      "duration": "00:10:00"
+      "duration": "00:10:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-61",
@@ -50266,7 +51342,8 @@
       "realizedReturn": 0.0024955862054312237373095071,
       "tsOpened": 1735847040000000000,
       "tsClosed": 1735849380000000000,
-      "duration": "00:39:00"
+      "duration": "00:39:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-62",
@@ -50282,7 +51359,8 @@
       "realizedReturn": -0.0044974645263798905347552514,
       "tsOpened": 1735849800000000000,
       "tsClosed": 1735850220000000000,
-      "duration": "00:07:00"
+      "duration": "00:07:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-63",
@@ -50298,7 +51376,8 @@
       "realizedReturn": -0.0044974533219914099936823469,
       "tsOpened": 1735854120000000000,
       "tsClosed": 1735854420000000000,
-      "duration": "00:05:00"
+      "duration": "00:05:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-64",
@@ -50314,7 +51393,8 @@
       "realizedReturn": 0.0024954533229555641853601943,
       "tsOpened": 1735855140000000000,
       "tsClosed": 1735856520000000000,
-      "duration": "00:23:00"
+      "duration": "00:23:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-65",
@@ -50330,7 +51410,8 @@
       "realizedReturn": 0.0024955922738921365360947796,
       "tsOpened": 1735856640000000000,
       "tsClosed": 1735859940000000000,
-      "duration": "00:55:00"
+      "duration": "00:55:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-66",
@@ -50346,7 +51427,8 @@
       "realizedReturn": 0.0024954537545620533317360248,
       "tsOpened": 1735860180000000000,
       "tsClosed": 1735860540000000000,
-      "duration": "00:06:00"
+      "duration": "00:06:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-67",
@@ -50362,7 +51444,8 @@
       "realizedReturn": 0.0024955460321436514869706888,
       "tsOpened": 1735860720000000000,
       "tsClosed": 1735863000000000000,
-      "duration": "00:38:00"
+      "duration": "00:38:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-68",
@@ -50378,7 +51461,8 @@
       "realizedReturn": -0.0044975460310554932078200367,
       "tsOpened": 1735863660000000000,
       "tsClosed": 1735864200000000000,
-      "duration": "00:09:00"
+      "duration": "00:09:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-69",
@@ -50394,7 +51478,8 @@
       "realizedReturn": 0.0024954497335691390315733247,
       "tsOpened": 1735864800000000000,
       "tsClosed": 1735866480000000000,
-      "duration": "00:28:00"
+      "duration": "00:28:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-70",
@@ -50410,7 +51495,8 @@
       "realizedReturn": -0.0044974541784597247457633438,
       "tsOpened": 1735866780000000000,
       "tsClosed": 1735867080000000000,
-      "duration": "00:05:00"
+      "duration": "00:05:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-71",
@@ -50426,7 +51512,8 @@
       "realizedReturn": -0.0044975460310554932078200367,
       "tsOpened": 1735867500000000000,
       "tsClosed": 1735868340000000000,
-      "duration": "00:14:00"
+      "duration": "00:14:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-72",
@@ -50442,7 +51529,8 @@
       "realizedReturn": 0.0024955317648467776274861576,
       "tsOpened": 1735868520000000000,
       "tsClosed": 1735869060000000000,
-      "duration": "00:09:00"
+      "duration": "00:09:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-73",
@@ -50458,7 +51546,8 @@
       "realizedReturn": 0.0024955460321436514869706888,
       "tsOpened": 1735870440000000000,
       "tsClosed": 1735871520000000000,
-      "duration": "00:18:00"
+      "duration": "00:18:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-74",
@@ -50474,7 +51563,8 @@
       "realizedReturn": -0.0044974541799559633418044244,
       "tsOpened": 1735871640000000000,
       "tsClosed": 1735872660000000000,
-      "duration": "00:17:00"
+      "duration": "00:17:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-75",
@@ -50490,7 +51580,8 @@
       "realizedReturn": 0.0024954541793958735706158983,
       "tsOpened": 1735873560000000000,
       "tsClosed": 1735876680000000000,
-      "duration": "00:52:00"
+      "duration": "00:52:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-76",
@@ -50506,7 +51597,8 @@
       "realizedReturn": -0.0044975456104285718363476139,
       "tsOpened": 1735876920000000000,
       "tsClosed": 1735877700000000000,
-      "duration": "00:13:00"
+      "duration": "00:13:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-77",
@@ -50522,7 +51614,8 @@
       "realizedReturn": 0.0024954541793958735706158983,
       "tsOpened": 1735878060000000000,
       "tsClosed": 1735879080000000000,
-      "duration": "00:17:00"
+      "duration": "00:17:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-78",
@@ -50538,7 +51631,8 @@
       "realizedReturn": 0.00249550583777697143344194,
       "tsOpened": 1735879380000000000,
       "tsClosed": 1735880280000000000,
-      "duration": "00:15:00"
+      "duration": "00:15:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-79",
@@ -50554,7 +51648,8 @@
       "realizedReturn": -0.0044975372330817404706265722,
       "tsOpened": 1735880640000000000,
       "tsClosed": 1735881000000000000,
-      "duration": "00:06:00"
+      "duration": "00:06:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-80",
@@ -50570,7 +51665,8 @@
       "realizedReturn": 0.0024955456122728517943566798,
       "tsOpened": 1735882440000000000,
       "tsClosed": 1735886460000000000,
-      "duration": "01:07:00"
+      "duration": "01:07:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-81",
@@ -50586,7 +51682,8 @@
       "realizedReturn": -0.0044974545978092670607873533,
       "tsOpened": 1735886940000000000,
       "tsClosed": 1735889220000000000,
-      "duration": "00:38:00"
+      "duration": "00:38:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-82",
@@ -50602,7 +51699,8 @@
       "realizedReturn": -0.0044975456116727475562505207,
       "tsOpened": 1735890240000000000,
       "tsClosed": 1735895640000000000,
-      "duration": "01:30:00"
+      "duration": "01:30:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-83",
@@ -50618,7 +51716,8 @@
       "realizedReturn": 0.0024954541772875088641890093,
       "tsOpened": 1735898160000000000,
       "tsClosed": 1735899720000000000,
-      "duration": "00:26:00"
+      "duration": "00:26:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-84",
@@ -50634,7 +51733,8 @@
       "realizedReturn": -0.0044975456116727475562505207,
       "tsOpened": 1735900080000000000,
       "tsClosed": 1735900260000000000,
-      "duration": "00:03:00"
+      "duration": "00:03:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-85",
@@ -50650,7 +51750,8 @@
       "realizedReturn": -0.0044975456129169777866890319,
       "tsOpened": 1735900680000000000,
       "tsClosed": 1735900800000000000,
-      "duration": "00:02:00"
+      "duration": "00:02:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-86",
@@ -50666,7 +51767,8 @@
       "realizedReturn": -0.0044975611246663728900345518,
       "tsOpened": 1735901820000000000,
       "tsClosed": 1735907040000000000,
-      "duration": "01:27:00"
+      "duration": "01:27:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-87",
@@ -50682,7 +51784,8 @@
       "realizedReturn": 0.002495545611152608136880204,
       "tsOpened": 1735907640000000000,
       "tsClosed": 1735910040000000000,
-      "duration": "00:40:00"
+      "duration": "00:40:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-88",
@@ -50698,7 +51801,8 @@
       "realizedReturn": -0.004497458681932003156827432,
       "tsOpened": 1735910100000000000,
       "tsClosed": 1735913100000000000,
-      "duration": "00:50:00"
+      "duration": "00:50:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-89",
@@ -50714,7 +51818,8 @@
       "realizedReturn": -0.004497545614161262531245596,
       "tsOpened": 1735914780000000000,
       "tsClosed": 1735915020000000000,
-      "duration": "00:04:00"
+      "duration": "00:04:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-90",
@@ -50730,7 +51835,8 @@
       "realizedReturn": 0.002495545611152608136880204,
       "tsOpened": 1735915920000000000,
       "tsClosed": 1735918440000000000,
-      "duration": "00:42:00"
+      "duration": "00:42:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-91",
@@ -50746,7 +51852,8 @@
       "realizedReturn": 0.0024954545945567048322111562,
       "tsOpened": 1735918560000000000,
       "tsClosed": 1735919280000000000,
-      "duration": "00:12:00"
+      "duration": "00:12:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-92",
@@ -50762,7 +51869,8 @@
       "realizedReturn": 0.0024955452006296920323697528,
       "tsOpened": 1735919520000000000,
       "tsClosed": 1735920300000000000,
-      "duration": "00:13:00"
+      "duration": "00:13:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-93",
@@ -50778,7 +51886,8 @@
       "realizedReturn": 0.0024954550051098996089283671,
       "tsOpened": 1735921200000000000,
       "tsClosed": 1735921920000000000,
-      "duration": "00:12:00"
+      "duration": "00:12:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-94",
@@ -50794,7 +51903,8 @@
       "realizedReturn": 0.0024954550051098996089283671,
       "tsOpened": 1735923540000000000,
       "tsClosed": 1735925460000000000,
-      "duration": "00:32:00"
+      "duration": "00:32:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-95",
@@ -50810,7 +51920,8 @@
       "realizedReturn": 0.002495544792988620328817004,
       "tsOpened": 1735925580000000000,
       "tsClosed": 1735926420000000000,
-      "duration": "00:14:00"
+      "duration": "00:14:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-96",
@@ -50826,7 +51937,8 @@
       "realizedReturn": 0.0024954554068075489322748003,
       "tsOpened": 1735926840000000000,
       "tsClosed": 1735927740000000000,
-      "duration": "00:15:00"
+      "duration": "00:15:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-97",
@@ -50842,7 +51954,8 @@
       "realizedReturn": -0.0044975119906080557011817378,
       "tsOpened": 1735927860000000000,
       "tsClosed": 1735928400000000000,
-      "duration": "00:09:00"
+      "duration": "00:09:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-98",
@@ -50858,7 +51971,8 @@
       "realizedReturn": -0.004497538629560629311884851,
       "tsOpened": 1735928880000000000,
       "tsClosed": 1735931640000000000,
-      "duration": "00:46:00"
+      "duration": "00:46:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-99",
@@ -50874,7 +51988,8 @@
       "realizedReturn": 0.0024955392465546253843757813,
       "tsOpened": 1735932240000000000,
       "tsClosed": 1735934580000000000,
-      "duration": "00:39:00"
+      "duration": "00:39:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-100",
@@ -50890,7 +52005,8 @@
       "realizedReturn": -0.0044974558028121379180166999,
       "tsOpened": 1735934880000000000,
       "tsClosed": 1735935180000000000,
-      "duration": "00:05:00"
+      "duration": "00:05:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-101",
@@ -50906,7 +52022,8 @@
       "realizedReturn": 0.0024954557977511230327017477,
       "tsOpened": 1735936260000000000,
       "tsClosed": 1735937400000000000,
-      "duration": "00:19:00"
+      "duration": "00:19:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-102",
@@ -50922,7 +52039,8 @@
       "realizedReturn": -0.0044975440031731270640709053,
       "tsOpened": 1735937760000000000,
       "tsClosed": 1735938300000000000,
-      "duration": "00:09:00"
+      "duration": "00:09:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-103",
@@ -50938,7 +52056,8 @@
       "realizedReturn": -0.0044974797561844789012195594,
       "tsOpened": 1735938540000000000,
       "tsClosed": 1735940160000000000,
-      "duration": "00:27:00"
+      "duration": "00:27:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-104",
@@ -50954,7 +52073,8 @@
       "realizedReturn": 0.0024954558000435753230489826,
       "tsOpened": 1735941660000000000,
       "tsClosed": 1735943220000000000,
-      "duration": "00:26:00"
+      "duration": "00:26:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-105",
@@ -50970,7 +52090,8 @@
       "realizedReturn": -0.0044974561894379889060244077,
       "tsOpened": 1735944720000000000,
       "tsClosed": 1735945380000000000,
-      "duration": "00:11:00"
+      "duration": "00:11:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-106",
@@ -50986,7 +52107,8 @@
       "realizedReturn": 0.0024954561864213146551959535,
       "tsOpened": 1735945800000000000,
       "tsClosed": 1735946640000000000,
-      "duration": "00:14:00"
+      "duration": "00:14:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-107",
@@ -51002,7 +52124,8 @@
       "realizedReturn": 0.0024955436209445491684372191,
       "tsOpened": 1735946760000000000,
       "tsClosed": 1735947240000000000,
-      "duration": "00:08:00"
+      "duration": "00:08:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-108",
@@ -51018,7 +52141,8 @@
       "realizedReturn": 0.0024955436209445491684372191,
       "tsOpened": 1735947840000000000,
       "tsClosed": 1735953420000000000,
-      "duration": "01:33:00"
+      "duration": "01:33:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-109",
@@ -51034,7 +52158,8 @@
       "realizedReturn": 0.0024954565722147028602527353,
       "tsOpened": 1735953540000000000,
       "tsClosed": 1735955340000000000,
-      "duration": "00:30:00"
+      "duration": "00:30:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-110",
@@ -51050,7 +52175,8 @@
       "realizedReturn": -0.0044974565698581690933286974,
       "tsOpened": 1735956300000000000,
       "tsClosed": 1735957200000000000,
-      "duration": "00:15:00"
+      "duration": "00:15:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-111",
@@ -51066,7 +52192,8 @@
       "realizedReturn": -0.0044975436193242037269925575,
       "tsOpened": 1735959300000000000,
       "tsClosed": 1735960980000000000,
-      "duration": "00:28:00"
+      "duration": "00:28:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-112",
@@ -51082,7 +52209,8 @@
       "realizedReturn": -0.0044974561894379889060244077,
       "tsOpened": 1735961160000000000,
       "tsClosed": 1735963200000000000,
-      "duration": "00:34:00"
+      "duration": "00:34:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-113",
@@ -51098,7 +52226,8 @@
       "realizedReturn": 0.002495456191814605855568285,
       "tsOpened": 1735965720000000000,
       "tsClosed": 1735966920000000000,
-      "duration": "00:20:00"
+      "duration": "00:20:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-114",
@@ -51114,7 +52243,8 @@
       "realizedReturn": -0.0044975436220688214721990144,
       "tsOpened": 1735967400000000000,
       "tsClosed": 1735968060000000000,
-      "duration": "00:11:00"
+      "duration": "00:11:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-115",
@@ -51130,7 +52260,8 @@
       "realizedReturn": -0.0044975436220688214721990144,
       "tsOpened": 1735968600000000000,
       "tsClosed": 1735969200000000000,
-      "duration": "00:10:00"
+      "duration": "00:10:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-116",
@@ -51146,7 +52277,8 @@
       "realizedReturn": 0.002495456191814605855568285,
       "tsOpened": 1735969680000000000,
       "tsClosed": 1735970700000000000,
-      "duration": "00:17:00"
+      "duration": "00:17:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-117",
@@ -51162,7 +52294,8 @@
       "realizedReturn": 0.0024955436188240137066059287,
       "tsOpened": 1735970880000000000,
       "tsClosed": 1735976640000000000,
-      "duration": "01:36:00"
+      "duration": "01:36:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-118",
@@ -51178,7 +52311,8 @@
       "realizedReturn": -0.0044975432436654193326574339,
       "tsOpened": 1735979100000000000,
       "tsClosed": 1735979640000000000,
-      "duration": "00:09:00"
+      "duration": "00:09:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-119",
@@ -51194,7 +52328,8 @@
       "realizedReturn": 0.002495456565196997832005489,
       "tsOpened": 1735981320000000000,
       "tsClosed": 1735984320000000000,
-      "duration": "00:50:00"
+      "duration": "00:50:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-120",
@@ -51210,7 +52345,8 @@
       "realizedReturn": 0.0024954565687059310762164056,
       "tsOpened": 1735985520000000000,
       "tsClosed": 1735986480000000000,
-      "duration": "00:16:00"
+      "duration": "00:16:00",
+      "exitReason": "target"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-121",
@@ -51226,7 +52362,8 @@
       "realizedReturn": -0.0044975432436654193326574339,
       "tsOpened": 1735986600000000000,
       "tsClosed": 1735986840000000000,
-      "duration": "00:04:00"
+      "duration": "00:04:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-122",
@@ -51242,7 +52379,8 @@
       "realizedReturn": -0.0044974565693460935002949969,
       "tsOpened": 1735987500000000000,
       "tsClosed": 1735988220000000000,
-      "duration": "00:12:00"
+      "duration": "00:12:00",
+      "exitReason": "stop"
     },
     {
       "positionId": "bx-market:v2/SIM/BTCUSDT-RoundNumberBid-001-123",
@@ -51255,7 +52393,7 @@
       "avgPxOpen": 57501.30,
       "realizedPnl": "-2.49917900 USDT",
       "unrealizedPnl": "0.99139103 USDT",
-      "realizedReturn": 0,
+      "realizedReturn": -0.0009999999992397503345876683,
       "tsOpened": 1735989060000000000
     }
   ],

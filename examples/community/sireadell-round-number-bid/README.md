@@ -36,7 +36,7 @@ resting limit order at a computed level rather than a market order on a signal.
 
 ## Reproduce
 
-Engine commit `a0e400c` (main, 12 Dec 2026). From the repository root:
+Engine 1.0.1 (main `9a6856b`, 21 Dec 2026). From the repository root:
 
 ```sh
 # 1. check the document
