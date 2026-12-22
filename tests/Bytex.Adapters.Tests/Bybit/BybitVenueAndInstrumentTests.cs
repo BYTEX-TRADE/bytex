@@ -262,4 +262,53 @@ public sealed class BybitVenueAndInstrumentTests
         // Spot reports minOrderAmt and the derivative categories minNotionalValue; reading one must not lose the other.
         Assert.Equal(new Money(5m, Currencies.USDT), provider.Find(MarketKey.Parse("bx-market:v2/BYBIT/BTCUSDT-PERP"))!.MinNotional);
     }
+
+    [Fact]
+    public async Task Repeated_instruments_info_cursor_fails_instead_of_looping_forever()
+    {
+        int calls = 0;
+        using CancellationTokenSource cts = new();
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", "/v5/market/instruments-info", _ =>
+            {
+                if (Interlocked.Increment(ref calls) >= 5)
+                {
+                    cts.Cancel();
+                }
+
+                return StubResponse.Json(BybitPayloads.LinearInstrumentsPage1);
+            })
+            .Handle);
+        using BybitHttp http = Http(server, BybitProductType.Linear);
+        BybitInstrumentProvider provider = new(http, BybitProductType.Linear);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => provider.LoadAllAsync(cts.Token));
+
+        Assert.Equal(2, server.RequestsTo("/v5/market/instruments-info").Count);
+    }
+
+    [Fact]
+    public async Task Repeated_risk_limit_cursor_fails_instead_of_looping_forever()
+    {
+        int calls = 0;
+        using CancellationTokenSource cts = new();
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", "/v5/market/instruments-info", BybitPayloads.LinearInstrumentsPage1.Replace("cursor-page-2", string.Empty, StringComparison.Ordinal))
+            .On("GET", BybitVenue.RiskLimitPath, _ =>
+            {
+                if (Interlocked.Increment(ref calls) >= 5)
+                {
+                    cts.Cancel();
+                }
+
+                return StubResponse.Json(BybitPayloads.LinearRiskLimits.Replace("\"nextPageCursor\": \"\"", "\"nextPageCursor\": \"tier-cursor-1\"", StringComparison.Ordinal));
+            })
+            .Handle);
+        using BybitHttp http = Http(server, BybitProductType.Linear);
+        BybitInstrumentProvider provider = new(http, BybitProductType.Linear);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => provider.LoadAllAsync(cts.Token));
+
+        Assert.Equal(2, server.RequestsTo(BybitVenue.RiskLimitPath).Count);
+    }
 }
