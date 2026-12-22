@@ -280,7 +280,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
             await EnsureAsync(response, "LIST", full, ct).ConfigureAwait(false);
 
             string xml = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            XDocument document = XDocument.Parse(xml);
+            XDocument document = XDocument.Parse(xml.TrimStart());
             XElement root = document.Root ?? throw new InvalidDataException("Empty bucket listing.");
             if (root.Name.LocalName != "ListBucketResult")
             {
@@ -433,9 +433,10 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         string code = string.Empty;
         try
         {
-            if (body.Length > 0 && body.TrimStart().StartsWith('<'))
+            string trimmed = body.TrimStart();
+            if (trimmed.StartsWith('<'))
             {
-                XDocument document = XDocument.Parse(body);
+                XDocument document = XDocument.Parse(trimmed);
                 if (document.Root is { Name.LocalName: "Error" } error
                     && error.Elements(error.Name.Namespace + "Code").ToArray() is [{ HasElements: false } value])
                 {
