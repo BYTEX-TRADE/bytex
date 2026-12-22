@@ -1,0 +1,15 @@
+{
+  "strategyId": "grdsky-pullback-atr",
+  "venue": "BINANCE",
+  "symbol": "BTCUSDT",
+  "timeframe": "4h",
+  "from": "2024-01-01T00:00:00Z",
+  "to": "2025-01-01T00:00:00Z",
+  "bars": 2196,
+  "returnPercent": 9.57,
+  "maxDrawdownPercent": 2.42,
+  "positions": 25,
+  "winRatePercent": 44,
+  "profitFactor": 2.14,
+  "note": "Summary of the full backtest run; headline metrics only, so the result stays reviewable in the pull request."
+}
