@@ -103,7 +103,10 @@ public sealed class TwapSchedule : OrderSchedule
             return;
         }
 
-        Slicing slicing = Slicing.For(order, instrument, horizon, interval);
+        Price? referencePrice = order.Price
+            ?? Cache.Price(order.MarketKey, order.IsBuy ? PriceType.Ask : PriceType.Bid)
+            ?? Cache.Price(order.MarketKey, PriceType.Last);
+        Slicing slicing = Slicing.For(order, instrument, horizon, interval, referencePrice);
         _working[order.ClientOrderId] = slicing;
         Log.LogInformation(
             "{Algorithm} working {ClientOrderId}: {Quantity} in {Slices} of {Slice} every {Interval} over {Horizon}",
@@ -207,7 +210,7 @@ public sealed class TwapSchedule : OrderSchedule
 
         public decimal Remaining { get; private set; }
 
-        public static Slicing For(Order order, Instrument instrument, TimeSpan horizon, TimeSpan interval)
+        public static Slicing For(Order order, Instrument instrument, TimeSpan horizon, TimeSpan interval, Price? referencePrice = null)
         {
             decimal total = order.Quantity.Value;
             byte precision = order.IsQuoteQuantity ? order.Quantity.Precision : instrument.SizePrecision;
@@ -218,6 +221,23 @@ public sealed class TwapSchedule : OrderSchedule
             }
 
             decimal minimum = (order.IsQuoteQuantity ? instrument.MinNotional?.Amount : instrument.MinQuantity?.Value) ?? step;
+            if (!order.IsQuoteQuantity && !order.IsReduceOnly && instrument.MinNotional is { } minNotional && !instrument.Multiplier.IsZero)
+            {
+                decimal? notionalFloor = null;
+                if (instrument.IsInverse && minNotional.Currency.Equals(instrument.QuoteCurrency))
+                {
+                    notionalFloor = minNotional.Amount / instrument.Multiplier.Value;
+                }
+                else if (!instrument.IsInverse && minNotional.Currency.Equals(instrument.QuoteCurrency) && referencePrice is { Value: > 0m } px)
+                {
+                    notionalFloor = minNotional.Amount / (px.Value * instrument.Multiplier.Value);
+                }
+
+                if (notionalFloor is { } floor && floor > minimum)
+                {
+                    minimum = floor;
+                }
+            }
             decimal minimumLots = Math.Max(1m, decimal.Ceiling(minimum / step));
             decimal lots = decimal.Floor(total / step);
             decimal intervals = decimal.Ceiling(horizon.Ticks / (decimal)interval.Ticks);
