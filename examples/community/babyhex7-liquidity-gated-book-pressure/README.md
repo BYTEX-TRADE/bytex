@@ -14,26 +14,33 @@ book every second and uses them three ways:
 The question it answers, and that a candle strategy cannot: *how much of a signal's edge survives the book you
 actually trade into, and at what size does it stop surviving?*
 
-## Result, out of sample (the headline): it loses
+## Result, out of sample (the headline): it loses, in two separate years
 
 The parameters were locked on 2024 by a rule written down before the grid ran ([`research/PROTOCOL.md`](research/PROTOCOL.md)),
 then run once on the twelve 2025 days. This is that run: [`backtest.json`](backtest.json) and
 [`result.json.gz`](result.json.gz) (the engine's `result.json`, gzipped because its per-second equity curve makes it
 96 MB; `gunzip -k result.json.gz` restores it byte for byte, SHA-256 `8df54cb3…39b95c3`).
 
-| Figure (USDT unless stated) | Out-of-sample 2025 | In-sample 2024, same parameters |
-|---|---:|---:|
-| Starting equity | 100,000.00 | 100,000.00 |
-| Ending equity | **95,417.71** | 107,330.87 |
-| Net PnL | **−4,582.29 (−4.58 %)** | +7,330.87 (+7.33 %) |
-| Commissions | 4,695.67 | 4,818.30 |
-| Funding paid (−) / received (+) | −8.87 | −49.45 |
-| Gross before commissions | +113.38 | +12,149.18 |
-| Max drawdown | 6,577.46 (6.51 %) | 1.80 % |
-| Trades (long / short) | 96 (49 / 47) | 95 (50 / 45) |
-| Win rate | 34.4 % | 49.5 % |
-| Orders / fills | 198 / 312 | — |
-| Months positive | 3 of 12 | 7 of 12 |
+| Figure (USDT unless stated) | **Out-of-sample 2025** (reported run) | Second holdout 2026 | In-sample 2024 |
+|---|---:|---:|---:|
+| Days | 12 | 11 | 12 |
+| Starting equity | 100,000.00 | 100,000.00 | 100,000.00 |
+| Ending equity | **95,417.71** | 95,598.88 | 107,330.87 |
+| Net PnL | **−4,582.29 (−4.58 %)** | −4,401.12 (−4.40 %) | +7,330.87 (+7.33 %) |
+| Commissions | 4,695.67 | 4,177.31 | 4,818.30 |
+| Funding paid (−) / received (+) | −8.87 | +1.80 | −49.45 |
+| Gross before commissions | +113.38 | −223.81 | +12,149.18 |
+| Max drawdown | 6,577.46 (6.51 %) | 4,651.36 (4.64 %) | 1.80 % |
+| Trades (long / short) | 96 (49 / 47) | 86 (44 / 42) | 95 (50 / 45) |
+| Win rate | 34.4 % | 37.2 % | 49.5 % |
+| Orders / fills | 198 / 312 | 191 / 282 | — |
+| Months positive | 3 of 12 | 4 of 11 | 7 of 12 |
+
+The 2026 column is the same `backtest.json` with only the catalog changed
+([`backtest-holdout-2026.json`](backtest-holdout-2026.json), summary in
+[`research/holdout-2026-summary.txt`](research/holdout-2026-summary.txt)). It was declared in the protocol before
+the 2026 data was read, and run once after the decision in *Research* §6 not to build a revised version. December
+2026 is left out because Binance had not yet published that month's funding archive.
 
 Figures a reviewer can check in `result.json`: `currencies[0].endingBalance` = 95417.70782383,
 `currencies[0].totalCommissions` = 4695.6719261, `currencies[0].maxDrawdownPercent` = 6.507…, `trades.closedPositions`
@@ -43,8 +50,8 @@ The run is deterministic: run twice, the two `result.json` files hash the same w
 files with `prepare-data.sh` and running it a third time gives the same hash, `39e977e9…fe4357`. A fresh
 `result.json` differs from the one here only in `runStarted`, `runFinished` and `elapsedSeconds`.
 
-**Reading.** Out of sample the signal had no edge left: gross +113 USDT on 96 trades, about zero, so the loss is the
-commissions. The in-sample profit leaned on one month (August 2024, +3,296 of +7,331) and on a parameter at the edge of
+**Reading.** Out of sample the signal had no edge left, in either year: gross +113 USDT on 96 trades in 2025 and
+−224 on 86 in 2026, about zero, so the loss is the commissions. The in-sample profit leaned on one month (August 2024, +3,296 of +7,331) and on a parameter at the edge of
 the grid (pressure 0.3 was the highest level tried). The edge position was known when the parameters were locked;
 the monthly split was only looked at after the out-of-sample run. What does hold up is the measurement of
 execution, below.
@@ -59,11 +66,14 @@ execution, below.
 | Funding source | Binance's published settled rates, `data.binance.vision/data/futures/um/monthly/fundingRate/BTCUSDT/` |
 | In-sample | 2024-01-01 … 2024-12-01, 12 days (all research and parameter choice) |
 | Out-of-sample | 2025-01-01 … 2025-12-01, 12 days, run once with locked parameters |
+| Second holdout | 2026-01-01 … 2026-11-01, 11 days, same locked parameters, run once |
 | Venue model | `bookType: L2`: market orders walk the replayed book (`applied: bookDepth, partialFills, funding`) |
 | Account | margin, 100,000 USDT, leverage 1 (the strategy never holds more than 0.5x equity) |
 
-Every downloaded file is pinned by SHA-256 in [`data.sha256`](data.sha256): 24 perpetual book days, 24 funding
-months and the 24 spot book days of the first version.
+Every downloaded file is pinned by SHA-256 in [`data.sha256`](data.sha256): 35 perpetual book days, 35 funding
+months and the 24 spot book days of the first version. `prepare-data.sh` builds the 2024 and 2025 catalogs; for 2026,
+run its perpetual `prep` call once more with `--catalog ./data-lgbp/catalog-perp-2026` and `--dates` set to the first
+day of each month from 2026-01-01 to 2026-11-01.
 The funding archives' hashes are the ones Binance publishes beside each file.
 
 ## Rules
@@ -226,6 +236,27 @@ and a risk governor halted on one day stays halted for the rest of the run. The 
 signals refused). The strategy now takes its time from `OrderBook.TsLast` and skips unchanged books;
 [`tests/SessionGapTests.cs`](tests/SessionGapTests.cs) fails without the fix. Every number in this README was
 produced after it; [`research/PROTOCOL.md`](research/PROTOCOL.md) records what was rerun.
+
+### 6. Was a revised version worth building? No
+
+After 2025 lost, [`research/perp_event_study.py`](research/perp_event_study.py) measured on the raw 2024 and 2025
+perpetual files whether any breakout condition (range 30 / 60 / 240 min × pressure bucket × depth state × horizon
+30 min … 4 h) moved more than the 10 bps round-trip cost in **both** years
+([`research/perp-event-study-results.txt`](research/perp-event-study-results.txt)). None did.
+
+| Breakout of the 60-minute range, strong pressure (> 0.3), deep book | 2024 | 2025 |
+|---|---:|---:|
+| Events | 44 | 67 |
+| Signed return after 30 min | +6.3 bps | +3.4 bps |
+| after 60 min | +6.9 bps | +10.4 bps |
+| after 120 min | +6.7 bps | +9.8 bps |
+| after 240 min | +9.7 bps | +4.5 bps |
+
+Strong book pressure does point the right way, in both years and at every horizon, but by less than a taker round
+trip costs and within the noise of a few dozen events. A revised taker version would have been fitted to noise. A
+maker version could halve the cost, but one-second snapshots without trades cannot say honestly when a resting order
+fills or how badly it is picked off. So the strategy stays as submitted, and the 2026 holdout was spent on it
+unchanged.
 
 ### Tests
 

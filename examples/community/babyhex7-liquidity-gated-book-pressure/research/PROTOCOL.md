@@ -66,3 +66,17 @@ signal treats 2024 and 2025 together as in-sample. A new holdout is declared her
 first day of every month of **2026** (2026-01-01 … 2026-12-01, Binance USDT-M BTCUSDT book_snapshot_25, same
 pipeline). It is downloaded but no backtest reads it until a revised version is locked with its own written rule.
 It is then run once and reported as is, next to the 2025 result, whatever it shows.
+
+## Decision on a revised version, and what the 2026 holdout is used for (2026-12-22, ~06:55 UTC)
+
+Before writing any revised strategy, `perp_event_study.py` measured on the raw 2024 and 2025 perpetual files
+whether any breakout condition (range 30 / 60 / 240 min x pressure bucket x depth state x horizon 30 min … 4 h)
+moved more than the 10 bps round-trip cost in **both** years (`perp-event-study-results.txt`). None did. Strong
+pressure (> 0.3) pointed the right way in both years at every horizon, but by 2 to 10 bps, under the cost and inside
+the noise of ~50 to 90 events per cell. A revised taker version would have been fitted to noise, and a maker version
+cannot be judged honestly on one-second snapshots without trades (no queue, no adverse selection). So there is no
+revised version.
+
+The 2026 holdout is therefore used for the **unchanged** version: `backtest.json` with its locked parameters, run
+once on 2026, reported beside 2025. Eleven days, 2026-01-01 … 2026-11-01: Binance has not yet published the
+December 2026 funding archive, and the funding data comes from published archives only.

@@ -1,0 +1,54 @@
+{
+  "engine": {
+    "runId": "lgbp-holdout-2026",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "margin",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "bookType": "L2"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data-lgbp/catalog-perp-2026",
+      "dataKind": "book_depth",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP"
+    },
+    {
+      "catalogPath": "./data-lgbp/catalog-perp-2026",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Babyhex7.LiquidityGatedBookPressure.LiquidityGatedBookPressure",
+      "payload": {
+        "strategyId": "LGBP-001",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP",
+        "allowShort": true,
+        "breakoutMinutes": 30,
+        "pressureThreshold": 0.3,
+        "targetR": 2.0,
+        "depthQualityRatio": 0.5
+      }
+    }
+  ],
+  "outputDirectory": "./reports-lgbp",
+  "chunkSize": 20000
+}

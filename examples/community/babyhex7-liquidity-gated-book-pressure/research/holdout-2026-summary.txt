@@ -1,0 +1,7 @@
+Backtest lgbp-holdout-2026 (BACKTESTER-001)
+  Period:      2026-01-01T00:00:00.0080000Z -> 2026-11-01T23:59:59.9763770Z
+  Iterations:  950314 in 42.036s
+  Orders:      191   Positions: 86 (closed 86, open 0)
+  Win rate:    37.2 %   Winners: 32   Losers: 54   Avg duration: 01:38:48.3601234
+  [USDT] start 100,000.00  end 95,598.87702788  pnl -4,401.12297212 (-4.40%)  realized -4,401.12297212  unrealized 0.00  fees 4,177.31175035
+           max drawdown 4,651.35517632 (4.64%)  sharpe -9.55  sortino -8.76  profit factor 0.55  expectancy -51.20
