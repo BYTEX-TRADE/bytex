@@ -33,6 +33,28 @@ public sealed class KucoinFuturesExecutionClientTests
     /// <summary>One contract of XBTUSDTM, in XBT.</summary>
     private const decimal Contract = 0.001m;
 
+    [Fact]
+    public async Task Adopted_futures_order_change_without_client_oid_matches_by_venue_order_id()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var adopted = rig.Orders.Limit(rig.Contract.Id, OrderSide.Buy, rig.Qty(0.084m), rig.Px(84000m));
+        TrackedOrders.Accept(adopted, rig.Client.AccountId, "492813530635034624");
+        rig.Track(adopted);
+
+        var sentinel = rig.Track(rig.Orders.Market(rig.Contract.Id, OrderSide.Sell, rig.Qty(0.01m)));
+
+        // Private stream delivers a match with empty clientOid, followed by a sentinel event.
+        await rig.Session.SendTextAsync(Match(new ClientOrderId("PLACEHOLDER"), "21", "FUT-ADOPTED-1")
+            .Replace("\"clientOid\":\"PLACEHOLDER\"", "\"clientOid\":\"\"", StringComparison.Ordinal));
+        await rig.Session.SendTextAsync(Match(sentinel.ClientOrderId, "10", "FUT-SENTINEL-1")
+            .Replace("492813530635034624", "492813530635034999", StringComparison.Ordinal));
+
+        OrderFilled first = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal(adopted.ClientOrderId, first.ClientOrderId);
+        Assert.Equal(new VenueOrderId("492813530635034624"), first.VenueOrderId);
+        Assert.Equal(0.021m, first.LastQty.Value);
+    }
+
     [Theory]
     [InlineData(TimeInForce.Fok)]
     [InlineData(TimeInForce.Gtd)]

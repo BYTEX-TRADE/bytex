@@ -223,14 +223,15 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
     private void HandleOrderChange(JsonElement o)
     {
         string clientOid = o.Str("clientOid");
-        if (clientOid.Length == 0)
+        string orderId = o.Str("orderId");
+        if (clientOid.Length == 0 && orderId.Length == 0)
         {
             return;
         }
 
         // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
         // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(clientOid, o.Str("orderId")) is not { } order)
+        if (OrderPlacedHere(clientOid.Length > 0 ? clientOid : null, orderId) is not { } order)
         {
             return;
         }
