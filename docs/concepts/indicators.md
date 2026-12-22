@@ -14,6 +14,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | EMA | `ExponentialMovingAverage(period)` | `Value` |
 | WMA | `WeightedMovingAverage(period)` | `Value` |
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |
+| TEMA | `TripleExponentialMovingAverage(period)` | `Value` |
 | HMA | `HullMovingAverage(period)` | `Value` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
@@ -40,6 +41,15 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+TEMA is Mulloy's triple exponential average, `3 * EMA - 3 * EMA(EMA) +
+EMA(EMA(EMA))`, with every stage seeded by its first input like the engine EMA
+and DEMA, so `IsInitialized` flips on the Nth input and a period of 1 hands
+each input back unchanged. The extra stage cancels the lag one order further
+than DEMA: on a steady quadratic trend the TEMA sits on the curve while the
+DEMA still trails it. The same cancellation overshoots after a sharp step
+before settling on the new level, so a cross rule built on TEMA should expect
+readings briefly beyond the price that produced them.
 
 ### Ichimoku: which cloud
 

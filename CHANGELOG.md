@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- TEMA (triple exponential moving average) indicator: `TripleExponentialMovingAverage` in Bytex.Indicators, the `TEMA` factory name, and the `ind.tema` document node.
+
 ## [1.0.1]
 
 ### Engine and SDK
