@@ -300,6 +300,53 @@ public sealed class ShippedArtifactsTests
         Assert.Contains("examples/Bytex.Examples/Bytex.Examples.csproj", checked_);
     }
 
+    /// <summary>
+    /// Being in the repository is not the same as being in the image: a project the build stage names, or one that
+    /// project pulls in, fails the build when no COPY brought it over or .dockerignore kept it out. A solution file is
+    /// followed into every project it lists, because restoring it restores all of them.
+    /// </summary>
+    [Fact]
+    public void Every_project_the_image_builds_is_copied_into_its_build_stage()
+    {
+        TimeSpan limit = TimeSpan.FromSeconds(5);
+        string buildStage = RepoRoot.Read("Dockerfile").Split("\nFROM ").Single(s => s.Contains("RUN dotnet publish", StringComparison.Ordinal));
+        string[] ignoredFolders = RepoRoot.Read(".dockerignore")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(l => l.EndsWith('/') && !l.Contains('*', StringComparison.Ordinal))
+            .ToArray();
+        string[] copied = Regex.Matches(buildStage, @"^COPY (?<sources>.+) \S+", RegexOptions.Multiline, limit)
+            .SelectMany(m => m.Groups["sources"].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            .ToArray();
+
+        Queue<string> pending = new(Regex.Matches(buildStage, @"^RUN dotnet (?:restore|publish) (?<path>\S+)", RegexOptions.Multiline, limit)
+            .Select(m => m.Groups["path"].Value));
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        List<string> missing = new();
+        while (pending.TryDequeue(out string? path))
+        {
+            if (!seen.Add(path))
+            {
+                continue;
+            }
+
+            bool reached = copied.Any(c => c == path || (c.EndsWith('/') && path.StartsWith(c, StringComparison.Ordinal)));
+            if (!reached || ignoredFolders.Any(i => path.StartsWith(i, StringComparison.Ordinal)))
+            {
+                missing.Add(path);
+            }
+
+            string folder = path.Contains('/', StringComparison.Ordinal) ? path[..path.LastIndexOf('/')] : ".";
+            foreach (Match reference in Regex.Matches(RepoRoot.Read(path), @"<Project(?:Reference Include| Path)=""(?<path>[^""]+)""", RegexOptions.None, limit))
+            {
+                string target = RepoRoot.Combine(folder, reference.Groups["path"].Value.Replace('\\', '/'));
+                pending.Enqueue(Path.GetRelativePath(RepoRoot.Path, target).Replace('\\', '/'));
+            }
+        }
+
+        Assert.Contains("src/Bytex.Core/Bytex.Core.csproj", seen);
+        Assert.True(missing.Count == 0, $"the image builds {string.Join(", ", missing)}, which never reaches its build stage");
+    }
+
     [Fact]
     public void The_image_starts_the_cli_under_the_name_it_is_built_as()
     {
