@@ -465,7 +465,10 @@ public sealed class GateDeliveryInstrumentProvider : InstrumentProviderBase
             return;
         }
 
-        if (item.ValueKind == JsonValueKind.Object && Parse(item) is { } instrument && instrument.Id == id)
+        if (item.ValueKind == JsonValueKind.Object
+            && item.Str("type").Equals(GateFuturesVenue.LinearType, StringComparison.Ordinal)
+            && Parse(item) is { } instrument
+            && instrument.Id == id)
         {
             Add(instrument);
         }
