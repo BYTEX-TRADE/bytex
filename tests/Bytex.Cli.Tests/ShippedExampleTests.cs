@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Bytex.Backtest;
 using Bytex.Core.Serialization;
+using Bytex.Data;
 using Bytex.Live;
 
 namespace Bytex.Cli.Tests;
@@ -121,6 +122,40 @@ public sealed class ShippedExampleTests
         if (root.TryGetProperty("venues", out _))
         {
             Assert.NotNull(JsonSerializer.Deserialize<BacktestRunConfig>(json, BytexJson.Options));
+            return;
+        }
+
+        if (root.TryGetProperty("kind", out _)
+            && root.TryGetProperty("id", out JsonElement instrumentId)
+            && instrumentId.GetString()?.StartsWith("bx-market:", StringComparison.Ordinal) == true)
+        {
+            // A pinned instrument definition a submission ships for `catalog add-instrument`.
+            Assert.NotNull(InstrumentJson.Deserialize(json));
+            return;
+        }
+
+        if (root.TryGetProperty("runId", out JsonElement runId)
+            && root.TryGetProperty("currencies", out JsonElement currencies)
+            && root.TryGetProperty("trades", out JsonElement trades))
+        {
+            // A community strategy ships the result.json its backtest wrote (examples/community/README.md).
+            // It is evidence, not a configuration or a document, so it is checked as a result: named run,
+            // at least one currency with balances, and a trade summary. Anything less is a malformed result,
+            // not a document that failed to parse.
+            Assert.False(string.IsNullOrWhiteSpace(runId.GetString()), $"{relative} is a result with no run id");
+            Assert.Equal(JsonValueKind.Array, currencies.ValueKind);
+            Assert.NotEmpty(currencies.EnumerateArray());
+            foreach (JsonElement currency in currencies.EnumerateArray())
+            {
+                Assert.False(
+                    string.IsNullOrWhiteSpace(currency.GetProperty("currency").GetString()),
+                    $"{relative} has a currency row with no currency");
+                Assert.True(currency.TryGetProperty("startingBalance", out _), $"{relative} has no starting balance");
+                Assert.True(currency.TryGetProperty("endingBalance", out _), $"{relative} has no ending balance");
+            }
+
+            Assert.Equal(JsonValueKind.Object, trades.ValueKind);
+            Assert.True(trades.TryGetProperty("totalPositions", out _), $"{relative} has no position count");
             return;
         }
 

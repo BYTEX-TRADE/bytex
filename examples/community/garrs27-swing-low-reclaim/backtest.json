@@ -1,0 +1,35 @@
+{
+    "data": [
+        {
+            "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/12/last/provider",
+            "catalogPath": "./catalog",
+            "dataKind": "bars"
+        }
+    ],
+    "engine": {
+        "runId": "garrs27-swing-low-reclaim",
+        "tradingRuntime": {
+            "moduleHostId": "BACKTESTER-001"
+        }
+    },
+    "outputDirectory": "./reports",
+    "strategies": [
+        {
+            "name": "Swing-low reclaim in an uptrend",
+            "payload": {
+                "documentPath": "./examples/community/garrs27-swing-low-reclaim/strategy.json",
+                "strategyId": "garrs27-swing-low-reclaim-001"
+            },
+            "providerId": "bytex.document"
+        }
+    ],
+    "venues": [
+        {
+            "accountType": "cash",
+            "startingBalances": [
+                "100000 USDT"
+            ],
+            "venue": "BINANCE"
+        }
+    ]
+}

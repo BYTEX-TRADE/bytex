@@ -1,0 +1,424 @@
+{
+    "candleSeriesDefinitions": [
+        {
+            "aggregation": "hour",
+            "instrument": "primary",
+            "priceType": "last",
+            "ref": "main",
+            "source": "provider",
+            "step": 12
+        }
+    ],
+    "description": "Long-only SOLUSDT 12-hour strategy. Buys when the close reclaims 2 percent above the last confirmed swing low while price is above its 50-bar EMA but no more than 6 percent stretched above it. The stop sits half an ATR under the swing low, the target is 2R, the stop moves to breakeven after 1R, and a position is closed after 28 bars. A six-bar cooldown after a losing close and a 2 percent daily-loss guard gate new entries.",
+    "edges": [
+        {
+            "from": "bars:bars",
+            "to": "swing:bars"
+        },
+        {
+            "from": "swing:low",
+            "to": "reclaimLevel:a"
+        },
+        {
+            "from": "bars:close",
+            "to": "reclaim:value"
+        },
+        {
+            "from": "reclaimLevel:value",
+            "to": "reclaim:reference"
+        },
+        {
+            "from": "bars:bars",
+            "to": "trend:bars"
+        },
+        {
+            "from": "bars:close",
+            "to": "trendOk:a"
+        },
+        {
+            "from": "trend:value",
+            "to": "trendOk:b"
+        },
+        {
+            "from": "bars:close",
+            "to": "stretch:value"
+        },
+        {
+            "from": "trend:value",
+            "to": "stretch:reference"
+        },
+        {
+            "from": "stretch:value",
+            "to": "notChasing:a"
+        },
+        {
+            "from": "bars:bars",
+            "to": "atr:bars"
+        },
+        {
+            "from": "atr:value",
+            "to": "atrBuffer:a"
+        },
+        {
+            "from": "swing:low",
+            "to": "stopLevel:a"
+        },
+        {
+            "from": "atrBuffer:value",
+            "to": "stopLevel:b"
+        },
+        {
+            "from": "cooldown:ok",
+            "to": "guards:a"
+        },
+        {
+            "from": "dailyLoss:ok",
+            "to": "guards:b"
+        },
+        {
+            "from": "reclaim:out",
+            "to": "entry:a"
+        },
+        {
+            "from": "trendOk:out",
+            "to": "entry:b"
+        },
+        {
+            "from": "notChasing:out",
+            "to": "entry:c"
+        },
+        {
+            "from": "guards:out",
+            "to": "entry:d"
+        },
+        {
+            "from": "entry:out",
+            "to": "buy:trigger"
+        },
+        {
+            "from": "stopLevel:value",
+            "to": "buy:stop"
+        },
+        {
+            "from": "atr:value",
+            "to": "buy:atr"
+        },
+        {
+            "from": "buy:position",
+            "to": "protect:position"
+        },
+        {
+            "from": "stopLevel:value",
+            "to": "protect:stopLevel"
+        },
+        {
+            "from": "atr:value",
+            "to": "protect:atr"
+        }
+    ],
+    "id": "garrs27-swing-low-reclaim",
+    "instruments": [
+        {
+            "marketKey": "bx-market:v2/BINANCE/SOLUSDT",
+            "ref": "primary"
+        }
+    ],
+    "metadata": {
+        "createdWith": "bytex documents v2",
+        "difficulty": "simple",
+        "marketRegime": "trending",
+        "runMode": "constant",
+        "tags": [
+            "swing",
+            "reclaim",
+            "trend",
+            "community"
+        ]
+    },
+    "modes": {
+        "live": {
+            "allowAiAnnotationConditions": false
+        }
+    },
+    "name": "Swing-low reclaim in an uptrend",
+    "nodes": [
+        {
+            "id": "bars",
+            "params": {
+                "candleSeries": "main"
+            },
+            "type": "data.bars"
+        },
+        {
+            "id": "swing",
+            "params": {
+                "strength": {
+                    "$param": "swingStrength"
+                }
+            },
+            "type": "level.swing"
+        },
+        {
+            "id": "reclaimLevel",
+            "params": {
+                "op": "multiply",
+                "value": {
+                    "$param": "reclaimMult"
+                }
+            },
+            "type": "ind.math"
+        },
+        {
+            "id": "reclaim",
+            "params": {
+                "confirm": "barClose",
+                "direction": "above"
+            },
+            "type": "cond.cross"
+        },
+        {
+            "id": "trend",
+            "params": {
+                "period": {
+                    "$param": "trendPeriod"
+                }
+            },
+            "type": "ind.ema"
+        },
+        {
+            "id": "trendOk",
+            "params": {
+                "op": "gt"
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "stretch",
+            "params": {
+                "unit": "percent"
+            },
+            "type": "ind.distance"
+        },
+        {
+            "id": "notChasing",
+            "params": {
+                "op": "lt",
+                "value": {
+                    "$param": "maxStretchPct"
+                }
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "atr",
+            "params": {
+                "period": 14
+            },
+            "type": "ind.atr"
+        },
+        {
+            "id": "atrBuffer",
+            "params": {
+                "op": "multiply",
+                "value": {
+                    "$param": "stopBufferAtr"
+                }
+            },
+            "type": "ind.math"
+        },
+        {
+            "id": "stopLevel",
+            "params": {
+                "op": "subtract"
+            },
+            "type": "ind.math"
+        },
+        {
+            "id": "cooldown",
+            "params": {
+                "afterAnyClose": false,
+                "bars": {
+                    "$param": "cooldownBars"
+                }
+            },
+            "type": "risk.cooldown"
+        },
+        {
+            "id": "dailyLoss",
+            "params": {
+                "limit": "2",
+                "unit": "percentOfBalance"
+            },
+            "type": "risk.dailyLoss"
+        },
+        {
+            "id": "guards",
+            "type": "cond.all"
+        },
+        {
+            "id": "entry",
+            "type": "cond.all"
+        },
+        {
+            "id": "buy",
+            "params": {
+                "onlyWhenFlat": true,
+                "orderType": "market",
+                "side": "buy",
+                "sizing": {
+                    "maxPercentOfBalance": "25",
+                    "mode": "riskPercent",
+                    "value": {
+                        "$param": "riskPct"
+                    }
+                }
+            },
+            "type": "act.order"
+        },
+        {
+            "id": "protect",
+            "params": {
+                "stop": {
+                    "anchor": "level",
+                    "offset": {
+                        "unit": "atr",
+                        "value": "0"
+                    }
+                },
+                "target": {
+                    "unit": "r",
+                    "value": {
+                        "$param": "targetR"
+                    }
+                },
+                "timeStopBars": {
+                    "$param": "timeStopBars"
+                },
+                "trail": {
+                    "afterR": "1",
+                    "enabled": true,
+                    "to": "breakeven",
+                    "value": "0"
+                }
+            },
+            "type": "risk.exit"
+        }
+    ],
+    "parameters": [
+        {
+            "label": "Swing strength (bars each side)",
+            "max": "10",
+            "min": "1",
+            "name": "swingStrength",
+            "step": "1",
+            "type": "int",
+            "value": "3"
+        },
+        {
+            "label": "Trend EMA period (bars)",
+            "max": "200",
+            "min": "10",
+            "name": "trendPeriod",
+            "step": "1",
+            "type": "int",
+            "value": "50"
+        },
+        {
+            "label": "Reclaim level (multiple of swing low)",
+            "max": "1.1",
+            "min": "1",
+            "name": "reclaimMult",
+            "step": "0.005",
+            "type": "decimal",
+            "value": "1.02"
+        },
+        {
+            "label": "Max stretch above trend EMA (%)",
+            "max": "20",
+            "min": "1",
+            "name": "maxStretchPct",
+            "step": "0.5",
+            "type": "decimal",
+            "value": "6"
+        },
+        {
+            "label": "Stop buffer under swing low (ATR)",
+            "max": "3",
+            "min": "0",
+            "name": "stopBufferAtr",
+            "step": "0.1",
+            "type": "decimal",
+            "value": "0.5"
+        },
+        {
+            "label": "Risk per trade (% of balance)",
+            "max": "5",
+            "min": "0.1",
+            "name": "riskPct",
+            "step": "0.1",
+            "type": "decimal",
+            "value": "0.5"
+        },
+        {
+            "label": "Target (R)",
+            "max": "5",
+            "min": "0.5",
+            "name": "targetR",
+            "step": "0.25",
+            "type": "decimal",
+            "value": "2"
+        },
+        {
+            "label": "Cooldown after a losing close (bars)",
+            "max": "50",
+            "min": "0",
+            "name": "cooldownBars",
+            "step": "1",
+            "type": "int",
+            "value": "6"
+        },
+        {
+            "label": "Time stop (bars)",
+            "max": "200",
+            "min": "1",
+            "name": "timeStopBars",
+            "step": "1",
+            "type": "int",
+            "value": "28"
+        }
+    ],
+    "phases": [
+        {
+            "id": "entry",
+            "initial": true,
+            "name": "Entry",
+            "nodes": [
+                "reclaim",
+                "trendOk",
+                "notChasing",
+                "entry"
+            ]
+        },
+        {
+            "id": "manage",
+            "name": "In position",
+            "nodes": []
+        }
+    ],
+    "repeat": {
+        "enabled": true
+    },
+    "schemaVersion": "2.0",
+    "transitions": [
+        {
+            "from": "entry",
+            "on": "buy:filled",
+            "to": "manage"
+        },
+        {
+            "from": "manage",
+            "on": "protect:closed",
+            "to": "entry"
+        }
+    ]
+}

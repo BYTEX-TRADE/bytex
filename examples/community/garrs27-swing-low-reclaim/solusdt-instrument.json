@@ -1,0 +1,17 @@
+{
+    "assetClass": "crypto",
+    "baseCurrency": "SOL",
+    "createdTime": 0,
+    "eventTime": 0,
+    "id": "bx-market:v2/BINANCE/SOLUSDT",
+    "instrumentClass": "spot",
+    "kind": "CurrencyPair",
+    "makerFee": 0.001,
+    "priceIncrement": "0.01",
+    "pricePrecision": 2,
+    "quoteCurrency": "USDT",
+    "rawSymbol": "SOLUSDT",
+    "sizeIncrement": "0.001",
+    "sizePrecision": 3,
+    "takerFee": 0.001
+}
