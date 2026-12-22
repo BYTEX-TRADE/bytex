@@ -66,35 +66,44 @@ Data: OKX public `BTC-USDT` 4h candles, 13,061 confirmed bars,
 same start and end so a re-run returns the same window). The CSV used for
 the submitted run has SHA-256
 `b0825451c9aed1030a6192ce356831439dabb1a8fb48f3afb8a6fda1eec4e534`.
-Engine commit: `a0e400c3438e29dd0839bca6b081491c097606b2`.
+Engine: BYTEX Engine 1.0.1, main commit `9a6856b11a0cf7aad80eb03e0866953200437563`
+(release commit `1aa9c57`). Re-run on 2026-12-22 at the organisers' request
+to re-check strategies against Engine 1.0.1; the previous submitted run was
+on commit `a0e400c3438e29dd0839bca6b081491c097606b2` and reported 87
+positions, 34.5% win rate, +28,686.94 USDT (+28.69%), max drawdown 8.64%,
+profit factor 1.68. The 1.0.1 figures below are lower and are reported as
+measured; the strategy document, parameters and data are unchanged.
 
 Headline figures from the submitted `result.json` (all USDT):
 
 | Figure | Value |
 |---|---|
 | Period | 2021-01-01 → 2026-12-17 (13,061 bars) |
-| Orders / positions | 217 / 87 (87 closed, 0 open) |
-| Win rate | 34.5% (30 winners, 57 losers) |
-| Start → end balance | 100,000.00 → 128,686.94 |
-| Total P&L | +28,686.94 (+28.69%) |
-| Commissions paid | 4,763.90 |
-| Max drawdown | 8,989.01 (8.64%) |
-| Profit factor | 1.68 |
-| Sharpe / Sortino | 0.56 / 0.91 |
-| Expectancy per position | +329.73 |
-| Average winner / loser | +2,363.43 / −740.63 |
-| Largest winner / loser | +16,013.35 / −1,335.68 |
-| Average duration | ≈ 6.6 days |
+| Orders / positions | 217 / 89 (89 closed, 0 open) |
+| Win rate | 31.5% (28 winners, 61 losers) |
+| Start → end balance | 100,000.00 → 116,737.20 |
+| Total P&L | +16,737.20 (+16.74%) |
+| Commissions paid | 4,618.13 |
+| Max drawdown | 9,825.73 (9.46%) |
+| Profit factor | 1.38 |
+| Sharpe / Sortino | 0.36 / 0.56 |
+| Expectancy per position | +188.06 |
+| Average winner / loser | +2,181.98 / −727.18 |
+| Largest winner / loser | +12,975.28 / −1,210.80 |
+| Average duration | ≈ 6.0 days |
 
 The shape is the classic trend-following one: it loses small and often
-(average loser −741, capped near the 1% risk budget) and wins rarely and
-large. One position (+16,013) is more than half the total profit, which is
+(average loser −727, capped near the 1% risk budget) and wins rarely and
+large. One position (+12,975) is most of the total profit, which is
 exactly why the sensitivity and cross-market checks below matter more than
 the headline number.
 
-### Sensitivity (same engine, same data, one parameter changed)
+### Sensitivity (previous engine `a0e400c`, same data, one parameter changed)
 
-Run with `parameterOverrides` on the submitted configuration:
+These neighbouring-parameter runs were measured on the previous engine
+commit and have not been re-run on Engine 1.0.1; treat them as a shape
+check, not as 1.0.1 figures. Run with `parameterOverrides` on the
+submitted configuration:
 
 | Change | P&L (USDT) | Positions | Profit factor | Max DD |
 |---|---:|---:|---:|---:|
@@ -119,6 +128,7 @@ table.
 
 ### Cross-market check
 
+Measured on the previous engine commit `a0e400c`, not re-run on 1.0.1.
 The identical document and parameters, retargeted to OKX `ETH-USDT` 4h over
 the same window (13,061 bars, same 100,000 USDT, 0.1% fees): **+34,818 USDT
 (+34.8%), 93 positions, profit factor 1.58, max drawdown 10.1%, Sharpe
@@ -157,9 +167,10 @@ dotnet run --project src/Bytex.Cli -c Release -- backtest \
   --output ./reports
 ```
 
-Expected summary: 13,061 iterations, 217 orders, 87 positions,
-100,000.00 → 128,686.94 USDT, max drawdown 8,989.01 (8.64%), profit factor
-1.68. The run was executed twice during preparation and produced identical
+Expected summary on Engine 1.0.1 (main `9a6856b`): 13,061 iterations,
+217 orders, 89 positions, 100,000.00 → 116,737.20 USDT, max drawdown
+9,825.73 (9.46%), profit factor 1.38. The run was executed twice and
+produced identical
 figures both times. `reports/quiet-channel-breakout/result.json` should
 match the submitted `result.json` on every figure above (run timestamps and
 elapsed time aside).
@@ -170,7 +181,7 @@ elapsed time aside).
   order-book depth, spread or partial-fill modelling, and no funding (spot).
 - One market, one window, long only: a multi-year BTC downtrend with no
   qualifying breakouts would leave this flat, which is safe but earns
-  nothing; a choppy sideways market is where the 57 small losses come from.
+  nothing; a choppy sideways market is where the 61 small losses come from.
 - Past backtest performance is not a promise; the point of the entry is a
   readable, reproducible document that exercises the Donchian, ATR, math,
   compare, cross, cooldown, risk-exit and close nodes together with
