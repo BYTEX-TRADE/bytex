@@ -254,4 +254,36 @@ public sealed class VenueListTests
         });
         Assert.Equal(1m, sim.Balance(Currencies.BTC));
     }
+
+    [Fact]
+    public void A_held_exit_whose_expiry_passes_before_its_entry_fills_expires_at_the_venue()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? orders = null;
+        sim.Quote(1000, 100m, 100.1m)
+            .At(1200, s =>
+            {
+                var parent = s.Orders.GenerateClientOrderId();
+                var child = s.Orders.GenerateClientOrderId();
+                var list = s.Orders.GenerateOrderListId();
+                OrderParams Leg(ClientOrderId id, TimeInForce tif) => new()
+                {
+                    ModuleHostId = s.ModuleHostId, StrategyId = s.StrategyId, MarketKey = sim.Id,
+                    ClientOrderId = id, Side = OrderSide.Buy, Quantity = sim.Qty(1m), OrderListId = list, TimeInForce = tif,
+                    Contingency = id == parent ? ContingencyType.Oto : ContingencyType.None,
+                    LinkedOrderIds = id == parent ? [child] : [],
+                    ParentOrderId = id == parent ? null : parent,
+                    InitId = Guid.NewGuid(), CreatedTime = s.Now,
+                };
+                orders = s.SubmitList(new OrderList(list, [
+                    LimitOrder.Create(Leg(parent, TimeInForce.Gtc), sim.Px(99m)),
+                    LimitOrder.Create(Leg(child, TimeInForce.Gtd), sim.Px(98m), Scripted.Ms(1500))]));
+            })
+            .Quote(2000, 99.9m, 100m)
+            .Quote(3000, 99.9m, 100m).Run();
+
+        Assert.Equal(OrderStatus.Accepted, orders!.First.Status);
+        Assert.Equal(OrderStatus.Expired, orders.Orders[1].Status);
+        Assert.Equal(Scripted.Ms(2000), orders.Orders[1].TsClosed);
+    }
 }
