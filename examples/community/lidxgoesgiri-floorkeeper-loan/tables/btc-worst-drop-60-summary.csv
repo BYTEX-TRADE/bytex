@@ -1,0 +1,5 @@
+group,setting,runs,liquidated,below_zero,mean,median,worst_tenth,better_off_percent
+BTC,guard,71,0,0,1.96,1.44,0.51,43.7
+BTC,none,71,25,0,2.38,1.67,0.23,56.3
+BTC since 2023,guard,36,0,0,1.61,1.66,0.66,36.1
+BTC since 2023,none,36,8,0,2.04,2.20,0.25,63.9

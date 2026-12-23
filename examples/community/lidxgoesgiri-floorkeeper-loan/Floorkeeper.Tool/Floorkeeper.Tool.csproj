@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <BytexSource>$(MSBuildThisFileDirectory)../../../../src/</BytexSource>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Floorkeeper.Strategies/Floorkeeper.Strategies.csproj" />
+    <InternalsVisibleTo Include="Floorkeeper.Tests" />
+  </ItemGroup>
+
+  <ItemGroup Condition="Exists('$(BytexSource)Bytex.Core/Bytex.Core.csproj')">
+    <ProjectReference Include="$(BytexSource)Bytex.Core/Bytex.Core.csproj" />
+    <ProjectReference Include="$(BytexSource)Bytex.Data/Bytex.Data.csproj" />
+    <ProjectReference Include="$(BytexSource)Bytex.Backtest/Bytex.Backtest.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="!Exists('$(BytexSource)Bytex.Core/Bytex.Core.csproj')">
+    <PackageReference Include="Bytex.Core" />
+    <PackageReference Include="Bytex.Data" />
+    <PackageReference Include="Bytex.Backtest" />
+  </ItemGroup>
+
+</Project>

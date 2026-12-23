@@ -1,0 +1,91 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Floorkeeper.Tests.Entry;
+
+/// <summary>Reads the README the way somebody does who checks it: open the named file, look at the named field, compare.</summary>
+public sealed partial class ReadmeTests
+{
+    [Theory]
+    [MemberData(nameof(EntryFiles.Readmes), MemberType = typeof(EntryFiles))]
+    public void Every_figure_to_check_is_in_the_file_it_names(string path)
+    {
+        string text = EntryFiles.Read(path);
+        List<decimal> amounts = [];
+        foreach (string[] row in Tables(text).Where(table => table[0] is [_, _, "File", _]).SelectMany(table => table.Skip(1)))
+        {
+            using JsonDocument file = JsonDocument.Parse(EntryFiles.Read(path.Replace("README.md", row[2], StringComparison.Ordinal)));
+            JsonElement field = Find(file.RootElement, row[3]);
+            if (field.ValueKind == JsonValueKind.Object)
+            {
+                DateTime created = DateTime.UnixEpoch.AddTicks(field.GetProperty("createdTime").GetInt64() / 100);
+                Assert.Equal((row[0], created.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)), (row[0], row[1]));
+            }
+            else
+            {
+                decimal value = field.ValueKind == JsonValueKind.Array ? field.GetArrayLength() : field.GetDecimal();
+                amounts.Add(Math.Abs(value)); // A sentence says how much is short, without the sign.
+                Assert.Equal((row[0], Number().Replace(row[1], shown => Like(shown.Value, value))), (row[0], row[1]));
+            }
+        }
+
+        Assert.NotEmpty(amounts);
+        Assert.All(Thousands().Matches(text), shown => Assert.Contains(amounts, value => Like(shown.Value, value) == shown.Value));
+    }
+
+    [Theory]
+    [MemberData(nameof(EntryFiles.Readmes), MemberType = typeof(EntryFiles))]
+    public void Every_group_is_a_row_of_the_summary(string path)
+    {
+        string text = EntryFiles.Read(path);
+        string[][][] tables = [.. Tables(text).Where(table => table[0][0] == "Group")];
+
+        Assert.NotEmpty(tables);
+        foreach ((string[] header, string[] row) in tables.SelectMany(table => table.Skip(1).Select(row => (table[0], row))))
+        {
+            // A row that names no file of its own is about the first summary the page names.
+            string file = header[^1] == "File" ? row[^1] : SummaryFile().Match(text).Value;
+            string[][] summary = [.. EntryFiles.Read(path.Replace("README.md", file, StringComparison.Ordinal)).Split('\n').Select(line => line.Split(','))];
+            string[] Line(string setting) => summary.Single(line => line[0] == row[0] && line[1] == setting);
+            int Column(string name) => Array.IndexOf(summary[0], name.ToLowerInvariant().Replace(' ', '_'));
+
+            // A way to fail may be left out only when no run failed that way.
+            foreach (string name in new[] { "Liquidated", "Below zero" }.Except(header))
+            {
+                Assert.Equal((row[0], name, "0 → 0"), (row[0], name, $"{Line("none")[Column(name)]} → {Line("guard")[Column(name)]}"));
+            }
+
+            foreach ((string name, string shown) in header.Zip(row).Skip(1).Where(cell => cell.First is not ("Treasury" or "Fall" or "File")))
+            {
+                string expected = shown.Contains('→', StringComparison.Ordinal) ? $"{Line("none")[Column(name)]} → {Line("guard")[Column(name)]}" : Line("guard")[Column(name)];
+                Assert.Equal((row[0], name, expected), (row[0], name, shown));
+            }
+        }
+    }
+
+    /// <summary>The tables of a page: the header, then the rows, as cells without the marks around code.</summary>
+    private static IEnumerable<string[][]> Tables(string text) =>
+        from block in text.Split("\n\n")
+        where block.StartsWith('|')
+        let lines = block.Trim().Split('\n')
+        select lines.Where((_, index) => index != 1).Select(line => line.Trim('|').Split('|').Select(cell => cell.Trim(' ', '`')).ToArray()).ToArray();
+
+    private static JsonElement Find(JsonElement element, string field) =>
+        field.Replace("]", "", StringComparison.Ordinal).Split('.', '[').Aggregate(
+            element,
+            (inner, step) => inner.ValueKind == JsonValueKind.Array ? inner[int.Parse(step, CultureInfo.InvariantCulture)] : inner.GetProperty(step));
+
+    /// <summary>The value rounded to as many places as the shown number has.</summary>
+    private static string Like(string shown, decimal value) =>
+        value.ToString($"N{(shown.Contains('.', StringComparison.Ordinal) ? shown.Length - shown.IndexOf('.', StringComparison.Ordinal) - 1 : 0)}", CultureInfo.InvariantCulture);
+
+    [GeneratedRegex(@"-?[\d,]*\.?\d+")]
+    private static partial Regex Number();
+
+    [GeneratedRegex(@"\d{1,3}(,\d{3})+(\.\d+)?")]
+    private static partial Regex Thousands();
+
+    [GeneratedRegex(@"tables/[\w-]+-summary\.csv")]
+    private static partial Regex SummaryFile();
+}

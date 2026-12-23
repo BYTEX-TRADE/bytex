@@ -1,0 +1,31 @@
+{
+  "engine": {
+    "runId": "floorkeeper-loan-btc-2020-no-guard",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001", "environment": "backtest", "loadState": false, "saveState": false, "orderCoordinator": { "logEvents": false } }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE", "omsType": "netting", "accountType": "margin",
+      "startingBalances": ["10000 USDT"], "defaultLeverage": 100, "barExecution": "ohlcPath", "barVolumeShare": 0.10,
+      "modules": [ { "name": "floorkeeper.monthlyCharge", "parameters": { "amount": "50", "currency": "USDT", "months": "12", "onlyWhileOpen": "true", "label": "interest" } } ]
+    }
+  ],
+  "data": [
+    { "catalogPath": "./data/floorkeeper/loan/BTCUSDT-2020-12", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT-PERP/hour/1/last/provider" },
+    { "catalogPath": "./data/floorkeeper/loan/BTCUSDT-2020-12", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider" },
+    { "catalogPath": "./data/floorkeeper/loan/BTCUSDT-2020-12", "dataKind": "funding", "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable", "name": "Floorkeeper.Strategies.Loan.LoanGuard",
+      "payload": {
+        "strategyId": "LoanGuard-001",
+        "spotBars": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider", "perpBars": "bx-candle:v2/BINANCE/BTCUSDT-PERP/hour/1/last/provider",
+        "guard": false, "openingLtv": 0.50, "worstDrop": 0.50, "safetyLine": 1.10, "checkEveryHours": 4, "addBand": 0.01, "trimBand": 0.09, "maxFundingPerDay": 0.005
+      }
+    }
+  ],
+  "start": "2020-12-01T01:00:00Z",
+  "end": "2021-12-01T00:00:00Z",
+  "closePositionsAtEnd": true
+}
