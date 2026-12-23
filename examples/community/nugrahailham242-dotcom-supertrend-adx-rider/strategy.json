@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "2.0",
+  "id": "supertrend-adx-rider",
+  "name": "Supertrend ADX rider",
+  "description": "Long-only hourly trend rider: buys when the close crosses above the Supertrend line while ADX confirms a real trend (+DI above -DI), risks 0.5% of the balance per trade with a 20%-of-balance ceiling, stops under the Supertrend line, targets 2.5R, trails behind the close after 1R, and stands down after losses (cooldown + daily loss cap).",
+  "metadata": { "tags": ["trend", "supertrend", "adx", "community"], "difficulty": "simple", "marketRegime": "trending" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "hour", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "stPeriod", "type": "int", "label": "Supertrend ATR period", "value": "10", "min": "5", "max": "50", "step": "1" },
+    { "name": "stMult", "type": "decimal", "label": "Supertrend multiplier", "value": "2.5", "min": "1", "max": "6", "step": "0.5" },
+    { "name": "adxMin", "type": "decimal", "label": "Minimum ADX", "value": "20", "min": "10", "max": "40", "step": "1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "0.5", "min": "0.1", "max": "2", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "st", "type": "ind.supertrend", "params": { "period": { "$param": "stPeriod" }, "multiplier": { "$param": "stMult" } } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": 14 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "flipUp", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "trendStrong", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "adxMin" } } },
+    { "id": "bullDi", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": 24 } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": "2", "unit": "percentOfBalance" } },
+    { "id": "entryCore", "type": "cond.all" },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "20" }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": "0.25" } },
+        "target": { "unit": "r", "value": "2.5" },
+        "trail": { "enabled": true, "afterR": "1", "to": "atr", "value": "2" },
+        "timeStopBars": 168 } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "st:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "flipUp:value" },
+    { "from": "st:value", "to": "flipUp:reference" },
+    { "from": "adx:value", "to": "trendStrong:a" },
+    { "from": "adx:plusDi", "to": "bullDi:a" },
+    { "from": "adx:minusDi", "to": "bullDi:b" },
+    { "from": "flipUp:out", "to": "entryCore:a" },
+    { "from": "trendStrong:out", "to": "entryCore:b" },
+    { "from": "bullDi:out", "to": "entryCore:c" },
+    { "from": "entryCore:out", "to": "entry:a" },
+    { "from": "cooldown:ok", "to": "entry:b" },
+    { "from": "dailyLoss:ok", "to": "entry:c" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "st:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "st:value", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["flipUp", "trendStrong", "bullDi", "entryCore", "entry"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
