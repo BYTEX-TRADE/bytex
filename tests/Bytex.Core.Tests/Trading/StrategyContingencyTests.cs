@@ -272,4 +272,21 @@ public class StrategyContingencyTests
             Assert.Equal(Quantity.Parse("0.800"), Assert.Single(h.Client.Received<ModifyOrder>()).Quantity);
         }
     }
+
+    [Fact]
+    public void Ouo_fill_during_a_pending_resize_shrinks_the_sibling_once_the_resize_lands()
+    {
+        using TradingRuntimeHarness h = new();
+        (_, LimitOrder a, LimitOrder b) = WorkingPair(h, ContingencyType.Ouo);
+
+        // A fills 0.400: B is resized to 0.600 and the venue acknowledges the amend as pending.
+        h.Client.EmitFilled(a, "T-1", "0.400", "55000.00");
+        h.Client.EmitPendingUpdate(b);
+
+        // A fills another 0.300 before the venue confirms B's amend: 1.000 - 0.700 = 0.300 is all B may still exit.
+        h.Client.EmitFilled(a, "T-2", "0.300", "55000.00");
+        h.Client.EmitUpdated(b, "0.600");
+
+        Assert.Equal(Quantity.Parse("0.300"), h.Client.Received<ModifyOrder>().Last(m => m.ClientOrderId == b.ClientOrderId).Quantity);
+    }
 }

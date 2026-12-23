@@ -90,6 +90,11 @@ internal sealed class RecordingExecutionClient : ExecutionClientBase
 
     public void EmitRejected(Order order, string reason) => GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, reason, Clock.Timestamp);
 
+    public void EmitPendingUpdate(Order order) => GenerateOrderPendingUpdate(order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, Clock.Timestamp);
+
+    public void EmitUpdated(Order order, string quantity) =>
+        GenerateOrderUpdated(order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, Quantity.Parse(quantity), order.Price, order.TriggerPrice, Clock.Timestamp);
+
     public void EmitFilled(Order order, string tradeId, string lastQty, string lastPx, string commission = "0") =>
         GenerateOrderFilled(order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId ?? new VenueOrderId("V-" + order.ClientOrderId.Value), null,
             new TradeId(tradeId), order.Side, order.Type, Quantity.Parse(lastQty), Price.Parse(lastPx), Currencies.USDT, Money.Parse($"{commission} USDT"), LiquiditySide.Taker, Clock.Timestamp);
