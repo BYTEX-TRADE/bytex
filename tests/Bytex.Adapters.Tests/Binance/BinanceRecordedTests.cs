@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Bytex.Adapters.Binance;
 using Bytex.Adapters.Tests.Fixtures;
@@ -161,6 +162,82 @@ public sealed class BinanceRecordedTests
             UnixNanos.FromMilliseconds(2).AddNanos(2), 1), default);
         Assert.Empty((await f.Data.NextResponseAsync()).Data);
         Assert.Single(f.Calls);
+    }
+
+    private static long? QueryValue(Uri uri, string name) =>
+        uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(pair => pair.Split('=', 2))
+            .Where(pair => pair[0] == name)
+            .Select(pair => (long?)long.Parse(pair[1], CultureInfo.InvariantCulture))
+            .FirstOrDefault();
+
+    // Aggregated trades 1..2,500, id and time the same number: a startTime or fromId answers oldest
+    // first from there, an endTime or neither answers the latest rows up to it, a page is 1,000.
+    private static string AggVenue(Uri uri)
+    {
+        long? start = QueryValue(uri, "startTime");
+        long? end = QueryValue(uri, "endTime");
+        long? fromId = QueryValue(uri, "fromId");
+        int limit = (int)(QueryValue(uri, "limit") ?? 500);
+        IEnumerable<long> rows = Enumerable.Range(1, 2_500).Select(i => (long)i)
+            .Where(ms => (start is null || ms >= start) && (end is null || ms <= end) && (fromId is null || ms >= fromId));
+        rows = start is null && fromId is null ? rows.TakeLast(Math.Min(limit, 1_000)) : rows.Take(Math.Min(limit, 1_000));
+        return JsonSerializer.Serialize(rows.Select(i => new { a = i, p = "100", q = "1", T = i, m = false }));
+    }
+
+    [Fact]
+    public async Task An_aggregated_trade_window_longer_than_a_page_is_paged_by_id()
+    {
+        // One page is 1,000 rows: a 2,500-wide window with a limit of 2,000 used to come back as its
+        // first 1,000 trades with nothing saying the rest was missing.
+        using Fixture f = new(Spot, aggregate: true);
+        f.Reply = AggVenue;
+        await f.Feed.RequestAsync(Commands.RequestTrades(f.Key,
+            UnixNanos.FromMilliseconds(1), UnixNanos.FromMilliseconds(2_500), 2_000), default);
+        var trades = (await f.Data.NextResponseAsync()).Data.Cast<TradeTick>().ToArray();
+        Assert.Equal(2_000, trades.Length);
+        Assert.Equal(1, trades[0].EventTime.ToMilliseconds());
+        Assert.Equal(2_000, trades[^1].EventTime.ToMilliseconds());
+        Assert.Equal(2, f.Calls.Count);
+        Assert.Contains("fromId=1001", f.Calls[1].Query);
+        Assert.All(f.Calls, call => Assert.DoesNotContain("endTime", call.Query));
+    }
+
+    [Fact]
+    public async Task An_aggregated_trade_tail_larger_than_a_page_is_paged_backwards()
+    {
+        using Fixture f = new(Spot, aggregate: true);
+        f.Reply = AggVenue;
+        await f.Feed.RequestAsync(Commands.RequestTrades(f.Key, null, null, 1_500), default);
+        var trades = (await f.Data.NextResponseAsync()).Data.Cast<TradeTick>().ToArray();
+        Assert.Equal(1_500, trades.Length);
+        Assert.Equal(1_001, trades[0].EventTime.ToMilliseconds());
+        Assert.Equal(2_500, trades[^1].EventTime.ToMilliseconds());
+        Assert.Equal(2, f.Calls.Count);
+    }
+
+    [Fact]
+    public async Task A_recent_trade_window_before_the_recent_page_is_an_error_not_a_partial_history()
+    {
+        // With aggregation off the endpoint keeps only the most recent 1,000 trades (here 2,000..2,999).
+        // A window starting at 100 used to answer with the overlapping part - or nothing - presented as
+        // the whole window. A window the page covers is still trimmed from it exactly.
+        using Fixture f = new(Spot, aggregate: false);
+        f.Reply = uri =>
+        {
+            int limit = (int)(QueryValue(uri, "limit") ?? 500);
+            return JsonSerializer.Serialize(Enumerable.Range(2_000, 1_000).TakeLast(Math.Min(limit, 1_000))
+                .Select(i => new { id = i, price = "100", qty = "1", time = i, isBuyerMaker = false }));
+        };
+        await f.Feed.RequestAsync(Commands.RequestTrades(f.Key,
+            UnixNanos.FromMilliseconds(100), UnixNanos.FromMilliseconds(2_600), null), default);
+        DataResponse partial = await f.Data.NextResponseAsync();
+        Assert.True(partial.IsError);
+        Assert.Contains("UseAggTrades", partial.Error);
+        await f.Feed.RequestAsync(Commands.RequestTrades(f.Key,
+            UnixNanos.FromMilliseconds(2_500), UnixNanos.FromMilliseconds(2_600), 10), default);
+        var trades = (await f.Data.NextResponseAsync()).Data.Cast<TradeTick>().ToArray();
+        Assert.Equal(Enumerable.Range(2_500, 10).Select(i => (long)i), trades.Select(t => t.EventTime.ToMilliseconds()));
     }
 
     [Theory]
