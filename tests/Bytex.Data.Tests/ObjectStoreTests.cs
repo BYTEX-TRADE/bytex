@@ -154,4 +154,27 @@ public sealed class ObjectStoreTests : IDisposable
         stream.Seek(-2, SeekOrigin.End);
         Assert.Equal('8', (char)stream.ReadByte());
     }
+
+    [Fact]
+    public async Task OpenReadAsync_honors_a_cancelled_token_without_opening_the_file()
+    {
+        LocalObjectStore store = Local();
+        await store.WriteTextAsync("bars/A/1.parquet", "payload");
+        using CancellationTokenSource cts = new();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.OpenReadAsync("bars/A/1.parquet", cts.Token));
+    }
+
+    [Theory]
+    [InlineData("sub/")]
+    [InlineData("sub/.")]
+    [InlineData("bars/A/")]
+    public async Task Directory_shaped_object_keys_are_rejected_with_ArgumentException(string key)
+    {
+        LocalObjectStore store = Local();
+
+        Assert.Throws<ArgumentException>(() => store.Exists(key));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.WriteTextAsync(key, "x"));
+    }
 }

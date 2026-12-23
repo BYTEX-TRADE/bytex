@@ -165,8 +165,15 @@ public sealed class LocalObjectStore : IObjectStore
             await writer.WriteAsync(text.AsMemory(), ct).ConfigureAwait(false);
         }, ct);
 
-    public Task<Stream> OpenReadAsync(string key, CancellationToken ct = default) =>
-        Task.FromResult<Stream>(File.OpenRead(Resolve(key)));
+    public Task<Stream> OpenReadAsync(string key, CancellationToken ct = default)
+    {
+        if (ct.IsCancellationRequested)
+        {
+            return Task.FromCanceled<Stream>(ct);
+        }
+
+        return Task.FromResult<Stream>(File.OpenRead(Resolve(key)));
+    }
 
     public async Task WriteAsync(string key, Func<Stream, Task> write, CancellationToken ct = default)
     {
@@ -214,6 +221,11 @@ public sealed class LocalObjectStore : IObjectStore
     private string Resolve(string key, bool allowRoot = false)
     {
         ArgumentNullException.ThrowIfNull(key);
+        if (!allowRoot && (key.Length == 0 || key[^1] is '/' or '\\' || key == "." || key.EndsWith("/.", StringComparison.Ordinal) || key.EndsWith("\\.", StringComparison.Ordinal)))
+        {
+            throw new ArgumentException("An object key must name a file below the store root.", nameof(key));
+        }
+
         string relative = key.Replace('/', Path.DirectorySeparatorChar);
         string full = Path.GetFullPath(Path.Combine(_root, relative));
 
