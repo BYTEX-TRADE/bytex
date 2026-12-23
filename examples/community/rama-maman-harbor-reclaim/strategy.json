@@ -1,0 +1,43 @@
+{
+  "version": 2,
+  "name": "Harbor Reclaim",
+  "description": "Long-only reclaim: buy when the close crosses back above EMA(55) while RSI(14) is above 42 and ADX(14) is above 18, so the reclaim has momentum and a trend behind it instead of being a bounce inside a range. Risk is sized from an ATR(14) stop 2 ATR below entry; the exit takes profit at 3 ATR and stops at 2 ATR.",
+  "parameters": [
+    { "name": "emaPeriod", "type": "int", "default": "55", "min": "10", "max": "200" },
+    { "name": "rsiPeriod", "type": "int", "default": "14", "min": "2", "max": "50" },
+    { "name": "rsiFloor", "type": "decimal", "default": "42", "min": "0", "max": "100" },
+    { "name": "adxPeriod", "type": "int", "default": "14", "min": "2", "max": "50" },
+    { "name": "adxFloor", "type": "decimal", "default": "18", "min": "0", "max": "100" },
+    { "name": "atrPeriod", "type": "int", "default": "14", "min": "2", "max": "50" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "timeframe": "1h" } },
+    { "id": "ema", "type": "ind.ema", "params": { "period": "$param:emaPeriod" } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": "$param:rsiPeriod" } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": "$param:adxPeriod" } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": "$param:atrPeriod" } },
+    { "id": "reclaim", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "rsiOk", "type": "cond.compare", "params": { "op": "gt", "value": "$param:rsiFloor" } },
+    { "id": "adxOk", "type": "cond.compare", "params": { "op": "gt", "value": "$param:adxFloor" } },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "long", "type": "market", "sizing": "riskPercent", "value": "1", "stop": "atrMultiple", "stopMultiple": "2" } },
+    { "id": "protect", "type": "risk.exit", "params": { "stopLoss": "atrMultiple", "stopMultiple": "2", "takeProfit": "atrMultiple", "takeProfitMultiple": "3" } }
+  ],
+  "edges": [
+    { "from": "bars.bars", "to": "ema.bars" },
+    { "from": "bars.bars", "to": "rsi.bars" },
+    { "from": "bars.bars", "to": "adx.bars" },
+    { "from": "bars.bars", "to": "atr.bars" },
+    { "from": "bars.close", "to": "reclaim.value" },
+    { "from": "ema.value", "to": "reclaim.reference" },
+    { "from": "rsi.value", "to": "rsiOk.a" },
+    { "from": "adx.value", "to": "adxOk.a" },
+    { "from": "reclaim.out", "to": "entry.a" },
+    { "from": "rsiOk.out", "to": "entry.b" },
+    { "from": "adxOk.out", "to": "entry.c" },
+    { "from": "entry.out", "to": "buy.trigger" },
+    { "from": "atr.value", "to": "buy.atr" },
+    { "from": "buy.position", "to": "protect.position" },
+    { "from": "atr.value", "to": "protect.atr" }
+  ]
+}
