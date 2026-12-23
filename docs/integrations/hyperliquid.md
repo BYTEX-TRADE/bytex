@@ -87,6 +87,9 @@ The [sandbox client](sandbox.md) holds a margin account in USDC, the currency
 these contracts settle in. One-minute candles are built from the public trades,
 and orders match against the public book.
 
+The first order needs 13 one-minute candles. Until then, a rising `data` count
+in the heartbeat shows that prices are arriving.
+
 ## Test network
 
 `https://api.hyperliquid-testnet.xyz` and
