@@ -29,6 +29,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
+| CMF | `ChaikinMoneyFlow(period)` | `Value` −1–1 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
 | Linear regression | `LinearRegression(period)` | `Value`, `Slope`, `Intercept`, `RSquared` |
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
@@ -40,6 +41,21 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Chaikin money flow: volume-weighted pressure
+
+`ChaikinMoneyFlow` adds up each bar's signed volume
+`volume * (2 * close - high - low) / (high - low)` over the window and divides
+the sum by the window's total volume. A close in the upper half of the bar's
+range adds volume; a close in the lower half subtracts it; a close at the
+midpoint contributes nothing. A zero-range bar (`high == low`) has no range to
+place the close in, so it contributes zero signed volume while still counting
+toward the window's total volume. A window with zero total volume has nothing
+to weigh against and reads **0**.
+
+It is built from bars and refuses a single value, a quote or a trade, the way
+the money flow index does, and `IsInitialized` waits for a full `period`-bar
+window.
 
 ### Ichimoku: which cloud
 
@@ -66,7 +82,7 @@ rather than measuring nothing:
 
 - **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
   single value, a quote or a trade is refused.
-- **The money flow index** needs volume, which a quote does not carry.
+- **The money flow index and Chaikin money flow** need volume, which a quote does not carry.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
 
