@@ -161,7 +161,7 @@ class Bytex.Adapters.Kraken.KrakenHistory
     FetchFundingRatesAsync(Bytex.Adapters.Kraken.KrakenHttp http, Bytex.Core.Model.Identifiers.MarketKey marketKey, System.DateTimeOffset start, System.Nullable<System.DateTimeOffset> end = null, System.Threading.CancellationToken ct = null) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bytex.Core.Model.Data.FundingRateUpdate>>
     FetchFundingRatesAsync(Bytex.Adapters.Kraken.KrakenHttp http, Bytex.Core.Model.Identifiers.MarketKey marketKey, System.Nullable<Bytex.Core.Model.Primitives.UnixNanos> start, System.Nullable<Bytex.Core.Model.Primitives.UnixNanos> end, System.Nullable<System.Int32> limit, System.Threading.CancellationToken ct = null) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bytex.Core.Model.Data.FundingRateUpdate>>
 class Bytex.Adapters.Kraken.KrakenHttp : System.IDisposable
-    .ctor(Bytex.Adapters.Kraken.IKrakenSettings settings, Microsoft.Extensions.Logging.ILogger logger = null, System.Boolean requireCredentials = False)
+    .ctor(Bytex.Adapters.Kraken.IKrakenSettings settings, Microsoft.Extensions.Logging.ILogger logger = null, System.Boolean requireCredentials = False, System.Nullable<System.TimeSpan> rateLimitBackoff = null)
     Dispose() -> System.Void
     GetPublicAsync(System.String path, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> query = null, System.Threading.CancellationToken ct = null) -> System.Threading.Tasks.Task<System.Text.Json.JsonElement>
     GetSignedAsync(System.String path, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> query = null, System.Threading.CancellationToken ct = null) -> System.Threading.Tasks.Task<System.Text.Json.JsonElement>
@@ -196,6 +196,7 @@ class Bytex.Adapters.Kraken.KrakenVenue
     DefaultWsBase = wss://ws.kraken.com : System.String
     EnvApiKey = KRAKEN_API_KEY : System.String
     EnvApiSecret = KRAKEN_API_SECRET : System.String
+    ErrorRateLimit = EAPI:Rate limit exceeded : System.String
     ErrorsThatMeanNoSuchInstrument : System.Collections.Generic.IReadOnlySet<System.String> static
     HttpBase(Bytex.Adapters.Kraken.IKrakenSettings s) -> System.String
     Interval(Bytex.Core.Model.Data.SamplingRule spec) -> System.Int32
@@ -203,6 +204,7 @@ class Bytex.Adapters.Kraken.KrakenVenue
     OptionalCredentials(Bytex.Adapters.Kraken.IKrakenSettings s) -> Bytex.Adapters.Kraken.KrakenCredentials
     PrivateWsAddress(Bytex.Adapters.Kraken.IKrakenSettings s) -> System.Uri
     PrivateWsHost = ws-auth.kraken.com : System.String
+    RateLimitAttempts = 3 : System.Int32
     RequestWindow : System.TimeSpan static
     RequestsPerWindow = 15 : System.Int32
     RestVersion = /0 : System.String
