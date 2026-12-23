@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "2.0",
+  "runId": "harbor-reclaim",
+  "venues": [
+    {
+      "venue": "SIM",
+      "initialBalances": [
+        { "asset": "USDT", "amount": 100000 }
+      ]
+    }
+  ],
+  "data": {
+    "catalogPath": "../../configs/catalog",
+    "candleSeries": "bx-candle.v2/SIM/BTCUSDT/minute/1/last/provider"
+  },
+  "strategy": {
+    "documentPath": "./strategy.json",
+    "parameterOverrides": {
+      "emaPeriod": "55",
+      "rsiPeriod": "14",
+      "rsiFloor": "42",
+      "adxPeriod": "14",
+      "adxFloor": "18",
+      "atrPeriod": "14"
+    }
+  }
+}
