@@ -1,6 +1,6 @@
 # Quiet Trend, Loud Volume
 
-A long-only Bytex document strategy by **wuge-xu** (Discord: `boserwuge`) for the Community Strategy track.
+A long-only Bytex document strategy by **wuge-xu** for the Community Strategy track.
 
 The idea is simple: only participate when the trend is already established, but do not chase. Wait for a quiet reset inside the uptrend, then require volume-backed momentum to return before buying.
 
