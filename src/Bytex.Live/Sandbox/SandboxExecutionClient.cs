@@ -666,7 +666,10 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             MarketKey market = command.Order.MarketKey;
             // Processing the same touch twice resets the matcher's consumed quantity. A retry
             // can use the remainder but must wait for new liquidity to replenish it.
-            if (_config.MatchAgainstBook && CurrentBook(market) is { UpdateCount: > 0 } book)
+            // A clear invalidates earlier quotes, but an empty book cannot mask a later quote.
+            if (_config.MatchAgainstBook && CurrentBook(market) is { UpdateCount: > 0 } book &&
+                (book.BestBidPrice is not null || book.BestAskPrice is not null ||
+                    CurrentQuote(market) is not { } latest || latest.EventTime <= book.TsLast))
             {
                 if (NewRecoveryTouch(market, (true, book.UpdateCount)))
                 {

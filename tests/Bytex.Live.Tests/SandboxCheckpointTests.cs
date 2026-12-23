@@ -230,6 +230,47 @@ public sealed class SandboxCheckpointTests
         });
     }
 
+    [Fact]
+    public async Task Recovery_uses_a_quote_newer_than_a_cleared_book()
+    {
+        using TestDirectory dir = new();
+        var config = DefaultConfig with { MatchAgainstBook = true };
+        await using (Rig first = new(dir.Path, halted: false, config: config))
+        {
+            await first.Start();
+            await first.Quote();
+            await first.Read(() =>
+            {
+                first.Strategy.Submit(first.Strategy.Orders.Market(first.Market.Id, OrderSide.Buy, first.Market.MakeQuantity(1m)));
+                Assert.Single(first.Node.TradingRuntime.Cache.PositionsOpen());
+                return true;
+            });
+        }
+
+        await using Rig restored = new(dir.Path, config: config);
+        restored.Node.Build();
+        restored.Venue.RequireRecoveryCloseOnly();
+        await restored.Start();
+        await restored.Read(() =>
+        {
+            var runtime = restored.Node.TradingRuntime;
+            var market = restored.Market;
+            var clear = runtime.Clock.Timestamp.Add(TimeSpan.FromSeconds(2));
+            runtime.MarketDataService.Process(TestInstruments.Quote(market, 99m, 100m, clear.AddNanos(-1)));
+            runtime.MarketDataService.Process(OrderBookDelta.Clear(market.Id, 1, clear, clear));
+            restored.Node.Halt(cancelOrders: true, closePositions: true);
+            Assert.Equal(1m, Assert.Single(runtime.Cache.PositionsOpen()).SignedQuantity);
+
+            var fresh = clear.AddNanos(1);
+            runtime.MarketDataService.Process(TestInstruments.Quote(market, 107m, 108m, fresh));
+            Assert.Equal(("quote", fresh.Value), restored.Venue.CleanupLiquidityVersion(market.Id));
+            restored.Node.Halt(cancelOrders: true, closePositions: true);
+            Assert.Empty(runtime.Cache.PositionsOpen());
+            Assert.Equal(107m, Assert.Single(runtime.Cache.Positions()).Events.Last().LastPx.Value);
+            return true;
+        });
+    }
+
     private sealed class StartupOrder : Bytex.Core.Trading.Strategy
     {
         private readonly CurrencyPair _market;
