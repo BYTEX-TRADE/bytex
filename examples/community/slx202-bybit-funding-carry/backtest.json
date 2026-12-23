@@ -1,0 +1,74 @@
+{
+  "engine": {
+    "runId": "slx202-bybit-funding-carry",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    },
+    "stopOnRuntimeModuleFault": true
+  },
+  "start": "2024-01-01T00:00:00Z",
+  "end": "2026-01-01T00:00:00Z",
+  "venues": [
+    {
+      "venue": "BYBIT",
+      "omsType": "netting",
+      "accountType": "margin",
+      "baseCurrency": "USDT",
+      "startingBalances": ["100000 USDT"],
+      "defaultLeverage": 2,
+      "marginModel": {
+        "kind": "tiered",
+        "tiers": [
+          { "notionalFrom": 0, "initial": 0.05, "maintenance": 0.025 },
+          { "notionalFrom": 10000, "initial": 0.10, "maintenance": 0.05 },
+          { "notionalFrom": 20000, "initial": 0.20, "maintenance": 0.10 }
+        ]
+      },
+      "feeModel": { "kind": "makerTaker" },
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.10,
+      "probSlippage": 1,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BYBIT/BTCUSDT-PERP/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BYBIT/BTCUSDT-PERP"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "slx202.bybit-funding-carry",
+      "name": "BybitFundingCarry",
+      "payload": {
+        "strategyId": "BybitCarry-001",
+        "omsType": "netting",
+        "settlements": 3,
+        "shortThreshold": 0.0001,
+        "longThreshold": 0,
+        "emaHours": 120,
+        "atrHours": 24,
+        "stopAtr": 3,
+        "targetR": 2.5,
+        "maxHoldHours": 72,
+        "cooldownHours": 24,
+        "riskFraction": 0.0025,
+        "notionalFraction": 0.35,
+        "dailyLossLimit": 0.01,
+        "drawdownLimit": 0.08
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
