@@ -17,8 +17,8 @@ namespace Bytex.Core.Tests.Support;
 /// </summary>
 internal sealed class RecordingExecutionClient : ExecutionClientBase
 {
-    public RecordingExecutionClient(TradingRuntimeServices services, Venue venue, OmsType omsType = OmsType.Netting, string? clientId = null, AccountType accountType = AccountType.Cash)
-        : base(new ClientId(clientId ?? venue.Value), venue, new AccountId($"{venue}-001"), accountType, null, omsType, services)
+    public RecordingExecutionClient(TradingRuntimeServices services, Venue venue, OmsType omsType = OmsType.Netting, string? clientId = null, AccountType accountType = AccountType.Cash, string? accountId = null)
+        : base(new ClientId(clientId ?? venue.Value), venue, new AccountId(accountId ?? $"{venue}-001"), accountType, null, omsType, services)
     {
     }
 

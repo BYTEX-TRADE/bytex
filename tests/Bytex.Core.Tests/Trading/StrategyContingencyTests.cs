@@ -78,6 +78,35 @@ public class StrategyContingencyTests
     }
 
     [Fact]
+    public void Sibling_cancel_and_resize_go_to_the_client_the_pair_was_submitted_through()
+    {
+        // Two clients on one venue, one per account (spot and futures of one exchange). The pair is submitted through
+        // the second one, so the venue's routed client - the first one registered - does not hold these orders.
+        using TradingRuntimeHarness h = new();
+        RecordingExecutionClient futures = new(h.TradingRuntime.Services, TestIds.Binance, clientId: "BINANCE-FUTURES", accountId: "BINANCE-FUTURES-001");
+        h.TradingRuntime.AddExecutionClient(futures);
+        ProbeStrategy strategy = h.StartWithStrategy(Managing());
+        (LimitOrder a, LimitOrder b) = LinkedPair(ContingencyType.Ouo);
+        LimitOrder c = LimitOrder.Create(TestOrders.Params("O-C", TestIds.BtcUsdt, OrderSide.Sell, "1.000", contingency: ContingencyType.Oco, linked: [new ClientOrderId("O-D")]), Price.Parse("56000.00"));
+        LimitOrder d = LimitOrder.Create(TestOrders.Params("O-D", TestIds.BtcUsdt, OrderSide.Sell, "1.000", contingency: ContingencyType.Oco, linked: [c.ClientOrderId]), Price.Parse("44000.00"));
+        foreach (LimitOrder order in new[] { a, b, c, d })
+        {
+            strategy.DoSubmit(order, clientId: futures.ClientId);
+            futures.EmitSubmitted(order);
+            futures.EmitAccepted(order, "V-" + order.ClientOrderId.Value);
+        }
+
+        futures.Commands.Clear();
+
+        futures.EmitFilled(a, "T-1", "0.400", "55000.00");
+        futures.EmitFilled(c, "T-2", "1.000", "56000.00");
+
+        Assert.Empty(h.Client.Commands);
+        Assert.Equal(b.ClientOrderId, Assert.Single(futures.Received<ModifyOrder>()).ClientOrderId);
+        Assert.Equal(d.ClientOrderId, Assert.Single(futures.Received<CancelOrder>()).ClientOrderId);
+    }
+
+    [Fact]
     public void Oco_partial_fill_already_cancels_the_sibling()
     {
         using TradingRuntimeHarness h = new();
