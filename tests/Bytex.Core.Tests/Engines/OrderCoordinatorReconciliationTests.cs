@@ -787,6 +787,34 @@ public class OrderCoordinatorReconciliationTests
     }
 
     [Fact]
+    public void A_conflicting_status_report_cannot_cancel_a_cached_order()
+    {
+        ExecHarness h = new();
+        var order = h.SubmitAndAccept(TestOrders.Limit("A", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        var cancel = Report("V-A", OrderStatus.Canceled, "1.000", "0.000", "A");
+        int before = order.Events.Count;
+        OrderStatusReport[] conflicts =
+        [
+            cancel with { MarketKey = TestIds.EthUsdt },
+            cancel with { OrderSide = OrderSide.Sell },
+            cancel with { AccountId = new AccountId("BINANCE-002") },
+            cancel with { VenueOrderId = new VenueOrderId("V-B") },
+        ];
+
+        foreach (var report in conflicts)
+        {
+            h.Engine.ReconcileOrderReport(report, []);
+            Assert.Equal(OrderStatus.Accepted, order.Status);
+            Assert.Equal(before, order.Events.Count);
+            Assert.Equal(0, h.Engine.ReconciledDifferences);
+        }
+
+        h.Engine.ReconcileOrderReport(cancel, []);
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+        Assert.Equal(1, h.Engine.ReconciledDifferences);
+    }
+
+    [Fact]
     public void Fill_history_alone_cannot_overwrite_a_different_account_market_or_synthetic_delta()
     {
         ExecHarness h = new();
