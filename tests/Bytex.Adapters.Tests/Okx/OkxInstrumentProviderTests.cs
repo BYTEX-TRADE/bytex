@@ -414,4 +414,28 @@ public sealed class OkxInstrumentProviderTests
 
         Assert.Empty(provider.GetAll());
     }
+
+    [Theory]
+    [InlineData("\"maxLever\":\"0\",")]
+    [InlineData("\"maxLever\":\"\",")]
+    [InlineData("")]
+    public async Task A_tier_row_without_a_positive_max_leverage_falls_back_to_the_instrument_lever(string maxLeverField)
+    {
+        string tiers = OkxPayloads.Envelope($$"""
+            [{"imr":"0.01","instFamily":"BTC-USDT","instId":"",{{maxLeverField}}"maxSz":"1000","minSz":"0","mmr":"0.004","tier":"1","uly":"BTC-USDT"}]
+            """);
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", InstrumentsPath, OkxPayloads.SwapInstruments)
+            .On("GET", TiersPath, _ => StubResponse.Json(tiers))
+            .Handle);
+
+        OkxInstrumentProvider provider = await LoadedAsync(server, OkxInstrumentType.Swap);
+        Instrument btc = provider.Find(MarketKey.Parse("bx-market:v2/OKX/BTC-USDT-SWAP"))!;
+
+        Assert.Equal(MarginSource.VenuePerContract, btc.MarginSource);
+        Assert.Equal(0.01m, btc.MarginInit);
+        Assert.Equal(0.004m, btc.MarginMaint);
+        Assert.Equal(100m, btc.MaxLeverage);
+        Assert.Equal("100", btc.Info!["maxLeverage"]);
+    }
 }
