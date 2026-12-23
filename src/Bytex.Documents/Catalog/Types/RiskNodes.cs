@@ -917,9 +917,23 @@ internal static class RiskNodes
             _lastRealized = realized;
             decimal today = realized - _baseline;
             decimal limit = P.Dec("limit", 100m);
-            if (P.Str("unit", "quote") == "percentOfBalance" && Instrument is { } instrument && Sizing.FreeBalance(Services, instrument) is { } balance)
+            string unit = P.Str("unit", "quote");
+            if (unit == "percentOfBalance" && Instrument is { } instrument && Sizing.FreeBalance(Services, instrument) is { } balance)
             {
                 limit = balance * limit / 100m;
+            }
+            else if (unit == "quote" && Instrument is { IsInverse: true })
+            {
+                // An inverse contract realises in the base coin while the limit is written in the quote currency, so
+                // the limit is taken to the coin at the price now. Without a price the loss cannot be judged.
+                if (MarketPrice(ctx) is not { } price || price <= 0m)
+                {
+                    ctx.Set("todayPnl", today);
+                    ctx.Set("ok", false);
+                    return;
+                }
+
+                limit /= price;
             }
 
             ctx.Set("todayPnl", today);
