@@ -1234,6 +1234,13 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 }
             }
         }
+
+        // OCO/OUO: a leg that leaves the book unfilled - cancelled, expired - takes the other legs with it, as it does
+        // when it fills. Leaving the survivor working turns a protective pair into a lone order nobody asked for.
+        if (closed.Contingency is ContingencyType.Oco or ContingencyType.Ouo || _restoredLinks.ContainsKey(closed.ClientOrderId))
+        {
+            CancelLinked(closed, ts);
+        }
     }
 
     private bool IsLinked(Order order) =>
