@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "name": "quiet-trend-loud-volume-btcusdt-5m-20261201-20261223",
+  "name": "quiet-trend-loud-volume-btcusdt-5m-20261201-20261222",
   "mode": "backtest",
   "venues": [
     {
@@ -76,7 +76,7 @@
   ],
   "run": {
     "start": "2026-12-01T00:00:00Z",
-    "end": "2026-12-23T00:00:00Z",
+    "end": "2026-12-22T00:00:00Z",
     "initialBalances": [
       { "asset": "USDT", "amount": 10000, "venue": "binance-main" }
     ],
