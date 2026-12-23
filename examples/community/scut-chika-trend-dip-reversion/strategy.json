@@ -1,0 +1,417 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Buys statistically stretched dips only inside an established uptrend and only while volatility is calm: price above its 200-bar EMA, Bollinger width below a calm-market cap, close z-score at or below -2.0 and RSI below 35. Positions are sized by risk (0.3% of balance to the stop, capped at 10% of balance), protected by a stop under the 30-bar range low offset by 1 ATR, target 2R, trail to breakeven after 1R, exit after 240 bars regardless, and cool down 60 bars after every close. The design goal is fee-aware capital preservation: few trades, small drawdowns, and no entries at all when the trend or volatility regime is wrong.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "z:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "trendOk:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "trendOk:b"
+    },
+    {
+      "from": "z:value",
+      "to": "zDeep:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiOk:a"
+    },
+    {
+      "from": "bb:width",
+      "to": "calmOk:a"
+    },
+    {
+      "from": "trendOk:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "zDeep:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "rsiOk:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "calmOk:out",
+      "to": "setup:d"
+    },
+    {
+      "from": "setup:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "range:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "range:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "scut-chika-trend-dip-reversion",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "mean-reversion",
+      "trend-filter",
+      "risk-managed"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Trend dip reversion",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "trend",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "z",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      },
+      "type": "ind.zscore"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "bb",
+      "params": {
+        "k": "2",
+        "period": 20
+      },
+      "type": "ind.bbands"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "range",
+      "params": {
+        "excludeCurrent": true,
+        "lookback": 30
+      },
+      "type": "level.range"
+    },
+    {
+      "id": "trendOk",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "zDeep",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "zEntry"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rsiOk",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "calmOk",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "widthMax"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": true,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "10",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopBufferAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        },
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Trend EMA (bars)",
+      "max": "1000",
+      "min": "50",
+      "name": "trendPeriod",
+      "step": "10",
+      "type": "int",
+      "value": "200"
+    },
+    {
+      "label": "Z-score window (bars)",
+      "max": "500",
+      "min": "10",
+      "name": "zPeriod",
+      "step": "5",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "Z-score entry threshold",
+      "max": "-0.5",
+      "min": "-4",
+      "name": "zEntry",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "-2.0"
+    },
+    {
+      "label": "RSI cap",
+      "max": "60",
+      "min": "20",
+      "name": "rsiCap",
+      "step": "1",
+      "type": "decimal",
+      "value": "35"
+    },
+    {
+      "label": "Max Bollinger width (ratio)",
+      "max": "0.05",
+      "min": "0.002",
+      "name": "widthMax",
+      "step": "0.001",
+      "type": "decimal",
+      "value": "0.012"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "2",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.3"
+    },
+    {
+      "label": "Stop buffer under range low (ATR)",
+      "max": "3",
+      "min": "0.1",
+      "name": "stopBufferAtr",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1.0"
+    },
+    {
+      "label": "Target (R)",
+      "max": "5",
+      "min": "1",
+      "name": "targetR",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Time stop (bars)",
+      "max": "2000",
+      "min": "30",
+      "name": "timeStopBars",
+      "step": "10",
+      "type": "int",
+      "value": "240"
+    },
+    {
+      "label": "Cooldown after close (bars)",
+      "max": "500",
+      "min": "0",
+      "name": "cooldownBars",
+      "step": "5",
+      "type": "int",
+      "value": "60"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "trendOk",
+        "zDeep",
+        "rsiOk",
+        "calmOk",
+        "setup",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
