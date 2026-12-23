@@ -540,6 +540,11 @@ public sealed class MarketDataService : Component, IDataClientSink
                     return;
                 }
 
+                if (!ValidateSequence(Topics.Bars(bar.CandleSeries), bar.EventTime))
+                {
+                    return;
+                }
+
                 _cache.AddBar(bar);
                 foreach (BarAggregator aggregator in _activeAggregators)
                 {

@@ -847,6 +847,47 @@ public class MarketDataServiceTests
         Assert.Equal(1, h.Engine.CommandCount);
     }
 
+    [Fact]
+    public void Out_of_sequence_bars_and_price_updates_are_dropped_when_sequence_validation_is_on()
+    {
+        Harness h = new(new MarketDataServiceConfig { ValidateDataSequence = true });
+        CandleSeries series = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider");
+        BusRecorder bars = h.Record(Topics.Bars(series));
+        BusRecorder marks = h.Record(Topics.MarkPrices(TestIds.BtcUsdt));
+        BusRecorder indices = h.Record(Topics.IndexPrices(TestIds.BtcUsdt));
+        BusRecorder fundings = h.Record(Topics.FundingRates(TestIds.BtcUsdt));
+
+        Bar newer = new(series, Price.Parse("100.00"), Price.Parse("101.00"), Price.Parse("99.00"), Price.Parse("100.50"), Quantity.Parse("1.000"), At(2, 0), At(2, 0));
+        Bar stale = new(series, Price.Parse("90.00"), Price.Parse("91.00"), Price.Parse("89.00"), Price.Parse("90.50"), Quantity.Parse("1.000"), At(1, 0), At(1, 0));
+        h.Engine.Process(newer);
+        h.Engine.Process(stale);
+
+        Assert.Single(bars.Messages);
+        Assert.Equal(1, h.Cache.BarCount(series));
+        Assert.Equal(newer, h.Cache.Bar(series));
+
+        MarkPriceUpdate newerMark = new(TestIds.BtcUsdt, Price.Parse("50100.00"), At(2, 0), At(2, 0));
+        MarkPriceUpdate staleMark = new(TestIds.BtcUsdt, Price.Parse("49900.00"), At(1, 0), At(1, 0));
+        h.Engine.Process(newerMark);
+        h.Engine.Process(staleMark);
+        Assert.Single(marks.Messages);
+        Assert.Equal(newerMark, h.Cache.MarkPrice(TestIds.BtcUsdt));
+
+        IndexPriceUpdate newerIdx = new(TestIds.BtcUsdt, Price.Parse("50100.00"), At(2, 0), At(2, 0));
+        IndexPriceUpdate staleIdx = new(TestIds.BtcUsdt, Price.Parse("49900.00"), At(1, 0), At(1, 0));
+        h.Engine.Process(newerIdx);
+        h.Engine.Process(staleIdx);
+        Assert.Single(indices.Messages);
+        Assert.Equal(newerIdx, h.Cache.IndexPrice(TestIds.BtcUsdt));
+
+        FundingRateUpdate newerFund = new(TestIds.BtcUsdt, 0.0002m, null, At(2, 0), At(2, 0));
+        FundingRateUpdate staleFund = new(TestIds.BtcUsdt, 0.0001m, null, At(1, 0), At(1, 0));
+        h.Engine.Process(newerFund);
+        h.Engine.Process(staleFund);
+        Assert.Single(fundings.Messages);
+        Assert.Equal(newerFund, h.Cache.FundingRate(TestIds.BtcUsdt));
+    }
+
     private sealed record NewsItem(string Headline, UnixNanos EventTime, UnixNanos CreatedTime) : CustomData(EventTime, CreatedTime);
 
     [Fact]
