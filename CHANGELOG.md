@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A partly filled order keeps its `PartiallyFilled` status when a pending amend or cancel is answered with `OrderAccepted`, instead of showing `Accepted` with the fills still recorded.
+
 ## [1.0.1]
 
 ### Engine and SDK
