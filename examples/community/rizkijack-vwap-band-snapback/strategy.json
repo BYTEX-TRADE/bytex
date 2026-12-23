@@ -1,0 +1,310 @@
+{
+  "schemaVersion": "2.0",
+  "id": "vwap-band-snapback",
+  "name": "VWAP band snapback with RSI exhaustion",
+  "description": "Fades a stretched move below the daily VWAP's lower volatility band while RSI is exhausted and the short-term z-score is extreme, and takes profit at the VWAP itself with a resting target. A wide ATR stop and a time stop keep a failed fade short.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "mean-reversion",
+      "vwap",
+      "rsi"
+    ],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "simple",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "bandK",
+      "type": "decimal",
+      "label": "VWAP band width (sigma)",
+      "value": "2.25",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "bandPeriod",
+      "type": "int",
+      "label": "VWAP band period",
+      "value": "50",
+      "min": "10",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "rsiPeriod",
+      "type": "int",
+      "label": "RSI period",
+      "value": "3",
+      "min": "2",
+      "max": "30",
+      "step": "1"
+    },
+    {
+      "name": "rsiLevel",
+      "type": "decimal",
+      "label": "RSI at most",
+      "value": "8",
+      "min": "1",
+      "max": "40",
+      "step": "1"
+    },
+    {
+      "name": "zPeriod",
+      "type": "int",
+      "label": "Z-score period",
+      "value": "20",
+      "min": "5",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "zLevel",
+      "type": "decimal",
+      "label": "Z-score at most",
+      "value": "-1.75",
+      "min": "-5",
+      "max": "0",
+      "step": "0.25"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.5",
+      "min": "0.001",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "6",
+      "min": "0.5",
+      "max": "12",
+      "step": "0.25"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars, 0 = off)",
+      "value": "180",
+      "min": "0",
+      "max": "500",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "price",
+      "type": "data.price"
+    },
+    {
+      "id": "bands",
+      "type": "level.vwapBands",
+      "params": {
+        "k": {
+          "$param": "bandK"
+        },
+        "period": {
+          "$param": "bandPeriod"
+        }
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      }
+    },
+    {
+      "id": "z",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      }
+    },
+    {
+      "id": "belowLower",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "rsiLow",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "rsiLevel"
+        }
+      }
+    },
+    {
+      "id": "zLow",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "zLevel"
+        }
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "level"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bands:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "price:value",
+      "to": "z:value"
+    },
+    {
+      "from": "price:value",
+      "to": "belowLower:a"
+    },
+    {
+      "from": "bands:lower",
+      "to": "belowLower:b"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiLow:a"
+    },
+    {
+      "from": "z:value",
+      "to": "zLow:a"
+    },
+    {
+      "from": "belowLower:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "rsiLow:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "zLow:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "bands:vwap",
+      "to": "protect:targetLevel"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}

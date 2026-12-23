@@ -1,0 +1,39 @@
+{
+  "engine": {
+    "runId": "vwap-band-snapback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["1000000 USDT", "10 BTC"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "VWAP band snapback with RSI exhaustion (document)",
+      "payload": {
+        "documentPath": "./examples/community/rizkijack-vwap-band-snapback/strategy.json",
+        "strategyId": "VwapBandSnapback-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports/vwap-band-snapback"
+}
