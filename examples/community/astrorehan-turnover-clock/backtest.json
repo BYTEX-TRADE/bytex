@@ -1,0 +1,44 @@
+{
+  "engine": {
+    "runId": "turnover-btc",
+    "stopOnRuntimeModuleFault": true
+  },
+  "start": "2023-12-01T00:00:00Z",
+  "end": "2026-12-01T00:00:00Z",
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["10000 USDT"],
+      "feeModel": { "kind": "makerTaker" },
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.01,
+      "probSlippage": 0,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "examples/community/astrorehan-turnover-clock/obj/market10",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Astrorehan.Turnover.Impact",
+      "payload": {
+        "strategyId": "Impact-001",
+        "series": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider",
+        "firstSignal": "2024-01-01T00:00:00Z",
+        "liquidateAt": "2026-12-01T00:00:00Z",
+        "ticket": 2000,
+        "weekday": 1,
+        "lag": 1,
+        "rule": "impact"
+      }
+    }
+  ]
+}
