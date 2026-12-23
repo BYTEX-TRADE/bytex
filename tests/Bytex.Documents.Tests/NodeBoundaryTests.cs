@@ -276,6 +276,19 @@ public class NodeBoundaryTests
     }
 
     [Fact]
+    public void Daily_vwap_continues_across_restart_and_warmup_replay()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("level.vwapBands");
+        Observe(node, h.Candle(1, 6m), h.Candle(2, 8m));
+        node = h.Restart(node, "level.vwapBands");
+        // The restarted run's warm-up hands the node bars it has already seen before the new one.
+        Observe(node, h.Candle(2, 8m), h.Candle(3, 13m));
+        // One unit of volume each: (6 + 8 + 13) / 3, the same as a run that was never interrupted.
+        Assert.Equal(9m, h.Eval(node, 3)["vwap"]);
+    }
+
+    [Fact]
     public void Bands_measure_distance_from_vwap()
     {
         using NodeHarness h = new();
