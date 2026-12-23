@@ -1,0 +1,56 @@
+{
+  "cancelOrdersOnStop": true,
+  "closePositionsOnStop": false,
+  "dataClients": [
+    {
+      "clientId": "OKX",
+      "config": {
+        "baseUrlWs": "wss://wspap.okx.com:8443",
+        "demoTrading": true,
+        "instrumentProvider": {
+          "loadIds": [
+            "bx-market:v2/OKX/BTC-USDT"
+          ]
+        },
+        "instrumentType": "spot"
+      },
+      "factory": "OKX"
+    }
+  ],
+  "executionClients": [
+    {
+      "clientId": "OKX-SANDBOX",
+      "config": {
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT",
+          "1 BTC"
+        ],
+        "venue": "OKX"
+      },
+      "factory": "SANDBOX"
+    }
+  ],
+  "heartbeatInterval": "00:01:00",
+  "reconcileOnStart": false,
+  "strategies": [
+    {
+      "name": "Bytex.Examples.Strategies.EmaCross",
+      "payload": {
+        "candleSeries": "bx-candle:v2/OKX/BTC-USDT/minute/1/last/computed",
+        "fastPeriod": 5,
+        "marketKey": "bx-market:v2/OKX/BTC-USDT",
+        "slowPeriod": 13,
+        "strategyId": "EmaCross-001",
+        "tradeSize": 0.01
+      },
+      "providerId": "bytex.importable"
+    }
+  ],
+  "tradingRuntime": {
+    "environment": "sandbox",
+    "loadState": false,
+    "moduleHostId": "SANDBOX-001",
+    "saveState": false
+  }
+}
