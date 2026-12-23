@@ -528,7 +528,9 @@ public abstract class Strategy : RuntimeModule
                     foreach (ClientOrderId linkedId in order.LinkedOrderIds)
                     {
                         Order? linked = Cache.Order(linkedId);
-                        if (linked is { IsClosed: false })
+                        // A leg that has started filling won the OCO and closed this one: its remainder keeps working
+                        // when this leg's cancel comes back.
+                        if (linked is { IsClosed: false } && (e is OrderFilled || linked.FilledQuantity.IsZero))
                         {
                             CancelOrder(linked);
                         }
