@@ -225,7 +225,7 @@ public sealed class KrakenFuturesDataClient : DataClientBase
                 Add(KrakenFuturesStream.BookFeed, Raw(d.MarketKey));
                 break;
 
-            case SubscribeBars b when b.CandleSeries.IsProvider:
+            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last:
                 {
                     string feed = KrakenFuturesStream.CandleFeed(b.CandleSeries.Spec);
                     lock (_gate)
@@ -254,7 +254,7 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             UnsubscribeFundingRates f => (KrakenFuturesStream.TickerFeed, Raw(f.MarketKey)),
             UnsubscribeTradeTicks t => (KrakenFuturesStream.TradeFeed, Raw(t.MarketKey)),
             UnsubscribeOrderBookDeltas d => (KrakenFuturesStream.BookFeed, Raw(d.MarketKey)),
-            UnsubscribeBars b => (KrakenFuturesStream.CandleFeed(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)),
+            UnsubscribeBars b when b.CandleSeries.Spec.PriceType == PriceType.Last => (KrakenFuturesStream.CandleFeed(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)),
             _ => null,
         };
 

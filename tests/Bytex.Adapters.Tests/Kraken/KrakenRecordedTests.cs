@@ -509,4 +509,34 @@ public sealed class KrakenRecordedTests
         Assert.Equal(["B", "C"], rows.Select(x => x.TradeId.Value));
         Assert.Contains("end=102", Assert.Single(f.Calls).Body, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(PriceType.Bid, false)]
+    [InlineData(PriceType.Ask, false)]
+    [InlineData(PriceType.Mid, false)]
+    [InlineData(PriceType.Mark, false)]
+    [InlineData(PriceType.Bid, true)]
+    [InlineData(PriceType.Ask, true)]
+    [InlineData(PriceType.Mid, true)]
+    [InlineData(PriceType.Mark, true)]
+    public async Task Trade_candles_cannot_answer_a_different_price_basis(PriceType basis, bool futures)
+    {
+        // Both platforms serve trade candles only - spot /0/public/OHLC and the ohlc channel, futures the
+        // candles_trade feed and the charts trade path - so a bid, ask, mid or mark series filled from them
+        // would carry trade prices under the requested label.
+        using Fixture f = new(futures);
+        InstrumentProviderBase instruments = OfflineVenue.Read<InstrumentProviderBase>(f.Feed, "_instruments");
+        await instruments.LoadAllAsync(CancellationToken.None);
+        Instrument instrument = Assert.IsAssignableFrom<Instrument>(instruments.Find(f.Key));
+        f.Reply = (_, _) => futures ? KrakenPayloads.Candles : KrakenPayloads.Ohlc;
+        CandleSeries series = new(f.Key, new SamplingRule(1, SamplingMethod.Hour, basis), CandleOrigin.Provider);
+
+        await Assert.ThrowsAsync<NotSupportedException>(() => KrakenHistory.FetchBarsAsync(
+            OfflineVenue.Read<KrakenHttp>(f.Feed, "_http"), instrument, series, null, null, null,
+            UnixNanos.FromSeconds(KrakenPayloads.OhlcFormingOpenSeconds + 3600), CancellationToken.None));
+        Assert.Empty(f.Calls);
+
+        await f.Feed.SubscribeAsync(Commands.Bars(series), CancellationToken.None);
+        Assert.Single(f.Data.SubscriptionFailures);
+    }
 }
