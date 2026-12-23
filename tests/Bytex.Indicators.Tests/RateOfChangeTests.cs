@@ -9,6 +9,9 @@ public class RateOfChangeTests
     // 121 vs 100 = +21 %, 99 vs 110 = -10 %, 60.5 vs 121 = -50 %
     [InlineData(2, "100 110 121 99 60.5", "21 -10 -50")]
     [InlineData(1, "50 75 75 30", "50 0 -60")]
+    // Below zero the change is a share of the older price's size, so a rise reads as a rise:
+    // -10 to -5 = +5 on 10 = +50 %, -5 to -20 = -15 on 5 = -300 %, -20 to 5 = +25 on 20 = +125 %
+    [InlineData(1, "-10 -5 -20 5", "50 -300 125")]
     public void Values_match_a_hand_computed_table(int period, string inputs, string expected)
     {
         RateOfChange roc = new(period);
