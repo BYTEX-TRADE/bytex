@@ -1,0 +1,34 @@
+06:08:08.579 info: Bytex.Core.Engines.MarketDataService[0] Registered data client OKX
+06:08:08.632 info: Bytex.Core.Engines.OrderCoordinator[0] Registered execution client OKX-SANDBOX for OKX
+06:08:08.707 info: Bytex.Core.Trading.ModuleHost[0] Registered strategy EmaCross-001
+06:08:08.708 info: Bytex.Live.TradingNode[0] Starting trading node SANDBOX-OKX-001 (Sandbox)
+06:08:09.189 info: Bytex.Adapters.Okx.OkxDataClient[0] WebSocket connected to ws://127.0.0.1:18082/ws/v5/public
+06:08:09.870 info: Bytex.Adapters.Okx.OkxDataClient[0] WebSocket connected to ws://127.0.0.1:18082/ws/v5/business
+06:08:09.871 info: Bytex.Core.Engines.MarketDataService[0] Data client OKX connected
+06:08:09.890 info: Bytex.Live.Sandbox.SandboxExecutionClient[0] Asked OKX for the book of bx-market:v2/OKX/BTC-USDT: this node's paper venue matches against it
+06:08:09.901 info: Bytex.Core.Portfolios.Portfolio[0] Initialized account CashAccount(id=OKX-SANDBOX, type=Cash, base=None, balances=[100000.00000000 USDT, 1.00000000 BTC])
+06:08:09.907 info: Bytex.Core.Engines.OrderCoordinator[0] Execution client OKX-SANDBOX connected
+06:08:09.907 info: Bytex.Core.TradingRuntime.TradingRuntime[0] Starting tradingRuntime SANDBOX-OKX-001 (Sandbox, instance 80e1a083a5c6476781aed0cb3c7a462d)
+06:08:09.934 info: Bytex.Core.TradingRuntime.TradingRuntime[0] TradingRuntime SANDBOX-OKX-001 running
+06:08:09.935 info: Bytex.Live.TradingNode[0] Trading node SANDBOX-OKX-001 running with 1 strategies
+06:08:39.944 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 316 processed, orders open 0, positions open 0, data 309, events 1
+06:08:50.112 warn: Bytex.Adapters.Okx.OkxDataClient[0] WebSocket ws://127.0.0.1:18082/ws/v5/business disconnected: The remote party closed the WebSocket connection without completing the close handshake.
+06:08:50.113 warn: Bytex.Core.Engines.MarketDataService[0] Data client OKX disconnected: The remote party closed the WebSocket connection without completing the close handshake.
+06:08:50.113 info: Bytex.Adapters.Okx.OkxDataClient[0] Reconnecting to ws://127.0.0.1:18082/ws/v5/business in 00:00:01.2170000 (attempt 1)
+06:08:51.333 info: Bytex.Adapters.Okx.OkxDataClient[0] WebSocket connected to ws://127.0.0.1:18082/ws/v5/business
+06:08:51.333 info: Bytex.Core.Engines.MarketDataService[0] Data client OKX connected
+06:09:09.935 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 664 processed, orders open 0, positions open 0, data 653, events 1
+06:09:30.044 warn: Bytex.Adapters.Okx.OkxDataClient[0] WebSocket ws://127.0.0.1:18082/ws/v5/business disconnected: The remote party closed the WebSocket connection without completing the close handshake.
+06:09:30.045 info: Bytex.Adapters.Okx.OkxDataClient[0] Reconnecting to ws://127.0.0.1:18082/ws/v5/business in 00:00:01.2430000 (attempt 1)
+06:09:30.045 warn: Bytex.Core.Engines.MarketDataService[0] Data client OKX disconnected: The remote party closed the WebSocket connection without completing the close handshake.
+06:09:31.293 info: Bytex.Adapters.Okx.OkxDataClient[0] WebSocket connected to ws://127.0.0.1:18082/ws/v5/business
+06:09:31.293 info: Bytex.Core.Engines.MarketDataService[0] Data client OKX connected
+06:09:39.949 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 974 processed, orders open 0, positions open 0, data 960, events 1
+06:10:09.950 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 1316 processed, orders open 0, positions open 0, data 1301, events 1
+06:10:39.949 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 1656 processed, orders open 0, positions open 0, data 1640, events 1
+06:10:50.025 warn: Bytex.Adapters.Okx.OkxDataClient[0] WebSocket ws://127.0.0.1:18082/ws/v5/business disconnected: The remote party closed the WebSocket connection without completing the close handshake.
+06:10:50.025 info: Bytex.Adapters.Okx.OkxDataClient[0] Reconnecting to ws://127.0.0.1:18082/ws/v5/business in 00:00:01.2460000 (attempt 1)
+06:10:50.025 warn: Bytex.Core.Engines.MarketDataService[0] Data client OKX disconnected: The remote party closed the WebSocket connection without completing the close handshake.
+06:10:51.273 info: Bytex.Adapters.Okx.OkxDataClient[0] WebSocket connected to ws://127.0.0.1:18082/ws/v5/business
+06:10:51.273 info: Bytex.Core.Engines.MarketDataService[0] Data client OKX connected
+06:11:09.937 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 2002 processed, orders open 0, positions open 0, data 1983, events 1
