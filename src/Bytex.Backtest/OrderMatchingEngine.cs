@@ -808,7 +808,7 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        if (newQuantity > order.Quantity || (price is { } amended && amended != order.Price))
+        if (newQuantity > order.Quantity || (price is { } amended && amended.Value != order.Price?.Value))
         {
             RejoinQueue(order);
         }
