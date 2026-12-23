@@ -3,7 +3,7 @@
   "runId": "harbor-reclaim",
   "source": {
     "workflow": "rama-run-report",
-    "runUrl": "https://github.com/rama-maman/bytex/actions/runs/51355278055",
+    "runUrl": "https://github.com/rama-maman/bytex/actions/runs/51358320397",
     "command": "dotnet run --project src/Bytex.Cli -- backtest --config examples/community/rama-maman-harbor-reclaim/backtest.json",
     "data": "Synthetic sample catalog generated in the workflow with: dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 50000. This is not real market data."
   },
