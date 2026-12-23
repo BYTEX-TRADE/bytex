@@ -42,6 +42,90 @@ The data generator has positive drift and this is one short path. The result che
 
 AI assistance was used to design and run the document and prepare the evidence.
 
+## UTC boundary regression
+
+`cond.holdFor` can carry a streak across midnight. The daily reset on `cond.once` only reopens the entry gate. Requiring `barsInSession >= confirmBars` as well ensures the last N qualifying closes all belong to the current session, even when the first bar of a new day already meets the excursion threshold.
+
+This separate seven-day fixture starts at 00:00 UTC on January 1, 2025. Every day opens at 50,000 and the first bar dips to 49,800. With three closes required, the following are the observed buy times. The seed-7 backtest above is unchanged.
+
+| UTC date | Case | Before | Fixed |
+| --- | --- | --- | --- |
+| Jan 1 | Two late closes after the cutoff | None | None |
+| Jan 2 | Two qualifying closes just before midnight | 00:00 | 00:02 |
+| Jan 3 | One qualifying close just before midnight | 00:01 | 00:02 |
+| Jan 4 | Two prior closes, then a close equal to the open at 00:01 | 00:00 | 00:04 |
+| Jan 5 | Fresh streak at midnight | 00:02 | 00:02 |
+| Jan 6 | Third close on bar 960 | 15:59 | 15:59 |
+| Jan 7 | Third close on bar 961 | None | None |
+
+<details>
+<summary>Reproduce the fixture and check all buy timestamps</summary>
+
+After the Release build, run this in a fresh checkout from the repository root with a POSIX shell and Python 3. It creates a temporary example project and a separate market catalog. The submitted configuration and result stay unchanged.
+
+```sh
+set -e
+entry=examples/community/gaoxiaolei-s59-session-repair
+mkdir boundary-test
+cat > boundary-test/Boundary.csproj <<'XML'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../examples/Bytex.Examples/Bytex.Examples.csproj" />
+  </ItemGroup>
+</Project>
+XML
+cat > boundary-test/Program.cs <<'CS'
+using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Primitives;
+using Bytex.Examples;
+
+var btc = TestData.BtcUsdt();
+var series = new CandleSeries(btc.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+var start = new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
+var bars = new List<Bar>();
+for (int i = 0; i < 7 * 1440; ++i)
+{
+    var t = start.AddMinutes(i);
+    var ts = UnixNanos.FromDateTimeOffset(t);
+    int m = i % 1440;
+    bool above = t.Day switch
+    {
+        1 => m >= 1438,
+        2 => m < 5 || m == 1439,
+        3 => m < 5 || m >= 1438,
+        4 => m == 0 || m is >= 2 and <= 4,
+        5 => m < 5,
+        6 => m is >= 957 and <= 959,
+        _ => m is >= 958 and <= 960
+    };
+    bars.Add(new Bar(series, btc.MakePrice(50000m), btc.MakePrice(50110m),
+        btc.MakePrice(m == 0 ? 49800m : 50000m), btc.MakePrice(above ? 50100m : 50000m),
+        btc.MakeQuantity(10m), ts, ts));
+}
+var catalog = new Bytex.Data.MarketArchive("./boundary-catalog");
+await catalog.WriteInstrumentsAsync([btc]);
+await catalog.WriteBarsAsync(bars);
+CS
+dotnet build boundary-test -c Release -m:1
+dotnet run -c Release --no-build --project boundary-test
+sed 's/session-catalog/boundary-catalog/' "$entry/backtest.json" > boundary.json
+dotnet run -c Release --no-build --project src/Bytex.Cli -- backtest --config boundary.json --output ./boundary-reports
+python3 - "boundary-reports/session-repair/fills.csv" <<'PY'
+import csv, sys
+with open(sys.argv[1]) as f:
+    buys = [r["EventTime"][:16] for r in csv.DictReader(f) if r["Side"] == "Buy"]
+expected = ["2025-01-02T00:02", "2025-01-03T00:02", "2025-01-04T00:04",
+            "2025-01-05T00:02", "2025-01-06T15:59"]
+print("Buys:", buys)
+if buys != expected:
+    raise SystemExit(f"Expected {expected}, got {buys}")
+PY
+```
+
+</details>
+
 ## Intrabar sensitivity
 
 The default OHLC path visits the extreme nearer the open first. On this dataset, forcing each possible order of the extremes yielded byte-identical fill CSVs. Run this after the commands above to check how much the result depends on that assumption.
