@@ -371,6 +371,29 @@ public sealed class BinanceDataClientRequestTests
     }
 
     [Fact]
+    public async Task A_single_instrument_request_announces_the_instrument_to_the_sink()
+    {
+        // Why: the runtime learns an instrument from the sink's OnInstrument callback - it does not unwrap the
+        // InstrumentData of a response. A RequestInstrument answer that skips the callback leaves the cache without
+        // the instrument, and every later subscribe or order for that market fails on the missing instrument.
+        await using Rig rig = new(barsAtVenue: 0);
+        MarketKey btc = MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT");
+
+        await rig.Client.RequestAsync(
+            new RequestInstrument(btc, new ClientId("BINANCE"), Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        DataResponse response = await rig.Sink.NextResponseAsync();
+        Assert.False(response.IsError);
+        Assert.Equal(typeof(Instrument), response.DataType);
+        Assert.Single(response.Data);
+        Instrument announced = Assert.Single(rig.Sink.Instruments);
+        Assert.Equal(btc, announced.Id);
+        Assert.Equal("BTC", announced.BaseCurrency!.Code);
+        Assert.Equal("USDT", announced.QuoteCurrency.Code);
+    }
+
+    [Fact]
     public async Task A_venue_failure_is_reported_as_an_error_response_with_the_same_correlation_id()
     {
         await using Rig rig = new(barsAtVenue: 0);
