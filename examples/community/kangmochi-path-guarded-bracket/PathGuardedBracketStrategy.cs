@@ -14,8 +14,8 @@ using Microsoft.Extensions.Logging;
 namespace Kangmochi.PathGuardedBracket;
 
 /// <summary>
-/// Volatility-compression breakout strategy using venue-native OTO/OCO StopLimit brackets
-/// guarded by independently toggleable causal intrabar path-fragility and single-bar volume budget checks.
+/// Active 1h volatility-regime breakout strategy using venue-native OTO/OCO StopLimit brackets
+/// guarded by independently toggleable causal P75 intrabar path-fragility and single-bar volume budget checks.
 /// </summary>
 public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConfig>
 {
@@ -24,6 +24,7 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
     private readonly AverageTrueRange _slowAtr;
     private readonly Queue<decimal> _recentHighs = new();
     private readonly Queue<decimal> _recentRanges = new();
+    private readonly Queue<decimal> _shockRanges = new();
     private readonly Queue<decimal> _recentVolumes = new();
 
     private Instrument? _instrument;
@@ -44,6 +45,8 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
     public int SetupsConsidered { get; private set; }
 
     public int BracketsSubmitted { get; private set; }
+
+    public int WidenedByRangeGuard { get; private set; }
 
     public int SkippedByRangeGate { get; private set; }
 
@@ -82,6 +85,7 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
         _slowAtr.Reset();
         _recentHighs.Clear();
         _recentRanges.Clear();
+        _shockRanges.Clear();
         _recentVolumes.Clear();
         _barIndex = 0;
         _entryPlacedBar = null;
@@ -90,6 +94,7 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
         _drawdownHalted = false;
         SetupsConsidered = 0;
         BracketsSubmitted = 0;
+        WidenedByRangeGuard = 0;
         SkippedByRangeGate = 0;
         SkippedByZeroVolume = 0;
         CappedByVolumeGuard = 0;
@@ -116,6 +121,7 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
         // Strictly causal rolling history updated only on closed, non-revision bars.
         EnqueueBounded(_recentHighs, high, Config.BreakoutLookback);
         EnqueueBounded(_recentRanges, range, Config.ContextWindow);
+        EnqueueBounded(_shockRanges, range, Config.RecentShockWindow);
         EnqueueBounded(_recentVolumes, volume, Config.ContextWindow);
 
         decimal equity = ComputeEquity(close);
@@ -198,7 +204,7 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
             return;
         }
 
-        // 4. Signal: Bullish macro trend + Volatility compression.
+        // 4. Signal: Bullish tactical trend + non-blowoff volatility regime.
         if (close <= _trendEma.Value)
         {
             return;
@@ -221,32 +227,43 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
             limitCap = trigger;
         }
 
-        decimal stopLoss = FloorToIncrement(trigger - (fastAtr * Config.StopAtrMultiple), tick);
-        decimal takeProfit = CeilToIncrement(trigger + (fastAtr * Config.TargetAtrMultiple), tick);
-
-        if (stopLoss <= tick || takeProfit <= limitCap || trigger <= close)
-        {
-            return;
-        }
+        decimal stopDist = fastAtr * Config.StopAtrMultiple;
+        decimal targetDist = fastAtr * Config.TargetAtrMultiple;
 
         SetupsConsidered++;
 
-        // 5. Guard 1 (Causal Intrabar Range-Ambiguity Gate).
+        // 5. Guard 1 (Causal Adaptive Range-Floor Intrabar Fragility Guard).
+        // Ensures the stop leg sits outside recent single-bar volatility shocks while scaling position size down
+        // via worst-case risk sizing (limitCap - stopLoss) to keep dollar risk per trade constant.
         if (Config.EnableRangeFragilityGate)
         {
-            decimal recentMaxRange = MaxOf(_recentRanges);
-            decimal recentMedianRange = MedianOf(_recentRanges);
-            decimal bracketSpan = takeProfit - stopLoss;
-            decimal shorterLeg = Math.Min(takeProfit - trigger, trigger - stopLoss);
+            decimal recentShockRange = MaxOf(_shockRanges);
+            decimal recentMedianRange = QuantileOf(_recentRanges, 0.50m);
+            decimal floorFromShock = recentShockRange * Config.MinStopToRecentShockRange;
+            decimal floorFromMedian = recentMedianRange * Config.MinStopToMedianRange;
+            decimal guardedStopDist = Math.Max(stopDist, Math.Max(floorFromShock, floorFromMedian));
 
-            bool tooNarrowVsMaxBar = recentMaxRange > 0m && bracketSpan < recentMaxRange * Config.MinBracketToRecentMaxRange;
-            bool legTooNarrowVsMedianBar = recentMedianRange > 0m && shorterLeg < recentMedianRange * Config.MinLegToMedianRange;
-
-            if (tooNarrowVsMaxBar || legTooNarrowVsMedianBar)
+            if (guardedStopDist > trigger * Config.MaxGuardedStopFraction)
             {
                 SkippedByRangeGate++;
                 return;
             }
+
+            if (guardedStopDist > stopDist)
+            {
+                decimal rrRatio = Config.TargetAtrMultiple / Config.StopAtrMultiple;
+                stopDist = guardedStopDist;
+                targetDist = Math.Max(targetDist, stopDist * rrRatio);
+                WidenedByRangeGuard++;
+            }
+        }
+
+        decimal stopLoss = FloorToIncrement(trigger - stopDist, tick);
+        decimal takeProfit = CeilToIncrement(trigger + targetDist, tick);
+
+        if (stopLoss <= tick || takeProfit <= limitCap || trigger <= close)
+        {
+            return;
         }
 
         // 6. Risk-based position sizing using worst-case entry price (limitCap - stopLoss).
@@ -274,7 +291,7 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
         // 7. Guard 2 (Causal Single-Bar Volume Budget Cap).
         if (Config.EnableVolumeBudgetCap)
         {
-            decimal medianVol = MedianOf(_recentVolumes);
+            decimal medianVol = QuantileOf(_recentVolumes, 0.50m);
             if (medianVol <= 0m)
             {
                 SkippedByZeroVolume++;
@@ -422,7 +439,10 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
         return max;
     }
 
-    private static decimal MedianOf(Queue<decimal> values)
+    /// <summary>
+    /// Exact decimal linear-interpolated quantile over a small rolling window.
+    /// </summary>
+    private static decimal QuantileOf(Queue<decimal> values, decimal p)
     {
         if (values.Count == 0)
         {
@@ -431,8 +451,16 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
 
         decimal[] sorted = values.ToArray();
         Array.Sort(sorted);
-        int mid = sorted.Length / 2;
-        return sorted.Length % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2m;
+        if (sorted.Length == 1)
+        {
+            return sorted[0];
+        }
+
+        decimal rank = p * (sorted.Length - 1);
+        int low = (int)Math.Floor(rank);
+        int high = (int)Math.Ceiling(rank);
+        decimal frac = rank - low;
+        return sorted[low] + ((sorted[high] - sorted[low]) * frac);
     }
 
     private static decimal CeilToIncrement(decimal value, decimal increment) =>
@@ -457,6 +485,8 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(config.CompressionRatioMax, 0m);
         ArgumentOutOfRangeException.ThrowIfLessThan(config.BreakoutLookback, 2);
         ArgumentOutOfRangeException.ThrowIfLessThan(config.ContextWindow, 2);
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.RecentShockWindow, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(config.RecentShockWindow, config.ContextWindow);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(config.StopAtrMultiple, 0m);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(config.TargetAtrMultiple, 0m);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(config.RiskPerTradeFraction, 0m);
@@ -467,11 +497,15 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
         ArgumentOutOfRangeException.ThrowIfLessThan(config.MaxHoldBars, 1);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(config.MaxDrawdownFraction, 0m);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(config.MaxDrawdownFraction, 1m);
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.MinStopToRecentShockRange, 0m);
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.MinStopToMedianRange, 0m);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(config.MaxGuardedStopFraction, 0m);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(config.MaxGuardedStopFraction, 1m);
         return config;
     }
 
     public string DiagnosticSummary() =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"setups={SetupsConsidered} submitted={BracketsSubmitted} skippedRange={SkippedByRangeGate} skippedZeroVol={SkippedByZeroVolume} cappedVol={CappedByVolumeGuard} partialCanceled={PartialEntriesCanceled} expired={ExpiredEntries} timeStopped={TimeStoppedPositions} ddHaltedBars={DrawdownHaltedBars}");
+            $"setups={SetupsConsidered} submitted={BracketsSubmitted} widenedRange={WidenedByRangeGuard} skippedRange={SkippedByRangeGate} skippedZeroVol={SkippedByZeroVolume} cappedVol={CappedByVolumeGuard} partialCanceled={PartialEntriesCanceled} expired={ExpiredEntries} timeStopped={TimeStoppedPositions} ddHaltedBars={DrawdownHaltedBars}");
 }

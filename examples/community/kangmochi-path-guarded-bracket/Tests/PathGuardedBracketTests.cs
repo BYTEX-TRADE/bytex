@@ -44,7 +44,7 @@ public sealed class PathGuardedBracketTests
         return new Bar(series ?? TestSeries, new Price(o, 2), new Price(h, 2), new Price(l, 2), new Price(c, 2), new Quantity(vol, 3), ts, ts, isRevision);
     }
 
-    private static List<Bar> BuildCompressionWithAmbiguousBreakout(decimal wideBarVol = 500m, bool includePriorWideShock = false)
+    private static List<Bar> BuildCompressionWithAmbiguousBreakout(decimal wideBarVol = 500m, decimal priorShockHalfRange = 0m)
     {
         List<Bar> bars = [];
         decimal px = 100.00m;
@@ -57,9 +57,9 @@ public sealed class PathGuardedBracketTests
 
         for (int i = 15; i < 27; i++)
         {
-            if (includePriorWideShock && i == 25)
+            if (priorShockHalfRange > 0m && i == 25)
             {
-                bars.Add(MakeBar(i, px, px + 2.25m, px - 2.25m, px, 500m));
+                bars.Add(MakeBar(i, px, px + priorShockHalfRange, px - priorShockHalfRange, px, 500m));
                 continue;
             }
 
@@ -77,7 +77,8 @@ public sealed class PathGuardedBracketTests
         BarExecutionMode mode = BarExecutionMode.OhlcPath,
         FillSizing sizing = FillSizing.AvailableSize,
         decimal? volumeShare = 0.10m,
-        int maxWalkSteps = 10_000)
+        int maxWalkSteps = 10_000,
+        FillModel? fillModel = null)
     {
         CurrencyPair inst = MakeSol();
         using BacktestEngine engine = new(new BacktestEngineConfig
@@ -96,6 +97,7 @@ public sealed class PathGuardedBracketTests
             FillSizing = sizing,
             BarVolumeShare = volumeShare,
             MaxBarWalkSteps = maxWalkSteps,
+            FillModel = fillModel ?? new FillModel(1m, 1m, 0m, FillModel.DefaultSeed),
             SupportContingentOrders = true,
         });
         engine.AddData(bars.Cast<IData>());
@@ -116,9 +118,10 @@ public sealed class PathGuardedBracketTests
         TrendEmaPeriod = 10,
         FastAtrPeriod = 5,
         SlowAtrPeriod = 15,
-        CompressionRatioMax = 0.95m,
+        CompressionRatioMax = 1.35m,
         BreakoutLookback = 5,
         ContextWindow = 10,
+        RecentShockWindow = 5,
         EntryBufferAtr = 0.05m,
         EntryLimitCapAtr = 0.50m,
         StopAtrMultiple = 1.00m,
@@ -127,8 +130,9 @@ public sealed class PathGuardedBracketTests
         MaxHoldBars = 12,
         EnableRangeFragilityGate = rangeGate,
         EnableVolumeBudgetCap = volCap,
-        MinBracketToRecentMaxRange = 1.25m,
-        MinLegToMedianRange = 1.50m,
+        MinStopToRecentShockRange = 1.25m,
+        MinStopToMedianRange = 2.00m,
+        MaxGuardedStopFraction = 0.15m,
         MaxBarVolumeFraction = 0.04m,
         FixedQuantityOverride = fixedQty,
     };
@@ -194,8 +198,6 @@ public sealed class PathGuardedBracketTests
     [Fact]
     public void Partial_entry_fill_cancels_remainder_and_activates_oco_exits_at_filled_quantity()
     {
-        // P0.1 invariant test: entry requests 20 SOL, bar 27 has volume=100 & BarVolumeShare=0.10 => only 10 SOL fills.
-        // Strategy MUST cancel remaining 10 SOL immediately so OCO StopLoss activates at 10 SOL and stops out on bar 28!
         List<Bar> bars = [];
         decimal px = 100.00m;
         for (int i = 0; i < 15; i++)
@@ -209,9 +211,7 @@ public sealed class PathGuardedBracketTests
             bars.Add(MakeBar(i, px, px + 0.15m, px - 0.15m, px, 500m));
         }
 
-        // Bar 27: fills only 10 of 20 SOL (Vol=100 * 0.10 = 10 SOL budget)
         bars.Add(MakeBar(27, px, px + 0.30m, px - 0.05m, px + 0.25m, 100m));
-        // Bar 28: sharp drop straight through SL -> MUST trigger activated StopMarket exit immediately (NOT wait 12 bars!)
         bars.Add(MakeBar(28, px + 0.25m, px + 0.30m, px - 5.00m, px - 4.50m, 500m));
         bars.Add(MakeBar(29, px - 4.50m, px - 4.40m, px - 4.60m, px - 4.50m, 500m));
 
@@ -219,7 +219,7 @@ public sealed class PathGuardedBracketTests
         var (res, _, strat) = RunTest(bars, cfg, BarExecutionMode.TickSizePath, FillSizing.AvailableSize, 0.10m);
 
         Assert.True(strat.PartialEntriesCanceled >= 1);
-        Assert.Equal(0, strat.TimeStoppedPositions); // Closed by activated SL, never left naked until time-stop!
+        Assert.Equal(0, strat.TimeStoppedPositions);
         Assert.True(res.Participation.BoundedFills >= 1);
         Assert.Single(res.Positions);
         Assert.Equal(10m, res.Positions[0].PeakQuantity.Value);
@@ -229,7 +229,6 @@ public sealed class PathGuardedBracketTests
     [Fact]
     public void Worst_case_limit_cap_sizing_keeps_stop_loss_within_risk_budget()
     {
-        // Verify risk sizing uses (limitCap - stopLoss) so even if entry fills at limitCap, realized stop loss <= 1% equity (+ fees).
         List<Bar> bars = [];
         decimal px = 100.00m;
         for (int i = 0; i < 15; i++)
@@ -243,7 +242,6 @@ public sealed class PathGuardedBracketTests
             bars.Add(MakeBar(i, px, px + 0.15m, px - 0.15m, px, 500m));
         }
 
-        // Bar 27 gaps open above trigger but below limitCap, then bar 28 drops through SL
         bars.Add(MakeBar(27, px + 0.28m, px + 0.32m, px + 0.22m, px + 0.25m, 500m));
         bars.Add(MakeBar(28, px + 0.25m, px + 0.28m, px - 5.00m, px - 4.50m, 500m));
         bars.Add(MakeBar(29, px - 4.50m, px - 4.40m, px - 4.60m, px - 4.50m, 500m));
@@ -257,14 +255,46 @@ public sealed class PathGuardedBracketTests
 
         Assert.Single(res.Positions);
         decimal grossLoss = Math.Abs(res.Positions[0].RealizedPnl.Amount);
-        // Gross price loss from entry to SL must stay strictly <= 1% of $100,000 ($1,000) + 1 tick rounding slack
         Assert.True(grossLoss <= 1_010m, $"Expected stop loss <= $1,010, got {grossLoss}");
+    }
+
+    [Fact]
+    public void FillModel_stop_and_market_slippage_degrades_exit_fill_price_by_one_tick()
+    {
+        // Proves BYTEX FillModel(probLimit=1, probStop=0, probSlip=1) genuinely slips StopMarket exits by 1 tick ($0.01).
+        List<Bar> bars = [];
+        decimal px = 100.00m;
+        for (int i = 0; i < 15; i++)
+        {
+            bars.Add(MakeBar(i, px, px + 1.20m, px - 0.80m, px + 0.10m, 500m));
+            px += 0.10m;
+        }
+
+        for (int i = 15; i < 27; i++)
+        {
+            bars.Add(MakeBar(i, px, px + 0.15m, px - 0.15m, px, 500m));
+        }
+
+        bars.Add(MakeBar(27, px, px + 0.30m, px - 0.05m, px + 0.25m, 500m));
+        bars.Add(MakeBar(28, px + 0.25m, px + 0.30m, px - 5.00m, px - 4.50m, 500m));
+        bars.Add(MakeBar(29, px - 4.50m, px - 4.40m, px - 4.60m, px - 4.50m, 500m));
+
+        PathGuardedBracketConfig cfg = SmallTestConfig(rangeGate: false, volCap: false, fixedQty: 10m);
+        var (noSlip, _, _) = RunTest(bars, cfg, BarExecutionMode.TickSizePath, FillSizing.WholeFills, null, fillModel: new FillModel(1m, 1m, 0m, 42));
+        var (adverseSlip, _, _) = RunTest(bars, cfg, BarExecutionMode.TickSizePath, FillSizing.WholeFills, null, fillModel: new FillModel(1m, 0m, 1m, 42));
+
+        decimal noSlipExit = noSlip.Fills.Last().LastPx.Value;
+        decimal adverseExit = adverseSlip.Fills.Last().LastPx.Value;
+        decimal noSlipPnl = noSlip.Currencies.First(c => c.Currency == Currencies.USDT).TotalPnl;
+        decimal adversePnl = adverseSlip.Currencies.First(c => c.Currency == Currencies.USDT).TotalPnl;
+
+        Assert.Equal(noSlipExit - 0.01m, adverseExit);
+        Assert.True(adversePnl < noSlipPnl);
     }
 
     [Fact]
     public async Task Clean_rebuild_catalog_runs_backtest_json_without_hardcoded_revision()
     {
-        // P0.2 integration test: build a brand-new Parquet snapshot in a temp dir and load backtest.json with zero revision pin.
         string tempRoot = Path.Combine(Path.GetTempPath(), "pgb-clean-rebuild-" + Guid.NewGuid().ToString("N"));
         string catDir = Path.Combine(tempRoot, "catalog");
         string snapDir = Path.Combine(tempRoot, "snapshot");
@@ -283,7 +313,6 @@ public sealed class PathGuardedBracketTests
             string rev = await ArchiveSnapshot.CreateAsync(catDir, snapDir);
             Assert.False(string.IsNullOrWhiteSpace(rev));
 
-            // Read the shipped backtest.json and confirm it has NO hardcoded catalogRevision
             string strategyDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
             string backtestPath = Path.Combine(strategyDir, "backtest.json");
             string json = await File.ReadAllTextAsync(backtestPath);
@@ -291,7 +320,6 @@ public sealed class PathGuardedBracketTests
             Assert.NotNull(parsed);
             Assert.Null(parsed!.Data[0].CatalogRevision);
 
-            // Re-point catalogPath to the freshly built temp snapshot and run via BacktestNode
             BacktestRunConfig tempRun = parsed with
             {
                 Data = [parsed.Data[0] with { CatalogPath = snapDir }],
@@ -337,16 +365,40 @@ public sealed class PathGuardedBracketTests
     }
 
     [Fact]
-    public void Causal_range_gate_skips_setup_after_prior_wide_shock_bar()
+    public void Adaptive_range_floor_widens_bracket_and_scales_quantity_after_recent_shock()
     {
-        List<Bar> bars = BuildCompressionWithAmbiguousBreakout(includePriorWideShock: true);
+        // A moderate recent shock bar (range = 4.00) must widen the StopLoss beyond baseline ATR and scale down risk-based qty.
+        List<Bar> bars = BuildCompressionWithAmbiguousBreakout(priorShockHalfRange: 2.00m);
 
-        var (control, _, ctrlStrat) = RunTest(bars, SmallTestConfig(rangeGate: false, volCap: false, fixedQty: 10m), BarExecutionMode.TickSizePath);
-        var (guarded, _, guardStrat) = RunTest(bars, SmallTestConfig(rangeGate: true, volCap: false, fixedQty: 10m), BarExecutionMode.TickSizePath);
+        var (control, _, ctrlStrat) = RunTest(bars, SmallTestConfig(rangeGate: false, volCap: false, fixedQty: null), BarExecutionMode.TickSizePath, FillSizing.WholeFills, null);
+        var (guarded, _, guardStrat) = RunTest(bars, SmallTestConfig(rangeGate: true, volCap: false, fixedQty: null), BarExecutionMode.TickSizePath, FillSizing.WholeFills, null);
 
         Assert.True(ctrlStrat.BracketsSubmitted >= 1);
+        Assert.True(guardStrat.WidenedByRangeGuard >= 1);
+        Assert.True(guardStrat.BracketsSubmitted >= 1);
+
+        OrderReportRow ctrlStop = control.Orders.First(o => o.Type == OrderType.StopMarket);
+        OrderReportRow guardStop = guarded.Orders.First(o => o.Type == OrderType.StopMarket);
+        // Guarded stop sits further below entry (lower trigger price) and risk-normalized quantity is strictly smaller!
+        Assert.True(guardStop.TriggerPrice!.Value.Value < ctrlStop.TriggerPrice!.Value.Value);
+        Assert.True(guardStop.Quantity.Value < ctrlStop.Quantity.Value);
+    }
+
+    [Fact]
+    public void Adaptive_range_floor_skips_extreme_crash_shock_exceeding_max_stop_cap()
+    {
+        // An extreme crash bar (range = 20.00 -> 1.25 * 20 = 25.00 > 15% of ~101.5 price) must be skipped cleanly.
+        List<Bar> bars = BuildCompressionWithAmbiguousBreakout(priorShockHalfRange: 10.00m);
+        PathGuardedBracketConfig cfg = SmallTestConfig(rangeGate: true, volCap: false, fixedQty: 10m) with
+        {
+            CompressionRatioMax = 5.0m, // isolate Guard 1 crash cap from compression ratio
+            MaxGuardedStopFraction = 0.15m,
+        };
+
+        var (guarded, _, guardStrat) = RunTest(bars, cfg, BarExecutionMode.TickSizePath, FillSizing.WholeFills, null);
+
         Assert.True(guardStrat.SkippedByRangeGate >= 1);
-        Assert.True(guarded.Fills.Count < control.Fills.Count);
+        Assert.DoesNotContain(guarded.Orders, o => o.CreatedTime >= bars[25].EventTime);
     }
 
     [Fact]
@@ -554,6 +606,192 @@ public sealed class PathGuardedBracketTests
         {
             CultureInfo.CurrentCulture = original;
         }
+    }
+
+    [Fact]
+    public void Readme_tables_match_certificate_csv_and_result_json()
+    {
+        // Automated anti-drift guard: fails immediately if README.md diverges from certificate.csv or result.json.
+        string strategyDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
+        string readme = File.ReadAllText(Path.Combine(strategyDir, "README.md"));
+        string[] csvLines = File.ReadAllLines(Path.Combine(strategyDir, "certificate.csv"));
+        Assert.Equal(163, csvLines.Length); // header + 162 scenarios
+
+        Dictionary<string, Dictionary<string, string>> rows = new(StringComparer.Ordinal);
+        string[] header = csvLines[0].Split(',');
+        for (int i = 1; i < csvLines.Length; i++)
+        {
+            string[] cols = SplitCsvLine(csvLines[i]);
+            Dictionary<string, string> map = new(StringComparer.Ordinal);
+            for (int c = 0; c < header.Length && c < cols.Length; c++)
+            {
+                map[header[c]] = cols[c];
+            }
+
+            rows[$"{map["asset"]}|{map["split"]}|{map["label"]}"] = map;
+        }
+
+        static string SignedPct(Dictionary<string, string> r)
+        {
+            decimal v = decimal.Parse(r["total_pnl"], CultureInfo.InvariantCulture) / 1_000m;
+            return string.Create(CultureInfo.InvariantCulture, $"{(v >= 0m ? "+" : "")}{v:F2}%");
+        }
+
+        // 1. Verify result.json headline metrics appear verbatim in README.md
+        JsonNode resultDoc = JsonNode.Parse(File.ReadAllText(Path.Combine(strategyDir, "result.json")))!;
+        JsonObject usdt = resultDoc["currencies"]!.AsArray().First(n => n!["currency"]!.GetValue<string>() == "USDT")!.AsObject();
+        decimal endBal = usdt["endingBalance"]!.GetValue<decimal>();
+        decimal totalPnl = usdt["totalPnl"]!.GetValue<decimal>();
+        decimal totalComm = usdt["totalCommissions"]!.GetValue<decimal>();
+        decimal maxDdPct = usdt["maxDrawdownPercent"]!.GetValue<decimal>();
+        int closedPos = resultDoc["trades"]!["closedPositions"]!.GetValue<int>();
+        int fillsCount = resultDoc["fills"]!.AsArray().Count;
+
+        Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"{endBal:N8} USDT"), readme, StringComparison.Ordinal);
+        Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"+{totalPnl:F8} USDT"), readme, StringComparison.Ordinal);
+        Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"{totalComm:N8} USDT"), readme, StringComparison.Ordinal);
+        Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"{maxDdPct:F2}%"), readme, StringComparison.Ordinal);
+        Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"**`{closedPos}` closed positions**"), readme, StringComparison.Ordinal);
+        Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"`{fillsCount:N0}` fills"), readme, StringComparison.Ordinal);
+
+        // 2. Row-scoped assertions: verify exact values appear on the EXACT matching table row (prevents cross-table false positives)
+        string[] readmeLines = readme.Split(["\r\n", "\n"], StringSplitOptions.None);
+        string FindRow(string prefix)
+        {
+            string? line = readmeLines.FirstOrDefault(l => l.Contains(prefix, StringComparison.Ordinal));
+            Assert.False(string.IsNullOrWhiteSpace(line), $"Missing README row containing: {prefix}");
+            return line!;
+        }
+
+        // Capacity rows (exact Dev, Holdout, Full returns AND bounded fill counts on the same row)
+        foreach ((string rowTag, string csvSuffix) in new[]
+        {
+            ("| **Capacity** | `VolShare 0.02` |", "Guarded-VolShare-0.02"),
+            ("| **Capacity** | `VolShare 0.005` |", "Guarded-VolShare-0.005"),
+            ("| **Capacity** | `VolShare 0.001` |", "Guarded-VolShare-0.001"),
+        })
+        {
+            string line = FindRow(rowTag);
+            foreach (string split in new[] { "Development", "Holdout", "Full" })
+            {
+                Dictionary<string, string> r = rows[$"SOLUSDT|{split}|{csvSuffix}"];
+                Assert.Contains($"`{SignedPct(r)}` (`{r["bounded_fills"]}` bnd", line, StringComparison.Ordinal);
+            }
+        }
+
+        // 2x2 Ablation rows
+        foreach ((string rowTag, string csvSuffix) in new[]
+        {
+            ("| Off | Off (`Control`) |", "Control-TickSizePath"),
+            ("| **On** | Off (`RangeOnly`) |", "Ablation-RangeOnly"),
+            ("| Off | **On** (`VolCapOnly`) |", "Ablation-VolCapOnly"),
+            ("| **On** | **On** (`Guarded`) |", "Guarded-TickSizePath"),
+        })
+        {
+            string line = FindRow(rowTag);
+            Assert.Contains(SignedPct(rows[$"SOLUSDT|Development|{csvSuffix}"]), line, StringComparison.Ordinal);
+            Assert.Contains(SignedPct(rows[$"SOLUSDT|Holdout|{csvSuffix}"]), line, StringComparison.Ordinal);
+            Assert.Contains(SignedPct(rows[$"SOLUSDT|Full|{csvSuffix}"]), line, StringComparison.Ordinal);
+            Assert.Contains(SignedPct(rows[$"ETHUSDT|Full|{csvSuffix}"]), line, StringComparison.Ordinal);
+        }
+
+        // Fee-Only & Native FillModel Slippage & Latency rows (exact Dev, Holdout, Full returns on the same row)
+        foreach ((string rowTag, string csvSuffix) in new[]
+        {
+            ("| **Fee-Only (0 slip)** | `5 bps`", "Guarded-FeeOnly-5bps"),
+            ("| **Fee-Only (0 slip)** | `10 bps`", "Guarded-TickSizePath"),
+            ("| **Fee-Only (0 slip)** | `20 bps`", "Guarded-FeeOnly-20bps"),
+            ("| **Fee-Only (0 slip)** | `30 bps`", "Guarded-FeeOnly-30bps"),
+            ("| **FillModel Slippage** | `StopSlip-1Tick`", "Guarded-StopSlip-1Tick"),
+            ("| **FillModel Slippage** | `StrictTouch-StopSlip`", "Guarded-StrictTouch-StopSlip"),
+            ("| **FillModel Slippage** | `ProbStopSlip-Seed42`", "Guarded-ProbStopSlip-Seed42"),
+            ("| **FillModel Slippage** | `ProbStopSlip-Seed101`", "Guarded-ProbStopSlip-Seed101"),
+            ("| **Latency** | `500 ms` / `2000 ms`", "Guarded-Latency-500ms"),
+        })
+        {
+            string line = FindRow(rowTag);
+            foreach (string split in new[] { "Development", "Holdout", "Full" })
+            {
+                Assert.Contains(SignedPct(rows[$"SOLUSDT|{split}|{csvSuffix}"]), line, StringComparison.Ordinal);
+            }
+        }
+
+        // 5-Mode Dual-Asset matrix rows (exact Ohlc, Tick, HF, LF, Close, WorstAll5, Trades & Exp% on the SAME row)
+        foreach ((string rowTag, string asset, string split, string prefix) in new[]
+        {
+            ("| **SOL Dev** (`22–24`) | `+10.88%` (`95.38%`) | Control |", "SOLUSDT", "Development", "Control"),
+            ("| **SOL Dev** (`22–24`) | `+10.88%` (`95.38%`) | **Guarded** |", "SOLUSDT", "Development", "Guarded"),
+            ("| **SOL Holdout** (`25–26`) | `-61.98%` (`78.73%`) | Control |", "SOLUSDT", "Holdout", "Control"),
+            ("| **SOL Holdout** (`25–26`) | `-61.98%` (`78.73%`) | **Guarded** |", "SOLUSDT", "Holdout", "Guarded"),
+            ("| **SOL Full** (`22–26`) | `-57.90%` (`95.38%`) | Control |", "SOLUSDT", "Full", "Control"),
+            ("| **SOL Full** (`22–26`) | `-57.90%` (`95.38%`) | **Guarded** |", "SOLUSDT", "Full", "Guarded"),
+            ("| **ETH Dev** (`22–24`) | `-10.29%` (`76.67%`) | Control |", "ETHUSDT", "Development", "Control"),
+            ("| **ETH Dev** (`22–24`) | `-10.29%` (`76.67%`) | **Guarded** |", "ETHUSDT", "Development", "Guarded"),
+            ("| **ETH Holdout** (`25–26`) | `-50.25%` (`69.15%`) | Control |", "ETHUSDT", "Holdout", "Control"),
+            ("| **ETH Holdout** (`25–26`) | `-50.25%` (`69.15%`) | **Guarded** |", "ETHUSDT", "Holdout", "Guarded"),
+            ("| **ETH Full** (`22–26`) | `-55.27%` (`76.67%`) | Control |", "ETHUSDT", "Full", "Control"),
+            ("| **ETH Full** (`22–26`) | `-55.27%` (`76.67%`) | **Guarded** |", "ETHUSDT", "Full", "Guarded"),
+        })
+        {
+            string line = FindRow(rowTag);
+            string[] modes = ["OhlcPath", "TickSizePath", "HighFirst", "LowFirst", "CloseOnly"];
+            decimal worstAll5 = decimal.MaxValue;
+            foreach (string mode in modes)
+            {
+                Dictionary<string, string> r = rows[$"{asset}|{split}|{prefix}-{mode}"];
+                Assert.Contains(SignedPct(r), line, StringComparison.Ordinal);
+                decimal v = decimal.Parse(r["total_pnl"], CultureInfo.InvariantCulture) / 1_000m;
+                if (v < worstAll5)
+                {
+                    worstAll5 = v;
+                }
+            }
+
+            string worstStr = string.Create(CultureInfo.InvariantCulture, $"{(worstAll5 >= 0m ? "+" : "")}{worstAll5:F2}%");
+            Assert.Contains(worstStr, line, StringComparison.Ordinal);
+            Dictionary<string, string> tickRow = rows[$"{asset}|{split}|{prefix}-TickSizePath"];
+            decimal exp = decimal.Parse(tickRow["exposure_pct"], CultureInfo.InvariantCulture);
+            Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"`{tickRow["closed_positions"]}` / `{exp:F2}%`"), line, StringComparison.Ordinal);
+        }
+
+        // Pareto frontier rows
+        foreach ((string rowTag, string csvLabel) in new[]
+        {
+            ("| `0.75` (`Pareto-Floor-0.75`) |", "Pareto-Floor-0.75"),
+            ("| `1.00` (`Pareto-Floor-1.00`) |", "Pareto-Floor-1.00"),
+            ("| `1.50` (`Pareto-Floor-1.50`) |", "Pareto-Floor-1.50"),
+        })
+        {
+            string line = FindRow(rowTag);
+            foreach (string split in new[] { "Development", "Holdout", "Full" })
+            {
+                Dictionary<string, string> r = rows[$"SOLUSDT|{split}|{csvLabel}"];
+                Assert.Contains(SignedPct(r), line, StringComparison.Ordinal);
+                Assert.Contains($"`{r["closed_positions"]}`", line, StringComparison.Ordinal);
+            }
+        }
+    }
+
+    private static string[] SplitCsvLine(string line)
+    {
+        List<string> cols = [];
+        bool inQuotes = false;
+        int start = 0;
+        for (int i = 0; i < line.Length; i++)
+        {
+            if (line[i] == '"')
+            {
+                inQuotes = !inQuotes;
+            }
+            else if (line[i] == ',' && !inQuotes)
+            {
+                cols.Add(line[start..i].Trim('"'));
+                start = i + 1;
+            }
+        }
+
+        cols.Add(line[start..].Trim('"'));
+        return cols.ToArray();
     }
 
     [Fact]

@@ -6,7 +6,9 @@ namespace Kangmochi.PathGuardedBracket;
 
 /// <summary>
 /// Configuration for <see cref="PathGuardedBracketStrategy"/>.
-/// All parameters are decimal/integer values with explicit validation and frozen defaults.
+/// All parameters are decimal/integer values with explicit validation and frozen defaults
+/// calibrated strictly on the SOLUSDT Development split (2022-2024) for an active 1h cadence
+/// (~450-750 trades per asset over 5 years) with constant worst-case dollar risk per trade.
 /// </summary>
 public sealed record PathGuardedBracketConfig : StrategyConfig
 {
@@ -14,38 +16,44 @@ public sealed record PathGuardedBracketConfig : StrategyConfig
 
     public required CandleSeries CandleSeries { get; init; }
 
-    /// <summary>Macro trend filter EMA period (closed bars).</summary>
+    /// <summary>Macro trend filter EMA period (closed 1h bars).</summary>
     public int TrendEmaPeriod { get; init; } = 200;
 
-    /// <summary>Short-term ATR period used for volatility compression and bracket distances.</summary>
+    /// <summary>Short-term ATR period used for volatility regime and baseline bracket distances.</summary>
     public int FastAtrPeriod { get; init; } = 14;
 
-    /// <summary>Long-term ATR baseline period for compression detection.</summary>
+    /// <summary>Baseline ATR period for blowoff-spike regime rejection.</summary>
     public int SlowAtrPeriod { get; init; } = 50;
 
-    /// <summary>Maximum ATR(fast)/ATR(slow) ratio required to qualify as compressed volatility.</summary>
-    public decimal CompressionRatioMax { get; init; } = 0.90m;
+    /// <summary>Maximum ATR(fast)/ATR(slow) ratio required to avoid extreme blowoff-spike regimes.</summary>
+    public decimal CompressionRatioMax { get; init; } = 1.35m;
 
-    /// <summary>Number of prior closed bars defining the breakout high level.</summary>
+    /// <summary>Number of prior closed bars defining the 12-hour breakout high level.</summary>
     public int BreakoutLookback { get; init; } = 12;
 
-    /// <summary>Lookback window for causal single-bar range and volume distributions.</summary>
+    /// <summary>Lookback window (closed bars) for causal median single-bar range and volume distributions.</summary>
     public int ContextWindow { get; init; } = 24;
 
+    /// <summary>
+    /// Short causal lookback window (closed bars) for active volatility-shock detection.
+    /// Captures active ARCH volatility clustering without locking out entries for 24h after a stale spike.
+    /// </summary>
+    public int RecentShockWindow { get; init; } = 8;
+
     /// <summary>Entry stop-limit trigger buffer above the breakout high, in multiples of fast ATR.</summary>
-    public decimal EntryBufferAtr { get; init; } = 0.10m;
+    public decimal EntryBufferAtr { get; init; } = 0.00m;
 
     /// <summary>Slippage cap above the stop trigger for the StopLimit entry, in multiples of fast ATR.</summary>
     public decimal EntryLimitCapAtr { get; init; } = 0.35m;
 
-    /// <summary>Stop-loss distance below entry trigger, in multiples of fast ATR.</summary>
-    public decimal StopAtrMultiple { get; init; } = 1.15m;
+    /// <summary>Baseline stop-loss distance below entry trigger, in multiples of fast ATR.</summary>
+    public decimal StopAtrMultiple { get; init; } = 1.80m;
 
-    /// <summary>Take-profit distance above entry trigger, in multiples of fast ATR.</summary>
-    public decimal TargetAtrMultiple { get; init; } = 1.90m;
+    /// <summary>Baseline take-profit distance above entry trigger, in multiples of fast ATR.</summary>
+    public decimal TargetAtrMultiple { get; init; } = 5.00m;
 
     /// <summary>Fraction of current equity risked per trade measured from worst-case entry (<c>limitCap</c>) to stop-loss.</summary>
-    public decimal RiskPerTradeFraction { get; init; } = 0.01m;
+    public decimal RiskPerTradeFraction { get; init; } = 0.005m;
 
     /// <summary>Maximum fraction of current equity allocated to notional spot exposure.</summary>
     public decimal MaxNotionalFraction { get; init; } = 0.35m;
@@ -53,35 +61,43 @@ public sealed record PathGuardedBracketConfig : StrategyConfig
     /// <summary>Cancel an unfilled resting bracket after this many closed bars.</summary>
     public int EntryExpiryBars { get; init; } = 6;
 
-    /// <summary>Force-close any open position after this many closed bars.</summary>
-    public int MaxHoldBars { get; init; } = 48;
+    /// <summary>Force-close any open position after this many closed bars (4-day trend hold).</summary>
+    public int MaxHoldBars { get; init; } = 96;
 
     /// <summary>Halt new entries once peak-to-trough equity drawdown exceeds this fraction.</summary>
-    public decimal MaxDrawdownFraction { get; init; } = 0.15m;
+    public decimal MaxDrawdownFraction { get; init; } = 0.25m;
 
     /// <summary>
-    /// Enables the causal intrabar range-ambiguity gate (Guard 1).
+    /// Enables Guard 1 (Causal Adaptive Range-Floor Intrabar Fragility Guard).
     /// Independently toggleable from <see cref="EnableVolumeBudgetCap"/> for 2x2 ablation.
     /// </summary>
     public bool EnableRangeFragilityGate { get; init; } = true;
 
     /// <summary>
-    /// Enables the causal single-bar volume budget cap (Guard 2).
+    /// Enables Guard 2 (Causal Single-Bar Volume Budget Cap).
     /// Independently toggleable from <see cref="EnableRangeFragilityGate"/> for 2x2 ablation.
     /// </summary>
     public bool EnableVolumeBudgetCap { get; init; } = true;
 
     /// <summary>
-    /// Minimum ratio of planned bracket span (TP - SL) to the maximum realized single-bar range
-    /// over the last <see cref="ContextWindow"/> closed bars.
+    /// Minimum ratio of the stop-loss leg (EntryTrigger - SL) to the peak single-bar range over the last
+    /// <see cref="RecentShockWindow"/> closed bars. When the baseline ATR stop is narrower than this causal
+    /// floor, Guard 1 widens the bracket outside single-bar range noise while worst-case risk sizing scales
+    /// quantity down to keep dollar risk per trade constant.
     /// </summary>
-    public decimal MinBracketToRecentMaxRange { get; init; } = 1.25m;
+    public decimal MinStopToRecentShockRange { get; init; } = 1.25m;
 
     /// <summary>
-    /// Minimum ratio of the shorter bracket leg min(TP - Entry, Entry - SL) to the median realized
-    /// single-bar range over the last <see cref="ContextWindow"/> closed bars.
+    /// Minimum ratio of the stop-loss leg (EntryTrigger - SL) to the median single-bar range over the last
+    /// <see cref="ContextWindow"/> closed bars.
     /// </summary>
-    public decimal MinLegToMedianRange { get; init; } = 1.50m;
+    public decimal MinStopToMedianRange { get; init; } = 2.00m;
+
+    /// <summary>
+    /// Maximum allowable stop distance as a fraction of entry trigger after adaptive widening;
+    /// extreme crash bars exceeding this cap are skipped cleanly.
+    /// </summary>
+    public decimal MaxGuardedStopFraction { get; init; } = 0.15m;
 
     /// <summary>
     /// Causal upper bound on order quantity as a share of rolling median bar volume.

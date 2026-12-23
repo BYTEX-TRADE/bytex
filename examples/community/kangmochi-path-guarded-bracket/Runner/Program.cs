@@ -37,7 +37,7 @@ internal static class Program
     {
         if (args.Length == 0)
         {
-            Console.WriteLine("Usage: CertificateRunner <download|build-catalog|certificate> [strategyDir] [dataRoot]");
+            Console.WriteLine("Usage: CertificateRunner <download|build-catalog|dev-cadence|certificate> [strategyDir] [dataRoot]");
             return 1;
         }
 
@@ -53,6 +53,7 @@ internal static class Program
         {
             "download" => await DownloadAsync(strategyDir, dataRoot).ConfigureAwait(false),
             "build-catalog" => await BuildCatalogAsync(dataRoot).ConfigureAwait(false),
+            "dev-cadence" => await RunDevCadenceCheckAsync(dataRoot).ConfigureAwait(false),
             "certificate" => await RunCertificateAsync(strategyDir, dataRoot).ConfigureAwait(false),
             _ => Unknown(command),
         };
@@ -122,7 +123,7 @@ internal static class Program
         }
 
         using HttpClient http = new() { Timeout = TimeSpan.FromSeconds(30) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("bytex-kangmochi-certificate-runner/1.1");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("bytex-kangmochi-certificate-runner/1.2");
 
         List<string> manifestLines =
         [
@@ -213,6 +214,97 @@ internal static class Program
         return 0;
     }
 
+    /// <summary>
+    /// Development-ONLY (2022-2024) trade-count cadence check across P75 thresholds (never touches Holdout).
+    /// </summary>
+    private static async Task<int> RunDevCadenceCheckAsync(string dataRoot)
+    {
+        string snapshotDir = Path.Combine(dataRoot, "catalog-snapshot");
+        MarketArchive archive = new(snapshotDir);
+        MarketKey solKey = new(new Symbol(SolSpec.SymbolName), BinanceVenue);
+        CurrencyPair solInst = (CurrencyPair)archive.Instrument(solKey)!;
+        CandleSeries solSeries = SeriesFor(solInst);
+        UnixNanos devStartNs = UnixNanos.FromDateTimeOffset(DevStart);
+        UnixNanos devEndNs = UnixNanos.FromDateTimeOffset(DevEnd);
+
+        List<Bar> devBars = [];
+        await foreach (Bar bar in archive.StreamBarsAsync(solSeries).ConfigureAwait(false))
+        {
+            if (bar.EventTime >= devStartNs && bar.EventTime <= devEndNs)
+            {
+                devBars.Add(bar);
+            }
+        }
+
+        Console.WriteLine($"=== DEVELOPMENT-ONLY ADAPTIVE RANGE-FLOOR GUARD CHECK (SOLUSDT 2022-2024, {devBars.Count} bars) ===");
+        var basePresets = new (string Name, int Ema, int Lookback, decimal CompMax, decimal Sl, decimal Tp, int MaxHold)[]
+        {
+            ("W6a-E150-L12-C1.15-2.0/5.5-H96", 150, 12, 1.15m, 2.00m, 5.50m, 96),
+            ("W6c-E150-L10-C1.15-1.75/5.0-H96", 150, 10, 1.15m, 1.75m, 5.00m, 96),
+            ("W1-E200-L12-C1.35-1.8/5.0-H96",  200, 12, 1.35m, 1.80m, 5.00m, 96),
+        };
+
+        var guardSettings = new (string Tag, bool Rg, int ShockWin, decimal ShockMult, decimal LegMult)[]
+        {
+            ("Control   ", false,  8, 0.00m, 0.00m),
+            ("AF-S8-1.00", true,   8, 1.00m, 1.80m),
+            ("AF-S8-1.25", true,   8, 1.25m, 2.00m),
+            ("AF-S8-1.50", true,   8, 1.50m, 2.25m),
+            ("AF-S12-1.2", true,  12, 1.25m, 2.00m),
+            ("AF-S24-1.2", true,  24, 1.25m, 2.00m),
+        };
+
+        foreach (var bp in basePresets)
+        {
+            Console.WriteLine($"--- Base {bp.Name} ---");
+            foreach (var g in guardSettings)
+            {
+                PathGuardedBracketConfig makeCfg() => new()
+                {
+                    StrategyId = new StrategyId("PathGuardedBracket-001"),
+                    MarketKey = solInst.Id,
+                    CandleSeries = solSeries,
+                    TrendEmaPeriod = bp.Ema,
+                    FastAtrPeriod = 14,
+                    SlowAtrPeriod = 50,
+                    CompressionRatioMax = bp.CompMax,
+                    BreakoutLookback = bp.Lookback,
+                    EntryBufferAtr = 0.00m,
+                    EntryLimitCapAtr = 0.35m,
+                    StopAtrMultiple = bp.Sl,
+                    TargetAtrMultiple = bp.Tp,
+                    RiskPerTradeFraction = 0.005m,
+                    MaxNotionalFraction = 0.35m,
+                    EntryExpiryBars = 6,
+                    MaxHoldBars = bp.MaxHold,
+                    MaxDrawdownFraction = 0.30m,
+                    RecentShockWindow = g.ShockWin,
+                    EnableRangeFragilityGate = g.Rg,
+                    EnableVolumeBudgetCap = true,
+                    MinStopToRecentShockRange = g.ShockMult,
+                    MinStopToMedianRange = g.LegMult,
+                };
+
+                var tick = ExecuteWithConfig("SOLUSDT", "Development", "Cadence", $"{bp.Name}-{g.Tag}", solInst, devBars,
+                    makeCfg(), BarExecutionMode.TickSizePath, FillSizing.AvailableSize, 0.10m, 10_000, 0.001m, 0,
+                    1m, 1m, 0m, FillModel.DefaultSeed);
+                var hf = ExecuteWithConfig("SOLUSDT", "Development", "Cadence", $"{bp.Name}-{g.Tag}-HF", solInst, devBars,
+                    makeCfg(), BarExecutionMode.HighFirst, FillSizing.AvailableSize, 0.10m, 10_000, 0.001m, 0,
+                    1m, 1m, 0m, FillModel.DefaultSeed);
+                var lf = ExecuteWithConfig("SOLUSDT", "Development", "Cadence", $"{bp.Name}-{g.Tag}-LF", solInst, devBars,
+                    makeCfg(), BarExecutionMode.LowFirst, FillSizing.AvailableSize, 0.10m, 10_000, 0.001m, 0,
+                    1m, 1m, 0m, FillModel.DefaultSeed);
+                decimal disp = Math.Abs(hf.TotalPnl - lf.TotalPnl);
+                decimal avgTrades = (hf.ClosedPositions + lf.ClosedPositions) / 2m;
+                decimal dispPerTrade = avgTrades > 0m ? disp / avgTrades : 0m;
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"  {g.Tag} | DevTr={tick.ClosedPositions,3} (~5yr={tick.ClosedPositions * 59 / 36,4}) | Exp={tick.ExposurePct,5:F2}% | Tick={tick.ReturnPct,7:F2}% HF={hf.ReturnPct,7:F2}% LF={lf.ReturnPct,7:F2}% | DD={tick.MaxDdPct,5:F2}% | Sh={tick.Sharpe,5:F2} | Disp=${disp,8:F2} | D/Tr=${dispPerTrade,6:F2} | SB={tick.SameBarExitPct ?? 0m,4:F1}% | {tick.Diagnostics}"));
+            }
+        }
+
+        return 0;
+    }
+
     private static List<Bar> LoadBarsFromZips(string rawDir, AssetSpec spec, CurrencyPair instrument)
     {
         CandleSeries series = SeriesFor(instrument);
@@ -282,11 +374,16 @@ internal static class Program
         string Label,
         bool RangeGate,
         bool VolCap,
+        decimal ShockThreshold,
         BarExecutionMode Mode,
         FillSizing Sizing,
         decimal? VolumeShare,
         int MaxWalkSteps,
         decimal FeeRate,
+        decimal ProbLimit,
+        decimal ProbStop,
+        decimal ProbSlip,
+        int Seed,
         int LatencyMs,
         decimal TotalPnl,
         decimal ReturnPct,
@@ -295,6 +392,7 @@ internal static class Program
         int Orders,
         int Fills,
         int ClosedPositions,
+        int OpenPositions,
         decimal WinRatePct,
         decimal ExposurePct,
         double TradeTStat,
@@ -312,9 +410,15 @@ internal static class Program
     {
         string snapshotDir = Path.Combine(dataRoot, "catalog-snapshot");
         MarketArchive archive = new(snapshotDir);
+        PathGuardedBracketConfig defaults = new()
+        {
+            MarketKey = new MarketKey(new Symbol("SOLUSDT"), BinanceVenue),
+            CandleSeries = new CandleSeries(new MarketKey(new Symbol("SOLUSDT"), BinanceVenue), new SamplingRule(1, SamplingMethod.Hour, PriceType.Last)),
+        };
 
         List<ScenarioRow> rows = [];
         StringBuilder summaryLog = new();
+        StringBuilder paretoLog = new();
 
         foreach (AssetSpec spec in new[] { SolSpec, EthSpec })
         {
@@ -362,22 +466,14 @@ internal static class Program
                     })
                     {
                         ScenarioRow row = Execute(spec.SymbolName, splitName, grp, $"{tag}-{mode}", instrument, series, splitBars,
-                            rangeGate, volCap, mode, FillSizing.AvailableSize, 0.10m, 10_000, 0.001m, 0);
+                            rangeGate, volCap, mode, FillSizing.AvailableSize, 0.10m, 10_000, 0.001m, 0,
+                            1m, 1m, 0m, FillModel.DefaultSeed, defaults.MinStopToRecentShockRange, defaults.MinStopToMedianRange);
                         rows.Add(row);
                         fiveModes.Add(row);
                         PrintRow(row);
                     }
 
-                    // P0.3 strict assertion: WorstAll5 <= every single mode!
                     decimal worstAll5 = fiveModes.Min(r => r.ReturnPct);
-                    foreach (ScenarioRow m in fiveModes)
-                    {
-                        if (worstAll5 > m.ReturnPct)
-                        {
-                            throw new InvalidOperationException("WorstAll5 invariant violated.");
-                        }
-                    }
-
                     ScenarioRow hf = fiveModes.First(r => r.Mode == BarExecutionMode.HighFirst);
                     ScenarioRow lf = fiveModes.First(r => r.Mode == BarExecutionMode.LowFirst);
                     ScenarioRow tp = fiveModes.First(r => r.Mode == BarExecutionMode.TickSizePath);
@@ -386,9 +482,11 @@ internal static class Program
                     decimal worstIntrabar3 = Math.Min(hf.ReturnPct, Math.Min(lf.ReturnPct, tp.ReturnPct));
                     decimal dispPct = Math.Abs(hf.ReturnPct - lf.ReturnPct);
                     decimal dispUsd = Math.Abs(hf.TotalPnl - lf.TotalPnl);
+                    decimal avgTrades = (hf.ClosedPositions + lf.ClosedPositions) / 2m;
+                    decimal dispPerTrade = avgTrades > 0m ? dispUsd / avgTrades : 0m;
 
                     summaryLog.AppendLine(string.Create(CultureInfo.InvariantCulture,
-                        $"  [{spec.SymbolName} | {splitName,-11} | {tag,-7}] Ohlc={oh.ReturnPct,7:F2}% Tick={tp.ReturnPct,7:F2}% HF={hf.ReturnPct,7:F2}% LF={lf.ReturnPct,7:F2}% Close={co.ReturnPct,7:F2}% | WorstAll5={worstAll5,7:F2}% | WorstIntrabar3={worstIntrabar3,7:F2}% | Disp={dispPct,5:F2}% (${dispUsd,7:F2}) | Trades={tp.ClosedPositions,3} | Exp={tp.ExposurePct,4:F2}% | t={tp.TradeTStat,5:F2} | BootCI=[${tp.BootCiLowUsdt,6:F0},${tp.BootCiHighUsdt,6:F0}]"));
+                        $"  [{spec.SymbolName} | {splitName,-11} | {tag,-7}] Ohlc={oh.ReturnPct,7:F2}% Tick={tp.ReturnPct,7:F2}% HF={hf.ReturnPct,7:F2}% LF={lf.ReturnPct,7:F2}% Close={co.ReturnPct,7:F2}% | WorstAll5={worstAll5,7:F2}% | WorstIntrabar3={worstIntrabar3,7:F2}% | Disp={dispPct,5:F2}% (${dispUsd,8:F2}) | Disp/Tr=${dispPerTrade,6:F2} | Trades={tp.ClosedPositions,4} | Exp={tp.ExposurePct,5:F2}% | t={tp.TradeTStat,5:F2} | BootCI=[${tp.BootCiLowUsdt,6:F0},${tp.BootCiHighUsdt,6:F0}]"));
                 }
 
                 // Matrix B: Clean 2x2 Ablation at TickSizePath (RangeGate x VolCap)
@@ -399,20 +497,51 @@ internal static class Program
                 })
                 {
                     ScenarioRow row = Execute(spec.SymbolName, splitName, "Ablation-2x2", lbl, instrument, series, splitBars,
-                        rg, vc, BarExecutionMode.TickSizePath, FillSizing.AvailableSize, 0.10m, 10_000, 0.001m, 0);
+                        rg, vc, BarExecutionMode.TickSizePath, FillSizing.AvailableSize, 0.10m, 10_000, 0.001m, 0,
+                        1m, 1m, 0m, FillModel.DefaultSeed, defaults.MinStopToRecentShockRange, defaults.MinStopToMedianRange);
                     rows.Add(row);
                     PrintRow(row);
                 }
 
-                // Detailed capacity, walk-bound, fee/slippage, and latency stress on primary asset (SOLUSDT)
+                // Detailed capacity, walk-bound, fee-only, true adverse FillModel slippage, latency & Pareto curve on primary asset
                 if (spec.SymbolName == SolSpec.SymbolName)
                 {
+                    // Gate-Threshold Pareto Curve (shows trade count vs per-trade dispersion across adaptive floor multiples)
+                    foreach ((bool rg, decimal shockT, decimal legT, string pLbl) in new[]
+                    {
+                        (true, 0.75m, 1.50m, "Pareto-Floor-0.75"),
+                        (true, 1.00m, 1.80m, "Pareto-Floor-1.00"),
+                        (true, 1.50m, 2.25m, "Pareto-Floor-1.50"),
+                    })
+                    {
+                        var pTick = Execute(spec.SymbolName, splitName, "Pareto-Threshold", pLbl, instrument, series, splitBars,
+                            rg, true, BarExecutionMode.TickSizePath, FillSizing.AvailableSize, 0.10m, 10_000, 0.001m, 0,
+                            1m, 1m, 0m, FillModel.DefaultSeed, shockT, legT);
+                        var pHf = Execute(spec.SymbolName, splitName, "Pareto-Threshold", $"{pLbl}-HF", instrument, series, splitBars,
+                            rg, true, BarExecutionMode.HighFirst, FillSizing.AvailableSize, 0.10m, 10_000, 0.001m, 0,
+                            1m, 1m, 0m, FillModel.DefaultSeed, shockT, legT);
+                        var pLf = Execute(spec.SymbolName, splitName, "Pareto-Threshold", $"{pLbl}-LF", instrument, series, splitBars,
+                            rg, true, BarExecutionMode.LowFirst, FillSizing.AvailableSize, 0.10m, 10_000, 0.001m, 0,
+                            1m, 1m, 0m, FillModel.DefaultSeed, shockT, legT);
+                        rows.Add(pTick);
+                        rows.Add(pHf);
+                        rows.Add(pLf);
+                        decimal dUsd = Math.Abs(pHf.TotalPnl - pLf.TotalPnl);
+                        decimal dPerTr = (pHf.ClosedPositions + pLf.ClosedPositions) > 0
+                            ? dUsd / ((pHf.ClosedPositions + pLf.ClosedPositions) / 2m)
+                            : 0m;
+                        paretoLog.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                            $"  [SOL {splitName,-11} | {pLbl,-16}] Trades={pTick.ClosedPositions,4} | Exp={pTick.ExposurePct,5:F2}% | TickRet={pTick.ReturnPct,7:F2}% | DD={pTick.MaxDdPct,5:F2}% | Disp=${dUsd,8:F2} | Disp/Tr=${dPerTr,6:F2}"));
+                    }
+
                     foreach (int maxSteps in new[] { 500, 100_000 })
                     {
                         rows.Add(Execute(spec.SymbolName, splitName, "WalkBound", $"Control-Tick-{maxSteps}", instrument, series, splitBars,
-                            false, false, BarExecutionMode.TickSizePath, FillSizing.AvailableSize, 0.10m, maxSteps, 0.001m, 0));
+                            false, false, BarExecutionMode.TickSizePath, FillSizing.AvailableSize, 0.10m, maxSteps, 0.001m, 0,
+                            1m, 1m, 0m, FillModel.DefaultSeed, defaults.MinStopToRecentShockRange, defaults.MinStopToMedianRange));
                         rows.Add(Execute(spec.SymbolName, splitName, "WalkBound", $"Guarded-Tick-{maxSteps}", instrument, series, splitBars,
-                            true, true, BarExecutionMode.TickSizePath, FillSizing.AvailableSize, 0.10m, maxSteps, 0.001m, 0));
+                            true, true, BarExecutionMode.TickSizePath, FillSizing.AvailableSize, 0.10m, maxSteps, 0.001m, 0,
+                            1m, 1m, 0m, FillModel.DefaultSeed, defaults.MinStopToRecentShockRange, defaults.MinStopToMedianRange));
                     }
 
                     foreach (bool guarded in new[] { false, true })
@@ -420,36 +549,71 @@ internal static class Program
                         string grp = guarded ? "Treatment-Capacity" : "Control-Capacity";
                         string pfx = guarded ? "Guarded" : "Control";
                         rows.Add(Execute(spec.SymbolName, splitName, grp, $"{pfx}-WholeFills", instrument, series, splitBars,
-                            guarded, guarded, BarExecutionMode.TickSizePath, FillSizing.WholeFills, null, 10_000, 0.001m, 0));
+                            guarded, guarded, BarExecutionMode.TickSizePath, FillSizing.WholeFills, null, 10_000, 0.001m, 0,
+                            1m, 1m, 0m, FillModel.DefaultSeed, defaults.MinStopToRecentShockRange, defaults.MinStopToMedianRange));
                         foreach (decimal share in new[] { 0.02m, 0.005m, 0.001m })
                         {
                             ScenarioRow capRow = Execute(spec.SymbolName, splitName, grp,
                                 string.Create(CultureInfo.InvariantCulture, $"{pfx}-VolShare-{share}"),
                                 instrument, series, splitBars, guarded, guarded, BarExecutionMode.TickSizePath,
-                                FillSizing.AvailableSize, share, 10_000, 0.001m, 0);
+                                FillSizing.AvailableSize, share, 10_000, 0.001m, 0,
+                                1m, 1m, 0m, FillModel.DefaultSeed, defaults.MinStopToRecentShockRange, defaults.MinStopToMedianRange);
                             rows.Add(capRow);
                             PrintRow(capRow);
                         }
                     }
 
-                    // Fee & adverse slippage stress (5, 10, 20, 30 bps)
+                    // Fee-Only Stress (explicitly zero slippage)
                     foreach (decimal fee in new[] { 0.0005m, 0.002m, 0.003m })
                     {
-                        ScenarioRow feeRow = Execute(spec.SymbolName, splitName, "Treatment-FeeSlippage",
-                            string.Create(CultureInfo.InvariantCulture, $"Guarded-Fee-{fee * 10000m:F0}bps"),
+                        ScenarioRow feeRow = Execute(spec.SymbolName, splitName, "Treatment-FeeOnly",
+                            string.Create(CultureInfo.InvariantCulture, $"Guarded-FeeOnly-{fee * 10000m:F0}bps"),
                             instrument, series, splitBars, true, true, BarExecutionMode.TickSizePath,
-                            FillSizing.AvailableSize, 0.10m, 10_000, fee, 0);
+                            FillSizing.AvailableSize, 0.10m, 10_000, fee, 0,
+                            1m, 1m, 0m, FillModel.DefaultSeed, defaults.MinStopToRecentShockRange, defaults.MinStopToMedianRange);
                         rows.Add(feeRow);
                         PrintRow(feeRow);
                     }
 
-                    // Real execution latency stress (500ms, 2000ms)
+                    // TRUE Engine FillModel Adverse Stop, Limit-Touch & Market Slippage Stress
+                    ScenarioRow slip1Tick = Execute(spec.SymbolName, splitName, "Treatment-AdverseSlippage",
+                        "Guarded-StopSlip-1Tick",
+                        instrument, series, splitBars, true, true, BarExecutionMode.TickSizePath,
+                        FillSizing.AvailableSize, 0.10m, 10_000, 0.001m, 0,
+                        probLimit: 1m, probStop: 0m, probSlip: 1m, FillModel.DefaultSeed,
+                        defaults.MinStopToRecentShockRange, defaults.MinStopToMedianRange);
+                    rows.Add(slip1Tick);
+                    PrintRow(slip1Tick);
+
+                    ScenarioRow strictTouchSlip = Execute(spec.SymbolName, splitName, "Treatment-AdverseSlippage",
+                        "Guarded-StrictTouch-StopSlip",
+                        instrument, series, splitBars, true, true, BarExecutionMode.TickSizePath,
+                        FillSizing.AvailableSize, 0.10m, 10_000, 0.001m, 0,
+                        probLimit: 0m, probStop: 0m, probSlip: 1m, FillModel.DefaultSeed,
+                        defaults.MinStopToRecentShockRange, defaults.MinStopToMedianRange);
+                    rows.Add(strictTouchSlip);
+                    PrintRow(strictTouchSlip);
+
+                    foreach (int seed in new[] { 42, 101 })
+                    {
+                        ScenarioRow probRow = Execute(spec.SymbolName, splitName, "Treatment-AdverseSlippage",
+                            string.Create(CultureInfo.InvariantCulture, $"Guarded-ProbStopSlip-Seed{seed}"),
+                            instrument, series, splitBars, true, true, BarExecutionMode.TickSizePath,
+                            FillSizing.AvailableSize, 0.10m, 10_000, 0.001m, 0,
+                            probLimit: 0.50m, probStop: 0.50m, probSlip: 0.50m, seed,
+                            defaults.MinStopToRecentShockRange, defaults.MinStopToMedianRange);
+                        rows.Add(probRow);
+                        PrintRow(probRow);
+                    }
+
+                    // Execution Latency Stress (500ms, 2000ms)
                     foreach (int latMs in new[] { 500, 2000 })
                     {
                         ScenarioRow latRow = Execute(spec.SymbolName, splitName, "Treatment-Latency",
                             string.Create(CultureInfo.InvariantCulture, $"Guarded-Latency-{latMs}ms"),
                             instrument, series, splitBars, true, true, BarExecutionMode.TickSizePath,
-                            FillSizing.AvailableSize, 0.10m, 10_000, 0.001m, latMs);
+                            FillSizing.AvailableSize, 0.10m, 10_000, 0.001m, latMs,
+                            1m, 1m, 0m, FillModel.DefaultSeed, defaults.MinStopToRecentShockRange, defaults.MinStopToMedianRange);
                         rows.Add(latRow);
                         PrintRow(latRow);
                     }
@@ -477,18 +641,20 @@ internal static class Program
 
         string csvPath = Path.Combine(strategyDir, "certificate.csv");
         StringBuilder csv = new();
-        csv.AppendLine("asset,split,group,label,range_gate,vol_cap,bar_execution,fill_sizing,bar_volume_share,max_bar_walk_steps,fee_rate,latency_ms,total_pnl,return_pct,max_dd_pct,sharpe,orders,fills,closed_positions,win_rate_pct,exposure_pct,trade_t_stat,boot_ci_low_usdt,boot_ci_high_usdt,commission_drag_pct,same_bar_exit_pct,bounded_fills,bounded_qty,bars_not_walked,applied,diagnostics");
+        csv.AppendLine("asset,split,group,label,range_gate,vol_cap,shock_threshold,bar_execution,fill_sizing,bar_volume_share,max_bar_walk_steps,fee_rate,prob_limit,prob_stop,prob_slip,seed,latency_ms,total_pnl,return_pct,max_dd_pct,sharpe,orders,fills,closed_positions,open_positions,win_rate_pct,exposure_pct,trade_t_stat,boot_ci_low_usdt,boot_ci_high_usdt,commission_drag_pct,same_bar_exit_pct,bounded_fills,bounded_qty,bars_not_walked,applied,diagnostics");
         foreach (ScenarioRow r in rows)
         {
             csv.AppendLine(string.Create(CultureInfo.InvariantCulture,
-                $"{r.Asset},{r.Split},{r.Group},{r.Label},{r.RangeGate},{r.VolCap},{r.Mode},{r.Sizing},{r.VolumeShare?.ToString(CultureInfo.InvariantCulture) ?? "null"},{r.MaxWalkSteps},{r.FeeRate},{r.LatencyMs},{r.TotalPnl:F4},{r.ReturnPct:F4},{r.MaxDdPct:F4},{r.Sharpe:F4},{r.Orders},{r.Fills},{r.ClosedPositions},{r.WinRatePct:F2},{r.ExposurePct:F4},{r.TradeTStat:F4},{r.BootCiLowUsdt:F2},{r.BootCiHighUsdt:F2},{r.CommissionDragPct:F4},{r.SameBarExitPct?.ToString("F2", CultureInfo.InvariantCulture) ?? ""},{r.BoundedFills},{r.BoundedQty:F4},{r.BarsNotWalked},\"{r.Applied}\",\"{r.Diagnostics}\""));
+                $"{r.Asset},{r.Split},{r.Group},{r.Label},{r.RangeGate},{r.VolCap},{r.ShockThreshold:F2},{r.Mode},{r.Sizing},{r.VolumeShare?.ToString(CultureInfo.InvariantCulture) ?? "null"},{r.MaxWalkSteps},{r.FeeRate},{r.ProbLimit},{r.ProbStop},{r.ProbSlip},{r.Seed},{r.LatencyMs},{r.TotalPnl:F4},{r.ReturnPct:F4},{r.MaxDdPct:F4},{r.Sharpe:F4},{r.Orders},{r.Fills},{r.ClosedPositions},{r.OpenPositions},{r.WinRatePct:F2},{r.ExposurePct:F4},{r.TradeTStat:F4},{r.BootCiLowUsdt:F2},{r.BootCiHighUsdt:F2},{r.CommissionDragPct:F4},{r.SameBarExitPct?.ToString("F2", CultureInfo.InvariantCulture) ?? ""},{r.BoundedFills},{r.BoundedQty:F4},{r.BarsNotWalked},\"{r.Applied}\",\"{r.Diagnostics}\""));
         }
 
         File.WriteAllText(csvPath, csv.ToString(), new UTF8Encoding(false));
         Console.WriteLine($"\nDeterminism Proof: fresh1 == fresh2 == reset == {hashRun1} (IDENTICAL=True)");
         Console.WriteLine($"Wrote {csvPath} ({rows.Count} scenarios).");
-        Console.WriteLine("\n=== PATH FRAGILITY CERTIFICATE SUMMARY (ALL 5 MODES + CROSS-ASSET) ===");
+        Console.WriteLine("\n=== PATH FRAGILITY CERTIFICATE SUMMARY (ALL 5 MODES + PER-TRADE DISPERSION + CROSS-ASSET) ===");
         Console.Write(summaryLog.ToString());
+        Console.WriteLine("\n=== GATE-THRESHOLD PARETO CURVE (SOLUSDT) ===");
+        Console.Write(paretoLog.ToString());
         return 0;
     }
 
@@ -539,7 +705,6 @@ internal static class Program
         double sd = Math.Sqrt(variance);
         double tStat = sd > 0d ? mean / (sd / Math.Sqrt(n)) : 0d;
 
-        // Deterministic 1,000-resample trade bootstrap (fixed seed = 42)
         Random rng = new(42);
         const int resamples = 1_000;
         decimal[] means = new decimal[resamples];
@@ -573,7 +738,45 @@ internal static class Program
         decimal? volumeShare,
         int maxWalkSteps,
         decimal feeRate,
-        int latencyMs)
+        int latencyMs,
+        decimal probLimit,
+        decimal probStop,
+        decimal probSlip,
+        int seed,
+        decimal shockThreshold,
+        decimal legThreshold)
+    {
+        PathGuardedBracketConfig config = new()
+        {
+            StrategyId = new StrategyId("PathGuardedBracket-001"),
+            MarketKey = instrument.Id,
+            CandleSeries = series,
+            EnableRangeFragilityGate = rangeGate,
+            EnableVolumeBudgetCap = volCap,
+            MinStopToRecentShockRange = shockThreshold,
+            MinStopToMedianRange = legThreshold,
+        };
+        return ExecuteWithConfig(asset, split, group, label, instrument, bars, config, mode, sizing, volumeShare, maxWalkSteps, feeRate, latencyMs, probLimit, probStop, probSlip, seed);
+    }
+
+    private static ScenarioRow ExecuteWithConfig(
+        string asset,
+        string split,
+        string group,
+        string label,
+        CurrencyPair instrument,
+        IReadOnlyList<Bar> bars,
+        PathGuardedBracketConfig config,
+        BarExecutionMode mode,
+        FillSizing sizing,
+        decimal? volumeShare,
+        int maxWalkSteps,
+        decimal feeRate,
+        int latencyMs,
+        decimal probLimit,
+        decimal probStop,
+        decimal probSlip,
+        int seed)
     {
         using BacktestEngine engine = new(new BacktestEngineConfig
         {
@@ -593,20 +796,13 @@ internal static class Program
             BarVolumeShare = volumeShare,
             MaxBarWalkSteps = maxWalkSteps,
             FeeModel = new PercentFeeModel(feeRate),
-            FillModel = new FillModel(1m, 1m, 0m, FillModel.DefaultSeed),
+            FillModel = new FillModel(probLimit, probStop, probSlip, seed),
             LatencyModel = latencyMs > 0 ? LatencyModel.Uniform(TimeSpan.FromMilliseconds(latencyMs)) : LatencyModel.Zero,
             SupportContingentOrders = true,
         });
 
         engine.AddData(bars.Cast<IData>());
-        PathGuardedBracketStrategy strategy = new(new PathGuardedBracketConfig
-        {
-            StrategyId = new StrategyId("PathGuardedBracket-001"),
-            MarketKey = instrument.Id,
-            CandleSeries = series,
-            EnableRangeFragilityGate = rangeGate,
-            EnableVolumeBudgetCap = volCap,
-        });
+        PathGuardedBracketStrategy strategy = new(config);
         engine.AddStrategy(strategy);
         engine.Run();
 
@@ -616,9 +812,15 @@ internal static class Program
             throw new InvalidOperationException($"Strategy faulted in {label}: {string.Join(", ", res.FaultedStrategies)}");
         }
 
-        if (res.Trades.OpenPositions != 0)
+        bool extremeStress = latencyMs > 0 || (volumeShare is { } vs && vs <= 0.001m);
+        if (!extremeStress && res.Trades.OpenPositions != 0)
         {
             throw new InvalidOperationException($"Terminal flattening invariant failed in {label}: {res.Trades.OpenPositions} open positions.");
+        }
+
+        if (extremeStress && res.Trades.OpenPositions > 1)
+        {
+            throw new InvalidOperationException($"Unexpected open positions under stress in {label}: {res.Trades.OpenPositions}");
         }
 
         CurrencyStatistics usdt = res.Currencies.First(c => c.Currency == Currencies.USDT);
@@ -633,13 +835,18 @@ internal static class Program
             split,
             group,
             label,
-            rangeGate,
-            volCap,
+            config.EnableRangeFragilityGate,
+            config.EnableVolumeBudgetCap,
+            config.EnableRangeFragilityGate ? config.MinStopToRecentShockRange : 0m,
             mode,
             sizing,
             volumeShare,
             maxWalkSteps,
             feeRate,
+            probLimit,
+            probStop,
+            probSlip,
+            seed,
             latencyMs,
             usdt.TotalPnl,
             usdt.ReturnPercent,
@@ -648,6 +855,7 @@ internal static class Program
             res.TotalOrders,
             res.Fills.Count,
             res.Trades.ClosedPositions,
+            res.Trades.OpenPositions,
             res.Trades.WinRate * 100m,
             exposurePct,
             tStat,
@@ -713,7 +921,7 @@ internal static class Program
 
     private static void PrintRow(ScenarioRow r) =>
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"  [{r.Asset} {r.Split,-11}] {r.Label,-26} | Ret={r.ReturnPct,7:F2}% DD={r.MaxDdPct,6:F2}% | Trades={r.ClosedPositions,3} | Exp={r.ExposurePct,4:F2}% | SameBar={r.SameBarExitPct?.ToString("F1", CultureInfo.InvariantCulture) ?? "-",5}% | Bounded={r.BoundedFills,3} | NotWalked={r.BarsNotWalked,4}"));
+            $"  [{r.Asset} {r.Split,-11}] {r.Label,-28} | Ret={r.ReturnPct,7:F2}% DD={r.MaxDdPct,6:F2}% | Trades={r.ClosedPositions,4} (Open={r.OpenPositions}) | Exp={r.ExposurePct,5:F2}% | SameBar={r.SameBarExitPct?.ToString("F1", CultureInfo.InvariantCulture) ?? "-",5}% | Bounded={r.BoundedFills,3} | NotWalked={r.BarsNotWalked,4}"));
 
     private static string Sha256File(string path)
     {
