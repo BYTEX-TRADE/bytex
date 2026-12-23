@@ -424,3 +424,45 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Normalized Average True Range (NATR), expressing Wilder's ATR as a percentage of the close price
+/// (<c>100 * ATR(period) / Close</c>) so volatility is comparable across price scales.
+/// </summary>
+public sealed class NormalizedAverageTrueRange : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = AverageTrueRange.DefaultPeriod;
+
+    private readonly AverageTrueRange _atr;
+
+    public NormalizedAverageTrueRange(int period = DefaultPeriod)
+        : base($"NATR({period})")
+    {
+        _atr = new AverageTrueRange(period);
+    }
+
+    public int Period => _atr.Period;
+
+    /// <summary>Normalized ATR percentage value (0 when close is zero).</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        _atr.Update(high, low, close);
+        HasInputs = true;
+        Value = close == 0m ? 0m : _atr.Value / close * Scales.Percent;
+        IsInitialized = _atr.IsInitialized;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _atr.Reset();
+        Value = 0m;
+    }
+}
