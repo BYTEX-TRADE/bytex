@@ -61,7 +61,7 @@ public static class LegacyArchiveMigration
         }
 
         int converted = 0;
-        HashSet<string> definitions = new(destination is LocalObjectStore && OperatingSystem.IsWindows()
+        HashSet<string> metadataKeys = new(destination is LocalObjectStore && OperatingSystem.IsWindows()
             ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (Input input in inputs)
         {
@@ -84,7 +84,7 @@ public static class LegacyArchiveMigration
                 string json = obj.ToJsonString();
                 _ = InstrumentJson.ReadStored(json);
                 string key = "instruments/" + Bytex.Core.Serialization.ObjectKeyCodec.Encode(id) + ".json";
-                if (!definitions.Add(key))
+                if (!metadataKeys.Add(key))
                 {
                     throw new InvalidDataException($"Multiple legacy definitions map to '{key}'. Resolve the source conflict before migration.");
                 }
@@ -94,10 +94,16 @@ public static class LegacyArchiveMigration
             }
             else if (parts.Length == 3 && parts[0] == "bars" && parts[2] == "empty-spans.json")
             {
-                string key = Candle(DecodeLegacyName(parts[1])).ToString();
+                string series = Candle(DecodeLegacyName(parts[1])).ToString();
+                string key = "bars/" + Bytex.Core.Serialization.ObjectKeyCodec.Encode(series) + "/empty-spans.json";
+                if (!metadataKeys.Add(key))
+                {
+                    throw new InvalidDataException($"Multiple empty-span files map to '{key}'. Resolve the source conflict before migration.");
+                }
+
                 string json = await ReadTextAsync(source, input, ct).ConfigureAwait(false);
                 using JsonDocument checkedJson = JsonDocument.Parse(json);
-                await AtomicTextAsync(destination, "bars/" + Bytex.Core.Serialization.ObjectKeyCodec.Encode(key) + "/empty-spans.json", json, ct).ConfigureAwait(false);
+                await AtomicTextAsync(destination, key, json, ct).ConfigureAwait(false);
                 converted++;
             }
             else if (parts.Length == 3 && input.Key.EndsWith(".parquet", StringComparison.Ordinal))
