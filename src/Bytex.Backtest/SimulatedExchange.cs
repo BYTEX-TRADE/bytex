@@ -1555,7 +1555,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 assigned = entry.PositionId ?? _services.Cache.PositionIdFor(parent);
             }
 
-            VenuePosition? leg = legs.Find(p => p.Origin == order || (assigned is not null && p.Origin?.PositionId == assigned));
+            VenuePosition? leg = legs.Find(p => p.Origin == order || (assigned is not null && p.PositionId == assigned));
             if (leg is null && (order.IsReduceOnly || assigned is not null))
             {
                 leg = legs.Find(p => p.Origin is null && (p.SignedQuantity > 0m) != order.IsBuy);
@@ -1711,7 +1711,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
             Instrument instrument = _instruments[id];
             positions.Add(new PositionStatusReport(AccountId, id, position.SignedQuantity > 0m ? PositionSide.Long : PositionSide.Short,
-                new Quantity(Math.Abs(position.SignedQuantity), instrument.SizePrecision), Now, Now, Guid.NewGuid(), position.Origin?.PositionId, position.AvgPx));
+                new Quantity(Math.Abs(position.SignedQuantity), instrument.SizePrecision), Now, Now, Guid.NewGuid(), position.PositionId, position.AvgPx));
         }
 
         return new ExecutionMassStatus(Client.ClientId, AccountId, Venue, orders, [], positions, Now, Guid.NewGuid());
@@ -1751,6 +1751,11 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         }
 
         public Order? Origin { get; init; }
+
+        /// <summary>The position a leg restored from a durable checkpoint belongs to; its opening order is not restored.</summary>
+        public PositionId? RestoredPositionId { get; init; }
+
+        public PositionId? PositionId => Origin?.PositionId ?? RestoredPositionId;
 
         public decimal SignedQuantity { get; private set; }
 
