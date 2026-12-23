@@ -41,16 +41,7 @@
     { "id": "setup", "type": "cond.all", "params": {} },
     { "id": "held", "type": "cond.holdFor", "params": { "bars": { "$param": "confirmBars" } } },
     { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPercent" } }, "onlyWhenFlat": true } },
-    {
-      "id": "protect",
-      "type": "risk.exit",
-      "params": {
-        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": "2" } },
-        "target": { "unit": "r", "value": "1.5" },
-        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
-        "timeStopBars": "0"
-      }
-    }
+    { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": "2" } }, "target": { "unit": "r", "value": "1.5" }, "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" }, "timeStopBars": "0" } }
   ],
   "edges": [
     { "from": "bars:bars", "to": "emaFast:bars" },
@@ -81,8 +72,7 @@
     { "from": "held:out", "to": "buy:trigger" },
     { "from": "atr:value", "to": "buy:atr" },
     { "from": "atr:value", "to": "protect:atr" },
-    { "from": "buy:position", "to": "protect:position" },
-    { "from": "protect:guard", "to": "buy:guard" }
+    { "from": "buy:position", "to": "protect:position" }
   ],
   "phases": [
     { "id": "armed", "initial": true, "nodes": ["bars", "emaFast", "emaSlow", "rsi", "cci", "mfi", "atr", "trendFast", "trendPrice", "rsiAboveFloor", "rsiBelowCeiling", "cciRepair", "mfiVolume", "setup1", "setup2", "setup3", "setup4", "setup", "held", "buy", "protect"] },
