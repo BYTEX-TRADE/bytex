@@ -9,7 +9,7 @@ without that builder.
 document is read, described, checked and run. The same document backtests,
 paper trades and trades live, exactly like a hand-written strategy.
 
-The catalog is complete at 80 types: the families a graph reads from (data,
+The catalog is complete at 88 types: the families a graph reads from (data,
 indicators, levels) and the families it acts with (conditions, actions, risk,
 flow, events).
 
