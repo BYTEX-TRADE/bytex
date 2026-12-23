@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "regression-stretch",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "0 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Regression stretch snapback",
+      "payload": {
+        "documentPath": "examples/community/regression-stretch-snapback/strategy.json",
+        "strategyId": "RegressionStretch-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
