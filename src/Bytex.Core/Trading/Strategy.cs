@@ -200,7 +200,7 @@ public abstract class Strategy : RuntimeModule
             CancelGtdTimer(e.ClientOrderId);
         }
 
-        if (Config.ManageContingentOrders && e is OrderFilled or OrderCanceled or OrderExpired or OrderRejected or OrderDenied)
+        if (Config.ManageContingentOrders && e is OrderFilled or OrderCanceled or OrderExpired or OrderRejected or OrderDenied or OrderUpdated)
         {
             ManageContingencies(e);
         }
@@ -555,6 +555,19 @@ public abstract class Strategy : RuntimeModule
                         else if (linked.LeavesQuantity.Value > order.LeavesQuantity.Value)
                         {
                             ModifyOrder(linked, linked.FilledQuantity + order.LeavesQuantity);
+                        }
+                    }
+                }
+                else if (e is OrderUpdated && !order.IsClosed)
+                {
+                    // A resize asked for while this order was already being amended was skipped (ModifyOrder refuses a
+                    // pending order), so check again against the sibling's fills once the amend has landed.
+                    foreach (ClientOrderId linkedId in order.LinkedOrderIds)
+                    {
+                        Order? linked = Cache.Order(linkedId);
+                        if (linked is { IsClosed: false, FilledQuantity.Value: > 0m } && order.LeavesQuantity.Value > linked.LeavesQuantity.Value)
+                        {
+                            ModifyOrder(order, order.FilledQuantity + linked.LeavesQuantity);
                         }
                     }
                 }
