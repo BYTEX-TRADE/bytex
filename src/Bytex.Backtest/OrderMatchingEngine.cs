@@ -824,6 +824,11 @@ internal sealed class OrderMatchingEngine
             _trailingTriggers[order.ClientOrderId] = triggerPrice.Value.Value;
         }
 
+        if (AwaitingActivation(order))
+        {
+            return;
+        }
+
         MatchOrder(order, aggressive: true);
     }
 

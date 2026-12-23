@@ -101,6 +101,30 @@ public sealed class ModifyAndCancelTests
         Assert.Equal(sim.Px(97.90m), sim.SingleFill(order).LastPx);
     }
 
+    [Theory]
+    [InlineData(OrderType.TrailingStopMarket)]
+    [InlineData(OrderType.TrailingStopLimit)]
+    public void Modifying_quantity_before_activation_keeps_a_buy_trailing_stop_dormant(OrderType type)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        Order? order = null;
+        // The ask already crosses the explicit trigger, but has not touched the activation price.
+        sim.Quote(1000, 99.90m, 100.00m)
+            .At(1500, s => order = type == OrderType.TrailingStopMarket
+                ? s.Submit(s.Orders.TrailingStopMarket(sim.Id, OrderSide.Buy, sim.Qty(1m), 1.00m,
+                    triggerPrice: sim.Px(99.00m), activationPrice: sim.Px(95.00m)))
+                : s.Submit(s.Orders.TrailingStopLimit(sim.Id, OrderSide.Buy, sim.Qty(1m), 1.00m, 0.20m,
+                    price: sim.Px(99.20m), triggerPrice: sim.Px(99.00m), activationPrice: sim.Px(95.00m))))
+            .At(1600, s => s.Modify(order!, quantity: sim.Qty(2m)))
+            .Quote(2000, 99.90m, 100.00m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Accepted, order!.Status);
+        Assert.Equal(sim.Px(99.00m), order.TriggerPrice);
+        Assert.Equal(sim.Qty(2m), order.Quantity);
+        Assert.Empty(sim.Fills(order));
+    }
+
     [Fact]
     public void Modifying_the_trigger_of_a_trailing_stop_restarts_trailing_from_the_new_trigger()
     {
