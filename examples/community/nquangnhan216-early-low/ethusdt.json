@@ -1,0 +1,18 @@
+{
+  "kind": "CurrencyPair",
+  "id": "bx-market:v2/BINANCE/ETHUSDT",
+  "rawSymbol": "ETHUSDT",
+  "assetClass": "crypto",
+  "instrumentClass": "spot",
+  "baseCurrency": "ETH",
+  "quoteCurrency": "USDT",
+  "pricePrecision": 2,
+  "sizePrecision": 4,
+  "priceIncrement": "0.01",
+  "sizeIncrement": "0.0001",
+  "minNotional": "5 USDT",
+  "makerFee": 0.001,
+  "takerFee": 0.001,
+  "eventTime": 0,
+  "createdTime": 0
+}

@@ -1,0 +1,26 @@
+{
+  "engine": { "runId": "early-low-btcusdt", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "BINANCE", "accountType": "cash", "startingBalances": ["10000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog-early-low", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "EarlyLow.EarlyLowStrategy",
+      "payload": {
+        "strategyId": "EarlyLow-001",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+        "decisionHour": 72,
+        "earlyHours": 24,
+        "riskFraction": 0.01,
+        "maxNotionalFraction": 0.98,
+        "requireSignal": true
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
