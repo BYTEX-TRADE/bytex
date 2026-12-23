@@ -1,0 +1,12 @@
+{
+  "name": "ayub222-vwap-cci-reclaim",
+  "author": "ayub222",
+  "description": "Reclaim VWAP dengan konfirmasi momentum CCI dan filter kekuatan tren ADX.",
+  "direction": "long",
+  "indicators": [
+    { "name": "VWAP", "role": "trigger", "rule": "close reclaim di atas VWAP" },
+    { "name": "CCI", "role": "confirmation", "rule": "CCI naik melewati ambang momentum" },
+    { "name": "ADX", "role": "filter", "rule": "ADX menunjukkan tren cukup kuat" }
+  ],
+  "issue": "https://github.com/BYTEX-TRADE/bytex/issues/3303"
+}
