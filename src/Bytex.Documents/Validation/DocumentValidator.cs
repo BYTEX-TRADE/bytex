@@ -374,6 +374,21 @@ public sealed class DocumentValidator
             }
 
             NodeTypeDescriptor? d = _catalog.Find(n.Type);
+            if (n.Disabled)
+            {
+                // Switched off is not there at all: the runtime drops it from the plan, and edges, required inputs
+                // and the semantic layer already skip it. Its type and params are not this run's business either,
+                // so a node parked half-edited or waiting for a plugin does not block the document. The descriptor
+                // is still recorded when the type is known, so a phase transition naming its port is judged the
+                // same as before.
+                if (d is not null)
+                {
+                    descriptors[n.Id] = d;
+                }
+
+                continue;
+            }
+
             if (d is null)
             {
                 // A type the document declared a provider for is missing a PLUGIN, not a type: saying so is the

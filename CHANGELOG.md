@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Engine and SDK
+
+- A disabled document node no longer blocks validation with an unknown type or out-of-range parameters: the runtime drops it from the plan, and edges, required inputs and the semantic checks already skip it.
+
 ## [1.0.1]
 
 ### Engine and SDK
