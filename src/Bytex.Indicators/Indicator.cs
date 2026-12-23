@@ -276,6 +276,12 @@ public static class DecimalMath
             : (difference ? positive - negative : positive) / total;
     }
 
+    /// <summary>ln(2) to the digits decimal can carry.</summary>
+    private const decimal Ln2 = 0.6931471805599453094172321215m;
+
+    /// <summary>ln(10) to the digits decimal can carry.</summary>
+    private const decimal Ln10 = 2.302585092994045684017991454m;
+
     public static decimal Sqrt(decimal value)
     {
         if (value < 0m)
@@ -295,5 +301,61 @@ public static class DecimalMath
         }
 
         return x;
+    }
+
+    /// <summary>
+    /// Base-10 logarithm, in decimal rather than double: an indicator that takes a logarithm of a ratio still has to
+    /// produce the same number on every machine, and <see cref="Math.Log10(double)"/> is only required to be close.
+    ///
+    /// <para>
+    /// The argument is scaled by powers of two into [1, 2), and ln(m) is the atanh series
+    /// <c>2 * (z + z^3/3 + z^5/5 + ...)</c> with <c>z = (m - 1) / (m + 1)</c> - at most 1/3 there, so the series
+    /// reaches decimal's precision in well under a hundred terms. ln(x) is then ln(m) plus the power of two times
+    /// ln(2), and log10 is that divided by ln(10).
+    /// </para>
+    /// </summary>
+    public static decimal Log10(decimal value)
+    {
+        if (value <= 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value));
+        }
+
+        return NaturalLog(value) / Ln10;
+    }
+
+    private static decimal NaturalLog(decimal value)
+    {
+        int twos = 0;
+        decimal mantissa = value;
+        while (mantissa >= 2m)
+        {
+            mantissa /= 2m;
+            twos++;
+        }
+
+        while (mantissa < 1m)
+        {
+            mantissa *= 2m;
+            twos--;
+        }
+
+        decimal z = (mantissa - 1m) / (mantissa + 1m);
+        decimal zSquared = z * z;
+        decimal term = z;
+        decimal sum = z;
+        for (int divisor = 3; divisor <= 199; divisor += 2)
+        {
+            term *= zSquared;
+            decimal added = term / divisor;
+            if (added == 0m || Math.Abs(added) < 1e-28m)
+            {
+                break;
+            }
+
+            sum += added;
+        }
+
+        return 2m * sum + twos * Ln2;
     }
 }
