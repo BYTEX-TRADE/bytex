@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -43,6 +44,13 @@ public static class KrakenHistory
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(instrument);
+
+        // Both platforms answer with trade candles only - spot /0/public/OHLC, futures the charts trade path - so
+        // any other price basis would be trade prices carrying the requested series' label.
+        if (candleSeries.Spec.PriceType != PriceType.Last)
+        {
+            throw new NotSupportedException($"Kraken trade candles cannot supply {candleSeries.Spec.PriceType} prices.");
+        }
 
         if (!candleSeries.Spec.IsTimeAggregated || candleSeries.Spec.IntervalNanos <= 0)
         {

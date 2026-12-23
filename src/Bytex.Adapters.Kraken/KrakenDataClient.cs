@@ -240,7 +240,7 @@ public sealed class KrakenDataClient : DataClientBase
                 });
                 break;
 
-            case SubscribeBars b when b.CandleSeries.IsProvider:
+            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last:
                 {
                     int interval = KrakenVenue.Interval(b.CandleSeries.Spec);
                     lock (_gate)
@@ -274,7 +274,7 @@ public sealed class KrakenDataClient : DataClientBase
             UnsubscribeQuoteTicks q => Key(KrakenStream.TickerChannel, q.MarketKey),
             UnsubscribeTradeTicks t => Key(KrakenStream.TradeChannel, t.MarketKey),
             UnsubscribeOrderBookDeltas d => Key(KrakenStream.BookChannel, d.MarketKey),
-            UnsubscribeBars b => Key(KrakenStream.OhlcChannel, b.CandleSeries.MarketKey, KrakenVenue.Interval(b.CandleSeries.Spec)),
+            UnsubscribeBars b when b.CandleSeries.Spec.PriceType == PriceType.Last => Key(KrakenStream.OhlcChannel, b.CandleSeries.MarketKey, KrakenVenue.Interval(b.CandleSeries.Spec)),
             _ => null,
         };
 
