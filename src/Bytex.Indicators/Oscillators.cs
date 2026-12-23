@@ -179,7 +179,9 @@ public sealed class RateOfChange : Indicator
 /// </para>
 /// <para>
 /// A previous third-stage value of zero leaves the change undefined. Like <see cref="RateOfChange"/> on a zero base the
-/// indicator then reads zero and is not initialized until the next input has a non-zero reference.
+/// indicator then reads zero and is not initialized until the next input has a non-zero reference. A change too large
+/// for a decimal is treated the same way: after a long run of zeros a stage can rest at the smallest decimal step
+/// instead of zero, and the first real price after that must not stop a running strategy.
 /// </para>
 /// </remarks>
 public sealed class Trix : Indicator
@@ -217,8 +219,28 @@ public sealed class Trix : Indicator
         _ema3.UpdateRaw(_ema2.Value);
         HasInputs = true;
 
-        IsInitialized = previousReady && previous != 0m;
-        Value = IsInitialized ? (_ema3.Value - previous) / previous * Scales.Percent : 0m;
+        decimal change = 0m;
+        IsInitialized = previousReady && TryPercentChange(previous, _ema3.Value, out change);
+        Value = change;
+    }
+
+    private static bool TryPercentChange(decimal from, decimal to, out decimal change)
+    {
+        change = 0m;
+        if (from == 0m)
+        {
+            return false;
+        }
+
+        try
+        {
+            change = (to - from) / from * Scales.Percent;
+            return true;
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
     }
 
     public override void Reset()

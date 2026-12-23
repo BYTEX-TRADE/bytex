@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Bytex.Indicators.Tests.Support;
 
 /// <summary>
@@ -166,6 +168,36 @@ internal static class Reference
             if (e3[i - 1] != 0m)
             {
                 result[i] = (e3[i] - e3[i - 1]) / e3[i - 1] * 100m;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// TRIX again, on integers scaled by 10^60. Each stage is E = (2x + (N - 1)E) / (N + 1), rounded towards zero at the
+    /// 60th decimal, so the result is good to far more digits than a decimal can show.
+    /// </summary>
+    public static decimal?[] TrixInIntegers(IReadOnlyList<decimal> x, int period)
+    {
+        BigInteger one = BigInteger.Pow(10, 60);
+        BigInteger shown = BigInteger.Pow(10, 24);
+        BigInteger[] stage = new BigInteger[3];
+        decimal?[] result = new decimal?[x.Count];
+        for (int i = 0; i < x.Count; i++)
+        {
+            // The inputs have at most eight decimals, so this conversion is exact.
+            BigInteger input = new BigInteger(x[i] * 100_000_000m) * (one / 100_000_000);
+            BigInteger previous = stage[2];
+            for (int s = 0; s < stage.Length; s++)
+            {
+                stage[s] = i == 0 ? input : (2 * input + (period - 1) * stage[s]) / (period + 1);
+                input = stage[s];
+            }
+
+            if (i >= period && !previous.IsZero)
+            {
+                result[i] = (decimal)((stage[2] - previous) * 100 * shown / previous) / (decimal)shown;
             }
         }
 

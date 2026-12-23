@@ -151,6 +151,35 @@ public class TrixTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(5)]
+    [InlineData(15)]
+    [InlineData(50)]
+    public void Five_thousand_inputs_do_not_drift_from_sixty_digit_integer_arithmetic(int period)
+    {
+        // The reference uses BigInteger only, so it shares neither code nor rounding with the engine's decimal EMAs.
+        decimal[] prices = new decimal[5_000];
+        long state = 20_261_224;
+        decimal price = 100m;
+        for (int i = 0; i < prices.Length; i++)
+        {
+            state = state * 48_271 % 2_147_483_647;
+            price = Math.Max(1m, price + (state % 2_001 - 1_000) / 1_000m);
+            prices[i] = price;
+        }
+
+        decimal?[] want = Reference.TrixInIntegers(prices, period);
+        Trix trix = new(period);
+        for (int i = 0; i < prices.Length; i++)
+        {
+            trix.UpdateRaw(prices[i]);
+            Assert.Equal(want[i].HasValue, trix.IsInitialized);
+            Check.Close(want[i] ?? 0m, trix.Value, because: $"index {i}");
+        }
+    }
+
+    [Theory]
     [InlineData("100 110 121 99 60.5")]
     [InlineData("6 0 12 18 -6 -3 0 0 4")]
     public void A_period_of_one_is_the_one_input_rate_of_change(string inputs)
@@ -256,6 +285,49 @@ public class TrixTests
         trix.UpdateRaw(16m);
         Assert.True(trix.IsInitialized);
         Assert.Equal(150m, trix.Value);
+    }
+
+    [Fact]
+    public void A_third_stage_that_falls_to_zero_ends_the_value_it_had()
+    {
+        // N = 1: 8 -> 0 is a fall of exactly 100%. The input after it has nothing to be compared with, so the -100 must
+        // not linger. From 16 to 24 there is a reference again: 100 * 8 / 16 = 50.
+        Trix trix = new(1);
+        trix.UpdateRaw(8m);
+        trix.UpdateRaw(0m);
+        Assert.True(trix.IsInitialized);
+        Assert.Equal(-100m, trix.Value);
+
+        trix.UpdateRaw(16m);
+        Assert.False(trix.IsInitialized);
+        Assert.Equal(0m, trix.Value);
+
+        trix.UpdateRaw(24m);
+        Assert.True(trix.IsInitialized);
+        Assert.Equal(50m, trix.Value);
+    }
+
+    [Fact]
+    public void A_change_too_large_for_a_decimal_is_not_a_value()
+    {
+        // N = 5, alpha = 1/3. Zeros after a 16 shrink the stages by a third at a time until they reach 1e-28, the smallest
+        // step a decimal has, and rounding keeps them there. Back at 16 the stages are 16/3, 16/9 and 16/27, a change of
+        // about 1e30 percent, which no decimal can hold. It must not throw. The next 16 moves them to 80/9, 112/27 and
+        // 16/9, which is measured normally: 100 * (16/9 - 16/27) / (16/27) = 200.
+        Trix trix = new(5);
+        trix.UpdateRaw(16m);
+        for (int i = 0; i < 400; i++)
+        {
+            trix.UpdateRaw(0m);
+        }
+
+        trix.UpdateRaw(16m);
+        Assert.False(trix.IsInitialized);
+        Assert.Equal(0m, trix.Value);
+
+        trix.UpdateRaw(16m);
+        Assert.True(trix.IsInitialized);
+        Check.Close(200m, trix.Value);
     }
 
     [Fact]
