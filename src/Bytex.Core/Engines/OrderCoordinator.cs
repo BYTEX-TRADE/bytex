@@ -460,7 +460,15 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     private void HandleModifyOrder(ModifyOrder command)
     {
-        if (_cache.Order(command.ClientOrderId) is not { IsEmulated: true } held)
+        Order? cached = _cache.Order(command.ClientOrderId);
+        if (cached is { IsEmulated: false } && (cached.MarketKey != command.MarketKey || cached.StrategyId != command.StrategyId))
+        {
+            // The same rule a cancel follows: a strategy changes only its own orders.
+            Log.LogError("Cannot modify {ClientOrderId}: matching order not found", command.ClientOrderId);
+            return;
+        }
+
+        if (cached is not { IsEmulated: true } held)
         {
             Route(command, (c, ct) => c.ModifyOrderAsync(command, ct));
             return;
