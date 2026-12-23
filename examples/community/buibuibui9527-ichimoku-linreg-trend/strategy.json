@@ -1,0 +1,86 @@
+{
+  "schemaVersion": "2.0",
+  "id": "buibuibui9527-ichimoku-linreg-trend",
+  "name": "Ichimoku cloud and linear regression slope trend follower",
+  "description": "Enters long when price trades above the Ichimoku cloud top, conversion line crosses above base line, and linear regression slope is positive with strong R-squared fit. Protects positions with a cloud-bottom stop, ATR trailing stop after 1R, and a 300-bar time stop.",
+  "metadata": {
+    "tags": ["ichimoku", "linear-regression", "trend-following", "community"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "regPeriod", "type": "int", "label": "Linear regression period", "value": "25", "min": "10", "max": "100", "step": "5" },
+    { "name": "minRSq", "type": "decimal", "label": "Minimum R-squared trend fit", "value": "0.35", "min": "0.1", "max": "0.9", "step": "0.05" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1.0", "min": "0.1", "max": "3.0", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "ichi", "type": "ind.ichimoku", "params": { "conversion": 9, "base": 26, "spanB": 52 } },
+    { "id": "reg", "type": "ind.linreg", "params": { "period": { "$param": "regPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "aboveCloud", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "tkCross", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "posSlope", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "goodFit", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "minRSq" } } },
+    { "id": "entry", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "25" },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": "0.5" } },
+        "target": { "unit": "r", "value": "3.0" },
+        "trail": { "enabled": true, "afterR": "1.0", "to": "atr", "value": "2.0" },
+        "timeStopBars": 300
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "ichi:bars" },
+    { "from": "bars:bars", "to": "reg:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "aboveCloud:a" },
+    { "from": "ichi:cloudTop", "to": "aboveCloud:b" },
+    { "from": "ichi:conversion", "to": "tkCross:value" },
+    { "from": "ichi:base", "to": "tkCross:reference" },
+    { "from": "reg:slope", "to": "posSlope:a" },
+    { "from": "reg:rSquared", "to": "goodFit:a" },
+    { "from": "aboveCloud:out", "to": "entry:a" },
+    { "from": "tkCross:out", "to": "entry:b" },
+    { "from": "posSlope:out", "to": "entry:c" },
+    { "from": "goodFit:out", "to": "entry:d" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "ichi:cloudBottom", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "ichi:cloudBottom", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Wait for Ichimoku + LinReg alignment", "nodes": ["aboveCloud", "tkCross", "posSlope", "goodFit", "entry"], "initial": true },
+    { "id": "manage", "name": "Manage trend", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
