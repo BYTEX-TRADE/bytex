@@ -1,0 +1,42 @@
+{
+  "engine": {
+    "runId": "slx202-regime-adaptive-grid",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillModelSeed": 2025
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/AVAXUSDT/hour/1/last/provider"
+    }
+  ],
+  "start": 1735693200000000000,
+  "end": 1767225600000000000,
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Regime-Gated Volatility Range Grid",
+      "payload": {
+        "documentPath": "examples/community/slx202-regime-adaptive-grid/strategy.json",
+        "strategyId": "RegimeGrid-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
