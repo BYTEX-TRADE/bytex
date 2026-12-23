@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "buahrasa01-hub-stochastic-reversal-trend",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "buahrasa01-hub-stochastic-reversal-trend",
+      "payload": {
+        "documentPath": "examples/community/buahrasa01-hub-stochastic-reversal-trend/strategy.json",
+        "strategyId": "buahrasa01-hub-stochastic-reversal-trend-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
