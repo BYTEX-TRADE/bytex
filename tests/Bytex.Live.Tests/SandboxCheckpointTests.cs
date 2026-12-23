@@ -172,6 +172,47 @@ public sealed class SandboxCheckpointTests
         });
     }
 
+    [Fact]
+    public async Task Recovery_cancels_every_strategy_before_closing_the_first_position()
+    {
+        using TestDirectory dir = new();
+        await using (Rig first = new(dir.Path, halted: false))
+        {
+            ProbeStrategy other = new("Probe-002");
+            first.Node.AddStrategy(other);
+            await first.Start();
+            await first.Quote();
+            await first.Read(() =>
+            {
+                var market = first.Market;
+                first.Strategy.Submit(first.Strategy.Orders.Market(market.Id, OrderSide.Buy, market.MakeQuantity(1m)));
+                other.Submit(other.Orders.Limit(market.Id, OrderSide.Buy, market.MakeQuantity(.1m), market.MakePrice(10m)));
+                return true;
+            });
+        }
+
+        await using Rig restored = new(dir.Path);
+        ProbeStrategy second = new("Probe-002");
+        restored.Node.AddStrategy(second);
+        restored.Node.Build();
+        restored.Venue.RequireRecoveryCloseOnly();
+        await restored.Start();
+        await restored.Quote();
+        await restored.Read(() =>
+        {
+            var cache = restored.Node.TradingRuntime.Cache;
+            Assert.Equal(restored.Strategy.StrategyId, Assert.Single(cache.PositionsOpen()).StrategyId);
+            Order retained = Assert.Single(cache.OrdersOpen());
+            Assert.Equal(second.StrategyId, retained.StrategyId);
+            restored.Node.Halt(cancelOrders: true, closePositions: true);
+            Assert.Equal(OrderStatus.Canceled, retained.Status);
+            Assert.Empty(cache.PositionsOpen());
+            Assert.True(restored.Venue.VerifyCleanup(true));
+            Assert.True(restored.Node.IsHalted);
+            return true;
+        });
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
