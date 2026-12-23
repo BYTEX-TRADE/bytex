@@ -1,18 +1,11 @@
-# Sweep2 wide-stop terpra-registrasi (lihat sweep2/PREREGISTRATION.md).
-# Anchor w00 = v09 sweep1 (stop 3 ATR, target 3R): +1.789% / 73 posisi.
-# Gate, keluarga, dan aturan seleksi identik sweep1; hanya sumbu yang
-# bergerak di sekitar wilayah wide-stop. Keluarga >=2 varian (family_n
-# dari summarize.py) agar median keluarga bermakna.
-# Semua langkah memakai katalog deterministik yang sama dengan run base
-# (sample-catalog --bars 20000, seed default) sehingga anchor sebanding.
 name: bytex-sweep2
 
 on:
   workflow_dispatch:
     inputs:
       catalog_bars:
-        description: "Jumlah bar katalog sampel deterministik"
-        required: true
+        description: "jumlah bar katalog sampel deterministik (anchor: 20000)"
+        required: false
         default: "20000"
 
 permissions:
@@ -21,73 +14,101 @@ permissions:
 jobs:
   sweep:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "10.0.x"
+          global-json-file: global.json
 
       - name: Environment + build sekali
+        shell: bash
         run: |
-          dotnet --info | head -20
-          ls
           mkdir -p sweep2-evidence
-          dotnet build src/Bytex.Cli -c Release -v q --nologo
+          uname -a | tee sweep2-evidence/environment.txt
+          dotnet --version | tee -a sweep2-evidence/environment.txt
+          git rev-parse HEAD | tee sweep2-evidence/commit.txt
+          dotnet build Bytex.slnx -c Release 2>&1 | tee sweep2-evidence/build.log
 
       - name: Sample catalog deterministik (sama dengan run base)
+        shell: bash
         run: |
           dotnet run --project src/Bytex.Cli -c Release --no-build -- \
-            sample-catalog --out sweep2-evidence/catalog.json \
-            --bars ${{ inputs.catalog_bars }} \
-            | tee sweep2-evidence/catalog.log
+            write-sample-catalog ./catalog "${{ inputs.catalog_bars }}" \
+            2>&1 | tee sweep2-evidence/sample-catalog.log
+          sha256sum catalog/* > sweep2-evidence/catalog.sha256 || true
+          cat sweep2-evidence/catalog.sha256 || true
 
       - name: Generate varian terpra-registrasi
+        shell: bash
         run: |
           python3 sweep2/gen_variants.py \
-            --out sweep2-evidence/variants \
-            --manifest sweep2-evidence/manifest.json
+            --base-dir examples/strategies/psar-supertrend-cmo \
+            --out sweep2-variants
+          cp sweep2-variants/manifest.json sweep2-evidence/manifest.json
           cp sweep2/PREREGISTRATION2.md sweep2-evidence/PREREGISTRATION2.md
-          ls sweep2-evidence/variants | wc -l
 
       - name: Validate + backtest semua varian (gagal dicatat, tidak berhenti)
+        shell: bash
         run: |
           set +e
-          for f in sweep2-evidence/variants/*.json; do
-            name=$(basename "$f" .json)
-            echo "=== $name ==="
+          for d in sweep2-variants/w*/; do
+            v=$(basename "$d")
+            echo "=== $v ==="
             dotnet run --project src/Bytex.Cli -c Release --no-build -- \
-              validate --strategy "$f" \
-              > "sweep2-evidence/variants/$name.validate.log" 2>&1
-            echo "validate exit=$?" >> "sweep2-evidence/variants/$name.validate.log"
+              documents validate \
+              --document "$d/strategy.json" --catalog ./catalog \
+              > "$d/validate.log" 2>&1
+            vrc=$?
+            if [ $vrc -ne 0 ]; then
+              echo "validate_failed" > "$d/status.txt"
+              tail -5 "$d/validate.log"
+              continue
+            fi
             dotnet run --project src/Bytex.Cli -c Release --no-build -- \
-              backtest --strategy "$f" \
-              --catalog sweep2-evidence/catalog.json \
-              --out "sweep2-evidence/variants/$name.result.json" \
-              > "sweep2-evidence/variants/$name.backtest.log" 2>&1
-            echo "backtest exit=$?" >> "sweep2-evidence/variants/$name.backtest.log"
+              backtest \
+              --config "$d/backtest.json" --output "./reports/$v" \
+              > "$d/backtest.log" 2>&1
+            brc=$?
+            found=$(find "reports/$v" -name result.json | head -1)
+            if [ $brc -eq 0 ] && [ -n "$found" ]; then
+              cp "$found" "$d/result.json"
+              echo "ok" > "$d/status.txt"
+            else
+              echo "backtest_failed" > "$d/status.txt"
+              tail -5 "$d/backtest.log"
+            fi
           done
-          ls sweep2-evidence/variants/*.result.json | wc -l
+          echo "--- status ringkas ---"
+          for d in sweep2-variants/w*/; do echo "$(basename $d): $(cat $d/status.txt 2>/dev/null || echo missing)"; done
 
       - name: Ringkasan CSV + pilihan robust (aturan pra-registrasi)
+        shell: bash
         run: |
           python3 sweep2/summarize.py \
-            --manifest sweep2-evidence/manifest.json \
-            --variants-dir sweep2-evidence/variants \
+            --variants sweep2-variants \
             --csv sweep2-evidence/sweep-summary.csv \
             --note sweep2-evidence/sweep-robust.md \
-            --control w00-wide-anchor --anchor-return 1.78916
+            | tee sweep2-evidence/summarize.log
+          cat sweep2-evidence/sweep-summary.csv
 
       - name: Kumpulkan bukti per varian
         if: always()
+        shell: bash
         run: |
-          git rev-parse HEAD > sweep2-evidence/commit.txt
-          cat sweep2-evidence/sweep-robust.md || true
+          mkdir -p sweep2-evidence/variants
+          for d in sweep2-variants/w*/; do
+            v=$(basename "$d")
+            mkdir -p "sweep2-evidence/variants/$v"
+            cp "$d"/strategy.json "$d"/backtest.json "$d"/status.txt \
+              "$d"/validate.log "sweep2-evidence/variants/$v/" 2>/dev/null || true
+            cp "$d"/backtest.log "$d"/result.json \
+              "sweep2-evidence/variants/$v/" 2>/dev/null || true
+          done
 
       - name: Upload sweep artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: bytex-sweep2
+          name: "bytex-sweep2"
           path: sweep2-evidence/
-          retention-days: 30
