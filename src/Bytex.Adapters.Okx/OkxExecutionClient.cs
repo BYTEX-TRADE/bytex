@@ -1075,6 +1075,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         }
 
         string ordType = o.Str("ordType");
+        bool market = ordType is "market" or "optimal_limit_ioc";
         decimal price = o.Dec("px");
         Quantity size = OkxVenue.FromVenueSize(instrument, o.Dec("sz"));
         Quantity filled = OkxVenue.FromVenueSize(instrument, o.Dec("accFillSz"));
@@ -1095,7 +1096,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             o.Filled("clOrdId") ? new ClientOrderId(o.Str("clOrdId")) : null,
             new VenueOrderId(o.Str("ordId")),
             o.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
-            ordType == "market" ? OrderType.Market : OrderType.Limit,
+            market ? OrderType.Market : OrderType.Limit,
             ordType switch
             {
                 "fok" => TimeInForce.Fok,
@@ -1103,7 +1104,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
 
                 // A market order on this venue is filled or cancelled immediately, which is what immediate-or-cancel
                 // means; every other type rests until it is cancelled.
-                "market" => TimeInForce.Ioc,
+                _ when market => TimeInForce.Ioc,
                 _ => TimeInForce.Gtc,
             },
             status,
@@ -1113,7 +1114,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             o.Filled("uTime") ? o.Ms("uTime") : created,
             Clock.Timestamp,
             Guid.NewGuid(),
-            ordType != "market" && price > 0m ? instrument.MakePrice(price) : null,
+            !market && price > 0m ? instrument.MakePrice(price) : null,
             null,
             TriggerType.Default,
             null,

@@ -760,6 +760,26 @@ public sealed class OkxExecutionClientTests
     // ----- reports -----
 
     [Fact]
+    public async Task Optimal_limit_ioc_swap_details_preserve_immediate_market_execution()
+    {
+        await using Rig rig = new(OkxInstrumentType.Swap);
+        await rig.ConnectAsync();
+        rig.Routes.On("GET", OrderPath, OkxPayloads.Envelope("""
+            [{"instId":"BTC-USDT-SWAP","ordId":"101","clOrdId":"O1","side":"buy",
+              "ordType":"optimal_limit_ioc","state":"canceled","sz":"5","accFillSz":"2",
+              "px":"","avgPx":"50000","cTime":"1700000000000","uTime":"1700000000001"}]
+            """));
+
+        var report = await rig.Client.GenerateOrderStatusReportAsync(_perpetual, null, new VenueOrderId("101"), CancellationToken.None);
+
+        Assert.NotNull(report);
+        Assert.Equal(OrderStatus.Canceled, report.OrderStatus);
+        Assert.Equal((OrderType.Market, TimeInForce.Ioc), (report.OrderType, report.TimeInForce));
+        Assert.Null(report.Price);
+        Assert.Equal(0.02m, report.FilledQuantity.Value);
+    }
+
+    [Fact]
     public async Task An_open_order_is_reported_from_the_pending_endpoint_with_the_market_named()
     {
         await using Rig rig = new();
