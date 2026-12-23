@@ -10,8 +10,8 @@
       "factory": "OKX",
       "clientId": "OKX",
       "config": {
-        "accountType": "spot",
-        "instrumentProvider": { "loadIds": ["bx-market:v2/OKX/BTCUSDT"] }
+        "instrumentType": "Spot",
+        "instrumentProvider": { "loadIds": ["bx-market:v2/OKX/BTC-USDT"] }
       }
     }
   ],
@@ -32,8 +32,8 @@
       "name": "Bytex.Examples.Strategies.EmaCross",
       "payload": {
         "strategyId": "EmaCross-OKX-001",
-        "marketKey": "bx-market:v2/OKX/BTCUSDT",
-        "candleSeries": "bx-candle:v2/OKX/BTCUSDT/minute/1/last/computed",
+        "marketKey": "bx-market:v2/OKX/BTC-USDT",
+        "candleSeries": "bx-candle:v2/OKX/BTC-USDT/minute/1/last/computed",
         "fastPeriod": 5,
         "slowPeriod": 13,
         "tradeSize": 0.01
@@ -43,5 +43,5 @@
   "reconcileOnStart": false,
   "cancelOrdersOnStop": true,
   "closePositionsOnStop": false,
-  "heartbeatInterval": "00:01:00"
+  "heartbeatInterval": "00:00:10"
 }
