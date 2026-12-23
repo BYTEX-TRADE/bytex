@@ -1151,7 +1151,9 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         await foreach (JsonElement x in ReportRows(path, parameters, "tradeId", ct).ConfigureAwait(false))
         {
             Instrument? instrument = Find(_http.ToMarketKey(x.Str("symbol")));
-            if (instrument is null)
+            if (instrument is null
+                || (marketKey is { } wanted && instrument.Id != wanted)
+                || (venueOrderId is { } order && x.Str("orderId") != order.Value))
             {
                 continue;
             }

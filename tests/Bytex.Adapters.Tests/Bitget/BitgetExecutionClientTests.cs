@@ -1198,4 +1198,30 @@ public sealed class BitgetExecutionClientTests
 
         Assert.Equal("USDT-FUTURES", Assert.Single(rig.Server.RequestsTo(FuturesPositions)).Query("productType"));
     }
+
+    [Theory]
+    [InlineData(BitgetProductType.Spot, SpotFills)]
+    [InlineData(BitgetProductType.UsdtFutures, FuturesFills)]
+    public async Task Fill_reports_filter_locally_by_instrument_and_venue_order_id(BitgetProductType product, string path)
+    {
+        await using Rig rig = await new Rig(product).ConnectAsync();
+        string rows = """
+            [{"tradeId":"t-match","symbol":"BTCUSDT","orderId":"ord-1","price":"50000","baseVolume":"0.01","size":"0.01","side":"buy","tradeScope":"maker","cTime":"1790358274804"},
+             {"tradeId":"t-other-symbol","symbol":"ETHUSDT","orderId":"ord-1","price":"3000","baseVolume":"0.1","size":"0.1","side":"buy","tradeScope":"maker","cTime":"1790358274804"},
+             {"tradeId":"t-other-order","symbol":"BTCUSDT","orderId":"ord-2","price":"50000","baseVolume":"0.01","size":"0.01","side":"buy","tradeScope":"maker","cTime":"1790358274804"}]
+            """;
+        string payload = product == BitgetProductType.Spot
+            ? BitgetPayloads.Envelope(rows)
+            : BitgetPayloads.Envelope($$"""{"fillList":{{rows}},"endId":"t-other-order"}""");
+        rig.Routes.On("GET", path, payload);
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(
+            rig.Instrument,
+            new VenueOrderId("ord-1"),
+            null,
+            null,
+            CancellationToken.None);
+
+        Assert.Equal(["t-match"], fills.Select(f => f.TradeId.Value));
+    }
 }
