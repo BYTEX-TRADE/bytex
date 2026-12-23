@@ -36,7 +36,7 @@ public static class NodeCatalogComposer
     /// Prefixes the engine's own node types use. A provider claiming one of these is refused, because a document
     /// naming <c>ind.rsi</c> has to mean the same thing on every machine that reads it.
     /// </summary>
-    public static readonly IReadOnlySet<string> ReservedPrefixes = new HashSet<string>(StringComparer.Ordinal)
+    public static readonly IReadOnlySet<string> ReservedPrefixes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "data", "ind", "level", "cond", "act", "risk", "flow", "event", "bytex",
     };
@@ -54,10 +54,11 @@ public static class NodeCatalogComposer
     {
         ArgumentNullException.ThrowIfNull(providers);
         NodeCatalog catalog = new(BuiltinNodes.All());
-        Dictionary<string, string> claimed = new(StringComparer.Ordinal);
+        Dictionary<string, string> claimed = new(StringComparer.OrdinalIgnoreCase);
 
         foreach (INodeTypeProvider provider in providers)
         {
+            ArgumentNullException.ThrowIfNull(provider);
             string prefix = Prefix(provider);
             if (claimed.TryGetValue(prefix, out string? already))
             {
@@ -69,10 +70,12 @@ public static class NodeCatalogComposer
 
             foreach (NodeTypeDescriptor descriptor in provider.NodeTypes())
             {
-                if (!descriptor.Type.StartsWith(prefix + ".", StringComparison.Ordinal))
+                ArgumentNullException.ThrowIfNull(descriptor);
+                if (!descriptor.Type.StartsWith(prefix + ".", StringComparison.Ordinal)
+                    || string.IsNullOrWhiteSpace(descriptor.Type[(prefix.Length + 1)..]))
                 {
                     throw new InvalidOperationException(
-                        $"'{descriptor.Type}' does not begin with the prefix '{prefix}.' its provider declared. A type outside its provider's prefix cannot be told from a built-in one.");
+                        $"'{descriptor.Type}' does not begin with the prefix '{prefix}.' followed by a node name. A type outside its provider's prefix cannot be told from a built-in one.");
                 }
 
                 catalog.Register(descriptor);
@@ -85,7 +88,7 @@ public static class NodeCatalogComposer
     private static string Prefix(INodeTypeProvider provider)
     {
         string prefix = provider.TypePrefix;
-        if (string.IsNullOrWhiteSpace(prefix) || prefix.Contains('.', StringComparison.Ordinal))
+        if (string.IsNullOrWhiteSpace(prefix) || prefix.Contains('.', StringComparison.Ordinal) || prefix.Any(char.IsWhiteSpace))
         {
             throw new InvalidOperationException(
                 $"'{prefix}' is not a prefix: it is one word, without a dot, and every type from that provider begins with it.");
