@@ -1,0 +1,496 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only volatility-expansion trend entry: buys a bar-close break above the upper Bollinger band only while band width is expanding, MACD histogram is positive, and money flow confirms; refuses late entries once width is already stretched. Exits on a close back below the band middle, an ATR stop, an ATR trail after 1R, or a time stop. Position size risks a fixed percent of balance to the stop, capped as a share of balance.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "macd:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "mfi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bb:width",
+      "to": "widthZ:value"
+    },
+    {
+      "from": "bb:width",
+      "to": "widthSlope:value"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "bb:upper",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "widthSlope:value",
+      "to": "expanding:a"
+    },
+    {
+      "from": "macd:histogram",
+      "to": "momentum:a"
+    },
+    {
+      "from": "mfi:value",
+      "to": "flowOk:a"
+    },
+    {
+      "from": "breakout:out",
+      "to": "core:a"
+    },
+    {
+      "from": "expanding:out",
+      "to": "core:b"
+    },
+    {
+      "from": "momentum:out",
+      "to": "core:c"
+    },
+    {
+      "from": "flowOk:out",
+      "to": "core:d"
+    },
+    {
+      "from": "widthZ:value",
+      "to": "notLate:a"
+    },
+    {
+      "from": "core:out",
+      "to": "gate1:a"
+    },
+    {
+      "from": "notLate:out",
+      "to": "gate1:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "gate1:c"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "gate1:d"
+    },
+    {
+      "from": "gate1:out",
+      "to": "gate:a"
+    },
+    {
+      "from": "maxPos:ok",
+      "to": "gate:b"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrStopDist:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrStopDist:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "gate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "schw11n-bollinger-squeeze-release",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "Schw11n",
+    "difficulty": "moderate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "volatility",
+      "breakout",
+      "community"
+    ],
+    "template": false
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Bollinger squeeze release",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "bb",
+      "params": {
+        "k": {
+          "$param": "bbK"
+        },
+        "period": {
+          "$param": "bbPeriod"
+        }
+      },
+      "type": "ind.bbands"
+    },
+    {
+      "id": "widthZ",
+      "params": {
+        "period": {
+          "$param": "widthZPeriod"
+        }
+      },
+      "type": "ind.zscore"
+    },
+    {
+      "id": "widthSlope",
+      "params": {
+        "lookback": 5,
+        "percent": false
+      },
+      "type": "ind.slope"
+    },
+    {
+      "id": "macd",
+      "params": {
+        "fast": 12,
+        "signal": 9,
+        "slow": 26
+      },
+      "type": "ind.macd"
+    },
+    {
+      "id": "mfi",
+      "params": {
+        "period": {
+          "$param": "mfiPeriod"
+        }
+      },
+      "type": "ind.mfi"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "breakout",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "expanding",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "momentum",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "flowOk",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "mfiMin"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "core",
+      "type": "cond.all"
+    },
+    {
+      "id": "notLate",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "widthZMax"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": 30
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "dailyLoss",
+      "params": {
+        "limit": "2",
+        "unit": "percentOfBalance"
+      },
+      "type": "risk.dailyLoss"
+    },
+    {
+      "id": "maxPos",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      },
+      "type": "risk.maxPositions"
+    },
+    {
+      "id": "gate1",
+      "type": "cond.all"
+    },
+    {
+      "id": "gate",
+      "type": "cond.all"
+    },
+    {
+      "id": "atrStopDist",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "stopPrice",
+      "params": {
+        "op": "subtract"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "20",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "timeStopBars": 720,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "atr",
+          "value": {
+            "$param": "trailAtr"
+          }
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Bollinger period (bars)",
+      "max": "200",
+      "min": "5",
+      "name": "bbPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "Bollinger band width (std dev)",
+      "max": "5",
+      "min": "0.5",
+      "name": "bbK",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Band-width z-score period (bars)",
+      "max": "500",
+      "min": "10",
+      "name": "widthZPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "Refuse entry above this width z-score",
+      "max": "5",
+      "min": "0",
+      "name": "widthZMax",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1.0"
+    },
+    {
+      "label": "MFI period (bars)",
+      "max": "200",
+      "min": "2",
+      "name": "mfiPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "Minimum MFI to enter",
+      "max": "100",
+      "min": "0",
+      "name": "mfiMin",
+      "step": "1",
+      "type": "decimal",
+      "value": "55"
+    },
+    {
+      "label": "ATR period (bars)",
+      "max": "200",
+      "min": "2",
+      "name": "atrPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "Initial stop distance (ATR)",
+      "max": "5",
+      "min": "0.5",
+      "name": "stopAtr",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "5.0"
+    },
+    {
+      "label": "Trailing stop distance (ATR)",
+      "max": "8",
+      "min": "0.5",
+      "name": "trailAtr",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "5.0"
+    },
+    {
+      "label": "Risk per trade (% of balance to stop)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.75"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "breakout",
+        "expanding",
+        "momentum",
+        "flowOk",
+        "core",
+        "notLate",
+        "gate1",
+        "gate"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
