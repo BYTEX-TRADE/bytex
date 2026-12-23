@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 
@@ -183,6 +184,125 @@ public sealed class HullMovingAverage : MovingAverage
         _half.Reset();
         _full.Reset();
         _sqrt.Reset();
+    }
+}
+
+/// <summary>
+/// Kaufman's adaptive moving average (KAMA). The efficiency ratio interpolates
+/// between the slow and fast EMA weights before the result is squared.
+/// </summary>
+public sealed class KaufmanAdaptiveMovingAverage : Indicator
+{
+    /// <summary>The lookback period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 10;
+
+    /// <summary>The fast EMA period this indicator is conventionally used with.</summary>
+    public const int DefaultFastPeriod = 2;
+
+    /// <summary>The slow EMA period this indicator is conventionally used with.</summary>
+    public const int DefaultSlowPeriod = 30;
+
+    private readonly Queue<decimal> _prices;
+    private readonly decimal _fastSc;
+    private readonly decimal _slowSc;
+    private WindowTotal _seed;
+    private WindowTotal _path;
+    private decimal _previous;
+    private decimal _kama;
+
+    public KaufmanAdaptiveMovingAverage(
+        int period = DefaultPeriod,
+        int fastPeriod = DefaultFastPeriod,
+        int slowPeriod = DefaultSlowPeriod,
+        PriceType priceType = PriceType.Last)
+        : base(string.Create(CultureInfo.InvariantCulture, $"KAMA({period},{fastPeriod},{slowPeriod})"), priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+
+        Period = period;
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        _prices = new Queue<decimal>();
+        _fastSc = 2m / (fastPeriod + 1m);
+        _slowSc = 2m / (slowPeriod + 1m);
+    }
+
+    public int Period { get; }
+
+    public int FastPeriod { get; }
+
+    public int SlowPeriod { get; }
+
+    public decimal Value { get; private set; }
+
+    /// <summary>Efficiency ratio in the range 0 to 1 for the latest lookback window.</summary>
+    public decimal EfficiencyRatio { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        if (HasInputs)
+        {
+            _path = AddDistance(_path, _previous, value);
+        }
+
+        _previous = value;
+        HasInputs = true;
+        if (_prices.Count < Period)
+        {
+            _prices.Enqueue(value);
+            _seed = _seed.Replace(default, value);
+            if (_prices.Count == Period)
+            {
+                _kama = _seed.Divide(Period);
+                _seed = default;
+            }
+
+            return;
+        }
+
+        // The incoming price completes N changes. Measure the whole path before
+        // removing the first edge, even for N = 1 where it is the only edge.
+        decimal oldest = _prices.Dequeue();
+        _prices.Enqueue(value);
+        EfficiencyRatio = AddDistance(default, oldest, value).FractionOf(_path);
+        decimal next = _prices.Peek();
+        _path = _path.Replace(new WindowTotal(Math.Max(oldest, next)), Math.Min(oldest, next));
+
+        decimal smooth = _slowSc + EfficiencyRatio * (_fastSc - _slowSc);
+        decimal weight = smooth * smooth;
+        if (weight == 1m)
+        {
+            _kama = value;
+        }
+        else if (Math.Sign(value) == Math.Sign(_kama))
+        {
+            _kama += weight * (value - _kama);
+        }
+        else
+        {
+            // Opposite signs can overflow the difference even though the blend fits.
+            _kama = weight * value + (1m - weight) * _kama;
+        }
+
+        Value = _kama;
+        IsInitialized = true;
+    }
+
+    private static WindowTotal AddDistance(WindowTotal path, decimal a, decimal b) =>
+        path.Replace(new WindowTotal(Math.Min(a, b)), Math.Max(a, b));
+
+    public override void Reset()
+    {
+        base.Reset();
+        _prices.Clear();
+        _seed = default;
+        _path = default;
+        _previous = 0m;
+        _kama = 0m;
+        Value = 0m;
+        EfficiencyRatio = 0m;
     }
 }
 

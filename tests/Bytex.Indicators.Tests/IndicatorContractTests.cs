@@ -142,6 +142,7 @@ public class IndicatorContractTests
     [InlineData("DC", "period=5", 5)]
     [InlineData("ATR", "period=5", 5)]
     // One extra bar, because the first one only provides the reference price.
+    [InlineData("KAMA", "period=5;fast=2;slow=30", 6)]
     [InlineData("RSI", "period=5", 6)]
     [InlineData("ROC", "period=5", 6)]
     [InlineData("AROON", "period=5", 6)]
