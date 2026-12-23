@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "dzatm-wide-bar-second-close", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "OKX", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/OKX/BTC-USDT/hour/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Wide-bar second close (document)",
+      "payload": { "documentPath": "./examples/community/dzatm-wide-bar-second-close/strategy.json", "strategyId": "WideBarSecondClose-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
