@@ -1,0 +1,41 @@
+{
+  "data": [
+    {
+      "catalogPath": "./catalog1h-out",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/60/last/provider"
+    }
+  ],
+  "engine": {
+    "runId": "hc-out",
+    "tradingRuntime": {
+      "environment": "backtest",
+      "loadState": false,
+      "moduleHostId": "BACKTESTER-001",
+      "saveState": false
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "Horizon consensus",
+      "payload": {
+        "documentPath": "examples/community/buahrasa01-hub-horizon-consensus/strategy.json",
+        "parameterOverrides": {},
+        "strategyId": "HorizonConsensus-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "barExecution": "ohlcPath",
+      "omsType": "netting",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "venue": "BINANCE"
+    }
+  ]
+}
