@@ -1,0 +1,49 @@
+{
+  "engine": {
+    "runId": "algo-guard-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "probSlippage": 1,
+      "fillModelSeed": 7,
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "examples/community/abstradeapi-algo-guard/algo-guard-data/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Abstradeapi.AlgoGuard.AlgoGuardBreakout",
+      "payload": {
+        "strategyId": "AlgoGuard-001",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+        "channelBars": 40,
+        "atrBars": 20,
+        "stopAtrs": 1.5,
+        "targetAtrs": 3,
+        "riskPercent": 1,
+        "maxBalancePercent": 25,
+        "entryHorizon": "06:00:00",
+        "entryInterval": "01:00:00",
+        "maxSlippageBps": 25
+      }
+    }
+  ],
+  "closePositionsAtEnd": true,
+  "outputDirectory": "./reports"
+}
