@@ -80,6 +80,15 @@ A family declares one socket base, so the demo socket address has nowhere to liv
 declaration: it is reached by setting `baseUrlWs` on the client configuration. That is a
 gap in the declaration rather than in this venue, and it is recorded as one.
 
+### Paper trading against the public feed
+
+`examples/configs/sandbox-okx-ema-cross.json` runs the example EMA cross on live
+`BTC-USDT` spot prices with the [sandbox](sandbox.md) client matching the orders
+locally. It needs no key and sends OKX nothing but subscriptions. The one-minute
+candles are computed from public trades, so the slow average has a value after 13
+closed minutes and an order can take longer than that. The log of a 45-minute run is
+beside it in `sandbox-okx-ema-cross.log.txt`.
+
 ## Candles
 
 - Timestamps are the bar's **open, in milliseconds**; bars are re-stamped at close before
