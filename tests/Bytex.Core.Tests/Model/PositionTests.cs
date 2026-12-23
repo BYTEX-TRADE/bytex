@@ -71,6 +71,14 @@ public class PositionTests
     }
 
     [Fact]
+    public void An_opening_fill_cannot_use_the_pricing_model_of_another_market()
+    {
+        OrderFilled fill = Fill(EthPerp(), OrderSide.Buy, "1.000", "2000.00", "T-1");
+
+        Assert.Throws<ArgumentException>(() => new Position(XbtUsdInverse(), fill));
+    }
+
+    [Fact]
     public void The_opening_sell_creates_a_short_position()
     {
         CryptoPerpetual perp = EthPerp();
