@@ -1,0 +1,36 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+      "catalogPath": "./catalog",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "ema-reclaim-rsi-dip",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "EMA reclaim after RSI dip (document)",
+      "payload": {
+        "documentPath": "./examples/community/Amorazz99-ema-reclaim-rsi-dip/strategy.json",
+        "strategyId": "EmaReclaimRsiDip-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "0 BTC"
+      ],
+      "venue": "SIM"
+    }
+  ]
+}
