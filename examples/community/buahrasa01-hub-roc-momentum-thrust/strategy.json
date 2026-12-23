@@ -1,0 +1,262 @@
+{
+  "schemaVersion": "2.0",
+  "id": "buahrasa-roc-momentum-thrust",
+  "name": "Rate-of-change momentum thrust",
+  "description": "Enters when ROC(20) crosses above +0.5% while price is above EMA(50), riding measured momentum expansion rather than a level break. Stop at the prior 20-bar range low minus 3x ATR(14), 4R target, 2x ATR trailing stop after 1R, 720-bar time stop.",
+  "metadata": {
+    "tags": [
+      "community"
+    ],
+    "difficulty": "simple",
+    "runMode": "constant"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rocPeriod",
+      "type": "decimal",
+      "label": "ROC period",
+      "value": "20",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "roc",
+      "type": "ind.roc",
+      "params": {
+        "period": 20
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "crossUp",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "zero",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract",
+        "value": "0"
+      }
+    },
+    {
+      "id": "refLevel",
+      "type": "ind.math",
+      "params": {
+        "op": "add",
+        "value": "0.5"
+      }
+    },
+    {
+      "id": "ema",
+      "type": "ind.ema",
+      "params": {
+        "period": 50
+      }
+    },
+    {
+      "id": "trendOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": "0.5",
+          "maxPercentOfBalance": "10"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "3"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "4"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "atr",
+          "value": "2"
+        },
+        "timeStopBars": 720
+      }
+    },
+    {
+      "id": "range",
+      "type": "level.range",
+      "params": {
+        "lookback": 20,
+        "excludeCurrent": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "roc:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "roc:value",
+      "to": "crossUp:value"
+    },
+    {
+      "from": "roc:value",
+      "to": "zero:a"
+    },
+    {
+      "from": "roc:value",
+      "to": "zero:b"
+    },
+    {
+      "from": "zero:value",
+      "to": "refLevel:a"
+    },
+    {
+      "from": "refLevel:value",
+      "to": "crossUp:reference"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "trendOk:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "trendOk:b"
+    },
+    {
+      "from": "crossUp:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "trendOk:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "range:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "range:low",
+      "to": "protect:stopLevel"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
