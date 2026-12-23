@@ -298,3 +298,107 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Relative vigor index (John Ehlers, 2002): symmetrically weighted bar body divided by symmetrically
+/// weighted bar range over a rolling period, paired with its 4-bar symmetrically weighted signal line.
+///
+/// <para>
+/// On each bar <c>t</c>, <c>body_t = Close_t - Open_t</c> and <c>range_t = High_t - Low_t</c>. Once four
+/// bars have been seen, the 4-bar symmetrically weighted numerator and denominator are accumulated over
+/// <c>period</c> bars to produce <c>Value = sum(wBody) / sum(wRange)</c> (bounded in <c>[-1, 1]</c> for
+/// valid OHLC bars). <c>Signal</c> is the 4-bar symmetrically weighted average of <c>Value</c>, and
+/// <see cref="Indicator.IsInitialized"/> flips on bar <c>period + 6</c> when both <c>Value</c> and
+/// <c>Signal</c> are populated from full windows.
+/// </para>
+/// </summary>
+public sealed class RelativeVigorIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 10;
+
+    private readonly RollingWindow _bodies = new(4);
+    private readonly RollingWindow _ranges = new(4);
+    private readonly RollingWindow _numerators;
+    private readonly RollingWindow _denominators;
+    private readonly RollingWindow _rviWindow = new(4);
+
+    public RelativeVigorIndex(int period = DefaultPeriod)
+        : base($"RVI({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _numerators = new RollingWindow(period);
+        _denominators = new RollingWindow(period);
+    }
+
+    public int Period => _numerators.Capacity;
+
+    /// <summary>Relative vigor value in the range -1 to 1 for valid OHLC bars.</summary>
+    public decimal Value { get; private set; }
+
+    /// <summary>Four-bar symmetrically weighted signal line of <see cref="Value"/>.</summary>
+    public decimal Signal { get; private set; }
+
+    /// <summary>Spread between <see cref="Value"/> and <see cref="Signal"/>.</summary>
+    public decimal Histogram => Value - Signal;
+
+    public override void Update(Bar bar) => Update(bar.Open.Value, bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public void Update(decimal open, decimal high, decimal low, decimal close)
+    {
+        HasInputs = true;
+        _bodies.Add(close - open);
+        _ranges.Add(high - low);
+
+        if (!_bodies.IsFull)
+        {
+            return;
+        }
+
+        // The shared 1/6 weight factor cancels between numerator and denominator sums,
+        // avoiding repeating-decimal truncation error on every bar.
+        decimal weightedBody = _bodies[0] + 2m * _bodies[1] + 2m * _bodies[2] + _bodies[3];
+        decimal weightedRange = _ranges[0] + 2m * _ranges[1] + 2m * _ranges[2] + _ranges[3];
+
+        _numerators.Add(weightedBody);
+        _denominators.Add(weightedRange);
+
+        if (!_numerators.IsFull)
+        {
+            return;
+        }
+
+        decimal denominatorSum = _denominators.Sum;
+        Value = denominatorSum == 0m ? 0m : _numerators.Sum / denominatorSum;
+        _rviWindow.Add(Value);
+
+        if (!_rviWindow.IsFull)
+        {
+            return;
+        }
+
+        Signal = (_rviWindow[0] + 2m * _rviWindow[1] + 2m * _rviWindow[2] + _rviWindow[3]) / 6m;
+        IsInitialized = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("Relative Vigor Index is built from the open, high, low and close of a bar, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("Relative Vigor Index needs a bar's open, high, low and close, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("Relative Vigor Index needs a bar's open, high, low and close, which a single trade does not carry.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _bodies.Clear();
+        _ranges.Clear();
+        _numerators.Clear();
+        _denominators.Clear();
+        _rviWindow.Clear();
+        Value = 0m;
+        Signal = 0m;
+    }
+}
