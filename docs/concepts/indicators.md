@@ -19,6 +19,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
+| TRIX | `TripleExponentialAverage(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
@@ -58,6 +59,13 @@ here, named for which they are:
 `IsInitialized` waits for the cloud over the current bar to exist, not only for
 the longest line to fill: an Ichimoku without its cloud is not one, and a
 strategy waiting on the flag would otherwise be answered from zeroes.
+
+### TRIX: warm-up and zero previous value
+
+`TripleExponentialAverage` (`TRIX`) feeds three consecutive EMAs of length `N`
+(each seeded with the first value it receives), so the third EMA settles on bar
+`3N - 2` and the first valid one-period percentage change is emitted on bar
+`3N - 1`. When the previous third-stage EMA is `0`, `Value` is reported as `0`.
 
 ### Indicators that refuse what they cannot measure
 
