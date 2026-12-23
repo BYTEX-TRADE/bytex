@@ -536,7 +536,13 @@ public sealed class BinanceDataClient : DataClientBase
             {
                 case RequestInstrument ri:
                     await _instruments.LoadAsync(ri.MarketKey, ct).ConfigureAwait(false);
-                    SendResponse(ri, typeof(Instrument), _instruments.Find(ri.MarketKey) is { } inst ? [new InstrumentData(inst)] : []);
+                    Instrument? requested = _instruments.Find(ri.MarketKey);
+                    if (requested is not null)
+                    {
+                        HandleInstrument(requested);
+                    }
+
+                    SendResponse(ri, typeof(Instrument), requested is not null ? [new InstrumentData(requested)] : []);
                     break;
                 case RequestInstruments ris:
                     await _instruments.LoadAllAsync(ct).ConfigureAwait(false);
