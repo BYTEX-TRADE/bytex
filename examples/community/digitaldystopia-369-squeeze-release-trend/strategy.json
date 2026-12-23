@@ -1,0 +1,610 @@
+{
+  "schemaVersion": "2.0",
+  "id": "digitaldystopia-369-squeeze-release-trend",
+  "name": "Volatility Squeeze Release Trend",
+  "description": "Breakout from below-average Bollinger bandwidth compression (z-score squeeze) through a Donchian channel, confirmed by long-term EMA trend, positive ADX/+DI directional strength, and volume z-score participation. Position-sized by riskPercent of equity with ATR stop cap, ATR trailing and EMA trend-break exit, plus loss cooldown and daily-loss circuit breaker.",
+  "metadata": {
+    "tags": [
+      "volatility-squeeze",
+      "breakout",
+      "zscore",
+      "donchian",
+      "atr",
+      "risk-managed",
+      "time-stop"
+    ],
+    "difficulty": "advanced",
+    "runMode": "constant",
+    "marketRegime": "multi-regime"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "bbPeriod",
+      "type": "int",
+      "label": "bbPeriod",
+      "value": "20",
+      "min": "10",
+      "max": "100",
+      "step": "5"
+    },
+    {
+      "name": "bbK",
+      "type": "decimal",
+      "label": "bbK",
+      "value": "2.0",
+      "min": "1.0",
+      "max": "4.0",
+      "step": "0.1"
+    },
+    {
+      "name": "zPeriod",
+      "type": "int",
+      "label": "zPeriod",
+      "value": "120",
+      "min": "30",
+      "max": "500",
+      "step": "10"
+    },
+    {
+      "name": "squeezeZ",
+      "type": "decimal",
+      "label": "squeezeZ",
+      "value": "-0.2",
+      "min": "-3.0",
+      "max": "2.0",
+      "step": "0.1"
+    },
+    {
+      "name": "donchianPeriod",
+      "type": "int",
+      "label": "donchianPeriod",
+      "value": "40",
+      "min": "10",
+      "max": "200",
+      "step": "5"
+    },
+    {
+      "name": "emaTrendPeriod",
+      "type": "int",
+      "label": "emaTrendPeriod",
+      "value": "100",
+      "min": "20",
+      "max": "400",
+      "step": "10"
+    },
+    {
+      "name": "adxMin",
+      "type": "decimal",
+      "label": "adxMin",
+      "value": "15",
+      "min": "10",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "volZMin",
+      "type": "decimal",
+      "label": "volZMin",
+      "value": "-1.0",
+      "min": "-3.0",
+      "max": "3.0",
+      "step": "0.25"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "atrPeriod",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "stopAtr",
+      "value": "4.0",
+      "min": "1.0",
+      "max": "8.0",
+      "step": "0.25"
+    },
+    {
+      "name": "trailAfterR",
+      "type": "decimal",
+      "label": "trailAfterR",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "10.0",
+      "step": "0.25"
+    },
+    {
+      "name": "trailAtr",
+      "type": "decimal",
+      "label": "trailAtr",
+      "value": "4.5",
+      "min": "1.0",
+      "max": "10.0",
+      "step": "0.25"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "targetR",
+      "value": "10.0",
+      "min": "1.0",
+      "max": "30.0",
+      "step": "0.5"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "timeStopBars",
+      "value": "360",
+      "min": "12",
+      "max": "2000",
+      "step": "12"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "cooldownBars",
+      "value": "12",
+      "min": "1",
+      "max": "200",
+      "step": "6"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "riskPct",
+      "value": "2.0",
+      "min": "0.1",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "maxBalPct",
+      "type": "decimal",
+      "label": "maxBalPct",
+      "value": "80",
+      "min": "10",
+      "max": "100",
+      "step": "5"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "bb",
+      "type": "ind.bbands",
+      "params": {
+        "period": {
+          "$param": "bbPeriod"
+        },
+        "k": {
+          "$param": "bbK"
+        }
+      }
+    },
+    {
+      "id": "bbWidthZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      }
+    },
+    {
+      "id": "squeezeCond",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "squeezeZ"
+        }
+      }
+    },
+    {
+      "id": "donchian",
+      "type": "ind.donchian",
+      "params": {
+        "period": {
+          "$param": "donchianPeriod"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "breakout",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above"
+      }
+    },
+    {
+      "id": "emaTrend",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "emaTrendPeriod"
+        }
+      }
+    },
+    {
+      "id": "trendUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "adxStrong",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "adxMin"
+        }
+      }
+    },
+    {
+      "id": "diUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "volZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": 50
+      }
+    },
+    {
+      "id": "volOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "volZMin"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "exitCross",
+      "type": "cond.cross",
+      "params": {
+        "direction": "below"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 12,
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": 3.0,
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "entry_0",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "entry_1",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "entry_2",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "entry_m_0",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "entryStopDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "entryStopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": true,
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": {
+            "$param": "maxBalPct"
+          }
+        },
+        "tag": "squeeze-breakout-entry"
+      }
+    },
+    {
+      "id": "exitRisk",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": {
+            "$param": "trailAfterR"
+          },
+          "to": "atr",
+          "value": {
+            "$param": "trailAtr"
+          }
+        },
+        "anchor": "entry",
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    },
+    {
+      "id": "exitSignal",
+      "type": "act.close",
+      "params": {}
+    },
+    {
+      "id": "donExit",
+      "type": "ind.donchian",
+      "params": {
+        "period": 20,
+        "excludeCurrent": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bb:width",
+      "to": "bbWidthZ:value"
+    },
+    {
+      "from": "bbWidthZ:value",
+      "to": "squeezeCond:a"
+    },
+    {
+      "from": "bars:bars",
+      "to": "donchian:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "donchian:upper",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaTrend:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "emaTrend:value",
+      "to": "trendUp:b"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxStrong:a"
+    },
+    {
+      "from": "adx:plusDi",
+      "to": "diUp:a"
+    },
+    {
+      "from": "adx:minusDi",
+      "to": "diUp:b"
+    },
+    {
+      "from": "bars:volume",
+      "to": "volZ:value"
+    },
+    {
+      "from": "volZ:value",
+      "to": "volOk:a"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "exitCross:value"
+    },
+    {
+      "from": "donExit:lower",
+      "to": "exitCross:reference"
+    },
+    {
+      "from": "breakout:out",
+      "to": "entry_0:a"
+    },
+    {
+      "from": "squeezeCond:out",
+      "to": "entry_0:b"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "entry_0:c"
+    },
+    {
+      "from": "adxStrong:out",
+      "to": "entry_0:d"
+    },
+    {
+      "from": "diUp:out",
+      "to": "entry_1:a"
+    },
+    {
+      "from": "volOk:out",
+      "to": "entry_1:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry_1:c"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entry_1:d"
+    },
+    {
+      "from": "maxPos:ok",
+      "to": "entry_2:a"
+    },
+    {
+      "from": "entry_0:out",
+      "to": "entry_m_0:a"
+    },
+    {
+      "from": "entry_1:out",
+      "to": "entry_m_0:b"
+    },
+    {
+      "from": "entry_2:out",
+      "to": "entry_m_0:c"
+    },
+    {
+      "from": "atr:value",
+      "to": "entryStopDist:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "entryStopPrice:a"
+    },
+    {
+      "from": "entryStopDist:value",
+      "to": "entryStopPrice:b"
+    },
+    {
+      "from": "entry_m_0:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "entryStopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "buy:position",
+      "to": "exitRisk:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "exitRisk:atr"
+    },
+    {
+      "from": "exitCross:out",
+      "to": "exitSignal:trigger"
+    },
+    {
+      "from": "bars:bars",
+      "to": "donExit:bars"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}

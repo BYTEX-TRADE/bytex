@@ -1,0 +1,21 @@
+{
+  "Kind": "CurrencyPair",
+  "Id": "bx-market:v2/SIM/BTCUSDT",
+  "RawSymbol": "BTCUSDT",
+  "AssetClass": "crypto",
+  "InstrumentClass": "spot",
+  "QuoteCurrency": "USDT",
+  "BaseCurrency": "BTC",
+  "SettlementCurrency": "USDT",
+  "PricePrecision": 2,
+  "SizePrecision": 5,
+  "PriceIncrement": "0.01",
+  "SizeIncrement": "0.00001",
+  "MinQuantity": "0.00001",
+  "MinNotional": "5 USDT",
+  "MakerFee": 0.001,
+  "TakerFee": 0.001,
+  "MarginSource": "notMargined",
+  "EventTime": 0,
+  "CreatedTime": 0
+}
