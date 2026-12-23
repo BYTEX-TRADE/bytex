@@ -256,6 +256,50 @@ public class NodeBoundaryTests
     }
 
     [Theory]
+    [InlineData(null, null)]
+    [InlineData(8, null)]
+    [InlineData(null, 4)]
+    public void Swing_load_state_accepts_explicit_null_levels(int? high, int? low)
+    {
+        using NodeHarness h = new();
+        var p = new { strength = 1 };
+        INodeEvaluator node = h.Create("level.swing", p);
+        Observe(node, h.Candle(1, 5m), h.Candle(2, 8m));
+        var stateful = (IStatefulNode)node;
+        var saved = stateful.SaveState();
+        string barsJson = saved.GetProperty("bars").GetRawText();
+        string highJson = high is { } hv ? hv.ToString(System.Globalization.CultureInfo.InvariantCulture) : "null";
+        string lowJson = low is { } lv ? lv.ToString(System.Globalization.CultureInfo.InvariantCulture) : "null";
+        using var doc = System.Text.Json.JsonDocument.Parse(
+            $$"""{"bars":{{barsJson}},"high":{{highJson}},"low":{{lowJson}}}""");
+
+        INodeEvaluator reloaded = h.Create("level.swing", p);
+        ((IStatefulNode)reloaded).LoadState(doc.RootElement);
+        var values = h.Eval(reloaded, 2);
+
+        if (high is { } expectedHigh)
+        {
+            Assert.Equal((decimal)expectedHigh, values["high"]);
+        }
+        else
+        {
+            Assert.False(values.ContainsKey("high"));
+        }
+
+        if (low is { } expectedLow)
+        {
+            Assert.Equal((decimal)expectedLow, values["low"]);
+        }
+        else
+        {
+            Assert.False(values.ContainsKey("low"));
+        }
+
+        Observe(reloaded, h.Candle(3, 5m));
+        Assert.Equal(8m, h.Eval(reloaded, 3)["high"]);
+    }
+
+    [Theory]
     [InlineData("level.session", "barsInSession", 2)]
     [InlineData("level.vwapBands", "vwap", 7)]
     public void A_midnight_close_is_in_the_session_that_just_finished(string type, string output, int expected)
