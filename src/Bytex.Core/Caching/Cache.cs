@@ -166,6 +166,11 @@ public sealed class Cache : ICache
     private readonly Dictionary<AccountId, Account> _accounts = new();
     private readonly Dictionary<Venue, AccountId> _venueAccounts = new();
 
+    // The account of the execution client a venue's unrouted commands go to. A venue can carry more than one client
+    // (Binance spot and USD-M futures are both BINANCE), and the account that reported last is not necessarily the
+    // one those commands trade, so the coordinator names it here when it routes the venue.
+    private readonly Dictionary<Venue, AccountId> _routedVenueAccounts = new();
+
     private readonly Dictionary<ClientOrderId, PositionId> _orderPosition = new();
     private readonly Dictionary<ClientOrderId, StrategyId> _orderStrategy = new();
     private readonly Dictionary<PositionId, StrategyId> _positionStrategy = new();
@@ -1315,9 +1320,30 @@ public sealed class Cache : ICache
 
     public Account? Account(AccountId id) => _accounts.GetValueOrDefault(id);
 
-    public Account? AccountForVenue(Venue venue) => _venueAccounts.TryGetValue(venue, out AccountId id) ? _accounts.GetValueOrDefault(id) : null;
+    public Account? AccountForVenue(Venue venue) => AccountIdFor(venue) is { } id ? _accounts.GetValueOrDefault(id) : null;
 
-    public AccountId? AccountIdFor(Venue venue) => _venueAccounts.TryGetValue(venue, out AccountId id) ? id : null;
+    public AccountId? AccountIdFor(Venue venue)
+    {
+        if (_routedVenueAccounts.TryGetValue(venue, out AccountId routed) && _accounts.ContainsKey(routed))
+        {
+            return routed;
+        }
+
+        return _venueAccounts.TryGetValue(venue, out AccountId id) ? id : null;
+    }
+
+    /// <summary>Names the account of the client a venue is routed to, or forgets it when <paramref name="accountId"/> is null.</summary>
+    internal void RouteVenueAccount(Venue venue, AccountId? accountId)
+    {
+        if (accountId is { } id)
+        {
+            _routedVenueAccounts[venue] = id;
+        }
+        else
+        {
+            _routedVenueAccounts.Remove(venue);
+        }
+    }
 
     public IReadOnlyList<Account> Accounts() => _accounts.Values.ToList();
 
