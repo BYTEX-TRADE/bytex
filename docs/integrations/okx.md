@@ -46,6 +46,10 @@ The family is selected by `instrumentType` on the client configuration — `spot
 or `futures`. Nothing in the address distinguishes them, which is why the declaration
 carries the selector and a host reads it rather than inferring a market from a symbol.
 
+Use the sandbox execution client with the OKX spot data client for paper trading
+without a key: `examples/configs/sandbox-okx-ema-cross.json` is that node, running
+`EmaCross` on public BTC-USDT one-minute candles with `bytex run --config`.
+
 Two details of the signing are unlike every other venue here, and both are named
 constants in the adapter rather than inline strings:
 
