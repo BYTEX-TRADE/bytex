@@ -1,0 +1,87 @@
+{
+  "schemaVersion": "2.0",
+  "id": "buibuibui9527-donchian-adx-breakout",
+  "name": "Donchian-ADX trend breakout with ATR trail",
+  "description": "Enters long on a completed-bar Donchian Channel upper breakout only when ADX confirms trend strength and +DI exceeds -DI. Sizes by risk percent capped at 25% of balance and lets winners run via an ATR trailing stop.",
+  "metadata": {
+    "tags": ["breakout", "donchian", "adx", "trend-following", "community"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "dcPeriod", "type": "int", "label": "Donchian lookback (bars)", "value": "30", "min": "10", "max": "200", "step": "1" },
+    { "name": "adxPeriod", "type": "int", "label": "ADX period", "value": "14", "min": "7", "max": "50", "step": "1" },
+    { "name": "adxMin", "type": "decimal", "label": "Minimum ADX trend strength", "value": "22", "min": "10", "max": "50", "step": "1" },
+    { "name": "trailAtr", "type": "decimal", "label": "Trailing stop distance (ATR)", "value": "2.0", "min": "0.5", "max": "5.0", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1.0", "min": "0.1", "max": "3.0", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "dc", "type": "ind.donchian", "params": { "period": { "$param": "dcPeriod" }, "excludeCurrent": true } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": { "$param": "adxPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "breakout", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "strongTrend", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "adxMin" } } },
+    { "id": "bullishDi", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": 10, "afterAnyClose": false } },
+    { "id": "entry", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "25" },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": "0.5" } },
+        "target": { "unit": "none", "value": "0" },
+        "trail": { "enabled": true, "afterR": "1", "to": "atr", "value": { "$param": "trailAtr" } },
+        "timeStopBars": 240
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "dc:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "breakout:value" },
+    { "from": "dc:upper", "to": "breakout:reference" },
+    { "from": "adx:value", "to": "strongTrend:a" },
+    { "from": "adx:plusDi", "to": "bullishDi:a" },
+    { "from": "adx:minusDi", "to": "bullishDi:b" },
+    { "from": "breakout:out", "to": "entry:a" },
+    { "from": "strongTrend:out", "to": "entry:b" },
+    { "from": "bullishDi:out", "to": "entry:c" },
+    { "from": "cooldown:ok", "to": "entry:d" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "dc:lower", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "dc:lower", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Wait for breakout", "nodes": ["breakout", "strongTrend", "bullishDi", "entry"], "initial": true },
+    { "id": "manage", "name": "Trail trend", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
