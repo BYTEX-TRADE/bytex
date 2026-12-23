@@ -131,7 +131,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
 
         _clients[client.ClientId] = client;
-        _routing.TryAdd(client.Venue, client);
+        if (_routing.TryAdd(client.Venue, client))
+        {
+            _cache.RouteVenueAccount(client.Venue, client.AccountId);
+        }
+
         Log.LogInformation("Registered execution client {ClientId} for {Venue}", client.ClientId, client.Venue);
     }
 
@@ -146,7 +150,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         _defaultClient = client;
     }
 
-    public void RegisterVenueRouting(Venue venue, IExecutionClient client) => _routing[venue] = client ?? throw new ArgumentNullException(nameof(client));
+    public void RegisterVenueRouting(Venue venue, IExecutionClient client)
+    {
+        _routing[venue] = client ?? throw new ArgumentNullException(nameof(client));
+        _cache.RouteVenueAccount(venue, client.AccountId.Venue == venue ? client.AccountId : null);
+    }
 
     public void DeregisterClient(IExecutionClient client)
     {
@@ -155,6 +163,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         foreach (Venue venue in _routing.Where(kv => ReferenceEquals(kv.Value, client)).Select(kv => kv.Key).ToList())
         {
             _routing.Remove(venue);
+            _cache.RouteVenueAccount(venue, null);
         }
 
         if (ReferenceEquals(_defaultClient, client))
