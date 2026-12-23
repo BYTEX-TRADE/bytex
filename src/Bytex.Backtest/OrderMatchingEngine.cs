@@ -649,6 +649,13 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
+        if (order.TimeInForce is TimeInForce.AtTheOpen or TimeInForce.AtTheClose
+            && order.Type is not (OrderType.Limit or OrderType.MarketToLimit))
+        {
+            _host.OnRejected(order, $"{order.Type} orders do not support {order.TimeInForce}", ts);
+            return;
+        }
+
         if (order.IsReduceOnly && !_hedging && !WouldReduce(order))
         {
             _host.OnRejected(order, "reduce-only order would increase position", ts);
@@ -985,7 +992,9 @@ internal sealed class OrderMatchingEngine
         }
     }
 
-    private static bool Auction(Order order) => order.TimeInForce is TimeInForce.AtTheOpen or TimeInForce.AtTheClose;
+    private static bool Auction(Order order) =>
+        order.Type is OrderType.Limit or OrderType.MarketToLimit
+        && order.TimeInForce is TimeInForce.AtTheOpen or TimeInForce.AtTheClose;
 
     private bool ExpireIfDue(Order order, UnixNanos now, UnixNanos? interior = null)
     {
