@@ -27,7 +27,7 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
         ["KC"] = p => new KeltnerChannel(Int(p, "period", KeltnerChannel.DefaultPeriod), Dec(p, "k", KeltnerChannel.DefaultBandWidth), Int(p, "atr", KeltnerChannel.DefaultAtrPeriod)),
         ["DC"] = p => new DonchianChannel(Int(p, "period", DonchianChannel.DefaultPeriod), Bool(p, "excludeCurrent", false)),
         ["ADX"] = p => new AverageDirectionalIndex(Int(p, "period", AverageDirectionalIndex.DefaultPeriod)),
-        ["AROON"] = p => new AroonOscillator(Int(p, "period", AroonOscillator.DefaultPeriod)),
+        ["AROON"] = p => new AroonOscillator(Int(p, "period", AroonOscillator.DefaultPeriod)),         ["WILLR"] = p => new WilliamsPercentR(Int(p, "period", WilliamsPercentR.DefaultPeriod)),
         ["ICHIMOKU"] = p => new Ichimoku(Int(p, "conversion", Ichimoku.DefaultConversionPeriod), Int(p, "base", Ichimoku.DefaultBasePeriod), Int(p, "spanB", Ichimoku.DefaultSpanBPeriod), p.ContainsKey("displacement") ? Int(p, "displacement", Ichimoku.DefaultBasePeriod) : null),
         ["SUPERTREND"] = p => new Supertrend(Int(p, "period", Supertrend.DefaultPeriod), Dec(p, "multiplier", Supertrend.DefaultMultiplier)),
         ["PSAR"] = p => new ParabolicSar(Dec(p, "step", ParabolicSar.DefaultStep), Dec(p, "maximum", ParabolicSar.DefaultMaximum)),
