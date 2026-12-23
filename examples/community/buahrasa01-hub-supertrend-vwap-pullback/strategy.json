@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "buahrasa-supertrend-vwap-pullback",
   "name": "Supertrend regime with VWAP reclaim",
-  "description": "Buys when close crosses back above daily VWAP while Supertrend (10, 3) direction is up; range-low stop buffered by 2x ATR(14), 3R target, breakeven trail after 1R, 180-bar time stop.",
+  "description": "Buys when close crosses back above daily VWAP while Supertrend (10, 1.5) direction is up; range-low stop buffered by 2x ATR(14), 4R target, breakeven trail after 1R, 720-bar time stop.",
   "metadata": {
     "tags": [
       "community"
@@ -40,7 +40,7 @@
       "type": "ind.supertrend",
       "params": {
         "period": 10,
-        "multiplier": "3"
+        "multiplier": "1.5"
       }
     },
     {
@@ -102,7 +102,7 @@
         },
         "target": {
           "unit": "r",
-          "value": "3"
+          "value": "4"
         },
         "trail": {
           "enabled": true,
@@ -110,7 +110,7 @@
           "to": "breakeven",
           "value": "0"
         },
-        "timeStopBars": 180
+        "timeStopBars": 720
       }
     },
     {
