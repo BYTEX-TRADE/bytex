@@ -1,0 +1,373 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only exhaustion fade: buy a CCI washout only when price/CCI bullish divergence or a bullish engulfing bar confirms the turn and the linear-regression R-squared says the market is not in a strong linear trend. Stop under the recent range low, 2R target, breakeven trail after 1R, time stop and a post-loss cooldown.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "cci:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "regime:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "engulfing:bars"
+    },
+    {
+      "from": "cci:value",
+      "to": "washout:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "divergence:price"
+    },
+    {
+      "from": "cci:value",
+      "to": "divergence:oscillator"
+    },
+    {
+      "from": "divergence:out",
+      "to": "confirmation:a"
+    },
+    {
+      "from": "engulfing:out",
+      "to": "confirmation:b"
+    },
+    {
+      "from": "regime:rSquared",
+      "to": "notTrending:a"
+    },
+    {
+      "from": "washout:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "confirmation:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "notTrending:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "range:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "range:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "hat09-cci-divergence-fade",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "author": "Hat09",
+    "createdWith": "bytex documents (hand-authored JSON)",
+    "difficulty": "intermediate",
+    "marketRegime": "ranging",
+    "runMode": "constant",
+    "tags": [
+      "mean-reversion",
+      "divergence",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "CCI divergence fade (Hat09)",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "cci",
+      "params": {
+        "period": {
+          "$param": "cciPeriod"
+        }
+      },
+      "type": "ind.cci"
+    },
+    {
+      "id": "regime",
+      "params": {
+        "period": {
+          "$param": "regimePeriod"
+        }
+      },
+      "type": "ind.linreg"
+    },
+    {
+      "id": "range",
+      "params": {
+        "excludeCurrent": true,
+        "lookback": {
+          "$param": "rangeLookback"
+        }
+      },
+      "type": "level.range"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "washout",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "cciEntry"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "divergence",
+      "params": {
+        "lookback": {
+          "$param": "divergenceLookback"
+        },
+        "type": "bullish"
+      },
+      "type": "cond.pattern.divergence"
+    },
+    {
+      "id": "engulfing",
+      "params": {
+        "direction": "bullish"
+      },
+      "type": "cond.pattern.engulfing"
+    },
+    {
+      "id": "confirmation",
+      "type": "cond.any"
+    },
+    {
+      "id": "notTrending",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "maxRSquared"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": 240
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "5"
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopBufferAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 120,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "CCI period",
+      "max": "100",
+      "min": "5",
+      "name": "cciPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "CCI washout threshold",
+      "max": "-50",
+      "min": "-250",
+      "name": "cciEntry",
+      "step": "5",
+      "type": "decimal",
+      "value": "-120"
+    },
+    {
+      "label": "Divergence lookback (bars)",
+      "max": "100",
+      "min": "5",
+      "name": "divergenceLookback",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "Regression regime period",
+      "max": "200",
+      "min": "10",
+      "name": "regimePeriod",
+      "step": "1",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "Maximum regression R-squared",
+      "max": "0.9",
+      "min": "0.05",
+      "name": "maxRSquared",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.35"
+    },
+    {
+      "label": "Stop range lookback (bars)",
+      "max": "200",
+      "min": "10",
+      "name": "rangeLookback",
+      "step": "1",
+      "type": "int",
+      "value": "40"
+    },
+    {
+      "label": "Stop buffer under range low (ATR)",
+      "max": "3",
+      "min": "0.1",
+      "name": "stopBufferAtr",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.25"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "washout",
+        "divergence",
+        "engulfing",
+        "confirmation",
+        "notTrending",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
