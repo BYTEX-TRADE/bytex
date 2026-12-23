@@ -1,0 +1,252 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long only. Buys the reclaim of the conversion line on a pullback, on a bar whose close is above the cloud top, above the close from 26 bars ago (the chikou comparison), and the conversion line is above the base line. Exits when the close crosses back below the cloud top or the conversion line crosses below the base line.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "ichi:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveCloud:a"
+    },
+    {
+      "from": "ichi:cloudTop",
+      "to": "aboveCloud:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "chikouClear:a"
+    },
+    {
+      "from": "ichi:chikouReference",
+      "to": "chikouClear:b"
+    },
+    {
+      "from": "ichi:conversion",
+      "to": "tkBullish:a"
+    },
+    {
+      "from": "ichi:base",
+      "to": "tkBullish:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "ichi:conversion",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "aboveCloud:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "chikouClear:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "tkBullish:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "bars:close",
+      "to": "cloudBreak:value"
+    },
+    {
+      "from": "ichi:cloudTop",
+      "to": "cloudBreak:reference"
+    },
+    {
+      "from": "ichi:conversion",
+      "to": "tkBearish:value"
+    },
+    {
+      "from": "ichi:base",
+      "to": "tkBearish:reference"
+    },
+    {
+      "from": "cloudBreak:out",
+      "to": "exitSignal:a"
+    },
+    {
+      "from": "tkBearish:out",
+      "to": "exitSignal:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "exitSignal:out",
+      "to": "exit:trigger"
+    }
+  ],
+  "id": "caohuanyun-ichimoku-cloud-pullback",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "tags": [
+      "trend",
+      "ichimoku",
+      "pullback",
+      "community"
+    ]
+  },
+  "name": "Ichimoku cloud pullback reclaim",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "ichi",
+      "params": {
+        "base": {
+          "$param": "base"
+        },
+        "conversion": {
+          "$param": "conversion"
+        },
+        "spanB": {
+          "$param": "spanB"
+        }
+      },
+      "type": "ind.ichimoku"
+    },
+    {
+      "id": "aboveCloud",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "chikouClear",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "tkBullish",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "reclaim",
+      "params": {
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "cloudBreak",
+      "params": {
+        "direction": "below"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "tkBearish",
+      "params": {
+        "direction": "below"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "exitSignal",
+      "type": "cond.any"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "exit",
+      "type": "act.close"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Conversion period",
+      "max": "60",
+      "min": "2",
+      "name": "conversion",
+      "step": "1",
+      "type": "int",
+      "value": "9"
+    },
+    {
+      "label": "Base period",
+      "max": "120",
+      "min": "3",
+      "name": "base",
+      "step": "1",
+      "type": "int",
+      "value": "26"
+    },
+    {
+      "label": "Span B period",
+      "max": "240",
+      "min": "5",
+      "name": "spanB",
+      "step": "1",
+      "type": "int",
+      "value": "52"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "10",
+      "min": "0.001",
+      "name": "size",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0"
+}

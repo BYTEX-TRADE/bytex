@@ -1,0 +1,42 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+      "catalogPath": "./catalog",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "caohuanyun-ichimoku-cloud-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "Ichimoku cloud pullback reclaim (document)",
+      "payload": {
+        "documentPath": "./examples/community/caohuanyun-ichimoku-cloud-pullback/strategy.json",
+        "parameterOverrides": {
+          "base": 26,
+          "conversion": 9,
+          "size": "0.5",
+          "spanB": 52
+        },
+        "strategyId": "IchimokuCloudPullback-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ],
+      "venue": "SIM"
+    }
+  ]
+}
