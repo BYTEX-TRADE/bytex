@@ -30,11 +30,21 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
+| Ultimate Oscillator | `UltimateOscillator(short, medium, long)` | `Value` 0–100 |
 | Linear regression | `LinearRegression(period)` | `Value`, `Slope`, `Intercept`, `RSquared` |
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
+
+The Ultimate Oscillator shares buying pressure
+(`close - min(low, previous close)`) over true range
+(`max(high, previous close) - min(low, previous close)`) across three
+horizons - 7, 14 and 28 bars by convention - weighted 4:2:1 toward the
+shortest: `100 * (4 * avg(short) + 2 * avg(medium) + avg(long)) / 7`. The
+first bar only supplies the previous close, so the first value is on bar
+`long + 1` (29 by default); a horizon with zero total true range
+contributes the neutral 0.5, so a flat market reads 50 rather than 0.
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
