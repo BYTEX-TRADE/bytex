@@ -369,4 +369,40 @@ public sealed class NodeControllerTests
         Assert.Contains("still holds 1", outcome.Refused, StringComparison.Ordinal);
         Assert.Equal(1, Assert.Single(outcome.Strategies).OpenOrders);
     }
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_view_lists_every_order_the_controller_counts_as_working(bool emulated)
+    {
+        // The strategies reply counts an order still on its way to the venue, or a stop the node holds for its
+        // trigger, as working. The view a monitor draws the strategy from has to show that same order.
+        ProbeStrategy probe = new();
+        await using Rig rig = await StartAsync(initial: probe);
+        rig.Exec.AcceptNothing = true;
+        await rig.Node.Loop.InvokeAsync(() =>
+        {
+            if (emulated)
+            {
+                probe.Submit(probe.Orders.StopMarket(rig.Instrument.Id, OrderSide.Buy,
+                    rig.Instrument.MakeQuantity(.1m), rig.Instrument.MakePrice(60000m), emulationTrigger: TriggerType.LastPrice));
+            }
+            else
+            {
+                probe.Submit(probe.Orders.Market(rig.Instrument.Id, OrderSide.Buy, rig.Instrument.MakeQuantity(.1m)));
+            }
+        }).WaitAsync(_timeout);
+        await Eventually(rig, () => (emulated ? rig.Node.TradingRuntime.Cache.OrdersEmulated()
+            : rig.Node.TradingRuntime.Cache.OrdersInflight()).Count == 1);
+
+        IReadOnlyList<StrategyStatus> listed = await rig.Controller.ListAsync().WaitAsync(_timeout);
+        Assert.Equal(1, Assert.Single(listed).OpenOrders);
+
+        await using NodeControlServer server = new("bytex-view-unused-" + Guid.NewGuid().ToString("N"), rig.Node);
+        System.Text.Json.JsonElement view = System.Text.Json.JsonSerializer.SerializeToElement(
+            await rig.Node.Loop.InvokeAsync(server.ViewPayload).WaitAsync(_timeout), Bytex.Core.Serialization.BytexJson.Options);
+        System.Text.Json.JsonElement strategy = Assert.Single(view.GetProperty("strategies").EnumerateArray());
+        System.Text.Json.JsonElement order = Assert.Single(strategy.GetProperty("orders").EnumerateArray());
+        Assert.Equal(emulated ? "Emulated" : "Submitted", order.GetProperty("status").GetString());
+        Assert.Equal(rig.Instrument.Id.ToString(), Assert.Single(strategy.GetProperty("instruments").EnumerateArray()).GetProperty("marketKey").GetString());
+    }
 }
