@@ -53,14 +53,18 @@ again, a low one is a market going somewhere, and neither says which way.
   high minus its low.
 - **Above 100.** The oldest bar's true range is measured from the close before
   it, which is outside the window. A gap into the window is therefore in the sum
-  and not in the range, and the bar after a large one can read several hundred
-  at a short period. The value is not clamped: compare with `>`, not `==`.
+  and not in the range: at period 2, a close of 13 followed by two bars from 10
+  to 11 reads 200. The value is not clamped, so compare with `>`, not `==`.
 - **No range at all.** When the highest high equals the lowest low the formula
   is 0 / 0 or a gap over 0, and the value is 100: `period` identical bars read
   100 at every height above zero, and a halted market is not a trend.
 - **Feed it bars.** A quote, a trade or a raw value is taken as a bar without
   height, as ATR takes it, and a straight line of those does not read zero once
   the window has moved off the first one.
+
+A strategy document reads it as `ind.chop`. To trade a breakout only when the
+market has been moving, require `value` below a threshold such as 38.2; to fade
+a range, require it above one such as 61.8. Both are conventions, not constants.
 
 ### Ichimoku: which cloud
 

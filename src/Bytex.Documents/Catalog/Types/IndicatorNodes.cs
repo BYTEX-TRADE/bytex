@@ -53,6 +53,8 @@ internal static class IndicatorNodes
             p => new AverageDirectionalIndex(p.Int("period", 14)),
             new (string, Func<IIndicator, decimal>)[] { ("value", i => ((AverageDirectionalIndex)i).Value), ("plusDi", i => ((AverageDirectionalIndex)i).PlusDi), ("minusDi", i => ((AverageDirectionalIndex)i).MinusDi) },
             P.Int("period", 14));
+        yield return Single("ind.chop", "Choppiness", "Choppiness index: 0 is a straight run, 100 goes nowhere, and a gap can read above 100", "Choppiness {period}",
+            p => new ChoppinessIndex(p.Int("period", ChoppinessIndex.DefaultPeriod)), i => ((ChoppinessIndex)i).Value, P.Int("period", ChoppinessIndex.DefaultPeriod, 2));
         yield return Single("ind.cci", "CCI", "Commodity channel index: distance from the mean in mean deviations", "CCI {period}",
             p => new CommodityChannelIndex(p.Int("period", 20)), i => ((CommodityChannelIndex)i).Value, P.Int("period", 20));
         yield return Single("ind.mfi", "MFI", "Money flow index, 0 to 100: price weighted by volume", "MFI {period}",
@@ -202,6 +204,8 @@ internal static class IndicatorNodes
         ["ind.roc:value"] = (PortUnit.Percent, null, null),
         ["ind.obv:value"] = (PortUnit.Unbounded, null, null),
         ["ind.atr:value"] = (PortUnit.Unbounded, null, null),
+        // No upper bound: a gap into the window is in the sum of true ranges and not in the window's range.
+        ["ind.chop:value"] = (PortUnit.Percent, 0m, null),
         ["ind.cci:value"] = (PortUnit.Unbounded, null, null),
         ["ind.mfi:value"] = (PortUnit.Percent, 0m, 100m),
         ["ind.cmo:value"] = (PortUnit.Percent, -100m, 100m),

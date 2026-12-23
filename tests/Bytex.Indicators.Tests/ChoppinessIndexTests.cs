@@ -165,6 +165,18 @@ public class ChoppinessIndexTests
     }
 
     [Fact]
+    public void A_gap_of_three_into_bars_one_high_reads_exactly_two_hundred()
+    {
+        // N = 2, previous close 13. TR 13 - 10 = 3, then 1; range 11 - 10 = 1; log(4 / 1) / log(2) = 2.
+        ChoppinessIndex chop = new(2);
+        chop.Update(Make.Bar(high: 14m, low: 12m, close: 13m));
+        chop.Update(Make.Bar(high: 11m, low: 10m, close: 10.5m));
+        chop.Update(Make.Bar(high: 11m, low: 10m, close: 10.5m));
+
+        Assert.Equal(200m, chop.Value);
+    }
+
+    [Fact]
     public void A_window_without_a_range_reads_one_hundred()
     {
         ChoppinessIndex chop = new(3);
