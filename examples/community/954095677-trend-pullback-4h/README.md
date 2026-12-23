@@ -4,6 +4,24 @@ Long-only BTC trend-pullback strategy document (Engine version 2 JSON, no C#),
 backtested on real OKX BTC-USDT 4-hour bars, 2020-01-01 to 2026-12-19
 (15,265 bars).
 
+## Two sizing versions — at a glance
+
+One signal, two position sizes. **The submitted `strategy.json` is the
+conservative version**; the amplified figures are disclosed only so the
+return is not misread (details in "Two sizing versions of the same signal"
+below).
+
+| Version | Position cap | Return | Max drawdown | PF | Sharpe |
+|---|---|---|---|---|---|
+| **Conservative (submitted)** | 25% of balance | **+94.57%** | 4.06% | 3.73 | 1.32 |
+| Position-amplified (not submitted) | 35% of balance | +130.52% | 4.02% | 3.76 | 1.34 |
+| Position-amplified (not submitted) | 40% of balance | +143.54% | 4.47% | 3.76 | — |
+
+Same entries, same exits, same 96 trades — only the cap differs, so gains
+**and losses scale up together** (2022 bear-year loss -29,660 USDT at cap 25
+vs -37,376 USDT at cap 35; commissions +43%). The amplified version is not
+a better signal.
+
 ## Update (2026-12-23): improved version of the same strategy
 
 This is the same strategy idea, re-tuned after seven rounds of validation
