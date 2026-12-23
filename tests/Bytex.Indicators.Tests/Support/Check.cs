@@ -34,6 +34,7 @@ internal static class Check
         KeltnerChannel kc => [kc.Upper, kc.Middle, kc.Lower],
         DonchianChannel dc => [dc.Upper, dc.Middle, dc.Lower],
         AverageDirectionalIndex adx => [adx.Value, adx.PlusDi, adx.MinusDi],
+        VortexIndicator vortex => [vortex.Positive, vortex.Negative],
         AroonOscillator aroon => [aroon.AroonUp, aroon.AroonDown, aroon.Value],
         Ichimoku ichimoku => [ichimoku.ConversionLine, ichimoku.BaseLine, ichimoku.SpanAAhead, ichimoku.SpanBAhead, ichimoku.CloudTop, ichimoku.CloudBottom, ichimoku.ChikouReference],
         Supertrend supertrend => [supertrend.Value, supertrend.Direction, supertrend.Upper, supertrend.Lower],

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Primitives;
@@ -355,6 +356,109 @@ public sealed class AverageDirectionalIndex : Indicator
         _dxCount = 0;
         _count = 0;
         PlusDi = MinusDi = 0m;
+    }
+}
+
+/// <summary>
+/// Vortex ratios over the last <see cref="Period"/> bar-to-bar movements.
+/// The first bar supplies the previous prices. Both lines are zero during warm-up
+/// and whenever the sum of true ranges is zero.
+/// </summary>
+public sealed class VortexIndicator : Indicator
+{
+    public const int DefaultPeriod = 14;
+
+    private readonly MovementWindow _positive;
+    private readonly MovementWindow _negative;
+    private readonly MovementWindow _trueRanges;
+    private decimal _lastHigh;
+    private decimal _lastLow;
+    private decimal _lastClose;
+
+    public VortexIndicator(int period = DefaultPeriod)
+        : base(string.Create(CultureInfo.InvariantCulture, $"VORTEX({period})"))
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _positive = new MovementWindow(period);
+        _negative = new MovementWindow(period);
+        _trueRanges = new MovementWindow(period);
+    }
+
+    public int Period { get; }
+
+    /// <summary>VI+ measures movement from the previous low to the current high.</summary>
+    public decimal Positive { get; private set; }
+
+    /// <summary>VI- measures movement from the previous high to the current low.</summary>
+    public decimal Negative { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        if (HasInputs)
+        {
+            _positive.Add(high, _lastLow);
+            _negative.Add(low, _lastHigh);
+            _trueRanges.Add(Math.Max(high, _lastClose), Math.Min(low, _lastClose));
+        }
+
+        _lastHigh = high;
+        _lastLow = low;
+        _lastClose = close;
+        HasInputs = true;
+        IsInitialized = _trueRanges.IsFull;
+        if (!IsInitialized)
+        {
+            return;
+        }
+
+        Positive = _positive.Total.RatioTo(_trueRanges.Total);
+        Negative = _negative.Total.RatioTo(_trueRanges.Total);
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _positive.Clear();
+        _negative.Clear();
+        _trueRanges.Clear();
+        _lastHigh = _lastLow = _lastClose = 0m;
+        Positive = Negative = 0m;
+    }
+
+    // Keep endpoints so neither a single absolute difference nor its sum needs to fit in decimal.
+    private sealed class MovementWindow(int period)
+    {
+        private readonly (decimal Low, decimal High)[] _moves = new (decimal, decimal)[period];
+        private int _next;
+
+        internal WindowTotal Total { get; private set; }
+
+        internal bool IsFull { get; private set; }
+
+        internal void Add(decimal a, decimal b)
+        {
+            var old = _moves[_next];
+            decimal high = Math.Max(a, b);
+            decimal low = Math.Min(a, b);
+            Total = Total.Replace(new WindowTotal(old.High), old.Low)
+                .Replace(new WindowTotal(low), high);
+            _moves[_next] = (low, high);
+            _next = (_next + 1) % _moves.Length;
+            IsFull |= _next == 0;
+        }
+
+        internal void Clear()
+        {
+            Array.Clear(_moves);
+            Total = default;
+            _next = 0;
+            IsFull = false;
+        }
     }
 }
 
