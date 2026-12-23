@@ -1,0 +1,129 @@
+{
+  "engine": {
+    "runId": "quarterly-test",
+    "stopOnRuntimeModuleFault": true
+  },
+  "start": "2024-01-01T00:00:00Z",
+  "end": "2026-10-01T00:00:00Z",
+  "venues": [
+    {
+      "venue": "SPOT",
+      "accountType": "cash",
+      "startingBalances": [
+        "3000 USDT"
+      ],
+      "omsType": "netting",
+      "feeModel": {
+        "kind": "makerTaker"
+      },
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.01,
+      "probSlippage": 1,
+      "fillModelSeed": 42
+    },
+    {
+      "venue": "DATED",
+      "accountType": "margin",
+      "baseCurrency": "USDT",
+      "startingBalances": [
+        "7000 USDT"
+      ],
+      "defaultLeverage": 1,
+      "omsType": "netting",
+      "feeModel": {
+        "kind": "makerTaker"
+      },
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.01,
+      "probSlippage": 1,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "examples/community/astrorehan-quarterly-basis/obj/cat10",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SPOT/BTCUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "examples/community/astrorehan-quarterly-basis/obj/cat10",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/DATED/BTCUSDT_240329/day/1/last/provider"
+    },
+    {
+      "catalogPath": "examples/community/astrorehan-quarterly-basis/obj/cat10",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/DATED/BTCUSDT_240628/day/1/last/provider"
+    },
+    {
+      "catalogPath": "examples/community/astrorehan-quarterly-basis/obj/cat10",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/DATED/BTCUSDT_240927/day/1/last/provider"
+    },
+    {
+      "catalogPath": "examples/community/astrorehan-quarterly-basis/obj/cat10",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/DATED/BTCUSDT_241227/day/1/last/provider"
+    },
+    {
+      "catalogPath": "examples/community/astrorehan-quarterly-basis/obj/cat10",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/DATED/BTCUSDT_250328/day/1/last/provider"
+    },
+    {
+      "catalogPath": "examples/community/astrorehan-quarterly-basis/obj/cat10",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/DATED/BTCUSDT_250627/day/1/last/provider"
+    },
+    {
+      "catalogPath": "examples/community/astrorehan-quarterly-basis/obj/cat10",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/DATED/BTCUSDT_250926/day/1/last/provider"
+    },
+    {
+      "catalogPath": "examples/community/astrorehan-quarterly-basis/obj/cat10",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/DATED/BTCUSDT_251226/day/1/last/provider"
+    },
+    {
+      "catalogPath": "examples/community/astrorehan-quarterly-basis/obj/cat10",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/DATED/BTCUSDT_260327/day/1/last/provider"
+    },
+    {
+      "catalogPath": "examples/community/astrorehan-quarterly-basis/obj/cat10",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/DATED/BTCUSDT_260626/day/1/last/provider"
+    },
+    {
+      "catalogPath": "examples/community/astrorehan-quarterly-basis/obj/cat10",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/DATED/BTCUSDT_260925/day/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Astrorehan.Quarterly.Basis",
+      "payload": {
+        "strategyId": "Basis-001",
+        "spot": "bx-candle:v2/SPOT/BTCUSDT/day/1/last/provider",
+        "futures": [
+          "bx-candle:v2/DATED/BTCUSDT_240329/day/1/last/provider",
+          "bx-candle:v2/DATED/BTCUSDT_240628/day/1/last/provider",
+          "bx-candle:v2/DATED/BTCUSDT_240927/day/1/last/provider",
+          "bx-candle:v2/DATED/BTCUSDT_241227/day/1/last/provider",
+          "bx-candle:v2/DATED/BTCUSDT_250328/day/1/last/provider",
+          "bx-candle:v2/DATED/BTCUSDT_250627/day/1/last/provider",
+          "bx-candle:v2/DATED/BTCUSDT_250926/day/1/last/provider",
+          "bx-candle:v2/DATED/BTCUSDT_251226/day/1/last/provider",
+          "bx-candle:v2/DATED/BTCUSDT_260327/day/1/last/provider",
+          "bx-candle:v2/DATED/BTCUSDT_260626/day/1/last/provider",
+          "bx-candle:v2/DATED/BTCUSDT_260925/day/1/last/provider"
+        ],
+        "budget": 2000,
+        "premium": 0.015
+      }
+    }
+  ]
+}
