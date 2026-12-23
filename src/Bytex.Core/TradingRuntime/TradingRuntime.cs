@@ -164,6 +164,7 @@ public sealed class TradingRuntime : IDisposable
         ResetIfPossible(OrderCoordinator);
         ResetIfPossible(OrderPolicy);
         ResetIfPossible(MarketDataService);
+        ResetIfPossible(Portfolio);
         Cache.Reset();
         Clock.CancelTimers();
     }
