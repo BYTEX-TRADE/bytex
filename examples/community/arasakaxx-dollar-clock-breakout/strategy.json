@@ -1,0 +1,180 @@
+{
+  "schemaVersion": "2.0",
+  "id": "arasakaxx-dollar-clock-breakout",
+  "name": "Dollar-clock breakout",
+  "description": "Long only. Buys when a bar closes above the highest high of the previous entryLookback bars, with the protective stop at the lowest low of the previous exitLookback bars. Sells when a bar closes below the lowest low of the previous exitLookback bars.",
+  "metadata": {
+    "tags": [
+      "breakout",
+      "value-bars"
+    ],
+    "runMode": "constant"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 83000000,
+      "aggregation": "value",
+      "priceType": "last",
+      "source": "computed"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "entryLookback",
+      "type": "int",
+      "label": "Entry channel N (bars)",
+      "value": "20",
+      "min": "5",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "exitLookback",
+      "type": "int",
+      "label": "Exit channel K (bars)",
+      "value": "10",
+      "min": "2",
+      "max": "200",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "entryRange",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "entryLookback"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "exitRange",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "exitLookback"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "breakUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "breakDown",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": "1",
+          "maxPercentOfBalance": "50"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "price",
+            "value": "0"
+          }
+        },
+        "target": {
+          "unit": "none"
+        },
+        "trail": {
+          "enabled": false
+        },
+        "timeStopBars": 0
+      }
+    },
+    {
+      "id": "leave",
+      "type": "act.close",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "entryRange:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "exitRange:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakUp:a"
+    },
+    {
+      "from": "entryRange:high",
+      "to": "breakUp:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakDown:a"
+    },
+    {
+      "from": "exitRange:low",
+      "to": "breakDown:b"
+    },
+    {
+      "from": "breakUp:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "exitRange:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "exitRange:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "breakDown:out",
+      "to": "leave:trigger"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
