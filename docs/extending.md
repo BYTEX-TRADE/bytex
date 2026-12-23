@@ -29,10 +29,15 @@ node. `RunInBackground` on a runtime module does work off the thread and marshal
 result back onto it; that is the only way to wait for anything. See
 [design note 0007](design/0007-messaging-and-tradingRuntime.md).
 
-**State that must survive a restart is saved through the hooks.** `OnSaveState`
-and `OnLoadState` are what a node writes and reads; anything a component keeps in
-a field is gone when the process is. The node saves on an interval as well as at a
-stop, so a crash costs at most that interval.
+**Save the fields you need after a restart.** Override `OnSave()` on
+[RuntimeModule](../src/Bytex.Core/Trading/RuntimeModule.cs) to return an
+`IDictionary<string, byte[]>`. Override `OnLoad(IDictionary<string, byte[]> state)`
+to restore those fields. Keep the same `RuntimeModuleId` across restarts. If
+there is no saved state for that ID, the module starts without calling `OnLoad`.
+
+With a store configured, the [live node](../src/Bytex.Live/TradingNode.cs)
+saves on shutdown. A positive `Store.SaveInterval` also enables periodic saves.
+A crash can lose changes made since the last successful save.
 
 **A component that throws is isolated rather than fatal.** A handler that throws
 faults its own component and the node keeps running with the rest, which is why a
