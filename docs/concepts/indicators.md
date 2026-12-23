@@ -53,6 +53,11 @@ clamped to 1. `period` 1 applies the general formula to the single change
 instead of copying the input. `fast` and `slow` are the endpoints of the
 interpolation and may be given in either order.
 
+In a strategy document it is `ind.kama`, taking `period` (10), `fast` (2),
+`slow` (30) and `priceType`, and publishing the KAMA on its `value` port. Its
+warm-up is `period + 2` bars: KAMA needs `period + 1` inputs to publish, and
+the warm-up plan counts one more for the evaluation bar.
+
 ### Ichimoku: which cloud
 
 Two of Ichimoku's lines are plotted 26 bars forward and one back, so "the cloud"

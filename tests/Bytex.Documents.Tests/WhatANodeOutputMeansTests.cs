@@ -57,6 +57,7 @@ public sealed class WhatANodeOutputMeansTests
     [Theory]
     [InlineData("ind.ema", "value", PortUnit.Price)]
     [InlineData("ind.sma", "value", PortUnit.Price)]
+    [InlineData("ind.kama", "value", PortUnit.Price)]
     [InlineData("ind.vwap", "value", PortUnit.Price)]
     [InlineData("ind.bbands", "upper", PortUnit.Price)]
     [InlineData("ind.rsi", "value", PortUnit.Percent)]
