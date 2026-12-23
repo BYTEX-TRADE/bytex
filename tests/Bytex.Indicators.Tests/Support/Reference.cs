@@ -362,6 +362,34 @@ internal static class Reference
         return (upValues, downValues);
     }
 
+    /// <summary>
+    /// The Vortex indicator recomputed from scratch at every index: positive movement is abs(high - previous low),
+    /// negative movement abs(low - previous high), and the true range is the Wilder one, previous close included.
+    /// A window whose summed true range is zero yields zero ratios; a null entry means fewer than period transitions.
+    /// </summary>
+    public static (decimal?[] plus, decimal?[] minus) Vortex(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal?[] plus = new decimal?[bars.Count];
+        decimal?[] minus = new decimal?[bars.Count];
+        for (int i = period; i < bars.Count; i++)
+        {
+            decimal positive = 0m;
+            decimal negative = 0m;
+            decimal trueRange = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                positive += Math.Abs(bars[j].High - bars[j - 1].Low);
+                negative += Math.Abs(bars[j].Low - bars[j - 1].High);
+                trueRange += Math.Max(bars[j].High - bars[j].Low, Math.Max(Math.Abs(bars[j].High - bars[j - 1].Close), Math.Abs(bars[j].Low - bars[j - 1].Close)));
+            }
+
+            plus[i] = trueRange == 0m ? 0m : positive / trueRange;
+            minus[i] = trueRange == 0m ? 0m : negative / trueRange;
+        }
+
+        return (plus, minus);
+    }
+
     /// <summary>Square root by interval halving; slow, but obviously correct and independent of the engine's Newton iteration.</summary>
     public static decimal SqrtByBisection(decimal value)
     {
