@@ -407,20 +407,83 @@ public class ValidatorTests
         Assert.DoesNotContain(report.Findings, x => x.NodeId == "off");
     }
 
-    [Fact]
-    public void A_disabled_node_is_not_checked_against_the_catalog_or_its_params()
+    [Theory]
+    [InlineData("no.such.type", null, Codes.NodeTypeUnknown)]
+    [InlineData("ind.rsi", """{ "period": 0 }""", Codes.ParamOutOfRange)]
+    [InlineData("ind.rsi", """[1]""", Codes.ParamInvalid)]
+    [InlineData("ind.rsi", """{ "period": 10, "nosuch": 1 }""", Codes.ParamUnknown)]
+    [InlineData("ind.rsi", """{ "period": { "$param": "nope" } }""", Codes.ParameterUnknown)]
+    public void A_disabled_node_is_not_checked_against_the_catalog_or_its_params(string type, string? parameters, string expected)
     {
-        // The same contract as above, one layer deeper: a node parked by disabling it is not validated at all, so a
-        // type this engine does not know and params outside their range do not block the document.
-        StrategyDocument doc = With(
+        // The same contract as above, one layer deeper: a node parked by disabling it is not validated at all, so
+        // neither the catalog nor any of the parameter checks get to refuse the document. Every defect parked here
+        // still blocks an enabled node; the enabled controls are A_node_has_its_own_id_and_a_type_the_catalog_knows,
+        // Indicator_bounds_match_the_factory, Malformed_numeric_fields_produce_a_local_finding,
+        // A_nodes_parameters_are_the_ones_its_type_describes and
+        // A_parameter_reference_names_a_parameter_the_document_declares.
+        StrategyDocument parked = With(
             Sound(),
-            new NodeDef { Id = "unknown", Type = "no.such.type", Disabled = true },
-            new NodeDef { Id = "bad", Type = "ind.rsi", Disabled = true, Params = Json("""{ "period": 0 }""") });
+            new NodeDef { Id = "parked", Type = type, Disabled = true, Params = parameters is null ? null : Json(parameters) });
+
+        ValidationReport report = Check(parked);
+
+        Assert.True(report.IsValid, string.Join("; ", report.Findings.Select(f => f.ToString())));
+        Assert.DoesNotContain(report.Findings, x => x.NodeId == "parked");
+        Assert.DoesNotContain(report.Blocks, b => b.Code == expected);
+    }
+
+    [Fact]
+    public void An_enabled_node_is_still_checked_against_the_catalog_and_its_params()
+    {
+        // The enabled twin of the theory above, kept to one case so it does not repeat the controls named there:
+        // the same fixture with the switch on is refused for the defect that was parked.
+        StrategyDocument live = With(Sound(), new NodeDef { Id = "live", Type = "ind.rsi", Params = Json("""[1]""") });
+
+        Assert.Contains(Check(live).Blocks, b => b.Code == Codes.ParamInvalid && b.NodeId == "live");
+    }
+
+    [Fact]
+    public void A_disabled_node_is_not_asked_for_the_provider_its_type_declares()
+    {
+        // An unloaded plugin blocks an enabled node with NODE_PROVIDER_MISSING
+        // (A_provider_requirement_includes_the_minimum_version); parked, it is not this run's business.
+        StrategyDocument doc = With(Sound(), new NodeDef { Id = "parked", Type = "acme.squeeze", Disabled = true }) with
+        {
+            Requires = [new RequirementDef("acme")],
+        };
 
         ValidationReport report = Check(doc);
 
         Assert.True(report.IsValid, string.Join("; ", report.Findings.Select(f => f.ToString())));
-        Assert.DoesNotContain(report.Findings, x => x.NodeId is "unknown" or "bad");
+        Assert.DoesNotContain(report.Findings, x => x.NodeId == "parked");
+    }
+
+    [Fact]
+    public void A_disabled_nodes_known_descriptor_still_judges_a_phase_transition_on_its_port()
+    {
+        // The descriptor of a disabled node is still recorded when its type is known, so a phase transition naming
+        // one of its ports is judged exactly as before: a port it has is accepted, one it does not have is refused.
+        // (#3210 proposes refusing transitions on disabled nodes outright; if it lands first, the first assertion
+        // below is the one it changes.)
+        StrategyDocument doc = With(
+            Sound(),
+            new NodeDef { Id = "parked", Type = "cond.compare", Disabled = true, Params = Json("""{ "op": "gt", "value": "100" }""") }) with
+        {
+            Phases = [new PhaseDef { Id = "A", Initial = true, Nodes = ["parked"] }, new PhaseDef { Id = "B" }],
+            Transitions = [new TransitionDef { From = "A", To = "B", On = "parked:out" }],
+        };
+
+        Assert.DoesNotContain(Check(doc).Blocks, b => b.Code == Codes.TransitionInvalid);
+        Assert.Contains(
+            Check(doc with { Transitions = [new TransitionDef { From = "A", To = "B", On = "parked:nope" }] }).Blocks,
+            b => b.Code == Codes.TransitionInvalid);
+
+        // With no descriptor to retain - an unknown type - the same transition is refused.
+        StrategyDocument unknown = doc with
+        {
+            Nodes = [.. doc.Nodes.Select(n => n.Id == "parked" ? n with { Type = "no.such.type" } : n)],
+        };
+        Assert.Contains(Check(unknown).Blocks, b => b.Code == Codes.TransitionInvalid);
     }
 
     [Fact]

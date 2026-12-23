@@ -101,6 +101,25 @@ public sealed class CustomNodeTypeTests
     }
 
     [Fact]
+    public void A_disabled_node_of_a_described_type_without_a_factory_is_not_named()
+    {
+        // The parked twin of the test above: a described type with no runtime in this process is not the disabled
+        // node's problem, because a disabled node is not part of the run at all.
+        NodeCatalog catalog = CatalogWith(Descriptor(ctx => new AboveValueNode(ctx)));
+        catalog.Register(Descriptor(factory: null) with { Type = "custom.parked" });
+        StrategyDocument document = Document();
+        document = document with
+        {
+            Nodes = [.. document.Nodes, new NodeDef { Id = "parked", Type = "custom.parked", Disabled = true }],
+        };
+
+        ValidationReport report = new DocumentValidator(catalog).Validate(document);
+
+        Assert.True(report.IsValid, string.Join("; ", report.Findings.Select(f => f.Code + " " + f.Message)));
+        Assert.DoesNotContain(report.Findings, f => f.NodeId == "parked");
+    }
+
+    [Fact]
     public void A_custom_node_is_evaluated_like_any_other_and_its_outputs_reach_the_frame()
     {
         NodeCatalog catalog = CatalogWith(Descriptor(ctx => new AboveValueNode(ctx)));
