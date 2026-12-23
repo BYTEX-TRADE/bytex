@@ -38,6 +38,31 @@ public class PositionAccountingTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void A_pending_exit_does_not_erase_scale_ins_on_the_next_position(bool restart)
+    {
+        using NodeHarness h = new();
+        var node = h.Create("data.position");
+        var first = h.Open(1m, 100m, node);
+        h.Eval(node, 1);
+
+        h.Change(first, -1m, 105m, node, minute: 2);
+        var next = h.Open(1m, 102m, node, minute: 2);
+        h.Change(next, 1m, 104m, node, minute: 2);
+        if (restart)
+        {
+            node = h.Restart(node, "data.position");
+        }
+
+        var values = h.Eval(node, 2);
+        Assert.Equal(h.Market.MakePrice(105m), values["lastExitPrice"]);
+        Assert.Equal(0m, values["barsHeld"]);
+        Assert.Equal(2m, values["adds"]);
+        Assert.Equal(2m, h.Eval(node, 3)["adds"]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Restored_position_reports_its_add_and_close(bool legacy)
     {
         using NodeHarness h = new();
