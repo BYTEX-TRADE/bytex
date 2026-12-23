@@ -1,1 +1,28 @@
-{"data":[{"candleSeries":"bx-candle:v2/OKX/HYPE-USDT-SWAP/hour/1/last/provider","catalogPath":"./catalog","dataKind":"bars"}],"engine":{"runId":"grid-mean-reversion","tradingRuntime":{"moduleHostId":"BACKTESTER-001"}},"outputDirectory":"./reports","strategies":[{"name":"Grid mean reversion (EMA band pullback)","payload":{"documentPath":"./examples/community/ericttffhh-grid-mean-reversion/strategy.json","parameterOverrides":{"emaPeriod":48},"strategyId":"GridMeanReversion-001"},"providerId":"bytex.document"}],"venues":[{"accountType":"cash","startingBalances":["1000 USDT"],"venue":"SIM"}]}
+{
+  "engine": { "runId": "ericttffhh-grid-mean-reversion", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    {
+      "venue": "OKX",
+      "accountType": "margin",
+      "omsType": "netting",
+      "startingBalances": ["1000 USDT"],
+      "defaultLeverage": 1,
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillModelSeed": 42,
+      "latency": "00:00:00"
+    }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/OKX/HYPE-USDT-SWAP/hour/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "HYPE long grid mean reversion (document)",
+      "payload": { "documentPath": "examples/community/ericttffhh-grid-mean-reversion/strategy.json", "strategyId": "GridMeanReversion-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
