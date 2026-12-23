@@ -101,10 +101,11 @@ the cloud", for exactly that reason.
 
 Compared on 2026-12-20 against the titles of the 21 open Ichimoku
 community PRs then visible (including #2550 kumo breakout, #2567 MFI +
-linear-regression pullback, and #2650 Ichimoku + CMO breakout) — a
-title-level snapshot, not a review of each PR's graph. The open-PR set
-changes, so this comparison must be rechecked on the submission day; it
-is not a permanent uniqueness claim:
+linear-regression pullback, and #2650 Ichimoku + CMO breakout), and
+rechecked on 2026-12-23 (19 open PRs with Ichimoku in the title; no
+checked title describes a conversion-line reclaim gated by cloud +
+chikou + TK alignment) — a title-level snapshot, not a review of each
+PR's graph, and not a permanent uniqueness claim:
 
 | | This entry | Cloud (kumo) breakout entries | Indicator-overlay pullback entries |
 | --- | --- | --- | --- |
@@ -168,7 +169,10 @@ submitted run below; the other eight cells are separate runs on the same
 seeded catalog. To reproduce any cell, copy `backtest.json`, change only
 `engine.runId` and the `conversion`/`base` values in
 `parameterOverrides` (spanB 52 and size 0.5 unchanged), and rerun the
-backtest command in Reproduce against the same `./catalog`.
+backtest command in Reproduce against the same `./catalog`. The
+20,000-bar out-of-sample check reproduces the same way with
+`write-sample-catalog ./catalog-oos 20000` and `catalogPath` pointed at
+`./catalog-oos` (all other config values unchanged).
 
 ## Reproduce
 
