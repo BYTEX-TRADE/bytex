@@ -772,15 +772,37 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             stopQuery["symbol"] = KucoinVenue.ToRawSymbol(id);
         }
 
-        JsonElement stops = await _http.GetSignedAsync("/api/v1/stop-order", stopQuery, ct).ConfigureAwait(false);
-        if (stops.ValueKind == JsonValueKind.Object && stops.TryGetProperty("items", out JsonElement items) && items.ValueKind == JsonValueKind.Array)
+        const int maxPages = 10_000;
+        HashSet<string> seenStops = new(StringComparer.Ordinal);
+        for (int page = 1; page <= maxPages; page++)
         {
-            foreach (JsonElement o in items.EnumerateArray())
+            stopQuery["currentPage"] = page.ToString(CultureInfo.InvariantCulture);
+            JsonElement stops = await _http.GetSignedAsync("/api/v1/stop-order", stopQuery, ct).ConfigureAwait(false);
+            if (stops.ValueKind == JsonValueKind.Object && stops.Has("currentPage") && stops.Long("currentPage") != page)
             {
-                if (ParseOrder(o, stopOrder: true) is { } report)
+                throw new InvalidOperationException("KuCoin returned an unexpected stop order reconciliation page.");
+            }
+
+            if (stops.ValueKind == JsonValueKind.Object && stops.TryGetProperty("items", out JsonElement items) && items.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement o in items.EnumerateArray())
                 {
-                    reports.Add(report);
+                    string stopId = o.Str("id");
+                    if ((stopId.Length == 0 || seenStops.Add(stopId)) && ParseOrder(o, stopOrder: true) is { } report)
+                    {
+                        reports.Add(report);
+                    }
                 }
+            }
+
+            if (stops.ValueKind != JsonValueKind.Object || page >= stops.Long("totalPage"))
+            {
+                break;
+            }
+
+            if (page == maxPages)
+            {
+                throw new InvalidOperationException("KuCoin stop order reconciliation exceeded the page safety limit.");
             }
         }
 
