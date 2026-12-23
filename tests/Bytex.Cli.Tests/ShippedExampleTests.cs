@@ -29,7 +29,8 @@ public sealed class ShippedExampleTests
 
     /// <summary>
     /// Every JSON file a user would find in the examples folder of a release, which is not every JSON file on disk:
-    /// a built checkout has the compiler's own files under bin and obj, and those ship to nobody.
+    /// a built checkout has the compiler's own files under bin and obj, and those ship to nobody. A community
+    /// strategy's result.json is the Engine's output rather than an input, and is left out for the same reason.
     /// </summary>
     private static IEnumerable<string> ShippedJson()
     {
@@ -38,6 +39,13 @@ public sealed class ShippedExampleTests
         {
             string relative = Path.GetRelativePath(root.FullName, file.FullName).Replace(Path.DirectorySeparatorChar, '/');
             if (relative.Contains("/bin/", StringComparison.Ordinal) || relative.Contains("/obj/", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // A community strategy submits the Engine's own result.json beside its configuration (examples/community/README.md).
+            // That file is the output of a run, not something a user feeds to the Engine, so it is not read as a document.
+            if (relative.StartsWith("community/", StringComparison.Ordinal) && relative.EndsWith("/result.json", StringComparison.Ordinal))
             {
                 continue;
             }
