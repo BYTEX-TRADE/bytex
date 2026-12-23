@@ -79,7 +79,27 @@ public sealed class KamaNodeTests
     }
 
     /// <summary>
-    /// KAMA publishes on its period + 1th input; the warm-up plan adds the evaluation bar on top, as it
+    /// The catalog accepts period 1 and deliberately does not order fast against slow - the indicator
+    /// special-cases neither - so both accepted boundaries have to validate and run through the node,
+    /// not only through the indicator's own tests.
+    /// </summary>
+    [Theory]
+    [InlineData("""{ "period": 1 }""")]
+    [InlineData("""{ "fast": 30, "slow": 2 }""")]
+    public void An_accepted_kama_boundary_validates_and_runs(string parameters)
+    {
+        StrategyDocument document = WithKamaParams(parameters);
+
+        ValidationReport report = new DocumentValidator().Validate(document);
+        Assert.True(report.IsValid, string.Join("\n", report.Blocks));
+
+        (_, DocumentStrategy strategy) = Fixtures.RunBacktest(document, bars: 200);
+        Assert.True(strategy.LastValues.ContainsKey("kama:value"), "the KAMA node published no value");
+        Assert.True(Assert.Single(strategy.Warmup).Done);
+    }
+
+    /// <summary>
+    /// KAMA publishes on its (period + 1)th input; the warm-up plan adds the evaluation bar on top, as it
     /// does for every indicator. Too little history would leave the node uninitialized on the first
     /// live bar.
     /// </summary>
@@ -97,11 +117,40 @@ public sealed class KamaNodeTests
     [InlineData("""{ "period": 0 }""")]
     [InlineData("""{ "fast": 0 }""")]
     [InlineData("""{ "slow": 0 }""")]
+    [InlineData("""{ "period": 10001 }""")]
     public void A_kama_parameter_outside_its_bounds_blocks_the_document(string parameters)
     {
         ValidationReport report = new DocumentValidator().Validate(WithKamaParams(parameters));
 
         Assert.Contains(report.Blocks, b => b.NodeId == "kama" && b.Code == Codes.ParamOutOfRange);
+    }
+
+    /// <summary>
+    /// 10,000 is the descriptor's maximum, but the validator's default lookback cap is 5,000, so the
+    /// outcome at the catalog edge is LOOKBACK_TOO_LONG - not PARAM_OUT_OF_RANGE, which starts at 10,001.
+    /// </summary>
+    [Fact]
+    public void The_largest_catalog_period_is_blocked_by_the_default_lookback_cap()
+    {
+        ValidationReport report = new DocumentValidator().Validate(WithKamaParams("""{ "period": 10000 }"""));
+
+        Assert.Contains(report.Blocks, b => b.NodeId == "kama" && b.Code == Codes.LookbackTooLong);
+        Assert.DoesNotContain(report.Blocks, b => b.NodeId == "kama" && b.Code == Codes.ParamOutOfRange);
+    }
+
+    /// <summary>
+    /// With the lookback cap raised to the descriptor's own maximum, period 10,000 is a working KAMA:
+    /// the node still publishes exactly what KaufmanAdaptiveMovingAverage computes.
+    /// </summary>
+    [Fact]
+    public void The_largest_catalog_period_matches_the_indicator_when_the_lookback_cap_allows_it()
+    {
+        StrategyDocument document = WithKamaParams("""{ "period": 10000 }""");
+        ValidationReport report = new DocumentValidator(options: new ValidatorOptions { MaxLookback = 10_000 }).Validate(document);
+        Assert.True(report.IsValid, string.Join("\n", report.Blocks));
+
+        decimal[] closes = [.. Enumerable.Range(0, 10_050).Select(i => 100m + i % 23 - i % 7 * 0.5m)];
+        AssertMatchesIndicator(10_000, 2, 30, closes);
     }
 
     [Fact]
@@ -112,31 +161,39 @@ public sealed class KamaNodeTests
         Assert.Contains(report.Blocks, b => b.NodeId == "kama" && b.Code == Codes.ParamInvalid);
     }
 
+    /// <summary>The 40-bar scripted series every equivalence case below shares.</summary>
+    private static readonly decimal[] ScriptedCloses =
+    [
+        100m, 102m, 101m, 104m, 103m, 106m, 110m, 108m, 111m, 109m,
+        105m, 107m, 104m, 102m, 106m, 108m, 107m, 109m, 113m, 112m,
+        110m, 108m, 111m, 115m, 114m, 112m, 116m, 118m, 117m, 115m,
+        119m, 121m, 120m, 118m, 116m, 118m, 122m, 124m, 123m, 121m,
+    ];
+
     /// <summary>
     /// The node is a wrapper, not a second implementation: on a scripted series every value it publishes
     /// must equal the one KaufmanAdaptiveMovingAverage computes from the same bars, and it must stay
-    /// silent for exactly as long as the indicator does.
+    /// silent for exactly as long as the indicator does. The rows are the defaults and the accepted
+    /// boundaries - the shortest lookback, and fast above slow, an order the catalog allows.
     /// </summary>
-    [Fact]
-    public void The_kama_node_publishes_what_the_kama_indicator_computes()
-    {
-        decimal[] closes =
-        [
-            100m, 102m, 101m, 104m, 103m, 106m, 110m, 108m, 111m, 109m,
-            105m, 107m, 104m, 102m, 106m, 108m, 107m, 109m, 113m, 112m,
-            110m, 108m, 111m, 115m, 114m, 112m, 116m, 118m, 117m, 115m,
-            119m, 121m, 120m, 118m, 116m, 118m, 122m, 124m, 123m, 121m,
-        ];
+    [Theory]
+    [InlineData(10, 2, 30)]
+    [InlineData(1, 2, 30)]
+    [InlineData(10, 30, 2)]
+    public void The_kama_node_publishes_what_the_kama_indicator_computes(int period, int fast, int slow)
+        => AssertMatchesIndicator(period, fast, slow, ScriptedCloses);
 
+    private static void AssertMatchesIndicator(int period, int fast, int slow, decimal[] closes)
+    {
         using NodeHarness harness = new();
-        INodeEvaluator node = harness.Create("ind.kama", new { period = 10, fast = 2, slow = 30 });
+        INodeEvaluator node = harness.Create("ind.kama", new { period, fast, slow });
         IIndicatorHost host = Assert.IsAssignableFrom<IIndicatorHost>(node);
         (CandleSeries _, IIndicator driven) = Assert.Single(host.Indicators);
 
         KaufmanAdaptiveMovingAverage indicator = Assert.IsType<KaufmanAdaptiveMovingAverage>(driven);
-        Assert.Equal((10, 2, 30), (indicator.Period, indicator.FastPeriod, indicator.SlowPeriod));
+        Assert.Equal((period, fast, slow), (indicator.Period, indicator.FastPeriod, indicator.SlowPeriod));
 
-        KaufmanAdaptiveMovingAverage expected = new(10, 2, 30);
+        KaufmanAdaptiveMovingAverage expected = new(period, fast, slow);
         int published = 0;
         for (int i = 0; i < closes.Length; i++)
         {
@@ -157,7 +214,7 @@ public sealed class KamaNodeTests
         }
 
         // The seed appears at index period - 1 but is not published; the first KAMA is at index period.
-        Assert.Equal(closes.Length - 10, published);
+        Assert.Equal(closes.Length - period, published);
     }
 
     /// <summary>The price type parameter is the indicator's, not a label the node keeps to itself.</summary>
