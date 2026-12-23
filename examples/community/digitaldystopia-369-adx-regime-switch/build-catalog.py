@@ -2,7 +2,7 @@
 """Rebuild the Parquet catalog offline from the committed CSV files (Python 3.10+ stdlib only).
 
 Run from the repository root:
-    python examples/community/ETHUSDT/build-catalog.py --in-place
+    python examples/community/digitaldystopia-369-adx-regime-switch/build-catalog.py --in-place
 
 Default output is `catalog-rebuilt/` next to this script; pass `--in-place` to replace `catalog/`.
 """
