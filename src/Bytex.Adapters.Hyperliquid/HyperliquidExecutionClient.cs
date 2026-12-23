@@ -569,7 +569,15 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
         try
         {
-            CheckStatus(await _http.ExchangeAsync(HyperliquidActions.Order([wire]), _http.NextNonce(), ct).ConfigureAwait(false));
+            JsonElement response = await _http.ExchangeAsync(HyperliquidActions.Order([wire]), _http.NextNonce(), ct).ConfigureAwait(false);
+            CheckStatus(response);
+            if (ExtractVenueOrderId(response) is { } venueOrderId)
+            {
+                lock (_gate)
+                {
+                    _venueIds[order.ClientOrderId] = venueOrderId;
+                }
+            }
         }
         catch (HyperliquidApiException e)
         {
@@ -814,6 +822,35 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 }
             }
         }
+    }
+
+    private static VenueOrderId? ExtractVenueOrderId(JsonElement response)
+    {
+        if (response.ValueKind != JsonValueKind.Object
+            || !response.TryGetProperty("data", out JsonElement data) || data.ValueKind != JsonValueKind.Object
+            || !data.TryGetProperty("statuses", out JsonElement statuses) || statuses.ValueKind != JsonValueKind.Array
+            || statuses.GetArrayLength() == 0)
+        {
+            return null;
+        }
+
+        JsonElement first = statuses[0];
+        if (first.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        if ((first.TryGetProperty("resting", out JsonElement detail) && detail.ValueKind == JsonValueKind.Object)
+            || (first.TryGetProperty("filled", out detail) && detail.ValueKind == JsonValueKind.Object))
+        {
+            string oid = detail.Str(Oid);
+            if (!string.IsNullOrEmpty(oid))
+            {
+                return new VenueOrderId(oid);
+            }
+        }
+
+        return null;
     }
 
     private VenueOrderId? VenueId(ClientOrderId id)
