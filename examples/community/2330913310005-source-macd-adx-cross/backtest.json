@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "macd-adx-cross",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "MACD ADX cross",
+      "payload": {
+        "strategyId": "MacdAdxCross-001",
+        "documentPath": "examples/community/2330913310005-source-macd-adx-cross/strategy.json"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
