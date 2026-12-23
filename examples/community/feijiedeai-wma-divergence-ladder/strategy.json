@@ -1,0 +1,131 @@
+{
+  "schemaVersion": "2.0",
+  "id": "wma-divergence-ladder",
+  "name": "WMA MACD-Divergence Fib Scale-Out Ladder",
+  "description": "Long-only mean-reversion pullback strategy combining a Weighted Moving Average (WMA) trend regime, bullish price-vs-MACD-histogram divergence, and Fibonacci retracement levels, protected by exposure and daily loss limits, ATR-buffered range-low stops, a 50% partial scale-out at +1.0R, breakeven trailing, and a 2.5R runner target.",
+  "metadata": {
+    "tags": ["divergence", "fibonacci", "wma", "macd", "scale-out", "community"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "wmaPeriod", "type": "int", "label": "WMA trend period (bars)", "value": "50", "min": "15", "max": "300", "step": "5" },
+    { "name": "divLookback", "type": "int", "label": "Bullish divergence lookback (bars)", "value": "15", "min": "5", "max": "100", "step": "1" },
+    { "name": "rangeLookback", "type": "int", "label": "Fibonacci range lookback (bars)", "value": "40", "min": "10", "max": "200", "step": "5" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period (bars)", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Stop buffer under range low (ATR)", "value": "0.6", "min": "0.2", "max": "4", "step": "0.1" },
+    { "name": "scaleOutR", "type": "decimal", "label": "Partial scale-out threshold (R)", "value": "1.0", "min": "0.5", "max": "3", "step": "0.1" },
+    { "name": "scaleOutPct", "type": "decimal", "label": "Partial take-profit fraction (%)", "value": "50", "min": "10", "max": "90", "step": "5" },
+    { "name": "targetR", "type": "decimal", "label": "Runner profit target (R)", "value": "2.5", "min": "1.2", "max": "6", "step": "0.1" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "90", "min": "10", "max": "500", "step": "5" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "0.8", "min": "0.1", "max": "3", "step": "0.1" },
+    { "name": "maxNotional", "type": "decimal", "label": "Max net notional exposure (USDT)", "value": "250000", "min": "10000", "max": "1000000", "step": "10000" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Max daily realized loss (%)", "value": "2.0", "min": "0.5", "max": "10", "step": "0.5" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "wma", "type": "ind.wma", "params": { "period": { "$param": "wmaPeriod" } } },
+    { "id": "wmaSlope", "type": "ind.slope", "params": { "lookback": 8, "percent": false } },
+    { "id": "macd", "type": "ind.macd", "params": { "fast": 12, "slow": 26, "signal": 9 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "range", "type": "level.range", "params": { "lookback": { "$param": "rangeLookback" }, "excludeCurrent": true } },
+    { "id": "fib", "type": "level.fib", "params": { "direction": "up" } },
+    { "id": "bullDiv", "type": "cond.pattern.divergence", "params": { "type": "bullish", "lookback": { "$param": "divLookback" } } },
+    { "id": "inPullback", "type": "cond.compare", "params": { "op": "lte" } },
+    { "id": "wmaTrendOk", "type": "cond.compare", "params": { "op": "gte", "value": "-5" } },
+    { "id": "exposureOk", "type": "risk.exposure", "params": { "maxNotional": { "$param": "maxNotional" } } },
+    { "id": "dailyLossOk", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "signalGate", "type": "cond.all" },
+    { "id": "entryGate", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": "20"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtrMult" } }
+        },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1.0", "to": "breakeven", "value": "0.05" },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    },
+    { "id": "hitScaleR", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "scaleOutR" } } },
+    { "id": "scaleHalf", "type": "act.scaleOut", "params": { "fraction": { "$param": "scaleOutPct" } } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "wma:bars" },
+    { "from": "wma:value", "to": "wmaSlope:value" },
+    { "from": "bars:bars", "to": "macd:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "range:bars" },
+    { "from": "range:high", "to": "fib:high" },
+    { "from": "range:low", "to": "fib:low" },
+    { "from": "bars:close", "to": "bullDiv:price" },
+    { "from": "macd:histogram", "to": "bullDiv:oscillator" },
+    { "from": "bars:close", "to": "inPullback:a" },
+    { "from": "fib:r382", "to": "inPullback:b" },
+    { "from": "wmaSlope:value", "to": "wmaTrendOk:a" },
+    { "from": "bullDiv:out", "to": "signalGate:a" },
+    { "from": "inPullback:out", "to": "signalGate:b" },
+    { "from": "wmaTrendOk:out", "to": "signalGate:c" },
+    { "from": "signalGate:out", "to": "entryGate:a" },
+    { "from": "exposureOk:ok", "to": "entryGate:b" },
+    { "from": "dailyLossOk:ok", "to": "entryGate:c" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "range:low", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "range:low", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" },
+    { "from": "protect:rMultiple", "to": "hitScaleR:a" },
+    { "from": "hitScaleR:out", "to": "scaleHalf:trigger" }
+  ],
+  "phases": [
+    {
+      "id": "watching",
+      "name": "Watching Fib divergence",
+      "nodes": ["inPullback", "wmaTrendOk", "signalGate", "entryGate"],
+      "initial": true
+    },
+    {
+      "id": "scaled_full",
+      "name": "Full position (awaiting 1R scale-out)",
+      "nodes": ["hitScaleR"]
+    },
+    {
+      "id": "scaled_half",
+      "name": "Runner half (breakeven trail to 2.5R)",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "watching", "to": "scaled_full", "on": "buy:filled" },
+    { "from": "scaled_full", "to": "scaled_half", "on": "scaleHalf:done" },
+    { "from": "scaled_full", "to": "watching", "on": "protect:closed" },
+    { "from": "scaled_half", "to": "watching", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
