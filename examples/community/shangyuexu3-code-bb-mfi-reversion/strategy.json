@@ -1,0 +1,147 @@
+{
+  "schemaVersion": "2.0",
+  "id": "shangyuexu3-code-bb-mfi-reversion",
+  "name": "Bollinger-MFI linear-regression mean reversion",
+  "description": "Long-only mean-reversion strategy that enters when price reclaims the lower Bollinger Band with Money Flow Index oversold confirmation, gated by a Linear Regression regime filter (low R-squared or non-negative slope) to avoid catching falling knives, bounded by a maxNotional exposure cap, post-loss cooldown, and ATR-normalized riskPercent sizing (capped at 20% of free balance), and managed by an ATR protective stop, R-multiple target, percent trailing stop, and time stop.",
+  "metadata": {
+    "template": false,
+    "tags": ["mean-reversion", "volatility", "bbands", "mfi", "linreg", "atr", "community"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "bbPeriod", "type": "int", "label": "Bollinger period (bars)", "value": "20", "min": "5", "max": "100", "step": "1" },
+    { "name": "bbStdDev", "type": "decimal", "label": "Bollinger band width (std dev)", "value": "2.0", "min": "0.5", "max": "4", "step": "0.1" },
+    { "name": "mfiPeriod", "type": "int", "label": "MFI period (bars)", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "mfiMax", "type": "decimal", "label": "Maximum MFI for oversold entry", "value": "45", "min": "10", "max": "80", "step": "1" },
+    { "name": "linregPeriod", "type": "int", "label": "Linear regression period (bars)", "value": "30", "min": "5", "max": "120", "step": "1" },
+    { "name": "maxRSquared", "type": "decimal", "label": "Max R-squared for ranging regime", "value": "0.55", "min": "0.05", "max": "0.95", "step": "0.05" },
+    { "name": "minSlope", "type": "decimal", "label": "Min regression slope when trending", "value": "0", "min": "-100", "max": "100", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period (bars)", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Initial stop distance (ATR)", "value": "2.5", "min": "0.5", "max": "6", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Take-profit target (R)", "value": "2.5", "min": "0.5", "max": "10", "step": "0.25" },
+    { "name": "trailAfterR", "type": "decimal", "label": "Trail start (R)", "value": "1.2", "min": "0.5", "max": "5", "step": "0.1" },
+    { "name": "trailPct", "type": "decimal", "label": "Trailing stop distance (% behind close)", "value": "0.40", "min": "0.1", "max": "5", "step": "0.05" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "180", "min": "10", "max": "5000", "step": "10" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after loss (bars)", "value": "10", "min": "1", "max": "200", "step": "1" },
+    { "name": "maxNotional", "type": "decimal", "label": "Max instrument exposure (USDT)", "value": "250000", "min": "1000", "max": "10000000", "step": "1000" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "0.75", "min": "0.1", "max": "5", "step": "0.05" },
+    { "name": "maxBalancePct", "type": "decimal", "label": "Max position (% of free balance)", "value": "20", "min": "1", "max": "100", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "bb", "type": "ind.bbands", "params": { "period": { "$param": "bbPeriod" }, "k": { "$param": "bbStdDev" } } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": { "$param": "mfiPeriod" } } },
+    { "id": "linreg", "type": "ind.linreg", "params": { "period": { "$param": "linregPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "stopDist", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtrMult" } } },
+    { "id": "stopPrice", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "maxPos", "type": "risk.maxPositions", "params": { "max": 1, "thisInstrumentOnly": true } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "exposure", "type": "risk.exposure", "params": { "maxNotional": { "$param": "maxNotional" } } },
+    { "id": "bbReclaim", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "mfiOversold", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "mfiMax" } } },
+    { "id": "weakTrend", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "maxRSquared" } } },
+    { "id": "slopeOk", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "minSlope" } } },
+    { "id": "regimeOk", "type": "cond.any" },
+    { "id": "riskOk", "type": "cond.all" },
+    { "id": "entry", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": { "$param": "maxBalancePct" }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtrMult" } }
+        },
+        "target": {
+          "unit": "r",
+          "value": { "$param": "targetR" }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": { "$param": "trailAfterR" },
+          "to": "percent",
+          "value": { "$param": "trailPct" }
+        },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "bb:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "linreg:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "atr:value", "to": "stopDist:a" },
+    { "from": "bars:close", "to": "stopPrice:a" },
+    { "from": "stopDist:value", "to": "stopPrice:b" },
+    { "from": "bars:close", "to": "bbReclaim:value" },
+    { "from": "bb:lower", "to": "bbReclaim:reference" },
+    { "from": "mfi:value", "to": "mfiOversold:a" },
+    { "from": "linreg:rSquared", "to": "weakTrend:a" },
+    { "from": "linreg:slope", "to": "slopeOk:a" },
+    { "from": "weakTrend:out", "to": "regimeOk:a" },
+    { "from": "slopeOk:out", "to": "regimeOk:b" },
+    { "from": "maxPos:ok", "to": "riskOk:a" },
+    { "from": "cooldown:ok", "to": "riskOk:b" },
+    { "from": "exposure:ok", "to": "riskOk:c" },
+    { "from": "bbReclaim:out", "to": "entry:a" },
+    { "from": "mfiOversold:out", "to": "entry:b" },
+    { "from": "regimeOk:out", "to": "entry:c" },
+    { "from": "riskOk:out", "to": "entry:d" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "stopPrice:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": ["mfiOversold", "weakTrend", "slopeOk", "regimeOk", "riskOk", "entry"],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}

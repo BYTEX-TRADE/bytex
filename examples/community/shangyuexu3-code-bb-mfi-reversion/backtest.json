@@ -1,0 +1,33 @@
+{
+  "engine": {
+    "runId": "bb-mfi-reversion",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": ["1000000 USDT", "10 BTC"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Bollinger-MFI linear-regression mean reversion",
+      "payload": {
+        "documentPath": "./examples/community/shangyuexu3-code-bb-mfi-reversion/strategy.json",
+        "strategyId": "BbMfiReversion-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
