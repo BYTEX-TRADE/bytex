@@ -1,0 +1,117 @@
+{
+  "schemaVersion": "2.0",
+  "id": "driftwork-dev-bnb-cci-pullback",
+  "name": "CCI Trend Pullback (BNB-USDT 4h)",
+  "description": "Three-phase trend-pullback strategy on OKX BNB-USDT 4-hour spot bars. Arms when CCI(20) pulls back to -90 or lower while EMA(34) > EMA(144) and ADX(14) >= 18, enters long when RSI(14) crosses above 45 with RSI > 40, and manages exits with a 2.8x ATR stop, 3.0R target, ATR trailing stop after 1.0R, and an extreme CCI(>= 280) profit exit.",
+  "metadata": {
+    "tags": [ "trend-pullback", "cci", "ema", "adx", "rsi", "atr", "okx", "bnb" ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/OKX/BNB-USDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 4, "aggregation": "hour", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "cciPeriod", "type": "int", "label": "CCI period", "value": "20", "min": "10", "max": "40", "step": "1" },
+    { "name": "cciArmLevel", "type": "decimal", "label": "CCI pullback threshold", "value": "-90", "min": "-200", "max": "-20", "step": "5" },
+    { "name": "armedWindowBars", "type": "int", "label": "Armed timeout (bars)", "value": "10", "min": "3", "max": "24", "step": "1" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Initial stop distance (ATR)", "value": "2.8", "min": "1.0", "max": "5.0", "step": "0.1" },
+    { "name": "trailAtrMult", "type": "decimal", "label": "Trailing stop distance (ATR)", "value": "2.2", "min": "1.0", "max": "5.0", "step": "0.1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1.5", "min": "0.2", "max": "5.0", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "emaFast", "type": "ind.ema", "params": { "period": 34 } },
+    { "id": "emaSlow", "type": "ind.ema", "params": { "period": 144 } },
+    { "id": "cci", "type": "ind.cci", "params": { "period": { "$param": "cciPeriod" } } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": 14 } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": 14 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "stopOffset", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtrMult" } } },
+    { "id": "sizingStop", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "emaAligned", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "adxReady", "type": "cond.compare", "params": { "op": "gte", "value": "18" } },
+    { "id": "cciOversold", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "cciArmLevel" } } },
+    { "id": "armSetup", "type": "cond.all" },
+    { "id": "armedTimer", "type": "flow.timer", "params": { "everyBars": { "$param": "armedWindowBars" }, "fireImmediately": false } },
+    { "id": "rsiCrossLevel", "type": "level.pinned", "params": { "price": "45" } },
+    { "id": "cciReclaim", "type": "cond.cross", "params": { "direction": "above" } },
+    { "id": "rsiStable", "type": "cond.compare", "params": { "op": "gt", "value": "40" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": 4, "afterAnyClose": true } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": "3", "unit": "percentOfBalance" } },
+    { "id": "setupOk", "type": "cond.all" },
+    { "id": "entryGate", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "50" },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "anchor": "entry",
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopAtrMult" } } },
+        "target": { "unit": "r", "value": "3.0" },
+        "trail": { "enabled": true, "afterR": "1.0", "to": "atr", "value": { "$param": "trailAtrMult" } },
+        "timeStopBars": 90
+      }
+    },
+    { "id": "cciPeak", "type": "cond.compare", "params": { "op": "gte", "value": "280" } },
+    { "id": "closeAtPeak", "type": "act.close" }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "emaFast:bars" },
+    { "from": "bars:bars", "to": "emaSlow:bars" },
+    { "from": "bars:bars", "to": "cci:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "atr:value", "to": "stopOffset:a" },
+    { "from": "bars:close", "to": "sizingStop:a" },
+    { "from": "stopOffset:value", "to": "sizingStop:b" },
+    { "from": "emaFast:value", "to": "emaAligned:a" },
+    { "from": "emaSlow:value", "to": "emaAligned:b" },
+    { "from": "adx:value", "to": "adxReady:a" },
+    { "from": "cci:value", "to": "cciOversold:a" },
+    { "from": "emaAligned:out", "to": "armSetup:a" },
+    { "from": "adxReady:out", "to": "armSetup:b" },
+    { "from": "cciOversold:out", "to": "armSetup:c" },
+    { "from": "rsi:value", "to": "cciReclaim:value" },
+    { "from": "rsiCrossLevel:price", "to": "cciReclaim:reference" },
+    { "from": "rsi:value", "to": "rsiStable:a" },
+    { "from": "cciReclaim:out", "to": "setupOk:a" },
+    { "from": "rsiStable:out", "to": "setupOk:b" },
+    { "from": "setupOk:out", "to": "entryGate:a" },
+    { "from": "cooldown:ok", "to": "entryGate:b" },
+    { "from": "dailyLoss:ok", "to": "entryGate:c" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "sizingStop:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" },
+    { "from": "cci:value", "to": "cciPeak:a" },
+    { "from": "cciPeak:out", "to": "closeAtPeak:trigger" }
+  ],
+  "phases": [
+    { "id": "scan", "name": "Scan Trend Pullback", "nodes": ["emaAligned", "adxReady", "cciOversold", "armSetup"], "initial": true },
+    { "id": "armed", "name": "Armed For RSI Reclaim", "nodes": ["armedTimer", "cciReclaim", "rsiStable", "setupOk", "entryGate"] },
+    { "id": "manage", "name": "Manage Position", "nodes": ["cciPeak", "closeAtPeak"] }
+  ],
+  "transitions": [
+    { "from": "scan", "to": "armed", "on": "armSetup:out" },
+    { "from": "armed", "to": "scan", "on": "armedTimer:tick" },
+    { "from": "armed", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "scan", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}
