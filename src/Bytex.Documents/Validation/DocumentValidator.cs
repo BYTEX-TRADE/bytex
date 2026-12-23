@@ -874,7 +874,7 @@ public sealed class DocumentValidator
             {
                 NodeParams p = new(n.Params, ResolveParameters(doc, null), ResolveTextParameters(doc));
                 bool Wired(string port) => incoming.TryGetValue(n.Id, out List<(string Port, string From)>? ins) && ins.Any(i => i.Port == port);
-                if (p.Obj("sizing").Str("mode", "fixed") == "riskPercent" && !Wired("quantity") && (n.Type == "act.ladder" || !Wired("stop")))
+                if (p.Obj("sizing").Str("mode", "fixed") == "riskPercent" && (n.Type == "risk.sizing" ? !Wired("stop") : !Wired("quantity") && (n.Type == "act.ladder" || !Wired("stop"))))
                 {
                     f.Add(new Finding(FindingLevel.Block, Codes.SizingNeedsStop, $"Node '{n.Id}' sizes by risk percent but has no stop price to measure the risk against, so it can never produce a quantity.", n.Id,
                         Fix: n.Type == "act.ladder" ? "A ladder has no stop input: use another sizing mode or wire the quantity input." : "Wire a price into the node's stop input, or use another sizing mode."));

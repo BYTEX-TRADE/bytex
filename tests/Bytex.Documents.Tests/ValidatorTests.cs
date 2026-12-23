@@ -598,4 +598,29 @@ public class ValidatorTests
         Assert.Equal("structural", Check(Sound() with { Instruments = [] }).StoppedAt);
         Assert.Equal("context", Check(Sound()).StoppedAt);
     }
+
+    [Fact]
+    public void Risk_sizing_node_using_risk_percent_without_stop_input_blocks_with_sizing_needs_stop()
+    {
+        StrategyDocument baseDoc = Sound();
+        StrategyDocument broken = baseDoc with
+        {
+            Nodes =
+            [
+                .. baseDoc.Nodes.Take(3),
+                new NodeDef { Id = "sz", Type = "risk.sizing", Params = Json("""{ "sizing": { "mode": "riskPercent", "value": "1" } }""") },
+                new NodeDef { Id = "buy", Type = "act.order", Params = Json("""{ "side": "buy", "orderType": "market" }""") },
+            ],
+            Edges =
+            [
+                baseDoc.Edges[0],
+                baseDoc.Edges[1],
+                baseDoc.Edges[2],
+                new EdgeDef { From = "sz:quantity", To = "buy:quantity" },
+            ],
+        };
+
+        Finding finding = Block(broken, Codes.SizingNeedsStop);
+        Assert.Equal("sz", finding.NodeId);
+    }
 }
