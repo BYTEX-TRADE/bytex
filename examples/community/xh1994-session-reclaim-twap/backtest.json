@@ -1,0 +1,45 @@
+{
+  "engine": {
+    "runId": "xh1994-session-reclaim-twap",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1.0,
+      "probSlippage": 0.0,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-session-twap",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+      "start": "2025-01-01T00:00:00Z",
+      "end": "2025-01-08T00:01:00Z"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Session VWAP Reclaim TWAP",
+      "payload": {
+        "documentPath": "examples/community/xh1994-session-reclaim-twap/strategy.json",
+        "strategyId": "SessionReclaimTwap-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
