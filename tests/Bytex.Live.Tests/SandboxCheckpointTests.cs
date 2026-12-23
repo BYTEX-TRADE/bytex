@@ -352,4 +352,35 @@ public sealed class SandboxCheckpointTests
         Assert.True(await first.Read(() => first.Venue.VerifyCleanup(false)));
         Assert.False(await first.Read(() => first.Venue.VerifyCleanup(true)));
     }
+    [Fact]
+    public async Task An_emulated_stop_held_after_the_last_fill_survives_a_restart()
+    {
+        using TestDirectory dir = new();
+        ClientOrderId held;
+        await using (Rig first = new(dir.Path, halted: false))
+        {
+            await first.Start();
+            await first.Quote();
+            held = await first.Read(() =>
+            {
+                var strategy = first.Strategy;
+                strategy.Submit(strategy.Orders.Market(first.Market.Id, OrderSide.Buy, first.Market.MakeQuantity(1m)));
+                Order stop = strategy.Orders.StopMarket(first.Market.Id, OrderSide.Sell, first.Market.MakeQuantity(1m),
+                    first.Market.MakePrice(90m), reduceOnly: true, emulationTrigger: TriggerType.BidAsk);
+                strategy.Submit(stop);
+                Assert.Equal(OrderStatus.Emulated, stop.Status);
+                return stop.ClientOrderId;
+            });
+        }
+
+        await using Rig second = new(dir.Path);
+        await second.Start();
+        await second.Read(() =>
+        {
+            var cache = second.Node.TradingRuntime.Cache;
+            Assert.Equal(1m, Assert.Single(cache.PositionsOpen()).SignedQuantity);
+            Assert.Equal(held, Assert.Single(cache.OrdersEmulated()).ClientOrderId);
+            return true;
+        });
+    }
 }

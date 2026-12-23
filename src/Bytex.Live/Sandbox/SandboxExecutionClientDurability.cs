@@ -161,6 +161,18 @@ public sealed partial class SandboxExecutionClient
         catch { _durabilityFailed = true; _durableReady = false; _durableHalt?.Invoke(); NotifyDisconnected("SANDBOX_DURABILITY_RECOVERY_REQUIRED"); throw; }
     }
 
+    // The engine holds, amends and cancels an emulated order without a venue command or event.
+    // Its checkpoint must still change with it, or a restart restores the order as it was.
+    private void OnHostOrderEvent(object message)
+    {
+        if (message is Bytex.Core.Model.Events.OrderEvent e && e.MarketKey.Venue == Venue
+            && Services.Cache.Order(e.ClientOrderId) is { VenueOrderId: null } order
+            && order.Events.Any(change => change is Bytex.Core.Model.Events.OrderEmulated))
+        {
+            SaveCheckpoint();
+        }
+    }
+
     private void SaveChangedCheckpoint()
     {
         // Market prices and order-book depth are transient. A simulated fill, order update or
