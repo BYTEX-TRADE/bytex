@@ -575,6 +575,23 @@ public sealed class OkxDataClientTests
         Assert.Equal(3, response.Data.Count);
     }
 
+    [Theory]
+    [InlineData("bx-candle:v2/OKX/BTC-USDT/minute/1/bid/provider")]
+    [InlineData("bx-candle:v2/OKX/BTC-USDT/minute/1/ask/provider")]
+    [InlineData("bx-candle:v2/OKX/BTC-USDT/minute/1/mid/provider")]
+    [InlineData("bx-candle:v2/OKX/BTC-USDT/minute/1/mark/provider")]
+    public async Task A_bar_request_for_a_price_other_than_trades_is_refused_rather_than_served_from_trade_candles(string series)
+    {
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+
+        await rig.Client.RequestAsync(Commands.RequestBars(CandleSeries.Parse(series), null, null, null), CancellationToken.None);
+        DataResponse response = await rig.Sink.NextResponseAsync();
+
+        Assert.True(response.Error is not null, $"{response.Data.Count} trade candles were served under {series}");
+        Assert.Empty(rig.Server.RequestsTo(CandlesPath));
+    }
+
     [Fact]
     public async Task A_funding_request_is_refused_on_spot_and_answered_on_a_perpetual()
     {

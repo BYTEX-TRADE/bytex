@@ -196,6 +196,19 @@ public sealed class OkxVenueTests
         Assert.Equal(bar, OkxVenue.Interval(new SamplingRule(step, aggregation, PriceType.Last)));
     }
 
+    [Theory]
+    [InlineData(PriceType.Bid)]
+    [InlineData(PriceType.Ask)]
+    [InlineData(PriceType.Mid)]
+    [InlineData(PriceType.Mark)]
+    public void A_price_other_than_trades_is_refused_rather_than_spelled_as_a_trade_candle(PriceType price)
+    {
+        // The candle endpoint and the candleN channels are built from trades: each row is one OHLC with the volume
+        // traded in contracts and in currency. A bid, ask, mid or mark series asked of them would come back as
+        // last-trade candles under a name that says otherwise.
+        Assert.Throws<NotSupportedException>(() => OkxVenue.Interval(new SamplingRule(1, SamplingMethod.Minute, price)));
+    }
+
     [Fact]
     public void A_length_the_venue_refuses_is_refused_here_rather_than_sent()
     {
