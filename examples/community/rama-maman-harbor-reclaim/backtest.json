@@ -26,7 +26,7 @@
       "providerId": "bytex.document",
       "name": "Harbor Reclaim (document)",
       "payload": {
-        "documentPath": "./strategy.json",
+        "documentPath": "examples/community/rama-maman-harbor-reclaim/strategy.json",
         "strategyId": "HarborReclaim-001",
         "parameterOverrides": {
           "emaPeriod": 55,
