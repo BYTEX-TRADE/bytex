@@ -118,6 +118,27 @@ public sealed class TradingSessionTests
     }
 
     [Fact]
+    public void A_day_order_that_reaches_the_venue_after_the_close_works_in_the_next_session()
+    {
+        // Sent 200 ms before the nine o'clock close with 500 ms of latency, so the venue first sees it 300 ms after the
+        // close. An instant at or after the close belongs to the next session, so the venue takes it for that session; it
+        // has never rested in the session that just ended and cannot have expired at its end.
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            Session = TradingSession.EndingAt(_eveningClose),
+            LatencyModel = LatencyModel.Uniform(TimeSpan.FromMilliseconds(500)),
+        });
+        LimitOrder? order = null;
+        sim.Quote(AtHour(20), 100.00m, 100.10m)
+            .At(AtHour(21) - 200, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99.50m), TimeInForce.Day)))
+            .Quote(AtHour(22), 99.30m, 99.40m)     // ten in the evening: the session the venue took it for
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Equal(sim.Px(99.50m), sim.SingleFill(order).LastPx);
+    }
+
+    [Fact]
     public void A_venue_that_never_closes_expires_a_day_order_when_the_date_rolls_over()
     {
         // Unchanged behaviour, and the default: what a crypto venue does with a DAY order, and what this engine did for
