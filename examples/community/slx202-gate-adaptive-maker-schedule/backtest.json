@@ -1,0 +1,63 @@
+{
+  "engine": {
+    "runId": "gate-adaptive-maker",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "GATE-1",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false
+    }
+  },
+  "venues": [
+    {
+      "venue": "GATE",
+      "omsType": "netting",
+      "accountType": "margin",
+      "baseCurrency": "USDT",
+      "startingBalances": ["100000 USDT"],
+      "defaultLeverage": 2,
+      "barExecution": "ohlcPath",
+      "fillModelSeed": 11,
+      "probFillOnLimit": 1,
+      "probSlippage": 0
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/GATE/BTC_USDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/GATE/BTC_USDT"
+    }
+  ],
+  "start": "2026-06-26T01:00:00Z",
+  "end": "2026-12-13T00:59:59Z",
+  "runtimeModules": [
+    {
+      "providerId": "slx202.gate",
+      "name": "AdaptiveMakerSchedule",
+      "payload": {
+        "orderScheduleId": "ADAPTIVE-MAKER",
+        "horizonBars": 4,
+        "atrFraction": 0.06
+      }
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "slx202.gate",
+      "name": "GateAdaptiveMakerStrategy",
+      "payload": {
+        "strategyId": "Adaptive-11",
+        "useHyphensInClientOrderIds": false,
+        "riskBudgetUsdt": 300,
+        "notionalCapUsdt": 25000
+      }
+    }
+  ]
+}
