@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add the Chaikin money flow (`ChaikinMoneyFlow`, factory key `CMF`).
+
 ## [1.0.1]
 
 ### Engine and SDK
