@@ -19,6 +19,7 @@ public class TrixNodeTests
         DocumentStrategy warming = Fixtures.RunBacktest(Document(), bars: Period).Strategy;
         Assert.Equal(false, warming.LastValues["trix:ready"]);
         Assert.False(warming.LastValues.ContainsKey("trix:value"));
+        Assert.Equal(Period + 1, Assert.Single(warming.Warmup).Needed);
 
         DocumentStrategy first = Fixtures.RunBacktest(Document(), bars: Period + 1).Strategy;
         Assert.Equal(true, first.LastValues["trix:ready"]);
