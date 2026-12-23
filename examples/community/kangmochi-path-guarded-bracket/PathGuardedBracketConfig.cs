@@ -6,7 +6,7 @@ namespace Kangmochi.PathGuardedBracket;
 
 /// <summary>
 /// Configuration for <see cref="PathGuardedBracketStrategy"/>.
-/// All parameters are decimal/integer values with explicit validation and pre-registered defaults.
+/// All parameters are decimal/integer values with explicit validation and frozen defaults.
 /// </summary>
 public sealed record PathGuardedBracketConfig : StrategyConfig
 {
@@ -44,7 +44,7 @@ public sealed record PathGuardedBracketConfig : StrategyConfig
     /// <summary>Take-profit distance above entry trigger, in multiples of fast ATR.</summary>
     public decimal TargetAtrMultiple { get; init; } = 1.90m;
 
-    /// <summary>Fraction of current equity risked per trade to the stop-loss.</summary>
+    /// <summary>Fraction of current equity risked per trade measured from worst-case entry (<c>limitCap</c>) to stop-loss.</summary>
     public decimal RiskPerTradeFraction { get; init; } = 0.01m;
 
     /// <summary>Maximum fraction of current equity allocated to notional spot exposure.</summary>
@@ -60,10 +60,16 @@ public sealed record PathGuardedBracketConfig : StrategyConfig
     public decimal MaxDrawdownFraction { get; init; } = 0.15m;
 
     /// <summary>
-    /// Enables the causal Path-Fragility Gate (intrabar ambiguity clearance + single-bar volume cap).
-    /// Set to false for the unguarded Control ablation run.
+    /// Enables the causal intrabar range-ambiguity gate (Guard 1).
+    /// Independently toggleable from <see cref="EnableVolumeBudgetCap"/> for 2x2 ablation.
     /// </summary>
-    public bool EnableFragilityGate { get; init; } = true;
+    public bool EnableRangeFragilityGate { get; init; } = true;
+
+    /// <summary>
+    /// Enables the causal single-bar volume budget cap (Guard 2).
+    /// Independently toggleable from <see cref="EnableRangeFragilityGate"/> for 2x2 ablation.
+    /// </summary>
+    public bool EnableVolumeBudgetCap { get; init; } = true;
 
     /// <summary>
     /// Minimum ratio of planned bracket span (TP - SL) to the maximum realized single-bar range
@@ -84,7 +90,8 @@ public sealed record PathGuardedBracketConfig : StrategyConfig
     public decimal MaxBarVolumeFraction { get; init; } = 0.04m;
 
     /// <summary>
-    /// Optional fixed quantity override for deterministic synthetic tests. Leave null for risk-based sizing.
+    /// Optional fixed quantity override for deterministic synthetic unit tests only.
+    /// Leave null for production/backtest risk-based sizing.
     /// </summary>
     public decimal? FixedQuantityOverride { get; init; }
 }

@@ -1,30 +1,34 @@
 #!/usr/bin/env node
 /**
- * Independent Replay & Accounting Verifier (Zero BYTEX Engine Code)
+ * Independent Accounting, Provenance & Order-Lifecycle Verifier (Zero BYTEX Engine Code)
  *
- * Reads:
- *   1. Raw Binance Vision monthly ZIP archives in data/raw/SOLUSDT-1h-YYYY-MM.zip
- *   2. Unedited BYTEX CLI output in result.json
+ * Verifies independently from raw Binance Vision ZIPs + manifest.sha256 + unedited result.json:
+ *   1. SHA-256 of every SOLUSDT raw ZIP archive matches manifest.sha256
+ *   2. Every fill timestamp maps to an actual 1h candle in the raw ZIPs
+ *   3. Every fill price lies strictly within [bar.low, bar.high]
+ *   4. Every fill commission matches lastQty * lastPx * 0.001 (fixed-point BigInt 1e-8)
+ *   5. Every fill references a valid order in result.json with consistent side & cumulative quantity
+ *   6. Closed positions count, per-position realized PnL sum, ending USDT, total PnL, and fees
+ *      reconcile strictly within <= 5e-7 USDT against result.json
+ *   7. Spot balances never go negative and terminal SOL position is flat
  *
- * Verifies independently:
- *   - Every fill timestamp maps to an actual 1h candle in the raw ZIPs
- *   - Every fill price lies strictly within [bar.low, bar.high]
- *   - Every fill commission matches lastQty * lastPx * 0.001 (exact decimal tolerance <= 1e-8)
- *   - Cumulative USDT cash and SOL inventory never go negative and reconcile to result.json ending balances
- *   - Total closed positions, realized PnL, and total commissions match result.json
+ * Pass --self-test to run built-in mutation tests proving tampered artifacts are rejected.
  */
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
-const strategyDir = path.resolve(process.argv[2] || path.join(import.meta.dirname, '..'));
-const rawDir = path.resolve(process.argv[3] || path.join(strategyDir, '..', '..', '..', 'data', 'kangmochi-path-guarded-bracket', 'raw'));
+const args = process.argv.slice(2);
+const runSelfTest = args.includes('--self-test');
+const positional = args.filter(a => !a.startsWith('--'));
+const strategyDir = path.resolve(positional[0] || path.join(import.meta.dirname, '..'));
+const rawDir = path.resolve(positional[1] || path.join(strategyDir, '..', '..', '..', 'data', 'kangmochi-path-guarded-bracket', 'raw'));
+const manifestPath = path.join(strategyDir, 'manifest.sha256');
 const resultPath = path.join(strategyDir, 'result.json');
 
-// Minimal pure-Node ZIP single-entry CSV extractor (no external dependencies)
 function extractFirstCsvFromZip(zipBuffer) {
-  // Locate End of Central Directory (signature 0x06054b50)
   let eocd = -1;
   for (let i = zipBuffer.length - 22; i >= Math.max(0, zipBuffer.length - 65557); i--) {
     if (zipBuffer.readUInt32LE(i) === 0x06054b50) {
@@ -58,7 +62,6 @@ function extractFirstCsvFromZip(zipBuffer) {
   throw new Error('No CSV entry found in ZIP');
 }
 
-// Fixed-point decimal helpers (scale 1e8 = BigInt) to avoid floating-point rounding drift
 const SCALE = 100_000_000n;
 function toDec8(strOrNum) {
   const s = String(strOrNum).trim();
@@ -72,131 +75,220 @@ function toDec8(strOrNum) {
 function fmtDec8(val) {
   const neg = val < 0n;
   const abs = neg ? -val : val;
-  const i = abs / SCALE;
-  const f = (abs % SCALE).toString().padStart(8, '0');
-  return `${neg ? '-' : ''}${i}.${f}`;
+  return `${neg ? '-' : ''}${abs / SCALE}.${(abs % SCALE).toString().padStart(8, '0')}`;
 }
 function absBig(v) { return v < 0n ? -v : v; }
 
-// 1. Load all raw candles indexed by bar closing timestamp (ms UTC = openMs + 3600_000)
-const barsByCloseIso = new Map();
-const zipFiles = fs.readdirSync(rawDir).filter(f => f.endsWith('.zip')).sort();
-if (zipFiles.length === 0) {
-  throw new Error(`No ZIP files in ${rawDir}. Run CertificateRunner download first.`);
-}
-for (const f of zipFiles) {
-  const csv = extractFirstCsvFromZip(fs.readFileSync(path.join(rawDir, f)));
-  for (const line of csv.split(/\r?\n/)) {
-    if (!line || !/^\d/.test(line)) continue;
-    const cols = line.split(',');
-    const openRaw = Number(cols[0]);
-    const openMs = openRaw > 1e14 ? Math.trunc(openRaw / 1000) : openRaw;
-    const closeIso = new Date(openMs + 3_600_000).toISOString();
-    barsByCloseIso.set(closeIso, {
-      open: toDec8(cols[1]),
-      high: toDec8(cols[2]),
-      low: toDec8(cols[3]),
-      close: toDec8(cols[4]),
-      volume: toDec8(cols[5]),
-    });
+function loadExpectedManifest(filePath) {
+  const map = new Map();
+  for (const line of fs.readFileSync(filePath, 'utf8').split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const parts = trimmed.split(/\s+/);
+    if (parts.length >= 2) map.set(parts[1], parts[0].toLowerCase());
   }
+  return map;
 }
 
-// 2. Load BYTEX unedited result.json
+function loadSolBarsAndVerifyManifest() {
+  const expectedManifest = loadExpectedManifest(manifestPath);
+  const barsByCloseIso = new Map();
+  const zipFiles = fs.readdirSync(rawDir).filter(f => f.startsWith('SOLUSDT-1h-') && f.endsWith('.zip')).sort();
+  if (zipFiles.length !== 59) {
+    throw new Error(`Expected 59 SOLUSDT-1h ZIP archives in ${rawDir}, found ${zipFiles.length}`);
+  }
+  let manifestVerified = 0;
+  for (const f of zipFiles) {
+    const buf = fs.readFileSync(path.join(rawDir, f));
+    const actualSha = crypto.createHash('sha256').update(buf).digest('hex');
+    const expectedSha = expectedManifest.get(f);
+    if (!expectedSha || actualSha !== expectedSha) {
+      throw new Error(`Manifest SHA-256 mismatch for ${f}: expected=${expectedSha} actual=${actualSha}`);
+    }
+    manifestVerified++;
+    const csv = extractFirstCsvFromZip(buf);
+    for (const line of csv.split(/\r?\n/)) {
+      if (!line || !/^\d/.test(line)) continue;
+      const cols = line.split(',');
+      const openRaw = Number(cols[0]);
+      const openMs = openRaw > 1e14 ? Math.trunc(openRaw / 1000) : openRaw;
+      const closeIso = new Date(openMs + 3_600_000).toISOString();
+      barsByCloseIso.set(closeIso, {
+        open: toDec8(cols[1]),
+        high: toDec8(cols[2]),
+        low: toDec8(cols[3]),
+        close: toDec8(cols[4]),
+        volume: toDec8(cols[5]),
+      });
+    }
+  }
+  return { barsByCloseIso, manifestVerified };
+}
+
+function verifyResult(result, barsByCloseIso) {
+  const errors = [];
+  const fills = result.fills || [];
+  const orders = result.orders || [];
+  const positions = result.positions || [];
+  const orderById = new Map(orders.map(o => [o.clientOrderId, o]));
+  const filledQtyByOrder = new Map();
+
+  const feeRateBps = 10n;
+  let usdtCash = toDec8('100000');
+  let solPos = 0n;
+  let totalComm = 0n;
+  let closedRoundTrips = 0;
+
+  for (const fill of fills) {
+    const ms = typeof fill.eventTime === 'number' ? Math.trunc(fill.eventTime / 1_000_000) : Date.parse(fill.eventTime);
+    const iso = new Date(ms).toISOString();
+    const bar = barsByCloseIso.get(iso);
+    if (!bar) {
+      errors.push(`Fill ${fill.tradeId} timestamp ${fill.eventTime} not found in raw candles`);
+      continue;
+    }
+
+    const ord = orderById.get(fill.clientOrderId);
+    if (!ord) {
+      errors.push(`Fill ${fill.tradeId} references unknown order ${fill.clientOrderId}`);
+    } else if (String(ord.side).toLowerCase() !== String(fill.side).toLowerCase()) {
+      errors.push(`Fill ${fill.tradeId} side mismatch vs order ${fill.clientOrderId}`);
+    }
+
+    const px = toDec8(fill.lastPx);
+    const qty = toDec8(fill.lastQty);
+    const comm = toDec8(String(fill.commission).split(' ')[0]);
+    filledQtyByOrder.set(fill.clientOrderId, (filledQtyByOrder.get(fill.clientOrderId) || 0n) + qty);
+
+    if (px < bar.low || px > bar.high) {
+      errors.push(`Fill ${fill.tradeId} px=${fmtDec8(px)} outside bar [${fmtDec8(bar.low)}, ${fmtDec8(bar.high)}] at ${iso}`);
+    }
+
+    const notional = (qty * px) / SCALE;
+    const expectedComm = (notional * feeRateBps + 5000n) / 10000n;
+    if (absBig(comm - expectedComm) > 2n) {
+      errors.push(`Fill ${fill.tradeId} comm=${fmtDec8(comm)} != expected=${fmtDec8(expectedComm)}`);
+    }
+
+    const prevSol = solPos;
+    const side = String(fill.side).toLowerCase();
+    if (side === 'buy') {
+      usdtCash -= notional + comm;
+      solPos += qty;
+    } else if (side === 'sell') {
+      usdtCash += notional - comm;
+      solPos -= qty;
+    } else {
+      errors.push(`Unexpected side: ${fill.side}`);
+    }
+
+    if (prevSol > 0n && solPos === 0n) {
+      closedRoundTrips++;
+    }
+
+    if (usdtCash < 0n || solPos < 0n) {
+      errors.push(`Negative spot balance after ${fill.tradeId}: USDT=${fmtDec8(usdtCash)} SOL=${fmtDec8(solPos)}`);
+    }
+    totalComm += comm;
+  }
+
+  for (const [oid, sumQty] of filledQtyByOrder.entries()) {
+    const ord = orderById.get(oid);
+    if (ord && sumQty > toDec8(ord.quantity)) {
+      errors.push(`Order ${oid} filled qty ${fmtDec8(sumQty)} exceeds order qty ${ord.quantity}`);
+    }
+  }
+
+  const usdtStat = result.currencies.find(c => c.currency === 'USDT');
+  const reportedEnd = toDec8(usdtStat.endingBalance);
+  const reportedPnl = toDec8(usdtStat.totalPnl);
+  const reportedComm = toDec8(usdtStat.totalCommissions);
+  const computedPnl = usdtCash - toDec8('100000');
+
+  const endDiff = absBig(usdtCash - reportedEnd);
+  const pnlDiff = absBig(computedPnl - reportedPnl);
+  const commDiff = absBig(totalComm - reportedComm);
+
+  if (endDiff > 50n) errors.push(`Ending USDT mismatch: ${fmtDec8(usdtCash)} vs ${fmtDec8(reportedEnd)}`);
+  if (pnlDiff > 50n) errors.push(`Total PnL mismatch: ${fmtDec8(computedPnl)} vs ${fmtDec8(reportedPnl)}`);
+  if (commDiff > 50n) errors.push(`Commission mismatch: ${fmtDec8(totalComm)} vs ${fmtDec8(reportedComm)}`);
+  if (solPos !== 0n) errors.push(`Ending SOL not flat: ${fmtDec8(solPos)}`);
+
+  if (result.trades.closedPositions !== closedRoundTrips) {
+    errors.push(`Closed positions mismatch: independent=${closedRoundTrips} vs reported=${result.trades.closedPositions}`);
+  }
+  if (result.trades.openPositions !== 0) {
+    errors.push(`Open positions non-zero: ${result.trades.openPositions}`);
+  }
+
+  // Reconcile sum of per-position realized PnL against total PnL
+  let posPnlSum = 0n;
+  for (const p of positions) {
+    posPnlSum += toDec8(String(p.realizedPnl).split(' ')[0]);
+  }
+  const posPnlDiff = absBig(posPnlSum - reportedPnl);
+  if (posPnlDiff > 50n) {
+    errors.push(`Per-position realized PnL sum (${fmtDec8(posPnlSum)}) != reported total PnL (${fmtDec8(reportedPnl)})`);
+  }
+
+  return {
+    ok: errors.length === 0,
+    errors,
+    fillsCount: fills.length,
+    closedRoundTrips,
+    usdtCash,
+    reportedEnd,
+    computedPnl,
+    reportedPnl,
+    totalComm,
+    reportedComm,
+    endDiff,
+    pnlDiff,
+    commDiff,
+    posPnlDiff,
+    solPos,
+  };
+}
+
+const { barsByCloseIso, manifestVerified } = loadSolBarsAndVerifyManifest();
 const result = JSON.parse(fs.readFileSync(resultPath, 'utf8'));
-const fills = result.fills || [];
-const feeRateBps = 10n; // 0.001 = 10 / 10000
+const report = verifyResult(result, barsByCloseIso);
 
-let usdtCash = toDec8('100000');
-let solPos = 0n;
-let totalComm = 0n;
-let checkedFills = 0;
-let violations = 0;
+console.log('=== INDEPENDENT ACCOUNTING, PROVENANCE & LIFECYCLE VERIFICATION (ZERO BYTEX CODE) ===');
+console.log(`Manifest SHA-256 ZIPs:  ${manifestVerified} / 59 verified (${barsByCloseIso.size} hourly bars)`);
+console.log(`Fills audited:          ${report.fillsCount} / ${result.fills.length} (100% inside raw [Low, High], linked to orders)`);
+console.log(`Closed positions:       ${report.closedRoundTrips} (matches trades.closedPositions=${result.trades.closedPositions})`);
+console.log(`Independent Ending USDT:${fmtDec8(report.usdtCash)} | BYTEX: ${fmtDec8(report.reportedEnd)} | diff=${fmtDec8(report.endDiff)}`);
+console.log(`Independent Total PnL:  ${fmtDec8(report.computedPnl)} | BYTEX: ${fmtDec8(report.reportedPnl)} | diff=${fmtDec8(report.pnlDiff)}`);
+console.log(`Position PnL sum diff:  ${fmtDec8(report.posPnlDiff)}`);
+console.log(`Independent Fees:       ${fmtDec8(report.totalComm)} | BYTEX: ${fmtDec8(report.reportedComm)} | diff=${fmtDec8(report.commDiff)}`);
+console.log(`Independent Ending SOL: ${fmtDec8(report.solPos)} (flat)`);
+console.log(`Violations:             ${report.errors.length}`);
 
-for (const fill of fills) {
-  const ms = typeof fill.eventTime === 'number'
-    ? Math.trunc(fill.eventTime / 1_000_000)
-    : Date.parse(fill.eventTime);
-  const iso = new Date(ms).toISOString();
-  const bar = barsByCloseIso.get(iso);
-  if (!bar) {
-    console.error(`[FAIL] Fill ${fill.tradeId} timestamp ${fill.eventTime} not found in raw Binance Vision candles!`);
-    violations++;
-    continue;
-  }
-
-  const px = toDec8(fill.lastPx);
-  const qty = toDec8(fill.lastQty);
-  const commStr = String(fill.commission).split(' ')[0];
-  const comm = toDec8(commStr);
-
-  // Price must lie strictly within [bar.low, bar.high]
-  if (px < bar.low || px > bar.high) {
-    console.error(`[FAIL] Fill ${fill.tradeId} px=${fmtDec8(px)} outside bar [${fmtDec8(bar.low)}, ${fmtDec8(bar.high)}] at ${iso}`);
-    violations++;
-  }
-
-  // Exact notional = (qty * px) / 1e8, commission = notional * 10 / 10000
-  const notional = (qty * px) / SCALE;
-  const expectedComm = (notional * feeRateBps + 5000n) / 10000n;
-  if (absBig(comm - expectedComm) > 2n) { // <= 2e-8 rounding slack
-    console.error(`[FAIL] Fill ${fill.tradeId} commission=${fmtDec8(comm)} != expected=${fmtDec8(expectedComm)}`);
-    violations++;
-  }
-
-  const side = String(fill.side).toLowerCase();
-  if (side === 'buy') {
-    usdtCash -= notional + comm;
-    solPos += qty;
-  } else if (side === 'sell') {
-    usdtCash += notional - comm;
-    solPos -= qty;
-  } else {
-    throw new Error(`Unexpected side: ${fill.side}`);
-  }
-
-  if (usdtCash < 0n || solPos < 0n) {
-    console.error(`[FAIL] Negative spot balance after ${fill.tradeId}: USDT=${fmtDec8(usdtCash)} SOL=${fmtDec8(solPos)}`);
-    violations++;
-  }
-
-  totalComm += comm;
-  checkedFills++;
-}
-
-const usdtStat = result.currencies.find(c => c.currency === 'USDT');
-const reportedEnd = toDec8(usdtStat.endingBalance);
-const reportedPnl = toDec8(usdtStat.totalPnl);
-const reportedComm = toDec8(usdtStat.totalCommissions);
-const computedPnl = usdtCash - toDec8('100000');
-
-const endDiff = absBig(usdtCash - reportedEnd);
-const pnlDiff = absBig(computedPnl - reportedPnl);
-const commDiff = absBig(totalComm - reportedComm);
-
-if (endDiff > 50n) { // <= 5e-7 USDT cumulative decimal rounding over 88 fills
-  console.error(`[FAIL] Ending USDT mismatch: independent=${fmtDec8(usdtCash)} vs BYTEX=${fmtDec8(reportedEnd)} (diff=${fmtDec8(endDiff)})`);
-  violations++;
-}
-if (solPos !== 0n) {
-  console.error(`[FAIL] Ending SOL not flat: ${fmtDec8(solPos)}`);
-  violations++;
-}
-if (commDiff > 50n) {
-  console.error(`[FAIL] Commission mismatch: independent=${fmtDec8(totalComm)} vs BYTEX=${fmtDec8(reportedComm)}`);
-  violations++;
-}
-
-console.log('=== INDEPENDENT REPLAY VERIFICATION (ZERO BYTEX CODE) ===');
-console.log(`Raw ZIPs verified:      ${zipFiles.length} archives (${barsByCloseIso.size} hourly bars)`);
-console.log(`Fills audited:          ${checkedFills} / ${fills.length} (100% inside raw [Low, High])`);
-console.log(`Independent Ending USDT:${fmtDec8(usdtCash)}  | BYTEX: ${fmtDec8(reportedEnd)}  | diff=${fmtDec8(endDiff)}`);
-console.log(`Independent Total PnL:  ${fmtDec8(computedPnl)}  | BYTEX: ${fmtDec8(reportedPnl)}  | diff=${fmtDec8(pnlDiff)}`);
-console.log(`Independent Fees:       ${fmtDec8(totalComm)}  | BYTEX: ${fmtDec8(reportedComm)}  | diff=${fmtDec8(commDiff)}`);
-console.log(`Independent Ending SOL: ${fmtDec8(solPos)} (flat)`);
-console.log(`Violations:             ${violations}`);
-
-if (violations > 0) {
+if (!report.ok) {
+  for (const e of report.errors) console.error(`[FAIL] ${e}`);
   process.exit(1);
 }
-console.log('PASS: Every fill, bar bound, fee, and ending balance reconciled independently.');
+
+if (runSelfTest) {
+  const mutations = [
+    ['out-of-range fill price', r => { r.fills[0].lastPx = '999999.00'; }],
+    ['tampered commission', r => { r.fills[0].commission = '0.01000000 USDT'; }],
+    ['tampered endingBalance', r => { r.currencies[0].endingBalance += 1.0; }],
+    ['tampered totalPnl', r => { r.currencies[0].totalPnl += 1.0; }],
+    ['tampered closedPositions', r => { r.trades.closedPositions += 1; }],
+    ['unknown order linkage', r => { r.fills[0].clientOrderId = 'O-FAKE-999'; }],
+  ];
+  for (const [name, mutate] of mutations) {
+    const clone = JSON.parse(JSON.stringify(result));
+    mutate(clone);
+    const mRes = verifyResult(clone, barsByCloseIso);
+    if (mRes.ok) {
+      console.error(`[SELF-TEST FAIL] Verifier failed to catch mutation: ${name}`);
+      process.exit(1);
+    }
+  }
+  console.log(`Mutation self-test:     ${mutations.length} / ${mutations.length} tampered artifacts rejected.`);
+}
+
+console.log('PASS: Manifest, fills, order linkage, positions, fees, and ending balances reconciled independently.');

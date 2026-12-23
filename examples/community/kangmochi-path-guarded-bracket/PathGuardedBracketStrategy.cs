@@ -15,7 +15,7 @@ namespace Kangmochi.PathGuardedBracket;
 
 /// <summary>
 /// Volatility-compression breakout strategy using venue-native OTO/OCO StopLimit brackets
-/// guarded by causal intrabar path-fragility and single-bar volume budget checks.
+/// guarded by independently toggleable causal intrabar path-fragility and single-bar volume budget checks.
 /// </summary>
 public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConfig>
 {
@@ -45,9 +45,13 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
 
     public int BracketsSubmitted { get; private set; }
 
-    public int SkippedByFragilityGate { get; private set; }
+    public int SkippedByRangeGate { get; private set; }
+
+    public int SkippedByZeroVolume { get; private set; }
 
     public int CappedByVolumeGuard { get; private set; }
+
+    public int PartialEntriesCanceled { get; private set; }
 
     public int ExpiredEntries { get; private set; }
 
@@ -86,8 +90,10 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
         _drawdownHalted = false;
         SetupsConsidered = 0;
         BracketsSubmitted = 0;
-        SkippedByFragilityGate = 0;
+        SkippedByRangeGate = 0;
+        SkippedByZeroVolume = 0;
         CappedByVolumeGuard = 0;
+        PartialEntriesCanceled = 0;
         ExpiredEntries = 0;
         TimeStoppedPositions = 0;
         DrawdownHaltedBars = 0;
@@ -95,7 +101,7 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
 
     protected override void OnBar(Bar bar)
     {
-        if (_instrument is null)
+        if (_instrument is null || bar.IsRevision)
         {
             return;
         }
@@ -107,7 +113,7 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
         decimal range = high - low;
         decimal volume = bar.Volume.Value;
 
-        // Strictly causal rolling history updated only on closed bars.
+        // Strictly causal rolling history updated only on closed, non-revision bars.
         EnqueueBounded(_recentHighs, high, Config.BreakoutLookback);
         EnqueueBounded(_recentRanges, range, Config.ContextWindow);
         EnqueueBounded(_recentVolumes, volume, Config.ContextWindow);
@@ -126,9 +132,18 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
         bool isFlat = Portfolio.IsFlat(Config.MarketKey);
         IReadOnlyList<Order> openOrders = Cache.OrdersOpen(marketKey: Config.MarketKey, strategyId: StrategyId);
 
-        // 1. Manage open position time-stop.
+        // 1. Manage open position: enforce OTO entry closure (never leave a partial fill unprotected) & time-stop.
         if (!isFlat)
         {
+            foreach (Order open in openOrders)
+            {
+                if (open.Contingency == ContingencyType.Oto && open.IsOpen && open.FilledQuantity.Value > 0m)
+                {
+                    CancelOrder(open);
+                    PartialEntriesCanceled++;
+                }
+            }
+
             _entryPlacedBar = null;
             _positionOpenedBar ??= _barIndex;
             if (_barIndex - _positionOpenedBar.Value >= Config.MaxHoldBars)
@@ -216,8 +231,8 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
 
         SetupsConsidered++;
 
-        // 5. Original Causal Risk Rule: Path-Fragility Gate (Intrabar Ambiguity Clearance).
-        if (Config.EnableFragilityGate)
+        // 5. Guard 1 (Causal Intrabar Range-Ambiguity Gate).
+        if (Config.EnableRangeFragilityGate)
         {
             decimal recentMaxRange = MaxOf(_recentRanges);
             decimal recentMedianRange = MedianOf(_recentRanges);
@@ -229,12 +244,12 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
 
             if (tooNarrowVsMaxBar || legTooNarrowVsMedianBar)
             {
-                SkippedByFragilityGate++;
+                SkippedByRangeGate++;
                 return;
             }
         }
 
-        // 6. Risk-based position sizing + causal single-bar volume budget cap.
+        // 6. Risk-based position sizing using worst-case entry price (limitCap - stopLoss).
         decimal qtyDecimal;
         if (Config.FixedQuantityOverride is { } fixedQty)
         {
@@ -242,31 +257,35 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
         }
         else
         {
-            decimal riskPerUnit = trigger - stopLoss;
-            if (riskPerUnit <= 0m || equity <= 0m)
+            decimal worstCaseRiskPerUnit = limitCap - stopLoss;
+            if (worstCaseRiskPerUnit <= 0m || equity <= 0m)
             {
                 return;
             }
 
             decimal freeQuote = FreeQuoteBalance();
-            decimal riskQty = (equity * Config.RiskPerTradeFraction) / riskPerUnit;
+            decimal riskQty = (equity * Config.RiskPerTradeFraction) / worstCaseRiskPerUnit;
             decimal notionalQty = (equity * Config.MaxNotionalFraction) / limitCap;
             decimal feeBuffer = 1m + Math.Max(_instrument.TakerFee, _instrument.MakerFee) + 0.002m;
             decimal affordableQty = freeQuote / (limitCap * feeBuffer);
             qtyDecimal = Math.Min(riskQty, Math.Min(notionalQty, affordableQty));
         }
 
-        if (Config.EnableFragilityGate)
+        // 7. Guard 2 (Causal Single-Bar Volume Budget Cap).
+        if (Config.EnableVolumeBudgetCap)
         {
             decimal medianVol = MedianOf(_recentVolumes);
-            if (medianVol > 0m)
+            if (medianVol <= 0m)
             {
-                decimal volCap = medianVol * Config.MaxBarVolumeFraction;
-                if (qtyDecimal > volCap)
-                {
-                    qtyDecimal = volCap;
-                    CappedByVolumeGuard++;
-                }
+                SkippedByZeroVolume++;
+                return;
+            }
+
+            decimal volCap = medianVol * Config.MaxBarVolumeFraction;
+            if (qtyDecimal > volCap)
+            {
+                qtyDecimal = volCap;
+                CappedByVolumeGuard++;
             }
         }
 
@@ -300,6 +319,21 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
         SubmitOrderList(bracket);
         BracketsSubmitted++;
         _entryPlacedBar = _barIndex;
+    }
+
+    protected override void OnOrderFilled(OrderFilled e)
+    {
+        // Critical OTO protection invariant: if a resting OTO entry is partially filled (e.g., under BarVolumeShare),
+        // cancel the unfilled remainder immediately so SimulatedExchange.HandleContingencyOnClose activates and
+        // resizes the linked OCO Stop-Loss and Take-Profit legs to the exact filled quantity.
+        Order? order = Cache.Order(e.ClientOrderId);
+        if (order is not null &&
+            order.Contingency == ContingencyType.Oto &&
+            order.Status == OrderStatus.PartiallyFilled)
+        {
+            CancelOrder(order);
+            PartialEntriesCanceled++;
+        }
     }
 
     protected override void OnPositionOpened(PositionOpened e) => _positionOpenedBar = _barIndex;
@@ -410,6 +444,13 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
     private static PathGuardedBracketConfig ValidateConfig(PathGuardedBracketConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
+        if (config.CandleSeries.MarketKey != config.MarketKey)
+        {
+            throw new ArgumentException(
+                $"CandleSeries market {config.CandleSeries.MarketKey} does not match strategy MarketKey {config.MarketKey}.",
+                nameof(config));
+        }
+
         ArgumentOutOfRangeException.ThrowIfLessThan(config.TrendEmaPeriod, 2);
         ArgumentOutOfRangeException.ThrowIfLessThan(config.FastAtrPeriod, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(config.SlowAtrPeriod, config.FastAtrPeriod);
@@ -432,5 +473,5 @@ public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConf
     public string DiagnosticSummary() =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"setups={SetupsConsidered} submitted={BracketsSubmitted} skippedFragile={SkippedByFragilityGate} cappedVol={CappedByVolumeGuard} expired={ExpiredEntries} timeStopped={TimeStoppedPositions} ddHaltedBars={DrawdownHaltedBars}");
+            $"setups={SetupsConsidered} submitted={BracketsSubmitted} skippedRange={SkippedByRangeGate} skippedZeroVol={SkippedByZeroVolume} cappedVol={CappedByVolumeGuard} partialCanceled={PartialEntriesCanceled} expired={ExpiredEntries} timeStopped={TimeStoppedPositions} ddHaltedBars={DrawdownHaltedBars}");
 }

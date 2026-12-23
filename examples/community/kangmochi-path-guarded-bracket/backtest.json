@@ -31,7 +31,6 @@
   "data": [
     {
       "catalogPath": "./data/kangmochi-path-guarded-bracket/catalog-snapshot",
-      "catalogRevision": "BA4EE475299E368E6AEB2302865D2DF649D405B4FCB7E14AA764B93BCDBCA23F",
       "dataKind": "bars",
       "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/1/last/provider"
     }
@@ -59,7 +58,8 @@
         "entryExpiryBars": 6,
         "maxHoldBars": 48,
         "maxDrawdownFraction": 0.15,
-        "enableFragilityGate": true,
+        "enableRangeFragilityGate": true,
+        "enableVolumeBudgetCap": true,
         "minBracketToRecentMaxRange": 1.25,
         "minLegToMedianRange": 1.50,
         "maxBarVolumeFraction": 0.04
