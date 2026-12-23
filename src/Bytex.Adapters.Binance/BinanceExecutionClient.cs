@@ -643,6 +643,15 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             return null;
         }
 
+        // workingType takes MARK_PRICE or CONTRACT_PRICE and nothing else. An index-price or bid/ask trigger has no
+        // field to travel in, and sending it as CONTRACT_PRICE would fire on the last-trade wick it was chosen to ignore.
+        if (_futures && order.TriggerType is TriggerType.IndexPrice or TriggerType.BidAsk)
+        {
+            error = $"Binance {_config.AccountType} triggers a stop on the mark price or the contract (last) price only, "
+                + $"and this order asks for {order.TriggerType}. Use MarkPrice or LastPrice, or emulate the trigger.";
+            return null;
+        }
+
         Dictionary<string, string> q = new()
         {
             ["symbol"] = instrument.RawSymbol.Value,

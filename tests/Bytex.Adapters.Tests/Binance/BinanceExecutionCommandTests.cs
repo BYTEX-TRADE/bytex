@@ -108,6 +108,28 @@ public sealed class BinanceExecutionCommandTests
         Assert.Equal("MARK_PRICE", Assert.Single(rig.Server.Requests).Query("workingType"));
     }
 
+    /// <summary>
+    /// <b>A trigger source the futures venue cannot watch is refused, not swapped for the contract price.</b>
+    /// workingType takes MARK_PRICE or CONTRACT_PRICE and nothing else, so an index-price or bid/ask stop has no
+    /// field to travel in. Sent as CONTRACT_PRICE it would trigger on a last-trade wick the strategy chose the index
+    /// to ignore.
+    /// </summary>
+    [Theory]
+    [InlineData(TriggerType.IndexPrice)]
+    [InlineData(TriggerType.BidAsk)]
+    public async Task A_futures_stop_on_a_trigger_the_venue_cannot_watch_is_refused_locally(TriggerType trigger)
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        rig.Routes.On("POST", "/fapi/v1/order", AckJson);
+        Order order = rig.Orders.StopMarket(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(24_000m), trigger);
+
+        await rig.SubmitAsync(order);
+
+        Assert.Empty(rig.Server.RequestsTo("/fapi/v1/order"));
+        OrderRejected rejected = Assert.IsType<OrderRejected>(rig.Sink.AllOrderEvents.Last());
+        Assert.Contains(trigger.ToString(), rejected.Reason);
+    }
+
     [Fact]
     public async Task A_successful_submission_emits_only_OrderSubmitted_because_acceptance_comes_from_the_user_stream()
     {
