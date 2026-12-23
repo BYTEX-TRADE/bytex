@@ -1,0 +1,373 @@
+{
+    "candleSeriesDefinitions": [
+        {
+            "aggregation": "minute",
+            "instrument": "primary",
+            "priceType": "last",
+            "ref": "main",
+            "source": "provider",
+            "step": 1
+        }
+    ],
+    "description": "Long only. Waits for Bollinger bandwidth to stay compressed, then enters only when a bullish pin bar closes above the band middle while ADX and plus DI say directional pressure is already up. This is a volatility compression release rule, not a moving average cross, range breakout, or support bounce.",
+    "edges": [
+        {
+            "from": "bars:bars",
+            "to": "bb:bars"
+        },
+        {
+            "from": "bars:bars",
+            "to": "adx:bars"
+        },
+        {
+            "from": "bars:bars",
+            "to": "atr:bars"
+        },
+        {
+            "from": "bars:bars",
+            "to": "engulf:bars"
+        },
+        {
+            "from": "bb:width",
+            "to": "widthLow:a"
+        },
+        {
+            "from": "widthLow:out",
+            "to": "widthHeld:in"
+        },
+        {
+            "from": "bars:close",
+            "to": "closeAboveMid:a"
+        },
+        {
+            "from": "bb:middle",
+            "to": "closeAboveMid:b"
+        },
+        {
+            "from": "adx:plusDi",
+            "to": "trendUp:a"
+        },
+        {
+            "from": "adx:minusDi",
+            "to": "trendUp:b"
+        },
+        {
+            "from": "adx:value",
+            "to": "adxStrong:a"
+        },
+        {
+            "from": "widthHeld:out",
+            "to": "entryCore:a"
+        },
+        {
+            "from": "engulf:out",
+            "to": "entryCore:b"
+        },
+        {
+            "from": "closeAboveMid:out",
+            "to": "entryCore:c"
+        },
+        {
+            "from": "trendUp:out",
+            "to": "entryCore:d"
+        },
+        {
+            "from": "entryCore:out",
+            "to": "entry:a"
+        },
+        {
+            "from": "adxStrong:out",
+            "to": "entry:b"
+        },
+        {
+            "from": "cooldown:ok",
+            "to": "entry:c"
+        },
+        {
+            "from": "dailyLoss:ok",
+            "to": "entry:d"
+        },
+        {
+            "from": "entry:out",
+            "to": "buy:trigger"
+        },
+        {
+            "from": "bb:lower",
+            "to": "buy:stop"
+        },
+        {
+            "from": "atr:value",
+            "to": "buy:atr"
+        },
+        {
+            "from": "buy:position",
+            "to": "protect:position"
+        },
+        {
+            "from": "bb:lower",
+            "to": "protect:stopLevel"
+        },
+        {
+            "from": "atr:value",
+            "to": "protect:atr"
+        }
+    ],
+    "id": "squeeze-release-rejection",
+    "instruments": [
+        {
+            "marketKey": "bx-market:v2/SIM/BTCUSDT",
+            "ref": "primary"
+        }
+    ],
+    "metadata": {
+        "difficulty": "simple",
+        "marketRegime": "ranging",
+        "runMode": "constant",
+        "tags": [
+            "volatility",
+            "squeeze",
+            "pin-bar",
+            "community"
+        ]
+    },
+    "modes": {
+        "live": {
+            "allowAiAnnotationConditions": false
+        }
+    },
+    "name": "Squeeze release rejection",
+    "nodes": [
+        {
+            "id": "bars",
+            "params": {
+                "candleSeries": "main"
+            },
+            "type": "data.bars"
+        },
+        {
+            "id": "bb",
+            "params": {
+                "k": 2,
+                "period": 20
+            },
+            "type": "ind.bbands"
+        },
+        {
+            "id": "adx",
+            "params": {
+                "period": 14
+            },
+            "type": "ind.adx"
+        },
+        {
+            "id": "atr",
+            "params": {
+                "period": 14
+            },
+            "type": "ind.atr"
+        },
+        {
+            "id": "widthLow",
+            "params": {
+                "op": "lt",
+                "value": {
+                    "$param": "squeezeWidth"
+                }
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "widthHeld",
+            "params": {
+                "bars": {
+                    "$param": "squeezeBars"
+                }
+            },
+            "type": "cond.holdFor"
+        },
+        {
+            "id": "engulf",
+            "params": {
+                "direction": "bullish",
+                "wickRatio": "0.5",
+                "bodyMax": "0.4"
+            },
+            "type": "cond.pattern.pinBar"
+        },
+        {
+            "id": "closeAboveMid",
+            "params": {
+                "op": "gt"
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "trendUp",
+            "params": {
+                "op": "gt"
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "adxStrong",
+            "params": {
+                "op": "gt",
+                "value": {
+                    "$param": "adxFloor"
+                }
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "entryCore",
+            "type": "cond.all"
+        },
+        {
+            "id": "cooldown",
+            "params": {
+                "afterAnyClose": false,
+                "bars": 60
+            },
+            "type": "risk.cooldown"
+        },
+        {
+            "id": "dailyLoss",
+            "params": {
+                "limit": "2",
+                "unit": "percentOfBalance"
+            },
+            "type": "risk.dailyLoss"
+        },
+        {
+            "id": "entry",
+            "type": "cond.all"
+        },
+        {
+            "id": "buy",
+            "params": {
+                "onlyWhenFlat": true,
+                "orderType": "market",
+                "side": "buy",
+                "sizing": {
+                    "maxPercentOfBalance": "20",
+                    "mode": "riskPercent",
+                    "value": {
+                        "$param": "riskPct"
+                    }
+                }
+            },
+            "type": "act.order"
+        },
+        {
+            "id": "protect",
+            "params": {
+                "stop": {
+                    "anchor": "level",
+                    "offset": {
+                        "unit": "atr",
+                        "value": {
+                            "$param": "stopAtr"
+                        }
+                    }
+                },
+                "target": {
+                    "unit": "r",
+                    "value": "2"
+                },
+                "timeStopBars": 240,
+                "trail": {
+                    "afterR": "1",
+                    "enabled": true,
+                    "to": "atr",
+                    "value": "1"
+                }
+            },
+            "type": "risk.exit"
+        }
+    ],
+    "parameters": [
+        {
+            "label": "Max Bollinger width ratio",
+            "max": "0.2",
+            "min": "0.001",
+            "name": "squeezeWidth",
+            "step": "0.001",
+            "type": "decimal",
+            "value": "0.02"
+        },
+        {
+            "label": "Compression hold (bars)",
+            "max": "500",
+            "min": "5",
+            "name": "squeezeBars",
+            "step": "1",
+            "type": "int",
+            "value": "30"
+        },
+        {
+            "label": "Minimum ADX",
+            "max": "60",
+            "min": "5",
+            "name": "adxFloor",
+            "step": "1",
+            "type": "decimal",
+            "value": "20"
+        },
+        {
+            "label": "Risk per trade (%)",
+            "max": "5",
+            "min": "0.1",
+            "name": "riskPct",
+            "step": "0.1",
+            "type": "decimal",
+            "value": "0.5"
+        },
+        {
+            "label": "Stop buffer under lower band (ATR)",
+            "max": "3",
+            "min": "0.1",
+            "name": "stopAtr",
+            "step": "0.1",
+            "type": "decimal",
+            "value": "0.5"
+        }
+    ],
+    "phases": [
+        {
+            "id": "entry",
+            "initial": true,
+            "name": "Entry",
+            "nodes": [
+                "widthLow",
+                "widthHeld",
+                "engulf",
+                "closeAboveMid",
+                "trendUp",
+                "adxStrong",
+                "entryCore",
+                "entry"
+            ]
+        },
+        {
+            "id": "manage",
+            "name": "In position",
+            "nodes": []
+        }
+    ],
+    "repeat": {
+        "enabled": true
+    },
+    "schemaVersion": "2.0",
+    "transitions": [
+        {
+            "from": "entry",
+            "on": "buy:filled",
+            "to": "manage"
+        },
+        {
+            "from": "manage",
+            "on": "protect:closed",
+            "to": "entry"
+        }
+    ]
+}

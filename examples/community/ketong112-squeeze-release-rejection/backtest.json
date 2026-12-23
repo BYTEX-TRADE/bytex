@@ -1,0 +1,45 @@
+{
+    "data": [
+        {
+            "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+            "catalogPath": "./catalog",
+            "dataKind": "bars"
+        }
+    ],
+    "engine": {
+        "runId": "squeeze-release-rejection",
+        "tradingRuntime": {
+            "environment": "backtest",
+            "loadState": false,
+            "moduleHostId": "BACKTESTER-001",
+            "orderCoordinator": {
+                "logEvents": false
+            },
+            "saveState": false
+        }
+    },
+    "outputDirectory": "./reports",
+    "strategies": [
+        {
+            "name": "Squeeze release rejection",
+            "payload": {
+                "documentPath": "./examples/community/ketong112-squeeze-release-rejection/strategy.json",
+                "parameterOverrides": {},
+                "strategyId": "SqueezeReleaseEngulfing-001"
+            },
+            "providerId": "bytex.document"
+        }
+    ],
+    "venues": [
+        {
+            "accountType": "cash",
+            "barExecution": "ohlcPath",
+            "omsType": "netting",
+            "startingBalances": [
+                "1000000 USDT",
+                "10 BTC"
+            ],
+            "venue": "SIM"
+        }
+    ]
+}
