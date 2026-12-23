@@ -345,12 +345,14 @@ public sealed class MarketArchive
     {
         UnixNanos highest = default;
         string highestFile = string.Empty;
+        int highestOrder = -1;
         bool any = false;
 
         // A lower bound can clip several segments to the same starting instant.
         // Use the journal order to break that tie, never the older file bound.
-        foreach (ArchiveSegment segment in Published(kind, key)
-            .OrderBy(s => Math.Max(start?.Value ?? long.MinValue, s.Start)))
+        foreach ((ArchiveSegment segment, int order) in Published(kind, key)
+            .Select((segment, order) => (segment, order))
+            .OrderBy(entry => Math.Max(start?.Value ?? long.MinValue, entry.segment.Start)))
         {
             string file = segment.ObjectKey;
             if (!Overlaps(segment, start, end))
@@ -379,7 +381,7 @@ public sealed class MarketArchive
             {
                 ct.ThrowIfCancellationRequested();
                 UnixNanos t = ts(item);
-                if (any && t < highest)
+                if (any && (t < highest || (t == highest && order < highestOrder)))
                 {
                     throw new InvalidOperationException(
                         $"The catalog's files for {kind}/{key} overlap in time: {NameOf(file)} holds "
@@ -392,6 +394,7 @@ public sealed class MarketArchive
 
                 highest = t;
                 highestFile = file;
+                highestOrder = order;
                 any = true;
                 yield return item;
             }
