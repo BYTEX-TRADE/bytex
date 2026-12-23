@@ -102,6 +102,30 @@ public sealed class SandboxRestoreTests
 
     private static decimal Usdt(Account account) => account.Balances[Currencies.USDT].Total.Amount;
 
+    [Theory]
+    [InlineData(TimeInForce.AtTheOpen)]
+    [InlineData(TimeInForce.AtTheClose)]
+    public async Task Restoring_a_market_order_with_auction_time_in_force_is_refused_up_front(TimeInForce tif)
+    {
+        SandboxRestoreConfig restore = new()
+        {
+            Orders =
+            [
+                new SandboxRestoredOrder
+                {
+                    ClientOrderId = "O-MKT-BELL",
+                    MarketKey = "bx-market:v2/FAKE/BTCUSDT-PERP",
+                    Side = OrderSide.Buy,
+                    Type = OrderType.Market,
+                    Quantity = 0.1m,
+                    TimeInForce = tif,
+                },
+            ],
+        };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(Sandbox(restore)));
+    }
+
     [Fact]
     public async Task A_restarted_node_holds_the_position_as_its_strategys_own_with_its_stop_and_target_open()
     {
