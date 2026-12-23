@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "bcrative4-exhaustion-guard-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "0 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Exhaustion guard pullback",
+      "payload": {
+        "documentPath": "examples/community/BCrative4-exhaustion-guard-pullback/strategy.json",
+        "strategyId": "ExhaustionGuard-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
