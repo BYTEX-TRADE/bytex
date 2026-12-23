@@ -19,6 +19,7 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
         ["VWAP"] = _ => new VolumeWeightedAveragePrice(),
         ["RSI"] = p => new RelativeStrengthIndex(Int(p, "period", RelativeStrengthIndex.DefaultPeriod), PriceTypeOf(p)),
         ["MACD"] = p => new MovingAverageConvergenceDivergence(Int(p, "fast", MovingAverageConvergenceDivergence.DefaultFastPeriod), Int(p, "slow", MovingAverageConvergenceDivergence.DefaultSlowPeriod), Int(p, "signal", MovingAverageConvergenceDivergence.DefaultSignalPeriod), PriceTypeOf(p)),
+        ["PPO"] = p => new PercentagePriceOscillator(Int(p, "fast", PercentagePriceOscillator.DefaultFastPeriod), Int(p, "slow", PercentagePriceOscillator.DefaultSlowPeriod), Int(p, "signal", PercentagePriceOscillator.DefaultSignalPeriod), PriceTypeOf(p)),
         ["ROC"] = p => new RateOfChange(Int(p, "period", RateOfChange.DefaultPeriod), PriceTypeOf(p)),
         ["STOCH"] = p => new Stochastics(Int(p, "k", Stochastics.DefaultKPeriod), Int(p, "d", Stochastics.DefaultDPeriod)),
         ["OBV"] = _ => new OnBalanceVolume(),

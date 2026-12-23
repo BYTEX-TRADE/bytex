@@ -26,6 +26,7 @@ internal static class Check
         VolumeWeightedAveragePrice vwap => [vwap.Value],
         RelativeStrengthIndex rsi => [rsi.Value],
         MovingAverageConvergenceDivergence macd => [macd.Value, macd.Signal, macd.Histogram],
+        PercentagePriceOscillator ppo => [ppo.Value, ppo.Signal, ppo.Histogram],
         RateOfChange roc => [roc.Value],
         Stochastics stoch => [stoch.ValueK, stoch.ValueD],
         OnBalanceVolume obv => [obv.Value],

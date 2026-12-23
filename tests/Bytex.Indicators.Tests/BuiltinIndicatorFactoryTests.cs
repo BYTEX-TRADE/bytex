@@ -15,7 +15,7 @@ public class BuiltinIndicatorFactoryTests
     {
         string[] documented =
         [
-            "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
+            "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "PPO", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
             "ICHIMOKU", "SUPERTREND", "PSAR", "CCI", "MFI", "CMO", "LINREG", "BOOKIMB",
         ];
 
@@ -43,6 +43,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("VWAP", typeof(VolumeWeightedAveragePrice), "VWAP")]
     [InlineData("RSI", typeof(RelativeStrengthIndex), "RSI(14)")]
     [InlineData("MACD", typeof(MovingAverageConvergenceDivergence), "MACD(12,26,9)")]
+    [InlineData("PPO", typeof(PercentagePriceOscillator), "PPO(12,26,9)")]
     [InlineData("ROC", typeof(RateOfChange), "ROC(10)")]
     [InlineData("STOCH", typeof(Stochastics), "STOCH(14,3)")]
     [InlineData("OBV", typeof(OnBalanceVolume), "OBV")]
@@ -71,6 +72,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("RSI", "period=2", "RSI(2)")]
     [InlineData("MACD", "fast=5;slow=35;signal=5", "MACD(5,35,5)")]
     [InlineData("MACD", "slow=30", "MACD(12,30,9)")]
+    [InlineData("PPO", "fast=5;slow=20;signal=4", "PPO(5,20,4)")]
     [InlineData("ROC", "period=1", "ROC(1)")]
     [InlineData("STOCH", "k=5;d=2", "STOCH(5,2)")]
     [InlineData("ATR", "period=21", "ATR(21)")]
