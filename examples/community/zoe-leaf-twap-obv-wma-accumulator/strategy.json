@@ -1,0 +1,158 @@
+{
+  "schemaVersion": "2.0",
+  "id": "zoe-leaf-twap-obv-wma-accumulator",
+  "name": "TWAP OBV-WMA Pullback Accumulator",
+  "description": "Long-only trend accumulation strategy that enters when price reclaims the fast WMA while the slow WMA and OBV slope confirm upward volume-backed momentum, slices entries via native TWAP execution with riskPercent + maxPercentOfBalance sizing, enforces loss-cooldown and daily-loss guardrails, and manages exits with an ATR-buffered support stop, R-multiple target, ATR trailing stop, and holding-bar time stop.",
+  "metadata": {
+    "tags": ["trend", "accumulation", "twap", "volume", "wma", "risk"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "fastWma", "type": "int", "label": "Fast WMA period", "value": "36", "min": "5", "max": "200", "step": "1" },
+    { "name": "slowWma", "type": "int", "label": "Slow WMA period", "value": "144", "min": "20", "max": "400", "step": "5" },
+    { "name": "slopeLookback", "type": "int", "label": "WMA & OBV slope lookback", "value": "15", "min": "3", "max": "100", "step": "1" },
+    { "name": "rangeLookback", "type": "int", "label": "Support range lookback (bars)", "value": "48", "min": "10", "max": "200", "step": "2" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "24", "min": "5", "max": "100", "step": "1" },
+    { "name": "rsiCap", "type": "decimal", "label": "Maximum entry RSI", "value": "66", "min": "40", "max": "85", "step": "1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "0.8", "min": "0.1", "max": "5", "step": "0.1" },
+    { "name": "maxBalancePct", "type": "decimal", "label": "Max free balance per trade (%)", "value": "25", "min": "5", "max": "80", "step": "5" },
+    { "name": "twapHorizonMin", "type": "decimal", "label": "TWAP horizon (minutes)", "value": "4", "min": "1", "max": "30", "step": "1" },
+    { "name": "twapIntervalMin", "type": "decimal", "label": "TWAP slice interval (minutes)", "value": "1", "min": "1", "max": "10", "step": "1" },
+    { "name": "stopAtrOffset", "type": "decimal", "label": "Stop buffer below range low (ATR)", "value": "1.5", "min": "0.25", "max": "5", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R multiple)", "value": "2.4", "min": "1", "max": "6", "step": "0.1" },
+    { "name": "trailAfterR", "type": "decimal", "label": "Start ATR trail after (R)", "value": "1.0", "min": "0.5", "max": "4", "step": "0.1" },
+    { "name": "trailAtr", "type": "decimal", "label": "ATR trail distance", "value": "2.5", "min": "0.5", "max": "6", "step": "0.25" },
+    { "name": "timeStopBars", "type": "int", "label": "Maximum hold duration (bars)", "value": "240", "min": "30", "max": "1000", "step": "10" },
+    { "name": "cooldownBars", "type": "int", "label": "Loss cooldown (bars)", "value": "20", "min": "1", "max": "200", "step": "1" },
+    { "name": "dailyLossLimit", "type": "decimal", "label": "Daily loss limit (USDT)", "value": "1500", "min": "100", "max": "50000", "step": "100" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "fastWma", "type": "ind.wma", "params": { "period": { "$param": "fastWma" } } },
+    { "id": "slowWma", "type": "ind.wma", "params": { "period": { "$param": "slowWma" } } },
+    { "id": "slowSlope", "type": "ind.slope", "params": { "lookback": { "$param": "slopeLookback" }, "percent": false } },
+    { "id": "obv", "type": "ind.obv" },
+    { "id": "obvSlope", "type": "ind.slope", "params": { "lookback": { "$param": "slopeLookback" }, "percent": false } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": 14 } },
+    { "id": "supportRange", "type": "level.range", "params": { "lookback": { "$param": "rangeLookback" }, "excludeCurrent": true } },
+    { "id": "reclaimFast", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "trendUp", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "slowRising", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "obvRising", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "rsiOk", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "rsiCap" } } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossLimit" }, "unit": "quote" } },
+    { "id": "signalCore", "type": "cond.all" },
+    { "id": "guardrails", "type": "cond.all" },
+    { "id": "entry", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": { "$param": "maxBalancePct" }
+        },
+        "work": {
+          "algorithm": "twap",
+          "horizonMinutes": { "$param": "twapHorizonMin" },
+          "intervalMinutes": { "$param": "twapIntervalMin" }
+        },
+        "onlyWhenFlat": true,
+        "tag": "TWAP_WMA_RECLAIM"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtrOffset" } }
+        },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": {
+          "enabled": true,
+          "afterR": { "$param": "trailAfterR" },
+          "to": "atr",
+          "value": { "$param": "trailAtr" }
+        },
+        "anchor": "averageEntry",
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "fastWma:bars" },
+    { "from": "bars:bars", "to": "slowWma:bars" },
+    { "from": "slowWma:value", "to": "slowSlope:value" },
+    { "from": "bars:bars", "to": "obv:bars" },
+    { "from": "obv:value", "to": "obvSlope:value" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "supportRange:bars" },
+    { "from": "bars:close", "to": "reclaimFast:value" },
+    { "from": "fastWma:value", "to": "reclaimFast:reference" },
+    { "from": "fastWma:value", "to": "trendUp:a" },
+    { "from": "slowWma:value", "to": "trendUp:b" },
+    { "from": "slowSlope:value", "to": "slowRising:a" },
+    { "from": "obvSlope:value", "to": "obvRising:a" },
+    { "from": "rsi:value", "to": "rsiOk:a" },
+    { "from": "trendUp:out", "to": "signalCore:a" },
+    { "from": "slowRising:out", "to": "signalCore:b" },
+    { "from": "obvRising:out", "to": "signalCore:c" },
+    { "from": "reclaimFast:out", "to": "signalCore:d" },
+    { "from": "rsiOk:out", "to": "guardrails:a" },
+    { "from": "cooldown:ok", "to": "guardrails:b" },
+    { "from": "dailyLoss:ok", "to": "guardrails:c" },
+    { "from": "signalCore:out", "to": "entry:a" },
+    { "from": "guardrails:out", "to": "entry:b" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "supportRange:low", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "supportRange:low", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Seek accumulation entry",
+      "nodes": ["reclaimFast", "trendUp", "slowRising", "obvRising", "rsiOk", "signalCore", "guardrails", "entry"],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "Manage open position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
