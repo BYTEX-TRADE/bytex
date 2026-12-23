@@ -126,6 +126,54 @@ public sealed class SandboxCheckpointTests
         });
     }
 
+    [Theory]
+    [InlineData("option")]
+    [InlineData("future")]
+    [InlineData("cryptoFuture")]
+    public async Task Checkpoint_refuses_a_changed_contract_before_recovering_its_order(string family)
+    {
+        using TestDirectory dir = new();
+        var config = DefaultConfig with { AccountType = AccountType.Margin };
+        InstrumentSpec spec = new()
+        {
+            Id = new MarketKey(new Symbol("BTC-CONTRACT"), new Venue("FAKE")),
+            AssetClass = AssetClass.Crypto, InstrumentClass = InstrumentClass.Future, QuoteCurrency = Currencies.USDT,
+            PricePrecision = 2, SizePrecision = 0, PriceIncrement = new Price(.01m, 2), SizeIncrement = new Quantity(1m, 0),
+        };
+        var expiry = UnixNanos.FromSeconds(2_000_000_000);
+        Instrument Contract(bool changed) => family switch
+        {
+            "option" => new OptionContract(spec, "BTC", OptionKind.Call, new Price(changed ? 120m : 100m, 2), UnixNanos.Zero, expiry),
+            "future" => new FuturesContract(spec, "BTC", UnixNanos.Zero, changed ? expiry.Add(TimeSpan.FromDays(1)) : expiry),
+            _ => new CryptoFuture(spec, changed ? Currencies.ETH : Currencies.BTC, UnixNanos.Zero, expiry),
+        };
+
+        ClientOrderId id;
+        await using (Rig first = new(dir.Path, halted: false, config: config))
+        {
+            first.Node.AddInstrument(Contract(changed: false));
+            await first.Start();
+            id = await first.Read(() =>
+            {
+                var order = first.Strategy.Orders.Limit(spec.Id, OrderSide.Buy, new Quantity(1m, 0), new Price(5m, 2));
+                first.Strategy.Submit(order);
+                Assert.Equal(OrderStatus.Accepted, order.Status);
+                return order.ClientOrderId;
+            });
+        }
+
+        await using (Rig changed = new(dir.Path, config: config))
+        {
+            changed.Node.AddInstrument(Contract(changed: true));
+            await Assert.ThrowsAsync<InvalidDataException>(() => changed.Start());
+        }
+
+        await using Rig original = new(dir.Path, config: config);
+        original.Node.AddInstrument(Contract(changed: false));
+        await original.Start();
+        Assert.Equal(id, await original.Read(() => Assert.Single(original.Node.TradingRuntime.Cache.OrdersOpen()).ClientOrderId));
+    }
+
     [Fact]
     public async Task Recovery_close_cannot_start_without_an_owned_checkpoint()
     {

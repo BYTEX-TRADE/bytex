@@ -3,6 +3,7 @@ using System.Text.Json;
 using Bytex.Backtest;
 using Bytex.Core.Caching;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Positions;
 using Bytex.Core.Serialization;
@@ -57,6 +58,18 @@ public sealed partial class SandboxExecutionClient
         string scope = JsonSerializer.Serialize(new { trader = Services.ModuleHostId, client = ClientId, account = AccountId, Venue }, BytexJson.Options);
         _durable = new(Path.Combine(directory, "sandbox"), scope, AccountId.Value); _durableStartHalted = startHalted; _durableHalt = halt; _durableIsHalted = isHalted;
     }
+
+    private static object? ContractTerms(Instrument instrument) => instrument switch
+    {
+        OptionContract option => new
+        {
+            option.Underlying, option.Exchange, option.Activation, option.Expiration, option.Kind, option.StrikePrice,
+        },
+        FuturesContract future => new { future.Underlying, future.Exchange, future.Activation, future.Expiration },
+        CryptoFuture crypto => new { crypto.Underlying.Code, crypto.Underlying.Precision, crypto.Activation, crypto.Expiration },
+        _ => null,
+    };
+
     private void RestoreCheckpoint()
     {
         if (_durable == null) { return; }
@@ -66,7 +79,8 @@ public sealed partial class SandboxExecutionClient
             instrument.BaseCurrency, instrument.QuoteCurrency, instrument.SettlementCurrency, instrument.Multiplier, instrument.IsInverse,
             instrument.PricePrecision, instrument.SizePrecision, instrument.PriceIncrement, instrument.SizeIncrement, instrument.MakerFee, instrument.TakerFee,
             instrument.LotSize, instrument.MinQuantity, instrument.MaxQuantity, instrument.MinNotional, instrument.MaxNotional,
-            instrument.MinPrice, instrument.MaxPrice, instrument.MarginInit, instrument.MarginMaint, instrument.MarginSource, instrument.MaxLeverage
+            instrument.MinPrice, instrument.MaxPrice, instrument.MarginInit, instrument.MarginMaint, instrument.MarginSource, instrument.MaxLeverage,
+            terms = ContractTerms(instrument),
         });
         _durableMetadata = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { config = _config, instruments }, BytexJson.Options)));
         var document = _durable.Read();
