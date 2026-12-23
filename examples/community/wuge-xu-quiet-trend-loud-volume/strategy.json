@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "quiet-trend-loud-volume",
   "name": "Quiet Trend, Loud Volume",
-  "description": "Long-only trend participation that waits for a quiet reset inside an established uptrend and for volume-backed momentum to return. Entry requires all four gates at once: price and the fast EMA above the slow EMA (trend), RSI reset into a 42-62 mid band instead of chasing overbought moves (timing), CCI back above zero (momentum repair), and MFI above 55 (volume confirmation). The setup must hold for two consecutive bars before buying, which filters single-bar spikes. Position size risks 1 percent of equity against a 2 ATR stop, only when flat, with a 1.5R target (3 ATR) and breakeven trailing after 1R. Backtest and paper use only; this is not investment advice.",
+  "description": "Long-only trend participation that waits for a quiet reset inside an established uptrend and for volume-backed momentum to return. Entry requires all four gates at once: price and the fast EMA above the slow EMA (trend), RSI reset into a 42-62 mid band instead of chasing overbought moves (timing), CCI back above zero (momentum repair), and MFI above 55 (volume confirmation). The setup must hold for two consecutive bars before buying, which filters single-bar spikes. Position size risks 1 percent of equity against the 20-bar swing low as the stop level, only when flat, with a 1.5R target and breakeven trailing after 1R. Backtest and paper use only; this is not investment advice.",
   "metadata": { "tags": ["trend", "pullback", "ema", "rsi", "cci", "mfi", "long-only"], "author": "wuge-xu" },
   "instruments": [{ "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" }],
   "candleSeriesDefinitions": [
@@ -18,32 +18,35 @@
     { "name": "mfiPeriod", "type": "int", "label": "MFI period", "value": "14", "min": "2", "max": "50", "step": "1" },
     { "name": "mfiFloor", "type": "decimal", "label": "MFI volume floor", "value": "55", "min": "40", "max": "80", "step": "1" },
     { "name": "confirmBars", "type": "int", "label": "Confirmation bars", "value": "2", "min": "1", "max": "10", "step": "1" },
+    { "name": "swingLookback", "type": "int", "label": "Swing low lookback (bars)", "value": "20", "min": "5", "max": "100", "step": "1" },
     { "name": "riskPercent", "type": "decimal", "label": "Risk per trade (percent of equity)", "value": "1", "min": "0.1", "max": "3", "step": "0.1" }
   ],
   "nodes": [
     { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "range", "type": "level.range", "params": { "lookback": { "$param": "swingLookback" }, "excludeCurrent": true } },
     { "id": "emaFast", "type": "ind.ema", "params": { "period": { "$param": "fastPeriod" } } },
     { "id": "emaSlow", "type": "ind.ema", "params": { "period": { "$param": "slowPeriod" } } },
     { "id": "rsi", "type": "ind.rsi", "params": { "period": { "$param": "rsiPeriod" } } },
     { "id": "cci", "type": "ind.cci", "params": { "period": { "$param": "cciPeriod" } } },
     { "id": "mfi", "type": "ind.mfi", "params": { "period": { "$param": "mfiPeriod" } } },
-    { "id": "atr", "type": "ind.atr", "params": { "period": "14" } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
     { "id": "trendFast", "type": "cond.compare", "params": { "op": "gt" } },
     { "id": "trendPrice", "type": "cond.compare", "params": { "op": "gt" } },
     { "id": "rsiAboveFloor", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "rsiFloor" } } },
     { "id": "rsiBelowCeiling", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "rsiCeiling" } } },
     { "id": "cciRepair", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
     { "id": "mfiVolume", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "mfiFloor" } } },
-    { "id": "setup1", "type": "cond.all", "params": {} },
-    { "id": "setup2", "type": "cond.all", "params": {} },
-    { "id": "setup3", "type": "cond.all", "params": {} },
-    { "id": "setup4", "type": "cond.all", "params": {} },
-    { "id": "setup", "type": "cond.all", "params": {} },
+    { "id": "setup1", "type": "cond.all" },
+    { "id": "setup2", "type": "cond.all" },
+    { "id": "setup3", "type": "cond.all" },
+    { "id": "setup4", "type": "cond.all" },
+    { "id": "setup", "type": "cond.all" },
     { "id": "held", "type": "cond.holdFor", "params": { "bars": { "$param": "confirmBars" } } },
     { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPercent" } }, "onlyWhenFlat": true } },
-    { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": "2" } }, "target": { "unit": "r", "value": "1.5" }, "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" }, "timeStopBars": "0" } }
+    { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "level", "offset": { "unit": "atr", "value": "0" } }, "target": { "unit": "r", "value": "1.5" }, "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" }, "timeStopBars": 0 } }
   ],
   "edges": [
+    { "from": "bars:bars", "to": "range:bars" },
     { "from": "bars:bars", "to": "emaFast:bars" },
     { "from": "bars:bars", "to": "emaSlow:bars" },
     { "from": "bars:bars", "to": "rsi:bars" },
@@ -70,12 +73,14 @@
     { "from": "mfiVolume:out", "to": "setup:b" },
     { "from": "setup:out", "to": "held:in" },
     { "from": "held:out", "to": "buy:trigger" },
+    { "from": "range:low", "to": "buy:stop" },
     { "from": "atr:value", "to": "buy:atr" },
     { "from": "atr:value", "to": "protect:atr" },
+    { "from": "range:low", "to": "protect:stopLevel" },
     { "from": "buy:position", "to": "protect:position" }
   ],
   "phases": [
-    { "id": "armed", "initial": true, "nodes": ["bars", "emaFast", "emaSlow", "rsi", "cci", "mfi", "atr", "trendFast", "trendPrice", "rsiAboveFloor", "rsiBelowCeiling", "cciRepair", "mfiVolume", "setup1", "setup2", "setup3", "setup4", "setup", "held", "buy", "protect"] },
+    { "id": "armed", "initial": true, "nodes": ["bars", "range", "emaFast", "emaSlow", "rsi", "cci", "mfi", "atr", "trendFast", "trendPrice", "rsiAboveFloor", "rsiBelowCeiling", "cciRepair", "mfiVolume", "setup1", "setup2", "setup3", "setup4", "setup", "held", "buy", "protect"] },
     { "id": "inPosition", "nodes": ["protect"] }
   ],
   "transitions": [
