@@ -58,6 +58,24 @@ public sealed class BarExecutionTests
     }
 
     [Fact]
+    public void Quote_sized_order_reports_the_original_budget_after_conversion()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        sim.Strategy.BarHandler = (s, bar) =>
+        {
+            MarketOrder order = s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1000m), quoteQuantity: true);
+            order.SetSizingReferencePrice(bar.Close.Value);
+            s.Submit(order);
+        };
+        sim.Bar(60_000, 100m, 100m, 100m, 100m).Run();
+
+        OrderReportRow row = Assert.Single(sim.Engine.GetResult().Orders);
+        Assert.Equal(10m, row.FilledQuantity.Value);
+        Assert.Equal(new Money(1000m, Currencies.USDT), row.ExecutedQuoteNotional);
+        Assert.Equal(new Money(1000m, Currencies.USDT), row.EstimatedQuoteNotional);
+    }
+
+    [Fact]
     public void Partial_spot_fill_reports_the_original_estimate_actual_spend_and_fee()
     {
         using SimHarness sim = SimHarness.Spot(new SimOptions { BarVolumeShare = 0.1m, FeeModel = new FixedFeeModel(new Money(0.25m, Currencies.USDT)) });
