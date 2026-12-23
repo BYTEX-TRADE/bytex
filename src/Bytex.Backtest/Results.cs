@@ -495,8 +495,11 @@ public sealed class BacktestResult
 
         List<double> returns = new();
         decimal previous = starting;
+
+        // A day runs up to and including its midnight: a bar is stamped at its close, so the point stamped 00:00 is
+        // the last bar of the day before. Keyed by the stamp's own date, it made a day of its own with one bar in it.
         foreach (IGrouping<DateOnly, EquityPoint> day in curve
-            .GroupBy(p => DateOnly.FromDateTime(p.Timestamp.ToDateTimeUtc()))
+            .GroupBy(p => DateOnly.FromDateTime(p.Timestamp.AddNanos(-1).ToDateTimeUtc()))
             .OrderBy(g => g.Key))
         {
             decimal close = day.Last().Equity;

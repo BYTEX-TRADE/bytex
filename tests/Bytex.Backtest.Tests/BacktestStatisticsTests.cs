@@ -438,6 +438,35 @@ public sealed class BacktestStatisticsTests
     }
 
     [Fact]
+    public void A_bar_that_closes_at_midnight_ends_the_day_it_traded_in()
+    {
+        // Minute bars, stamped at their close as every bar in the engine is: the one stamped 2 January 00:00 is the
+        // last minute of 1 January. One contract bought at 100 and held over two days, nothing else.
+        //   1 January ends at 110 (bar stamped 2 January 00:00): +10 on the 100 000 the run started with.
+        //   2 January ends at 101 (bar stamped 3 January 00:00): -9 on 100 010.
+        // Two days of trading, two daily returns. Grouping by the stamp's own date put each midnight bar in the next
+        // day, so 1 January closed at its first bar, and 3 January became a third day made of a single minute.
+        const long day = StatisticsScenario.Day;
+        const long minute = 60_000L;
+        using SimHarness sim = SimHarness.Perp(new SimOptions { FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)) });
+        sim.Bar(minute, 100.0m, 100.0m, 100.0m, 100.0m)
+            .At(minute + 1, s => s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(1m))))
+            .Bar(day, 100.0m, 110.0m, 100.0m, 110.0m)
+            .Bar(day + minute, 110.0m, 110.0m, 104.0m, 104.0m)
+            .Bar(2 * day, 104.0m, 104.0m, 101.0m, 101.0m)
+            .Run();
+
+        double[] r = [10d / 100_000d, -9d / 100_010d];
+        double mean = r.Average();
+        double sampleDeviation = Math.Sqrt(r.Sum(x => Math.Pow(x - mean, 2)) / (r.Length - 1));
+        double downside = Math.Sqrt(r.Where(x => x < 0d).Sum(x => x * x) / r.Length);
+
+        CurrencyStatistics usdt = Usdt(sim.Engine.GetResult());
+        Assert.Equal(mean / sampleDeviation * Math.Sqrt(252d), usdt.SharpeRatio, 6);
+        Assert.Equal(mean / downside * Math.Sqrt(252d), usdt.SortinoRatio, 6);
+    }
+
+    [Fact]
     public void A_fee_paid_in_another_currency_is_not_counted_against_the_one_the_trade_settled_in()
     {
         using SimHarness sim = SimHarness.Spot(new SimOptions

@@ -344,7 +344,8 @@ inputs twice produces identical events and results.
 How the ratios and the drawdown are computed:
 
 - daily returns come from the equity curve: the last equity of each day of
-  data against the day before it, the first against the starting balance. A day
+  data against the day before it, the first against the starting balance. A
+  day ends at its midnight, so a bar stamped 00:00 closes the day before. A day
   the run held a position through has a return whether or not it closed a
   trade; a day with no data has no point and no return, and both ratios are
   annualised with `sqrt(252)`;
