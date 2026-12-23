@@ -9,7 +9,7 @@
       "step": 4
     }
   ],
-  "description": "Long-only BTC 4h trend pullback on real OKX data: price above SMA50 and EMA200, supertrend up, ADX>25, close within 1% of EMA20; 1.5ATR initial stop, 3ATR trailing stop, no fixed target, 240-bar time stop, 30-bar cooldown, risk 1% capped 25%.",
+  "description": "Long-only BTC 4h trend pullback on real OKX data: price above SMA50, EMA200 and SMA300, supertrend up, ADX>22, close within 1.5% of EMA20; 1.5ATR initial stop, 2.75ATR trailing stop, no fixed target, 90-bar time stop, 30-bar cooldown, risk 1% capped 25%.",
   "edges": [
     {
       "from": "bars:bars",
@@ -120,10 +120,6 @@
       "to": "entry2:b"
     },
     {
-      "from": "entry3:out",
-      "to": "buy:trigger"
-    },
-    {
       "from": "bars:bars",
       "to": "ema200:bars"
     },
@@ -146,6 +142,34 @@
     {
       "from": "aboveEma200:out",
       "to": "entry3:b"
+    },
+    {
+      "from": "bars:bars",
+      "to": "sma300:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "distSma300:value"
+    },
+    {
+      "from": "sma300:value",
+      "to": "distSma300:reference"
+    },
+    {
+      "from": "distSma300:value",
+      "to": "aboveSma300:a"
+    },
+    {
+      "from": "aboveSma300:out",
+      "to": "entry4:b"
+    },
+    {
+      "from": "entry4:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "entry3:out",
+      "to": "entry4:a"
     }
   ],
   "id": "954095677-trend-pullback-4h",
@@ -243,10 +267,10 @@
     {
       "id": "cool",
       "params": {
+        "afterAnyClose": true,
         "bars": {
           "$param": "cooldownBars"
-        },
-        "afterAnyClose": true
+        }
       },
       "type": "risk.cooldown"
     },
@@ -284,33 +308,33 @@
           "unit": "none",
           "value": "0"
         },
-        "timeStopBars": 240,
+        "timeStopBars": 90,
         "trail": {
           "afterR": "0",
           "enabled": true,
           "to": "atr",
-          "value": "3"
+          "value": "2.75"
         }
       },
       "type": "risk.exit"
     },
     {
       "id": "belowBand",
-      "type": "cond.compare",
       "params": {
         "op": "lt",
         "value": {
           "$param": "bandPct"
         }
-      }
+      },
+      "type": "cond.compare"
     },
     {
       "id": "aboveBand",
-      "type": "cond.compare",
       "params": {
         "op": "gt",
-        "value": "-1"
-      }
+        "value": "-1.5"
+      },
+      "type": "cond.compare"
     },
     {
       "id": "inBand",
@@ -367,6 +391,32 @@
     {
       "id": "entry3",
       "type": "cond.all"
+    },
+    {
+      "id": "sma300",
+      "params": {
+        "period": 300
+      },
+      "type": "ind.sma"
+    },
+    {
+      "id": "distSma300",
+      "params": {
+        "unit": "percent"
+      },
+      "type": "ind.distance"
+    },
+    {
+      "id": "aboveSma300",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "entry4",
+      "type": "cond.all"
     }
   ],
   "parameters": [
@@ -377,7 +427,7 @@
       "name": "adxMin",
       "step": "1",
       "type": "decimal",
-      "value": "25"
+      "value": "22"
     },
     {
       "label": "Pullback EMA",
@@ -395,7 +445,7 @@
       "name": "bandPct",
       "step": "0.05",
       "type": "decimal",
-      "value": "1"
+      "value": "1.5"
     },
     {
       "label": "Hold in band (bars)",

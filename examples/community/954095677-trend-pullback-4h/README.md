@@ -4,37 +4,55 @@ Long-only BTC trend-pullback strategy document (Engine version 2 JSON, no C#),
 backtested on real OKX BTC-USDT 4-hour bars, 2020-01-01 to 2026-12-19
 (15,265 bars).
 
+## Update (2026-12-23): improved version of the same strategy
+
+This is the same strategy idea, re-tuned after seven rounds of validation
+(each candidate change was run in the Engine on the same real data and only
+kept if it clearly beat the previous version; neighbourhood parameters were
+checked so no adopted value is an isolated optimum). Changes vs the first
+submitted version:
+
+- Pullback band: close within +/-1% of EMA(20) -> **+/-1.5%**
+- ADX gate: >25 -> **>22** (22/23/24 neighbourhood all strong)
+- Added long-trend gate: **close above SMA(300)** (240-360 neighbourhood
+  stable; a daily-trend filter expressed in 4h bars, since the Engine
+  document runs on one 4h series)
+- Trailing stop: 3.0xATR -> **2.75xATR** (2.5/2.75/3.0 all beat the original)
+- Time stop: 240 bars -> **90 bars** (80-100 bar plateau)
+- Unchanged: SMA(50)/EMA(200) gates, Supertrend (10, x3), 1.5xATR initial
+  stop, 30-bar cooldown, risk 1% per trade capped at 25% of balance.
+
+Engine result improved from +53.13% / max drawdown 5.53% / PF 2.39 /
+Sharpe 0.89 (84 positions) to **+94.57% / 4.06% / PF 3.73 / Sharpe 1.32
+(96 positions)** on identical data, fees and starting balance.
+
+Ideas tested and rejected on evidence (not in the submitted document):
+daily EMA200/SMA1200 bear gates, ATR-normalised pullback band, pullback
+confirmation entries, partial profit-taking, breakeven stops, ADX upper
+bounds, DI/ADX-rising filters, volume and ATR-percentile filters,
+asymmetric cooldowns, loss-streak circuit breakers, EMA200-slope gates.
+Most cut bull-market winners more than bear-market losses.
+
 ## Idea
 
 The shipped EMA-cross example churns fees on 1-minute bars. This entry trades
-4-hour bars only when three trend gates agree, buys the pullback to the EMA
+4-hour bars only when the trend gates agree, buys the pullback to the EMA
 instead of chasing a cross, and then stays out for 30 bars after every exit.
-Six candidate families (supertrend/ADX pullback, SMA50 pullback, Donchian
-breakout, RSI dip in uptrend, and two syntheses) were validated on the same
-real data with the same fees before choosing this synthesis; the RSI-dip and
-breakout-synthesis variants lost money and were discarded on evidence.
-A second review round tested a Donchian-20 breakout entry with EMA50/EMA200
-trend gates and an ATR trailing stop on the same data: the breakout entry
-alone was weaker (+10.3% offline, PF 1.35), but its EMA200 long-trend gate
-and ATR trailing exit both improved the pullback entry, so the final version
-synthesizes those two parts (offline: pullback + EMA200 gate +22.7%,
-drawdown 5.4%, PF 1.86, both halves positive; EMA period 100-300 all
-positive; 1.5x fees still +19.7%). Trail distance 2.5/3.0/3.5 ATR all
-returned +43% to +60% in the Engine; 3.0 (the reviewed value, not the
-maximum) is submitted.
+Candidate families were validated on the same real data with the same fees
+before choosing this synthesis; weaker variants were discarded on evidence.
 
 ## Entry (all must hold, evaluated on bar close)
 
-1. Close above SMA(50) and above EMA(200) — long-term trend filters.
+1. Close above SMA(50), above EMA(200) and above SMA(300) — trend filters.
 2. Supertrend (10, x3) direction is up.
-3. ADX(14) > 25 — a trend worth paying fees for.
-4. Close within +/-1% of EMA(20) — a pullback, not a chase.
+3. ADX(14) > 22 — a trend worth paying fees for.
+4. Close within +/-1.5% of EMA(20) — a pullback, not a chase.
 5. Cooldown: 30 bars since the last position closed.
 
 ## Exit and risk
 
 - Initial stop 1.5xATR(14) below entry; no fixed target — the stop trails
-  3xATR behind price (never loosens) so trends can run; 240-bar time stop.
+  2.75xATR behind price (never loosens) so trends can run; 90-bar time stop.
 - Sizing: risk 1% of balance per trade, position capped at 25% of balance.
 - Long only, one position at a time.
 
@@ -72,15 +90,63 @@ working directory holding them.
 
 ## Result (checkable figures, USDT)
 
-From `result.json` (the Engine's own output):
+From `result.json` (the Engine's own output for this updated version):
 
-- Orders 168, positions 84 (all closed), win rate 38.1% (32W / 52L)
-- Starting 1,000,000 USDT -> ending 1,531,266.85 USDT (+53.13%)
-- Realized PnL +531,266.85 USDT, commissions 60,391.15 USDT
-- Max drawdown 89,315.26 USDT (5.53%), Sharpe 0.89, profit factor 2.39
+- Orders 197, positions 96 (all closed), win rate 43.8% (42W / 54L)
+- Starting 1,000,000 USDT -> ending 1,945,722.80 USDT (+94.57%)
+- Realized PnL +945,722.80 USDT, commissions 72,216.94 USDT
+  (7.1% of gross profit)
+- Max drawdown 56,023.90 USDT (4.06%), Sharpe 1.32, profit factor 3.73
 
-Honest notes: most of the gain comes from strong trend years (2020-2021);
-2022 and 2026 were losing periods in the offline cross-check. Fees remain
-material (60.4k). The long 2020-2026 window includes strong BTC trend
-years, so the headline return is not comparable to shorter-window entries. Past backtest performance is not a
-promise of live results.
+Realized PnL by close year (Engine positions):
+
+| Year | Positions | PnL (USDT) |
+|---|---|---|
+| 2020 | 14 | +188,840 |
+| 2021 | 14 | +216,325 |
+| 2022 | 9 | -29,659 |
+| 2023 | 13 | +226,888 |
+| 2024 | 18 | +151,556 |
+| 2025 | 12 | +129,142 |
+| 2026 | 16 | +62,631 |
+
+## Stress tests and honest notes
+
+Offline cross-checks (independent Python simulator, next-bar-open fills;
+absolute numbers differ from the Engine, used for relative robustness):
+
+- 2x fees plus 0.10%/side slippage: still positive, PF 1.91.
+- Stop-exit slippage 5bp / 10bp: PF 2.44 / 2.36.
+- Delayed entry by one bar: PF falls to 1.56 — the strategy is sensitive
+  to execution timing; live fills will be worse than signal-close fills.
+- Monte Carlo (1,000 reshuffles of the trade sequence): median max
+  drawdown 4.05%, 95th percentile 6.54%. Randomly dropping 10% of trades
+  keeps expectancy strongly positive, but PF 3.73 on 96 trades is a
+  small-sample estimate and likely overstates the true edge.
+- Concentration: the best 5 trades are 58.3% of total profit. Removing
+  them still leaves +39.42% and PF 2.14 (Engine figures), but returns
+  depend on a minority of large trend trades, as trend following does.
+- Walk-forward: fixed parameters earn less out of sample than in sample
+  (efficiency ratio about 0.61); every out-of-sample year tested stayed
+  positive, but the edge decays and should not be extrapolated at the
+  in-sample rate.
+- Cross-asset check: the same logic and parameters on real OKX ETH-USDT
+  4h bars give +8.59% / PF 1.20 — same sign, much weaker. The edge is
+  partly BTC-specific.
+- 2022 (bear year) still loses (-29,659 USDT, 9 positions). Bear-market
+  gates strong enough to fix 2022 cost more bull-market profit than they
+  saved, so the loss is disclosed rather than tuned away.
+- Position-cap note: raising the cap from 25% to 40% of balance (same
+  signals) gives +143.54% / drawdown 4.47% / PF 3.76 in the Engine. That
+  is position-size amplification, not a better signal, so the submitted
+  document keeps the conservative 25% cap and reports +94.57%.
+- The long 2020-2026 window includes strong BTC trend years, so the
+  headline return is not comparable to shorter-window entries. Past
+  backtest performance is not a promise of live results.
+
+## AI assistance disclosure
+
+This strategy was developed with AI assistance (strategy design, parameter
+validation, backtest analysis and this README). All figures above come from
+running the submitted document in the Bytex Engine on the real data
+described; stress-test figures are labelled as offline cross-checks.
