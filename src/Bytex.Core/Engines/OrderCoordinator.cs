@@ -1281,7 +1281,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         foreach (OrderStatusReport report in status.OrderReports)
         {
-            ReconcileOrderReport(report, status.FillsForOrder(report.VenueOrderId));
+            ReconcileOrderReport(report, status.FillsForOrder(report.MarketKey, report.VenueOrderId));
         }
 
         // Closed orders can disappear from open-order snapshots before their

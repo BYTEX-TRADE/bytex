@@ -3349,7 +3349,7 @@ class Bytex.Core.Model.Reports.ExecutionMassStatus : System.IEquatable<Bytex.Cor
     Equals(Bytex.Core.Model.Reports.ExecutionMassStatus other) -> System.Boolean
     Equals(System.Object obj) -> System.Boolean
     FillReports : System.Collections.Generic.IReadOnlyList<Bytex.Core.Model.Reports.FillReport> { get; init; }
-    FillsForOrder(Bytex.Core.Model.Identifiers.VenueOrderId venueOrderId) -> System.Collections.Generic.IReadOnlyList<Bytex.Core.Model.Reports.FillReport>
+    FillsForOrder(Bytex.Core.Model.Identifiers.MarketKey marketKey, Bytex.Core.Model.Identifiers.VenueOrderId venueOrderId) -> System.Collections.Generic.IReadOnlyList<Bytex.Core.Model.Reports.FillReport>
     GetHashCode() -> System.Int32
     OrderReports : System.Collections.Generic.IReadOnlyList<Bytex.Core.Model.Reports.OrderStatusReport> { get; init; }
     PositionReports : System.Collections.Generic.IReadOnlyList<Bytex.Core.Model.Reports.PositionStatusReport> { get; init; }

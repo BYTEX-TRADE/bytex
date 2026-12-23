@@ -19,8 +19,10 @@ public class ReportsAndCommandsTests
         Account, _btc, new ClientOrderId("O-1"), new VenueOrderId("V-1"), OrderSide.Buy, OrderType.Limit, TimeInForce.Gtc,
         status, Quantity.Parse(quantity), Quantity.Parse(filled), At(1), At(2), At(3), Id(400), Price: Price.Parse("100.00"));
 
-    private static FillReport FillOf(string venueOrderId, string tradeId) => new(
-        Account, _btc, new VenueOrderId(venueOrderId), new TradeId(tradeId), OrderSide.Buy, Quantity.Parse("1.000000"),
+    private static FillReport FillOf(string venueOrderId, string tradeId) => FillOf(_btc, venueOrderId, tradeId);
+
+    private static FillReport FillOf(MarketKey market, string venueOrderId, string tradeId) => new(
+        Account, market, new VenueOrderId(venueOrderId), new TradeId(tradeId), OrderSide.Buy, Quantity.Parse("1.000000"),
         Price.Parse("100.00"), Usdt("0.05"), LiquiditySide.Taker, At(1), At(1), Id(401));
 
     [Theory]
@@ -67,8 +69,23 @@ public class ReportsAndCommandsTests
             new ClientId("BINANCE"), Account, new Venue("BINANCE"), [],
             [FillOf("V-1", "T-1"), FillOf("V-2", "T-2"), FillOf("V-1", "T-3")], [], At(5), Id(403));
 
-        Assert.Equal([new TradeId("T-1"), new TradeId("T-3")], status.FillsForOrder(new VenueOrderId("V-1")).Select(f => f.TradeId));
-        Assert.Empty(status.FillsForOrder(new VenueOrderId("V-404")));
+        Assert.Equal([new TradeId("T-1"), new TradeId("T-3")], status.FillsForOrder(_btc, new VenueOrderId("V-1")).Select(f => f.TradeId));
+        Assert.Empty(status.FillsForOrder(_btc, new VenueOrderId("V-404")));
+    }
+
+    [Fact]
+    public void Mass_status_fills_are_scoped_to_the_market_of_the_order()
+    {
+        // A venue order id is only unique inside its symbol: Binance numbers orders per symbol, and a mass
+        // status carries every market at once. The ETH fill below shares the BTC order's venue id and must
+        // not be handed to the BTC order's reconciliation.
+        MarketKey eth = MarketKey.Parse("bx-market:v2/BINANCE/ETHUSDT");
+        ExecutionMassStatus status = new(
+            new ClientId("BINANCE"), Account, new Venue("BINANCE"), [],
+            [FillOf("V-1", "T-1"), FillOf(eth, "V-1", "T-2")], [], At(5), Id(404));
+
+        Assert.Equal([new TradeId("T-1")], status.FillsForOrder(_btc, new VenueOrderId("V-1")).Select(f => f.TradeId));
+        Assert.Equal([new TradeId("T-2")], status.FillsForOrder(eth, new VenueOrderId("V-1")).Select(f => f.TradeId));
     }
 
     [Fact]
