@@ -619,6 +619,22 @@ public sealed class OrderPolicy : Component
                 }
             }
 
+            // A quote amount is held to the notional bounds by CheckQuoteQuantity above. A size is held to them
+            // here, as it was when submitted: a smaller size or a lower price can take an order under the venue's
+            // minimum, and a larger one over its maximum. A reduce-only exit that still fits its position keeps
+            // the exemption from the minimum that it had on submission.
+            if (!order.IsQuoteQuantity && (command.Quantity is not null || command.Price is not null || command.TriggerPrice is not null))
+            {
+                Quantity size = command.Quantity ?? order.Quantity;
+                Price? at = command.Price ?? order.Price ?? command.TriggerPrice ?? ReferencePrice(order);
+                string? bounds = CheckNotionalBounds(instrument, size, at, AmendedClose(instrument, order, size));
+                if (bounds is not null)
+                {
+                    RejectModify(order, bounds);
+                    return;
+                }
+            }
+
             if (_config.MaxNotionalPerOrder.TryGetValue(order.MarketKey, out decimal cap))
             {
                 Quantity amended = command.Quantity ?? order.Quantity;
@@ -685,28 +701,19 @@ public sealed class OrderPolicy : Component
 
         if (instrument.IsInverse && !order.IsQuoteQuantity)
         {
-            Money face = instrument.NotionalValue(order.Quantity, Price.Zero(0), useQuoteForInverse: true);
-            if (!close && instrument.MinNotional is { } min && min.Currency == face.Currency && face.Amount < min.Amount)
+            string? face = NotionalBounds(instrument, instrument.NotionalValue(order.Quantity, Price.Zero(0), useQuoteForInverse: true), close);
+            if (face is not null)
             {
-                return $"NOTIONAL_LESS_THAN_MIN: {face} < {min}";
-            }
-
-            if (instrument.MaxNotional is { } max && max.Currency == face.Currency && face.Amount > max.Amount)
-            {
-                return $"NOTIONAL_EXCEEDS_MAX: {face} > {max}";
+                return face;
             }
         }
 
         if (Notional(instrument, order) is { } notional)
         {
-            if (instrument.MaxNotional is { } maxNotional && notional.Currency.Equals(maxNotional.Currency) && notional.Amount > maxNotional.Amount)
+            string? bounds = NotionalBounds(instrument, notional, close);
+            if (bounds is not null)
             {
-                return $"NOTIONAL_EXCEEDS_MAX: {notional} > {maxNotional}";
-            }
-
-            if (!close && instrument.MinNotional is { } minNotional && notional.Currency.Equals(minNotional.Currency) && notional.Amount < minNotional.Amount)
-            {
-                return $"NOTIONAL_LESS_THAN_MIN: {notional} < {minNotional}";
+                return bounds;
             }
 
             if (!order.IsReduceOnly && _config.MaxNotionalPerOrder.TryGetValue(order.MarketKey, out decimal maxPerOrder) && notional.Amount > maxPerOrder)
@@ -825,6 +832,50 @@ public sealed class OrderPolicy : Component
         }
 
         return account.CalculateInitialMargin(instrument, size, price);
+    }
+
+    /// <summary>The instrument's minimum and maximum order value, for a size at a price (and its face, if inverse).</summary>
+    private static string? CheckNotionalBounds(Instrument instrument, Quantity quantity, Price? reference, bool close)
+    {
+        if (instrument.IsInverse && NotionalBounds(instrument, instrument.NotionalValue(quantity, Price.Zero(0), useQuoteForInverse: true), close) is { } face)
+        {
+            return face;
+        }
+
+        return Cost(instrument, quantity, reference, quote: false) is { } notional ? NotionalBounds(instrument, notional, close) : null;
+    }
+
+    private static string? NotionalBounds(Instrument instrument, Money value, bool close)
+    {
+        if (instrument.MaxNotional is { } max && value.Currency.Equals(max.Currency) && value.Amount > max.Amount)
+        {
+            return $"NOTIONAL_EXCEEDS_MAX: {value} > {max}";
+        }
+
+        if (!close && instrument.MinNotional is { } min && value.Currency.Equals(min.Currency) && value.Amount < min.Amount)
+        {
+            return $"NOTIONAL_LESS_THAN_MIN: {value} < {min}";
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether a reduce-only order, at its amended size, still only closes: what it leaves fits what it closes.</summary>
+    private bool AmendedClose(Instrument instrument, Order order, Quantity amended)
+    {
+        if (!order.IsReduceOnly)
+        {
+            return false;
+        }
+
+        decimal leaves = amended.Value - order.FilledQuantity.Value;
+        if (order.PositionId is { } id && _cache.Position(id) is { IsOpen: true } position && position.MarketKey == order.MarketKey)
+        {
+            return position.StrategyId == order.StrategyId && position.IsOppositeSide(order.Side) && leaves <= position.Quantity.Value;
+        }
+
+        decimal held = Holding(instrument);
+        return Opposes(order, held) && leaves <= Math.Abs(held);
     }
 
     /// <summary>What can be checked about an amount of quote currency: that it is there, and that it is not absurd.</summary>
