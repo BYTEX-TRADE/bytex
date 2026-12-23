@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "xiaxuebin-Ben-adx-roc-momentum", "tradingRuntime": { "moduleHostId": "BACKTESTER-001", "environment": "backtest", "loadState": false, "saveState": false } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"], "barExecution": "ohlcPath" }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "adx-roc-momentum (document)",
+      "payload": { "documentPath": "./examples/community/xiaxuebin-Ben-adx-roc-momentum/strategy.json", "strategyId": "adx-roc-momentum-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
