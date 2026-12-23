@@ -1,0 +1,18 @@
+{
+  "kind": "independent-python-reference (not engine output)",
+  "data": {
+    "bars": 6000,
+    "timeframe": "4h synthetic",
+    "seed": 20261218,
+    "startPrice": 50000,
+    "generator": "regime-switching random walk"
+  },
+  "startingBalanceUSDT": 100000.0,
+  "endingBalanceUSDT": 103557.38,
+  "totalPnlUSDT": 3557.38,
+  "closedTrades": 26,
+  "winRatePct": 42.3,
+  "feesUSDT": 1306.34,
+  "maxDrawdownUSDT": 4819.8,
+  "openPositionAtEnd": false
+}

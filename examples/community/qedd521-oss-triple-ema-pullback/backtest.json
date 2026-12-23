@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "qedd521-oss-triple-ema-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Triple-EMA trend pullback",
+      "payload": {
+        "documentPath": "examples/community/qedd521-oss-triple-ema-pullback/strategy.json",
+        "strategyId": "TripleEmaPullback-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
