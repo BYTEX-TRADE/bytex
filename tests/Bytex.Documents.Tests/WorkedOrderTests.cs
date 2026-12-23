@@ -162,6 +162,33 @@ public sealed class WorkedOrderTests
     }
 
     [Fact]
+    public void The_report_row_of_a_worked_order_counts_what_its_pieces_filled()
+    {
+        // The node sized one order and the venue filled it in pieces. Its row carries the signal estimate, so it has to
+        // carry what the pieces executed and paid as well, or the estimate is set against nothing.
+        using Run run = Backtest(Document(Twap()), feePerFill: 1m);
+
+        Order instruction = Assert.Single(run.Instructions);
+        IReadOnlyList<Order> pieces = run.Pieces(instruction);
+        Assert.Equal(5, pieces.Count);
+        BacktestResult result = run.Engine.GetResult();
+        Assert.Equal(5, result.Fills.Count);
+        Position position = Assert.Single(run.Engine.TradingRuntime.Cache.Positions());
+        decimal executed = result.Fills.Sum(f => f.LastQty.Value * f.LastPx.Value);
+        Assert.Equal(instruction.Quantity.Value * position.AvgPxOpen, executed, 8);
+
+        OrderReportRow row = Assert.Single(result.Orders, r => r.ClientOrderId == instruction.ClientOrderId);
+        Assert.NotNull(row.EstimatedQuoteNotional);
+        Assert.Equal(new Money(executed, Currencies.USDT), row.ExecutedQuoteNotional);
+        Assert.Equal(new Money(5m, Currencies.USDT), row.QuoteCommission);
+
+        // Each piece still reports its own fill, as before.
+        Assert.All(pieces, p => Assert.Equal(
+            result.Fills.Where(f => f.ClientOrderId == p.ClientOrderId).Sum(f => f.LastQty.Value * f.LastPx.Value),
+            Assert.Single(result.Orders, r => r.ClientOrderId == p.ClientOrderId).ExecutedQuoteNotional!.Value.Amount));
+    }
+
+    [Fact]
     public void The_pace_the_document_asked_for_is_the_pace_the_order_carries()
     {
         using Run run = Backtest(Document(Twap(horizonMinutes: 4m, intervalMinutes: 2m)));
