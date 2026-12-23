@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Document nodes can target existing positions under hedging. The new `IStrategyServices.SubmitOrder(Order, PositionId?)` overload defaults to the original method for existing hosts.
+
 ## [1.0.1]
 
 ### Engine and SDK

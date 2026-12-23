@@ -457,6 +457,7 @@ interface Bytex.Documents.Runtime.IStrategyServices
     RequestStop(System.String reason) -> System.Void
     StrategyId : Bytex.Core.Model.Identifiers.StrategyId { get; }
     SubmitOrder(Bytex.Core.Model.Orders.Order order) -> System.Void
+    SubmitOrder(Bytex.Core.Model.Orders.Order order, System.Nullable<Bytex.Core.Model.Identifiers.PositionId> positionId) -> System.Void
     SubmitOrderList(Bytex.Core.Model.Orders.OrderList list) -> System.Void
 class Bytex.Documents.Runtime.NodeBuildContext
     .ctor(Bytex.Documents.Schema.StrategyDocument document, Bytex.Documents.Schema.NodeDef node, Bytex.Documents.Catalog.NodeTypeDescriptor descriptor, Bytex.Documents.Runtime.NodeParams parameters, Bytex.Core.Model.Instruments.Instrument instrument, Bytex.Core.Model.Identifiers.MarketKey marketKey, System.Nullable<Bytex.Core.Model.Data.CandleSeries> sourceCandleSeries, System.Collections.Generic.IReadOnlySet<System.String> connectedInputs, Bytex.Documents.Runtime.IStrategyServices services)

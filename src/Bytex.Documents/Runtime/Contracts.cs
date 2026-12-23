@@ -117,6 +117,13 @@ public interface IStrategyServices
 
     void SubmitOrder(Order order);
 
+    /// <summary>
+    /// Submits an order that belongs to a position already open: an exit, or an addition. On a hedging venue an order
+    /// that names no position opens one of its own, so a node that acts on a position has to say which. A host that
+    /// has nowhere to put the position submits the order as it always did.
+    /// </summary>
+    void SubmitOrder(Order order, PositionId? positionId) => SubmitOrder(order);
+
     void SubmitOrderList(OrderList list);
 
     void ModifyOrder(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null);
