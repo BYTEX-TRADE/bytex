@@ -54,4 +54,14 @@ public sealed class LegacyDocumentMigrationTests
         Assert.Throws<JsonException>(() => LegacyDocumentMigration.Convert(Legacy.Replace("1.0", "2.0", StringComparison.Ordinal)));
         Assert.Throws<JsonException>(() => LegacyDocumentMigration.Convert(Legacy.Replace("1.0", "9.0", StringComparison.Ordinal)));
     }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("""{"schemaVersion":1,"name":"Original"}""")]
+    [InlineData("""{"schemaVersion":"1.0","name":"Original","instruments":{}}""")]
+    [InlineData("""{"schemaVersion":"1.0","name":"Original","instruments":[{"ref":"primary","instrumentId":123}]}""")]
+    [InlineData("""{"schemaVersion":"1.0","name":"Original","barTypes":{}}""")]
+    [InlineData("""{"schemaVersion":"1.0","name":"Original","barTypes":[{"ref":"main","instrument":"primary","step":5,"aggregation":"minute","priceType":"last","source":123}]}""")]
+    public void Malformed_json_node_types_throw_JsonException_instead_of_InvalidOperationException(string input)
+        => Assert.Throws<JsonException>(() => LegacyDocumentMigration.Convert(input));
 }

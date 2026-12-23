@@ -11,12 +11,24 @@ public static class LegacyDocumentMigration
 {
     public static string Convert(string json)
     {
-        JsonObject root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions
+        JsonNode? parsed = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions
         {
             AllowTrailingCommas = true,
             CommentHandling = JsonCommentHandling.Skip,
-        })?.AsObject() ?? throw new JsonException("The document is empty.");
-        if (root["schemaVersion"]?.GetValue<string>() != "1.0")
+        });
+        if (parsed is null)
+        {
+            throw new JsonException("The document is empty.");
+        }
+
+        if (parsed is not JsonObject root)
+        {
+            throw new JsonException("The document root must be a JSON object.");
+        }
+
+        if (root["schemaVersion"] is not JsonValue versionNode
+            || !versionNode.TryGetValue<string>(out string? schemaVersion)
+            || schemaVersion != "1.0")
         {
             throw new JsonException("Only BYTEX document version 1.0 is accepted by this migration.");
         }
@@ -28,24 +40,55 @@ public static class LegacyDocumentMigration
             // The document model's random default would make identical-input retries produce different output.
             root["id"] = System.Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("bytex-v2-document-migration\0" + json)))[..32].ToLowerInvariant();
         }
-        foreach (JsonNode? market in root["instruments"]?.AsArray() ?? [])
+
+        if (root["instruments"] is JsonNode instrumentsNode)
         {
-            if (market is JsonObject instrument && instrument["marketKey"] is JsonValue identity)
+            if (instrumentsNode is not JsonArray instruments)
             {
-                instrument["marketKey"] = LegacyIdentityReader.ReadMarket(identity.GetValue<string>()).Value;
+                throw new JsonException("The legacy 'instruments' field must be a JSON array.");
+            }
+
+            foreach (JsonNode? market in instruments)
+            {
+                if (market is JsonObject instrument && instrument["marketKey"] is JsonNode identityNode)
+                {
+                    if (identityNode is not JsonValue identity || !identity.TryGetValue<string>(out string? rawIdentity))
+                    {
+                        throw new JsonException("The legacy instrument 'marketKey' must be a string.");
+                    }
+
+                    instrument["marketKey"] = LegacyIdentityReader.ReadMarket(rawIdentity).Value;
+                }
             }
         }
 
-        foreach (JsonNode? item in root["candleSeriesDefinitions"]?.AsArray() ?? [])
+        if (root["candleSeriesDefinitions"] is JsonNode definitionsNode)
         {
-            if (item is JsonObject series)
+            if (definitionsNode is not JsonArray definitions)
             {
-                series["source"] = series["source"]?.GetValue<string>()?.ToLowerInvariant() switch
+                throw new JsonException("The legacy 'candleSeriesDefinitions' field must be a JSON array.");
+            }
+
+            foreach (JsonNode? item in definitions)
+            {
+                if (item is JsonObject series)
                 {
-                    null or "external" => "provider",
-                    "internal" => "computed",
-                    _ => throw new JsonException("The legacy candle origin is unknown."),
-                };
+                    string? rawSource = null;
+                    if (series["source"] is JsonNode sourceNode)
+                    {
+                        if (sourceNode is not JsonValue sourceValue || !sourceValue.TryGetValue<string>(out rawSource))
+                        {
+                            throw new JsonException("The legacy candle origin must be a string.");
+                        }
+                    }
+
+                    series["source"] = rawSource?.ToLowerInvariant() switch
+                    {
+                        null or "external" => "provider",
+                        "internal" => "computed",
+                        _ => throw new JsonException("The legacy candle origin is unknown."),
+                    };
+                }
             }
         }
 
