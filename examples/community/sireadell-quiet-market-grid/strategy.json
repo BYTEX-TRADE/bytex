@@ -1,0 +1,358 @@
+{
+  "schemaVersion": "2.0",
+  "id": "community-sireadell-quiet-market-grid",
+  "name": "Quiet-market grid",
+  "description": "Runs a small buy grid under the price only while the market is quiet. The grid arms once ADX has stayed under a ceiling for several bars, and stands down when ADX climbs over a higher line or the daily loss limit is hit. Its range is set from ATR when it arms. When it stands down, whatever it bought is sold at market.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "grid",
+      "regime-filter",
+      "adx",
+      "ranging"
+    ],
+    "createdWith": "bytex/0.11.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "adxMax",
+      "type": "decimal",
+      "label": "Quiet while ADX is under",
+      "value": "20",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "adxExit",
+      "type": "decimal",
+      "label": "Stand down once ADX rises over",
+      "value": "25",
+      "min": "5",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "quietBars",
+      "type": "int",
+      "label": "ADX must stay quiet for (bars)",
+      "value": "10",
+      "min": "1",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "depthAtr",
+      "type": "decimal",
+      "label": "Grid reaches this far under the close (ATR)",
+      "value": "3",
+      "min": "0.5",
+      "max": "20",
+      "step": "0.5"
+    },
+    {
+      "name": "gapAtr",
+      "type": "decimal",
+      "label": "Top of the grid sits this far under the close (ATR)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "levels",
+      "type": "int",
+      "label": "Grid levels",
+      "value": "5",
+      "min": "2",
+      "max": "20",
+      "step": "1"
+    },
+    {
+      "name": "profitPerGrid",
+      "type": "decimal",
+      "label": "Profit per level (%)",
+      "value": "0.1",
+      "min": "0.05",
+      "max": "5",
+      "step": "0.05"
+    },
+    {
+      "name": "sizePerLevel",
+      "type": "decimal",
+      "label": "Size per level (BTC)",
+      "value": "0.01",
+      "min": "0.001",
+      "max": "1",
+      "step": "0.001"
+    },
+    {
+      "name": "dailyLoss",
+      "type": "decimal",
+      "label": "Stop for the day after losing (USDT)",
+      "value": "100",
+      "min": "1",
+      "max": "100000",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "calm",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "adxMax"
+        }
+      }
+    },
+    {
+      "id": "stillCalm",
+      "type": "cond.holdFor",
+      "params": {
+        "bars": {
+          "$param": "quietBars"
+        }
+      }
+    },
+    {
+      "id": "budget",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": {
+          "$param": "dailyLoss"
+        },
+        "unit": "quote"
+      }
+    },
+    {
+      "id": "depth",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "depthAtr"
+        }
+      }
+    },
+    {
+      "id": "gap",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "gapAtr"
+        }
+      }
+    },
+    {
+      "id": "floor",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "ceiling",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "trending",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxExit"
+        }
+      }
+    },
+    {
+      "id": "broke",
+      "type": "cond.not"
+    },
+    {
+      "id": "quitWhen",
+      "type": "cond.any"
+    },
+    {
+      "id": "armed",
+      "type": "flow.latch"
+    },
+    {
+      "id": "runGrid",
+      "type": "cond.all"
+    },
+    {
+      "id": "grid",
+      "type": "act.grid",
+      "params": {
+        "levels": {
+          "$param": "levels"
+        },
+        "profitPerGrid": {
+          "$param": "profitPerGrid"
+        },
+        "sizePerLevel": {
+          "$param": "sizePerLevel"
+        },
+        "side": "buy",
+        "tif": "gtc",
+        "postOnly": true
+      }
+    },
+    {
+      "id": "standDown",
+      "type": "cond.not"
+    },
+    {
+      "id": "flatten",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "adx:value",
+      "to": "calm:a"
+    },
+    {
+      "from": "calm:out",
+      "to": "stillCalm:in"
+    },
+    {
+      "from": "atr:value",
+      "to": "depth:a"
+    },
+    {
+      "from": "atr:value",
+      "to": "gap:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "floor:a"
+    },
+    {
+      "from": "depth:value",
+      "to": "floor:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "ceiling:a"
+    },
+    {
+      "from": "gap:value",
+      "to": "ceiling:b"
+    },
+    {
+      "from": "budget:ok",
+      "to": "runGrid:b"
+    },
+    {
+      "from": "runGrid:out",
+      "to": "grid:enable"
+    },
+    {
+      "from": "floor:value",
+      "to": "grid:from"
+    },
+    {
+      "from": "ceiling:value",
+      "to": "grid:to"
+    },
+    {
+      "from": "runGrid:out",
+      "to": "standDown:in"
+    },
+    {
+      "from": "standDown:out",
+      "to": "flatten:trigger"
+    },
+    {
+      "from": "adx:value",
+      "to": "trending:a"
+    },
+    {
+      "from": "budget:ok",
+      "to": "broke:in"
+    },
+    {
+      "from": "trending:out",
+      "to": "quitWhen:a"
+    },
+    {
+      "from": "broke:out",
+      "to": "quitWhen:b"
+    },
+    {
+      "from": "stillCalm:out",
+      "to": "armed:set"
+    },
+    {
+      "from": "quitWhen:out",
+      "to": "armed:reset"
+    },
+    {
+      "from": "armed:out",
+      "to": "runGrid:a"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
