@@ -646,8 +646,12 @@ public sealed record OrderReportRow(
         Money? estimate = reference is > 0m
             ? instrument.NotionalValue(o.InitEvent.Quantity, new Price(reference.Value, Core.Model.Primitives.Price.MaxPrecision), useQuoteForInverse: true)
             : null;
-        decimal executed = o.Events.OfType<OrderFilled>().Sum(f =>
-            instrument.NotionalValue(f.LastQty, f.LastPx, useQuoteForInverse: true).Amount);
+        // Only the base formula can defer rounding. An override owns the value of each fill.
+        var notional = instrument.NotionalValue;
+        bool standard = notional.Method.DeclaringType == typeof(Instrument);
+        decimal executed = o.Events.OfType<OrderFilled>().Sum(f => standard
+            ? f.LastQty.Value * instrument.Multiplier.Value * (instrument.IsInverse ? 1m : f.LastPx.Value)
+            : notional(f.LastQty, f.LastPx, true).Amount);
         Currency quote = instrument.QuoteCurrency;
         return row with
         {
