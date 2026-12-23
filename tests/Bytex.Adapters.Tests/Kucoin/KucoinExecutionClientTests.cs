@@ -871,4 +871,53 @@ public sealed class KucoinExecutionClientTests
         Assert.Equal(expected, report.ExpireTime?.Value);
         Assert.Equal(tif == "GTT" ? TimeInForce.Gtd : TimeInForce.Gtc, report.TimeInForce);
     }
+
+    [Fact]
+    public async Task Order_status_reports_follow_every_stop_order_page()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        const string stopPath = "/api/v1/stop-order";
+        rig.Routes.On("GET", "/api/v1/hf/orders/active", KucoinPayloads.Envelope("[]"));
+        rig.Routes.On("GET", stopPath, r =>
+        {
+            string page = r.Query("currentPage") ?? "1";
+            object[] items = page == "1"
+                ? [
+                    new { id = "stop-1", clientOid = "O-stop-1", symbol = "BTC-USDT", side = "sell", type = "limit", status = "NEW", price = "48900", stopPrice = "49000", size = "0.5", orderTime = 1740626554883000024L },
+                    new { id = "stop-dup", clientOid = "O-stop-dup", symbol = "BTC-USDT", side = "sell", type = "limit", status = "NEW", price = "48800", stopPrice = "48900", size = "0.5", orderTime = 1740626554883000025L },
+                ]
+                : [
+                    new { id = "stop-dup", clientOid = "O-stop-dup", symbol = "BTC-USDT", side = "sell", type = "limit", status = "NEW", price = "48800", stopPrice = "48900", size = "0.5", orderTime = 1740626554883000025L },
+                    new { id = "stop-2", clientOid = "O-stop-2", symbol = "BTC-USDT", side = "sell", type = "limit", status = "NEW", price = "48700", stopPrice = "48800", size = "0.5", orderTime = 1740626554883000026L },
+                ];
+            return StubResponse.Json(KucoinPayloads.Envelope(JsonSerializer.Serialize(new { currentPage = int.Parse(page, System.Globalization.CultureInfo.InvariantCulture), pageSize = 500, totalNum = 3, totalPage = 2, items })));
+        });
+
+        IReadOnlyList<OrderStatusReport> reports = await rig.Client.GenerateOrderStatusReportsAsync(rig.Instrument.Id, null, null, openOnly: true, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(["stop-1", "stop-2", "stop-dup"], reports.Select(r => r.VenueOrderId.Value).OrderBy(x => x, StringComparer.Ordinal));
+        IReadOnlyList<RecordedRequest> requests = rig.Server.RequestsTo(stopPath);
+        Assert.Equal(2, requests.Count);
+        Assert.Equal(["1", "2"], requests.Select(r => r.Query("currentPage")));
+        Assert.All(requests, r =>
+        {
+            Assert.Equal("500", r.Query("pageSize"));
+            Assert.Equal("BTC-USDT", r.Query("symbol"));
+        });
+    }
+
+    [Fact]
+    public async Task Order_status_reports_reject_a_mismatched_stop_order_page()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("GET", "/api/v1/hf/orders/active", KucoinPayloads.Envelope("[]"));
+        rig.Routes.On("GET", "/api/v1/stop-order", KucoinPayloads.Envelope("""
+            {"currentPage":1,"pageSize":500,"totalNum":501,"totalPage":2,"items":[
+              {"id":"stop-1","clientOid":"O-stop-1","symbol":"BTC-USDT","side":"sell","type":"limit","status":"NEW","price":"48900","stopPrice":"49000","size":"0.5","orderTime":1740626554883000024}
+            ]}
+            """));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            rig.Client.GenerateOrderStatusReportsAsync(rig.Instrument.Id, null, null, openOnly: true, CancellationToken.None).WaitAsync(Wait.Timeout));
+    }
 }
