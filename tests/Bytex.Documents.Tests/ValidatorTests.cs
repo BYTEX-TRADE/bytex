@@ -408,6 +408,22 @@ public class ValidatorTests
     }
 
     [Fact]
+    public void A_disabled_node_is_not_checked_against_the_catalog_or_its_params()
+    {
+        // The same contract as above, one layer deeper: a node parked by disabling it is not validated at all, so a
+        // type this engine does not know and params outside their range do not block the document.
+        StrategyDocument doc = With(
+            Sound(),
+            new NodeDef { Id = "unknown", Type = "no.such.type", Disabled = true },
+            new NodeDef { Id = "bad", Type = "ind.rsi", Disabled = true, Params = Json("""{ "period": 0 }""") });
+
+        ValidationReport report = Check(doc);
+
+        Assert.True(report.IsValid, string.Join("; ", report.Findings.Select(f => f.ToString())));
+        Assert.DoesNotContain(report.Findings, x => x.NodeId is "unknown" or "bad");
+    }
+
+    [Fact]
     public void A_node_wired_to_nothing_is_worth_mentioning_and_no_more()
     {
         // Quotes nobody reads cost a subscription and change no decision, but they do not make the run wrong. An
