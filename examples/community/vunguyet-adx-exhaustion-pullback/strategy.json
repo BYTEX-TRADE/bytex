@@ -1,0 +1,308 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Buys a cooled-off pullback inside a strong uptrend: ADX above the trend threshold with +DI above -DI, while RSI has fallen back into a neutral band instead of chasing an overbought close. Exits when RSI reaches exhaustion or trend strength decays.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "adx:value",
+      "to": "strongTrend:a"
+    },
+    {
+      "from": "adx:plusDi",
+      "to": "upDirection:a"
+    },
+    {
+      "from": "adx:minusDi",
+      "to": "upDirection:b"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiAboveFloor:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiBelowCeiling:a"
+    },
+    {
+      "from": "strongTrend:out",
+      "to": "trendGate:a"
+    },
+    {
+      "from": "upDirection:out",
+      "to": "trendGate:b"
+    },
+    {
+      "from": "rsiBelowCeiling:out",
+      "to": "pullbackGate:b"
+    },
+    {
+      "from": "trendGate:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "pullbackGate:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "setupHeld:in"
+    },
+    {
+      "from": "rsi:value",
+      "to": "exhausted:a"
+    },
+    {
+      "from": "adx:value",
+      "to": "trendDecayed:a"
+    },
+    {
+      "from": "exhausted:out",
+      "to": "exitSignal:a"
+    },
+    {
+      "from": "trendDecayed:out",
+      "to": "exitSignal:b"
+    },
+    {
+      "from": "exitSignal:out",
+      "to": "exit:trigger"
+    },
+    {
+      "from": "setupHeld:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "rsiAboveFloor:out",
+      "to": "pullbackGate:a"
+    }
+  ],
+  "id": "vunguyet-adx-exhaustion-pullback",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "trend",
+      "pullback",
+      "community"
+    ]
+  },
+  "name": "ADX exhaustion pullback",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": {
+          "$param": "adxPeriod"
+        }
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "strongTrend",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxMin"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "upDirection",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rsiAboveFloor",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "rsiFloor"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rsiBelowCeiling",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiCeiling"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "trendGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "pullbackGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "sizePercent"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "exhausted",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "rsiExit"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "trendDecayed",
+      "params": {
+        "op": "lt",
+        "value": "20"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "exitSignal",
+      "type": "cond.any"
+    },
+    {
+      "id": "exit",
+      "type": "act.close"
+    },
+    {
+      "id": "setupHeld",
+      "type": "cond.holdFor",
+      "params": {
+        "bars": 10
+      }
+    }
+  ],
+  "parameters": [
+    {
+      "label": "ADX period",
+      "max": "100",
+      "min": "2",
+      "name": "adxPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "Minimum ADX",
+      "max": "60",
+      "min": "10",
+      "name": "adxMin",
+      "step": "1",
+      "type": "decimal",
+      "value": "30"
+    },
+    {
+      "label": "RSI period",
+      "max": "100",
+      "min": "2",
+      "name": "rsiPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "RSI pullback floor",
+      "max": "60",
+      "min": "20",
+      "name": "rsiFloor",
+      "step": "1",
+      "type": "decimal",
+      "value": "45"
+    },
+    {
+      "label": "RSI pullback ceiling",
+      "max": "80",
+      "min": "40",
+      "name": "rsiCeiling",
+      "step": "1",
+      "type": "decimal",
+      "value": "60"
+    },
+    {
+      "label": "RSI exhaustion exit",
+      "max": "95",
+      "min": "60",
+      "name": "rsiExit",
+      "step": "1",
+      "type": "decimal",
+      "value": "75"
+    },
+    {
+      "label": "Position size (% of balance)",
+      "max": "50",
+      "min": "1",
+      "name": "sizePercent",
+      "step": "1",
+      "type": "decimal",
+      "value": "10"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0"
+}
