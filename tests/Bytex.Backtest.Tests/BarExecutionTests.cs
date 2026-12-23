@@ -57,6 +57,52 @@ public sealed class BarExecutionTests
         Assert.Equal(6m, OrderUnpacker.FromEvents(order.Events).Slippage);
     }
 
+    // A market order filled in parts can carry a different candle close on each fill. Each part slipped by its own
+    // price less its own close, so the order's slippage is those amounts weighted by size - not the average price less
+    // whichever close came last.
+    [Fact]
+    public void A_market_order_filled_against_two_candle_closes_reports_the_size_weighted_slippage_of_its_fills()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BarVolumeShare = 0.1m });
+        MarketOrder? order = null;
+        sim.Strategy.BarHandler = (s, _) => order ??= s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m)));
+        sim.Bar(60_000, 100m, 110m, 99m, 100m, volume: 5m)   // 0.5 at 105, halfway from the close 100 to the high
+            .Bar(120_000, 100m, 105m, 99m, 104m, volume: 0m) // nothing to take; the order now refers to the close 104
+            .Bar(180_000, 110m, 112m, 108m, 111m, volume: 20m) // the other 0.5 at the open, 110
+            .Run();
+
+        Assert.NotNull(order);
+        IReadOnlyList<OrderFilled> fills = sim.Fills(order);
+        Assert.Equal(2, fills.Count);
+        Assert.Equal((sim.Px(105m), 100m), (fills[0].LastPx, fills[0].FillReferencePrice));
+        Assert.Equal((sim.Px(110m), 104m), (fills[1].LastPx, fills[1].FillReferencePrice));
+
+        // (0.5 * (105 - 100) + 0.5 * (110 - 104)) / 1 = 5.5 per unit.
+        Assert.Equal(5.5m, order.Slippage);
+        Assert.Equal(5.5m, OrderUnpacker.FromEvents(order.Events).Slippage);
+    }
+
+    [Fact]
+    public void Close_only_fills_that_both_slip_adversely_never_report_the_order_as_price_improvement()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BarVolumeShare = 0.1m, BarExecution = BarExecutionMode.CloseOnly });
+        MarketOrder? order = null;
+        sim.Strategy.BarHandler = (s, _) => order ??= s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m)));
+        sim.Bar(60_000, 100m, 110m, 99m, 100m, volume: 5m)   // 0.5 at 105 against the close 100
+            .Bar(120_000, 150m, 220m, 150m, 200m, volume: 5m) // 0.5 at 210 against the close 200
+            .Run();
+
+        Assert.NotNull(order);
+        IReadOnlyList<OrderFilled> fills = sim.Fills(order);
+        Assert.Equal(2, fills.Count);
+        Assert.Equal((sim.Px(105m), 100m), (fills[0].LastPx, fills[0].FillReferencePrice));
+        Assert.Equal((sim.Px(210m), 200m), (fills[1].LastPx, fills[1].FillReferencePrice));
+
+        // (0.5 * 5 + 0.5 * 10) / 1 = 7.5 per unit, adverse.
+        Assert.Equal(7.5m, order.Slippage);
+        Assert.Equal(7.5m, OrderUnpacker.FromEvents(order.Events).Slippage);
+    }
+
     [Fact]
     public void Partial_spot_fill_reports_the_original_estimate_actual_spend_and_fee()
     {

@@ -30,6 +30,10 @@ public abstract class Order
     private OrderStatus _previousStatus;
     private decimal? _fillReferencePrice;
 
+    // Candle-close references can differ between fills, so each referenced fill's slippage is weighted by its size.
+    private decimal _referencedQty;
+    private decimal _referencedSlippage;
+
     protected Order(OrderInitialized init)
     {
         ArgumentNullException.ThrowIfNull(init);
@@ -424,10 +428,22 @@ public abstract class Order
         }
 
         _fillReferencePrice = fill.FillReferencePrice ?? _fillReferencePrice;
-        decimal? reference = (Price ?? TriggerPrice)?.Value ?? _fillReferencePrice;
-        if (reference is { } refPx && AvgPx is { } avg)
+        if ((Price ?? TriggerPrice)?.Value is { } refPx)
         {
-            Slippage = IsBuy ? avg - refPx : refPx - avg;
+            if (AvgPx is { } avg)
+            {
+                Slippage = IsBuy ? avg - refPx : refPx - avg;
+            }
+        }
+        else if (_fillReferencePrice is { } close)
+        {
+            decimal perUnit = IsBuy ? fill.LastPx.Value - close : close - fill.LastPx.Value;
+            _referencedQty += fill.LastQty.Value;
+            _referencedSlippage += perUnit * fill.LastQty.Value;
+            if (_referencedQty != 0m)
+            {
+                Slippage = _referencedSlippage / _referencedQty;
+            }
         }
     }
 
