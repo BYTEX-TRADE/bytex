@@ -59,7 +59,9 @@ public static class KucoinHistory
 
         long intervalSeconds = interval / UnixNanos.NanosPerSecond;
         long lastOpen = Math.Min((end ?? now).Value, now.Value);
-        long lastClose = Math.Min(lastOpen / interval * interval + interval, now.Value / interval * interval);
+        // Weekly spot opens are Mondays. Unix epoch falls on a Thursday.
+        long offset = candleSeries.Spec.Aggregation == SamplingMethod.Week ? 4 * UnixNanos.NanosPerDay : 0;
+        long lastClose = Math.Min(((lastOpen - offset) / interval * interval) + interval, (now.Value - offset) / interval * interval) + offset;
         long endAt = lastOpen / UnixNanos.NanosPerSecond + 1;
         bool monthly = candleSeries.Spec.Aggregation == SamplingMethod.Month;
         long lookback = monthly ? 31L * 86_400 : intervalSeconds;
@@ -110,7 +112,7 @@ public static class KucoinHistory
 
         if (start is { } windowStart)
         {
-            long firstClose = (windowStart.Value + interval - 1) / interval * interval;
+            long firstClose = (((windowStart.Value - offset + interval - 1) / interval) * interval) + offset;
             if (firstClose <= lastClose && (ordered.Count == 0 || ordered[0].EventTime.Value > firstClose)
                 && await CloseBeforeAsync(http, candleSeries, instrument, firstClose - interval, ct).ConfigureAwait(false) is { } before)
             {
@@ -174,6 +176,27 @@ public static class KucoinHistory
 
         return null;
     }
+
+    internal static long CurrentOpenSeconds(CandleSeries candleSeries, UnixNanos now)
+    {
+        if (candleSeries.Spec.Aggregation == SamplingMethod.Month)
+        {
+            DateTimeOffset utc = now.ToDateTimeOffset();
+            int step = Math.Max(1, candleSeries.Spec.Step);
+            int month = ((utc.Month - 1) / step * step) + 1;
+            return new DateTimeOffset(utc.Year, month, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        }
+
+        long intervalSeconds = candleSeries.Spec.IntervalNanos / UnixNanos.NanosPerSecond;
+        long offsetSeconds = candleSeries.Spec.Aggregation == SamplingMethod.Week ? 4L * 86_400 : 0L;
+        long nowSeconds = now.Value / UnixNanos.NanosPerSecond;
+        return ((nowSeconds - offsetSeconds) / intervalSeconds * intervalSeconds) + offsetSeconds;
+    }
+
+    internal static long CloseSeconds(CandleSeries candleSeries, long openSeconds) =>
+        candleSeries.Spec.Aggregation == SamplingMethod.Month
+            ? DateTimeOffset.FromUnixTimeSeconds(openSeconds).AddMonths(candleSeries.Spec.Step).ToUnixTimeSeconds()
+            : openSeconds + (candleSeries.Spec.IntervalNanos / UnixNanos.NanosPerSecond);
 
     internal static List<Bar> FillQuietIntervals(List<Bar> bars, CandleSeries candleSeries, Instrument instrument, long interval, long lastClose)
     {

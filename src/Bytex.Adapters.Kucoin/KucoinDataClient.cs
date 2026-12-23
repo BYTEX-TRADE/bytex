@@ -387,8 +387,7 @@ public sealed class KucoinDataClient : DataClientBase
                 return;
             }
 
-            long intervalSeconds = candleSeries.Spec.IntervalNanos / UnixNanos.NanosPerSecond;
-            long forming = Clock.Timestamp.Value / UnixNanos.NanosPerSecond / intervalSeconds * intervalSeconds;
+            long forming = KucoinHistory.CurrentOpenSeconds(candleSeries, Clock.Timestamp);
             lock (_gate)
             {
                 if (_candleTopics.ContainsValue(candleSeries) && !_forming.ContainsKey(candleSeries))
@@ -416,13 +415,13 @@ public sealed class KucoinDataClient : DataClientBase
                 {
                     foreach ((CandleSeries candleSeries, Candle candle) in _forming.ToList())
                     {
-                        long end = candle.StartSeconds * UnixNanos.NanosPerSecond + candleSeries.Spec.IntervalNanos;
+                        long next = KucoinHistory.CloseSeconds(candleSeries, candle.StartSeconds);
+                        long end = next * UnixNanos.NanosPerSecond;
                         if (candle.StartSeconds > 0 && now >= end + (_closeGrace.Ticks * UnixNanos.NanosPerTick))
                         {
                             due.Add((candleSeries, candle));
                             // The next interval starts flat at this close. A trade in it replaces this with the venue's
                             // candle; an update that still names the closed interval is older than this and is dropped.
-                            long next = candle.StartSeconds + candleSeries.Spec.IntervalNanos / UnixNanos.NanosPerSecond;
                             _forming[candleSeries] = new Candle(next, candle.Close, candle.Close, candle.Close, candle.Close, 0m);
                         }
                     }
@@ -447,7 +446,7 @@ public sealed class KucoinDataClient : DataClientBase
             return;
         }
 
-        UnixNanos close = new(candle.StartSeconds * UnixNanos.NanosPerSecond + candleSeries.Spec.IntervalNanos);
+        UnixNanos close = new(KucoinHistory.CloseSeconds(candleSeries, candle.StartSeconds) * UnixNanos.NanosPerSecond);
         HandleData(new Bar(candleSeries, instrument.MakePrice(candle.Open), instrument.MakePrice(candle.High), instrument.MakePrice(candle.Low), instrument.MakePrice(candle.Close),
             instrument.MakeQuantity(candle.Volume), close, Clock.Timestamp, IsRevision: revision));
     }
