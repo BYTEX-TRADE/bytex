@@ -199,4 +199,27 @@ public sealed class MarginAccountTests
         Assert.Equal(OrderStatus.Filled, order!.Status);
         Assert.Equal(-3m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
     }
+
+    [Fact]
+    public void BuildMargins_uses_current_mark_price_rather_than_historical_entry_price()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions { Leverages = new Dictionary<MarketKey, decimal> { [TestInstruments.Perp().Id] = 20m } });
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 100_000.0m, 100_000.0m)
+            .At(2500, s => s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(0.1m), sim.Px(90_000m))))
+            .Quote(3000, 100_000.0m, 100_000.0m)
+            .Run();
+
+        List<AccountState> states = sim.Events.OfType<AccountState>().ToList();
+        AccountState latest = states.Last();
+        MarginBalance margin = Assert.Single(latest.Margins);
+
+        // At mark price 100,000 with 1 BTC open position:
+        // Initial margin remains locked based on entry price: 50,000 / 20 = 2,500 USDT
+        // Maintenance margin reflects current mark price (matching CheckMargin): 100,000 * 0.025 = 2,500 USDT
+        // Prior to the fix, BuildMargins used AvgPx (50,000), giving Maintenance = 1,250 USDT.
+        Assert.Equal(new Money(2_500m, Currencies.USDT), margin.Initial);
+        Assert.Equal(new Money(2_500m, Currencies.USDT), margin.Maintenance);
+    }
 }
