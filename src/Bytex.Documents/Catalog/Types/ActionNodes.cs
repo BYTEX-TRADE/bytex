@@ -1270,11 +1270,18 @@ internal static class ActionNodes
                     {
                         _orders.Clear();
                         _filled = 0;
-                        ctx.Emit("order", $"{side} ladder of {levels} from {F(from)} to {F(to)}, {F(each.Value)} each");
+                        // What the size step leaves over is still part of the total: it goes out a step at a time, spread
+                        // over the levels, so the ladder adds up to the size it was given.
+                        bool even = each.Value * levels == total.Value.Value;
+                        ctx.Emit("order", $"{side} ladder of {levels} from {F(from)} to {F(to)}, {(even ? $"{F(each.Value)} each" : $"{F(total.Value.Value)} in all, at least {F(each.Value)} each")}");
+                        Quantity assigned = instrument.MakeQuantity(0m);
                         for (int i = 0; i < levels; i++)
                         {
+                            Quantity upToHere = instrument.MakeQuantity(total.Value.Value * (i + 1) / levels);
+                            Quantity size = upToHere - assigned;
+                            assigned = upToHere;
                             decimal priceValue = levels == 1 ? from : from + (to - from) * i / (levels - 1);
-                            LimitOrder order = Services.OrderFactory.Limit(instrument.Id, side, each, instrument.MakePrice(priceValue), Tif(P.Str("tif", "gtc")), postOnly: P.Bool("postOnly", true), tags: ["node:" + NodeId]);
+                            LimitOrder order = Services.OrderFactory.Limit(instrument.Id, side, size, instrument.MakePrice(priceValue), Tif(P.Str("tif", "gtc")), postOnly: P.Bool("postOnly", true), tags: ["node:" + NodeId]);
                             if (ctx.SizingPrice((from + to) / 2m) is > 0m and { } sizingPrice)
                             {
                                 order.SetSizingReferencePrice(sizingPrice);
