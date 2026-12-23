@@ -5,23 +5,11 @@
   "description": "Long-only trend participation that waits for a quiet reset inside an established uptrend and for volume-backed momentum to return. Entry requires all four gates at once: price and the fast EMA above the slow EMA (trend), RSI reset into a 42-62 mid band instead of chasing overbought moves (timing), CCI back above zero (momentum repair), and MFI above 55 (volume confirmation). The setup must hold for two consecutive bars before buying, which filters single-bar spikes. Fixed size 0.02 BTC, only when flat. Exits are ATR-based with a 2 ATR stop, a 3 ATR target and breakeven trailing after 1R. Backtest and paper use only; this is not investment advice.",
   "metadata": {
     "tags": ["trend", "pullback", "ema", "rsi", "cci", "mfi", "long-only"],
-    "author": "wuge-xu",
-    "category": "trend",
-    "timeframe": "5m",
-    "riskLevel": "moderate"
+    "author": "wuge-xu"
   },
-  "instruments": [
-    { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" }
-  ],
+  "instruments": [{ "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" }],
   "candleSeriesDefinitions": [
-    {
-      "ref": "main",
-      "instrument": "primary",
-      "step": 5,
-      "aggregation": "minute",
-      "priceType": "last",
-      "source": "provider"
-    }
+    { "ref": "main", "instrument": "primary", "step": 5, "aggregation": "minute", "priceType": "last", "source": "provider" }
   ],
   "parameters": [
     { "name": "fastPeriod", "type": "int", "label": "Fast EMA period", "value": "34", "min": "5", "max": "100", "step": "1" },
@@ -54,25 +42,8 @@
     { "id": "setup4", "type": "cond.all", "params": {} },
     { "id": "setup", "type": "cond.all", "params": {} },
     { "id": "held", "type": "cond.holdFor", "params": { "bars": { "$param": "confirmBars" } } },
-    {
-      "id": "buy",
-      "type": "act.order",
-      "params": {
-        "side": "buy",
-        "orderType": "market",
-        "sizing": { "mode": "fixed", "size": { "$param": "size" } },
-        "onlyWhenFlat": true
-      }
-    },
-    {
-      "id": "exit",
-      "type": "risk.exit",
-      "params": {
-        "stopLoss": { "anchor": "entry", "offset": { "unit": "atr", "value": "2" } },
-        "takeProfit": { "anchor": "entry", "offset": { "unit": "atr", "value": "3" } },
-        "trail": { "mode": "breakeven", "afterR": "1" }
-      }
-    }
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "size": { "$param": "size" } }, "onlyWhenFlat": true } },
+    { "id": "exit", "type": "risk.exit", "params": { "stopLoss": { "anchor": "entry", "offset": { "unit": "atr", "value": "2" } }, "takeProfit": { "anchor": "entry", "offset": { "unit": "atr", "value": "3" } }, "trail": { "mode": "breakeven", "afterR": "1" } } }
   ],
   "edges": [
     { "from": "bars:bars", "to": "emaFast:bars" },
