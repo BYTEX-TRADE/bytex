@@ -339,7 +339,9 @@ cheaper fees. Even a 10x cheaper venue would not rescue this signal at
 - Synthetic seeded data only; no real market data and no live-trading
   claim. Out-of-sample check on the same generator extended to 20,000
   bars (the first 5,000 are the submitted window; bars 5,001–20,000 are
-  unseen by the centre run): 595 orders, 297 closed positions, 58
+  unseen by the centre run): 595 orders (297 buys, 298 sells — one exit
+  split into two sell orders under the participation limit), 297 closed
+  positions, 58
   winners (19.5%), ending balance 981,929.28 USDT, net -18,070.72 USDT
   (-1.81%), commissions 20,452.11 USDT, gross +2,381.39 USDT,
   break-even fee rate 1.16 bps vs 10 bps charged — the fee-frequency
