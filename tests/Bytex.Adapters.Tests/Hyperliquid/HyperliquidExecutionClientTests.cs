@@ -246,6 +246,23 @@ public sealed class HyperliquidExecutionClientTests
     }
 
     [Fact]
+    public async Task The_account_state_carries_the_leverage_the_venue_reports_for_a_held_position()
+    {
+        // The clearinghouseState read says what each position is on: the fixture's BTC position is cross at 10x. With
+        // no leverage configured, that is the only leverage anything knows, and without it the margin account falls
+        // back to 1x and asks for the whole notional as margin.
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        AccountState state = await rig.Sink.NextAccountStateAsync();
+
+        // 0.01 BTC at 83843 is 838.43 of notional; at the venue's 10x that is 83.843 of initial margin.
+        Core.Model.Accounts.MarginAccount account = new(state);
+        Money initial = account.CalculateInitialMargin(rig.Btc, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83843m));
+        Assert.Equal(83.843m, initial.Amount);
+        Assert.Equal(10m, state.Leverages![rig.Btc.Id]);
+    }
+
+    [Fact]
     public async Task The_position_is_read_from_the_signed_size_so_a_short_is_a_short()
     {
         // The venue signs a position's size - negative is short - and this is the only signed size on it. Reading
