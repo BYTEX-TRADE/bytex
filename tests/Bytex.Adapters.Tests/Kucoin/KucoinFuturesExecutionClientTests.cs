@@ -412,6 +412,14 @@ public sealed class KucoinFuturesExecutionClientTests
     }
 
     [Fact]
+    public async Task The_account_state_includes_the_configured_leverage()
+    {
+        await using Rig rig = await new Rig(leverage: 5).ConnectAsync();
+
+        Assert.Equal(5m, (await rig.Sink.NextAccountStateAsync()).DefaultLeverage);
+    }
+
+    [Fact]
     public async Task A_configured_leverage_is_what_goes_on_the_order()
     {
         await using Rig rig = await new Rig(leverage: 5).ConnectAsync();

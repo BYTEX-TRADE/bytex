@@ -25,11 +25,12 @@ public sealed class GateRecordedExecutionTests
 
     private sealed class Fixture : IDisposable
     {
-        public Fixture(GateProductType product = GateProductType.Futures)
+        public Fixture(GateProductType product = GateProductType.Futures, decimal? leverage = null)
         {
             GateExecutionClientConfig config = new()
             {
                 ProductType = product, ApiKey = "fixture", ApiSecret = "fixture", BaseUrlHttp = OfflineVenue.Origin,
+                Leverage = leverage,
             };
             Client = new GateExecutionClientFactory().Create(new ClientId("GATE"), config, Runtime.Services);
             Client.AttachSink(Sink);
@@ -144,6 +145,17 @@ public sealed class GateRecordedExecutionTests
         Assert.Single(await f.Client.GenerateOrderStatusReportsAsync(_btc, _time.Add(TimeSpan.FromDays(2)), null, true, CancellationToken.None));
         f.Reply = _ => $"[{GatePayloads.SpotOrder("t-O-1", "closed", "0", "filled")}]";
         Assert.Equal(OrderStatus.Filled, Assert.Single(await f.Client.GenerateOrderStatusReportsAsync(_btc, null, null, false, CancellationToken.None)).OrderStatus);
+    }
+
+    [Fact]
+    public async Task Futures_account_states_include_the_configured_leverage()
+    {
+        using Fixture f = new(leverage: 3m);
+        f.Reply = _ => """{"currency":"USDT","total":"300","available":"220"}""";
+        await OfflineVenue.Delegate<Func<CancellationToken, Task<string?>>>(f.Client, "PublishAccountStateAsync")(CancellationToken.None);
+        Assert.Equal(3m, (await f.Sink.NextAccountStateAsync()).DefaultLeverage);
+        f.Push("HandleBalance", """{"balance":"305"}""");
+        Assert.Equal(3m, (await f.Sink.NextAccountStateAsync()).DefaultLeverage);
     }
 
     [Fact]

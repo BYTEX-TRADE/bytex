@@ -553,7 +553,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
         if (all.Count > 0)
         {
-            GenerateAccountState(all, [], reported: true, ts);
+            GenerateAccountState(all, [], reported: true, ts, defaultLeverage: IsFutures ? _config.Leverage : null);
         }
     }
 
