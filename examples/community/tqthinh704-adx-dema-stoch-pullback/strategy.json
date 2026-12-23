@@ -1,0 +1,92 @@
+{
+  "schemaVersion": "2.0",
+  "id": "tqthinh704-adx-dema-stoch-pullback",
+  "name": "ADX Trend Filter with DEMA Baseline and Stochastic Pullback",
+  "description": "Enters long in established uptrends confirmed by ADX trend strength (adx > 20) and positive directional dominance (+DI > -DI) when price sits above the Double Exponential Moving Average (DEMA) baseline and Stochastic %K crosses back above %D. Protected by DEMA-anchored stops with ATR buffer, 2.5R take-profit targets, +1.0R breakeven trailing, time stops, loss cooldown, and a daily drawdown cap.",
+  "metadata": {
+    "tags": ["pullback", "adx", "dema", "stochastics", "risk-managed"],
+    "createdWith": "bytex/0.11.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending-pullback"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "adxPeriod", "type": "int", "label": "ADX period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "adxMin", "type": "decimal", "label": "Minimum ADX trend strength", "value": "20", "min": "5", "max": "50", "step": "1" },
+    { "name": "demaPeriod", "type": "int", "label": "DEMA baseline period", "value": "50", "min": "10", "max": "200", "step": "5" },
+    { "name": "stochK", "type": "int", "label": "Stochastics %K period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "stochD", "type": "int", "label": "Stochastics %D smoothing", "value": "3", "min": "2", "max": "15", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1", "min": "0.1", "max": "5", "step": "0.1" },
+    { "name": "maxPosPct", "type": "decimal", "label": "Max equity allocation (%)", "value": "25", "min": "1", "max": "100", "step": "1" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Stop buffer below DEMA (ATR)", "value": "1.5", "min": "0.25", "max": "5", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Take-profit target (R)", "value": "2.5", "min": "0.5", "max": "6", "step": "0.25" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars, 0 = off)", "value": "360", "min": "0", "max": "1440", "step": "10" },
+    { "name": "cooldownBars", "type": "int", "label": "Loss cooldown (bars)", "value": "20", "min": "1", "max": "200", "step": "1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss circuit breaker (%)", "value": "3", "min": "0.5", "max": "20", "step": "0.5" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": { "$param": "adxPeriod" } } },
+    { "id": "dema", "type": "ind.dema", "params": { "period": { "$param": "demaPeriod" } } },
+    { "id": "stoch", "type": "ind.stoch", "params": { "k": { "$param": "stochK" }, "d": { "$param": "stochD" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "adxStrong", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "adxMin" } } },
+    { "id": "diBull", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "aboveDema", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "stochCross", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "setup", "type": "cond.all" },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "entryGate", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": { "$param": "maxPosPct" } }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "stopAtrMult" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": { "$param": "timeStopBars" }
+    } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "dema:bars" },
+    { "from": "bars:bars", "to": "stoch:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "adx:value", "to": "adxStrong:a" },
+    { "from": "adx:plusDi", "to": "diBull:a" },
+    { "from": "adx:minusDi", "to": "diBull:b" },
+    { "from": "bars:close", "to": "aboveDema:a" },
+    { "from": "dema:value", "to": "aboveDema:b" },
+    { "from": "stoch:k", "to": "stochCross:value" },
+    { "from": "stoch:d", "to": "stochCross:reference" },
+    { "from": "adxStrong:out", "to": "setup:a" },
+    { "from": "diBull:out", "to": "setup:b" },
+    { "from": "aboveDema:out", "to": "setup:c" },
+    { "from": "stochCross:out", "to": "setup:d" },
+    { "from": "setup:out", "to": "entryGate:a" },
+    { "from": "cooldown:ok", "to": "entryGate:b" },
+    { "from": "dailyLoss:ok", "to": "entryGate:c" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "dema:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "dema:value", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["adxStrong", "diBull", "aboveDema", "stochCross", "setup", "entryGate"], "initial": true },
+    { "id": "manage", "name": "Manage position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
