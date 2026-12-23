@@ -185,7 +185,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     public void UpdateAccount(Account account)
     {
         ArgumentNullException.ThrowIfNull(account);
-        AppendChanges(Key("accounts", account.Id.Value), account.Events);
+        AppendChanges(Key("accounts", account.Id.Value), account.Events, EventStreamKind.Account);
         _db.SetAdd(IndexKey("accounts"), account.Id.Value);
     }
 
@@ -219,7 +219,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     public void UpdateOrder(Order order)
     {
         ArgumentNullException.ThrowIfNull(order);
-        AppendChanges(Key("orders", order.ClientOrderId.Value), order.Events);
+        AppendChanges(Key("orders", order.ClientOrderId.Value), order.Events, EventStreamKind.Order);
         _db.SetAdd(IndexKey("orders"), order.ClientOrderId.Value);
     }
 
@@ -272,11 +272,13 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     public void UpdatePosition(Position position)
     {
         ArgumentNullException.ThrowIfNull(position);
-        AppendChanges(Key("positions", position.Id.Value), position.Events);
+        AppendChanges(Key("positions", position.Id.Value), position.Events, EventStreamKind.Position);
         _db.SetAdd(IndexKey("positions"), position.Id.Value);
     }
 
-    private void AppendChanges(string key, IReadOnlyList<Event> events)
+    private enum EventStreamKind { Account, Order, Position }
+
+    private void AppendChanges(string key, IReadOnlyList<Event> events, EventStreamKind kind)
     {
         long count = _db.ListLength(key);
         if (count > 0 && (count > events.Count || _db.ListLast(key) != EventSerializer.Serialize(events[(int)count - 1])))
@@ -286,16 +288,26 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
             // Never replace a different or longer history with a stale one.
             IReadOnlyList<string> stored = _db.ListRange(key);
             string[] canonical = [.. events.Select(EventSerializer.Serialize)];
-            HashSet<string> seen = new(StringComparer.Ordinal);
+            HashSet<TradeId>? seenOrderTrades = kind == EventStreamKind.Order ? [] : null;
+            HashSet<(ClientOrderId, TradeId)>? seenPositionExecutions = kind == EventStreamKind.Position ? [] : null;
             int next = 0;
             foreach (string item in stored)
             {
                 if (next < canonical.Length && item == canonical[next])
                 {
-                    seen.Add(item);
+                    if (events[next] is OrderFilled fill)
+                    {
+                        seenOrderTrades?.Add(fill.TradeId);
+                        seenPositionExecutions?.Add((fill.ClientOrderId, fill.TradeId));
+                    }
+
                     next++;
                 }
-                else if (!seen.Contains(item))
+                else if (IsReplayedDuplicateFill(item, kind, seenOrderTrades, seenPositionExecutions))
+                {
+                    continue;
+                }
+                else
                 {
                     throw new InvalidDataException($"Saved events disagree with the replay for '{key}'.");
                 }
@@ -309,6 +321,30 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         {
             _db.ListRightPush(key, EventSerializer.Serialize(events[i]));
         }
+    }
+
+    private static bool IsReplayedDuplicateFill(
+        string json,
+        EventStreamKind kind,
+        HashSet<TradeId>? seenOrderTrades,
+        HashSet<(ClientOrderId, TradeId)>? seenPositionExecutions)
+    {
+        if (kind == EventStreamKind.Account)
+        {
+            return false;
+        }
+
+        if (EventSerializer.DeserializeOrderEvent(json) is not OrderFilled fill)
+        {
+            return false;
+        }
+
+        return kind switch
+        {
+            EventStreamKind.Order => seenOrderTrades!.Contains(fill.TradeId),
+            EventStreamKind.Position => seenPositionExecutions!.Contains((fill.ClientOrderId, fill.TradeId)),
+            _ => false,
+        };
     }
 
     // ----- Order lists -----

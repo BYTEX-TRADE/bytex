@@ -465,4 +465,63 @@ public sealed class RedisCacheDatabaseTests
         Assert.Throws<InvalidDataException>(() => db.UpdateOrder(stale));
         Assert.Equal(OrderStatus.Accepted, Assert.Single(db.LoadOrders()).Status);
     }
+
+    [Fact]
+    public void A_stale_account_cannot_roll_back_a_repeated_later_state()
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        AccountState first = new(_account, AccountType.Cash, Currencies.USDT, true,
+            [AccountBalance.Of(new Money(1_000m, Currencies.USDT), Money.Zero(Currencies.USDT))],
+            [], new Dictionary<string, string>(), Guid.NewGuid(), _ts, _ts);
+        AccountState second = first with
+        {
+            Balances = [AccountBalance.Of(new Money(900m, Currencies.USDT), new Money(100m, Currencies.USDT))],
+            EventTime = _ts.AddNanos(1),
+            EventId = Guid.NewGuid(),
+        };
+        CashAccount account = new(first);
+        account.Apply(second);
+        db.AddAccount(account);
+
+        CashAccount stale = Assert.IsType<CashAccount>(Assert.Single(db.LoadAccounts()));
+        account.Apply(first);
+        db.UpdateAccount(account);
+
+        Assert.Throws<InvalidDataException>(() => db.UpdateAccount(stale));
+        Assert.Equal(3, store.ListLength("bytex:TESTER-001:accounts:SIM-001"));
+        Assert.Equal(1_000m, Assert.Single(db.LoadAccounts()).Balance(Currencies.USDT)!.Total.Amount);
+    }
+
+    [Fact]
+    public void Reconciled_duplicate_fills_with_new_event_ids_do_not_wedge_order_or_position_updates()
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        Instrument instrument = Instrument();
+        Dictionary<MarketKey, Instrument> instruments = new() { [instrument.Id] = instrument };
+
+        MarketOrder order = Submitted(instrument);
+        order.Apply(new OrderAccepted(_moduleHost, _strategy, instrument.Id, order.ClientOrderId, _venueOrderId, _account, Guid.NewGuid(), _ts, _ts));
+        OrderFilled partial = Fill(instrument, order) with { LastQty = instrument.MakeQuantity(0.1m) };
+        order.Apply(partial);
+        db.AddOrder(order);
+
+        OrderFilled reconciledDuplicate = partial with { EventId = Guid.NewGuid(), Reconciliation = true };
+        string orderKey = "bytex:TESTER-001:orders:" + order.ClientOrderId.Value;
+        store.ListRightPush(orderKey, EventSerializer.Serialize(reconciledDuplicate));
+
+        Order restoredOrder = Assert.Single(db.LoadOrders());
+        restoredOrder.Apply(new OrderCanceled(_moduleHost, _strategy, instrument.Id, order.ClientOrderId, _venueOrderId, _account, Guid.NewGuid(), _ts, _ts));
+        db.UpdateOrder(restoredOrder);
+        Assert.Equal(OrderStatus.Canceled, Assert.Single(db.LoadOrders()).Status);
+
+        Position position = new(instrument, partial);
+        db.AddPosition(position);
+        string positionKey = "bytex:TESTER-001:positions:" + position.Id.Value;
+        store.ListRightPush(positionKey, EventSerializer.Serialize(reconciledDuplicate));
+
+        Position restoredPosition = Assert.Single(db.LoadPositions(instruments));
+        restoredPosition.Apply(partial with { TradeId = new TradeId("T-2"), OrderSide = OrderSide.Sell, EventId = Guid.NewGuid() });
+        db.UpdatePosition(restoredPosition);
+        Assert.True(Assert.Single(db.LoadPositions(instruments)).IsClosed);
+    }
 }
