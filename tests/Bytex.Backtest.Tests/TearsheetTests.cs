@@ -336,6 +336,104 @@ public sealed class TearsheetTests
         }
     }
 
+    [Fact]
+    public void Reduced_equity_curve_preserves_intra_bucket_drawdown_when_trough_ties_bucket_start()
+    {
+        // 2 000 quotes -> 5 samples per chart column (400 columns).
+        // Column 0 equities: 100 000 -> 150 000 -> 100 000 (33.33% drawdown) -> 200 000 -> 200 000, then flat at 200 000.
+        // Because sample 0 equals StartingBalance (100 000), this is independent of starting-balance handling:
+        // Reduce must retain the local peak (150 000) and trough (100 000) rather than reporting "Never below its running peak."
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        });
+        bool bought = false;
+        sim.Strategy.QuoteHandler = (s, _) =>
+        {
+            if (!bought)
+            {
+                bought = true;
+                s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(1m)));
+            }
+        };
+
+        List<Core.Model.Data.IData> quotes = new(2_000)
+        {
+            Scripted.Quote(sim.Instrument, 1_000, 50_000.0m, 50_000.0m, 100m),
+            Scripted.Quote(sim.Instrument, 2_000, 100_000.0m, 100_000.0m, 100m),
+            Scripted.Quote(sim.Instrument, 3_000, 50_000.0m, 50_000.0m, 100m),
+            Scripted.Quote(sim.Instrument, 4_000, 150_000.0m, 150_000.0m, 100m),
+        };
+        for (int i = 4; i < 2_000; i++)
+        {
+            quotes.Add(Scripted.Quote(sim.Instrument, (i + 1) * 1_000L, 150_000.0m, 150_000.0m, 100m));
+        }
+
+        sim.Engine.AddData(quotes);
+        sim.Run();
+
+        BacktestResult result = sim.Engine.GetResult();
+        CurrencyStatistics usdt = Assert.Single(result.Currencies, c => c.Currency.Equals(Currencies.USDT));
+        Assert.Equal(100_000m, result.EquityCurves[Currencies.USDT][0].Equity);
+        Assert.Equal(50_000m, usdt.MaxDrawdown);
+
+        string html = TearsheetWriter.ToHtml(result);
+        Assert.DoesNotContain("Never below its running peak.", html, StringComparison.Ordinal);
+
+        XDocument page = Parse(html);
+        XElement underwater = Assert.Single(page.Descendants("svg"), e => string.Equals(e.Attribute("class")?.Value, "chart underwater", StringComparison.Ordinal));
+        string points = underwater.Descendants("polyline").Single().Attribute("points")!.Value;
+        double maxY = points.Split(' ').Select(p => double.Parse(p.Split(',')[1], CultureInfo.InvariantCulture)).Max();
+        Assert.Equal(118d, maxY, 2);
+    }
+
+    [Fact]
+    public void Reduced_equity_curve_preserves_intra_bucket_peak_so_underwater_depth_scales_to_true_worst_drawdown()
+    {
+        // Column 0 (indices 0..4): 100 000 -> 150 000 -> 90 000 (40% drawdown) -> 200 000 -> 200 000.
+        // Final sample (index 1999): 180 000 (10% drawdown from 200 000).
+        // True worst drawdown is 40% in column 0, so the final 10% drawdown must plot at 25% of underwater height (118 * 0.25 = 29.5),
+        // not 100% (118) from dropping the 150 000 peak.
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        });
+        bool bought = false;
+        sim.Strategy.QuoteHandler = (s, _) =>
+        {
+            if (!bought)
+            {
+                bought = true;
+                s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(1m)));
+            }
+        };
+
+        List<Core.Model.Data.IData> quotes = new(2_000)
+        {
+            Scripted.Quote(sim.Instrument, 1_000, 50_000.0m, 50_000.0m, 100m),
+            Scripted.Quote(sim.Instrument, 2_000, 100_000.0m, 100_000.0m, 100m),
+            Scripted.Quote(sim.Instrument, 3_000, 40_000.0m, 40_000.0m, 100m),
+            Scripted.Quote(sim.Instrument, 4_000, 150_000.0m, 150_000.0m, 100m),
+        };
+        for (int i = 4; i < 1_999; i++)
+        {
+            quotes.Add(Scripted.Quote(sim.Instrument, (i + 1) * 1_000L, 150_000.0m, 150_000.0m, 100m));
+        }
+
+        quotes.Add(Scripted.Quote(sim.Instrument, 2_000_000L, 130_000.0m, 130_000.0m, 100m));
+
+        sim.Engine.AddData(quotes);
+        sim.Run();
+
+        string html = TearsheetWriter.ToHtml(sim.Engine.GetResult());
+        XDocument page = Parse(html);
+        XElement underwater = Assert.Single(page.Descendants("svg"), e => string.Equals(e.Attribute("class")?.Value, "chart underwater", StringComparison.Ordinal));
+        string[] coords = underwater.Descendants("polyline").Single().Attribute("points")!.Value.Split(' ');
+        double lastY = double.Parse(coords[^1].Split(',')[1], CultureInfo.InvariantCulture);
+
+        Assert.Equal(29.5d, lastY, 2);
+    }
+
     /// <summary>A result with one part replaced, for the two cases a scripted run cannot produce.</summary>
     [Fact]
     public void One_equity_observation_gets_a_visible_marker()
