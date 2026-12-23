@@ -49,6 +49,12 @@ public sealed class OrderBook
 
     public IEnumerable<BookLevel> Asks(int depth = int.MaxValue) => _asks.Values.Take(depth).Select(l => new BookLevel(l.Price, l.Size, l.Count));
 
+    /// <summary>
+    /// How far a depth snapshot reached on each side while the book is that snapshot: its worst bid and worst ask.
+    /// A snapshot of a few levels says nothing about prices beyond them. Null for a book built from deltas or quotes.
+    /// </summary>
+    internal (decimal? Bid, decimal? Ask) SnapshotReach { get; private set; }
+
     /// <summary>How much is resting at exactly that price on that side, or zero where nobody is quoting it.</summary>
     public decimal SizeAt(OrderSide side, decimal price) =>
         SideOf(side).TryGetValue(price, out Level? level) ? level.Size.Value : 0m;
@@ -64,6 +70,7 @@ public sealed class OrderBook
     public void Apply(OrderBookDelta delta)
     {
         RequireMarket(delta.MarketKey);
+        SnapshotReach = default;
         switch (delta.Action)
         {
             case BookAction.Clear:
@@ -120,6 +127,10 @@ public sealed class OrderBook
             SetSnapshotLevel(OrderSide.Sell, level);
         }
 
+        SnapshotReach = (
+            depth.Bids.Count == 0 ? null : depth.Bids.Min(level => level.Price.Value),
+            depth.Asks.Count == 0 ? null : depth.Asks.Max(level => level.Price.Value));
+
         Sequence = depth.Sequence;
         TsLast = depth.EventTime;
         UpdateCount++;
@@ -140,6 +151,7 @@ public sealed class OrderBook
 
     public void Clear()
     {
+        SnapshotReach = default;
         _bids.Clear();
         _asks.Clear();
         _orderIndex.Clear();

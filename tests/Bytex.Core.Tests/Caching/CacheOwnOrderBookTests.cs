@@ -297,6 +297,38 @@ public class CacheOwnOrderBookTests
         Assert.Equal(2, cache.OwnOrders.QueuePosition(second.ClientOrderId));
     }
 
+    [Fact]
+    public void A_depth_snapshot_that_stops_short_of_the_price_does_not_move_the_order_forwards()
+    {
+        // A two-level depth feed: the order rests on the second bid level, behind 5.
+        Cache cache = new();
+        cache.AddInstrument(Btc);
+        OrderBook book = cache.GetOrCreateOrderBook(Btc.Id, BookType.L2);
+        book.Apply(Depth([49_000m, 48_999m], [49_001m, 49_002m]));
+        LimitOrder order = Resting(cache, "O-1", OrderSide.Buy, 48_999m);
+        Assert.Equal(5m, cache.OwnOrders.SizeAhead(order.ClientOrderId));
+
+        // The market ticks up: the next snapshot's two bid levels no longer reach 48,999, so it says nothing about it.
+        book.Apply(Depth([49_001m, 49_000m], [49_002m, 49_003m]));
+        cache.OwnOrders.Observe(book);
+        Assert.Equal(5m, cache.OwnOrders.SizeAhead(order.ClientOrderId));
+
+        // A snapshot that does reach past the price and shows nothing there is proof the level emptied.
+        book.Apply(Depth([49_000m, 48_998m], [49_001m, 49_002m]));
+        cache.OwnOrders.Observe(book);
+        Assert.Equal(0m, cache.OwnOrders.SizeAhead(order.ClientOrderId));
+    }
+
+    private static OrderBookDepth Depth(decimal[] bids, decimal[] asks) =>
+        new(
+            Btc.Id,
+            bids.Select(p => new BookLevel(Btc.MakePrice(p), Btc.MakeQuantity(5m))).ToList(),
+            asks.Select(p => new BookLevel(Btc.MakePrice(p), Btc.MakeQuantity(5m))).ToList(),
+            RecordFlags.Snapshot,
+            2UL,
+            TestOrders.T0,
+            TestOrders.T0);
+
     private static OrderBook Applied(Cache cache, params (OrderSide Side, decimal Price, decimal Size, ulong Id)[] rows)
     {
         OrderBook book = cache.GetOrCreateOrderBook(Btc.Id, BookType.L2);

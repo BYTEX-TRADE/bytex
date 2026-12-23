@@ -161,6 +161,14 @@ public sealed class OwnOrderBook
                 continue;
             }
 
+            // A depth snapshot of a few levels does not reach a price beyond its worst level, so it proves nothing there.
+            if (entry.Side == OrderSide.Buy
+                ? book.SnapshotReach.Bid is { } floor && entry.Price < floor
+                : book.SnapshotReach.Ask is { } ceiling && entry.Price > ceiling)
+            {
+                continue;
+            }
+
             entry.Ahead = Math.Min(entry.Ahead, book.SizeAt(entry.Side, entry.Price));
         }
     }
