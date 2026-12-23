@@ -14,7 +14,12 @@ internal static class PaperShutdown
 {
     internal static void Flatten(Strategy strategy, TradingRuntime runtime, bool cancelOrders, bool closePositions,
         Action<SubmitOrder, Action>? recovery = null) =>
-        Flatten(strategy.StrategyId, strategy.Config, runtime, cancelOrders, closePositions, recovery);
+        Flatten(strategy.StrategyId, strategy.Config, runtime, cancelOrders, closePositions,
+            recovery is null ? null : _ => recovery);
+
+    internal static void Flatten(Strategy strategy, TradingRuntime runtime, bool cancelOrders, bool closePositions,
+        Func<Venue, Action<SubmitOrder, Action>?>? recoveryForVenue) =>
+        Flatten(strategy.StrategyId, strategy.Config, runtime, cancelOrders, closePositions, recoveryForVenue);
 
     internal static void FlattenExternal(TradingRuntime runtime)
     {
@@ -25,7 +30,7 @@ internal static class PaperShutdown
     }
 
     private static void Flatten(StrategyId owner, StrategyConfig? config, TradingRuntime runtime, bool cancelOrders,
-        bool closePositions, Action<SubmitOrder, Action>? recovery)
+        bool closePositions, Func<Venue, Action<SubmitOrder, Action>?>? recoveryForVenue)
     {
         ModuleHostId moduleHostId = runtime.ModuleHostId;
         UnixNanos now = runtime.Clock.Timestamp;
@@ -54,7 +59,7 @@ internal static class PaperShutdown
 
                 foreach (Position position in runtime.Cache.PositionsOpen(strategyId: owner))
                 {
-                    ClosePosition(runtime, factory, position, recovery);
+                    ClosePosition(runtime, factory, position, recoveryForVenue?.Invoke(position.MarketKey.Venue));
                 }
             }
             finally

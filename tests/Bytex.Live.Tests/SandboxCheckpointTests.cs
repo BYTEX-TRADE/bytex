@@ -352,4 +352,117 @@ public sealed class SandboxCheckpointTests
         Assert.True(await first.Read(() => first.Venue.VerifyCleanup(false)));
         Assert.False(await first.Read(() => first.Venue.VerifyCleanup(true)));
     }
+
+    [Fact]
+    public async Task Recovery_close_halt_cancels_orders_across_all_strategies_before_closing_positions()
+    {
+        using TestDirectory dir = new();
+        CurrencyPair market = TestInstruments.BtcUsdt("FAKE");
+
+        TradingNode BuildNode(bool halted, out ProbeStrategy firstStrategy, out ProbeStrategy secondStrategy, out FakeDataClientFactory feed)
+        {
+            Journal journal = new();
+            feed = new FakeDataClientFactory(journal);
+            PluginRegistry registry = new();
+            registry.AddDataClientFactory(feed);
+            registry.AddExecutionClientFactory(new SandboxExecutionClientFactory());
+            TradingNode node = new(new TradingNodeConfig
+            {
+                TradingRuntime = new TradingRuntimeConfig { Environment = TradingEnvironment.Sandbox, ModuleHostId = new ModuleHostId("PAPER-001") },
+                DataClients = [new ClientEntry("FAKE", "FAKE-DATA", new FakeDataClientConfig())],
+                ExecutionClients = [new ClientEntry("SANDBOX", "FAKE", DefaultConfig)],
+                Store = new NodeStoreConfig { Directory = dir.Path, SaveInterval = TimeSpan.Zero },
+                StartHalted = halted,
+                HeartbeatInterval = TimeSpan.Zero,
+            }, registry);
+            node.AddInstrument(market);
+            firstStrategy = new("Probe-001", journal, [market.Id]) { SubscribeTo = market.Id };
+            secondStrategy = new("Probe-002", journal) { SubscribeTo = market.Id };
+            node.AddStrategy(firstStrategy);
+            node.AddStrategy(secondStrategy);
+            return node;
+        }
+
+        await using (TradingNode first = BuildNode(false, out ProbeStrategy s1, out ProbeStrategy s2, out FakeDataClientFactory feed1))
+        {
+            await first.StartAsync().WaitAsync(Timeout);
+            feed1.Created.Single().Client.Emit(TestInstruments.Quote(market, 99m, 100m, first.TradingRuntime.Clock.Timestamp));
+            await s1.FirstQuote.Task.WaitAsync(Timeout);
+            await s2.FirstQuote.Task.WaitAsync(Timeout);
+            await first.Loop.InvokeAsync(() =>
+            {
+                s1.Submit(s1.Orders.Market(market.Id, OrderSide.Buy, market.MakeQuantity(1m)));
+                s2.Submit(s2.Orders.Limit(market.Id, OrderSide.Buy, market.MakeQuantity(.1m), market.MakePrice(10m)));
+                Assert.Single(first.TradingRuntime.Cache.PositionsOpen());
+                Assert.Single(first.TradingRuntime.Cache.OrdersOpen());
+            }).WaitAsync(Timeout);
+        }
+
+        await using TradingNode restored = BuildNode(true, out ProbeStrategy rs1, out ProbeStrategy rs2, out FakeDataClientFactory feed2);
+        restored.Build();
+        SandboxExecutionClient venue = (SandboxExecutionClient)Assert.Single(restored.ExecutionClients);
+        venue.RequireRecoveryCloseOnly();
+        await restored.StartAsync().WaitAsync(Timeout);
+        feed2.Created.Single().Client.Emit(TestInstruments.Quote(market, 99m, 100m, restored.TradingRuntime.Clock.Timestamp));
+        await rs1.FirstQuote.Task.WaitAsync(Timeout);
+        await rs2.FirstQuote.Task.WaitAsync(Timeout);
+
+        await restored.Loop.InvokeAsync(() =>
+        {
+            restored.Halt(cancelOrders: true, closePositions: true);
+            Assert.True(venue.VerifyCleanup(true));
+            Assert.True(restored.IsHalted);
+            Assert.Empty(restored.TradingRuntime.Cache.OrdersOpen());
+            Assert.Empty(restored.TradingRuntime.Cache.PositionsOpen());
+        }).WaitAsync(Timeout);
+    }
+
+    [Fact]
+    public async Task Recovery_close_stop_async_flattens_positions_through_recovery_reduction()
+    {
+        using TestDirectory dir = new();
+        await using (Rig first = new(dir.Path, halted: false))
+        {
+            await first.Start();
+            await first.Quote();
+            await first.Read(() =>
+            {
+                first.Strategy.Submit(first.Strategy.Orders.Market(first.Market.Id, OrderSide.Buy, first.Market.MakeQuantity(1m)));
+                first.Strategy.Submit(first.Strategy.Orders.Limit(first.Market.Id, OrderSide.Buy, first.Market.MakeQuantity(.1m), first.Market.MakePrice(10m)));
+                return true;
+            });
+        }
+
+        Journal journal = new();
+        FakeDataClientFactory feed = new(journal);
+        PluginRegistry registry = new();
+        registry.AddDataClientFactory(feed);
+        registry.AddExecutionClientFactory(new SandboxExecutionClientFactory());
+        CurrencyPair market = TestInstruments.BtcUsdt("FAKE");
+        await using TradingNode restored = new(new TradingNodeConfig
+        {
+            TradingRuntime = new TradingRuntimeConfig { Environment = TradingEnvironment.Sandbox, ModuleHostId = new ModuleHostId("PAPER-001") },
+            DataClients = [new ClientEntry("FAKE", "FAKE-DATA", new FakeDataClientConfig())],
+            ExecutionClients = [new ClientEntry("SANDBOX", "FAKE", DefaultConfig)],
+            Store = new NodeStoreConfig { Directory = dir.Path, SaveInterval = TimeSpan.Zero },
+            StartHalted = true,
+            CancelOrdersOnStop = true,
+            ClosePositionsOnStop = true,
+            HeartbeatInterval = TimeSpan.Zero,
+        }, registry);
+        restored.AddInstrument(market);
+        ProbeStrategy strategy = new("Probe-001", journal, [market.Id]) { SubscribeTo = market.Id };
+        restored.AddStrategy(strategy);
+        restored.Build();
+        SandboxExecutionClient venue = (SandboxExecutionClient)Assert.Single(restored.ExecutionClients);
+        venue.RequireRecoveryCloseOnly();
+        await restored.StartAsync().WaitAsync(Timeout);
+        feed.Created.Single().Client.Emit(TestInstruments.Quote(market, 99m, 100m, restored.TradingRuntime.Clock.Timestamp));
+        await strategy.FirstQuote.Task.WaitAsync(Timeout);
+
+        await restored.StopAsync().WaitAsync(Timeout);
+        Assert.Empty(restored.TradingRuntime.Cache.OrdersOpen());
+        Assert.Empty(restored.TradingRuntime.Cache.PositionsOpen());
+        Assert.Equal(0m, venue.Exchange.NetPosition(market.Id));
+    }
 }

@@ -279,20 +279,51 @@ public sealed class TradingNode : IAsyncDisposable
         // On the tradingRuntime thread, like every other command a host sends: it reads the cache and submits orders.
         _loop.Post(() =>
         {
-            if (cancelOrders || closePositions)
+            try
             {
-                _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Reducing);
-                foreach (Strategy strategy in _tradingRuntime.ModuleHost.Strategies)
+                if (cancelOrders || closePositions)
                 {
-                    var recovery = _executionClients.OfType<Sandbox.SandboxExecutionClient>().SingleOrDefault(client => client.RecoveryCloseOnly);
-                    ShutdownHelper.Flatten(strategy, _tradingRuntime, cancelOrders, closePositions, recovery);
+                    _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Reducing);
+                    FlattenAll(cancelOrders, closePositions);
                 }
             }
+            finally
+            {
+                _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Halted);
+            }
 
-            _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Halted);
             _log.LogWarning("Trading node {ModuleHostId} halted{Reason} (cancelOrders={Cancel}, closePositions={Close})",
                 ModuleHostId, reason is null ? string.Empty : ": " + reason, cancelOrders, closePositions);
         });
+    }
+
+    private void FlattenAll(bool cancelOrders, bool closePositions)
+    {
+        if (cancelOrders)
+        {
+            foreach (Strategy strategy in _tradingRuntime.ModuleHost.Strategies)
+            {
+                ShutdownHelper.Flatten(strategy, _tradingRuntime, cancelOrders: true, closePositions: false);
+            }
+        }
+
+        if (closePositions)
+        {
+            Dictionary<Venue, Sandbox.SandboxExecutionClient> recoveryByVenue = _executionClients
+                .OfType<Sandbox.SandboxExecutionClient>()
+                .Where(client => client.RecoveryCloseOnly)
+                .ToDictionary(client => client.Venue);
+            Func<Venue, Action<Bytex.Core.Model.Commands.SubmitOrder, Action>?>? recoveryForVenue =
+                recoveryByVenue.Count == 0
+                    ? null
+                    : venue => recoveryByVenue.TryGetValue(venue, out Sandbox.SandboxExecutionClient? client)
+                        ? client.SendRecoveryReduction
+                        : null;
+            foreach (Strategy strategy in _tradingRuntime.ModuleHost.Strategies)
+            {
+                ShutdownHelper.Flatten(strategy, _tradingRuntime, cancelOrders: false, closePositions: true, recoveryForVenue);
+            }
+        }
     }
 
     /// <summary>Lets a halted node trade again. A node that was not halted is left as it is.</summary>
@@ -1033,12 +1064,7 @@ public sealed class TradingNode : IAsyncDisposable
         if (_config.CancelOrdersOnStop || _config.ClosePositionsOnStop)
         {
             await _loop.InvokeAsync(() =>
-            {
-                foreach (Strategy strategy in _tradingRuntime.ModuleHost.Strategies)
-                {
-                    ShutdownHelper.Flatten(strategy, _tradingRuntime, _config.CancelOrdersOnStop, _config.ClosePositionsOnStop);
-                }
-            }).ConfigureAwait(false);
+                FlattenAll(_config.CancelOrdersOnStop, _config.ClosePositionsOnStop)).ConfigureAwait(false);
 
             // Give venues a moment to acknowledge.
             await Task.Delay(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
@@ -1154,10 +1180,14 @@ public sealed class TradingNode : IAsyncDisposable
 public static class ShutdownHelper
 {
     public static void Flatten(Strategy strategy, TradingRuntime tradingRuntime, bool cancelOrders, bool closePositions) =>
-        Flatten(strategy, tradingRuntime, cancelOrders, closePositions, null);
+        Flatten(strategy, tradingRuntime, cancelOrders, closePositions, (Sandbox.SandboxExecutionClient?)null);
 
     internal static void Flatten(Strategy strategy, TradingRuntime tradingRuntime, bool cancelOrders, bool closePositions,
         Sandbox.SandboxExecutionClient? recovery) =>
         Backtest.PaperShutdown.Flatten(strategy, tradingRuntime, cancelOrders, closePositions,
             recovery is null ? null : recovery.SendRecoveryReduction);
+
+    internal static void Flatten(Strategy strategy, TradingRuntime tradingRuntime, bool cancelOrders, bool closePositions,
+        Func<Venue, Action<Bytex.Core.Model.Commands.SubmitOrder, Action>?>? recoveryForVenue) =>
+        Backtest.PaperShutdown.Flatten(strategy, tradingRuntime, cancelOrders, closePositions, recoveryForVenue);
 }
