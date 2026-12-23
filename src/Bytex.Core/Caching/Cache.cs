@@ -662,6 +662,12 @@ public sealed class Cache : ICache
                     return quote.ExtractPrice(priceType);
                 }
 
+                // A feed of book deltas or depth carries the touch in the book this cache maintains, not in a quote.
+                if (OrderBook(id) is { } book && BookPrice(book, priceType) is { } touch)
+                {
+                    return touch;
+                }
+
                 break;
         }
 
@@ -691,6 +697,15 @@ public sealed class Cache : ICache
 
         return null;
     }
+
+    private static Price? BookPrice(OrderBook book, PriceType priceType) => priceType switch
+    {
+        PriceType.Bid => book.BestBidPrice,
+        PriceType.Ask => book.BestAskPrice,
+        PriceType.Mid when book.BestBidPrice is { } bid && book.BestAskPrice is { } ask =>
+            new Price((bid.Value + ask.Value) / 2m, (byte)Math.Min(Math.Max(bid.Precision, ask.Precision) + 1, Bytex.Core.Model.Primitives.Price.MaxPrecision)),
+        _ => null,
+    };
 
     public decimal? ExchangeRate(Currency from, Currency to, PriceType priceType = PriceType.Mid)
     {
