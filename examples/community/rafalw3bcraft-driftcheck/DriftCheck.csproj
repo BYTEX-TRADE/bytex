@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="tests/**/*.cs" />
+    <ProjectReference Include="../../../src/Bytex.Core/Bytex.Core.csproj" Private="false" />
+    <InternalsVisibleTo Include="DriftCheck.Tests" />
+  </ItemGroup>
+</Project>
