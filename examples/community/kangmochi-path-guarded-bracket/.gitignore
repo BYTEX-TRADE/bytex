@@ -1,0 +1,11 @@
+bin/
+obj/
+plugins/
+reports/
+data/raw/
+data/catalog/
+data/catalog-snapshot/
+Runner/bin/
+Runner/obj/
+Tests/bin/
+Tests/obj/

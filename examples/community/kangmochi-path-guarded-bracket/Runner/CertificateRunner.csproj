@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>Kangmochi.PathGuardedBracket.Runner</AssemblyName>
+    <RootNamespace>Kangmochi.PathGuardedBracket.Runner</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kangmochi.PathGuardedBracket.csproj" />
+    <ProjectReference Include="..\..\..\..\src\Bytex.Data\Bytex.Data.csproj" />
+  </ItemGroup>
+
+</Project>
