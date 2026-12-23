@@ -1,0 +1,36 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider",
+      "catalogPath": "./catalog",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "gepewe1-vol-brake-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "Volatility-targeted breakout with drawdown brake",
+      "payload": {
+        "documentPath": "examples/community/gepewe1-vol-brake-breakout/strategy.json",
+        "parameterOverrides": {},
+        "strategyId": "VolBrakeBreakout-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "venue": "BINANCE"
+    }
+  ]
+}
