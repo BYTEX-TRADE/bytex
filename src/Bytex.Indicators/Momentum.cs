@@ -236,3 +236,83 @@ public sealed class ChandeMomentumOscillator : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Chaikin money flow: where in each bar's range the close sat, weighted by the volume that traded there,
+/// averaged over the period, from -1 to 1.
+///
+/// <para>
+/// The money flow multiplier places the close inside the bar's range: +1 at the high, -1 at the low, 0 in the
+/// middle. Weighting it by volume and dividing by the period's total volume asks whether the heavy trading
+/// happened on bars that closed strong or bars that closed weak, which a price-only oscillator cannot see.
+/// A bar with no range has no place for its close to sit, so its multiplier is 0 rather than a division by
+/// zero dressed up as a signal; its volume still counts in the denominator, because it did trade.
+/// </para>
+/// </summary>
+public sealed class ChaikinMoneyFlow : Indicator
+{
+    public const int DefaultPeriod = 20;
+
+    private readonly RollingWindow _moneyFlowVolume;
+    private readonly RollingWindow _volume;
+
+    public ChaikinMoneyFlow(int period = DefaultPeriod)
+        : base($"CMF({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _moneyFlowVolume = new RollingWindow(period);
+        _volume = new RollingWindow(period);
+    }
+
+    public int Period => _volume.Capacity;
+
+    /// <summary>Value from -1 to 1; 0 when the period traded no volume at all.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar)
+    {
+        decimal range = bar.High.Value - bar.Low.Value;
+        decimal multiplier = range == 0m
+            ? 0m
+            : ((bar.Close.Value - bar.Low.Value) - (bar.High.Value - bar.Close.Value)) / range;
+
+        _moneyFlowVolume.Add(multiplier * bar.Volume.Value);
+        _volume.Add(bar.Volume.Value);
+        HasInputs = true;
+
+        if (!_volume.IsFull)
+        {
+            return;
+        }
+
+        // Recompute from the active samples, as the money flow index does: subtracting expired, rounded
+        // volumes can otherwise leave a residual the current window never traded.
+        decimal moneyFlowVolume = 0m;
+        decimal volume = 0m;
+        for (int i = 0; i < Period; i++)
+        {
+            moneyFlowVolume += _moneyFlowVolume[i];
+            volume += _volume[i];
+        }
+
+        Value = volume == 0m ? 0m : moneyFlowVolume / volume;
+        IsInitialized = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("A Chaikin money flow is range and volume, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("A Chaikin money flow needs volume, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("A Chaikin money flow is built from bars, whose volume is the whole of the period's.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _moneyFlowVolume.Clear();
+        _volume.Clear();
+        Value = 0m;
+    }
+}
