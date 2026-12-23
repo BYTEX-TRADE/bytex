@@ -236,3 +236,110 @@ public sealed class ChandeMomentumOscillator : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Klinger volume oscillator: the difference between fast and slow exponential averages of volume force, with an
+/// exponential signal line. Volume force signs each bar's volume by whether high + low + close rose, and scales it
+/// by how much of the accumulated range since the last trend change the current bar's range represents.
+/// </summary>
+public sealed class KlingerVolumeOscillator : Indicator
+{
+    public const int DefaultFastPeriod = 34;
+    public const int DefaultSlowPeriod = 55;
+    public const int DefaultSignalPeriod = 13;
+
+    private readonly ExponentialMovingAverage _fast;
+    private readonly ExponentialMovingAverage _slow;
+    private readonly ExponentialMovingAverage _signal;
+    private decimal _previousSum;
+    private decimal _previousRange;
+    private decimal _accumulatedRange;
+    private int _previousTrend;
+    private bool _hasPrevious;
+
+    public KlingerVolumeOscillator(
+        int fastPeriod = DefaultFastPeriod,
+        int slowPeriod = DefaultSlowPeriod,
+        int signalPeriod = DefaultSignalPeriod)
+        : base($"KVO({fastPeriod},{slowPeriod},{signalPeriod})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(signalPeriod, 1);
+        _fast = new ExponentialMovingAverage(fastPeriod);
+        _slow = new ExponentialMovingAverage(slowPeriod);
+        _signal = new ExponentialMovingAverage(signalPeriod);
+    }
+
+    public decimal Value { get; private set; }
+
+    public decimal Signal { get; private set; }
+
+    public decimal Histogram => Value - Signal;
+
+    /// <summary>The signed, range-scaled volume of the latest bar, before the exponential averages.</summary>
+    public decimal VolumeForce { get; private set; }
+
+    public override void Update(Bar bar)
+    {
+        decimal sum = bar.High.Value + bar.Low.Value + bar.Close.Value;
+        decimal range = bar.High.Value - bar.Low.Value;
+        HasInputs = true;
+
+        if (!_hasPrevious)
+        {
+            _previousSum = sum;
+            _previousRange = range;
+            _accumulatedRange = range;
+            _hasPrevious = true;
+            return;
+        }
+
+        int trend = sum > _previousSum ? 1 : -1;
+        _accumulatedRange = trend == _previousTrend
+            ? _accumulatedRange + range
+            : _previousRange + range;
+
+        // A run of bars with no range at all has no share of an accumulated range to measure, so its force is zero
+        // rather than a division by nothing.
+        VolumeForce = _accumulatedRange == 0m
+            ? 0m
+            : bar.Volume.Value * Math.Abs(2m * (range / _accumulatedRange) - 1m) * trend * Scales.Percent;
+
+        _previousSum = sum;
+        _previousRange = range;
+        _previousTrend = trend;
+
+        _fast.UpdateRaw(VolumeForce);
+        _slow.UpdateRaw(VolumeForce);
+        Value = _fast.Value - _slow.Value;
+        _signal.UpdateRaw(Value);
+        Signal = _signal.Value;
+        IsInitialized = _slow.IsInitialized && _signal.IsInitialized;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("A Klinger volume oscillator is range and volume, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("A Klinger volume oscillator needs volume, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("A Klinger volume oscillator is built from bars, whose volume is the whole of the period's.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _fast.Reset();
+        _slow.Reset();
+        _signal.Reset();
+        _previousSum = 0m;
+        _previousRange = 0m;
+        _accumulatedRange = 0m;
+        _previousTrend = 0;
+        _hasPrevious = false;
+        Value = 0m;
+        Signal = 0m;
+        VolumeForce = 0m;
+    }
+}
