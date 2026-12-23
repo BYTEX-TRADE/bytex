@@ -41,8 +41,8 @@
         "strategyId": "EmaCross-001",
         "marketKey": "bx-market:v2/KRAKEN/BTC-USD",
         "candleSeries": "bx-candle:v2/KRAKEN/BTC-USD/minute/1/last/computed",
-        "fastPeriod": 5,
-        "slowPeriod": 13,
+        "fastPeriod": 2,
+        "slowPeriod": 3,
         "tradeSize": 0.01
       }
     }
