@@ -1486,13 +1486,13 @@ public sealed class OrderPolicy : Component
         }
 
         decimal held = Holding(instrument);
-        bool reducingSide = (held > 0m && order.IsSell) || (held < 0m && order.IsBuy);
-        if (reducingSide || WouldReduce(order))
+        if (WouldReduce(order))
         {
             return null;
         }
 
-        decimal room = cap - Math.Abs(held);
+        // A reversal closes what is held and opens the rest on the other side, which the cap still bounds.
+        decimal room = Opposes(order, held) ? Math.Abs(held) + cap : cap - Math.Abs(held);
         if (room <= 0m)
         {
             return $"MAX_POSITION: position {held} is already at the cap of {cap} {instrument.BaseCurrency?.Code ?? "base"}";
