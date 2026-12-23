@@ -94,6 +94,21 @@ internal static class Reference
         return first.Select((v, i) => 2m * v - second[i]).ToArray();
     }
 
+    /// <summary>TRIX: percentage change of the triple EMA against its previous value, from the bar the third EMA has seen <paramref name="period"/> inputs.</summary>
+    public static decimal?[] Trix(IReadOnlyList<decimal> x, int period)
+    {
+        decimal[] first = EmaSeededWithFirstValue(x, period);
+        decimal[] second = EmaSeededWithFirstValue(first, period);
+        decimal[] third = EmaSeededWithFirstValue(second, period);
+        decimal?[] result = new decimal?[x.Count];
+        for (int i = Math.Max(period - 1, 1); i < x.Count; i++)
+        {
+            result[i] = third[i - 1] == 0m ? null : (third[i] - third[i - 1]) / third[i - 1] * 100m;
+        }
+
+        return result;
+    }
+
     /// <summary>
     /// Wilder RSI: the first average gain/loss is the simple mean of the first N changes, later ones are
     /// smoothed as (previous * (N - 1) + current) / N. No losses at all gives 100.
