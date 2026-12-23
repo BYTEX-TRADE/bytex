@@ -81,6 +81,18 @@ internal static class FlowNodes
             Params = [P.Int("bars", 1, 1, 100_000)],
             Factory = ctx => new DelayNode(ctx),
         };
+
+        yield return new NodeTypeDescriptor
+        {
+            Type = "flow.pulse",
+            Kind = NodeKind.Flow,
+            DisplayName = "Pulse",
+            Description = "Emits a one-bar pulse on the rising edge when the input goes from false to true.",
+            FaceTemplate = "Pulse when {in} rises",
+            Inputs = [new PortSpec("in", ValueKind.Bool, Required: true)],
+            Outputs = [new PortSpec("out", ValueKind.Pulse)],
+            Factory = ctx => new PulseNode(ctx),
+        };
     }
 
     private sealed class TimerNode : NodeBase, IPhaseAware
@@ -269,5 +281,17 @@ internal static class FlowNodes
 
             ctx.Set("out", fire);
         }
+    }
+
+    private sealed class PulseNode : NodeBase
+    {
+        private readonly Edge _edge = new();
+
+        public PulseNode(NodeBuildContext ctx)
+            : base(ctx)
+        {
+        }
+
+        public override void Evaluate(EvalContext ctx) => ctx.Set("out", _edge.Rising(ctx.Bool("in")));
     }
 }
