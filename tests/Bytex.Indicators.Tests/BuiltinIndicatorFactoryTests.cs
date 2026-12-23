@@ -52,6 +52,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("DC", typeof(DonchianChannel), "DC(20)")]
     [InlineData("ADX", typeof(AverageDirectionalIndex), "ADX(14)")]
     [InlineData("AROON", typeof(AroonOscillator), "AROON(25)")]
+    [InlineData("CHOP", typeof(ChoppinessIndex), "CHOP(14)")]
     public void Without_parameters_it_builds_the_conventional_defaults(string name, Type expectedType, string expectedName)
     {
         IIndicator indicator = _factory.Create(name, new Dictionary<string, string>());
@@ -79,6 +80,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("DC", "period=55", "DC(55)")]
     [InlineData("ADX", "period=8", "ADX(8)")]
     [InlineData("AROON", "period=14", "AROON(14)")]
+    [InlineData("CHOP", "period=21", "CHOP(21)")]
     public void String_parameters_reach_the_constructor(string name, string parameters, string expectedName)
     {
         IIndicator indicator = _factory.Create(name, Parameters(parameters));

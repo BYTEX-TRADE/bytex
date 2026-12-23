@@ -220,6 +220,35 @@ internal static class Reference
         return result;
     }
 
+    /// <summary>
+    /// Choppiness index, recomputed from scratch for every full window:
+    /// 100 * log10(sum of true ranges / (highest high - lowest low)) / log10(period), and 50 for a window with no range.
+    /// The logarithm is the framework's double one, so it shares nothing with the engine's decimal logarithm; the
+    /// result carries about 15 significant digits.
+    /// </summary>
+    public static decimal?[] Choppiness(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal[] tr = TrueRange(bars);
+        decimal?[] result = new decimal?[bars.Count];
+        for (int i = period - 1; i < bars.Count; i++)
+        {
+            decimal sum = 0m;
+            decimal highest = bars[i].High;
+            decimal lowest = bars[i].Low;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                sum += tr[j];
+                highest = Math.Max(highest, bars[j].High);
+                lowest = Math.Min(lowest, bars[j].Low);
+            }
+
+            decimal range = highest - lowest;
+            result[i] = range == 0m ? 50m : (decimal)(100d * Math.Log10((double)(sum / range)) / Math.Log10(period));
+        }
+
+        return result;
+    }
+
     /// <summary>Wilder ATR: simple mean of the first N true ranges, then (previous * (N - 1) + TR) / N.</summary>
     public static decimal?[] AtrWilder(IReadOnlyList<Ohlcv> bars, int period)
     {
