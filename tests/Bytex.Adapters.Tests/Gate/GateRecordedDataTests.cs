@@ -133,6 +133,38 @@ public sealed class GateRecordedDataTests
     }
 
     [Fact]
+    public async Task A_funding_tail_without_a_start_reaches_beyond_the_first_thirty_days()
+    {
+        using Fixture f = new();
+        long now = TestTradingRuntime.Now.Value / UnixNanos.NanosPerSecond;
+        long day = (long)TimeSpan.FromDays(1).TotalSeconds;
+        long[] settlements = [now - (100 * day), now - (40 * day), now];
+        List<long> asked = [];
+        // The venue answers the thirty days that follow `from`, whatever the limit says, and
+        // keeps 180 days - so a tail asked for without a start is only whole if the walk
+        // begins at the edge of what the venue keeps, not one window back from the end.
+        f.Venue.Reply = request =>
+        {
+            string query = request.RequestUri!.Query;
+            long from = long.Parse(query.Split('?', '&').Single(x => x.StartsWith("from=", StringComparison.Ordinal))[5..],
+                System.Globalization.CultureInfo.InvariantCulture);
+            asked.Add(from);
+            string rows = string.Join(",", settlements
+                .Where(t => t >= from && t <= from + (30 * day))
+                .Reverse()
+                .Select(t => $$"""{"t":{{t}},"r":"0.0001"}"""));
+            return $"[{rows}]";
+        };
+
+        await f.Client.RequestAsync(Commands.RequestFundingRates(_btc, null, TestTradingRuntime.Now, null), CancellationToken.None);
+        var rates = (await f.Sink.NextResponseAsync()).Data.Cast<FundingRateUpdate>().ToList();
+
+        Assert.Equal(settlements.Select(UnixNanos.FromSeconds), rates.Select(r => r.EventTime));
+        Assert.Equal(now - (180 * day), asked[^1]);
+        Assert.Equal(6, asked.Count);
+    }
+
+    [Fact]
     public async Task Derivative_trades_restore_chronology_within_a_millisecond()
     {
         using Fixture f = new();
