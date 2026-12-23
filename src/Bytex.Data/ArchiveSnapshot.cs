@@ -233,6 +233,16 @@ public static class ArchiveSnapshot
         {
             throw new InvalidDataException("Snapshot inventory did not match its revision.");
         }
+        string? previous = null;
+        foreach (Entry file in receipt.Files)
+        {
+            if (file is null || string.IsNullOrEmpty(file.Key) || string.IsNullOrEmpty(file.Sha256) || file.Bytes < 0
+                || file.Key == ReceiptKey || string.CompareOrdinal(previous, file.Key) >= 0)
+            {
+                throw new InvalidDataException("Snapshot inventory contains invalid, unsorted, or duplicate entries.");
+            }
+            previous = file.Key;
+        }
         revision = receipt.Revision;
         return new ReplayStore(store, receipt.Files);
     }
@@ -243,7 +253,43 @@ public static class ArchiveSnapshot
     {
         private readonly Dictionary<string, Entry> _index = files.ToDictionary(e => e.Key, StringComparer.Ordinal);
         public string Location => source.Location;
-        public IReadOnlyList<StoredObject> List(string prefix) => [.. files.Where(e => prefix.Length == 0 || e.Key.StartsWith(prefix.TrimEnd('/') + "/", StringComparison.Ordinal)).Select(e => new StoredObject(e.Key, e.Bytes))];
+        public IReadOnlyList<StoredObject> List(string prefix)
+        {
+            ArgumentNullException.ThrowIfNull(prefix);
+            string normalized = NormalizePrefix(prefix);
+            return [.. files
+                .Where(e => normalized.Length == 0 || e.Key.StartsWith(normalized + "/", StringComparison.Ordinal))
+                .Select(e => new StoredObject(e.Key, e.Bytes))];
+        }
+
+        private static string NormalizePrefix(string prefix)
+        {
+            if (Path.IsPathRooted(prefix))
+            {
+                throw new ArgumentException($"The prefix '{prefix}' resolves outside the store's root.", nameof(prefix));
+            }
+
+            List<string> segments = [];
+            foreach (string part in prefix.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (part == ".")
+                {
+                    continue;
+                }
+                if (part == "..")
+                {
+                    if (segments.Count == 0)
+                    {
+                        throw new ArgumentException($"The prefix '{prefix}' resolves outside the store's root.", nameof(prefix));
+                    }
+                    segments.RemoveAt(segments.Count - 1);
+                    continue;
+                }
+                segments.Add(part);
+            }
+
+            return string.Join('/', segments);
+        }
         public bool Exists(string key) => _index.ContainsKey(key);
         public string ReadText(string key)
         {
