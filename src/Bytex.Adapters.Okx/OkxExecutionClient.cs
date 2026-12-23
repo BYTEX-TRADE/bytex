@@ -592,6 +592,15 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.TimeInForce is not (TimeInForce.Gtc or TimeInForce.Ioc or TimeInForce.Fok))
+        {
+            // The venue carries the time in force in the order type, and it has no spelling for a
+            // session duration: sending one anyway would rest it as GTC under a name that says Day.
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId,
+                $"Time in force {order.TimeInForce} is not supported on OKX.", Clock.Timestamp);
+            return;
+        }
+
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
         try
         {
