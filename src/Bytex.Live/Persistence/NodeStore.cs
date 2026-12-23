@@ -107,13 +107,15 @@ public sealed class NodeStore : IAsyncDisposable
     public void Append(JournalRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
-        if (_queue.IsAddingCompleted)
-        {
-            return;
-        }
-
         try
         {
+            // Inside the try: once the store is disposed the queue itself throws when asked, and a logger handed to a
+            // client can still be called after the node that owns this store has gone.
+            if (_queue.IsAddingCompleted)
+            {
+                return;
+            }
+
             // The tradingRuntime thread must never wait on a disk write, so a journal that cannot keep up loses lines and says so.
             if (_queue.TryAdd(JsonSerializer.Serialize(record, Lines)))
             {
