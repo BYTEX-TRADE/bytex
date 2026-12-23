@@ -13,6 +13,35 @@ namespace Bytex.Core.Tests.Trading;
 // parent that dies takes its children with it.
 public class StrategyContingencyTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Ending_a_partially_filled_parent_preserves_its_working_exits(bool expired)
+    {
+        using TradingRuntimeHarness h = new();
+        ProbeStrategy strategy = h.StartWithStrategy(Managing());
+        OrderList bracket = strategy.Factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"),
+            Price.Parse("45000.00"), Price.Parse("55000.00"), entryPrice: Price.Parse("50000.00"), entryType: OrderType.Limit);
+        strategy.DoSubmitList(bracket);
+        h.Accept(bracket.First);
+        h.Client.EmitFilled(bracket.First, "trade", "0.400", "50000.00");
+        Assert.Equal(3, h.Client.Received<SubmitOrder>().Count());
+        h.Accept(bracket.Orders[1]);
+        h.Accept(bracket.Orders[2]);
+        h.Client.Commands.Clear();
+        if (expired)
+        {
+            h.Client.EmitExpired(bracket.First);
+        }
+        else
+        {
+            h.Client.EmitCanceled(bracket.First);
+        }
+
+        Assert.Empty(h.Client.Received<CancelOrder>());
+        Assert.All(bracket.Orders.Skip(1), order => Assert.True(order.IsOpen));
+    }
+
     private static StrategyConfig Managing(bool manage = true) => new() { StrategyId = TestIds.Strategy, ManageContingentOrders = manage };
 
     private static (LimitOrder A, LimitOrder B) LinkedPair(ContingencyType contingency)
@@ -193,5 +222,54 @@ public class StrategyContingencyTests
         h.Client.EmitFilled(a, "T-1", "1.000", "55000.00");
 
         Assert.Empty(h.Client.Commands);
+    }
+
+    [Theory]
+    [InlineData(ContingencyType.Oco, false)]
+    [InlineData(ContingencyType.Ouo, false)]
+    [InlineData(ContingencyType.Oto, false)]
+    [InlineData(ContingencyType.Oco, true)]
+    [InlineData(ContingencyType.Ouo, true)]
+    [InlineData(ContingencyType.Oto, true)]
+    public void Refused_orders_with_no_fill_cancel_their_linked_order(ContingencyType contingency, bool denied)
+    {
+        using TradingRuntimeHarness h = new();
+        ProbeStrategy strategy = h.StartWithStrategy(Managing());
+        var (a, b) = LinkedPair(contingency);
+        strategy.DoSubmit(a);
+        strategy.DoSubmit(b);
+        h.Accept(b);
+        h.Client.Commands.Clear();
+        if (denied)
+        {
+            h.TradingRuntime.OrderCoordinator.Process(new Bytex.Core.Model.Events.OrderDenied(a.ModuleHostId, a.StrategyId, a.MarketKey,
+                a.ClientOrderId, "denied", Guid.NewGuid(), TestOrders.T0, TestOrders.T0));
+        }
+        else
+        {
+            h.Client.EmitRejected(a, "rejected");
+        }
+
+        Assert.Equal(b.ClientOrderId, Assert.Single(h.Client.Received<CancelOrder>()).ClientOrderId);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Partial_fill_resizes_only_excess_leaves_while_retaining_executed_quantity(bool smaller)
+    {
+        using TradingRuntimeHarness h = new();
+        (_, LimitOrder a, LimitOrder b) = WorkingPair(h, ContingencyType.Ouo);
+        h.Client.EmitFilled(b, "first", smaller ? "0.700" : "0.200", "45000.00");
+        h.Client.Commands.Clear();
+        h.Client.EmitFilled(a, "second", "0.400", "55000.00");
+        if (smaller)
+        {
+            Assert.Empty(h.Client.Commands);
+        }
+        else
+        {
+            Assert.Equal(Quantity.Parse("0.800"), Assert.Single(h.Client.Received<ModifyOrder>()).Quantity);
+        }
     }
 }

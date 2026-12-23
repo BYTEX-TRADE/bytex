@@ -24,7 +24,7 @@
     { "id": "eligible", "type": "cond.all" },
     { "id": "first", "type": "cond.once", "params": { "resetOnPhaseEntry": false } },
     { "id": "enter", "type": "act.order", "params": {
-      "side": "buy", "orderType": "market", "onlyWhenFlat": true, "sizing": { "mode": "fixed", "value": "0.05" }
+      "side": "buy", "orderType": "market", "onlyWhenFlat": true, "sizing": { "mode": "fixed", "value": "0.05", "maxPercentOfBalance": "5", "maxNotional": "5000" }
     } },
     { "id": "protect", "type": "risk.exit", "params": {
       "stop": { "anchor": "percent", "offset": { "value": "0.6" } },

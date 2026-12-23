@@ -33,7 +33,7 @@ public sealed class BitgetDataClientTests
     {
         private WsSession? _session;
 
-        public Rig(BitgetProductType type = BitgetProductType.Spot, bool handleRevisedBars = false, RecordingLogs? logs = null)
+        public Rig(BitgetProductType type = BitgetProductType.Spot, bool handleRevisedBars = false, RecordingLogs? logs = null, string? trades = null)
         {
             Routes routes = new Routes()
                 .On("GET", BitgetInstrumentProvider.SpotSymbolsPath, BitgetPayloads.SpotSymbols)
@@ -44,7 +44,7 @@ public sealed class BitgetDataClientTests
                 .On("GET", BitgetHistory.SpotHistoryCandlesPath, BitgetPayloads.SpotHistoryCandles)
                 .On("GET", BitgetHistory.FuturesHistoryCandlesPath, BitgetPayloads.FuturesHistoryCandles)
                 .On("GET", BitgetHistory.FundingHistoryPath, BitgetPayloads.FundingHistory)
-                .On("GET", "/api/v2/spot/market/fills", BitgetPayloads.Envelope("""
+                .On("GET", "/api/v2/spot/market/fills", BitgetPayloads.Envelope(trades ?? """
                     [{"symbol":"BTCUSDT","tradeId":"1487442472944254976","side":"buy","price":"83964.93","size":"0.003154","ts":"1790359841571"},
                      {"symbol":"BTCUSDT","tradeId":"1487442469337153536","side":"sell","price":"83953.87","size":"0.002382","ts":"1790359840711"}]
                     """));
@@ -96,6 +96,68 @@ public sealed class BitgetDataClientTests
             TradingRuntime.Dispose();
             await Server.DisposeAsync();
         }
+    }
+
+    [Fact]
+    public async Task Ticker_lasts_until_both_mark_and_quote_are_released()
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Quotes(_perp), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Mark(_perp), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Mark(_perp), CancellationToken.None);
+        Assert.Equal("subscribe USDT-FUTURES/ticker/BTCUSDT", await rig.NextControlMessageAsync());
+        await rig.Client.UnsubscribeAsync(new UnsubscribeQuoteTicks(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Trades(_perp), CancellationToken.None);
+        Assert.Equal("subscribe USDT-FUTURES/trade/BTCUSDT", await rig.NextControlMessageAsync());
+        await rig.Client.UnsubscribeAsync(new UnsubscribeMarkPrices(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("unsubscribe USDT-FUTURES/ticker/BTCUSDT", await rig.NextControlMessageAsync());
+    }
+
+    private const string Trades = """
+        [{"tradeId":"102","price":"56","size":"2","ts":"1790359841571","side":"buy"},
+         {"tradeId":"101","price":"55","size":"2","ts":"1790359841571","side":"buy"},
+         {"tradeId":"100","price":"54","size":"1","ts":"1790359841500","side":"sell"}]
+        """;
+
+    [Fact]
+    public async Task Rest_trades_reverse_timestamp_ties()
+    {
+        await using Rig rig = await new Rig(trades: Trades).ConnectAsync();
+        await rig.Client.RequestAsync(Commands.RequestTrades(_spot), CancellationToken.None);
+        DataResponse response = await rig.Sink.NextResponseAsync();
+        Assert.Equal(["100", "101", "102"], response.Data.Cast<TradeTick>().Select(t => t.TradeId.Value));
+    }
+
+    [Fact]
+    public async Task Socket_trades_reverse_timestamp_ties()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Trades(_spot), CancellationToken.None);
+        await rig.NextControlMessageAsync();
+        await rig.Session.SendTextAsync("""
+            {"action":"update","arg":{"instType":"SPOT","channel":"trade","instId":"BTCUSDT"},"data":
+            """ + Trades + "}");
+        foreach (string id in new[] { "100", "101", "102" })
+        {
+            Assert.Equal(id, Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync()).TradeId.Value);
+        }
+    }
+
+    [Fact]
+    public async Task A_newer_snapshot_finalizes_the_candle_in_progress_once()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Bars(_spotBars), CancellationToken.None);
+        await rig.NextControlMessageAsync();
+        await rig.Session.SendTextAsync(BitgetPayloads.CandleUpdate("1790358720000", "83720", "2"));
+        await rig.Session.SendTextAsync(BitgetPayloads.CandleSnapshot);
+        await rig.Session.SendTextAsync(BitgetPayloads.CandleSnapshot);
+        await rig.Session.SendTextAsync(BitgetPayloads.CandleUpdate("1790358840000", "83730", "1"));
+        Bar first = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.Equal(UnixNanos.FromMilliseconds(1_790_358_780_000), first.EventTime);
+        Assert.Equal(83715.7m, first.Close.Value);
+        Assert.Equal(0.100386m, first.Volume.Value);
+        Assert.Equal(UnixNanos.FromMilliseconds(1_790_358_840_000), Assert.IsType<Bar>(await rig.Sink.NextDataAsync()).EventTime);
     }
 
     // ----- subscriptions -----
@@ -515,5 +577,22 @@ public sealed class BitgetDataClientTests
         TradeTick[] trades = [.. response.Data.Cast<TradeTick>()];
         Assert.True(trades[0].EventTime < trades[1].EventTime);
         Assert.Equal(AggressorSide.Seller, trades[0].Aggressor);
+    }
+
+    [Fact]
+    public async Task Blank_ticker_cells_are_absent_but_zero_funding_is_real()
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Mark(_perp), CancellationToken.None);
+        await rig.NextControlMessageAsync();
+        await rig.Session.SendTextAsync("""
+            {"arg":{"instType":"USDT-FUTURES","channel":"ticker","instId":"BTCUSDT"},"action":"snapshot","data":[
+            {"instId":"BTCUSDT","ts":"","markPrice":" ","indexPrice":"","fundingRate":""},
+            {"instId":"BTCUSDT","ts":" ","fundingRate":"0","nextFundingTime":""}]}
+            """);
+        FundingRateUpdate update = Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(0m, update.Rate);
+        Assert.Null(update.NextFundingTime);
+        Assert.Equal(TestTradingRuntime.Now, update.EventTime);
     }
 }

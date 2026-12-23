@@ -606,4 +606,156 @@ public sealed class KrakenDataClientTests
         Assert.NotNull(response.Error);
         Assert.Contains("Kraken futures data client", response.Error!, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Index_interest_holds_the_futures_ticker_until_released()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        await rig.Client.SubscribeAsync(new SubscribeIndexPrices(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("ticker", (await rig.NextRequestAsync()).Str("feed"));
+        await rig.Client.SubscribeAsync(Commands.Mark(_perp), CancellationToken.None);
+        await rig.Client.UnsubscribeAsync(new UnsubscribeMarkPrices(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Trades(_perp), CancellationToken.None);
+        Assert.Equal("trade", (await rig.NextRequestAsync()).Str("feed"));
+        await rig.Client.UnsubscribeAsync(new UnsubscribeIndexPrices(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("unsubscribe", (await rig.NextRequestAsync()).Str("event"));
+    }
+
+    [Fact]
+    public async Task Spot_depth_publishes_snapshot_update_and_delete_beside_quotes()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Book(_btc), CancellationToken.None);
+        await rig.NextRequestAsync();
+        async Task<OrderBookDeltas> Receive(string payload)
+        {
+            await rig.Session.SendTextAsync(payload);
+            Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+            return Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        }
+
+        var snapshot = await Receive(KrakenPayloads.BookSnapshot);
+        Assert.Equal(RecordFlags.Snapshot | RecordFlags.Last, snapshot.Flags);
+        Assert.Equal(7, snapshot.Deltas.Count);
+        Assert.Equal(BookAction.Clear, snapshot.Deltas[0].Action);
+        Assert.All(snapshot.Deltas.Skip(1), d => Assert.Equal(BookAction.Add, d.Action));
+        var update = await Receive(KrakenPayloads.BookUpdateBelowTop);
+        Assert.Equal(RecordFlags.Last, update.Flags);
+        var changed = Assert.Single(update.Deltas);
+        Assert.Equal((BookAction.Update, 83743.4m, 0.85713986m), (changed.Action, changed.Order.Price.Value, changed.Order.Size.Value));
+        var removal = await Receive(KrakenPayloads.BookUpdateRemovesTop);
+        var deleted = Assert.Single(removal.Deltas);
+        Assert.Equal((BookAction.Delete, 83744.2m, 0m), (deleted.Action, deleted.Order.Price.Value, deleted.Order.Size.Value));
+        Assert.True(snapshot.Sequence < update.Sequence && update.Sequence < removal.Sequence);
+    }
+
+    [Fact]
+    public async Task Trade_history_preserves_the_nanosecond_cursor_and_filters_the_complete_window()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        string first = string.Join(',', Enumerable.Range(1, 1000).Select(i =>
+            FormattableString.Invariant($"""["50000","0.1",1700000000.250000001,"b","l","",{i}]""")));
+        rig.Server.Handler = new Routes()
+            .On("GET", "/0/public/Trades", r => StubResponse.Json(KrakenPayloads.Envelope(r.Query("since") switch
+            {
+                "1700000000000000000" => "{\"XBTUSD\":[" + first + "],\"last\":\"1700000000250000001\"}",
+                "1700000000250000001" => """
+                    {"XBTUSD":[["50000","0.1",1700000000.250000001,"b","l","",1000],
+                               ["50000","0.1",1700000001.50,"b","l","",1001],
+                               ["50000","0.1",1700000002,"b","l","",1002]],"last":"1700000002000000000"}
+                    """,
+                _ => """{"XBTUSD":[]}""",
+            })))
+            .Handle;
+        var end = UnixNanos.FromMilliseconds(1700000001500);
+        await rig.Client.RequestAsync(Commands.RequestTrades(_btc, UnixNanos.FromSeconds(1700000000), end), CancellationToken.None);
+        DataResponse response = await rig.Sink.NextResponseAsync();
+        Assert.Null(response.Error);
+        var trades = response.Data.Cast<TradeTick>().ToArray();
+        Assert.Equal(1001, trades.Length);
+        Assert.Equal(1700000000250000001L, trades[0].EventTime.Value);
+        Assert.Equal(end, trades[^1].EventTime);
+    }
+
+    [Fact]
+    public async Task Start_only_trade_limit_selects_the_latest_trade_after_the_lower_bound()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        rig.Server.Handler = new Routes().On("GET", "/0/public/Trades", r =>
+        {
+            // 1001 trades after Start. A since query receives the first 1000.
+            int first = r.Query("since") is null ? 2 : 1;
+            string rows = string.Join(',', Enumerable.Range(first, 1000).Select(i =>
+                FormattableString.Invariant($"""["50000","0.1",{1700000000 + i},"b","l","",{i}]""")));
+            return StubResponse.Json(KrakenPayloads.Envelope("{\"XBTUSD\":[" + rows + "],\"last\":\"1700001000000000000\"}"));
+        }).Handle;
+
+        await rig.Client.RequestAsync(Commands.RequestTrades(_btc, UnixNanos.FromSeconds(1700000000), limit: 1), CancellationToken.None);
+        DataResponse response = await rig.Sink.NextResponseAsync();
+        Assert.Null(response.Error);
+        Assert.Equal(UnixNanos.FromSeconds(1700001001), Assert.IsType<TradeTick>(Assert.Single(response.Data)).EventTime);
+        Assert.Null(Assert.Single(rig.Server.RequestsTo("/0/public/Trades")).Query("since"));
+    }
+
+    [Fact]
+    public async Task End_only_trade_history_expands_past_a_quiet_minute_and_excludes_the_newest_page()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        string later = string.Join(',', Enumerable.Range(1, 1000).Select(i =>
+            FormattableString.Invariant($"""["50000","0.1",{1700000300 + i},"b","l","",{i}]""")));
+        rig.Server.Handler = new Routes().On("GET", "/0/public/Trades", r =>
+            StubResponse.Json(KrakenPayloads.Envelope(r.Query("since") switch
+            {
+                "1700000000000000000" => """
+                    {"XBTUSD":[["50000","0.1",1700000110,"b","l","",1001],
+                               ["50000","0.1",1700000220.125,"s","l","",1002],
+                               ["50000","0.1",1700000301,"s","l","",1]],"last":"1700000301000000000"}
+                    """,
+                _ => "{\"XBTUSD\":[" + later + "],\"last\":\"1700001300000000000\"}",
+            }))).Handle;
+        await rig.Client.RequestAsync(Commands.RequestTrades(_btc, end: UnixNanos.FromSeconds(1700000300), limit: 2), CancellationToken.None);
+        DataResponse response = await rig.Sink.NextResponseAsync();
+        Assert.Null(response.Error);
+        Assert.Equal([1700000110000000000L, 1700000220125000000L], response.Data.Cast<TradeTick>().Select(t => t.EventTime.Value).ToArray());
+        Assert.Equal(2, rig.Server.RequestsTo("/0/public/Trades").Count);
+    }
+
+    [Fact]
+    public async Task End_only_limit_waits_for_the_cursor_page_containing_the_end()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        string early = string.Join(',', Enumerable.Range(1, 1000).Select(i =>
+            FormattableString.Invariant($"""["50000","0.1",1700000001,"b","l","",{i}]""")));
+        rig.Server.Handler = new Routes().On("GET", "/0/public/Trades", r =>
+            StubResponse.Json(KrakenPayloads.Envelope(r.Query("since") switch
+            {
+                "1700000000000000000" => "{\"XBTUSD\":[" + early + "],\"last\":\"1700000001000000000\"}",
+                "1700000001000000000" => """
+                    {"XBTUSD":[["50000","0.1",1700000060,"s","l","",1001],
+                               ["50000","0.1",1700000061,"s","l","",1002]],"last":"1700000061000000000"}
+                    """,
+                _ => """{"XBTUSD":[]}""",
+            }))).Handle;
+        var end = UnixNanos.FromSeconds(1700000060);
+        await rig.Client.RequestAsync(Commands.RequestTrades(_btc, end: end, limit: 1), CancellationToken.None);
+        DataResponse response = await rig.Sink.NextResponseAsync();
+        Assert.Null(response.Error);
+        Assert.Equal(end, Assert.IsType<TradeTick>(Assert.Single(response.Data)).EventTime);
+        Assert.Equal(2, rig.Server.RequestsTo("/0/public/Trades").Count);
+    }
+
+    [Fact]
+    public async Task A_stalled_trade_cursor_cannot_return_partial_history()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        string page = string.Join(',', Enumerable.Repeat("""["50000","0.1",1700000000,"b","l","",1]""", 1000));
+        rig.Server.Handler = new Routes().On("GET", "/0/public/Trades", KrakenPayloads.Envelope(
+            "{\"XBTUSD\":[" + page + "],\"last\":\"1700000000000000000\"}")).Handle;
+        await rig.Client.RequestAsync(Commands.RequestTrades(_btc, UnixNanos.FromSeconds(1700000000),
+            UnixNanos.FromSeconds(1700000010)), CancellationToken.None).WaitAsync(Wait.Timeout);
+        DataResponse response = await rig.Sink.NextResponseAsync();
+        Assert.Contains("cursor", response.Error, StringComparison.Ordinal);
+        Assert.Empty(response.Data);
+        Assert.Single(rig.Server.RequestsTo("/0/public/Trades"));
+    }
 }

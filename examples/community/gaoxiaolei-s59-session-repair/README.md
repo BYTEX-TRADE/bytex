@@ -1,139 +1,59 @@
 # Session repair
 
-Can the first recovery of a session's opening price be isolated without repeatedly trading noisy recrosses? The running low remembers the downside excursion. A short confirmation window filters single-bar rebounds. The one-shot gate limits turnover even when a stop is hit early.
+Does waiting for three closes above the UTC open improve the first recovery after a sell-off? On Binance BTCUSDT spot, waiting reduced the 2024 loss by 210.50 USDT but increased the 2025 loss by 54.58 USDT. **Both years lost money after fees.** The more consistent benefit came from limiting position size.
+
+![Month-end cumulative gross and net P&L for two separate BTCUSDT simulations](monthly.svg)
 
 ## Rules
 
-- Evaluate each completed SIM BTCUSDT spot one-minute bar. The engine starts a session at the first bar stamped on each UTC date and stores that bar's open.
-- Require the running low to be at least 0.30% below that open. Compute the signed gap as 100 × (low − open) / open. The low is the minimum observed so far. No final daily low enters the decision.
-- Require three consecutive closes strictly above the open with the excursion already satisfied on each bar. A close at or below the open resets the count. The third qualifying close must occur by session bar 960 inclusive. The session-start pulse resets the one-shot gate, so a second recovery cannot trigger a second entry that day.
-- When flat, buy 0.05 BTC at market. Place a stop 0.6% below the fill and a target 1.2% above it. Close after 360 bars if still open. No trailing stop, shorting, leverage or scaling in. Only the BTC quantity is fixed. The USDT at risk varies with price and execution.
+- Use completed one-minute bars. At each UTC boundary, start with the first minute's open. A candle closing at exactly midnight finishes the previous session.
+- Remember the lowest price seen so far. Once it is at least 0.30% below the open, count consecutive closes strictly above the open, starting as early as the excursion bar. Equality breaks the streak.
+- Buy at market while flat on the third qualifying close, up to and including bar 960. Require at least `confirmBars` bars today so yesterday's streak cannot complete today's signal. Reset the one-shot gate on session start. No second entry that day.
+- At signal close P with free USDT B, round down `min(0.05 BTC, 0.05 × B / P, 5000 / P)` to 0.000001 BTC. Cash only, no shorts or leverage. A 0.6% stop implies up to 30 USDT of planned price risk at the sizing reference. Fees, fill prices, gaps and partial execution can raise losses above that figure.
+- Stop 0.6% below entry, target 1.2% above. Submit a time exit after 360 bars if still open. The 10% bar volume participation limit can delay completion.
 
-## Reproduction
+## Historical test
 
-Tested with Bytex 0.11.0 at `a0e400c3438e29dd0839bca6b081491c097606b2`, macOS 26.2 arm64, .NET SDK 10.0.405. Use the repository root and a fresh `session-catalog`. The configuration resolves paths from the current directory.
+The rules and size limits were set before the historical runs. Use 2024 as the reference and 2025 as a chronological holdout. Each starts flat with 100,000 USDT. No fitting or parameter changes between years. This is a retrospective check. Both periods were also replayed on the previous engine during development.
+
+| Year | Round trips | Fills | Gross USDT | Fees USDT | Net USDT | Max drawdown USDT |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2024 | 259 | 518 | 681.17 | 1,698.22 | −1,017.06 | 1,181.46 |
+| 2025 | 241 | 485 | 966.05 | 2,294.11 | −1,328.06 | 1,487.80 |
+
+Three orders in the 2025 base run filled over two minutes each. At unchanged fills, gross P&L divided by total traded notional covers only 4.01 and 4.21 basis points per side respectively. The model charges 10 bp per fill.
+
+| One change from base | 2024 net USDT | 2025 net USDT |
+| --- | ---: | ---: |
+| Confirm on the first close | −1,227.56 | −1,273.48 |
+| Original fixed 0.05 BTC, no caps | −1,017.67 | −1,421.65 |
+| Double fees to 20 bp per fill | −2,712.78 | −3,597.49 |
+| Additional 5 bp cost on each fill, fixed trades | −1,866.17 | −2,475.12 |
+
+The limits reduced 142 of the 241 holdout orders to buy. Peak entry notional at the signal fell from 6,242.34 to 4,993.28 USDT. Maximum drawdown fell from 1,605.37 to 1,487.80 USDT and the worst closed trade improved from −49.91 to −39.92 USDT. The difference was small in 2024, when only nine entries hit a cap.
+
+The [full comparison](results.csv) includes a separate one-tick execution run. In [Bytex 1.0.1](https://github.com/BYTEX-TRADE/bytex/blob/0cc833dadc17d5e616a2109f1c7f184541184ab8/docs/concepts/backtesting.md), default close-based market fills move halfway toward the adverse extreme of the candle. The one-tick rule can replace that estimate and improve fills. The extra 5 bp row instead subtracts a fixed cost from recorded turnover, without resizing or rematching. Candles cannot reconstruct the actual order book or latency.
+
+## Reproduce
+
+Use .NET 10 (tested with SDK 10.0.405 on macOS arm64) and Python 3.10+ with the standard library. Copy this directory into the same location in a clean checkout of [engine 0cc833d](https://github.com/BYTEX-TRADE/bytex/tree/0cc833dadc17d5e616a2109f1c7f184541184ab8). Run from the repository root with fresh output paths. The earlier engine at a0e400c used different midnight and execution conventions.
 
 ```sh
 entry=examples/community/gaoxiaolei-s59-session-repair
-dotnet build -c Release
+dotnet build -c Release -m:1
 dotnet run -c Release --no-build --project examples/Bytex.Examples -- write-sample-catalog ./session-catalog 43200
 dotnet run -c Release --no-build --project src/Bytex.Cli -- documents validate --document "$entry/strategy.json" --catalog ./session-catalog
-dotnet run -c Release --no-build --project src/Bytex.Cli -- backtest --config "$entry/backtest.json" --output ./session-reports
-dotnet run -c Release --no-build --project src/Bytex.Cli -- backtest --config "$entry/backtest.json" --output ./second
+dotnet run -c Release --no-build --project src/Bytex.Cli -- backtest --config "$entry/backtest.json" --output ./sample
+python3 "$entry/study.py" --boundary --out ./edge-check
+python3 "$entry/study.py" --cache ./archive-cache --out ./history
 ```
 
-The sample generator uses `TestData.RandomWalkBars` with seed 7, starting price 50,000 USDT and 43,200 minute bars, stamped 2025-01-01 00:01 through 2025-01-31 00:00 UTC. Cash starts at 100,000 USDT and zero BTC. Both maker and taker rates are 0.1% of notional per fill. The run uses the SIM venue's default bar matching, including the default 10% volume participation limit. No fills hit the cap. No custom slippage, latency model or parameter overrides.
+**Offline example.** The submitted `backtest.json` and raw `result.json` use the sample generator, seed 7, 50,000 starting price, 43,200 minutes from 2025-01-01 00:00 UTC. Compare `sample/session-repair/result.json` excluding `runStarted`, `runFinished` and `elapsedSeconds`. Two runs matched all other fields. There were 47 orders, 15 closed positions, 30 fills, fees of 128.03521983 USDT, an ending balance of 100,202.71461839 USDT and a maximum drawdown of 118.41147143 USDT. Forcing the high or low first gave identical fills. The generator has positive drift.
 
-## Checks
+**Boundary tests.** Seven synthetic UTC days exercise two or one prior qualifying closes, a reset at equality and a fresh recovery. Expected buy bars are 3, 3, 5, 3 and 960 on days 2–6. Days 1 and 7 have no entry, including a third close on bar 961. Three account and price combinations exercise each sizing limit.
 
-| Metric | Observed |
-| --- | ---: |
-| Orders / fills | 51 / 32 |
-| Closed / open positions | 16 / 0 |
-| Winners / losers | 12 / 4 |
-| Fees | 185.26760750 USDT |
-| Net P&L | +355.96189250 USDT |
-| Ending balance | 100,355.96189250 USDT |
-| Maximum drawdown | 223.11252550 USDT (0.22199%) |
+**Historical replay.** The script fetches 24 [Binance public monthly archives](https://data.binance.vision/?prefix=data/spot/monthly/klines/BTCUSDT/1m/) or reads cached ZIPs. It checks [SHA-256 hashes](archives.sha256), OHLC bounds and continuity across 1,052,640 minutes. It converts [millisecond and microsecond timestamps](https://github.com/binance/binance-public-data) to the exclusive close in milliseconds. The supplied SIM spot instrument sets a 0.01 price tick, 0.000001 quantity step, 0.000010 minimum and 0.1% maker/taker rates. These are simulation assumptions. No private API or real orders.
 
-Compare both generated `session-repair/result.json` files with the one here, excluding only `runStarted`, `runFinished` and `elapsedSeconds`. All other fields matched locally, including every equity point and fill. The first position on Jan 1 stopped out after 34 minutes. The Jan 4 position lasted exactly 360 minutes. There were 16 distinct entry dates and three six-hour holds.
+Each year gets a separate catalog. An independent candle scan checks every buy timestamp. The script recomputes sizes, reconciles split fills, fees, cash and drawdown, then compares the CSV including fill digests and checks the month-end chart. Inspect `history/2025/base/session-repair/result.json` for the holdout report. All ten raw reports stay in the output directory.
 
-The data generator has positive drift and this is one short path. The result checks execution and reproducibility. It cannot establish a trading edge. Fees, gaps and fill timing can change the outcome on real data.
-
-AI assistance was used to design and run the document and prepare the evidence.
-
-## UTC boundary regression
-
-`cond.holdFor` can carry a streak across midnight. The daily reset on `cond.once` only reopens the entry gate. Requiring `barsInSession >= confirmBars` as well ensures the last N qualifying closes all belong to the current session, even when the first bar of a new day already meets the excursion threshold.
-
-This separate seven-day fixture starts at 00:00 UTC on January 1, 2025. Every day opens at 50,000 and the first bar dips to 49,800. With three closes required, the following are the observed buy times. The seed-7 backtest above is unchanged.
-
-| UTC date | Case | Before | Fixed |
-| --- | --- | --- | --- |
-| Jan 1 | Two late closes after the cutoff | None | None |
-| Jan 2 | Two qualifying closes just before midnight | 00:00 | 00:02 |
-| Jan 3 | One qualifying close just before midnight | 00:01 | 00:02 |
-| Jan 4 | Two prior closes, then a close equal to the open at 00:01 | 00:00 | 00:04 |
-| Jan 5 | Fresh streak at midnight | 00:02 | 00:02 |
-| Jan 6 | Third close on bar 960 | 15:59 | 15:59 |
-| Jan 7 | Third close on bar 961 | None | None |
-
-<details>
-<summary>Reproduce the fixture and check all buy timestamps</summary>
-
-After the Release build, run this in a fresh checkout from the repository root with a POSIX shell and Python 3. It creates a temporary example project and a separate market catalog. The submitted configuration and result stay unchanged.
-
-```sh
-set -e
-entry=examples/community/gaoxiaolei-s59-session-repair
-mkdir boundary-test
-cat > boundary-test/Boundary.csproj <<'XML'
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="../examples/Bytex.Examples/Bytex.Examples.csproj" />
-  </ItemGroup>
-</Project>
-XML
-cat > boundary-test/Program.cs <<'CS'
-using Bytex.Core.Model;
-using Bytex.Core.Model.Data;
-using Bytex.Core.Model.Primitives;
-using Bytex.Examples;
-
-var btc = TestData.BtcUsdt();
-var series = new CandleSeries(btc.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
-var start = new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
-var bars = new List<Bar>();
-for (int i = 0; i < 7 * 1440; ++i)
-{
-    var t = start.AddMinutes(i);
-    var ts = UnixNanos.FromDateTimeOffset(t);
-    int m = i % 1440;
-    bool above = t.Day switch
-    {
-        1 => m >= 1438,
-        2 => m < 5 || m == 1439,
-        3 => m < 5 || m >= 1438,
-        4 => m == 0 || m is >= 2 and <= 4,
-        5 => m < 5,
-        6 => m is >= 957 and <= 959,
-        _ => m is >= 958 and <= 960
-    };
-    bars.Add(new Bar(series, btc.MakePrice(50000m), btc.MakePrice(50110m),
-        btc.MakePrice(m == 0 ? 49800m : 50000m), btc.MakePrice(above ? 50100m : 50000m),
-        btc.MakeQuantity(10m), ts, ts));
-}
-var catalog = new Bytex.Data.MarketArchive("./boundary-catalog");
-await catalog.WriteInstrumentsAsync([btc]);
-await catalog.WriteBarsAsync(bars);
-CS
-dotnet build boundary-test -c Release -m:1
-dotnet run -c Release --no-build --project boundary-test
-sed 's/session-catalog/boundary-catalog/' "$entry/backtest.json" > boundary.json
-dotnet run -c Release --no-build --project src/Bytex.Cli -- backtest --config boundary.json --output ./boundary-reports
-python3 - "boundary-reports/session-repair/fills.csv" <<'PY'
-import csv, sys
-with open(sys.argv[1]) as f:
-    buys = [r["EventTime"][:16] for r in csv.DictReader(f) if r["Side"] == "Buy"]
-expected = ["2025-01-02T00:02", "2025-01-03T00:02", "2025-01-04T00:04",
-            "2025-01-05T00:02", "2025-01-06T15:59"]
-print("Buys:", buys)
-if buys != expected:
-    raise SystemExit(f"Expected {expected}, got {buys}")
-PY
-```
-
-</details>
-
-## Intrabar sensitivity
-
-The default OHLC path visits the extreme nearer the open first. On this dataset, forcing each possible order of the extremes yielded byte-identical fill CSVs. Run this after the commands above to check how much the result depends on that assumption.
-
-```sh
-for mode in highFirst lowFirst; do
-  sed "s/\"accountType\": \"cash\"/\"accountType\": \"cash\", \"barExecution\": \"$mode\"/" "$entry/backtest.json" > "$mode.json"
-  dotnet run -c Release --no-build --project src/Bytex.Cli -- backtest --config "$mode.json" --output "./$mode"
-  cmp session-reports/session-repair/fills.csv "$mode/session-repair/fills.csv" || exit 1
-done
-```
+AI assistance was used to design, run, test and document the strategy.

@@ -77,6 +77,11 @@ public abstract class FeeModel
     /// </summary>
     public static FeeModel? From(FeeSettings? settings)
     {
+        if (settings is not null && settings.Problems().Any())
+        {
+            throw new ArgumentException(string.Join(" ", settings.Problems()), nameof(settings));
+        }
+
         if (settings is null || settings.IsVenue)
         {
             return null;
@@ -114,12 +119,12 @@ public sealed class RateFeeModel : FeeModel
     public override Money Commission(Instrument instrument, Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide)
     {
         Money notional = instrument.NotionalValue(lastQty, lastPx);
-        return new Money(notional.Amount * (liquiditySide == LiquiditySide.Maker ? MakerRate : TakerRate), notional.Currency);
+        return new Money(Math.Abs(notional.Amount) * (liquiditySide == LiquiditySide.Maker ? MakerRate : TakerRate), instrument.SettlementCurrency);
     }
 }
 
 /// <summary>
-/// A flat amount in the instrument's quote currency on every fill.
+/// A flat amount per fill, in settlement units on linear instruments and quote units on inverse contracts.
 /// </summary>
 public sealed class FixedQuoteFeeModel : FeeModel
 {
@@ -128,7 +133,7 @@ public sealed class FixedQuoteFeeModel : FeeModel
     public decimal PerFill { get; }
 
     public override Money Commission(Instrument instrument, Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide) =>
-        new(PerFill, instrument.QuoteCurrency);
+        new(PerFill, instrument.IsInverse ? instrument.QuoteCurrency : instrument.SettlementCurrency);
 }
 
 /// <summary>
@@ -164,7 +169,7 @@ public sealed class PercentFeeModel : FeeModel
     public override Money Commission(Instrument instrument, Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide)
     {
         Money notional = instrument.NotionalValue(lastQty, lastPx);
-        return new Money(notional.Amount * _rate, notional.Currency);
+        return new Money(Math.Abs(notional.Amount) * _rate, instrument.SettlementCurrency);
     }
 }
 
