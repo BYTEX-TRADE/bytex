@@ -1,0 +1,110 @@
+{
+  "run": {
+    "engine": {
+      "runId": "sireadell-drawdown-floor-regimes",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001"
+      }
+    },
+    "venues": [
+      {
+        "venue": "SIM",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ]
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./data/drawdown-floor/catalog-regimes",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/SIM/UP01/minute/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Sireadell.DrawdownFloor.DrawdownFloorStrategy",
+        "payload": {
+          "strategyId": "DrawdownFloor-001",
+          "marketKey": "bx-market:v2/SIM/UP01",
+          "candleSeries": "bx-candle:v2/SIM/UP01/minute/1/last/provider",
+          "rule": "floor",
+          "multiplier": 4,
+          "floorFraction": 0.9,
+          "peakWindowDays": 30,
+          "maxExposure": 0.95,
+          "rebalanceBand": 0.02,
+          "floorStop": true
+        }
+      }
+    ],
+    "outputDirectory": "./data/drawdown-floor/reports/regimes"
+  },
+  "instruments": [
+    "bx-market:v2/SIM/UP01",
+    "bx-market:v2/SIM/UP02",
+    "bx-market:v2/SIM/UP03",
+    "bx-market:v2/SIM/UP04",
+    "bx-market:v2/SIM/UP05",
+    "bx-market:v2/SIM/UP06",
+    "bx-market:v2/SIM/UP07",
+    "bx-market:v2/SIM/UP08",
+    "bx-market:v2/SIM/UP09",
+    "bx-market:v2/SIM/UP10",
+    "bx-market:v2/SIM/FLAT01",
+    "bx-market:v2/SIM/FLAT02",
+    "bx-market:v2/SIM/FLAT03",
+    "bx-market:v2/SIM/FLAT04",
+    "bx-market:v2/SIM/FLAT05",
+    "bx-market:v2/SIM/FLAT06",
+    "bx-market:v2/SIM/FLAT07",
+    "bx-market:v2/SIM/FLAT08",
+    "bx-market:v2/SIM/FLAT09",
+    "bx-market:v2/SIM/FLAT10",
+    "bx-market:v2/SIM/DOWN01",
+    "bx-market:v2/SIM/DOWN02",
+    "bx-market:v2/SIM/DOWN03",
+    "bx-market:v2/SIM/DOWN04",
+    "bx-market:v2/SIM/DOWN05",
+    "bx-market:v2/SIM/DOWN06",
+    "bx-market:v2/SIM/DOWN07",
+    "bx-market:v2/SIM/DOWN08",
+    "bx-market:v2/SIM/DOWN09",
+    "bx-market:v2/SIM/DOWN10"
+  ],
+  "instrumentPaths": [
+    "marketKey"
+  ],
+  "candleSeriesPaths": [
+    "candleSeries"
+  ],
+  "parameterSets": [
+    {
+      "values": {
+        "rule": "floor"
+      }
+    },
+    {
+      "values": {
+        "rule": "constantMix",
+        "weight": "0.40"
+      }
+    },
+    {
+      "values": {
+        "rule": "buyAndHold",
+        "weight": "0.40"
+      }
+    },
+    {
+      "values": {
+        "rule": "buyAndHold",
+        "weight": "0.95"
+      }
+    }
+  ],
+  "maxParallel": 4,
+  "reportName": "regimes"
+}
