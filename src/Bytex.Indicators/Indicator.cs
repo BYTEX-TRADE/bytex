@@ -276,6 +276,49 @@ public static class DecimalMath
             : (difference ? positive - negative : positive) / total;
     }
 
+    private const decimal Ln2 = 0.6931471805599453094172321215m;
+
+    /// <summary>
+    /// Natural logarithm evaluated in decimal, so that it has decimal's precision and is the same on every machine:
+    /// <see cref="Math.Log(double)"/> carries 15-17 digits and leaves the last ones to the platform.
+    /// </summary>
+    internal static decimal Ln(decimal value)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, 0m);
+        if (value < 1m)
+        {
+            return -Ln(1m / value);
+        }
+
+        // value = m * 2^k with 1 <= m < 2. The power is exact and divides once, so the reduction rounds once.
+        decimal power = 1m;
+        int k = 0;
+        while (value / power >= 2m)
+        {
+            power *= 2m;
+            k++;
+        }
+
+        // ln m = 2 * (z + z^3/3 + z^5/5 + ...) with z = (m - 1) / (m + 1), which is at most 1/3.
+        decimal m = value / power;
+        decimal z = (m - 1m) / (m + 1m);
+        decimal square = z * z;
+        decimal sum = 0m;
+        for (int n = 1; z != 0m; n += 2)
+        {
+            sum += z / n;
+            z *= square;
+        }
+
+        return 2m * sum + k * Ln2;
+    }
+
+    /// <summary>ln(numerator / denominator), also when the quotient itself is too large for a decimal.</summary>
+    internal static decimal LnRatio(decimal numerator, decimal denominator) =>
+        denominator < 1m && numerator > decimal.MaxValue * denominator
+            ? Ln(numerator) - Ln(denominator)
+            : Ln(numerator / denominator);
+
     public static decimal Sqrt(decimal value)
     {
         if (value < 0m)

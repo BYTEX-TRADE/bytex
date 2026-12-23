@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Indicators
+
+- Add the Choppiness Index: `ChoppinessIndex(period)`, created as `CHOP` by `BuiltinIndicatorFactory` and available to strategy documents as `ind.chop`. The logarithm is evaluated in decimal. See the [indicator guide](docs/concepts/indicators.md) for the warm-up, a window without a range and readings above 100.
+
 ## [1.0.1]
 
 ### Engine and SDK

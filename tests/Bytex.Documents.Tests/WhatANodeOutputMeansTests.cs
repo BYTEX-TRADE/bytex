@@ -85,6 +85,18 @@ public sealed class WhatANodeOutputMeansTests
         Assert.Equal(max, spec.Max);
     }
 
+    /// <summary>The choppiness index starts at zero and has no ceiling, so a pane must not clip it at one hundred.</summary>
+    [Fact]
+    public void An_output_bounded_on_one_side_states_only_that_side()
+    {
+        NodeTypeDescriptor chop = NodeCatalog.Default.Types.Single(d => d.Type == "ind.chop");
+        PortSpec value = chop.Outputs.Single(p => p.Name == "value");
+
+        Assert.Equal(PortUnit.Percent, value.Unit);
+        Assert.Equal(0m, value.Min);
+        Assert.Null(value.Max);
+    }
+
     /// <summary>And a price output has no range invented for it: an instrument's price has no bounds to state.</summary>
     [Fact]
     public void A_price_output_states_no_range()
