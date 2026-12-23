@@ -499,3 +499,107 @@ public sealed class LinearRegression : Indicator
         RSquared = 0m;
     }
 }
+
+/// <summary>
+/// Vortex Indicator (VI+ and VI-) measuring positive and negative trend movement normalized by True Range
+/// (Botes &amp; Siepman, 2010).
+/// </summary>
+public sealed class VortexIndicator : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly int _period;
+    private readonly RollingWindow _plusVm;
+    private readonly RollingWindow _minusVm;
+    private readonly RollingWindow _trueRange;
+    private decimal _prevHigh;
+    private decimal _prevLow;
+    private decimal _prevClose;
+
+    public VortexIndicator(int period = DefaultPeriod)
+        : base($"VORTEX({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _period = period;
+        _plusVm = new RollingWindow(period);
+        _minusVm = new RollingWindow(period);
+        _trueRange = new RollingWindow(period);
+    }
+
+    public int Period => _period;
+
+    /// <summary>Positive vortex movement ratio (VI+ = sum(+VM) / sum(TR)).</summary>
+    public decimal Positive { get; private set; }
+
+    /// <summary>Negative vortex movement ratio (VI- = sum(-VM) / sum(TR)).</summary>
+    public decimal Negative { get; private set; }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("VortexIndicator requires OHLC bars.");
+
+    public override void Update(Bar bar)
+    {
+        decimal high = bar.High.Value;
+        decimal low = bar.Low.Value;
+        decimal close = bar.Close.Value;
+
+        if (!HasInputs)
+        {
+            _prevHigh = high;
+            _prevLow = low;
+            _prevClose = close;
+            HasInputs = true;
+            return;
+        }
+
+        decimal plusVm = Math.Abs(high - _prevLow);
+        decimal minusVm = Math.Abs(low - _prevHigh);
+        decimal tr = Math.Max(high - low, Math.Max(Math.Abs(high - _prevClose), Math.Abs(low - _prevClose)));
+
+        _prevHigh = high;
+        _prevLow = low;
+        _prevClose = close;
+
+        _plusVm.Add(plusVm);
+        _minusVm.Add(minusVm);
+        _trueRange.Add(tr);
+
+        decimal sumTr = Sum(_trueRange);
+        if (sumTr == 0m)
+        {
+            Positive = 0m;
+            Negative = 0m;
+        }
+        else
+        {
+            Positive = Sum(_plusVm) / sumTr;
+            Negative = Sum(_minusVm) / sumTr;
+        }
+
+        IsInitialized = _trueRange.Count >= _period;
+    }
+
+    private static decimal Sum(RollingWindow window)
+    {
+        decimal total = 0m;
+        for (int i = 0; i < window.Count; i++)
+        {
+            total += window[i];
+        }
+        return total;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _plusVm.Clear();
+        _minusVm.Clear();
+        _trueRange.Clear();
+        _prevHigh = 0m;
+        _prevLow = 0m;
+        _prevClose = 0m;
+        Positive = 0m;
+        Negative = 0m;
+    }
+}
