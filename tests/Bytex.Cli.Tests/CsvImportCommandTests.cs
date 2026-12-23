@@ -261,4 +261,24 @@ public sealed class CsvImportCommandTests
         Assert.True(imported.ExitCode == 0, imported.AllOutput);
         Assert.Contains("Imported 1 bars", imported.StdOut, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task A_file_with_a_header_can_still_be_mapped_by_position()
+    {
+        // docs/concepts/data.md: "a source is a header name or a 0-based position", and cli.md reads a file "with its
+        // columns in another order" by position. A header the command does not know is the common case for an
+        // exchange export, and counting the columns is what a person does when the names are not ours.
+        using TempDirectory temp = new();
+        string catalog = await CatalogWithInstrumentAsync(temp);
+        string file = temp.File("named.csv", "time,o,h,l,last,vol\n1700000040000,100.00,110.00,90.00,105.00,12.5\n");
+
+        CliResult imported = await CliRunner.RunAsync([
+            "catalog", "import-csv", "-p", catalog, "-f", file, "-k", "bars", "-i", "bx-market:v2/SIM/BTCUSDT",
+            "--candle-series", CandleSeries, "--timestamp-format", "unix_ms",
+            "--columns", "timestamp=0,open=1,high=2,low=3,close=4,volume=5",
+        ]);
+
+        Assert.True(imported.ExitCode == 0, imported.AllOutput);
+        Assert.Contains("Imported 1 bars", imported.StdOut, StringComparison.Ordinal);
+    }
 }

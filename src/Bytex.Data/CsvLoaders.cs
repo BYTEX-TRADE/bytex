@@ -192,6 +192,16 @@ public static class CsvLoader
                 }
             }
 
+            if (names is not null)
+            {
+                // A file with a header is still addressed by position as well: a column a mapping names by number is
+                // the field at that place, and a header that happens to be called "0" keeps its own value.
+                for (int i = 0; i < values.Length; i++)
+                {
+                    row.TryAdd(i.ToString(CultureInfo.InvariantCulture), values[i]);
+                }
+            }
+
             yield return row;
         }
     }
