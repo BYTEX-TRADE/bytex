@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "kxx115-squeeze-rebound", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Squeeze rebound (kxx115)",
+      "payload": { "documentPath": "examples/community/kxx115-squeeze-rebound/strategy.json", "strategyId": "SqueezeRebound-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
