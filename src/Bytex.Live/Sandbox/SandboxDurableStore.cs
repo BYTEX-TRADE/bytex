@@ -17,7 +17,7 @@ internal sealed class SandboxDurableStore : IDisposable
     private readonly string _path;
     private readonly string _scope;
     private bool _failed;
-    private readonly bool _firstOwner;
+    private bool _firstOwner;
     internal string Scope => _scope;
     internal SandboxDurableStore(string directory, string scope, string accountIdentity)
     {
@@ -31,10 +31,9 @@ internal sealed class SandboxDurableStore : IDisposable
             _firstOwner = !File.Exists(ownerPath) && !File.Exists(_path) && !Directory.Exists(_path);
             if (!File.Exists(ownerPath))
             {
-                byte[] owner = System.Text.Encoding.UTF8.GetBytes(scope);
-                if (owner.Length > 4096) { throw new InvalidDataException("Sandbox ownership scope is too large."); }
-                using FileStream stream = new(ownerPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough);
-                stream.Write(owner); stream.Flush(flushToDisk: true);
+                if (System.Text.Encoding.UTF8.GetByteCount(scope) > 4096) { throw new InvalidDataException("Sandbox ownership scope is too large."); }
+                // The lease protects a new account during Build. An owner marker promises a checkpoint.
+                if (!_firstOwner) { WriteOwner(); }
             }
             else
             {
@@ -44,6 +43,14 @@ internal sealed class SandboxDurableStore : IDisposable
         }
         catch { _lease.Dispose(); throw; }
     }
+
+    private void WriteOwner()
+    {
+        using FileStream stream = new(_path + ".owner", FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough);
+        stream.Write(System.Text.Encoding.UTF8.GetBytes(_scope));
+        stream.Flush(flushToDisk: true);
+    }
+
     internal SandboxDurableDocument? Read()
     {
         if (_failed) { throw new IOException("Sandbox durable owner requires recovery."); }
@@ -79,6 +86,11 @@ internal sealed class SandboxDurableStore : IDisposable
             { throw new InvalidDataException("Sandbox checkpoint exceeds its exact scope or bounds."); }
             using (FileStream stream = new(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.WriteThrough))
             { stream.Write(bytes); stream.Flush(flushToDisk: true); }
+            if (_firstOwner)
+            {
+                WriteOwner();
+                _firstOwner = false;
+            }
             for (int attempt = 0; ; attempt++)
             {
                 try
