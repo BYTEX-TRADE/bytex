@@ -8,6 +8,7 @@ using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
+using Bytex.Data;
 
 namespace Bytex.Adapters.Tests.Tardis;
 
@@ -167,6 +168,36 @@ public sealed class TardisBookSnapshotTests
                 Assert.Equal(new Price(61208.1m, 1), first.Asks[1].Price);
                 Assert.Equal(new Price(61207.8m, 1), first.Bids[1].Price);
                 Assert.True(first.Flags.HasFlag(RecordFlags.Snapshot));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Overlapping_depth_queries_preserve_the_source_snapshot_sequence()
+    {
+        DateOnly day = new(2024, 3, 1);
+        var (server, client, runtime) = Rig(day, Gzip(RealRows()));
+        await using (server)
+        using (runtime)
+        {
+            var all = await client.LoadBookSnapshotsAsync(_btc, Start(day), End(day), 10, CancellationToken.None);
+            var second = Assert.IsType<OrderBookDepth>(all[1]);
+            var window = await client.LoadBookSnapshotsAsync(_btc, second.EventTime, End(day), 1, CancellationToken.None);
+            var repeated = Assert.IsType<OrderBookDepth>(Assert.Single(window));
+            Assert.Equal(second.CreatedTime, repeated.CreatedTime);
+
+            var directory = Directory.CreateTempSubdirectory("bytex-tardis-depth-");
+            try
+            {
+                MarketArchive archive = new(directory.FullName);
+                await archive.WriteOrderBookDepthAsync(all.Cast<OrderBookDepth>());
+                await archive.WriteOrderBookDepthAsync([repeated]);
+                Assert.Equal(all.Count, await archive.ConsolidateAsync("book_depth", _btc.Value));
+                Assert.Equal(second.Sequence, repeated.Sequence);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
             }
         }
     }
