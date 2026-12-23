@@ -198,4 +198,29 @@ public sealed class LevelBoundaryTests
         h.Eval(restored, 4, Command());
         Assert.Equal(2, h.Orders.Count);
     }
+
+    [Fact]
+    public void Ladder_reports_synchronous_fills_on_the_submission_bar()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("act.ladder", new { levels = 2, side = "buy", postOnly = false });
+        h.OnSubmit = order =>
+        {
+            order.Apply(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+                new VenueOrderId("ack-" + order.ClientOrderId.Value), new AccountId("SIM-001"), Guid.NewGuid(), default, default));
+            h.Store.UpdateOrder(order);
+            h.Execute(node, order, order.Quantity.Value, order.Price!.Value.Value);
+        };
+
+        IReadOnlyDictionary<string, object?> result = h.Eval(node, 1, Command());
+
+        Assert.Equal(true, result["submitted"]);
+        Assert.Equal(2m, result["filledCount"]);
+        Assert.Equal(false, result["working"]);
+        Assert.NotNull(result["position"]);
+
+        IReadOnlyDictionary<string, object?> next = h.Eval(node, 2);
+        Assert.Equal(2m, next["filledCount"]);
+        Assert.Equal(false, next["working"]);
+    }
 }
