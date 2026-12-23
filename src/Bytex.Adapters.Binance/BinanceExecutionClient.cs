@@ -665,17 +665,53 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             q["reduceOnly"] = "true";
         }
 
-        string tif = order.TimeInForce switch
+        bool carriesTif = order.Type is OrderType.Limit or OrderType.StopLimit or OrderType.LimitIfTouched;
+        string tif = "GTC";
+        if (carriesTif)
         {
-            TimeInForce.Gtc => "GTC",
-            TimeInForce.Ioc => "IOC",
-            TimeInForce.Fok => "FOK",
-            TimeInForce.Gtd when _futures => "GTD",
-            _ => "GTC",
-        };
-        if (order.IsPostOnly)
-        {
-            tif = _futures ? "GTX" : "GTC";
+            if (order.IsPostOnly)
+            {
+                if (!_futures && order.Type != OrderType.Limit)
+                {
+                    error = $"Binance {_config.AccountType} supports PostOnly only on Limit orders (LIMIT_MAKER), not {order.Type}.";
+                    return null;
+                }
+
+                if (order.TimeInForce != TimeInForce.Gtc)
+                {
+                    error = $"Binance {_config.AccountType} cannot combine PostOnly with TimeInForce.{order.TimeInForce}; use TimeInForce.Gtc.";
+                    return null;
+                }
+
+                tif = _futures ? "GTX" : "GTC";
+            }
+            else
+            {
+                switch (order.TimeInForce)
+                {
+                    case TimeInForce.Gtc:
+                        tif = "GTC";
+                        break;
+                    case TimeInForce.Ioc:
+                        tif = "IOC";
+                        break;
+                    case TimeInForce.Fok:
+                        tif = "FOK";
+                        break;
+                    case TimeInForce.Gtd when _futures:
+                        if (order.ExpireTime is null)
+                        {
+                            error = $"Binance {_config.AccountType} TimeInForce.Gtd orders require an ExpireTime.";
+                            return null;
+                        }
+
+                        tif = "GTD";
+                        break;
+                    default:
+                        error = $"Binance {_config.AccountType} does not support TimeInForce.{order.TimeInForce} on {order.Type} orders.";
+                        return null;
+                }
+            }
         }
 
         string workingType = _futures ? (order.TriggerType == TriggerType.MarkPrice || (order.TriggerType == TriggerType.Default && _config.DefaultTriggerType == TriggerType.MarkPrice) ? "MARK_PRICE" : "CONTRACT_PRICE") : string.Empty;
