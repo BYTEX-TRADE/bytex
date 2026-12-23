@@ -1,0 +1,52 @@
+{
+  "engine": {
+    "runId": "regime-keltner-adx",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.RegimeKeltnerAdx.RegimeKeltnerAdxStrategy",
+      "payload": {
+        "strategyId": "RegimeKeltnerAdx-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "keltnerPeriod": 20,
+        "keltnerMultiplier": 1.5,
+        "atrPeriod": 14,
+        "adxPeriod": 14,
+        "adxThreshold": 18,
+        "rsiPeriod": 14,
+        "rsiMin": 52,
+        "rsiMax": 78,
+        "riskPerTradeFraction": 0.005,
+        "trailingAtrMultiplier": 2.5,
+        "maxPositionQty": 1.5,
+        "minPositionQty": 0.05,
+        "maxDrawdownFraction": 0.05,
+        "referenceEquity": 1000000,
+        "cooldownBars": 5
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
