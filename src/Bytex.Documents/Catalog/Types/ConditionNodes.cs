@@ -570,6 +570,10 @@ internal static class ConditionNodes
         {
         }
 
+        public System.Text.Json.JsonElement SaveState() => System.Text.Json.JsonSerializer.SerializeToElement(new { since = _since });
+
+        public void LoadState(System.Text.Json.JsonElement state) => _since = state.TryGetProperty("since", out System.Text.Json.JsonElement v) && v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetInt64() : null;
+
         public override void Evaluate(EvalContext ctx)
         {
             if (ctx.Bool("since"))
