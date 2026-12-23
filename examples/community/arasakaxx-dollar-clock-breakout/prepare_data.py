@@ -21,7 +21,34 @@ from pathlib import Path
 BASE = "https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/3m/"
 FIRST, LAST = (2024, 6), (2026, 11)
 STEP_US = 180_000_000
-CENT, LOT = Decimal("0.01"), Decimal("0.00001")  # price and size increments in instrument.json
+CENT, LOT = Decimal("0.01"), Decimal("0.00001")  # price and size increments of the instrument below
+
+# Written to <out>/instrument.json for `catalog add-instrument`. It is not a file of its own in this directory because the
+# repository's ShippedExampleTests read every JSON file under examples/ as a configuration, a document or a result.
+INSTRUMENT = """{
+  "kind": "CurrencyPair",
+  "id": "bx-market:v2/BINANCE/BTCUSDT",
+  "rawSymbol": "BTCUSDT",
+  "assetClass": "crypto",
+  "instrumentClass": "spot",
+  "quoteCurrency": "USDT",
+  "baseCurrency": "BTC",
+  "settlementCurrency": "USDT",
+  "isInverse": false,
+  "pricePrecision": 2,
+  "sizePrecision": 5,
+  "priceIncrement": "0.01",
+  "sizeIncrement": "0.00001",
+  "minQuantity": "0.00001",
+  "minNotional": "5 USDT",
+  "marginInit": 0,
+  "marginMaint": 0,
+  "makerFee": 0.001,
+  "takerFee": 0.001,
+  "eventTime": 0,
+  "createdTime": 0
+}
+"""
 
 
 def months():
@@ -57,6 +84,7 @@ def main():
     out = parser.parse_args().out
     zips = out / "zips"
     zips.mkdir(parents=True, exist_ok=True)
+    (out / "instrument.json").write_text(INSTRUMENT)
 
     klines = dropped = rounded = missing = files = size = 0
     previous = None

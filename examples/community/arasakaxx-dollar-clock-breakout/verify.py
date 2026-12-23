@@ -9,7 +9,8 @@
 2. Compares the fresh reports with the committed result.json files, timing fields aside.
 3. Prints the bar statistics, the grid, the selected cells, the holdout comparison and its bootstrap interval.
 
-Exits 1 on any mismatch. --stage tuning uses the tuning grid only and never opens a holdout report.
+Exits 1 on any mismatch. --stage quick needs only the two committed holdout runs and takes the grid from grid-summary.csv.
+--stage tuning uses the tuning grid only and never opens a holdout report.
 --write-summary writes grid-summary.csv instead of comparing with it.
 
 Standard library only. Money is held in integers: price in cents, size in 0.00001 BTC, cash in 0.00000001 USDT.
@@ -326,7 +327,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--prints", required=True, type=Path)
     parser.add_argument("--reports", required=True, type=Path)
-    parser.add_argument("--stage", choices=["tuning", "all"], default="all")
+    parser.add_argument("--stage", choices=["quick", "tuning", "all"], default="all")
     parser.add_argument("--write-summary", action="store_true")
     args = parser.parse_args()
 
@@ -345,7 +346,7 @@ def main():
     print(f"\nTuning period: {traded:,.0f} USDT traded. 24 bars a day need {per_bar:,.0f} USDT per bar.")
     check(step == round(per_bar / 1e6) * 1_000_000, f"the step in strategy.json is that number to the nearest million: {step:,}")
 
-    print("\nBARS\nperiod   clock     built  same-time  used   mean/day  min  max    sd     skew  ex.kurtosis  Jarque-Bera   JB/n  lag-1 autocorr.")
+    print("\nBARS\nperiod   clock     built  same-time  used   mean/day  min  max    sd     skew  ex.kurtosis  Jarque-Bera   JB/n  lag-1 autocorr.  2/sqrt(n)")
     for period in periods:
         d = data[period]
         d["value"] = value_bars(d["times"], d["prices"], d["sizes"], step)
@@ -353,7 +354,7 @@ def main():
         for clock in ("value", "hourly"):
             bars, s = d[clock], bar_statistics(d[clock], d["start"], d["end"])
             print(f"{period:8} {clock:7} {bars.built:7} {bars.hidden:10} {len(bars.time):5} {s['mean']:10.2f} {s['low']:4} {s['high']:4} {s['sd']:5.1f} "
-                  f"{s['skew']:8.3f} {s['kurtosis']:12.2f} {s['jb']:12,.0f} {s['jb'] / s['n']:6.1f} {s['lag1']:+16.4f}")
+                  f"{s['skew']:8.3f} {s['kurtosis']:12.2f} {s['jb']:12,.0f} {s['jb'] / s['n']:6.1f} {s['lag1']:+16.4f} {2 / math.sqrt(s['n']):10.4f}")
         v = d["value"]
         print(f"         prints larger than one step: {v.large}; prints that closed two or more value bars: {v.multi} of {len(d['times'])}")
         print(f"         BTC bought at the first print and held to the last, no fees: {100 * (d['prices'][-1] / d['prices'][0] - 1):+.2f}%")
@@ -376,7 +377,7 @@ def main():
         return result, mine
 
     for period, name in (("tuning", "tuning.json"), ("holdout", "holdout-grid.json")):
-        if period not in periods:
+        if period not in periods or args.stage == "quick":
             continue
         batch = load(HERE / name)
         documents, entry, leave = (sweep["values"] for sweep in batch["sweeps"])
@@ -387,7 +388,7 @@ def main():
             rows.append(summarize(period, clock, n, k, result, mine, data[period]["end"] - data[period]["start"]))
 
     primary = {}
-    if args.stage == "all":
+    if args.stage != "tuning":
         for clock, folder in (("value", HERE), ("hourly", HERE / "hourly-control")):
             config = load(folder / "backtest.json")
             overrides = config["strategies"][0]["payload"]["parameterOverrides"]
@@ -398,24 +399,36 @@ def main():
             same = {k: v for k, v in result.items() if k not in TIMING} == {k: v for k, v in committed.items() if k not in TIMING}
             check(same, f"the fresh {fresh.parent.name} equals the committed {(folder / 'result.json').relative_to(HERE)} in every non-timing field")
             primary[clock] = dict(cell=cell, result=result, mine=mine)
+            frames = fresh.with_name("frames.json")
+            if frames.exists():
+                decisions = [json.loads(line) for line in open(fresh.with_name("decisions.jsonl"))]
+                seen, bars, capped = load(frames)["barFrames"], len(data["holdout"][clock].time), sum(t["capped"] for t in mine["trades"])
+                notes = sum(line["message"].startswith("sizing capped") for line in decisions)
+                check(seen == bars and notes == capped, f"frames.json: the document evaluated {seen} bars; decisions.jsonl: the 50% cap bound {notes} times")
+            gaps = [100 * (o["stop"] / o["price"] - 1) for o in mine["orders"] if o["stop"] and o["status"] == "filled"]
+            print(f"      {len(gaps)} stops filled, on average {sum(gaps) / len(gaps):.3f}% and at most {max(gaps):.3f}% below the stop price")
     print(f"Total: {totals['runs']} runs, {totals['entries']} entry triggers, {totals['stops']} stop prices, {totals['sizes']} order sizes, "
           f"{totals['fills']} fills with fees and {totals['points']} equity points compared.")
     print(f"Breakout bars ignored while flat because the bar before was a breakout too: {totals['missed']}")
 
-    print("\nGRID\n" + "  ".join(CSV_FIELDS))
-    for row in rows:
-        print("  ".join(str(row[field]) for field in CSV_FIELDS))
+    print("\nGRID")
+    if rows:
+        print("\n".join("  ".join(str(value) for value in line) for line in [CSV_FIELDS] + [list(row.values()) for row in rows]))
     summary = HERE / "grid-summary.csv"
-    if args.write_summary:
+    if args.write_summary and args.stage != "quick":
         with open(summary, "w", newline="") as handle:
             writer = csv.DictWriter(handle, CSV_FIELDS, lineterminator="\n")
             writer.writeheader()
             writer.writerows(rows)
         print(f"wrote {summary.name}")
+    with open(summary, newline="") as handle:
+        committed = [dict(row, N=int(row["N"]), K=int(row["K"])) for row in csv.DictReader(handle) if row["period"] in periods]
+    if args.stage == "quick":
+        rows = committed
+        print("grid not rerun; the selection below uses the committed grid-summary.csv")
     else:
-        with open(summary, newline="") as handle:
-            committed = [row for row in csv.DictReader(handle) if row["period"] in periods]
-        check(committed == [{k: str(v) for k, v in row.items()} for row in rows], "grid-summary.csv is reproduced exactly")
+        text = lambda table: [{key: str(value) for key, value in row.items()} for row in table]
+        check(text(committed) == text(rows), "grid-summary.csv is reproduced exactly")
 
     print("\nSELECTION (tuning period, mean profit factor over the cell and its neighbours)")
     chosen = {}
@@ -423,7 +436,7 @@ def main():
         chosen[clock], score = select([row for row in rows if row["period"] == "tuning" and row["clock"] == clock])
         print(f"{clock:7} " + "  ".join(f"{n}/{k}: {value:.4f}" for (n, k), value in score.items()) + f"  -> N={chosen[clock][0]} K={chosen[clock][1]}")
 
-    if args.stage == "all":
+    if args.stage != "tuning":
         for clock in primary:
             check(primary[clock]["cell"] == chosen[clock], f"the {clock} holdout configuration uses the selected cell")
         d = data["holdout"]

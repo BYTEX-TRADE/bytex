@@ -40,7 +40,7 @@
       "name": "exitLookback",
       "type": "int",
       "label": "Exit channel K (bars)",
-      "value": "10",
+      "value": "20",
       "min": "2",
       "max": "200",
       "step": "1"
