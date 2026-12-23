@@ -1,0 +1,68 @@
+{
+  "engine": {
+    "runId": "slx202-multi-asset-dispersion-rotation",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-101"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillModelSeed": 2025,
+      "latency": "00:00:00"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/1/last/provider"
+    }
+  ],
+  "start": 1735693200000000000,
+  "end": 1767225600000000000,
+  "strategies": [
+    {
+      "providerId": "slx202.dispersion-rotation",
+      "name": "DispersionRotation",
+      "payload": {
+        "strategyId": "DispersionRotation-101",
+        "markets": [
+          "bx-market:v2/BINANCE/BTCUSDT",
+          "bx-market:v2/BINANCE/ETHUSDT",
+          "bx-market:v2/BINANCE/SOLUSDT"
+        ],
+        "flattenFrom": 1767139200000000000,
+        "momentumHours": 168,
+        "skipHours": 6,
+        "riskHours": 96,
+        "enterDispersion": 0.02,
+        "exitDispersion": 0.0125,
+        "annualVolatility": 0.15,
+        "grossLimit": 0.45,
+        "nameLimit": 0.3,
+        "weightBand": 0.025
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
