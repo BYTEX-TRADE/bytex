@@ -360,4 +360,22 @@ public sealed class PartialFillTests
 
         Assert.Equal(sim.Qty(2m), Assert.Single(sim.Positions).Quantity);
     }
+
+    [Fact]
+    public void A_quote_crossing_a_resting_order_is_bounded_by_the_quote_not_an_earlier_print()
+    {
+        // A print of one went by above our bid without touching it. Then the ask came down to our price offering a
+        // hundred: the quote is what crossed us, so the quote's size bounds the fill - not the size of a print that
+        // is already over.
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.Quote(1000, 99.90m, 100.10m, size: 100m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(8m), sim.Px(100.00m))))
+            .Trade(2000, 100.05m, size: 1m)
+            .Quote(3000, 99.90m, 100.00m, size: 100m)
+            .Run();
+
+        Assert.Equal(sim.Qty(8m), order!.FilledQuantity);
+        Assert.Equal(OrderStatus.Filled, order.Status);
+    }
 }
