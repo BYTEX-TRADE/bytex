@@ -289,7 +289,9 @@ public sealed class Portfolio : Component, IPortfolio
             return Money.Zero(instrument.CostCurrency);
         }
 
-        Price? last = _cache.Price(marketKey, PriceType.Mid) ?? _cache.Price(marketKey, PriceType.Last);
+        Price? last = _cache.Price(marketKey, PriceType.Mid)
+            ?? _cache.Price(marketKey, PriceType.Last)
+            ?? _cache.Price(marketKey, PriceType.Mark);
         if (last is null)
         {
             return null;
