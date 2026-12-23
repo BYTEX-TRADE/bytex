@@ -20,6 +20,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
+| Fisher Transform | `FisherTransform(period)` | `Value`, `Trigger` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
@@ -35,6 +36,15 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
+
+The Fisher Transform normalizes the median price to its position in the
+`period` range, smooths it (`value = 0.66 * (position - 0.5) + 0.67 *
+previous value`, clamped to ±0.999), and reports
+`0.5 * ln((1 + value) / (1 - value)) + 0.5 * previous fisher`; `Trigger` is
+the previous bar's fisher line. The recursion seeds at zero on the first
+full window (bar `period`, where `Trigger` is therefore 0), and a flat
+window contributes the midpoint position, so the lines decay toward 0
+instead of dividing by an empty range.
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
