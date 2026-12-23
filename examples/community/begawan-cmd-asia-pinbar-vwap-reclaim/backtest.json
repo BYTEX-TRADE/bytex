@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "asia-pinbar-vwap-reclaim", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT", "0 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Asia pin-bar VWAP reclaim",
+      "payload": { "documentPath": "./strategy.json", "strategyId": "AsiaPinbar-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
