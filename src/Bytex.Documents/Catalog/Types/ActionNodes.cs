@@ -560,7 +560,11 @@ internal static class ActionNodes
             }
 
             ctx.Emit("order", what, values);
-            Services.SubmitOrder(order);
+            // A reduce-only order is an exit, so it names the position it takes from.
+            PositionId? reduced = reduceOnly
+                ? Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId).FirstOrDefault(p => p.IsLong != order.IsBuy)?.Id
+                : null;
+            Services.SubmitOrder(order, reduced);
         }
     }
 
@@ -880,7 +884,7 @@ internal static class ActionNodes
                 TrackedOrder tracked = new();
                 tracked.Track(order, ctx.Index);
                 _rungs.Add(tracked);
-                Services.SubmitOrder(order);
+                Services.SubmitOrder(order, position.Id);
                 tracked.Refresh(Services);
                 if (tracked.PendingRejected || (order.IsClosed && order.Status != OrderStatus.Filled))
                 {
@@ -1110,7 +1114,7 @@ internal static class ActionNodes
                     LimitOrder order = Services.OrderFactory.Limit(instrument.Id, isLong ? OrderSide.Sell : OrderSide.Buy, instrument.MakeQuantity(level.Size), target,
                         Tif(P.Str("tif", "gtc")), postOnly: P.Bool("postOnly", true), tags: ["grid:" + level.Key, "grid:exit", "node:" + NodeId]);
                     level.Exit.Track(order, ctx.Index);
-                    Services.SubmitOrder(order);
+                    Services.SubmitOrder(order, level.Entry.PositionId);
                     ctx.Emit("order", $"level {level.Key} entered at {F(level.Price)}; taking the profit at {F(target.Value)}");
                 }
 
@@ -1370,10 +1374,10 @@ internal static class ActionNodes
             bool fire = Triggered(ctx);
             if (fire)
             {
-                decimal net = Services.Cache.PositionsOpen(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId).Sum(p => p.SignedQuantity);
-                if (net != 0m)
+                // A netting venue holds one position here. A hedging one can hold several, and each is closed by its own order.
+                foreach (Position position in Services.Cache.PositionsOpen(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId).ToList())
                 {
-                    Close(ctx, net);
+                    Close(ctx, position);
                 }
             }
 
@@ -1394,11 +1398,11 @@ internal static class ActionNodes
             _order.PendingRejected = false;
         }
 
-        private void Close(EvalContext ctx, decimal net)
+        private void Close(EvalContext ctx, Position position)
         {
             Instrument instrument = RequireInstrument();
-            OrderSide side = net > 0m ? OrderSide.Sell : OrderSide.Buy;
-            Quantity quantity = instrument.MakeQuantity(Math.Abs(net));
+            OrderSide side = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
+            Quantity quantity = instrument.MakeQuantity(position.Quantity.Value);
             if (quantity.IsZero)
             {
                 ctx.Emit("skip", "trigger ignored: the position is smaller than one size step");
@@ -1410,7 +1414,7 @@ internal static class ActionNodes
             _order.Track(order, ctx.Index);
             ctx.Emit("close", $"closing {quantity} at market",
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["clientOrderId"] = order.ClientOrderId.Value, ["quantity"] = F(quantity.Value) });
-            Services.SubmitOrder(order);
+            Services.SubmitOrder(order, position.Id);
         }
     }
 
@@ -1568,7 +1572,7 @@ internal static class ActionNodes
                     {
                         MarketOrder order = Services.OrderFactory.Market(instrument.Id, position.IsLong ? OrderSide.Sell : OrderSide.Buy, quantity, reduceOnly: true, tags: ["node:" + NodeId]);
                         _order.Track(order, ctx.Index);
-                        Services.SubmitOrder(order);
+                        Services.SubmitOrder(order, position.Id);
                         ctx.Emit("scaleOut", $"reducing by {F(quantity.Value)}");
                     }
                 }

@@ -220,14 +220,14 @@ internal static class RiskNodes
                 MarketOrder reduction = Services.OrderFactory.Market(position.MarketKey, side, position.Quantity,
                     reduceOnly: true, tags: ["exit:stop", "node:" + NodeId]);
                 _stopOrder = reduction.ClientOrderId;
-                Services.SubmitOrder(reduction);
+                Services.SubmitOrder(reduction, position.Id);
             }
             else if (_targetOrder is { } targetId && Services.Cache.Order(targetId)?.Status == OrderStatus.Filled && _target is { } price)
             {
                 LimitOrder target = Services.OrderFactory.Limit(position.MarketKey, side, position.Quantity,
                     RequireInstrument().MakePrice(price), reduceOnly: true, tags: ["exit:target", "node:" + NodeId]);
                 _targetOrder = target.ClientOrderId;
-                Services.SubmitOrder(target);
+                Services.SubmitOrder(target, position.Id);
             }
         }
 
@@ -318,7 +318,7 @@ internal static class RiskNodes
                 replacement = Services.OrderFactory.Limit(instrument.Id, exitSide, position.Quantity, limit, reduceOnly: true, tags: tags);
             }
 
-            Services.SubmitOrder(replacement);
+            Services.SubmitOrder(replacement, position.Id);
 
             if (stop)
             {
@@ -496,7 +496,7 @@ internal static class RiskNodes
             if (_stopOrder is null && _stop is { } wanted)
             {
                 StopMarketOrder stop = Services.OrderFactory.StopMarket(instrument.Id, exitSide, position.Quantity, instrument.MakePrice(wanted), reduceOnly: true, tags: ["exit:stop", "node:" + NodeId]);
-                Services.SubmitOrder(stop);
+                Services.SubmitOrder(stop, position.Id);
                 _stopOrder = stop.ClientOrderId;
                 replaced = true;
             }
@@ -504,7 +504,7 @@ internal static class RiskNodes
             if (_targetOrder is null && _target is { } wantedTarget)
             {
                 LimitOrder target = Services.OrderFactory.Limit(instrument.Id, exitSide, position.Quantity, instrument.MakePrice(wantedTarget), reduceOnly: true, tags: ["exit:target", "node:" + NodeId]);
-                Services.SubmitOrder(target);
+                Services.SubmitOrder(target, position.Id);
                 _targetOrder = target.ClientOrderId;
                 replaced = true;
             }
@@ -530,12 +530,12 @@ internal static class RiskNodes
             OrderSide exitSide = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
             Quantity quantity = position.Quantity;
             StopMarketOrder stop = Services.OrderFactory.StopMarket(instrument.Id, exitSide, quantity, instrument.MakePrice(_stop!.Value), reduceOnly: true, tags: ["exit:stop", "node:" + NodeId]);
-            Services.SubmitOrder(stop);
+            Services.SubmitOrder(stop, position.Id);
             _stopOrder = stop.ClientOrderId;
             if (_target is { } targetPrice)
             {
                 LimitOrder target = Services.OrderFactory.Limit(instrument.Id, exitSide, quantity, instrument.MakePrice(targetPrice), reduceOnly: true, tags: ["exit:target", "node:" + NodeId]);
-                Services.SubmitOrder(target);
+                Services.SubmitOrder(target, position.Id);
                 _targetOrder = target.ClientOrderId;
             }
 
@@ -628,7 +628,7 @@ internal static class RiskNodes
             {
                 OrderSide exitSide = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
                 LimitOrder target = Services.OrderFactory.Limit(instrument.Id, exitSide, position.Quantity, instrument.MakePrice(placed), reduceOnly: true, tags: ["exit:target", "node:" + NodeId]);
-                Services.SubmitOrder(target);
+                Services.SubmitOrder(target, position.Id);
                 _targetOrder = target.ClientOrderId;
             }
 

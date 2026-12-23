@@ -1168,11 +1168,13 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         public IReadOnlyList<Annotation> Annotations => _s._annotations;
 
         // A warm-up frame has no effect outside the strategy, whatever node asks for one.
-        public void SubmitOrder(Order order)
+        public void SubmitOrder(Order order) => SubmitOrder(order, null);
+
+        public void SubmitOrder(Order order, PositionId? positionId)
         {
             if (!_s._warming)
             {
-                _s.SubmitOrder(order);
+                _s.SubmitOrder(order, positionId);
             }
         }
 
