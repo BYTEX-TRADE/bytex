@@ -57,6 +57,7 @@ public static class DatabentoHistory
         // and a caller giving a start means the ones that follow it - and getting that backwards is a request that
         // succeeds while answering a different question.
         int take = BarWindow.Wanted(limit, start, 1000);
+        if (take <= 0) { return []; }
 
         // The vendor filters on inclusive opens and an exclusive end. The caller also
         // needs a bar that closes exactly at start or opens exactly at end.
