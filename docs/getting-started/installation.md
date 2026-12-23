@@ -6,6 +6,50 @@ on Ubuntu, Windows and macOS. For x64 or ARM64 deployments, test your
 particular operating system and CPU combination with the adapters and
 storage providers you use. Each CI job covers one runner architecture.
 
+## Install the SDK
+
+Install the .NET 10 SDK with a package manager, an installer or the official
+install script, then check that `dotnet --version` prints a 10.0.x version.
+
+| Platform | Route |
+|---|---|
+| Windows | `winget install Microsoft.DotNet.SDK.10`, or the [.NET 10 download page](https://dotnet.microsoft.com/download/dotnet/10.0) |
+| macOS | the [.NET 10 download page](https://dotnet.microsoft.com/download/dotnet/10.0), which has installers for Apple silicon and Intel, or `brew install --cask dotnet-sdk@10` |
+| Linux | your distribution's `dotnet-sdk-10.0` package if it provides one, [Microsoft's package feed](https://learn.microsoft.com/dotnet/core/install/linux), or the install script below |
+
+Without administrator rights, use the install script instead:
+
+```bash
+curl -fsSL https://dot.net/v1/dotnet-install.sh -o dotnet-install.sh
+bash dotnet-install.sh --channel 10.0
+export PATH="$HOME/.dotnet:$PATH"
+```
+
+The `export` lasts only for the current terminal. To keep it, add the line
+to your shell profile (`~/.bashrc` or `~/.zshrc`). Some tools also look for
+`DOTNET_ROOT`, so set it to the same directory:
+`export DOTNET_ROOT="$HOME/.dotnet"`.
+
+On Windows, run `dotnet-install.ps1` from
+`https://dot.net/v1/dotnet-install.ps1` with `-Channel 10.0`. The script
+installs to `$HOME/.dotnet` on Linux and macOS and to
+`%LOCALAPPDATA%\Microsoft\dotnet` on Windows, so add that directory to `PATH`
+when it is not already there - as a user environment variable, so that new
+terminals inherit it.
+
+The download is about 240 MB on Linux and macOS and about 300 MB on
+Windows, and it needs about 1 GB free while extracting. If `/tmp` is a
+small tmpfs on Linux or macOS, point `TMPDIR` at a directory with space
+before running the bash script.
+
+On Linux without a package manager, also install the native libraries
+Microsoft lists for your distribution, such as `libicu` and `libssl`
+([.NET 10 dependencies](https://github.com/dotnet/core/blob/main/release-notes/10.0/dotnet-dependencies.md)).
+
+The repository's `global.json` pins SDK `10.0.100` with
+`rollForward: latestFeature`, so a later 10.0.x SDK such as `10.0.405` is
+accepted. A .NET 11 SDK is not.
+
 ## From source
 
 To try an example without waiting for a package feed, clone the public
