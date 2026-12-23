@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- An order status report's leaves quantity keeps the precision of a finer venue fill, so leaves plus filled equals the reported quantity again.
+
 ## [1.0.1]
 
 ### Engine and SDK

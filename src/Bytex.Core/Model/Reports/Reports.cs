@@ -37,7 +37,7 @@ public sealed record OrderStatusReport(
     UnixNanos? TsTriggered = null,
     IReadOnlyList<string>? Tags = null)
 {
-    public Quantity LeavesQuantity => new(Math.Max(0m, Quantity.Value - FilledQuantity.Value), Quantity.Precision);
+    public Quantity LeavesQuantity => new(Math.Max(0m, Quantity.Value - FilledQuantity.Value), Math.Max(Quantity.Precision, FilledQuantity.Precision));
 
     public bool IsOpen => OrderStatus is OrderStatus.Accepted or OrderStatus.Triggered or OrderStatus.PendingUpdate or OrderStatus.PendingCancel or OrderStatus.PartiallyFilled;
 }
