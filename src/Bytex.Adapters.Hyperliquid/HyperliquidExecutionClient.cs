@@ -1025,35 +1025,56 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             ct).ConfigureAwait(false);
 
         List<PositionStatusReport> reports = new();
-        if (!state.TryGetProperty(AssetPositions, out JsonElement positions) || positions.ValueKind != JsonValueKind.Array)
+        HashSet<MarketKey> reported = new();
+        if (state.TryGetProperty(AssetPositions, out JsonElement positions) && positions.ValueKind == JsonValueKind.Array)
         {
-            return reports;
+            foreach (JsonElement wrapper in positions.EnumerateArray())
+            {
+                if (!wrapper.TryGetProperty(PositionField, out JsonElement p))
+                {
+                    continue;
+                }
+
+                Instrument? instrument = FindByCoin(p.Str(HyperliquidChannels.Coin));
+                if (instrument is null || (marketKey is { } wanted && instrument.Id != wanted))
+                {
+                    continue;
+                }
+
+                decimal signed = p.Dec(SignedSize);
+                reported.Add(instrument.Id);
+                reports.Add(new PositionStatusReport(
+                    AccountId,
+                    instrument.Id,
+                    signed > 0m ? PositionSide.Long : signed < 0m ? PositionSide.Short : PositionSide.Flat,
+                    instrument.MakeQuantity(Math.Abs(signed)),
+                    Clock.Timestamp,
+                    Clock.Timestamp,
+                    Guid.NewGuid(),
+                    null,
+                    p.Has(EntryPrice) ? p.Dec(EntryPrice) : null));
+            }
         }
 
-        foreach (JsonElement wrapper in positions.EnumerateArray())
+        foreach (MarketKey openMarket in Services.Cache.PositionsOpen(Venue, marketKey)
+            .Where(p => p.AccountId == AccountId)
+            .Select(p => p.MarketKey)
+            .Distinct())
         {
-            if (!wrapper.TryGetProperty(PositionField, out JsonElement p))
+            if (!reported.Add(openMarket))
             {
                 continue;
             }
 
-            Instrument? instrument = FindByCoin(p.Str(HyperliquidChannels.Coin));
-            if (instrument is null || (marketKey is { } wanted && instrument.Id != wanted))
-            {
-                continue;
-            }
-
-            decimal signed = p.Dec(SignedSize);
+            byte precision = Find(openMarket)?.SizePrecision ?? 0;
             reports.Add(new PositionStatusReport(
                 AccountId,
-                instrument.Id,
-                signed > 0m ? PositionSide.Long : signed < 0m ? PositionSide.Short : PositionSide.Flat,
-                instrument.MakeQuantity(Math.Abs(signed)),
+                openMarket,
+                PositionSide.Flat,
+                Quantity.Zero(precision),
                 Clock.Timestamp,
                 Clock.Timestamp,
-                Guid.NewGuid(),
-                null,
-                p.Has(EntryPrice) ? p.Dec(EntryPrice) : null));
+                Guid.NewGuid()));
         }
 
         return reports;
