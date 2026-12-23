@@ -534,8 +534,8 @@ venue. Read results with them in mind.
 - **Funding needs funding data.** A perpetual position is charged only for the
   rates a run was given. With no funding data in the catalog the position is
   held for nothing, which flatters anything that holds one for long - so read a
-  perpetual backtest with `funding.csv` beside it, and an empty one as a run
-  that was never charged rather than a strategy that never paid.
+  perpetual backtest with `funding.csv` beside it, and a run without one as a
+  run that was never charged rather than a strategy that never paid.
 - **No market impact.** A fill consumes the size it took, and nothing else: the
   price does not move against the order that took it, and the next quote
   arrives as the data recorded it rather than as the market would have
