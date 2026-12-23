@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "2.0",
+  "id": "ema-pullback-reclaim",
+  "name": "EMA pullback reclaim",
+  "description": "Long-only pullback entry: EMA(9) crosses back above EMA(21) while the close holds above a rising EMA(50) trend filter. Fixed size, 1.5% stop, 3% target, 96-bar time stop. Evaluated on bar close; timeframe follows the candle series supplied by the run configuration (1-minute SIM BTCUSDT in the submitted backtest).",
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "size", "label": "Trade size (BTC)", "type": "decimal", "value": "0.01", "min": "0.001", "max": "10", "step": "0.01" },
+    { "name": "stopPercent", "label": "Stop (% of the fill)", "type": "decimal", "value": "1.5", "min": "0.1", "max": "50", "step": "0.1" },
+    { "name": "targetPercent", "label": "Target (% from the entry)", "type": "decimal", "value": "3", "min": "0.1", "max": "100", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "emaFast", "type": "ind.ema", "params": { "period": 9 } },
+    { "id": "emaSlow", "type": "ind.ema", "params": { "period": 21 } },
+    { "id": "emaTrend", "type": "ind.ema", "params": { "period": 50 } },
+    { "id": "trendSlope", "type": "ind.slope", "params": { "lookback": 5, "percent": false } },
+    { "id": "crossUp", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "aboveTrend", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "risingTrend", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "entry", "type": "cond.all", "params": {} },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": true, "sizing": { "mode": "fixed", "value": { "$param": "size" } } } },
+    { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "percent", "offset": { "value": { "$param": "stopPercent" } } }, "target": { "unit": "percent", "value": { "$param": "targetPercent" } }, "trail": { "enabled": false }, "timeStopBars": 96 } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "emaFast:bars" },
+    { "from": "bars:bars", "to": "emaSlow:bars" },
+    { "from": "bars:bars", "to": "emaTrend:bars" },
+    { "from": "emaTrend:value", "to": "trendSlope:value" },
+    { "from": "emaFast:value", "to": "crossUp:value" },
+    { "from": "emaSlow:value", "to": "crossUp:reference" },
+    { "from": "bars:close", "to": "aboveTrend:a" },
+    { "from": "emaTrend:value", "to": "aboveTrend:b" },
+    { "from": "trendSlope:value", "to": "risingTrend:a" },
+    { "from": "crossUp:out", "to": "entry:a" },
+    { "from": "aboveTrend:out", "to": "entry:b" },
+    { "from": "risingTrend:out", "to": "entry:c" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" }
+  ],
+  "repeat": { "enabled": true },
+  "metadata": { "difficulty": "simple", "runMode": "constant", "tags": ["community", "trend", "pullback"], "template": false }
+}
