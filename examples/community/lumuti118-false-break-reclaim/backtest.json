@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "lumuti118-false-break-reclaim", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT", "0 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/4/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "False-break reclaim (document)",
+      "payload": { "documentPath": "examples/community/lumuti118-false-break-reclaim/strategy.json", "strategyId": "FalseBreakReclaim-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
