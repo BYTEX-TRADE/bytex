@@ -1,0 +1,40 @@
+{
+  "engine": {
+    "runId": "tqthinh704-supertrend-hma-cmo-trend",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Supertrend Regime with Hull MA Trigger and CMO Momentum (document)",
+      "payload": {
+        "documentPath": "./examples/community/tqthinh704-supertrend-hma-cmo-trend/strategy.json",
+        "strategyId": "SupertrendHmaCmo-001",
+        "parameterOverrides": {}
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
