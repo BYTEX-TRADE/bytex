@@ -29,7 +29,9 @@ def indicators(bars):
             up, dn = b[2]-p[2], p[3]-b[3]
             pdm.append(up if up > dn and up > 0 else 0.0)
             mdm.append(dn if dn > up and dn > 0 else 0.0)
-        tp = (b[2]+b[3]+b[4])/3; tpv.append((tp, tp*b[5]))
+        # Kraken OHLC row: [time, open, high, low, close, vwap, volume, count]
+        # bars[] keeps that order, so volume is b[6]; b[5] is VWAP, not volume.
+        tp = (b[2]+b[3]+b[4])/3; tpv.append((tp, tp*b[6]))
     def wilder(vals, period=14):
         out = [None]*len(vals); s = sum(vals[1:period+1]); out[period] = s/period
         for i in range(period+1, len(vals)):
@@ -53,7 +55,7 @@ def indicators(bars):
 
 def main(path):
     raw = json.load(open(path))["result"]["XXBTZUSD"]
-    bars = [[int(r[0])] + [float(x) for x in r[1:6]] for r in raw[:-1]]  # drop in-progress bar
+    bars = [[int(r[0])] + [float(x) for x in r[1:7]] for r in raw[:-1]]  # drop in-progress bar; r[5]=vwap, r[6]=volume
     bb_u, bb_m, atr, mfi, adx = indicators(bars)
     bal, peak, maxdd, trades, pos = 100_000.0, 100_000.0, 0.0, [], None
     for i in range(28, len(bars)-1):

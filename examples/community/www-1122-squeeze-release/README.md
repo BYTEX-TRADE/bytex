@@ -80,6 +80,30 @@ submitted as a reproducible, risk-capped momentum document, not as a
 profit claim. Parameters (`bbPeriod`, `bbK`, `adxFloor`, `mfiFloor`,
 `mfiCap`, `riskPct`) are exposed for sweeps.
 
+### Correction (2026-12-23, maintainer review)
+
+The first version of `backtest.py` mapped Kraken's OHLC row wrong: it fed
+field 5 (VWAP) into MFI as if it were volume. Kraken's row is
+`[time, open, high, low, close, vwap, volume, count]`, so volume is field 6.
+Fixed and rerun on the same 720 bars: MFI values change on 705 of 720 bars,
+but no entry/exit changes, so the figures above are unchanged
+(8 trades, net -768.47 USD, max drawdown 1,402.12 USD).
+
+`kraken-bars.csv` is the same window with the corrected volume column, for
+importing into an engine catalog over the identical period, e.g.:
+
+```sh
+bytex catalog import-csv -p ./catalog -f kraken-bars.csv -k bars \
+  -i bx-market:v2/SIM/BTCUSDT \
+  --candle-series bx-candle:v2/SIM/BTCUSDT/minute/60/last/provider \
+  --columns timestamp=timestamp,open=open,high=high,low=low,close=close,volume=volume \
+  --timestamp-format unix_ms
+```
+
+The engine's own `result.json` for this window is still to be generated with
+the commands under "Run it" above; the replica figures are not presented as
+an engine report.
+
 ## AI disclosure
 
 Written with AI assistance; the replica backtest above was actually run and
