@@ -1,0 +1,33 @@
+{
+  "engine": {
+    "runId": "tmk202-keltner-zscore-regime-btcusdt-4h",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Keltner Z-Score Regime Breakout",
+      "payload": {
+        "documentPath": "./examples/community/tmk202-keltner-zscore-regime/strategy.json",
+        "strategyId": "KeltnerZScoreRegime-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

@@ -1,0 +1,134 @@
+{
+  "schemaVersion": "2.0",
+  "id": "tmk202-keltner-zscore-regime",
+  "name": "Keltner Z-Score Regime Breakout",
+  "description": "Long-only 4H spot breakout strategy on BTCUSDT: enters when close crosses above the Keltner upper band while EMA(120) slope is positive, ADX(14) confirms trend strength, MFI(14) confirms volume-weighted momentum, and 20-bar Z-Score caps parabolic overextension. Protects with a Keltner-lower-anchored ATR stop, 3.0R profit target, 1R breakeven trail, 72-bar time stop, post-close cooldown, and daily loss circuit breaker.",
+  "metadata": {
+    "template": false,
+    "tags": ["keltner", "zscore", "adx", "mfi", "regime", "breakout", "risk-managed"],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "kcPeriod", "type": "int", "label": "Keltner EMA period", "value": "20", "min": "10", "max": "50", "step": "1" },
+    { "name": "kcMult", "type": "decimal", "label": "Keltner ATR multiplier", "value": "1.75", "min": "0.5", "max": "4", "step": "0.25" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "trendEmaPeriod", "type": "int", "label": "Macro trend EMA period", "value": "120", "min": "20", "max": "200", "step": "5" },
+    { "name": "slopeLookback", "type": "int", "label": "EMA slope lookback (bars)", "value": "6", "min": "2", "max": "20", "step": "1" },
+    { "name": "adxMin", "type": "decimal", "label": "Minimum ADX(14)", "value": "20", "min": "10", "max": "40", "step": "1" },
+    { "name": "zPeriod", "type": "int", "label": "Close Z-Score lookback", "value": "20", "min": "10", "max": "60", "step": "1" },
+    { "name": "zMax", "type": "decimal", "label": "Max Z-Score cap (anti-chase)", "value": "2.8", "min": "1.5", "max": "4.0", "step": "0.1" },
+    { "name": "mfiMin", "type": "decimal", "label": "Minimum MFI(14)", "value": "52", "min": "35", "max": "70", "step": "1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1.0", "min": "0.25", "max": "3.0", "step": "0.25" },
+    { "name": "stopAtrOffset", "type": "decimal", "label": "Stop offset below Keltner lower (ATR)", "value": "0.5", "min": "0", "max": "2.0", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R multiple)", "value": "3.0", "min": "1.2", "max": "5.0", "step": "0.1" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (4H bars)", "value": "72", "min": "12", "max": "120", "step": "6" },
+    { "name": "cooldownBars", "type": "int", "label": "Post-close cooldown (bars)", "value": "3", "min": "0", "max": "20", "step": "1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss circuit breaker (%)", "value": "3.0", "min": "1.0", "max": "10.0", "step": "0.5" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "keltner", "type": "ind.keltner", "params": { "period": { "$param": "kcPeriod" }, "k": { "$param": "kcMult" }, "atrPeriod": { "$param": "atrPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "emaTrend", "type": "ind.ema", "params": { "period": { "$param": "trendEmaPeriod" } } },
+    { "id": "emaSlope", "type": "ind.slope", "params": { "lookback": { "$param": "slopeLookback" }, "percent": true } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": 14 } },
+    { "id": "zscore", "type": "ind.zscore", "params": { "period": { "$param": "zPeriod" } } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": 14 } },
+    { "id": "kcBreakout", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "trendUp", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "adxStrong", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "adxMin" } } },
+    { "id": "zNotExtended", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "zMax" } } },
+    { "id": "mfiConfirm", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "mfiMin" } } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": true } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "regimeOk", "type": "cond.all" },
+    { "id": "entrySignal", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" } },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "stopAtrOffset" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "keltner:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "emaTrend:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "emaTrend:value", "to": "emaSlope:value" },
+    { "from": "bars:close", "to": "zscore:value" },
+    { "from": "bars:close", "to": "kcBreakout:value" },
+    { "from": "keltner:upper", "to": "kcBreakout:reference" },
+    { "from": "emaSlope:value", "to": "trendUp:a" },
+    { "from": "adx:value", "to": "adxStrong:a" },
+    { "from": "zscore:value", "to": "zNotExtended:a" },
+    { "from": "mfi:value", "to": "mfiConfirm:a" },
+    { "from": "trendUp:out", "to": "regimeOk:a" },
+    { "from": "adxStrong:out", "to": "regimeOk:b" },
+    { "from": "zNotExtended:out", "to": "regimeOk:c" },
+    { "from": "mfiConfirm:out", "to": "regimeOk:d" },
+    { "from": "kcBreakout:out", "to": "entrySignal:a" },
+    { "from": "regimeOk:out", "to": "entrySignal:b" },
+    { "from": "cooldown:ok", "to": "entrySignal:c" },
+    { "from": "dailyLoss:ok", "to": "entrySignal:d" },
+    { "from": "entrySignal:out", "to": "buy:trigger" },
+    { "from": "keltner:lower", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "keltner:lower", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": ["kcBreakout", "trendUp", "adxStrong", "zNotExtended", "mfiConfirm", "regimeOk", "entrySignal"],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
