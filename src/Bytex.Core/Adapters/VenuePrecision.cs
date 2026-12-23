@@ -46,7 +46,7 @@ public static class VenuePrecision
         if (places < 0)
         {
             decimal step = 1m;
-            for (long i = 0; i < -places && step < decimal.MaxValue / 10m; i++)
+            for (long i = 0; i > places && step < decimal.MaxValue / 10m; i--)
             {
                 step *= 10m;
             }

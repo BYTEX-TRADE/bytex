@@ -45,6 +45,16 @@ public sealed class VenuePrecisionTests
     }
 
     [Fact]
+    public void Extreme_negative_declared_places_saturate_without_negation_overflow()
+    {
+        (byte precision, decimal increment) = VenuePrecision.FromDeclaredPlaces(long.MinValue);
+
+        Assert.Equal(0, precision);
+        Assert.Equal(10_000_000_000_000_000_000_000_000_000m, increment);
+        Assert.Equal(VenuePrecision.FromDeclaredPlaces(-28), (precision, increment));
+    }
+
+    [Fact]
     public async Task Krakens_futures_family_loads_the_contract_that_used_to_take_it_down()
     {
         await using LoopbackServer server = new(new Routes()
