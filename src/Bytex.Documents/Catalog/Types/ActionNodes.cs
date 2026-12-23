@@ -1230,7 +1230,7 @@ internal static class ActionNodes
         {
             foreach (TrackedOrder o in _orders)
             {
-                o.OnOrderEvent(e);
+                o.OnOrderEvent(e, Services.Cache);
             }
         }
 
@@ -1284,6 +1284,11 @@ internal static class ActionNodes
                             tracked.Track(order, ctx.Index);
                             _orders.Add(tracked);
                             Services.SubmitOrder(order);
+                            tracked.Refresh(Services);
+                            if (Completed(tracked, Services))
+                            {
+                                _filled++;
+                            }
                         }
 
                         _pendingSubmitted = true;
