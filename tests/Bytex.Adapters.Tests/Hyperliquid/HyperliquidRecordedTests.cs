@@ -383,4 +383,44 @@ public sealed class HyperliquidRecordedTests
                 else { Assert.IsType<OrderModifyRejected>(e); }
             });
     }
+
+    [Theory]
+    [InlineData("resting", """{"status":"ok","response":{"type":"order","data":{"statuses":[{"resting":{"oid":556696349186}}]}}}""", 556696349186L)]
+    [InlineData("filled", """{"status":"ok","response":{"type":"order","data":{"statuses":[{"filled":{"totalSz":"0.1","avgPx":"83000","oid":556696349187}}]}}}""", 556696349187L)]
+    public async Task Submit_records_venue_oid_from_exchange_response_before_websocket_update_arrives(string kind, string responseJson, long expectedOid)
+    {
+        using Fixture f = new();
+        var o = await f.OrderAsync(accepted: false);
+        f.Write = _ => responseJson;
+
+        await f.Exec.SubmitOrderAsync(
+            new SubmitOrder(o.ModuleHostId, _strategy, o, null, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        long? queriedOid = null;
+        f.Read = info =>
+        {
+            if (info.GetProperty("type").GetString() == HyperliquidReads.OrderStatus)
+            {
+                queriedOid = info.GetProperty("oid").GetInt64();
+                return $"{{\"order\":{{\"order\":{Row(cloid: HyperliquidVenue.CloidFor(o.ClientOrderId)).Replace("101", expectedOid.ToString())},\"status\":\"{(kind == "filled" ? "filled" : "open")}\"}}}}";
+            }
+            return "[]";
+        };
+
+        OrderStatusReport? report = await f.Exec.GenerateOrderStatusReportAsync(_btc, o.ClientOrderId, null, CancellationToken.None);
+        Assert.Equal(expectedOid, queriedOid);
+        Assert.NotNull(report);
+        Assert.Equal(expectedOid.ToString(), report.VenueOrderId.Value);
+
+        if (kind == "resting")
+        {
+            f.Write = _ => HyperliquidPayloads.ExchangeOrderAccepted;
+            await f.Exec.ModifyOrderAsync(
+                new ModifyOrder(o.ModuleHostId, _strategy, _btc, o.ClientOrderId, null, null, new Price(82500m, 1), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+                CancellationToken.None);
+            Assert.Contains(f.Events.AllOrderEvents, e => e is OrderUpdated u && u.VenueOrderId == new VenueOrderId(expectedOid.ToString()));
+            Assert.DoesNotContain(f.Events.AllOrderEvents, e => e is OrderModifyRejected);
+        }
+    }
 }
