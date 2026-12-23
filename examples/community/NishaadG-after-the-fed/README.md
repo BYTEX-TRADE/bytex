@@ -1,10 +1,10 @@
 # After the Fed
 
-Eight times a year, at 14:00 in New York, the US Federal Reserve publishes its interest rate decision. Bitcoin usually jumps both ways within minutes. This C# strategy stays out of that first reaction, records the range it leaves behind, and follows the first five-minute candle that closes outside it.
+Eight times a year, at 14:00 in New York, the US Federal Reserve publishes its interest rate decision. In the first 15 minutes Bitcoin's median range is 1.5%, against 0.3% to 0.4% in the weeks around it. This C# strategy stays out of that first reaction, records the range it leaves behind, and follows the first five-minute candle that closes outside it.
 
-**Result: it does not work.** Over 39 trades from January 2021 to December 2026, 100,000.00 USDT became 99,679.41 USDT (-0.32%) after fees and slippage. The same rule run one week before each meeting, when nothing was announced, did better. I found no sign that a Fed statement makes a breakout more reliable.
+**Result: it lost money.** Over 39 trades from January 2021 to December 2026, 100,000.00 USDT became 99,679.41 USDT (-0.32%) after fees and slippage. I also ran the same rule one week before and one week after each meeting, when there was no Fed statement. The results are too noisy to tell the three apart, so I found no sign that a Fed statement makes a breakout more reliable.
 
-The timings and the 0.5% risk were fixed before the first run, and I have not tuned them since. I added the 1x limit on position size after a first replay in Python and before any Engine run.
+The 90 minutes, 6 hours and 24 hours are round numbers. I give results for these timings only, and nothing here shows that they are the best ones.
 
 ## Rules
 
@@ -19,7 +19,9 @@ The timings and the 0.5% risk were fixed before the first run, and I have not tu
 | Size | 0.5% of the balance at risk between the closing price and the stop, and never more than 1x the balance |
 | Limits | One trade a meeting. No trade if a candle of the watch is missing, or if the size is below the exchange's minimum |
 
-If the exchange refuses the stop, the strategy closes the position at once.
+If the exchange refuses the stop, the strategy closes the position at once. If the exchange refuses the closing order, the strategy sends it again on the next candle, until the position is closed.
+
+I added the 1x limit after a first replay in Python. It only matters when the stop is less than 0.5% away from the closing price. That never happened in the 39 Fed trades, where the closest stop was 0.87% away. It cut 2 trades in the week before and 4 in the week after.
 
 ## Run it
 
@@ -72,26 +74,30 @@ Where the money went, in USDT:
 
 `check.py` runs the same rule at the same New York time one week before and one week after every meeting. R is the amount at risk on a trade, so +0.1 R is a tenth of it.
 
-| | Trades | Won | Stopped | Average |
-| --- | ---: | ---: | ---: | ---: |
-| **Fed meetings** | 39 | 16 | 10 | -0.013 R |
-| One week before | 45 | 16 | 24 | +0.188 R |
-| One week after | 47 | 12 | 33 | +0.050 R |
+| | Trades | Won | Stopped | Total, USDT | Average | 95% interval | Average without the best trade |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Fed meetings** | 39 | 16 | 10 | -320.59 | -0.013 R | -0.35 to +0.39 R | -0.161 R |
+| One week before | 45 | 16 | 24 | +4,366.22 | +0.188 R | -0.38 to +0.89 R | -0.048 R |
+| One week after | 47 | 12 | 33 | -417.11 | +0.050 R | -0.57 to +0.78 R | -0.184 R |
 
-The averages are small and rest on fewer than 50 trades each, so I would not trade the weeks before a meeting on this either.
+**One trade decides each average.** Without its best trade, every row is negative.
+
+**These samples cannot tell the three apart.** All three intervals include zero. The Fed average is 0.200 R below the week before, but the 95% interval for that gap runs from -1.00 to +0.51 R. So I would not trade the weeks before a meeting on this either.
+
+The intervals are bootstraps: `check.py` redraws the trades 10,000 times with a fixed seed. One week after lost USDT but gained R, because the 1x limit cut the size of its best trade (+10.84 R).
 
 The Fed trades do differ in one way. The first 90 minutes set a wider range: the typical (median) stop is 2.4% away, against 1.0% in the week before and 0.9% in the week after. So the stop is hit less often.
 
 ### Splits
 
-| | Trades | Won | Average |
-| --- | ---: | ---: | ---: |
-| 2021 to 2023 | 17 | 7 | -0.190 R |
-| 2024 to 2026 | 22 | 9 | +0.124 R |
-| Bought | 18 | 4 | -0.360 R |
-| Sold | 21 | 12 | +0.285 R |
+| | Trades | Won | Total, USDT | Average |
+| --- | ---: | ---: | ---: | ---: |
+| 2021 to 2023 | 17 | 7 | -1,613.07 | -0.190 R |
+| 2024 to 2026 | 22 | 9 | +1,292.49 | +0.124 R |
+| Bought | 18 | 4 | -3,225.30 | -0.360 R |
+| Sold | 21 | 12 | +2,904.71 | +0.285 R |
 
-Selling looks better than buying. I noticed that only after seeing the results, so it is something to test on future meetings, not a finding.
+Selling looks better than buying, but most of that profit is one trade: 28 January 2026 made 2,725.86 of the 2,904.71 USDT. I noticed the difference only after seeing the results, so it is something to test on future meetings, not a finding.
 
 ## What the run assumes
 
@@ -101,6 +107,14 @@ Selling looks better than buying. I noticed that only after seeing the results, 
 - **Funding:** not charged, because `catalog import-csv` does not take funding rates. `check.py` works it out from the real rates: it would have cost another 12.88 USDT.
 - **Old prices:** Binance quoted this contract in cents until early 2022. The import rounds those prices to today's 0.1 tick.
 - **Seed:** the run uses no random numbers.
+
+## Limits
+
+- **I have not run it live.** Everything above is a backtest.
+- **The 24-hour exit needs a candle.** The strategy acts when a candle closes. If the prices stop coming, the position stays open behind its stop until the next candle.
+- **A restart needs saved state.** If the node stops without closing its trade, the strategy can only find that trade again when the node saves its orders and positions ([how](../../../docs/concepts/live.md#persistence)). It then keeps the 24-hour exit, or closes on the next candle if that time has passed.
+- **A loss can be more than 0.5%.** Fees and slippage come on top. The 10 stopped trades lost between 0.52% and 0.60% of the balance, and the worst trade of all was one of them, at 0.60%. Every stop here filled at its own price. In a fast market it can fill at a worse one.
+- **Nine meetings had no trade.** At all nine, no five-minute candle closed outside the range within the 6 hours. None was left out for missing candles or for its size.
 
 ## Checks
 

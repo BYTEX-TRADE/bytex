@@ -47,6 +47,7 @@ public sealed class AfterTheFed : Strategy<AfterTheFedConfig>
     private decimal _high;
     private decimal _low;
     private bool _done;
+    private bool _leaving;
     private Price? _stop;
     private ClientOrderId? _entry;
 
@@ -88,16 +89,23 @@ public sealed class AfterTheFed : Strategy<AfterTheFedConfig>
             return;
         }
 
+        // After a restart, a trade that is still running keeps its own exit. One whose exit was missed closes on the next candle.
+        MoveOn(Clock.Timestamp);
+        _leaving |= Cache.PositionsOpen(marketKey: Config.MarketKey, strategyId: StrategyId)
+            .Any(p => _next == Config.Statements.Count || p.TsOpened <= Config.Statements[_next]);
+
         SubscribeBars(Config.CandleSeries);
     }
 
     protected override void OnBar(Bar bar)
     {
-        while (_next < Config.Statements.Count && bar.EventTime > Config.Statements[_next] + Config.CloseAfter)
+        if (MoveOn(bar.EventTime) || _leaving)
         {
-            // Only reached with something still open if the candle that should have closed it never came.
             Leave();
-            Forget();
+            if (_leaving)
+            {
+                return;
+            }
         }
 
         if (_instrument is null || _next == Config.Statements.Count || bar.EventTime <= Config.Statements[_next])
@@ -112,13 +120,6 @@ public sealed class AfterTheFed : Strategy<AfterTheFedConfig>
             _high = _watched == 0 ? bar.High.Value : Math.Max(_high, bar.High.Value);
             _low = _watched == 0 ? bar.Low.Value : Math.Min(_low, bar.Low.Value);
             _watched++;
-            return;
-        }
-
-        if (since >= Config.CloseAfter)
-        {
-            Leave();
-            Forget();
             return;
         }
 
@@ -151,6 +152,7 @@ public sealed class AfterTheFed : Strategy<AfterTheFedConfig>
     {
         base.OnReset();
         _next = 0;
+        _leaving = false;
         ClearRange();
     }
 
@@ -190,19 +192,41 @@ public sealed class AfterTheFed : Strategy<AfterTheFedConfig>
         }
     }
 
+    /// <summary>
+    /// Cancels the stop and closes the position. The exchange can refuse the closing order when the stop is already gone,
+    /// so every candle comes back here until nothing is open.
+    /// </summary>
     private void Leave()
     {
-        if (_instrument is not null)
+        if (_instrument is null)
         {
-            CancelAllOrders(Config.MarketKey);
-            CloseAllPositions(Config.MarketKey);
+            return;
         }
+
+        List<Order> working = Cache.Orders(marketKey: Config.MarketKey, strategyId: StrategyId).Where(o => !o.IsClosed).ToList();
+        _leaving = working.Count > 0 || Cache.PositionsOpen(marketKey: Config.MarketKey, strategyId: StrategyId).Count > 0;
+
+        // One closing order at a time. If this one does not close everything, the next candle sends another.
+        if (!_leaving || working.Any(o => o is MarketOrder { IsReduceOnly: true }))
+        {
+            return;
+        }
+
+        CancelAllOrders(Config.MarketKey);
+        CloseAllPositions(Config.MarketKey);
     }
 
-    private void Forget()
+    /// <summary>Goes on to the first statement whose exit is still ahead. True if there was one to leave behind.</summary>
+    private bool MoveOn(UnixNanos now)
     {
-        _next++;
-        ClearRange();
+        int before = _next;
+        while (_next < Config.Statements.Count && now >= Config.Statements[_next] + Config.CloseAfter)
+        {
+            _next++;
+            ClearRange();
+        }
+
+        return _next != before;
     }
 
     private void ClearRange()
