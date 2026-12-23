@@ -1,0 +1,67 @@
+{
+  "schemaVersion": "2.0",
+  "id": "donchian-breakout-mfi",
+  "name": "Donchian breakout with trend and money-flow filters",
+  "description": "Long only. Buys a close above the highest high of the previous 55 bars, but only above the 200-bar EMA and while money flow confirms buying pressure. Exits on a close below the lowest low of the previous 20 bars or on a 2 ATR stop.",
+  "metadata": { "tags": ["breakout", "trend-following", "community"], "difficulty": "simple", "marketRegime": "trending" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 4, "aggregation": "hour", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "entryPeriod", "type": "int", "label": "Breakout channel (bars)", "value": "55", "min": "5", "max": "500", "step": "1" },
+    { "name": "exitPeriod", "type": "int", "label": "Exit channel (bars)", "value": "20", "min": "2", "max": "200", "step": "1" },
+    { "name": "trendPeriod", "type": "int", "label": "Trend filter (EMA bars)", "value": "200", "min": "20", "max": "1000", "step": "1" },
+    { "name": "mfiMin", "type": "decimal", "label": "Minimum money flow index", "value": "55", "min": "0", "max": "100", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Stop distance (ATR)", "value": "2", "min": "0.5", "max": "10", "step": "0.5" },
+    { "name": "size", "type": "decimal", "label": "Trade size (BTC)", "value": "0.1", "min": "0.001", "max": "10", "step": "0.01" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "entryCh", "type": "ind.donchian", "params": { "period": { "$param": "entryPeriod" }, "excludeCurrent": true } },
+    { "id": "exitCh", "type": "ind.donchian", "params": { "period": { "$param": "exitPeriod" }, "excludeCurrent": true } },
+    { "id": "trend", "type": "ind.ema", "params": { "period": { "$param": "trendPeriod" } } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": 14 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 20 } },
+    { "id": "breakout", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "upTrend", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "buyers", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "mfiMin" } } },
+    { "id": "setup", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": { "$param": "size" } }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopAtr" } } },
+        "target": { "unit": "none", "value": "0" },
+        "trail": { "enabled": false, "afterR": "1", "to": "breakeven", "value": "0" } } },
+    { "id": "breakdown", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "sell", "type": "act.close" }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "entryCh:bars" },
+    { "from": "bars:bars", "to": "exitCh:bars" },
+    { "from": "bars:bars", "to": "trend:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "breakout:a" },
+    { "from": "entryCh:upper", "to": "breakout:b" },
+    { "from": "bars:close", "to": "upTrend:a" },
+    { "from": "trend:value", "to": "upTrend:b" },
+    { "from": "mfi:value", "to": "buyers:a" },
+    { "from": "breakout:out", "to": "setup:a" },
+    { "from": "upTrend:out", "to": "setup:b" },
+    { "from": "buyers:out", "to": "setup:c" },
+    { "from": "setup:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" },
+    { "from": "bars:close", "to": "breakdown:a" },
+    { "from": "exitCh:lower", "to": "breakdown:b" },
+    { "from": "breakdown:out", "to": "sell:trigger" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Waiting for a breakout", "nodes": ["breakout", "upTrend", "buyers", "setup"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": ["breakdown", "sell"] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" },
+    { "from": "manage", "to": "entry", "on": "sell:filled" }
+  ],
+  "repeat": { "enabled": true }
+}
