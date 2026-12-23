@@ -1,0 +1,39 @@
+{
+  "engine": {
+    "runId": "back-to-par",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "probSlippage": 1,
+      "fillModelSeed": 7,
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./back-to-par-data/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/USDCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Back to par",
+      "payload": {
+        "documentPath": "examples/community/ryugi62-back-to-par/strategy.json",
+        "strategyId": "BackToPar-001"
+      }
+    }
+  ],
+  "closePositionsAtEnd": true,
+  "outputDirectory": "./reports"
+}
