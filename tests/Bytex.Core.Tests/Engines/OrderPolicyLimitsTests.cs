@@ -298,6 +298,39 @@ public class OrderPolicyLimitsTests
     }
 
     [Fact]
+    public void A_quote_sized_order_above_max_position_is_denied()
+    {
+        RiskHarness h = new(new OrderPolicyConfig
+        {
+            Limits = new RiskLimits { MaxPositionBase = new Dictionary<string, decimal> { [TestIds.BtcUsdt.Value] = 0.001m } }
+        });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 10_000m, 0m), (Currencies.BTC, 0m, 0m))));
+
+        // 1,000 USDT at 50,000 buys 0.02 BTC, twenty times the 0.001 BTC cap.
+        h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1000", "50000.00", quoteQuantity: true));
+
+        AssertDenied(h, "MAX_POSITION");
+    }
+
+    [Fact]
+    public void A_quote_sized_order_inside_max_position_is_sent()
+    {
+        RiskHarness h = new(new OrderPolicyConfig
+        {
+            Limits = new RiskLimits { MaxPositionBase = new Dictionary<string, decimal> { [TestIds.BtcUsdt.Value] = 0.001m } }
+        });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 10_000m, 0m), (Currencies.BTC, 0m, 0m))));
+
+        // 50 USDT at 50,000 buys 0.001 BTC, exactly the cap.
+        h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "50", "50000.00", quoteQuantity: true));
+
+        Assert.Single(h.Forwarded);
+        Assert.Empty(h.Denied);
+    }
+
+    [Fact]
     public void A_limit_that_is_not_a_limit_is_refused_when_it_is_written()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => RiskLimit.Of(new Money(0m, Currencies.USDT)));

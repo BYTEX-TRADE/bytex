@@ -1475,7 +1475,7 @@ public sealed class OrderPolicy : Component
     /// </summary>
     private string? TrimToMaxPosition(Instrument instrument, Order order)
     {
-        if (_limits.MaxPositionBase is null || order.IsQuoteQuantity || order.IsReduceOnly)
+        if (_limits.MaxPositionBase is null || order.IsReduceOnly)
         {
             return null;
         }
@@ -1498,12 +1498,26 @@ public sealed class OrderPolicy : Component
             return $"MAX_POSITION: position {held} is already at the cap of {cap} {instrument.BaseCurrency?.Code ?? "base"}";
         }
 
-        if (order.Quantity.Value <= room)
+        // A quote-quantity order names quote currency, so it is held to the cap at the base size it buys or sells.
+        decimal size = order.Quantity.Value;
+        if (order.IsQuoteQuantity)
+        {
+            if (instrument.Multiplier.IsZero || ReferencePrice(order) is not { Value: > 0m } price)
+            {
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"MAX_POSITION: no price to size quote-quantity order {order.Quantity.Value} against the cap of {cap} {instrument.BaseCurrency?.Code ?? "base"}");
+            }
+
+            size = order.Quantity.Value / (instrument.Multiplier.Value * (instrument.IsInverse ? 1m : price.Value));
+        }
+
+        if (size <= room)
         {
             return null;
         }
 
-        return $"MAX_POSITION: order {order.Quantity.Value} would exceed the cap of {cap} {instrument.BaseCurrency?.Code ?? "base"} with room {room}";
+        return string.Create(CultureInfo.InvariantCulture,
+            $"MAX_POSITION: order {size} would exceed the cap of {cap} {instrument.BaseCurrency?.Code ?? "base"} with room {room}");
     }
 
     /// <summary>
