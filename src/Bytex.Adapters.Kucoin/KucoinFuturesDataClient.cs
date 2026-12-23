@@ -533,7 +533,7 @@ public sealed class KucoinFuturesDataClient : DataClientBase
             return;
         }
 
-        UnixNanos close = new(candle.StartSeconds * UnixNanos.NanosPerSecond + candleSeries.Spec.IntervalNanos);
+        UnixNanos close = new(KucoinHistory.CloseSeconds(candleSeries, candle.StartSeconds) * UnixNanos.NanosPerSecond);
         Bar bar = new(
             candleSeries,
             instrument.MakePrice(candle.Open),
@@ -576,8 +576,7 @@ public sealed class KucoinFuturesDataClient : DataClientBase
                 return;
             }
 
-            long intervalSeconds = candleSeries.Spec.IntervalNanos / UnixNanos.NanosPerSecond;
-            long forming = Clock.Timestamp.Value / UnixNanos.NanosPerSecond / intervalSeconds * intervalSeconds;
+            long forming = KucoinHistory.CurrentOpenSeconds(candleSeries, Clock.Timestamp);
             decimal close = last[^1].Close.Value;
             lock (_gate)
             {
@@ -606,11 +605,11 @@ public sealed class KucoinFuturesDataClient : DataClientBase
                 {
                     foreach ((CandleSeries candleSeries, Candle candle) in _forming.ToList())
                     {
-                        long end = (candle.StartSeconds * UnixNanos.NanosPerSecond) + candleSeries.Spec.IntervalNanos;
+                        long next = KucoinHistory.CloseSeconds(candleSeries, candle.StartSeconds);
+                        long end = next * UnixNanos.NanosPerSecond;
                         if (candle.StartSeconds > 0 && now >= end + (_closeGrace.Ticks * UnixNanos.NanosPerTick))
                         {
                             due.Add((candleSeries, candle));
-                            long next = candle.StartSeconds + (candleSeries.Spec.IntervalNanos / UnixNanos.NanosPerSecond);
                             _forming[candleSeries] = new Candle(next, candle.Close, candle.Close, candle.Close, candle.Close, 0m);
                         }
                     }

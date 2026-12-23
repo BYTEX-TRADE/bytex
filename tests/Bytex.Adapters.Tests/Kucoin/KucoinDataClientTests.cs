@@ -677,4 +677,80 @@ public sealed class KucoinDataClientTests
         Assert.Equal(FormingStart * UnixNanos.NanosPerSecond, bars[^1].EventTime.Value);
         Assert.All(bars.Zip(bars.Skip(1)), pair => Assert.Equal(Minute * UnixNanos.NanosPerSecond, pair.Second.EventTime.Value - pair.First.EventTime.Value));
     }
+
+    [Fact]
+    public async Task Spot_weekly_history_aligns_quiet_intervals_to_monday_instead_of_thursday()
+    {
+        DateTimeOffset mon0 = new(2024, 12, 30, 0, 0, 0, TimeSpan.Zero);
+        DateTimeOffset mon1 = mon0.AddDays(7); // 2025-01-06
+        DateTimeOffset mon2 = mon1.AddDays(7); // 2025-01-13
+        DateTimeOffset mon3 = mon2.AddDays(7); // 2025-01-20
+        CandleSeries weeks = CandleSeries.Parse("bx-candle:v2/KUCOIN/BTC-USDT/week/1/last/provider");
+        await using Rig rig = await new Rig(Written((mon0.ToUnixTimeSeconds(), "95"))).ConnectAsync();
+        using KucoinHttp http = new(new KucoinDataClientConfig { BaseUrlHttp = rig.Server.HttpBase });
+
+        // Window starts Tuesday 2025-01-07 through Wednesday 2025-01-22: quiet carry-forward bars must close on Mondays (Jan 13, Jan 20), not Thursdays (Jan 9, Jan 16).
+        IReadOnlyList<Bar> bars = await KucoinHistory.FetchBarsAsync(
+            http,
+            rig.Client.Instruments.Find(_btc)!,
+            weeks,
+            UnixNanos.FromDateTimeOffset(mon1.AddDays(1)),
+            null,
+            null,
+            UnixNanos.FromDateTimeOffset(mon3.AddDays(2)));
+
+        Assert.Equal([mon2, mon3], bars.Select(b => b.EventTime.ToDateTimeOffset()));
+    }
+
+    [Fact]
+    public async Task Live_monthly_candles_close_at_utc_calendar_month_boundaries()
+    {
+        DateTimeOffset jan = new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        DateTimeOffset feb = new(2025, 2, 1, 0, 0, 0, TimeSpan.Zero);
+        CandleSeries months = CandleSeries.Parse("bx-candle:v2/KUCOIN/BTC-USDT/month/1/last/provider");
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Bars(months), CancellationToken.None);
+
+        string MonthlyMsg(long startSeconds, string close) =>
+            "{\"topic\":\"/market/candles:BTC-USDT_1month\",\"type\":\"message\",\"subject\":\"trade.candles.update\",\"data\":{\"symbol\":\"BTC-USDT\",\"candles\":[\""
+            + startSeconds + "\",\"100\",\"" + close + "\",\"110\",\"95\",\"5\",\"500\"],\"time\":" + (startSeconds * 1_000_000_000L + 5) + "}}";
+
+        await rig.Session.SendTextAsync(MonthlyMsg(jan.ToUnixTimeSeconds(), "105"));
+        await rig.Session.SendTextAsync(MonthlyMsg(feb.ToUnixTimeSeconds(), "106"));
+
+        Bar closedJan = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.Equal(feb, closedJan.EventTime.ToDateTimeOffset());
+    }
+
+    [Fact]
+    public async Task Seeded_weekly_stream_on_friday_aligns_to_monday_and_does_not_drop_live_updates()
+    {
+        DateTimeOffset prevMon = new(2024, 12, 30, 0, 0, 0, TimeSpan.Zero);
+        DateTimeOffset currMon = new(2025, 1, 6, 0, 0, 0, TimeSpan.Zero);
+        DateTimeOffset friday = new(2025, 1, 10, 12, 0, 0, TimeSpan.Zero);
+        CandleSeries weeks = CandleSeries.Parse("bx-candle:v2/KUCOIN/BTC-USDT/week/1/last/provider");
+        TaskCompletionSource seeded = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Func<RecordedRequest, StubResponse> baseCandles = Written((prevMon.ToUnixTimeSeconds(), "99"));
+        await using Rig rig = await new Rig(r =>
+        {
+            StubResponse resp = baseCandles(r);
+            seeded.TrySetResult();
+            return resp;
+        }, handleRevisedBars: true).ConnectAsync();
+        rig.TradingRuntime.Clock.SetTime(UnixNanos.FromDateTimeOffset(friday));
+
+        await rig.Client.SubscribeAsync(Commands.Bars(weeks), CancellationToken.None);
+        await seeded.Task.WaitAsync(Wait.Timeout);
+        await Task.Delay(50);
+
+        string weeklyMsg = "{\"topic\":\"/market/candles:BTC-USDT_1week\",\"type\":\"message\",\"subject\":\"trade.candles.update\",\"data\":{\"symbol\":\"BTC-USDT\",\"candles\":[\""
+            + currMon.ToUnixTimeSeconds() + "\",\"100\",\"105\",\"108\",\"99\",\"3\",\"300\"],\"time\":" + (currMon.ToUnixTimeSeconds() * 1_000_000_000L + 5) + "}}";
+        await rig.Session.SendTextAsync(weeklyMsg);
+        await rig.Session.SendTextAsync(KucoinPayloads.Match);
+
+        IData first = await rig.Sink.NextDataAsync();
+        Bar bar = Assert.IsType<Bar>(first);
+        Assert.Equal(105m, bar.Close.Value);
+        Assert.Equal(currMon.AddDays(7), bar.EventTime.ToDateTimeOffset());
+    }
 }
