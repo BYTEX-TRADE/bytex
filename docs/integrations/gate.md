@@ -68,6 +68,10 @@ Requests are signed with five lines joined by newlines: the method, the path
 SHA-512 of the body, and the timestamp **in seconds**. The body's hash is the
 hash of the empty string when there is no body, not an empty field.
 
+Use the sandbox execution client with the public Gate data client for paper
+trading: `examples/configs/sandbox-gate-ema-cross.json` is a BTC/USDT spot node
+ready to run with `bytex --plugins ./plugins run --config`, and needs no exchange credentials.
+
 ## Hosts
 
 | Market | REST | WebSocket |
