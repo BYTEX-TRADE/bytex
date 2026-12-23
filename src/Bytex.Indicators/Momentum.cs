@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Primitives;
@@ -168,6 +169,79 @@ public sealed class MoneyFlowIndex : Indicator
         _negative.Clear();
         _previousTypical = 0m;
         _hasPrevious = false;
+        Value = 0m;
+    }
+}
+
+/// <summary>
+/// Chaikin money flow: volume-weighted closing pressure over a rolling window, from -1 to 1.
+///
+/// <para>
+/// Each bar multiplies its volume by the money flow multiplier <c>(2 * close - high - low) / (high - low)</c>,
+/// sums the signed volume over the rolling period, and divides by total window volume. A zero-range bar contributes
+/// zero signed volume while its volume still enters the rolling denominator; a window with zero total volume reports
+/// zero. Needs bar range and volume, so single values, quotes and trades are refused.
+/// </para>
+/// </summary>
+public sealed class ChaikinMoneyFlow : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 20;
+
+    private readonly RollingWindow _signedVolume;
+    private readonly RollingWindow _volume;
+
+    public ChaikinMoneyFlow(int period = DefaultPeriod)
+        : base(string.Create(CultureInfo.InvariantCulture, $"CMF({period})"))
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _signedVolume = new RollingWindow(period);
+        _volume = new RollingWindow(period);
+    }
+
+    public int Period => _signedVolume.Capacity;
+
+    /// <summary>Value from -1 to 1.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar)
+    {
+        decimal range = bar.High.Value - bar.Low.Value;
+        decimal volume = bar.Volume.Value;
+        decimal signedVolume = range == 0m
+            ? 0m
+            : (2m * bar.Close.Value - bar.High.Value - bar.Low.Value) / range * volume;
+
+        _signedVolume.Add(signedVolume);
+        _volume.Add(volume);
+        HasInputs = true;
+
+        if (!_signedVolume.IsFull)
+        {
+            return;
+        }
+
+        decimal totalVolume = _volume.Sum;
+
+        // A window with no traded volume carried no buying or selling pressure, so zero rather than a division by nothing.
+        Value = totalVolume == 0m ? 0m : _signedVolume.Sum / totalVolume;
+        IsInitialized = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("Chaikin money flow needs bar range and volume, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("Chaikin money flow needs bar range and volume, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("Chaikin money flow is built from bars, whose high, low, close and volume span the whole period.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _signedVolume.Clear();
+        _volume.Clear();
         Value = 0m;
     }
 }
