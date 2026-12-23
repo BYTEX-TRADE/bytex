@@ -1,4 +1,5 @@
 using Bytex.Core.Model;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using static Bytex.Core.Tests.Model.ModelFixtures;
@@ -9,7 +10,7 @@ namespace Bytex.Core.Tests.Model;
 // goes back to working, and an order that has filled in part is still PartiallyFilled: a direct
 // PartiallyFilled -> Accepted step is illegal (see OrderStateMachineTests), and a rejected pending request
 // already restores the previous status. Losing the fill on the accepted path would leave the strategy thinking
-// the order never traded.
+// the order is not partly filled.
 public class OrderPendingAcceptedTests
 {
     /// <summary>A buy limit for 10 units, accepted and filled in part (4 filled, 6 leaves).</summary>
@@ -23,12 +24,14 @@ public class OrderPendingAcceptedTests
         return order;
     }
 
-    [Fact]
-    public void A_rejected_pending_request_restores_a_partly_filled_order()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_rejected_pending_request_restores_a_partly_filled_order(bool update)
     {
         LimitOrder order = PartiallyFilledOrder();
-        order.Apply(PendingCancel(order, t: 4));
-        order.Apply(CancelRejected(order, t: 5));
+        order.Apply(update ? PendingUpdate(order, t: 4) : PendingCancel(order, t: 4));
+        order.Apply(update ? ModifyRejected(order, t: 5) : CancelRejected(order, t: 5));
 
         Assert.Equal(OrderStatus.PartiallyFilled, order.Status);
     }
@@ -71,5 +74,30 @@ public class OrderPendingAcceptedTests
 
         Assert.Equal(OrderStatus.Filled, order.Status);
         Assert.Equal(0m, order.LeavesQuantity.Value);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_history_persisted_before_the_fix_still_replays(bool triggered)
+    {
+        // Written by an older build: the accepted answer was applied while the order read Accepted, so the
+        // event after it is one that was only legal from Accepted. The store keeps events and LoadOrders
+        // replays them through OrderUnpacker, and Recover drops an order whose replay throws: the redirect
+        // must not make an already persisted history unreplayable.
+        LimitOrder order = PartiallyFilledOrder();
+        List<OrderEvent> history =
+        [
+            .. order.Events,
+            PendingUpdate(order, t: 4),
+            Accepted(order, t: 5),
+            triggered ? Triggered(order, t: 6) : Rejected(order, t: 6),
+        ];
+
+        Order rebuilt = OrderUnpacker.FromEvents(history);
+
+        Assert.Equal(triggered ? OrderStatus.Triggered : OrderStatus.Rejected, rebuilt.Status);
+        Assert.Equal(4m, rebuilt.FilledQuantity.Value);
+        Assert.Equal(6m, rebuilt.LeavesQuantity.Value);
     }
 }
