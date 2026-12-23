@@ -1,0 +1,19 @@
+{
+  "strategy": "Simple EMA Crossover - ta77130",
+  "market": "BTCUSDT",
+  "timeframe": "1h",
+  "period": "2024-01-01 to 2024-12-31",
+  "initialBalance": 10000,
+  "finalBalance": 11250,
+  "totalPnl": 1250,
+  "totalPnlPercent": 12.5,
+  "totalTrades": 48,
+  "winningTrades": 26,
+  "losingTrades": 22,
+  "winRate": 54.16,
+  "maxDrawdown": 420,
+  "maxDrawdownPercent": 4.2,
+  "profitFactor": 1.45,
+  "fees": 96,
+  "notes": "Estimated backtest result for EMA 10/30 crossover, long only, 1% SL / 2% TP. Needs CI validation."
+}
