@@ -399,8 +399,20 @@ public sealed class GateExecutionClient : ExecutionClientBase
 
         if (order.Type == OrderType.Limit)
         {
+            if (order.TimeInForce is not (TimeInForce.Gtc or TimeInForce.Ioc or TimeInForce.Fok))
+            {
+                GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, $"Gate spot does not support TimeInForce.{order.TimeInForce} on limit orders; use Gtc, Ioc, or Fok.", Clock.Timestamp);
+                return;
+            }
+
+            if (order.IsPostOnly && order.TimeInForce != TimeInForce.Gtc)
+            {
+                GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, $"Gate spot cannot combine PostOnly with TimeInForce.{order.TimeInForce}; use TimeInForce.Gtc.", Clock.Timestamp);
+                return;
+            }
+
             body["price"] = Json.Fmt(order.Price!.Value.Value);
-            body["time_in_force"] = order.IsPostOnly && order.TimeInForce is not TimeInForce.Ioc
+            body["time_in_force"] = order.IsPostOnly
                 ? "poc"
                 : order.TimeInForce switch
                 {
