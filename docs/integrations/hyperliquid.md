@@ -47,6 +47,11 @@ every account read, so the account is netting and there is no position id.
 Credentials: `HYPERLIQUID_PRIVATE_KEY`, and optionally
 `HYPERLIQUID_ACCOUNT_ADDRESS`.
 
+Use the sandbox execution client with the Hyperliquid public perpetual data
+client for paper trading with no credentials:
+`examples/configs/sandbox-hyperliquid-ema-cross.json` is that node, ready to run
+with `bytex --plugins ./plugins run --config`.
+
 The address matters when the two differ. An **API wallet** the account has
 approved signs on the account's behalf and has an address of its own; every
 read on this venue is keyed by the **account**, not by whoever signed. With
