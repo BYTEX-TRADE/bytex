@@ -278,11 +278,11 @@ internal static class ConditionNodes
                 "either" => crossedAbove || crossedBelow,
                 _ => crossedAbove,
             };
-            if (sign != 0)
-            {
-                _previousSign = sign;
-                _hasPrevious = true;
-            }
+            // Every sample is the previous side for the next one, equality included: the crossing
+            // tests above read "at or below" (<= 0) and "at or above" (>= 0), so forgetting an
+            // equal sample would lose the crossing that follows it.
+            _previousSign = sign;
+            _hasPrevious = true;
 
             ctx.Set("out", fired);
             _above = sign > 0;
