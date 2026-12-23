@@ -263,3 +263,9 @@ class Bytex.Indicators.WeightedMovingAverage : Bytex.Indicators.MovingAverage, B
     .ctor(System.Int32 period, Bytex.Core.Model.PriceType priceType = 4)
     Reset() -> System.Void
     UpdateRaw(System.Decimal value) -> System.Void
+class Bytex.Indicators.ZeroLagExponentialMovingAverage : Bytex.Indicators.MovingAverage, Bytex.Core.Indicators.IIndicator
+    .ctor(System.Int32 period, Bytex.Core.Model.PriceType priceType = 4)
+    Alpha : System.Decimal { get; }
+    Lag : System.Int32 { get; }
+    Reset() -> System.Void
+    UpdateRaw(System.Decimal value) -> System.Void
