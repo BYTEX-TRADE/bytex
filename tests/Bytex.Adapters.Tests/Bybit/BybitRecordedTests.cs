@@ -299,6 +299,33 @@ public sealed class BybitRecordedTests
     }
 
     [Fact]
+    public async Task Adopted_orders_without_a_link_id_use_the_venue_id()
+    {
+        using Fixture f = new();
+        f.Reply = _ => Page([Open(link: "")]);
+        var report = Assert.Single(await f.Exec.GenerateOrderStatusReportsAsync(f.Key, null, null, true, CancellationToken.None));
+        f.Runtime.TradingRuntime.OrderCoordinator.ReconcileOrderReport(report, []);
+        var order = Assert.Single(f.Runtime.TradingRuntime.Cache.Orders());
+        Assert.Equal(new ClientOrderId("O-901"), order.ClientOrderId);
+        f.Calls.Clear();
+
+        await f.Exec.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, order.StrategyId, f.Key, order.ClientOrderId,
+            order.VenueOrderId, null, f.Instrument.MakePrice(49000), null, null, Guid.NewGuid(), _now), CancellationToken.None);
+        await f.Exec.CancelOrderAsync(new CancelOrder(order.ModuleHostId, order.StrategyId, f.Key, order.ClientOrderId,
+            order.VenueOrderId, null, Guid.NewGuid(), _now), CancellationToken.None);
+        Assert.Equal(2, f.Calls.Count);
+        Assert.All(f.Calls, call =>
+        {
+            Assert.Contains("\"orderId\":\"901\"", call.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("orderLinkId", call.Body, StringComparison.Ordinal);
+        });
+
+        var refreshed = await f.Exec.GenerateOrderStatusReportAsync(f.Key, order.ClientOrderId, order.VenueOrderId, CancellationToken.None);
+        Assert.Equal(report.VenueOrderId, refreshed?.VenueOrderId);
+        Assert.Contains("orderId=901", f.Calls[^1].Uri.Query, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task An_order_lookup_without_identity_never_returns_a_neighbor()
     {
         using Fixture f = new();

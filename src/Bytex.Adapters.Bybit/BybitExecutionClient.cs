@@ -507,6 +507,12 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         }
     }
 
+    // Reconciliation assigns O-{orderId} locally when Bybit supplied no orderLinkId.
+    private static (string Field, string Value) OrderReference(ClientOrderId client, VenueOrderId? venue) =>
+        venue is { } id && client.Value == $"O-{id.Value}"
+            ? ("orderId", id.Value)
+            : ("orderLinkId", client.Value);
+
     public override async Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct)
     {
         if (Find(command.MarketKey) is { } instrument && !BybitVenue.IsValidPremium(instrument, command.Price))
@@ -515,11 +521,12 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                 "Price outside the Bybit premium tick grid.", Clock.Timestamp);
             return;
         }
+        var reference = OrderReference(command.ClientOrderId, command.VenueOrderId);
         Dictionary<string, object> body = new()
         {
             ["category"] = Category,
             ["symbol"] = BybitVenue.ToRawSymbol(command.MarketKey),
-            ["orderLinkId"] = command.ClientOrderId.Value,
+            [reference.Field] = reference.Value,
         };
         if (command.Quantity is { } qty)
         {
@@ -556,9 +563,10 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
+            var reference = OrderReference(command.ClientOrderId, command.VenueOrderId);
             var body = new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["category"] = Category, ["symbol"] = BybitVenue.ToRawSymbol(command.MarketKey), ["orderLinkId"] = command.ClientOrderId.Value,
+                ["category"] = Category, ["symbol"] = BybitVenue.ToRawSymbol(command.MarketKey), [reference.Field] = reference.Value,
             };
             if (_config.ProductType == BybitProductType.Spot && Services.Cache.Order(command.ClientOrderId)?.TriggerPrice is not null)
             {
@@ -615,7 +623,8 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         Dictionary<string, string> q = new() { ["category"] = Category, ["symbol"] = BybitVenue.ToRawSymbol(marketKey) };
         if (clientOrderId is { } c)
         {
-            q["orderLinkId"] = c.Value;
+            var reference = OrderReference(c, venueOrderId);
+            q[reference.Field] = reference.Value;
         }
         else if (venueOrderId is { } v)
         {
@@ -629,7 +638,8 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             await foreach (var o in RowsAsync(path, q, ct).ConfigureAwait(false))
             {
                 if (ParseOrder(o) is { } report && report.MarketKey == marketKey
-                    && (clientOrderId is null || report.ClientOrderId == clientOrderId)
+                    && (clientOrderId is null || report.ClientOrderId == clientOrderId
+                        || (report.ClientOrderId is null && q.ContainsKey("orderId")))
                     && (venueOrderId is null || report.VenueOrderId == venueOrderId))
                 {
                     return report;
