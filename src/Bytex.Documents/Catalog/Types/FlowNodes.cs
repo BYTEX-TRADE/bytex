@@ -83,7 +83,7 @@ internal static class FlowNodes
         };
     }
 
-    private sealed class TimerNode : NodeBase, IPhaseAware
+    private sealed class TimerNode : NodeBase, IPhaseAware, IStatefulNode
     {
         private long _count;
 
@@ -97,6 +97,11 @@ internal static class FlowNodes
         public void OnPhaseExited()
         {
         }
+
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new { count = _count });
+
+        public void LoadState(JsonElement state) =>
+            _count = state.TryGetProperty("count", out JsonElement c) && c.ValueKind == JsonValueKind.Number ? c.GetInt64() : 0;
 
         public override void Evaluate(EvalContext ctx)
         {
