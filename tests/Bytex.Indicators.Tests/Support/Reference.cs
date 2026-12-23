@@ -188,6 +188,29 @@ internal static class Reference
         return (k, d);
     }
 
+    /// <summary>
+    /// Larry Williams' %R written directly from the textbook definition, without reusing the stochastic:
+    /// %R = (highest high - close) / (highest high - lowest low) * -100 over period bars. A zero range is -50.
+    /// </summary>
+    public static decimal?[] WilliamsR(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal?[] r = new decimal?[bars.Count];
+        for (int i = period - 1; i < bars.Count; i++)
+        {
+            decimal highest = decimal.MinValue;
+            decimal lowest = decimal.MaxValue;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                highest = Math.Max(highest, bars[j].High);
+                lowest = Math.Min(lowest, bars[j].Low);
+            }
+
+            r[i] = highest == lowest ? -50m : -100m * (highest - bars[i].Close) / (highest - lowest);
+        }
+
+        return r;
+    }
+
     /// <summary>Granville's OBV: add the volume on an up close, subtract it on a down close, starting from zero.</summary>
     public static decimal[] Obv(IReadOnlyList<Ohlcv> bars)
     {
