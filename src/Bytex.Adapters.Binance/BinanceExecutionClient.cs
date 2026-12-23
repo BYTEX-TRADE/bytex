@@ -28,6 +28,9 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     private readonly Dictionary<Currency, decimal> _held = [];
     private readonly object _replaceGate = new();
     private readonly HashSet<(ClientOrderId Client, VenueOrderId Venue)> _superseded = [];
+    // What earlier legs of a spot cancel-replace filled, by the replacement's venue id. The replacement is a new
+    // venue order sized to the remainder, so its own origQty and executedQty leave those fills out.
+    private readonly Dictionary<(MarketKey Market, VenueOrderId Venue), (decimal Filled, decimal Quote)> _carried = [];
     private WebSocketClient? _userStream;
     private string? _listenKey;
     private Task? _keepAlive;
@@ -857,6 +860,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                         && placed.Has("orderId") && placed.Long("orderId") > 0)
                     {
                         active = new VenueOrderId(placed.Long("orderId").ToString(CultureInfo.InvariantCulture));
+                        decimal carried = quantity.Value - remaining;
+                        lock (_replaceGate) { _carried[(order.MarketKey, active.Value)] = (carried, (order.AvgPx ?? 0m) * carried); }
                     }
                 }
                 catch
@@ -1046,6 +1051,20 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             avgPx = cumQuote / executed;
         }
 
+        decimal origQty = o.Dec("origQty");
+        if (!_futures)
+        {
+            (decimal Filled, decimal Quote) carried;
+            lock (_replaceGate) { _carried.TryGetValue((marketKey, new VenueOrderId(o.Long("orderId").ToString(CultureInfo.InvariantCulture))), out carried); }
+            if (carried.Filled > 0m)
+            {
+                // Report the order the engine holds: the total ordered and everything filled across its legs.
+                avgPx = (carried.Quote + avgPx * executed) / (carried.Filled + executed);
+                origQty += carried.Filled;
+                executed += carried.Filled;
+            }
+        }
+
         long time = o.Has("time") ? o.Long("time") : o.Has("transactTime") ? o.Long("transactTime") : 0;
         long update = o.Has("updateTime") ? o.Long("updateTime") : time;
         bool trailing = _futures && o.Str("type") == "TRAILING_STOP_MARKET" && o.Has("priceRate") && o.DecAny("priceRate") > 0m;
@@ -1058,7 +1077,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         return new OrderStatusReport(
             AccountId, marketKey, string.IsNullOrEmpty(clientId) ? null : EngineId(clientId), new VenueOrderId(o.Long("orderId").ToString(CultureInfo.InvariantCulture)),
             o.Str("side") == "BUY" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(o.Str("type"), _futures), tif, MapStatus(o.Str("status")),
-            instrument.MakeQuantity(o.Dec("origQty")), instrument.MakeQuantity(executed), UnixNanos.FromMilliseconds(time), UnixNanos.FromMilliseconds(update), Clock.Timestamp, Guid.NewGuid(),
+            instrument.MakeQuantity(origQty), instrument.MakeQuantity(executed), UnixNanos.FromMilliseconds(time), UnixNanos.FromMilliseconds(update), Clock.Timestamp, Guid.NewGuid(),
             price > 0m ? instrument.MakePrice(price) : null, stopPrice > 0m ? instrument.MakePrice(stopPrice) : null, TriggerType.Default,
             trailing ? o.DecAny("priceRate") * Scales.BasisPointsPerPercent : null,
             trailing ? TrailingOffsetType.BasisPoints : TrailingOffsetType.Price,

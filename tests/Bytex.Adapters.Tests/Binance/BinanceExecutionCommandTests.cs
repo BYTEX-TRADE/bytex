@@ -6,6 +6,7 @@ using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Model.Reports;
 
 namespace Bytex.Adapters.Tests.Binance;
 
@@ -355,6 +356,50 @@ public sealed class BinanceExecutionCommandTests
         OrderUpdated updated = (OrderUpdated)rig.Sink.AllOrderEvents[1];
         Assert.Equal(0.5m, updated.Quantity.Value); // unchanged quantity is carried over
         Assert.Equal(24_900m, updated.Price!.Value.Value);
+    }
+
+    [Fact]
+    public async Task A_status_report_of_a_spot_replacement_leg_counts_the_fills_of_the_order_it_replaced()
+    {
+        // 0.5 ordered, 0.2 filled, then re-priced: the replacement rests the 0.3 left as a new venue order (29)
+        // whose own origQty is 0.3 and executedQty starts again at 0. The engine order is still 0.5 with 0.2 filled.
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        Order order = Build(rig, "limit-gtc");
+        rig.Routes.On("POST", "/api/v3/order/cancelReplace", """
+                {"cancelResult":"SUCCESS","newOrderResult":"SUCCESS",
+                 "cancelResponse":{"symbol":"BTCUSDT","orderId":28,"origQty":"0.5","executedQty":"0.2","status":"CANCELED"},
+                 "newOrderResponse":{"symbol":"BTCUSDT","orderId":29,"origQty":"0.3","executedQty":"0","status":"NEW"}}
+                """)
+            .On("GET", "/api/v3/order", request => StubResponse.Json($$"""
+                {"symbol":"BTCUSDT","orderId":29,"clientOrderId":"{{request.Query("origClientOrderId")}}","side":"BUY",
+                 "type":"LIMIT","timeInForce":"GTC","price":"24900","origQty":"0.3","executedQty":"0","cummulativeQuoteQty":"0","status":"NEW"}
+                """))
+            .On("GET", "/api/v3/myTrades", "[]");
+        TrackedOrders.PartFill(order, rig.Client.AccountId, rig.Instrument, 0.2m);
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+            order.ClientOrderId, order.VenueOrderId, null, rig.Px(24900m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+        foreach (OrderEvent e in rig.Sink.AllOrderEvents)
+        {
+            order.Apply(e);
+        }
+
+        Assert.Equal(new VenueOrderId("29"), order.VenueOrderId);
+        Assert.Equal(0.3m, order.LeavesQuantity.Value);
+
+        OrderStatusReport report = (await rig.Client.GenerateOrderStatusReportAsync(order.MarketKey, order.ClientOrderId, null,
+            CancellationToken.None).WaitAsync(Wait.Timeout))!;
+        Assert.Equal(0.5m, report.Quantity.Value);
+        Assert.Equal(0.2m, report.FilledQuantity.Value);
+        Assert.Equal(25_000.1m, report.AvgPx);
+
+        // Reconciling that answer must leave the 0.3 the venue still rests, not shrink the order to 0.3 with 0.2 filled.
+        await rig.Client.QueryOrderAsync(new QueryOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+            order.ClientOrderId, null, rig.Client.ClientId, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None).WaitAsync(Wait.Timeout);
+        Assert.Equal(0.5m, order.Quantity.Value);
+        Assert.Equal(0.3m, order.LeavesQuantity.Value);
     }
 
     [Fact]
