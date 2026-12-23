@@ -28,8 +28,9 @@ public sealed class ShippedExampleTests
     }
 
     /// <summary>
-    /// Every JSON file a user would find in the examples folder of a release, which is not every JSON file on disk:
-    /// a built checkout has the compiler's own files under bin and obj, and those ship to nobody.
+    /// Every JSON input file a user would find in the examples folder of a release, which is not every JSON file on
+    /// disk: a built checkout has the compiler's own files under bin and obj, and a community strategy carries a
+    /// backtest result as evidence for its figures. The result is output evidence, not an input the CLI is asked to load.
     /// </summary>
     private static IEnumerable<string> ShippedJson()
     {
@@ -37,13 +38,20 @@ public sealed class ShippedExampleTests
         foreach (FileInfo file in root.GetFiles("*.json", SearchOption.AllDirectories))
         {
             string relative = Path.GetRelativePath(root.FullName, file.FullName).Replace(Path.DirectorySeparatorChar, '/');
-            if (relative.Contains("/bin/", StringComparison.Ordinal) || relative.Contains("/obj/", StringComparison.Ordinal))
+            if (relative.Contains("/bin/", StringComparison.Ordinal)
+                || relative.Contains("/obj/", StringComparison.Ordinal)
+                || IsCommunityBacktestResult(relative))
             {
                 continue;
             }
 
             yield return relative;
         }
+    }
+
+    private static bool IsCommunityBacktestResult(string relative)
+    {
+        return relative.StartsWith("community/", StringComparison.Ordinal) && relative.EndsWith("/result.json", StringComparison.Ordinal);
     }
 
     public static TheoryData<string> ConfigFiles()
@@ -62,6 +70,16 @@ public sealed class ShippedExampleTests
     {
         // A folder that quietly emptied would turn every test below into a pass.
         Assert.NotEmpty(ConfigFiles());
+    }
+
+    [Theory]
+    [InlineData("community/example-strategy/result.json", true)]
+    [InlineData("community/example-strategy/strategy.json", false)]
+    [InlineData("community/example-strategy/backtest.json", false)]
+    [InlineData("configs/reference/result.json", false)]
+    public void Community_backtest_results_are_output_evidence_not_input_documents(string relative, bool expected)
+    {
+        Assert.Equal(expected, IsCommunityBacktestResult(relative));
     }
 
     [Theory]
