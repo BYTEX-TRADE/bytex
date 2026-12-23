@@ -414,6 +414,17 @@ public sealed class MarketDataService : Component, IDataClientSink
     private void StartAggregator(SubscribeBars command)
     {
         CandleSeries candleSeries = command.CandleSeries;
+
+        // A computed series is built from trades (last) or quotes (bid/ask/mid). A quote carries no mark
+        // price, so a computed mark series could only throw inside the aggregator on the first quote.
+        // Refuse it here, before anything is subscribed. Provider-origin mark bars are unaffected: they
+        // never reach the aggregator.
+        if (candleSeries.Spec.PriceType == PriceType.Mark)
+        {
+            throw new NotSupportedException(
+                $"Computed bars cannot be built from the mark price ({candleSeries}): quotes do not carry one. Subscribe to mark price updates, or use a provider-origin mark series.");
+        }
+
         Instrument? instrument = _cache.Instrument(candleSeries.MarketKey);
         if (instrument is null)
         {

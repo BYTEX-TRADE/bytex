@@ -678,6 +678,24 @@ public class MarketDataServiceTests
     }
 
     [Fact]
+    public void Computed_mark_bars_are_refused_instead_of_crashing_on_the_first_quote()
+    {
+        // A computed series is built from quotes (or trades for last), and a quote carries no mark price.
+        // Subscribing used to succeed, subscribe to quotes, and then throw inside the aggregator on the
+        // first quote. The refusal has to happen at subscribe time: no aggregator, no quote subscription.
+        Harness h = new();
+        CandleSeries candleSeries = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/mark/computed");
+        BusRecorder bars = h.Record(Topics.Bars(candleSeries));
+
+        h.Execute(new SubscribeBars(candleSeries, null, Guid.NewGuid(), TestOrders.T0));
+        h.Client.Push(Quote("100.00", "100.10", At(0, 1)));
+        h.Clock.AdvanceAndRun(At(1, 0));
+
+        Assert.Empty(h.Client.Subscriptions);
+        Assert.Empty(bars.Messages);
+    }
+
+    [Fact]
     public void Internal_time_bars_are_closed_by_the_clock()
     {
         Harness h = new();

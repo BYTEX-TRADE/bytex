@@ -13,6 +13,16 @@ public abstract class Indicator : IIndicator
 {
     protected Indicator(string name, PriceType priceType = PriceType.Last)
     {
+        // The price type only selects what a quote contributes, and a quote carries no mark price: accepting
+        // Mark here would build an indicator that can only throw when the first quote arrives. Refuse it
+        // while the bad configuration can still be named and fixed.
+        if (priceType == PriceType.Mark)
+        {
+            throw new ArgumentException(
+                "An indicator cannot be priced from the mark price: quotes do not carry one. Use bid, ask, mid or last.",
+                nameof(priceType));
+        }
+
         Name = name;
         PriceType = priceType;
     }
