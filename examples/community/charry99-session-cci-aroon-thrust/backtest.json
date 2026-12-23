@@ -1,0 +1,35 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+      "catalogPath": "./catalog",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "charry99-session-cci-aroon-thrust",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "Session CCI thrust with Aroon freshness",
+      "payload": {
+        "documentPath": "./examples/community/charry99-session-cci-aroon-thrust/strategy.json",
+        "strategyId": "SessionCciAroon-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "venue": "BINANCE"
+    }
+  ]
+}
