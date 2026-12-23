@@ -1,0 +1,365 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long only, SIM BTCUSDT 1-minute bars (engine seeded synthetic catalog). Enters when the fast EMA crosses above the 200-bar EMA while ATR sits inside a sane volatility band (neither dead nor panicking). Position size risks 0.5% of balance on a 2xATR stop and can never exceed 25% of balance in notional. Exits on the ATR stop, a breakeven trail after +1R, or a close back below the trend EMA. The point is the risk envelope and the auditability, not a return promise.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "fast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "fast:value",
+      "to": "crossUp:value"
+    },
+    {
+      "from": "trend:value",
+      "to": "crossUp:reference"
+    },
+    {
+      "from": "atr:value",
+      "to": "volFloor:a"
+    },
+    {
+      "from": "atr:value",
+      "to": "volCeiling:a"
+    },
+    {
+      "from": "volFloor:out",
+      "to": "volOk:a"
+    },
+    {
+      "from": "volCeiling:out",
+      "to": "volOk:b"
+    },
+    {
+      "from": "crossUp:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "volOk:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "trendBreak:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "trendBreak:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "trendBreak:out",
+      "to": "sell:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopDist:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "stopDist:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    }
+  ],
+  "id": "sdwous-risk-first-trend",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "tags": [
+      "trend-following",
+      "risk-first",
+      "volatility-regime",
+      "community"
+    ]
+  },
+  "name": "Risk-first trend with volatility-regime gate",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "fast",
+      "params": {
+        "period": {
+          "$param": "emaFast"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "trend",
+      "params": {
+        "period": {
+          "$param": "emaTrend"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "crossUp",
+      "params": {
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "volFloor",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "atrFloor"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "volCeiling",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "atrCeiling"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "volOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    },
+    {
+      "id": "trendBreak",
+      "params": {
+        "op": "lt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "sell",
+      "type": "act.close"
+    },
+    {
+      "id": "stopDist",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "stopPrice",
+      "params": {
+        "op": "subtract"
+      },
+      "type": "ind.math"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Fast EMA period",
+      "max": "100",
+      "min": "5",
+      "name": "emaFast",
+      "step": "1",
+      "type": "int",
+      "value": "21"
+    },
+    {
+      "label": "Trend EMA period",
+      "max": "400",
+      "min": "50",
+      "name": "emaTrend",
+      "step": "1",
+      "type": "int",
+      "value": "200"
+    },
+    {
+      "label": "ATR period",
+      "max": "50",
+      "min": "5",
+      "name": "atrPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "Min ATR (USDT) to trade",
+      "max": "500",
+      "min": "0",
+      "name": "atrFloor",
+      "step": "5",
+      "type": "decimal",
+      "value": "20"
+    },
+    {
+      "label": "Max ATR (USDT) to trade",
+      "max": "2000",
+      "min": "50",
+      "name": "atrCeiling",
+      "step": "10",
+      "type": "decimal",
+      "value": "250"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "10",
+      "min": "0.5",
+      "name": "stopAtr",
+      "step": "0.5",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Balance risked per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Waiting for a risk-approved setup",
+      "nodes": [
+        "crossUp",
+        "volFloor",
+        "volCeiling",
+        "volOk",
+        "setup"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": [
+        "trendBreak",
+        "sell"
+      ]
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    },
+    {
+      "from": "manage",
+      "on": "sell:filled",
+      "to": "entry"
+    }
+  ]
+}
