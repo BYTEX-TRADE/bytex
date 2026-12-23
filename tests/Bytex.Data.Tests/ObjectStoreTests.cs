@@ -120,6 +120,23 @@ public sealed class ObjectStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task A_committed_object_ending_in_writing_is_listed_but_a_working_file_is_not()
+    {
+        // A working file is a Guid in "N" form plus ".writing", named for the write that made it. Skipping every
+        // "*.writing" file hid committed objects whose keys merely end that way: Exists and ReadText answered for
+        // them while List did not, so the catalog held data no listing could see.
+        LocalObjectStore store = Local();
+        await store.WriteTextAsync("notes/report.writing", "committed");
+        await store.WriteTextAsync("notes/plain.txt", "plain");
+        string working = Guid.NewGuid().ToString("N") + ".writing";
+        await File.WriteAllTextAsync(Path.Combine(_root, "notes", working), "in flight");
+
+        Assert.True(store.Exists("notes/report.writing"));
+        Assert.Equal("committed", store.ReadText("notes/report.writing"));
+        Assert.Equal(["notes/plain.txt", "notes/report.writing"], store.List("notes").Select(o => o.Key));
+    }
+
+    [Fact]
     public async Task A_move_replaces_what_is_there_and_leaves_nothing_behind()
     {
         LocalObjectStore store = Local();
