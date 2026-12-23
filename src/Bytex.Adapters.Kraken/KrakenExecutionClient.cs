@@ -77,6 +77,7 @@ internal static class KrakenSpot
         Core.Model.TimeInForce.Ioc => "IOC",
         Core.Model.TimeInForce.Fok => "FOK",
         Core.Model.TimeInForce.Gtd => "GTD",
+        Core.Model.TimeInForce.Fok => "FOK",
         _ => "GTC",
     };
 
@@ -633,6 +634,13 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
                 var expiry = order.ExpireTime ?? throw new NotSupportedException("A Kraken GTD order requires an expiry.");
                 form["expiretm"] = (expiry.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture);
             }
+        }
+
+        if (order.TimeInForce is Core.Model.TimeInForce.Gtd && order.ExpireTime is { } expiry)
+        {
+            // A GTD order is good until its expiretm, a unix time in whole seconds; the venue's GTD has no date
+            // without it.
+            form["expiretm"] = expiry.ToSeconds().ToString(CultureInfo.InvariantCulture);
         }
 
         if (order.IsReduceOnly)
