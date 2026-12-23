@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "ttw-adx-trend-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "../catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "ADX trend pullback",
+      "payload": {
+        "documentPath": "./strategy.json",
+        "strategyId": "AdxTrendPullback-001"
+      }
+    }
+  ],
+  "outputDirectory": "../reports"
+}
