@@ -535,11 +535,9 @@ internal static class LevelNodes
             }
 
             int n = _closes.Count;
-            // Center x on its mean and y on the window's minimum, and measure the residuals in units
-            // of the window's range. Squaring raw residuals underflows for tiny prices and overflows
-            // for large ones; the same scaling is what LinearRegression and VwapBandsNode use.
+            // Center x on its mean and y on the window's minimum, as LinearRegression does, so the
+            // slope is a small least-squares quotient instead of a difference of huge raw sums.
             decimal origin = _closes.Min();
-            decimal scale = _closes.Max() - origin;
             decimal meanX = (n - 1) / 2m;
             decimal sumY = 0m, xx = 0m, xy = 0m;
             for (int i = 0; i < n; i++)
@@ -554,14 +552,24 @@ internal static class LevelNodes
             decimal slope = xx == 0m ? 0m : xy / xx;
             decimal meanY = sumY / n;
             decimal mid = origin + meanY + slope * meanX;
-            decimal sumSq = 0m;
-            if (scale > 0m)
+
+            decimal Residual(int i) => _closes[i] - origin - meanY - slope * (i - meanX);
+
+            // Squaring raw residuals underflows for tiny prices and overflows for large ones.
+            // Measure them in units of the largest absolute residual first, as VwapBandsNode does
+            // with its deviations: the largest becomes exactly 1, so the sum cannot collapse to
+            // zero while any residual is nonzero, and every square stays within [0, 1].
+            decimal scale = 0m;
+            for (int i = 0; i < n; i++)
             {
-                for (int i = 0; i < n; i++)
-                {
-                    decimal error = (_closes[i] - origin - meanY - slope * (i - meanX)) / scale;
-                    sumSq += error * error;
-                }
+                scale = Math.Max(scale, Math.Abs(Residual(i)));
+            }
+
+            decimal sumSq = 0m;
+            for (int i = 0; scale > 0m && i < n; i++)
+            {
+                decimal error = Residual(i) / scale;
+                sumSq += error * error;
             }
 
             decimal sd = scale * DecimalMathSqrt(sumSq / n);
