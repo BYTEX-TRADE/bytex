@@ -1,0 +1,325 @@
+{
+    "candleSeriesDefinitions": [
+        {
+            "aggregation": "hour",
+            "instrument": "primary",
+            "priceType": "last",
+            "ref": "main",
+            "source": "provider",
+            "step": 4
+        }
+    ],
+    "description": "Long-only streak reversal on 4-hour bars: after four consecutive red closes the strategy arms itself and buys the first green close, on the thesis that a one-directional run of closes exhausts the sellers who were going to sell. Exit is a fixed risk multiple, an ATR stop, or a three-day time stop, whichever comes first. No oscillator, no level: the trigger is the sequence of closes itself.",
+    "edges": [
+        {
+            "from": "bars:bars",
+            "to": "atr:bars"
+        },
+        {
+            "from": "bars:close",
+            "to": "red:a"
+        },
+        {
+            "from": "bars:open",
+            "to": "red:b"
+        },
+        {
+            "from": "red:out",
+            "to": "streak:in"
+        },
+        {
+            "from": "streak:out",
+            "to": "armed:set"
+        },
+        {
+            "from": "bars:close",
+            "to": "green:a"
+        },
+        {
+            "from": "bars:open",
+            "to": "green:b"
+        },
+        {
+            "from": "armed:out",
+            "to": "entry:a"
+        },
+        {
+            "from": "green:out",
+            "to": "entry:b"
+        },
+        {
+            "from": "cooldown:ok",
+            "to": "entry:c"
+        },
+        {
+            "from": "atr:value",
+            "to": "atrBuffer:a"
+        },
+        {
+            "from": "bars:close",
+            "to": "stopPrice:a"
+        },
+        {
+            "from": "atrBuffer:value",
+            "to": "stopPrice:b"
+        },
+        {
+            "from": "entry:out",
+            "to": "buy:trigger"
+        },
+        {
+            "from": "stopPrice:value",
+            "to": "buy:stop"
+        },
+        {
+            "from": "atr:value",
+            "to": "buy:atr"
+        },
+        {
+            "from": "buy:position",
+            "to": "protect:position"
+        },
+        {
+            "from": "atr:value",
+            "to": "protect:atr"
+        }
+    ],
+    "id": "kaksyeh-red-streak-reversal",
+    "instruments": [
+        {
+            "marketKey": "bx-market:v2/BINANCE/ETHUSDT",
+            "ref": "primary"
+        }
+    ],
+    "metadata": {
+        "createdWith": "bytex/0.11.0",
+        "difficulty": "simple",
+        "marketRegime": "ranging",
+        "runMode": "constant",
+        "tags": [
+            "mean-reversion",
+            "streak",
+            "community"
+        ],
+        "template": false
+    },
+    "modes": {
+        "live": {
+            "allowAiAnnotationConditions": false
+        }
+    },
+    "name": "Red streak reversal",
+    "nodes": [
+        {
+            "id": "bars",
+            "params": {
+                "candleSeries": "main"
+            },
+            "type": "data.bars"
+        },
+        {
+            "id": "atr",
+            "params": {
+                "period": 14
+            },
+            "type": "ind.atr"
+        },
+        {
+            "id": "red",
+            "params": {
+                "op": "lt"
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "streak",
+            "params": {
+                "bars": {
+                    "$param": "streakBars"
+                }
+            },
+            "type": "cond.holdFor"
+        },
+        {
+            "id": "armed",
+            "params": {
+                "resetOnPhaseEntry": true
+            },
+            "type": "flow.latch"
+        },
+        {
+            "id": "green",
+            "params": {
+                "op": "gt"
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "cooldown",
+            "params": {
+                "bars": {
+                    "$param": "cooldownBars"
+                }
+            },
+            "type": "risk.cooldown"
+        },
+        {
+            "id": "entry",
+            "type": "cond.all"
+        },
+        {
+            "id": "atrBuffer",
+            "params": {
+                "op": "multiply",
+                "value": {
+                    "$param": "atrMult"
+                }
+            },
+            "type": "ind.math"
+        },
+        {
+            "id": "stopPrice",
+            "params": {
+                "op": "subtract"
+            },
+            "type": "ind.math"
+        },
+        {
+            "id": "buy",
+            "params": {
+                "onlyWhenFlat": true,
+                "orderType": "market",
+                "side": "buy",
+                "sizing": {
+                    "maxPercentOfBalance": "25",
+                    "mode": "riskPercent",
+                    "value": {
+                        "$param": "riskPct"
+                    }
+                }
+            },
+            "type": "act.order"
+        },
+        {
+            "id": "protect",
+            "params": {
+                "stop": {
+                    "anchor": "entry",
+                    "offset": {
+                        "unit": "atr",
+                        "value": {
+                            "$param": "atrMult"
+                        }
+                    }
+                },
+                "target": {
+                    "unit": "r",
+                    "value": {
+                        "$param": "targetR"
+                    }
+                },
+                "timeStopBars": {
+                    "$param": "timeStopBars"
+                },
+                "trail": {
+                    "afterR": "1",
+                    "enabled": false,
+                    "to": "breakeven",
+                    "value": "0"
+                }
+            },
+            "type": "risk.exit"
+        }
+    ],
+    "parameters": [
+        {
+            "label": "Consecutive red closes that arm the entry",
+            "max": "10",
+            "min": "2",
+            "name": "streakBars",
+            "step": "1",
+            "type": "int",
+            "value": "4"
+        },
+        {
+            "label": "Stop distance below entry (ATR)",
+            "max": "4",
+            "min": "0.5",
+            "name": "atrMult",
+            "step": "0.25",
+            "type": "decimal",
+            "value": "1.5"
+        },
+        {
+            "label": "Target (R multiple of the stop distance)",
+            "max": "4",
+            "min": "0.5",
+            "name": "targetR",
+            "step": "0.25",
+            "type": "decimal",
+            "value": "1.5"
+        },
+        {
+            "label": "Risk per trade (%)",
+            "max": "5",
+            "min": "0.1",
+            "name": "riskPct",
+            "step": "0.1",
+            "type": "decimal",
+            "value": "1"
+        },
+        {
+            "label": "Cooldown after a loss (bars)",
+            "max": "48",
+            "min": "0",
+            "name": "cooldownBars",
+            "step": "1",
+            "type": "int",
+            "value": "6"
+        },
+        {
+            "label": "Time stop (bars)",
+            "max": "168",
+            "min": "0",
+            "name": "timeStopBars",
+            "step": "1",
+            "type": "int",
+            "value": "18"
+        }
+    ],
+    "phases": [
+        {
+            "id": "entry",
+            "initial": true,
+            "name": "Entry",
+            "nodes": [
+                "red",
+                "streak",
+                "armed",
+                "green",
+                "entry"
+            ]
+        },
+        {
+            "id": "manage",
+            "name": "In position",
+            "nodes": []
+        }
+    ],
+    "repeat": {
+        "enabled": true
+    },
+    "schemaVersion": "2.0",
+    "transitions": [
+        {
+            "from": "entry",
+            "on": "buy:filled",
+            "to": "manage"
+        },
+        {
+            "from": "manage",
+            "on": "protect:closed",
+            "to": "entry"
+        }
+    ]
+}
