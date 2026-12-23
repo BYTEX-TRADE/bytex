@@ -383,4 +383,33 @@ public sealed class HyperliquidRecordedTests
                 else { Assert.IsType<OrderModifyRejected>(e); }
             });
     }
+
+    [Theory]
+    [InlineData("Take Profit Limit", OrderType.LimitIfTouched)]
+    [InlineData("Stop Limit", OrderType.StopLimit)]
+    public async Task Position_tpsl_limit_orders_preserve_limit_order_types(string orderType, OrderType expected)
+    {
+        using Fixture f = new();
+        await f.Exec.Instruments.LoadAllAsync(CancellationToken.None);
+        string row = JsonSerializer.Serialize(new
+        {
+            oid = 101,
+            coin = "BTC",
+            side = "A",
+            sz = "0.1",
+            origSz = "0.1",
+            timestamp = 1700000000000L,
+            orderType,
+            limitPx = "89900",
+            triggerPx = "90000",
+            isTrigger = true,
+            isPositionTpsl = true,
+            tif = "Gtc",
+            cloid = "",
+        });
+        f.Read = _ => $"[{row}]";
+
+        OrderStatusReport report = Assert.Single(await f.Exec.GenerateOrderStatusReportsAsync(_btc, null, null, true, CancellationToken.None));
+        Assert.Equal(expected, report.OrderType);
+    }
 }
