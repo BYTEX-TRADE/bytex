@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "cci-thrust-sol", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "BINANCE", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/4/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "CCI thrust with ADX regime gate (SOLUSDT 4h)",
+      "payload": { "documentPath": "examples/community/Therealsinaga-cci-thrust-sol/strategy.json", "strategyId": "CciThrustSol-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

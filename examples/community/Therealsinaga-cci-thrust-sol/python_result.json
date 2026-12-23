@@ -1,0 +1,907 @@
+{
+  "SOLUSDT-4h (strategy market)": {
+    "base": {
+      "bars": 8580,
+      "periodUtc": [
+        "2023-01-01T00:00:00Z",
+        "2026-11-30T20:00:00Z"
+      ],
+      "buyAndHoldPct": 627.88,
+      "trades": 105,
+      "wins": 29,
+      "losses": 76,
+      "winRatePct": 27.6,
+      "startUsdt": 100000.0,
+      "endUsdt": 116439.87,
+      "pnlUsdt": 16439.87,
+      "pnlPct": 16.44,
+      "feesUsdt": 5880.05,
+      "maxDrawdownUsdt": 11882.63,
+      "profitFactor": 1.241,
+      "exits": {
+        "stop": 76,
+        "target": 26,
+        "time": 3
+      },
+      "pnlByExitYearUsdt": {
+        "2023": 11235.13,
+        "2024": 1052.76,
+        "2025": 7406.51,
+        "2026": -3254.57
+      }
+    },
+    "neighbours": {
+      "cciPeriod14": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 627.88,
+        "trades": 116,
+        "wins": 31,
+        "losses": 85,
+        "winRatePct": 26.7,
+        "startUsdt": 100000.0,
+        "endUsdt": 102419.1,
+        "pnlUsdt": 2419.1,
+        "pnlPct": 2.42,
+        "feesUsdt": 6238.59,
+        "maxDrawdownUsdt": 17733.44,
+        "profitFactor": 1.029,
+        "exits": {
+          "stop": 85,
+          "target": 27,
+          "time": 4
+        },
+        "pnlByExitYearUsdt": {
+          "2023": 14399.74,
+          "2024": -4958.32,
+          "2025": -3337.04,
+          "2026": -3685.24
+        }
+      },
+      "cciPeriod30": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 627.88,
+        "trades": 90,
+        "wins": 25,
+        "losses": 65,
+        "winRatePct": 27.8,
+        "startUsdt": 100000.0,
+        "endUsdt": 101960.64,
+        "pnlUsdt": 1960.64,
+        "pnlPct": 1.96,
+        "feesUsdt": 4784.25,
+        "maxDrawdownUsdt": 18800.7,
+        "profitFactor": 1.031,
+        "exits": {
+          "stop": 64,
+          "target": 19,
+          "time": 7
+        },
+        "pnlByExitYearUsdt": {
+          "2023": 12255.62,
+          "2024": -737.24,
+          "2025": -8152.66,
+          "2026": -1405.11
+        }
+      },
+      "cciThreshold80": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 627.88,
+        "trades": 103,
+        "wins": 28,
+        "losses": 75,
+        "winRatePct": 27.2,
+        "startUsdt": 100000.0,
+        "endUsdt": 99022.04,
+        "pnlUsdt": -977.96,
+        "pnlPct": -0.98,
+        "feesUsdt": 5191.04,
+        "maxDrawdownUsdt": 18357.69,
+        "profitFactor": 0.987,
+        "exits": {
+          "stop": 75,
+          "target": 23,
+          "time": 5
+        },
+        "pnlByExitYearUsdt": {
+          "2023": 3920.62,
+          "2024": -378.87,
+          "2025": -5563.32,
+          "2026": 1043.61
+        }
+      },
+      "cciThreshold120": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 627.88,
+        "trades": 106,
+        "wins": 26,
+        "losses": 80,
+        "winRatePct": 24.5,
+        "startUsdt": 100000.0,
+        "endUsdt": 95905.03,
+        "pnlUsdt": -4094.97,
+        "pnlPct": -4.09,
+        "feesUsdt": 5361.39,
+        "maxDrawdownUsdt": 21448.59,
+        "profitFactor": 0.943,
+        "exits": {
+          "stop": 80,
+          "target": 23,
+          "time": 3
+        },
+        "pnlByExitYearUsdt": {
+          "2023": 7463.69,
+          "2024": -11529.25,
+          "2025": 3644.19,
+          "2026": -3673.57
+        }
+      },
+      "ema50": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 627.88,
+        "trades": 123,
+        "wins": 36,
+        "losses": 87,
+        "winRatePct": 29.3,
+        "startUsdt": 100000.0,
+        "endUsdt": 118827.08,
+        "pnlUsdt": 18827.08,
+        "pnlPct": 18.83,
+        "feesUsdt": 7377.74,
+        "maxDrawdownUsdt": 20154.96,
+        "profitFactor": 1.202,
+        "exits": {
+          "stop": 86,
+          "target": 29,
+          "time": 8
+        },
+        "pnlByExitYearUsdt": {
+          "2023": 17361.37,
+          "2024": 5536.05,
+          "2025": 624.46,
+          "2026": -4694.78
+        }
+      },
+      "ema150": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 627.88,
+        "trades": 102,
+        "wins": 28,
+        "losses": 74,
+        "winRatePct": 27.5,
+        "startUsdt": 100000.0,
+        "endUsdt": 114356.06,
+        "pnlUsdt": 14356.06,
+        "pnlPct": 14.36,
+        "feesUsdt": 5744.57,
+        "maxDrawdownUsdt": 10576.01,
+        "profitFactor": 1.212,
+        "exits": {
+          "stop": 74,
+          "target": 25,
+          "time": 3
+        },
+        "pnlByExitYearUsdt": {
+          "2023": 12538.15,
+          "2024": 2965.62,
+          "2025": 3990.76,
+          "2026": -5138.42
+        }
+      },
+      "adxMin15": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 627.88,
+        "trades": 142,
+        "wins": 36,
+        "losses": 106,
+        "winRatePct": 25.4,
+        "startUsdt": 100000.0,
+        "endUsdt": 110918.79,
+        "pnlUsdt": 10918.79,
+        "pnlPct": 10.92,
+        "feesUsdt": 7761.72,
+        "maxDrawdownUsdt": 15524.54,
+        "profitFactor": 1.115,
+        "exits": {
+          "stop": 106,
+          "target": 33,
+          "time": 3
+        },
+        "pnlByExitYearUsdt": {
+          "2023": 5518.63,
+          "2024": 6784.61,
+          "2025": 3699.36,
+          "2026": -5083.86
+        }
+      },
+      "adxMin25": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 627.88,
+        "trades": 75,
+        "wins": 20,
+        "losses": 55,
+        "winRatePct": 26.7,
+        "startUsdt": 100000.0,
+        "endUsdt": 108198.9,
+        "pnlUsdt": 8198.9,
+        "pnlPct": 8.2,
+        "feesUsdt": 4022.03,
+        "maxDrawdownUsdt": 14287.03,
+        "profitFactor": 1.158,
+        "exits": {
+          "stop": 55,
+          "target": 17,
+          "time": 3
+        },
+        "pnlByExitYearUsdt": {
+          "2023": 8624.86,
+          "2024": 3063.04,
+          "2025": -5115.17,
+          "2026": 1626.2
+        }
+      },
+      "atrMult1.5": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 627.88,
+        "trades": 123,
+        "wins": 26,
+        "losses": 97,
+        "winRatePct": 21.1,
+        "startUsdt": 100000.0,
+        "endUsdt": 90488.3,
+        "pnlUsdt": -9511.7,
+        "pnlPct": -9.51,
+        "feesUsdt": 6023.66,
+        "maxDrawdownUsdt": 16654.06,
+        "profitFactor": 0.844,
+        "exits": {
+          "stop": 97,
+          "target": 26
+        },
+        "pnlByExitYearUsdt": {
+          "2023": 4147.19,
+          "2024": -7485.06,
+          "2025": 2013.17,
+          "2026": -8187.03
+        }
+      },
+      "atrMult2.5": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 627.88,
+        "trades": 99,
+        "wins": 30,
+        "losses": 69,
+        "winRatePct": 30.3,
+        "startUsdt": 100000.0,
+        "endUsdt": 102017.0,
+        "pnlUsdt": 2017.0,
+        "pnlPct": 2.02,
+        "feesUsdt": 5223.95,
+        "maxDrawdownUsdt": 14939.3,
+        "profitFactor": 1.024,
+        "exits": {
+          "stop": 68,
+          "target": 20,
+          "time": 11
+        },
+        "pnlByExitYearUsdt": {
+          "2023": 9619.69,
+          "2024": -5539.45,
+          "2025": 4753.57,
+          "2026": -6816.83
+        }
+      },
+      "target2R": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 627.88,
+        "trades": 109,
+        "wins": 34,
+        "losses": 75,
+        "winRatePct": 31.2,
+        "startUsdt": 100000.0,
+        "endUsdt": 108955.08,
+        "pnlUsdt": 8955.08,
+        "pnlPct": 8.96,
+        "feesUsdt": 5872.37,
+        "maxDrawdownUsdt": 9102.04,
+        "profitFactor": 1.126,
+        "exits": {
+          "stop": 75,
+          "target": 32,
+          "time": 2
+        },
+        "pnlByExitYearUsdt": {
+          "2023": 4618.95,
+          "2024": 3769.07,
+          "2025": 5251.44,
+          "2026": -4684.34
+        }
+      },
+      "target3R": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 627.88,
+        "trades": 102,
+        "wins": 26,
+        "losses": 76,
+        "winRatePct": 25.5,
+        "startUsdt": 100000.0,
+        "endUsdt": 115741.38,
+        "pnlUsdt": 15741.38,
+        "pnlPct": 15.74,
+        "feesUsdt": 5678.66,
+        "maxDrawdownUsdt": 11967.43,
+        "profitFactor": 1.247,
+        "exits": {
+          "stop": 76,
+          "target": 20,
+          "time": 6
+        },
+        "pnlByExitYearUsdt": {
+          "2023": 9182.97,
+          "2024": 769.5,
+          "2025": 8024.87,
+          "2026": -2235.98
+        }
+      },
+      "timeStop30": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 627.88,
+        "trades": 111,
+        "wins": 33,
+        "losses": 78,
+        "winRatePct": 29.7,
+        "startUsdt": 100000.0,
+        "endUsdt": 111504.11,
+        "pnlUsdt": 11504.11,
+        "pnlPct": 11.5,
+        "feesUsdt": 6107.25,
+        "maxDrawdownUsdt": 13564.75,
+        "profitFactor": 1.161,
+        "exits": {
+          "stop": 77,
+          "target": 23,
+          "time": 11
+        },
+        "pnlByExitYearUsdt": {
+          "2023": 11762.09,
+          "2024": -647.57,
+          "2025": 3883.63,
+          "2026": -3494.03
+        }
+      },
+      "timeStop60": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 627.88,
+        "trades": 105,
+        "wins": 27,
+        "losses": 78,
+        "winRatePct": 25.7,
+        "startUsdt": 100000.0,
+        "endUsdt": 113382.09,
+        "pnlUsdt": 13382.09,
+        "pnlPct": 13.38,
+        "feesUsdt": 5782.92,
+        "maxDrawdownUsdt": 14537.1,
+        "profitFactor": 1.2,
+        "exits": {
+          "stop": 78,
+          "target": 27
+        },
+        "pnlByExitYearUsdt": {
+          "2023": 11235.13,
+          "2024": -1731.53,
+          "2025": 7222.9,
+          "2026": -3344.44
+        }
+      }
+    }
+  },
+  "ETHUSDT-4h (cross-check, same parameters)": {
+    "base": {
+      "bars": 8580,
+      "periodUtc": [
+        "2023-01-01T00:00:00Z",
+        "2026-11-30T20:00:00Z"
+      ],
+      "buyAndHoldPct": 39.48,
+      "trades": 93,
+      "wins": 22,
+      "losses": 71,
+      "winRatePct": 23.7,
+      "startUsdt": 100000.0,
+      "endUsdt": 97548.11,
+      "pnlUsdt": -2451.89,
+      "pnlPct": -2.45,
+      "feesUsdt": 4508.7,
+      "maxDrawdownUsdt": 11335.68,
+      "profitFactor": 0.94,
+      "exits": {
+        "stop": 69,
+        "target": 19,
+        "time": 5
+      },
+      "pnlByExitYearUsdt": {
+        "2023": -10257.18,
+        "2024": 8952.14,
+        "2025": -387.61,
+        "2026": -759.28
+      }
+    },
+    "neighbours": {
+      "cciPeriod14": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 39.48,
+        "trades": 99,
+        "wins": 27,
+        "losses": 72,
+        "winRatePct": 27.3,
+        "startUsdt": 100000.0,
+        "endUsdt": 107226.11,
+        "pnlUsdt": 7226.11,
+        "pnlPct": 7.23,
+        "feesUsdt": 5096.63,
+        "maxDrawdownUsdt": 9197.3,
+        "profitFactor": 1.17,
+        "exits": {
+          "stop": 71,
+          "target": 22,
+          "time": 6
+        },
+        "pnlByExitYearUsdt": {
+          "2023": -5995.86,
+          "2024": 9339.92,
+          "2025": 6140.97,
+          "2026": -2258.9
+        }
+      },
+      "cciPeriod30": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 39.48,
+        "trades": 72,
+        "wins": 17,
+        "losses": 55,
+        "winRatePct": 23.6,
+        "startUsdt": 100000.0,
+        "endUsdt": 98575.22,
+        "pnlUsdt": -1424.78,
+        "pnlPct": -1.42,
+        "feesUsdt": 3700.08,
+        "maxDrawdownUsdt": 11625.93,
+        "profitFactor": 0.957,
+        "exits": {
+          "stop": 54,
+          "target": 14,
+          "time": 4
+        },
+        "pnlByExitYearUsdt": {
+          "2023": 1171.98,
+          "2024": 3289.08,
+          "2025": -4075.1,
+          "2026": -1810.76
+        }
+      },
+      "cciThreshold80": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 39.48,
+        "trades": 85,
+        "wins": 19,
+        "losses": 66,
+        "winRatePct": 22.4,
+        "startUsdt": 100000.0,
+        "endUsdt": 96786.11,
+        "pnlUsdt": -3213.89,
+        "pnlPct": -3.21,
+        "feesUsdt": 4058.66,
+        "maxDrawdownUsdt": 11619.42,
+        "profitFactor": 0.906,
+        "exits": {
+          "stop": 64,
+          "target": 15,
+          "time": 6
+        },
+        "pnlByExitYearUsdt": {
+          "2023": -10427.01,
+          "2024": 3083.39,
+          "2025": 8314.97,
+          "2026": -4185.25
+        }
+      },
+      "cciThreshold120": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 39.48,
+        "trades": 88,
+        "wins": 22,
+        "losses": 66,
+        "winRatePct": 25.0,
+        "startUsdt": 100000.0,
+        "endUsdt": 98632.23,
+        "pnlUsdt": -1367.77,
+        "pnlPct": -1.37,
+        "feesUsdt": 4307.09,
+        "maxDrawdownUsdt": 12641.8,
+        "profitFactor": 0.967,
+        "exits": {
+          "stop": 64,
+          "target": 20,
+          "time": 4
+        },
+        "pnlByExitYearUsdt": {
+          "2023": -7013.38,
+          "2024": 5845.54,
+          "2025": -2424.56,
+          "2026": 2224.66
+        }
+      },
+      "ema50": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 39.48,
+        "trades": 115,
+        "wins": 26,
+        "losses": 89,
+        "winRatePct": 22.6,
+        "startUsdt": 100000.0,
+        "endUsdt": 91910.19,
+        "pnlUsdt": -8089.81,
+        "pnlPct": -8.09,
+        "feesUsdt": 5679.82,
+        "maxDrawdownUsdt": 14616.55,
+        "profitFactor": 0.853,
+        "exits": {
+          "stop": 85,
+          "target": 23,
+          "time": 7
+        },
+        "pnlByExitYearUsdt": {
+          "2023": -6368.8,
+          "2024": 8592.99,
+          "2025": -7265.94,
+          "2026": -3048.05
+        }
+      },
+      "ema150": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 39.48,
+        "trades": 88,
+        "wins": 20,
+        "losses": 68,
+        "winRatePct": 22.7,
+        "startUsdt": 100000.0,
+        "endUsdt": 96221.56,
+        "pnlUsdt": -3778.44,
+        "pnlPct": -3.78,
+        "feesUsdt": 4252.95,
+        "maxDrawdownUsdt": 10784.4,
+        "profitFactor": 0.904,
+        "exits": {
+          "stop": 66,
+          "target": 17,
+          "time": 5
+        },
+        "pnlByExitYearUsdt": {
+          "2023": -9655.05,
+          "2024": 8159.41,
+          "2025": -351.05,
+          "2026": -1931.79
+        }
+      },
+      "adxMin15": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 39.48,
+        "trades": 135,
+        "wins": 32,
+        "losses": 103,
+        "winRatePct": 23.7,
+        "startUsdt": 100000.0,
+        "endUsdt": 98910.49,
+        "pnlUsdt": -1089.51,
+        "pnlPct": -1.09,
+        "feesUsdt": 6499.47,
+        "maxDrawdownUsdt": 13648.92,
+        "profitFactor": 0.98,
+        "exits": {
+          "stop": 101,
+          "target": 29,
+          "time": 5
+        },
+        "pnlByExitYearUsdt": {
+          "2023": -10298.17,
+          "2024": 10064.13,
+          "2025": -4953.61,
+          "2026": 4098.12
+        }
+      },
+      "adxMin25": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 39.48,
+        "trades": 65,
+        "wins": 16,
+        "losses": 49,
+        "winRatePct": 24.6,
+        "startUsdt": 100000.0,
+        "endUsdt": 101552.85,
+        "pnlUsdt": 1552.85,
+        "pnlPct": 1.55,
+        "feesUsdt": 3278.43,
+        "maxDrawdownUsdt": 9751.3,
+        "profitFactor": 1.053,
+        "exits": {
+          "stop": 48,
+          "target": 14,
+          "time": 3
+        },
+        "pnlByExitYearUsdt": {
+          "2023": -5520.18,
+          "2024": 9641.13,
+          "2025": -1230.95,
+          "2026": -1337.14
+        }
+      },
+      "atrMult1.5": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 39.48,
+        "trades": 104,
+        "wins": 22,
+        "losses": 82,
+        "winRatePct": 21.2,
+        "startUsdt": 100000.0,
+        "endUsdt": 92384.54,
+        "pnlUsdt": -7615.46,
+        "pnlPct": -7.62,
+        "feesUsdt": 5056.31,
+        "maxDrawdownUsdt": 10799.75,
+        "profitFactor": 0.795,
+        "exits": {
+          "stop": 82,
+          "target": 22
+        },
+        "pnlByExitYearUsdt": {
+          "2023": -6355.63,
+          "2024": 6269.87,
+          "2025": -2234.14,
+          "2026": -5295.59
+        }
+      },
+      "atrMult2.5": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 39.48,
+        "trades": 86,
+        "wins": 25,
+        "losses": 61,
+        "winRatePct": 29.1,
+        "startUsdt": 100000.0,
+        "endUsdt": 100186.59,
+        "pnlUsdt": 186.59,
+        "pnlPct": 0.19,
+        "feesUsdt": 4316.65,
+        "maxDrawdownUsdt": 11298.69,
+        "profitFactor": 1.004,
+        "exits": {
+          "stop": 58,
+          "target": 18,
+          "time": 10
+        },
+        "pnlByExitYearUsdt": {
+          "2023": -8378.29,
+          "2024": 10879.86,
+          "2025": 1876.34,
+          "2026": -4191.33
+        }
+      },
+      "target2R": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 39.48,
+        "trades": 95,
+        "wins": 24,
+        "losses": 71,
+        "winRatePct": 25.3,
+        "startUsdt": 100000.0,
+        "endUsdt": 91978.31,
+        "pnlUsdt": -8021.69,
+        "pnlPct": -8.02,
+        "feesUsdt": 4480.52,
+        "maxDrawdownUsdt": 11382.09,
+        "profitFactor": 0.802,
+        "exits": {
+          "stop": 69,
+          "target": 22,
+          "time": 4
+        },
+        "pnlByExitYearUsdt": {
+          "2023": -10357.87,
+          "2024": 5346.13,
+          "2025": -1968.89,
+          "2026": -1041.04
+        }
+      },
+      "target3R": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 39.48,
+        "trades": 89,
+        "wins": 17,
+        "losses": 72,
+        "winRatePct": 19.1,
+        "startUsdt": 100000.0,
+        "endUsdt": 97023.12,
+        "pnlUsdt": -2976.88,
+        "pnlPct": -2.98,
+        "feesUsdt": 4322.83,
+        "maxDrawdownUsdt": 11628.11,
+        "profitFactor": 0.924,
+        "exits": {
+          "stop": 70,
+          "target": 15,
+          "time": 4
+        },
+        "pnlByExitYearUsdt": {
+          "2023": -10146.7,
+          "2024": 10664.84,
+          "2025": -1675.69,
+          "2026": -1819.3
+        }
+      },
+      "timeStop30": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 39.48,
+        "trades": 96,
+        "wins": 25,
+        "losses": 71,
+        "winRatePct": 26.0,
+        "startUsdt": 100000.0,
+        "endUsdt": 96039.77,
+        "pnlUsdt": -3960.23,
+        "pnlPct": -3.96,
+        "feesUsdt": 4667.4,
+        "maxDrawdownUsdt": 10727.67,
+        "profitFactor": 0.908,
+        "exits": {
+          "stop": 68,
+          "target": 18,
+          "time": 10
+        },
+        "pnlByExitYearUsdt": {
+          "2023": -9648.84,
+          "2024": 9311.6,
+          "2025": -391.4,
+          "2026": -3231.61
+        }
+      },
+      "timeStop60": {
+        "bars": 8580,
+        "periodUtc": [
+          "2023-01-01T00:00:00Z",
+          "2026-11-30T20:00:00Z"
+        ],
+        "buyAndHoldPct": 39.48,
+        "trades": 93,
+        "wins": 22,
+        "losses": 71,
+        "winRatePct": 23.7,
+        "startUsdt": 100000.0,
+        "endUsdt": 96119.18,
+        "pnlUsdt": -3880.82,
+        "pnlPct": -3.88,
+        "feesUsdt": 4461.69,
+        "maxDrawdownUsdt": 11335.68,
+        "profitFactor": 0.91,
+        "exits": {
+          "stop": 71,
+          "target": 20,
+          "time": 2
+        },
+        "pnlByExitYearUsdt": {
+          "2023": -10257.18,
+          "2024": 6946.19,
+          "2025": -379.73,
+          "2026": -190.14
+        }
+      }
+    }
+  }
+}
