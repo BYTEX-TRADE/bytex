@@ -51,11 +51,12 @@ public static class KucoinHistory
             return await FetchFuturesBarsAsync(http, instrument, candleSeries, start, end, limit, now, ct).ConfigureAwait(false);
         }
 
-        long interval = candleSeries.Spec.IntervalNanos;
-        if (interval <= 0)
+        if (!candleSeries.Spec.IsTimeAggregated || candleSeries.Spec.IntervalNanos <= 0)
         {
             throw new ArgumentException($"Bar type {candleSeries} is not time-aggregated; KuCoin history has time bars only.", nameof(candleSeries));
         }
+
+        long interval = candleSeries.Spec.IntervalNanos;
 
         long intervalSeconds = interval / UnixNanos.NanosPerSecond;
         long lastOpen = Math.Min((end ?? now).Value, now.Value);
@@ -214,11 +215,12 @@ public static class KucoinHistory
 
     private static async Task<IReadOnlyList<Bar>> FetchFuturesBarsAsync(KucoinHttp http, Instrument instrument, CandleSeries candleSeries, UnixNanos? start, UnixNanos? end, int? limit, UnixNanos now, CancellationToken ct)
     {
-        long interval = candleSeries.Spec.IntervalNanos;
-        if (interval <= 0)
+        if (!candleSeries.Spec.IsTimeAggregated || candleSeries.Spec.IntervalNanos <= 0)
         {
             throw new ArgumentException($"Bar type {candleSeries} is not time-aggregated; KuCoin history has time bars only.", nameof(candleSeries));
         }
+
+        long interval = candleSeries.Spec.IntervalNanos;
 
         long intervalMs = interval / UnixNanos.NanosPerMillisecond;
         long lastOpen = Math.Min((end ?? now).Value, now.Value);

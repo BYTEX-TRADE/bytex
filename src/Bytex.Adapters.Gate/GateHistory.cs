@@ -134,11 +134,12 @@ public static class GateHistory
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(instrument);
 
-        long interval = candleSeries.Spec.IntervalNanos;
-        if (interval <= 0)
+        if (!candleSeries.Spec.IsTimeAggregated || candleSeries.Spec.IntervalNanos <= 0)
         {
             throw new ArgumentException($"Bar type {candleSeries} is not time-aggregated; Gate history has time bars only.", nameof(candleSeries));
         }
+
+        long interval = candleSeries.Spec.IntervalNanos;
 
         bool spot = http.ProductType == GateProductType.Spot;
         int page = spot ? GateVenue.SpotCandlePage : GateFuturesVenue.CandlePage;
