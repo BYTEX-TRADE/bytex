@@ -91,7 +91,7 @@ public class OrderPolicyLimitsTests
         h.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Buy, "1.000", "50000.00", positionId: "P-OPEN");
         Price50k(h);
 
-        h.Submit(TestOrders.Market("O-REDUCE-ONLY", TestIds.BtcUsdt, OrderSide.Buy, "0.010", reduceOnly: true));
+        h.Submit(TestOrders.Market("O-REDUCE-ONLY", TestIds.BtcUsdt, OrderSide.Sell, "0.010", reduceOnly: true));
         h.Submit(TestOrders.Limit("O-CLOSING", TestIds.BtcUsdt, OrderSide.Sell, "1.000", "50000.00"));
 
         Assert.Equal(2, h.Forwarded.Count);

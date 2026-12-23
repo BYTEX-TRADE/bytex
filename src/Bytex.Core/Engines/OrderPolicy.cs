@@ -457,7 +457,7 @@ public sealed class OrderPolicy : Component
             return;
         }
 
-        string? reason = CheckReduction(instrument, order, command.PositionId) ?? TrimToMaxPosition(instrument, order) ?? CheckOrder(instrument, order, target: command.PositionId) ?? CheckLimits(instrument, order) ?? CheckCaps(instrument, order);
+        string? reason = CheckReduction(instrument, order, command.PositionId) ?? TrimToMaxPosition(instrument, order, command.PositionId) ?? CheckOrder(instrument, order, target: command.PositionId) ?? CheckLimits(instrument, order, target: command.PositionId) ?? CheckCaps(instrument, order, target: command.PositionId);
         if (reason is not null)
         {
             Deny(order, reason);
@@ -523,8 +523,8 @@ public sealed class OrderPolicy : Component
             string? reason = instrument is null ? $"Instrument {order.MarketKey} not found in cache"
                 : CheckReduction(instrument, order, command.PositionId);
             reason ??= instrument is null ? null
-                : TrimToMaxPosition(instrument, order) ?? CheckOrder(instrument, order, pending, command.PositionId) ?? CheckLimits(instrument, order, pending) ?? CheckCaps(instrument, order, pending);
-            if (reason is null && instrument is not null && !order.IsReduceOnly && !WouldReduce(order))
+                : TrimToMaxPosition(instrument, order, command.PositionId) ?? CheckOrder(instrument, order, pending, command.PositionId) ?? CheckLimits(instrument, order, pending, command.PositionId) ?? CheckCaps(instrument, order, pending, command.PositionId);
+            if (reason is null && instrument is not null && !IsActualReduction(instrument, order, command.PositionId))
             {
                 pending.Add(instrument.Id, ExposureChange(instrument, order, pending), _cache.PositionsOpenCount(marketKey: instrument.Id) == 0);
             }
@@ -654,11 +654,8 @@ public sealed class OrderPolicy : Component
         // fifty million USDT.
         // Permit an actual reduce-only exit below the opening notional floor.
         // The flag alone must not exempt a new position, a reversal or an unrelated leg.
-        bool close = order.IsReduceOnly && (target is { } id
-            ? _cache.Position(id) is { IsOpen: true } position && position.MarketKey == order.MarketKey
-                && position.StrategyId == order.StrategyId && position.IsOppositeSide(order.Side)
-                && FitsPosition(instrument, order, position.Quantity.Value)
-            : WouldReduce(order));
+        bool actualReduction = IsActualReduction(instrument, order, target);
+        bool close = order.IsReduceOnly && actualReduction;
         string? qty = order.IsQuoteQuantity ? CheckQuoteQuantity(instrument, order.Quantity, close) : CheckQuantity(instrument, order.Quantity);
         if (qty is not null)
         {
@@ -709,7 +706,7 @@ public sealed class OrderPolicy : Component
                 return $"NOTIONAL_LESS_THAN_MIN: {notional} < {minNotional}";
             }
 
-            if (!order.IsReduceOnly && _config.MaxNotionalPerOrder.TryGetValue(order.MarketKey, out decimal maxPerOrder) && notional.Amount > maxPerOrder)
+            if (!close && _config.MaxNotionalPerOrder.TryGetValue(order.MarketKey, out decimal maxPerOrder) && notional.Amount > maxPerOrder)
             {
                 return string.Create(CultureInfo.InvariantCulture, $"NOTIONAL_EXCEEDS_MAX_PER_ORDER: {notional} > {maxPerOrder}");
             }
@@ -723,7 +720,7 @@ public sealed class OrderPolicy : Component
             Quantity Contracts(Price price) => order.IsQuoteQuantity
                 ? instrument.MakeQuantity(order.Quantity.Value / (instrument.Multiplier.Value * (instrument.IsInverse ? 1m : price.Value)))
                 : order.Quantity;
-            if (_config.CheckCashBalance && _cache.AccountForVenue(order.MarketKey.Venue) is CashAccount cash && !order.IsReduceOnly)
+            if (_config.CheckCashBalance && _cache.AccountForVenue(order.MarketKey.Venue) is CashAccount cash && !close)
             {
                 // A quote-quantity buy costs exactly the amount it names; a sell of that much quote currency has to
                 // deliver the base it converts to at the reference price.
@@ -759,7 +756,7 @@ public sealed class OrderPolicy : Component
             // free of it, and an order that needs more than that is one the account cannot carry. Anything that
             // reduces is let through, because closing a position gives margin back rather than asking for more.
             if (_config.CheckMargin && reference is { } refPx && _cache.AccountForVenue(order.MarketKey.Venue) is MarginAccount marginAccount
-                && !order.IsReduceOnly && !WouldReduce(order))
+                && !actualReduction)
             {
                 Quantity size = Contracts(refPx);
                 Money required = AdditionalMargin(marginAccount, instrument, order, size, refPx, pending);
@@ -914,7 +911,7 @@ public sealed class OrderPolicy : Component
     /// reduces is not what runs a venue's book up - and they name the cap that stopped it. Returns the reason the
     /// order cannot be sent, or null.
     /// </summary>
-    private string? CheckCaps(Instrument instrument, Order order, Pending? pending = null)
+    private string? CheckCaps(Instrument instrument, Order order, Pending? pending = null, PositionId? target = null)
     {
         if (_limits.MaxOpenPositionsPerInstrument is null && _limits.MaxOpenPositions is null
             && _limits.MaxWorkingOrdersPerInstrument is null && _limits.MaxWorkingOrders is null)
@@ -922,7 +919,7 @@ public sealed class OrderPolicy : Component
             return null;
         }
 
-        if (order.IsReduceOnly || WouldReduce(order))
+        if (IsActualReduction(instrument, order, target))
         {
             return null;
         }
@@ -1219,14 +1216,14 @@ public sealed class OrderPolicy : Component
     /// that stopped someone closing a losing position would turn a bad day into a worse one. Returns the reason the
     /// order cannot be sent, or null.
     /// </summary>
-    private string? CheckLimits(Instrument instrument, Order order, Pending? pending = null)
+    private string? CheckLimits(Instrument instrument, Order order, Pending? pending = null, PositionId? target = null)
     {
         if (_limits.MaxLossPerPeriod is null && _limits.MaxDrawdown is null && _limits.MaxExposure is null)
         {
             return null;
         }
 
-        if (order.IsReduceOnly || WouldReduce(order))
+        if (IsActualReduction(instrument, order, target))
         {
             return null;
         }
@@ -1473,9 +1470,9 @@ public sealed class OrderPolicy : Component
     /// <summary>
     /// Denies an adding order that would pass the launch limit for this instrument. Reducing orders are left alone.
     /// </summary>
-    private string? TrimToMaxPosition(Instrument instrument, Order order)
+    private string? TrimToMaxPosition(Instrument instrument, Order order, PositionId? target = null)
     {
-        if (_limits.MaxPositionBase is null || order.IsQuoteQuantity || order.IsReduceOnly)
+        if (_limits.MaxPositionBase is null || order.IsQuoteQuantity || IsActualReduction(instrument, order, target))
         {
             return null;
         }
@@ -1579,6 +1576,20 @@ public sealed class OrderPolicy : Component
         return instrument is CurrencyPair && !order.IsQuoteQuantity && WouldReduce(order)
             ? TrimReducingQuantity(instrument, order) : null;
     }
+
+    /// <summary>
+    /// Whether this order actually reduces what the account holds, as opposed to merely saying so. The
+    /// reduce-only flag alone must not exempt a new position, a reversal or an unrelated leg from the
+    /// notional, balance, margin, cap, limit and max-position checks: flat, a reduce-only buy opens.
+    /// A named leg is judged against that leg (hedge mode can be net flat); otherwise the order must
+    /// oppose and fit the holding, which is also how an unflagged closing order earns the same pass.
+    /// </summary>
+    private bool IsActualReduction(Instrument instrument, Order order, PositionId? target = null) =>
+        target is { } id
+            ? order.IsReduceOnly && _cache.Position(id) is { IsOpen: true } position && position.MarketKey == order.MarketKey
+                && position.StrategyId == order.StrategyId && position.IsOppositeSide(order.Side)
+                && FitsPosition(instrument, order, position.Quantity.Value)
+            : WouldReduce(order);
 
     private bool WouldReduce(Order order)
     {

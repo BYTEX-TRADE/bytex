@@ -107,7 +107,10 @@ public class OrderPolicyCashBalanceTests
     [Fact]
     public void Reduce_only_order_skips_the_balance_check()
     {
+        // An actual close of the 1 BTC the book holds, with nothing free: the flag alone, flat, would
+        // open a position and is judged like any other order.
         RiskHarness h = Harness(usdtTotal: 0m, usdtLocked: 0m, btcTotal: 0m, btcLocked: 0m);
+        h.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Buy, "1.000", "50000.00");
 
         SubmitOrder command = h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Sell, "1.000", "50000.00", reduceOnly: true));
 
