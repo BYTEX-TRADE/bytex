@@ -1,0 +1,33 @@
+{
+  "strategy": "Harbor Reclaim",
+  "runId": "harbor-reclaim",
+  "source": {
+    "workflow": "rama-run-report",
+    "runUrl": "https://github.com/rama-maman/bytex/actions/runs/51355278055",
+    "command": "dotnet run --project src/Bytex.Cli -- backtest --config examples/community/rama-maman-harbor-reclaim/backtest.json",
+    "data": "Synthetic sample catalog generated in the workflow with: dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 50000. This is not real market data."
+  },
+  "period": {
+    "start": "2025-01-01T00:01:00Z",
+    "end": "2025-02-04T17:20:00Z"
+  },
+  "iterations": 50000,
+  "orders": 0,
+  "positions": 0,
+  "winRatePercent": 0.0,
+  "currency": "USDT",
+  "startingEquity": 100000.0,
+  "endingEquity": 100000.0,
+  "totalPnl": 0.0,
+  "fees": 0.0,
+  "maxDrawdownPercent": 0.0,
+  "sharpe": 0.0,
+  "sortino": 0.0,
+  "calmar": 0.0,
+  "exposurePercent": 0.0,
+  "profitFactor": null,
+  "averageTradePnl": null,
+  "bestTradePnl": null,
+  "worstTradePnl": null,
+  "notes": "The backtest completed with zero orders and zero positions on the synthetic sample catalog, so all PnL metrics are zero and trade-level metrics are null. No performance claim is made from this run."
+}
