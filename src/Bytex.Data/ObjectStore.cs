@@ -226,7 +226,8 @@ public sealed class LocalObjectStore : IObjectStore
         }
 
         if (Path.IsPathRooted(within) || within == ".."
-            || within.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            || within.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            || (!allowRoot && within == "."))
         {
             throw new ArgumentException($"The key '{key}' resolves outside the store's root.", nameof(key));
         }
