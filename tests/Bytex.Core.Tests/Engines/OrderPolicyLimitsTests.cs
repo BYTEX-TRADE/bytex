@@ -264,6 +264,35 @@ public class OrderPolicyLimitsTests
         Assert.Equal(TradingState.Reducing, h.Engine.TradingState);
     }
 
+    [Theory]
+    [InlineData(0, "0.400", true)]
+    [InlineData(0, "0.600", false)]
+    [InlineData(0.2, "0.300", false)]
+    public void An_order_list_shares_the_remaining_base_position_capacity(decimal held, string second, bool allowed)
+    {
+        RiskHarness h = new(new OrderPolicyConfig
+        {
+            Limits = new RiskLimits { MaxPositionBase = new Dictionary<string, decimal> { [TestIds.BtcUsdt.Value] = 1m } }
+        });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 50_000m, 0m), (Currencies.BTC, held, 0m))));
+
+        SubmitOrderList list = h.SubmitList(
+            TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.600", "10000.00"),
+            TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Buy, second, "10000.00"));
+
+        if (allowed)
+        {
+            Assert.Same(list, Assert.Single(h.Forwarded));
+        }
+        else
+        {
+            Assert.Empty(h.Forwarded);
+            Assert.Equal(2, h.Denied.Count);
+            Assert.All(h.Denied, d => Assert.StartsWith("MAX_POSITION", d.Reason, StringComparison.Ordinal));
+        }
+    }
+
     [Fact]
     public void An_order_above_max_position_is_denied()
     {
