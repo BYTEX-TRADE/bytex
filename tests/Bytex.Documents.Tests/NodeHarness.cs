@@ -23,7 +23,7 @@ namespace Bytex.Documents.Tests;
 
 // Run the catalog evaluator directly so the test controls individual closes, delayed execution
 // events and restart boundaries. Use the actual runtime cache, instrument and order factory.
-internal sealed class NodeHarness : IStrategyServices, IDisposable
+internal sealed class NodeHarness : IStrategyServices, IPositionCloser, IDisposable
 {
     private readonly BacktestEngine _engine = new(new BacktestEngineConfig { RunId = "node" });
     private readonly StrategyDocument _document = Fixtures.Example("ema-cross");
@@ -72,8 +72,15 @@ internal sealed class NodeHarness : IStrategyServices, IDisposable
     public void CancelAllOrders(MarketKey marketKey) => throw new InvalidOperationException();
     public void CloseAllPositions(MarketKey marketKey)
     {
+        foreach (Position position in Cache.PositionsOpen(marketKey: marketKey, strategyId: StrategyId))
+        {
+            ClosePosition(position);
+        }
+    }
+    public void ClosePosition(Position position)
+    {
         CloseRequests++;
-        OnClose?.Invoke();
+        OnClose?.Invoke(position);
     }
     public void PublishSignal(string name, decimal value) => Signals.Add(value);
     public void Emit(string nodeId, string kind, string message, IReadOnlyDictionary<string, string>? values = null) { }
@@ -130,7 +137,7 @@ internal sealed class NodeHarness : IStrategyServices, IDisposable
 
     private int _trade;
     public Action<Order>? OnSubmit { get; set; }
-    public Action? OnClose { get; set; }
+    public Action<Position>? OnClose { get; set; }
 
     public OrderFilled Fill(decimal change, decimal price, PositionId pid, int minute = 1, Order? order = null, StrategyId? owner = null)
     {
