@@ -902,7 +902,10 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             NeedsHistory(start, end, 7) ? OrderHistoryPath + "-archive" : OrderHistoryPath;
         await foreach (JsonElement o in ReportRows(path, query, "ordId", ct).ConfigureAwait(false))
         {
-            if (ParseOrder(o) is { } report)
+            if (ParseOrder(o) is { } report
+                && (marketKey is not { } wanted || report.MarketKey == wanted)
+                && (openOnly || ((start is not { } from || report.TsLast >= from)
+                    && (end is not { } to || report.TsLast <= to))))
             {
                 reports.Add(report);
             }

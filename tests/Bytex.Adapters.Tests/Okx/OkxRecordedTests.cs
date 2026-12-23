@@ -521,4 +521,39 @@ public sealed class OkxRecordedTests
             order, null, null, null, Guid.NewGuid(), _now), default);
         Assert.Equal("minimum size", Assert.Single(f.Sink.AllOrderEvents.OfType<OrderRejected>()).Reason);
     }
+
+    [Fact]
+    public async Task Order_status_reports_filter_locally_by_instrument_and_nanosecond_bounds()
+    {
+        using Fixture f = new();
+        await f.Client.Instruments.LoadAllAsync(default);
+        static object Row(string instId, string ordId, string state, long updatedMs) => new
+        {
+            instId, ordId, clOrdId = ordId, side = "buy", state,
+            ordType = "limit", px = "100", sz = "1", accFillSz = "0",
+            cTime = "1000", uTime = updatedMs.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        };
+        f.Reply = uri => uri.AbsolutePath.EndsWith("orders-pending", StringComparison.Ordinal)
+            ? OkxPayloads.Envelope(JsonSerializer.Serialize(new[]
+            {
+                Row("BTC-USDT", "btc-open", "live", 500),
+                Row("ETH-USDT", "eth-open", "live", 1500),
+            }))
+            : OkxPayloads.Envelope(JsonSerializer.Serialize(new[]
+            {
+                Row("BTC-USDT", "btc-before", "filled", 1000),
+                Row("BTC-USDT", "btc-in", "filled", 1001),
+                Row("BTC-USDT", "btc-after", "filled", 2001),
+                Row("ETH-USDT", "eth-in", "filled", 1500),
+            }));
+
+        var start = new UnixNanos(1_000_000_001L);
+        var end = new UnixNanos(2_000_999_999L);
+
+        var history = await f.Client.GenerateOrderStatusReportsAsync(_btc, start, end, openOnly: false, default);
+        var open = await f.Client.GenerateOrderStatusReportsAsync(_btc, start, end, openOnly: true, default);
+
+        Assert.Equal(["btc-in"], history.Select(r => r.VenueOrderId.Value));
+        Assert.Equal(["btc-open"], open.Select(r => r.VenueOrderId.Value));
+    }
 }
