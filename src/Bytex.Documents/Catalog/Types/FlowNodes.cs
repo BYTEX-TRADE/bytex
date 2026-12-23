@@ -141,7 +141,7 @@ internal static class FlowNodes
         public void LoadState(JsonElement state)
         {
             _count = state.TryGetProperty("count", out JsonElement c) && c.ValueKind == JsonValueKind.Number ? c.GetInt64() : 0;
-            _edge.Reset(state.TryGetProperty("previous", out JsonElement previous) && previous.GetBoolean());
+            _edge.Reset(state.TryGetProperty("previous", out JsonElement previous) && previous.ValueKind == JsonValueKind.True);
         }
 
         public override void Evaluate(EvalContext ctx)
