@@ -81,6 +81,21 @@ public class OnBalanceVolumeTests
     }
 
     [Fact]
+    public void A_quote_is_refused_instead_of_moving_the_reference_close()
+    {
+        OnBalanceVolume obv = new();
+        obv.Update(Make.Bar(high: 11m, low: 9m, close: 10m, volume: 100m));
+
+        // A quote has no traded volume to add or subtract. Feeding its mid price through as a raw value would
+        // move the reference close to 20, so the bar at 15 below would be signed as a down bar (-40) even
+        // though it closed above the previous bar's 10.
+        Assert.Throws<NotSupportedException>(() => obv.Update(Make.Quote(bid: 19m, ask: 21m)));
+
+        obv.Update(Make.Bar(high: 16m, low: 14m, close: 15m, volume: 40m));
+        Assert.Equal(40m, obv.Value);
+    }
+
+    [Fact]
     public void Reset_returns_the_running_total_to_zero()
     {
         OnBalanceVolume obv = new();
