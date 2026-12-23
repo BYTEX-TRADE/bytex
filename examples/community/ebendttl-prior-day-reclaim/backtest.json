@@ -1,0 +1,29 @@
+{
+  "engine": {
+    "runId": "ebendttl-prior-day-reclaim",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001", "environment": "backtest", "loadState": false, "saveState": false }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath",
+      "feeModel": { "kind": "percent", "rate": "0.001" },
+      "probSlippage": "1",
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider" },
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Prior-day low reclaim",
+      "payload": { "documentPath": "examples/community/ebendttl-prior-day-reclaim/strategy.json", "strategyId": "PriorDayReclaim-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
