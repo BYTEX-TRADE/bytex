@@ -1,0 +1,18 @@
+{
+  "engine": { "runId": "vahid-01-quiet-range-breakout", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "closePositionsAtEnd": true,
+  "venues": [
+    { "venue": "BINANCE", "accountType": "cash", "startingBalances": ["10000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Quiet-range breakout with trend filter",
+      "payload": { "documentPath": "./examples/community/vahid-01-quiet-range-breakout/strategy.json", "strategyId": "QuietBreakout-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
