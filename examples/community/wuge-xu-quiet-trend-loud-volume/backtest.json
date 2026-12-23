@@ -1,22 +1,22 @@
 {
-  "catalogPath": "examples/community/wuge-xu-quiet-trend-loud-volume/catalog",
-  "initialBalance": 10000,
-  "quoteAsset": "USDT",
-  "warmupBars": 300,
-  "instruments": [
+  "engine": { "traderId": "quiet-trend-loud-volume-backtest", "environment": "backtest" },
+  "venues": [
     {
-      "venue": "BINANCE",
-      "market": "spot",
-      "symbol": "BTCUSDT",
-      "series": { "step": 5, "aggregation": "minute" }
+      "id": "BINANCE",
+      "accounts": [
+        { "id": "main", "type": "cash", "startingBalances": ["10000 USDT"] }
+      ]
     }
   ],
+  "data": {
+    "catalog": "examples/community/wuge-xu-quiet-trend-loud-volume/catalog",
+    "candleSeries": ["bx-candle:v2/BINANCE/BTCUSDT/minute/5/last/provider"]
+  },
   "strategies": [
     {
       "id": "quiet-trend-loud-volume",
-      "kind": "document",
       "documentPath": "examples/community/wuge-xu-quiet-trend-loud-volume/strategy.json",
-      "parameters": {
+      "parameterOverrides": {
         "fastPeriod": 34,
         "slowPeriod": 89,
         "rsiPeriod": 14,
@@ -29,5 +29,6 @@
         "riskPercent": 1
       }
     }
-  ]
+  ],
+  "outputDirectory": "artifacts/backtests/quiet-trend-loud-volume"
 }
