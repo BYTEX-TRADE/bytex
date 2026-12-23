@@ -644,7 +644,9 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        if (ExpireIfDue(order, ts))
+        // An order the venue has not accepted before is placed now, when it arrives, not when its owner made it: one sent
+        // just before the close and arriving after it is an order for the next session.
+        if (ExpireIfDue(order, ts, placed: order.TsAccepted ?? ts))
         {
             return;
         }
@@ -987,11 +989,11 @@ internal sealed class OrderMatchingEngine
 
     private static bool Auction(Order order) => order.TimeInForce is TimeInForce.AtTheOpen or TimeInForce.AtTheClose;
 
-    private bool ExpireIfDue(Order order, UnixNanos now, UnixNanos? interior = null)
+    private bool ExpireIfDue(Order order, UnixNanos now, UnixNanos? interior = null, UnixNanos? placed = null)
     {
         UnixNanos at = interior ?? now;
         if ((order.ExpireTime is { } expiry && at >= expiry) ||
-            (order.TimeInForce == TimeInForce.Day && _session.HasEnded(order.TsAccepted ?? order.CreatedTime, at)))
+            (order.TimeInForce == TimeInForce.Day && _session.HasEnded(placed ?? order.TsAccepted ?? order.CreatedTime, at)))
         {
             Close(order);
             _host.OnExpired(order, now);
