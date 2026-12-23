@@ -1,0 +1,77 @@
+{
+  "schemaVersion": "2.0",
+  "id": "vahid-01-quiet-range-breakout",
+  "name": "Quiet-range breakout with trend filter",
+  "description": "Long-only BTCUSDT 1h. Buys a close above the prior 24-bar high only when Bollinger band width is below its own recent average (a quiet range) and price is above the 200-bar EMA. Risks a fixed share of the balance to a stop under the range low, then trails by ATR.",
+  "metadata": { "tags": ["breakout", "volatility", "trend-filter", "community"], "runMode": "constant", "marketRegime": "trending" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "hour", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "channel", "type": "int", "label": "Breakout channel (bars)", "value": "24", "min": "8", "max": "200", "step": "1" },
+    { "name": "trend", "type": "int", "label": "Trend EMA (bars)", "value": "200", "min": "50", "max": "500", "step": "10" },
+    { "name": "widthWindow", "type": "int", "label": "Band-width z-score window (bars)", "value": "120", "min": "30", "max": "500", "step": "10" },
+    { "name": "widthZ", "type": "decimal", "label": "Max band-width z-score", "value": "0", "min": "-2", "max": "11", "step": "0.25" },
+    { "name": "stopAtr", "type": "decimal", "label": "Stop buffer under range low (ATR)", "value": "0.5", "min": "0", "max": "3", "step": "0.25" },
+    { "name": "trailAtr", "type": "decimal", "label": "Trailing distance (ATR)", "value": "3", "min": "1", "max": "8", "step": "0.5" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (% of balance)", "value": "0.75", "min": "0.1", "max": "2", "step": "0.05" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "ema", "type": "ind.ema", "params": { "period": { "$param": "trend" } } },
+    { "id": "bb", "type": "ind.bbands", "params": { "period": 20, "k": 2 } },
+    { "id": "widthZ", "type": "ind.zscore", "params": { "period": { "$param": "widthWindow" } } },
+    { "id": "channel", "type": "ind.donchian", "params": { "period": { "$param": "channel" }, "excludeCurrent": true } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "buffer", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtr" } } },
+    { "id": "stopPrice", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "breakout", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "trendUp", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "quiet", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "widthZ" } } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": 12, "afterAnyClose": false } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": 2, "unit": "percentOfBalance" } },
+    { "id": "riskOk", "type": "cond.all" },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": 50 }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "price", "value": "0" } },
+        "target": { "unit": "none", "value": "0" },
+        "trail": { "enabled": true, "afterR": "1", "to": "atr", "value": { "$param": "trailAtr" } },
+        "timeStopBars": 0 } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "ema:bars" },
+    { "from": "bars:bars", "to": "bb:bars" },
+    { "from": "bars:bars", "to": "channel:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bb:width", "to": "widthZ:value" },
+    { "from": "atr:value", "to": "buffer:a" },
+    { "from": "channel:lower", "to": "stopPrice:a" },
+    { "from": "buffer:value", "to": "stopPrice:b" },
+    { "from": "bars:close", "to": "breakout:value" },
+    { "from": "channel:upper", "to": "breakout:reference" },
+    { "from": "bars:close", "to": "trendUp:a" },
+    { "from": "ema:value", "to": "trendUp:b" },
+    { "from": "widthZ:value", "to": "quiet:a" },
+    { "from": "cooldown:ok", "to": "riskOk:a" },
+    { "from": "dailyLoss:ok", "to": "riskOk:b" },
+    { "from": "breakout:out", "to": "entry:a" },
+    { "from": "trendUp:out", "to": "entry:b" },
+    { "from": "quiet:out", "to": "entry:c" },
+    { "from": "riskOk:out", "to": "entry:d" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "stopPrice:value", "to": "buy:stop" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "stopPrice:value", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Looking for a breakout", "nodes": ["breakout", "trendUp", "quiet", "riskOk", "entry"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
