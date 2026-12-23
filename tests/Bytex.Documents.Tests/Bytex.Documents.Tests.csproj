@@ -14,6 +14,7 @@
     <ProjectReference Include="../../src/Bytex.Documents/Bytex.Documents.csproj" />
     <!-- The worked example of plugin-supplied node types is tested, not just shipped. -->
     <ProjectReference Include="../../examples/Bytex.Examples.Nodes/Bytex.Examples.Nodes.csproj" />
+    <ProjectReference Include="../../examples/Bytex.Examples.AssetFeed/Bytex.Examples.AssetFeed.csproj" />
   </ItemGroup>
 
   <ItemGroup>
