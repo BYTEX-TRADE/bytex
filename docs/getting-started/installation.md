@@ -6,6 +6,39 @@ on Ubuntu, Windows and macOS. For x64 or ARM64 deployments, test your
 particular operating system and CPU combination with the adapters and
 storage providers you use. Each CI job covers one runner architecture.
 
+## Install the SDK
+
+Install the .NET 10 SDK with a package manager, an installer or the official
+install script, then check that `dotnet --version` prints a 10.0.x version.
+
+| Platform | Route |
+|---|---|
+| Windows | `winget install Microsoft.DotNet.SDK.10`, or the [.NET 10 download page](https://dotnet.microsoft.com/download/dotnet/10.0) |
+| macOS | the [.NET 10 download page](https://dotnet.microsoft.com/download/dotnet/10.0), which has installers for Apple silicon and Intel |
+| Linux | your distribution's `dotnet-sdk-10.0` package if it provides one, [Microsoft's package feed](https://learn.microsoft.com/dotnet/core/install/linux), or the install script below |
+
+Without administrator rights, use the install script instead:
+
+```bash
+curl -fsSL https://dot.net/v1/dotnet-install.sh -o dotnet-install.sh
+bash dotnet-install.sh --channel 10.0
+export PATH="$HOME/.dotnet:$PATH"
+```
+
+On Windows, run `dotnet-install.ps1` from
+`https://dot.net/v1/dotnet-install.ps1` with `-Channel 10.0`. The script
+installs to `$HOME/.dotnet` on Linux and macOS and to
+`%LOCALAPPDATA%\Microsoft\dotnet` on Windows, so add that directory to `PATH`
+when it is not already there.
+
+The download is about 250 MB and needs about 1 GB free while extracting. If
+`/tmp` is a small tmpfs, point `TMPDIR` at a directory with space before
+running the script.
+
+The repository's `global.json` pins SDK `10.0.100` with
+`rollForward: latestFeature`, so a later 10.0.x SDK such as `10.0.405` is
+accepted. A .NET 11 SDK is not.
+
 ## From source
 
 To try an example without waiting for a package feed, clone the public
