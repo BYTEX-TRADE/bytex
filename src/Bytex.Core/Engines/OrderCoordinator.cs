@@ -643,7 +643,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         if (marketKey is { } id)
         {
-            Review(id);
+            Review(id, message as Bar?);
         }
     }
 
@@ -652,7 +652,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     /// time has passed, and forgotten if it is no longer this engine's to release - a cancelled order leaves through
     /// the cancel path, which needs no venue because nothing was ever sent.
     /// </summary>
-    private void Review(MarketKey marketKey)
+    private void Review(MarketKey marketKey, Bar? bar = null)
     {
         if (!_emulated.TryGetValue(marketKey, out HashSet<ClientOrderId>? held) || held.Count == 0)
         {
@@ -677,7 +677,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 continue;
             }
 
-            if (Touched(order) is { } price)
+            if (((bar is { } range ? TouchedWithin(order, range) : null) ?? Touched(order)) is { } price)
             {
                 ClientId? selected = order.Events.OfType<OrderEmulated>().LastOrDefault()?.ExecutionClient;
                 if (selected is { } client && !_clients.ContainsKey(client))
@@ -697,6 +697,32 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     /// through it; an if-touched order is the mirror, reached when the market comes back to it. Which price counts is
     /// what the order asked for: the last trade, the side of the book it would have to cross, the mark, or the index.
     /// </summary>
+    /// <summary>
+    /// The price at which a bar of last trades reached a held order's trigger, or null. A bar is every trade of its
+    /// interval, not only its close: a sell stop under a bar's low was traded through even when the bar closed above
+    /// it, which is how the venue itself reads the same bar. Only an order held since before the bar began is judged on
+    /// its range, so a low printed before the order existed cannot set it off.
+    /// </summary>
+    private Price? TouchedWithin(Order order, Bar bar)
+    {
+        if (order.EmulationTrigger != TriggerType.LastPrice || order.TriggerPrice is not { } trigger || bar.IsRevision
+            || bar.CandleSeries.Spec.PriceType != PriceType.Last || !bar.CandleSeries.Spec.IsTimeAggregated
+            || order.Events.OfType<OrderEmulated>().LastOrDefault() is not { } held
+            || held.EventTime.Value > bar.EventTime.Value - bar.CandleSeries.Spec.IntervalNanos)
+        {
+            return null;
+        }
+
+        // A buy stop and a sell if-touched are reached by the market rising to the trigger, the others by it falling.
+        bool rising = order.Type is OrderType.StopMarket or OrderType.StopLimit ? order.IsBuy : !order.IsBuy;
+        if (rising)
+        {
+            return bar.High.Value >= trigger.Value ? (bar.Open.Value >= trigger.Value ? bar.Open : trigger) : null;
+        }
+
+        return bar.Low.Value <= trigger.Value ? (bar.Open.Value <= trigger.Value ? bar.Open : trigger) : null;
+    }
+
     private Price? Touched(Order order)
     {
         if (order.TriggerPrice is not { } trigger)
