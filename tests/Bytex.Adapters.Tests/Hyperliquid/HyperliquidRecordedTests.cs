@@ -383,4 +383,51 @@ public sealed class HyperliquidRecordedTests
                 else { Assert.IsType<OrderModifyRejected>(e); }
             });
     }
+
+    [Theory]
+    [InlineData(TimeInForce.Gtd)]
+    [InlineData(TimeInForce.Day)]
+    [InlineData(TimeInForce.AtTheOpen)]
+    [InlineData(TimeInForce.AtTheClose)]
+    public async Task Unsupported_time_in_force_is_rejected_instead_of_silently_downgraded_to_gtc(TimeInForce tif)
+    {
+        using Fixture f = new();
+        await f.Exec.Instruments.LoadAllAsync(CancellationToken.None);
+        UnixNanos? expire = tif == TimeInForce.Gtd ? UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow.AddHours(1)) : null;
+        LimitOrder order = f.Orders.Limit(_btc, OrderSide.Buy, new Quantity(0.1m, 5), new Price(83000m, 1), timeInForce: tif, expireTime: expire);
+        f.Runtime.TradingRuntime.Cache.AddOrder(order);
+
+        await f.Exec.SubmitOrderAsync(
+            new SubmitOrder(order.ModuleHostId, _strategy, order, null, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.Empty(f.Writes);
+        Assert.IsType<OrderRejected>(Assert.Single(f.Events.AllOrderEvents));
+    }
+
+    [Fact]
+    public async Task Post_only_ioc_limit_and_trigger_post_only_or_ioc_orders_are_rejected()
+    {
+        using Fixture f = new();
+        await f.Exec.Instruments.LoadAllAsync(CancellationToken.None);
+
+        Order[] invalid =
+        [
+            f.Orders.Limit(_btc, OrderSide.Buy, new Quantity(0.1m, 5), new Price(83000m, 1), timeInForce: TimeInForce.Ioc, postOnly: true),
+            f.Orders.StopLimit(_btc, OrderSide.Sell, new Quantity(0.1m, 5), new Price(80000m, 1), new Price(80500m, 1), postOnly: true),
+            f.Orders.StopLimit(_btc, OrderSide.Sell, new Quantity(0.1m, 5), new Price(80000m, 1), new Price(80500m, 1), timeInForce: TimeInForce.Ioc),
+            f.Orders.StopMarket(_btc, OrderSide.Sell, new Quantity(0.1m, 5), new Price(80500m, 1), timeInForce: TimeInForce.Ioc),
+        ];
+
+        foreach (Order order in invalid)
+        {
+            f.Runtime.TradingRuntime.Cache.AddOrder(order);
+            await f.Exec.SubmitOrderAsync(
+                new SubmitOrder(order.ModuleHostId, _strategy, order, null, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+                CancellationToken.None);
+        }
+
+        Assert.Empty(f.Writes);
+        Assert.Equal(invalid.Length, f.Events.AllOrderEvents.OfType<OrderRejected>().Count());
+    }
 }

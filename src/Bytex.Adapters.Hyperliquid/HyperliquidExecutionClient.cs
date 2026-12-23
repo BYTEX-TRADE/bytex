@@ -592,14 +592,25 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     private async Task<HyperliquidOrderWire?> WireAsync(Order order, Instrument instrument, Quantity quantity, Price? price, Price? trigger, CancellationToken ct)
     {
         HyperliquidAsset asset = HyperliquidAsset.Of(instrument);
-        if (order.TimeInForce == TimeInForce.Fok)
-        {
-            throw new NotSupportedException("Hyperliquid does not support fill-or-kill (Fok) orders.");
-        }
         bool isTrigger = order.Type is OrderType.StopMarket or OrderType.StopLimit or OrderType.MarketIfTouched or OrderType.LimitIfTouched;
         if (order.Type is not (OrderType.Market or OrderType.Limit) && !isTrigger)
         {
             throw new NotSupportedException($"order type {order.Type} is not supported by Hyperliquid");
+        }
+
+        if (order.TimeInForce is not (TimeInForce.Gtc or TimeInForce.Ioc))
+        {
+            throw new NotSupportedException($"Hyperliquid does not support {order.TimeInForce} time in force.");
+        }
+
+        if (order.IsPostOnly && (order.Type != OrderType.Limit || order.TimeInForce != TimeInForce.Gtc))
+        {
+            throw new NotSupportedException($"Hyperliquid only supports post-only (Alo) on GTC limit orders, not {order.Type} with {order.TimeInForce}.");
+        }
+
+        if (isTrigger && order.TimeInForce != TimeInForce.Gtc)
+        {
+            throw new NotSupportedException($"Hyperliquid trigger orders do not support {order.TimeInForce} time in force.");
         }
 
         decimal limitPrice;
