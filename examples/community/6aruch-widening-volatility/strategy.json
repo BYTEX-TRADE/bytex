@@ -1,0 +1,82 @@
+{
+  "schemaVersion": "2.0",
+  "id": "6aruch-widening-volatility",
+  "name": "Widening volatility trend continuation",
+  "description": "Takes a long continuation signal only when price crosses above the fast EMA, the fast EMA is above the slow EMA, their percentage gap is widening, and ATR as a percentage of price clears a minimum. Exits on a bearish EMA cross or a protective ATR stop, 2R target, and breakeven trail.",
+  "metadata": {
+    "template": false,
+    "tags": ["trend", "volatility-filter", "community"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "hour", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "fastPeriod", "type": "int", "label": "Fast EMA period", "value": "12", "min": "2", "max": "200", "step": "1" },
+    { "name": "slowPeriod", "type": "int", "label": "Slow EMA period", "value": "36", "min": "3", "max": "400", "step": "1" },
+    { "name": "wideningLookback", "type": "int", "label": "Gap widening lookback (bars)", "value": "3", "min": "1", "max": "100", "step": "1" },
+    { "name": "minimumAtrPercent", "type": "decimal", "label": "Minimum ATR (% of price)", "value": "0.08", "min": "0.01", "max": "5", "step": "0.01" },
+    { "name": "sizeBtc", "type": "decimal", "label": "Trade size (BTC)", "value": "0.05", "min": "0.00001", "max": "10", "step": "0.01" },
+    { "name": "stopAtr", "type": "decimal", "label": "Initial stop (ATR multiples)", "value": "1.5", "min": "0.1", "max": "10", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Target (R multiples)", "value": "2", "min": "0.1", "max": "20", "step": "0.1" },
+    { "name": "trailAfterR", "type": "decimal", "label": "Move stop to breakeven after (R)", "value": "1", "min": "0.1", "max": "20", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "fast", "type": "ind.ema", "params": { "period": { "$param": "fastPeriod" } } },
+    { "id": "slow", "type": "ind.ema", "params": { "period": { "$param": "slowPeriod" } } },
+    { "id": "gap", "type": "ind.distance", "params": { "unit": "percent" } },
+    { "id": "gapSlope", "type": "ind.slope", "params": { "lookback": { "$param": "wideningLookback" }, "percent": false } },
+    { "id": "gapWidening", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "trendAligned", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "priceReclaim", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "atrRatio", "type": "ind.math", "params": { "op": "divide" } },
+    { "id": "atrPercent", "type": "ind.math", "params": { "op": "multiply", "value": "100" } },
+    { "id": "volatilityEnough", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "minimumAtrPercent" } } },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": { "$param": "sizeBtc" }, "maxNotional": "5000", "maxPercentOfBalance": "25" }, "onlyWhenFlat": true } },
+    { "id": "bearishCross", "type": "cond.cross", "params": { "direction": "below", "confirm": "barClose" } },
+    { "id": "closeOnReversal", "type": "act.close" },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopAtr" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": { "$param": "trailAfterR" }, "to": "breakeven", "value": "0" },
+        "timeStopBars": 0
+      } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "fast:bars" },
+    { "from": "bars:bars", "to": "slow:bars" },
+    { "from": "fast:value", "to": "gap:value" },
+    { "from": "slow:value", "to": "gap:reference" },
+    { "from": "gap:value", "to": "gapSlope:value" },
+    { "from": "gapSlope:value", "to": "gapWidening:a" },
+    { "from": "fast:value", "to": "trendAligned:a" },
+    { "from": "slow:value", "to": "trendAligned:b" },
+    { "from": "bars:close", "to": "priceReclaim:value" },
+    { "from": "fast:value", "to": "priceReclaim:reference" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "atr:value", "to": "atrRatio:a" },
+    { "from": "bars:close", "to": "atrRatio:b" },
+    { "from": "atrRatio:value", "to": "atrPercent:a" },
+    { "from": "atrPercent:value", "to": "volatilityEnough:a" },
+    { "from": "priceReclaim:out", "to": "entry:a" },
+    { "from": "trendAligned:out", "to": "entry:b" },
+    { "from": "gapWidening:out", "to": "entry:c" },
+    { "from": "volatilityEnough:out", "to": "entry:d" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "fast:value", "to": "bearishCross:value" },
+    { "from": "slow:value", "to": "bearishCross:reference" },
+    { "from": "bearishCross:out", "to": "closeOnReversal:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "repeat": { "enabled": true }
+}

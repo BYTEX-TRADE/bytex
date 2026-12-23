@@ -21,24 +21,34 @@ internal static class Program
             case "write-sample-catalog":
                 return WriteSampleCatalog(args.Skip(1).ToArray());
             default:
-                Console.WriteLine("Unknown example. Available: backtest-ema-cross, write-sample-catalog <path> [bars]");
+                Console.WriteLine("Unknown example. Available: backtest-ema-cross, write-sample-catalog <path> [bars] [minute|hour] [seed] [startPrice] [venue]");
                 return 1;
         }
     }
 
     /// <summary>
-    /// Writes the sample instrument and synthetic minute bars into a catalog so the CLI can run a backtest from configuration.
+    /// Writes a sample instrument and synthetic bars into a catalog so the CLI can run a backtest from configuration.
     /// </summary>
     private static int WriteSampleCatalog(string[] args)
     {
         string path = args.Length > 0 ? args[0] : "catalog";
         int bars = args.Length > 1 ? int.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture) : 5_000;
-        Instrument instrument = TestData.BtcUsdt();
-        CandleSeries candleSeries = new(instrument.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+        string aggregation = args.Length > 2 ? args[2].ToLowerInvariant() : "minute";
+        SamplingMethod samplingMethod = aggregation switch
+        {
+            "minute" => SamplingMethod.Minute,
+            "hour" => SamplingMethod.Hour,
+            _ => throw new ArgumentException($"Unsupported sample aggregation '{aggregation}'. Expected 'minute' or 'hour'."),
+        };
+        int seed = args.Length > 3 ? int.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture) : 7;
+        decimal startPrice = args.Length > 4 ? decimal.Parse(args[4], System.Globalization.CultureInfo.InvariantCulture) : 50_000m;
+        Venue venue = new(args.Length > 5 ? args[5] : "SIM");
+        Instrument instrument = TestData.BtcUsdt(venue);
+        CandleSeries candleSeries = new(instrument.Id, new SamplingRule(1, samplingMethod, PriceType.Last));
         Bytex.Data.MarketArchive catalog = new(path);
         catalog.WriteInstrumentsAsync([instrument]).GetAwaiter().GetResult();
-        catalog.WriteBarsAsync(TestData.RandomWalkBars(instrument, candleSeries, bars)).GetAwaiter().GetResult();
-        Console.WriteLine($"Wrote {instrument.Id} and {bars} bars of {candleSeries} to {catalog.RootPath}");
+        catalog.WriteBarsAsync(TestData.RandomWalkBars(instrument, candleSeries, bars, startPrice, seed)).GetAwaiter().GetResult();
+        Console.WriteLine($"Wrote {instrument.Id} and {bars} {aggregation} bars of {candleSeries} to {catalog.RootPath} (seed {seed}, start price {startPrice})");
         return 0;
     }
 
