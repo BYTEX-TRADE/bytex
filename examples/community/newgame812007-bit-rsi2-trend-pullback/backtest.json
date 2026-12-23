@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "rsi2-trend-pullback", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "BINANCE", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "RSI(2) pullback in an uptrend",
+      "payload": { "documentPath": "./examples/community/newgame812007-bit-rsi2-trend-pullback/strategy.json", "strategyId": "Rsi2Pullback-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
