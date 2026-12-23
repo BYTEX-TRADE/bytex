@@ -357,7 +357,11 @@ public sealed class OkxInstrumentProvider : InstrumentProviderBase
             SizeIncrement = new Quantity(lot, sizePrecision),
             MinQuantity = minimum > 0m ? new Quantity(minimum, sizePrecision) : null,
             MaxQuantity = maxLimitSize > 0m ? new Quantity(maxLimitSize, sizePrecision) : null,
-            MaxNotional = maxLimitAmount > 0m ? new Money(maxLimitAmount, quote) : null,
+
+            // The venue publishes maxLmtAmt as a USD amount on every pair, so it is a cap in the quote currency only
+            // where the quote is a dollar. On BTC-TRY or ETH-BTC it cannot be restated without a price, and stating it
+            // unconverted would cap BTC-TRY at 20 million lira and ETH-BTC at 20 million bitcoin.
+            MaxNotional = maxLimitAmount > 0m && IsDollar(quote) ? new Money(maxLimitAmount, quote) : null,
 
             // The venue publishes no per-instrument fee on any market, only the account's tier, so the family's
             // published rate stands until an account is read. Stated here rather than left at zero: a backtest on a
@@ -374,6 +378,9 @@ public sealed class OkxInstrumentProvider : InstrumentProviderBase
             CreatedTime = now,
         });
     }
+
+    /// <summary>Whether amounts the venue publishes in US dollars can stand as amounts of this quote currency.</summary>
+    private static bool IsDollar(Currency quote) => quote.Code is "USD" or "USDT" or "USDC";
 
     /// <summary>
     /// A perpetual or a dated contract. The two differ in three things and nothing else: the class, whether there is
