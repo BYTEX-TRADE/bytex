@@ -382,4 +382,26 @@ internal static class Reference
 
         return (low + high) / 2m;
     }
+
+    /// <summary>
+    /// Hutson's TRIX: 1-period percentage rate of change of EMA(EMA(EMA(x, period))).
+    /// Undefined on bar 0 (no prior EMA3), before warm-up (i &lt; period - 1), or whenever prior EMA3 is zero.
+    /// </summary>
+    public static decimal?[] Trix(IReadOnlyList<decimal> x, int period)
+    {
+        decimal[] ema1 = EmaSeededWithFirstValue(x, period);
+        decimal[] ema2 = EmaSeededWithFirstValue(ema1, period);
+        decimal[] ema3 = EmaSeededWithFirstValue(ema2, period);
+        decimal?[] result = new decimal?[x.Count];
+        int firstReady = Math.Max(1, period - 1);
+        for (int i = firstReady; i < x.Count; i++)
+        {
+            if (ema3[i - 1] != 0m)
+            {
+                result[i] = (ema3[i] - ema3[i - 1]) / ema3[i - 1] * 100m;
+            }
+        }
+
+        return result;
+    }
 }
