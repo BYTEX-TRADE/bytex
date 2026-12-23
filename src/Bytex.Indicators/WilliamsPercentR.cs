@@ -1,4 +1,4 @@
-using Bytex.Core;
+using Bytex.Core.Model;
 
 namespace Bytex.Indicators;
 
@@ -9,24 +9,28 @@ namespace Bytex.Indicators;
 /// </summary>
 public sealed class WilliamsPercentR : Indicator
 {
+    public const int DefaultPeriod = 14;
+
+    private readonly int _period;
     private readonly RollingWindow _highs;
     private readonly RollingWindow _lows;
 
-    public WilliamsPercentR(int period = 14)
+    public WilliamsPercentR(int period = DefaultPeriod)
         : base($"WILLR({period})")
     {
-        Period = Guard.Period(period);
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _period = period;
         _highs = new RollingWindow(period);
         _lows = new RollingWindow(period);
     }
 
-    public int Period { get; }
+    public int Period => _period;
 
     public decimal Value { get; private set; }
 
     protected override void UpdateRaw(decimal value) => UpdateBar(value, value, value);
 
-    public override void Update(Bar bar) => UpdateBar(bar.High, bar.Low, bar.Close);
+    public override void Update(Bar bar) => UpdateBar(bar.High.Value, bar.Low.Value, bar.Close.Value);
 
     private void UpdateBar(decimal high, decimal low, decimal close)
     {
@@ -50,8 +54,8 @@ public sealed class WilliamsPercentR : Indicator
     public override void Reset()
     {
         base.Reset();
-        _highs.Reset();
-        _lows.Reset();
+        _highs.Clear();
+        _lows.Clear();
         Value = 0m;
     }
 }
