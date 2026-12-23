@@ -82,7 +82,7 @@ internal sealed class ProbeStrategy : Strategy
 
     public OrderFactory Orders => OrderFactory;
 
-    public void Submit(Order order) => SubmitOrder(order);
+    public void Submit(Order order, ClientId? clientId = null) => SubmitOrder(order, null, clientId);
 
     public void Close(Position position) => ClosePosition(position);
 
