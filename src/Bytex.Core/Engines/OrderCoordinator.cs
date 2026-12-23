@@ -899,7 +899,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         // The venue has answered for this order, so it is no longer the engine's to cancel on its own.
         _routed.Remove(order.ClientOrderId);
-        if (e is OrderCancelRejected && !order.IsOpen && !order.IsClosed && _cache.IsOrderPendingCancelLocal(order.ClientOrderId))
+        if (e is OrderCancelRejected && NotYetAtVenue(order) && _cache.IsOrderPendingCancelLocal(order.ClientOrderId))
         {
             // The cancel overtook the order it belongs to: the venue refused it because it had nothing under that id
             // yet. The order is still coming, so the cancel is owed to it.
@@ -939,6 +939,15 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 order.VenueOrderId, null, Guid.NewGuid(), Clock.Timestamp));
         }
     }
+
+    /// <summary>
+    /// Not yet acknowledged by the venue. An order whose client announced the cancel with OrderPendingCancel is
+    /// PendingCancel, which counts as open, yet the venue may still never have seen it.
+    /// </summary>
+    private static bool NotYetAtVenue(Order order) =>
+        (order.IsActiveLocal || order.Status is OrderStatus.Submitted or OrderStatus.PendingCancel)
+        && order.TsAccepted is null
+        && order.FilledQuantity.IsZero;
 
     /// <summary>
     /// Applies the event to the order. False when the order refused it, and then nothing is published: a strategy that
