@@ -1,0 +1,268 @@
+{
+  "schemaVersion": "2.0",
+  "id": "briantrivo-keltner-mfi-regime",
+  "name": "Keltner MFI Pullback Regime",
+  "description": "Enters long on bull-regime pullbacks when EMA(20) sits above EMA(89), price reclaims above the lower Keltner Channel band, Money Flow Index confirms volume-weighted buying support, and cooldown clears; manages exits with an ATR-anchored stop, 2R target, 1R breakeven trail, and 120-bar time stop.",
+  "metadata": {
+    "template": false,
+    "tags": ["trend", "pullback", "keltner", "mfi", "risk-managed"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "kcPeriod",
+      "type": "int",
+      "label": "Keltner EMA period",
+      "value": "20",
+      "min": "5",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "kcWidth",
+      "type": "decimal",
+      "label": "Keltner band multiplier (ATR)",
+      "value": "1.0",
+      "min": "0.2",
+      "max": "5.0",
+      "step": "0.1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "3",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "trendPeriod",
+      "type": "int",
+      "label": "Slow regime EMA period",
+      "value": "89",
+      "min": "20",
+      "max": "400",
+      "step": "1"
+    },
+    {
+      "name": "mfiPeriod",
+      "type": "int",
+      "label": "MFI period",
+      "value": "14",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "mfiFloor",
+      "type": "decimal",
+      "label": "Minimum MFI confirmation",
+      "value": "35",
+      "min": "10",
+      "max": "70",
+      "step": "1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after exit (bars)",
+      "value": "5",
+      "min": "0",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "stopAtrMult",
+      "type": "decimal",
+      "label": "Stop buffer below Keltner lower (ATR)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "tradeSize",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.5",
+      "min": "0.01",
+      "max": "10",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "kc",
+      "type": "ind.keltner",
+      "params": {
+        "period": { "$param": "kcPeriod" },
+        "k": { "$param": "kcWidth" },
+        "atrPeriod": { "$param": "atrPeriod" }
+      }
+    },
+    {
+      "id": "trendEma",
+      "type": "ind.ema",
+      "params": {
+        "period": { "$param": "trendPeriod" }
+      }
+    },
+    {
+      "id": "mfi",
+      "type": "ind.mfi",
+      "params": {
+        "period": { "$param": "mfiPeriod" }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": { "$param": "atrPeriod" }
+      }
+    },
+    {
+      "id": "reclaim",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "bullRegime",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "mfiOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": { "$param": "mfiFloor" }
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": { "$param": "cooldownBars" },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": { "$param": "tradeSize" }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": { "$param": "stopAtrMult" }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 120
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "kc:bars" },
+    { "from": "bars:bars", "to": "trendEma:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "reclaim:value" },
+    { "from": "kc:lower", "to": "reclaim:reference" },
+    { "from": "kc:middle", "to": "bullRegime:a" },
+    { "from": "trendEma:value", "to": "bullRegime:b" },
+    { "from": "mfi:value", "to": "mfiOk:a" },
+    { "from": "reclaim:out", "to": "entry:a" },
+    { "from": "bullRegime:out", "to": "entry:b" },
+    { "from": "mfiOk:out", "to": "entry:c" },
+    { "from": "cooldown:ok", "to": "entry:d" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "kc:lower", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": ["reclaim", "bullRegime", "mfiOk", "entry"],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
