@@ -1041,7 +1041,15 @@ public sealed class TradingNode : IAsyncDisposable
             }).ConfigureAwait(false);
 
             // Give venues a moment to acknowledge.
-            await Task.Delay(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                // A caller out of time to wait has not asked for half a stop: the cancels and closes are already sent,
+                // so the stop goes on without the pause rather than leaving the strategies running.
+            }
         }
 
         if (_displayPrices.Count > 0)
