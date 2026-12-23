@@ -143,7 +143,7 @@ public class VolumeWeightedAveragePriceTests
         for (int i = 0; i < Series.Bars.Length; i++)
         {
             Ohlcv bar = Series.Bars[i];
-            vwap.Update(Make.Bar(bar, Day1.AddNanos(i * UnixNanos.NanosPerMinute)));
+            vwap.Update(Make.Bar(bar, Day1.AddNanos((i + 1) * UnixNanos.NanosPerMinute)));
             priceVolume += (bar.High + bar.Low + bar.Close) / 3m * bar.Volume;
             volume += bar.Volume;
 

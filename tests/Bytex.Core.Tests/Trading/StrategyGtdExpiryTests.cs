@@ -132,4 +132,46 @@ public class StrategyGtdExpiryTests
         Assert.Equal(0, unmanaged.Clock.TimerCount);
         Assert.Equal(0, managed.Clock.TimerCount);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Restart_recovers_expired_and_future_deadlines(bool expired)
+    {
+        using TradingRuntimeHarness h = new();
+        var strategy = h.StartWithStrategy(Config());
+        LimitOrder order = SubmitGtd(h, strategy);
+        strategy.Stop();
+        if (expired)
+        {
+            h.Clock.AdvanceAndRun(Expiry);
+        }
+        else
+        {
+            h.Clock.CancelTimers();
+        }
+
+        Assert.Empty(h.Client.Commands);
+        strategy.Start();
+        if (!expired)
+        {
+            Assert.Empty(h.Client.Commands);
+        }
+
+        h.Clock.AdvanceAndRun(Expiry + TimeSpan.FromMinutes(1));
+        Assert.Equal(order.ClientOrderId, Assert.Single(h.Client.Received<CancelOrder>()).ClientOrderId);
+    }
+
+    [Fact]
+    public void Explicitly_dropped_expiry_stays_disabled_on_restart()
+    {
+        using TradingRuntimeHarness h = new();
+        var strategy = h.StartWithStrategy(Config());
+        var order = SubmitGtd(h, strategy);
+        strategy.DoCancelGtdExpiry(order);
+        strategy.Stop();
+        h.Clock.AdvanceAndRun(Expiry);
+        strategy.Start();
+        Assert.Empty(h.Client.Commands);
+    }
 }

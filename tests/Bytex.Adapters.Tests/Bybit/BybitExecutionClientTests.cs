@@ -80,9 +80,12 @@ public sealed class BybitExecutionClientTests
     }
 
     [Theory]
-    [InlineData("market-buy", "category=spot;symbol=BTCUSDT;side=Buy;orderType=Market;qty=0.5", "marketUnit;reduceOnly")]
+    [InlineData("market-buy", "category=spot;symbol=BTCUSDT;side=Buy;orderType=Market;qty=0.5;marketUnit=baseCoin", "reduceOnly")]
     [InlineData("market-buy-quote-quantity", "category=spot;orderType=Market;qty=100;marketUnit=quoteCoin", "price")]
-    [InlineData("stop-market-sell", "category=spot;orderType=Market;triggerPrice=24000;orderFilter=StopOrder", "reduceOnly")]
+    [InlineData("stop-market-sell", "category=spot;orderType=Market;triggerPrice=24000;orderFilter=StopOrder;marketUnit=baseCoin", "reduceOnly")]
+    [InlineData("stop-market-buy-mark", "category=spot;orderType=Market;orderFilter=StopOrder;marketUnit=baseCoin", "reduceOnly")]
+    [InlineData("market-if-touched-sell", "category=spot;orderType=Market;orderFilter=StopOrder;marketUnit=baseCoin", "reduceOnly")]
+    [InlineData("limit-gtc", "category=spot;orderType=Limit", "marketUnit")]
     public async Task Spot_orders_carry_the_spot_category_and_spot_only_fields(string kind, string expected, string absent)
     {
         await using BybitExecRig rig = new(BybitProductType.Spot);
@@ -190,7 +193,9 @@ public sealed class BybitExecutionClientTests
 
         await rig.Client.CancelAllOrdersAsync(new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, BybitExecRig.Strategy, rig.Instrument.Id, null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None).WaitAsync(Wait.Timeout);
 
-        BybitExecRig.AssertBody(Assert.Single(rig.Server.Requests), "category=spot;symbol=BTCUSDT", string.Empty);
+        Assert.Collection(rig.Server.Requests,
+            r => BybitExecRig.AssertBody(r, "category=spot;symbol=BTCUSDT", "orderFilter"),
+            r => BybitExecRig.AssertBody(r, "category=spot;symbol=BTCUSDT;orderFilter=StopOrder", string.Empty));
     }
 
     // ----- Private stream -----
@@ -564,7 +569,10 @@ public sealed class BybitExecutionClientTests
         Assert.Equal(new Money(0.006m, Currencies.USDT), fill.Commission);
         Assert.Equal(LiquiditySide.Maker, fill.LiquiditySide);
         Assert.Equal(1_672_282_722_429_000_000L, fill.EventTime.Value);
-        Assert.Equal("1672000000000", Assert.Single(rig.Server.RequestsTo("/v5/execution/list")).Query("startTime"));
+        var executions = rig.Server.RequestsTo("/v5/execution/list");
+        Assert.Equal("1672000000000", executions[0].Query("startTime"));
+        Assert.Equal("1700000000000", executions[^1].Query("endTime"));
+        Assert.All(executions, BybitExecRig.AssertSigned);
 
         PositionStatusReport position = Assert.Single(status.PositionReports);
         Assert.Equal(PositionSide.Short, position.PositionSide);

@@ -43,6 +43,18 @@ public sealed class MarginModelAgreementTests
         .Run();
 
     [Fact]
+    public void Adding_to_a_position_requires_the_tier_of_the_final_size()
+    {
+        using SimHarness sim = SimHarness.Perp(Options(Tiers(), bypassRisk: true));
+        sim.Quote(1000, 50_000m, 50_000m)
+            .At(1200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1.5m))))
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1.5m))))
+            .Quote(2000, 50_000m, 50_000m).Run();
+        Assert.Single(sim.Events.OfType<OrderRejected>());
+        Assert.Equal(1.5m, sim.Exchange.NetPosition(sim.Id));
+    }
+
+    [Fact]
     public void The_flat_rate_lets_an_order_through_that_a_tier_would_not()
     {
         // 147 000 at a twentieth is 7 350, which a 20 000 balance covers easily.

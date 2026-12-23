@@ -65,8 +65,9 @@ internal sealed class ProbeStrategy : Strategy
 {
     private readonly Journal _journal;
 
-    public ProbeStrategy(string id = "Probe-001", Journal? journal = null, IReadOnlyList<MarketKey>? claims = null)
-        : base(new StrategyConfig { StrategyId = new StrategyId(id), ExternalOrderClaims = claims ?? [] })
+    public ProbeStrategy(string id = "Probe-001", Journal? journal = null, IReadOnlyList<MarketKey>? claims = null, bool compact = false)
+        : base(new StrategyConfig { StrategyId = new StrategyId(id), ExternalOrderClaims = claims ?? [],
+            OrderIdTag = compact ? "CPT" : null, UseHyphensInClientOrderIds = !compact })
     {
         _journal = journal ?? new Journal();
     }

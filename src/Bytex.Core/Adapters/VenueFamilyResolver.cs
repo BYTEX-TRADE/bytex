@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -56,6 +57,7 @@ public sealed class VenueFamilyResolver
             return null;
         }
 
+        ExceptionDispatchInfo? firstFailure = null;
         foreach (VenueFamily family in _venue.Families)
         {
             if (!family.Capabilities.LoadOneInstrument)
@@ -75,6 +77,7 @@ public sealed class VenueFamilyResolver
                 // A family that could not be asked is not a family that answered no. Carry on to the next one and
                 // let the caller see "no family has it" only when every family really was asked and said so - a
                 // venue being briefly unreachable must not read as an instrument that does not exist.
+                firstFailure ??= ExceptionDispatchInfo.Capture(e);
                 continue;
             }
 
@@ -84,6 +87,7 @@ public sealed class VenueFamilyResolver
             }
         }
 
+        firstFailure?.Throw();
         return null;
     }
 

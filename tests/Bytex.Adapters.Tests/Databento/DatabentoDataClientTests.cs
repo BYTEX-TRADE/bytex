@@ -34,6 +34,82 @@ public sealed class DatabentoDataClientTests
         "ts_event,rtype,publisher_id,instrument_id,open,high,low,close,volume\n" +
         "1704067200000000000,34,1,42,4750000000000,4752000000000,4749000000000,4751000000000,1234\n";
 
+    [Fact]
+    public async Task History_includes_the_close_at_start_and_excludes_a_forming_bar()
+    {
+        const long start = 1_704_067_260_000_000_000;
+        long forming = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * UnixNanos.NanosPerMillisecond;
+        string csv = BarsCsv + FormattableString.Invariant($"{forming},34,1,42,4750000000000,4752000000000,4749000000000,4751000000000,1234\n");
+        await using LoopbackServer server = new(new Routes().On("POST", "/v0/timeseries.get_range", csv).Handle);
+        var series = new CandleSeries(_instrument, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+        var bars = await DatabentoHistory.FetchBarsAsync(Future(), series, "ESZ4", "GLBX.MDP3", new UnixNanos(start),
+            apiKey: "test-key", baseUrl: server.HttpBase);
+        Assert.Equal(start, Assert.Single(bars).EventTime.Value);
+        Assert.Contains("start=1704067200000000000", Assert.Single(server.Requests).Body, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(PriceType.Bid)]
+    [InlineData(PriceType.Ask)]
+    [InlineData(PriceType.Mid)]
+    [InlineData(PriceType.Mark)]
+    public void Trade_schema_rejects_non_trade_series(PriceType type)
+    {
+        var series = new CandleSeries(_instrument, new SamplingRule(1, SamplingMethod.Minute, type));
+        Assert.Throws<InvalidOperationException>(() => DatabentoDataClient.SchemaFor(series));
+    }
+
+    [Fact]
+    public async Task Undefined_prices_skip_only_unusable_rows()
+    {
+        const string sentinel = "9223372036854775807";
+        await using LoopbackServer server = new(new Routes().On("POST", "/v0/timeseries.get_range", r =>
+        {
+            string csv = r.Body.Contains("trades", StringComparison.Ordinal)
+                ? TradesCsv.Replace("4750250000000", sentinel, StringComparison.Ordinal)
+                : r.Body.Contains("mbp-1", StringComparison.Ordinal)
+                    ? QuotesCsv.Replace("4750000000000", sentinel, StringComparison.Ordinal)
+                    : BarsCsv.Replace("4752000000000", sentinel, StringComparison.Ordinal);
+            return StubResponse.Json(csv);
+        }).Handle);
+        var (runtime, client) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            var series = new CandleSeries(_instrument, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+            var start = new UnixNanos(1);
+            var end = new UnixNanos(1_710_000_000_000_000_000);
+            Assert.Equal(2, (await client.LoadTradesAsync(_instrument, "ESZ4", start, end)).Count);
+            Assert.Empty(await client.LoadQuotesAsync(_instrument, "ESZ4", start, end));
+            Assert.Empty(await client.LoadBarsAsync(series, "ESZ4", start, end));
+            Assert.Empty(await DatabentoHistory.FetchBarsAsync(Future(), series, "ESZ4", "GLBX.MDP3", start, end,
+                apiKey: "test-key", baseUrl: server.HttpBase));
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task Partial_content_cannot_look_like_empty_history()
+    {
+        await using LoopbackServer server = new(new Routes()
+            .On("POST", "/v0/timeseries.get_range", _ => new StubResponse(206, "ts_event,price\n")).Handle);
+        var (runtime, client) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            var error = await Assert.ThrowsAsync<Bytex.Live.Network.VenueHttpException>(
+                () => client.LoadTradesAsync(_instrument, "missing", new UnixNanos(1), new UnixNanos(2)));
+            Assert.Contains("206", error.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
     private static Instrument Future() => new CurrencyPair(new InstrumentSpec
     {
         Id = _instrument,
@@ -132,7 +208,7 @@ public sealed class DatabentoDataClientTests
         Assert.Equal(4749.00m, bar.Low.Value);
         Assert.Equal(4751.00m, bar.Close.Value);
         Assert.Equal(1234m, bar.Volume.Value);
-        Assert.Equal(new UnixNanos(1704067200000000000), bar.EventTime);
+        Assert.Equal(new UnixNanos(1704067260000000000), bar.EventTime);
         Assert.Equal(bar.EventTime, bar.CreatedTime);
     }
 
@@ -232,5 +308,46 @@ public sealed class DatabentoDataClientTests
             () => client.LoadTradesAsync(_instrument, "ESZ4", new UnixNanos(1), new UnixNanos(2)));
 
         Assert.Contains("price", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Proxy_route_csv_whitespace_and_connection_events_survive_a_round_trip()
+    {
+        await using LoopbackServer server = new(new Routes().On("POST", "/proxy/v0/timeseries.get_range",
+            "\uFEFF" + TradesCsv + "\r\n  \r\n").Handle);
+        using TestTradingRuntime runtime = new();
+        runtime.TradingRuntime.Cache.AddInstrument(Future());
+        DatabentoDataClient client = new(new ClientId("DATABENTO"),
+            new DatabentoDataClientConfig { ApiKey = "fixture", BaseUrl = server.HttpBase + "/proxy", Dataset = "GLBX.MDP3" },
+            runtime.Services);
+        try
+        {
+            RecordingDataSink sink = new();
+            client.AttachSink(sink);
+            await client.ConnectAsync(CancellationToken.None);
+            Assert.True(client.IsConnected);
+            Assert.Equal("connected", await sink.NextConnectionEventAsync());
+            var trades = await client.LoadTradesAsync(_instrument, "ESZ4", new UnixNanos(1), new UnixNanos(2));
+            Assert.Equal(3, trades.Count);
+            Assert.Equal(1704067200500000000L, trades[0].CreatedTime.Value);
+            await client.DisconnectAsync(CancellationToken.None);
+            Assert.False(client.IsConnected);
+            Assert.StartsWith("disconnected", await sink.NextConnectionEventAsync(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task Newest_bars_ask_for_a_bounded_range_before_the_end()
+    {
+        await using LoopbackServer server = new(_ => StubResponse.Json(BarsCsv));
+        var series = new CandleSeries(_instrument, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+        var bars = await DatabentoHistory.FetchBarsAsync(Future(), series, "ESZ4", "GLBX.MDP3",
+            end: new UnixNanos(1_704_067_260_000_000_000), limit: 1, apiKey: "fixture", baseUrl: server.HttpBase);
+        Assert.Single(bars);
+        Assert.Contains("start=1704067140000000001", Assert.Single(server.Requests).Body, StringComparison.Ordinal);
     }
 }

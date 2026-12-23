@@ -321,6 +321,8 @@ public static class HyperliquidVenue
     /// <summary>Where the asset's maximum leverage is kept, which both margins are computed from.</summary>
     public const string MaxLeverageInfo = "hyperliquidMaxLeverage";
 
+    internal const string IsolatedOnlyInfo = "hyperliquidIsolatedOnly";
+
     /// <summary>The instrument id of a perpetual, from the coin the venue names it by.</summary>
     public static MarketKey ToMarketKey(string coin) => new(new Symbol(coin + PerpSuffix), Venue);
 
@@ -494,6 +496,8 @@ public static class HyperliquidReads
 
     /// <summary>An account's fills, newest first, mixing its perpetual and spot trades in one list.</summary>
     public const string UserFills = "userFills";
+
+    internal const string UserFillsByTime = "userFillsByTime";
 
     /// <summary>What became of one order, by the venue's own id.</summary>
     public const string OrderStatus = "orderStatus";

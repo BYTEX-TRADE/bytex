@@ -67,7 +67,7 @@ public sealed class Portfolio : Component, IPortfolio
         _cache = cache;
         _writableCache = cache as Cache;
         _bus = bus;
-        _bus.Register(Endpoints.PortfolioUpdateAccount, m => UpdateAccount((AccountState)m));
+        RegisterEndpoint(_bus, Endpoints.PortfolioUpdateAccount, m => UpdateAccount((AccountState)m));
     }
 
     public Account? Account(Venue venue) => _cache.AccountForVenue(venue);
@@ -111,14 +111,34 @@ public sealed class Portfolio : Component, IPortfolio
                 continue;
             }
 
+            if (order.IsQuoteQuantity && order.IsBuy)
+            {
+                Accumulate(locked, new Money(order.LeavesQuantity.Value, instrument.QuoteCurrency));
+                continue;
+            }
+
             Price? price = order.Price ?? order.TriggerPrice ?? _cache.Price(order.MarketKey, order.IsBuy ? PriceType.Ask : PriceType.Bid);
-            if (price is null)
+            if (price is null && (order.IsBuy || order.IsQuoteQuantity))
             {
                 continue;
             }
 
-            Money amount = cash.CalculateBalanceLocked(instrument, order.Side, order.LeavesQuantity, price.Value);
-            Accumulate(locked, amount);
+            Quantity quantity = order.LeavesQuantity;
+            if (order.IsQuoteQuantity)
+            {
+                if (price is not { Value: > 0m } reference || instrument.Multiplier.IsZero)
+                {
+                    continue;
+                }
+
+                quantity = instrument.MakeQuantity(quantity.Value / (reference.Value * instrument.Multiplier.Value));
+            }
+
+            Money amount = cash.CalculateBalanceLocked(instrument, order.Side, quantity, price.GetValueOrDefault());
+            if (!amount.IsZero)
+            {
+                Accumulate(locked, amount);
+            }
         }
 
         return locked;
@@ -219,7 +239,9 @@ public sealed class Portfolio : Component, IPortfolio
     private Money? UnrealizedPnl(Position position)
     {
         PriceType priceType = position.IsLong ? PriceType.Bid : PriceType.Ask;
-        Price? last = _cache.Price(position.MarketKey, priceType) ?? _cache.Price(position.MarketKey, PriceType.Last);
+        Price? last = _cache.Price(position.MarketKey, priceType)
+            ?? _cache.Price(position.MarketKey, PriceType.Last)
+            ?? _cache.Price(position.MarketKey, PriceType.Mark);
         return last is { } price ? position.UnrealizedPnl(price) : null;
     }
 

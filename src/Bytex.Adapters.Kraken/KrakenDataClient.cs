@@ -80,6 +80,7 @@ public sealed class KrakenDataClient : DataClientBase
     private readonly Dictionary<string, object> _subscriptions = new(StringComparer.Ordinal);
     private readonly Dictionary<CandleSeries, Candle> _forming = new();
     private readonly Dictionary<MarketKey, Book> _books = new();
+    private ulong _bookSequence;
     private readonly object _gate = new();
     private WebSocketClient? _ws;
     private CancellationTokenSource? _closer;
@@ -155,6 +156,7 @@ public sealed class KrakenDataClient : DataClientBase
             },
             OnDisconnected = reason =>
             {
+                lock (_gate) { _books.Clear(); }
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
@@ -216,6 +218,7 @@ public sealed class KrakenDataClient : DataClientBase
                 Add(Key(KrakenStream.TickerChannel, q.MarketKey), new
                 {
                     channel = KrakenStream.TickerChannel,
+                    event_trigger = "bbo",
                     symbol = new[] { Raw(q.MarketKey) },
                 });
                 break;
@@ -389,7 +392,7 @@ public sealed class KrakenDataClient : DataClientBase
                 case KrakenStream.OhlcChannel:
                     foreach (JsonElement row in data.EnumerateArray())
                     {
-                        HandleCandle(row);
+                        HandleCandle(row, snapshot);
                     }
 
                     break;
@@ -449,45 +452,75 @@ public sealed class KrakenDataClient : DataClientBase
             return;
         }
 
-        Book book;
-        decimal bestBid;
-        decimal bestBidQty;
-        decimal bestAsk;
-        decimal bestAskQty;
+        UnixNanos time = d.Iso("timestamp");
+        UnixNanos received = Clock.Timestamp;
+        List<OrderBookDelta> changes = [];
+        QuoteTick? quote = null;
+        ulong sequence;
         lock (_gate)
         {
-            if (!_books.TryGetValue(instrument.Id, out Book? held))
+            if (!_books.TryGetValue(instrument.Id, out Book? book))
             {
-                held = new Book();
-                _books[instrument.Id] = held;
+                if (!snapshot) { return; }
+                book = new Book();
+                _books[instrument.Id] = book;
             }
 
-            book = held;
+            bool subscribed = _subscriptions.ContainsKey(Key(KrakenStream.BookChannel, instrument.Id));
+            sequence = ++_bookSequence;
             if (snapshot)
             {
                 book.Bids.Clear();
                 book.Asks.Clear();
+                if (subscribed) { changes.Add(OrderBookDelta.Clear(instrument.Id, sequence, time, received)); }
             }
 
-            Apply(book.Bids, d, "bids");
-            Apply(book.Asks, d, "asks");
-            if (book.Bids.Count == 0 || book.Asks.Count == 0)
+            void Side(SortedDictionary<decimal, decimal> side, string name, OrderSide direction)
             {
-                return;
+                // Compare the retained depth. The venue can displace an old level without an explicit deletion.
+                var previous = subscribed && !snapshot ? new Dictionary<decimal, decimal>(side) : null;
+                Apply(side, d, name);
+                if (!subscribed) { return; }
+                void Record(BookAction action, decimal price, decimal size)
+                {
+                    BookOrder level = new(direction, instrument.MakePrice(price), instrument.MakeQuantity(size), (ulong)changes.Count + 1);
+                    changes.Add(new OrderBookDelta(instrument.Id, action, level, RecordFlags.None, sequence, time, received));
+                }
+
+                if (previous is not null)
+                {
+                    foreach (decimal price in previous.Keys)
+                    {
+                        if (!side.ContainsKey(price)) { Record(BookAction.Delete, price, 0m); }
+                    }
+                }
+
+                foreach (var (price, size) in side)
+                {
+                    if (previous is null || !previous.TryGetValue(price, out decimal old) || old != size)
+                    {
+                        Record(snapshot ? BookAction.Add : BookAction.Update, price, size);
+                    }
+                }
             }
 
-            (bestBid, bestBidQty) = (book.Bids.First().Key, book.Bids.First().Value);
-            (bestAsk, bestAskQty) = (book.Asks.First().Key, book.Asks.First().Value);
+            Side(book.Bids, "bids", OrderSide.Buy);
+            Side(book.Asks, "asks", OrderSide.Sell);
+            if (book.Bids.Count > 0 && book.Asks.Count > 0)
+            {
+                var (bid, bidSize) = book.Bids.First();
+                var (ask, askSize) = book.Asks.First();
+                quote = new QuoteTick(instrument.Id, instrument.MakePrice(bid), instrument.MakePrice(ask),
+                    instrument.MakeQuantity(bidSize), instrument.MakeQuantity(askSize), time, received);
+            }
         }
 
-        HandleData(new QuoteTick(
-            instrument.Id,
-            instrument.MakePrice(bestBid),
-            instrument.MakePrice(bestAsk),
-            instrument.MakeQuantity(bestBidQty),
-            instrument.MakeQuantity(bestAskQty),
-            d.Iso("timestamp"),
-            Clock.Timestamp));
+        if (quote is { } top) { HandleData(top); }
+        if (changes.Count > 0)
+        {
+            RecordFlags flags = snapshot ? RecordFlags.Snapshot | RecordFlags.Last : RecordFlags.Last;
+            HandleData(new OrderBookDeltas(instrument.Id, changes, flags, sequence, time, received));
+        }
     }
 
     private static void Apply(SortedDictionary<decimal, decimal> side, JsonElement d, string name)
@@ -509,6 +542,9 @@ public sealed class KrakenDataClient : DataClientBase
 
             side[price] = qty;
         }
+
+        // Levels displaced outside the requested depth receive no explicit delete.
+        while (side.Count > KrakenStream.BookDepth) { side.Remove(side.Last().Key); }
     }
 
     /// <summary>
@@ -521,7 +557,7 @@ public sealed class KrakenDataClient : DataClientBase
     /// below - which is what covers an interval with no trade in it, where the venue sends nothing at all.
     /// </para>
     /// </summary>
-    private void HandleCandle(JsonElement d)
+    private void HandleCandle(JsonElement d, bool snapshot)
     {
         CandleSeries candleSeries;
         lock (_gate)
@@ -564,6 +600,10 @@ public sealed class KrakenDataClient : DataClientBase
 
             _forming[candleSeries] = update;
         }
+
+        // The snapshot includes history. Keep only the newest forming interval in
+        // each series and let the next live update or the clock close it.
+        if (snapshot) { return; }
 
         if (closed is not null)
         {
@@ -702,43 +742,133 @@ public sealed class KrakenDataClient : DataClientBase
     {
         Instrument instrument = RequireLoaded((_instruments.Find(request.MarketKey) ?? Services.Cache.Instrument(request.MarketKey)), request.MarketKey);
 
-        JsonElement result = await _http.GetPublicAsync(
-            KrakenVenue.RestVersion + "/public/Trades",
-            new Dictionary<string, string>(StringComparer.Ordinal) { ["pair"] = Raw(request.MarketKey) },
-            ct).ConfigureAwait(false);
-
-        List<TradeTick> trades = new();
-        foreach (JsonProperty property in result.EnumerateObject())
+        Dictionary<string, string> query = new(StringComparer.Ordinal) { ["pair"] = Raw(request.MarketKey) };
+        List<TradeTick> trades = [];
+        HashSet<string> ids = new(StringComparer.Ordinal);
+        const int pageSize = 1000;
+        int requests = 0;
+        int wanted = request.Limit ?? pageSize;
+        if (request.Start is { } start && request.End is { } stop)
         {
-            if (property.Value.ValueKind != JsonValueKind.Array)
+            await ReadAsync(start.Value, stop.Value).ConfigureAwait(false);
+            wanted = request.Limit ?? trades.Count;
+        }
+        else
+        {
+            // Without an end the venue's newest page is already the correct tail, even
+            // when a lower bound is supplied. With since, Kraken serves the oldest page.
+            long? upper = request.End?.Value;
+            if (upper is null)
             {
-                continue;
+                await ReadAsync(null, null).ConfigureAwait(false);
+                if (trades.Count == pageSize && wanted > pageSize)
+                {
+                    upper = trades.Min(t => t.EventTime.Value);
+                }
             }
 
-            foreach (JsonElement row in property.Value.EnumerateArray())
+            // Kraken has no backwards cursor. Search successively older windows and
+            // finish each one in forward order before taking the newest requested rows.
+            // Overlapping endpoints are safe because IDs are unique within the pair.
+            long lower = request.Start?.Value ?? 0;
+            long width = UnixNanos.NanosPerMinute;
+            while (upper is { } right && right >= lower && trades.Count < wanted)
             {
-                if (row.ValueKind != JsonValueKind.Array || row.GetArrayLength() < 7)
+                long left = Math.Max(lower, right - width);
+                await ReadAsync(left, right).ConfigureAwait(false);
+                if (left == lower)
                 {
-                    continue;
+                    break;
                 }
 
-                UnixNanos ts = new((long)(row[2].DecValue() * UnixNanos.NanosPerSecond));
-                if ((request.Start is { } from && ts < from) || (request.End is { } to && ts > to))
-                {
-                    continue;
-                }
-
-                trades.Add(new TradeTick(
-                    instrument.Id,
-                    instrument.MakePrice(row[0].DecValue()),
-                    instrument.MakeQuantity(row[1].DecValue()),
-                    row[3].GetString() == "b" ? AggressorSide.Buyer : AggressorSide.Seller,
-                    new TradeId(row[6].LongValue().ToString(CultureInfo.InvariantCulture)),
-                    ts,
-                    Clock.Timestamp));
+                upper = left;
+                width = Math.Min(width, long.MaxValue / 4) * 4;
             }
         }
 
-        return [.. trades.OrderBy(t => t.EventTime.Value).TakeLast(request.Limit ?? trades.Count).Cast<IData>()];
+        return [.. trades.OrderBy(t => t.EventTime.Value).TakeLast(wanted).Cast<IData>()];
+
+        async Task ReadAsync(long? since, long? until)
+        {
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (++requests > 64 && (request.Start is null || request.End is null))
+                {
+                    throw new InvalidDataException("Kraken trade lookup exceeded its page budget. Specify a narrower window.");
+                }
+
+                if (since is { } cursor)
+                {
+                    query["since"] = cursor.ToString(CultureInfo.InvariantCulture);
+                }
+
+                JsonElement result = await _http.GetPublicAsync(
+                    KrakenVenue.RestVersion + "/public/Trades", query, ct).ConfigureAwait(false);
+                int rowCount = 0;
+                bool pastWindow = false;
+                foreach (JsonProperty property in result.EnumerateObject())
+                {
+                    if (property.Value.ValueKind != JsonValueKind.Array)
+                    {
+                        continue;
+                    }
+
+                    rowCount += property.Value.GetArrayLength();
+                    foreach (JsonElement row in property.Value.EnumerateArray())
+                    {
+                        if (row.ValueKind != JsonValueKind.Array || row.GetArrayLength() < 7)
+                        {
+                            continue;
+                        }
+
+                        UnixNanos ts = new((long)(row[2].DecValue() * UnixNanos.NanosPerSecond));
+                        if (until is { } end && ts.Value > end)
+                        {
+                            pastWindow = true;
+                            continue;
+                        }
+
+                        if (request.Start is { } from && ts < from)
+                        {
+                            continue;
+                        }
+
+                        string tradeId = row[6].ToString();
+                        if (!ids.Add(tradeId))
+                        {
+                            continue;
+                        }
+
+                        trades.Add(new TradeTick(
+                            instrument.Id,
+                            instrument.MakePrice(row[0].DecValue()),
+                            instrument.MakeQuantity(row[1].DecValue()),
+                            row[3].GetString() == "b" ? AggressorSide.Buyer : AggressorSide.Seller,
+                            new TradeId(tradeId),
+                            ts,
+                            Clock.Timestamp));
+                    }
+                }
+
+                if (since is null || pastWindow || rowCount < pageSize)
+                {
+                    return;
+                }
+
+                // Keep the entire venue cursor. Going through a floating-point timestamp loses nanoseconds.
+                if (!long.TryParse(result.Str("last"), NumberStyles.None, CultureInfo.InvariantCulture, out long next) || next <= since)
+                {
+                    throw new InvalidDataException("Kraken trade history did not advance its cursor.");
+                }
+
+                if (next > until)
+                {
+                    return;
+                }
+
+                since = next;
+            }
+        }
     }
 }

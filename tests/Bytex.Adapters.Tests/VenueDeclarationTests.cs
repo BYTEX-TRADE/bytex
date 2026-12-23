@@ -546,7 +546,7 @@ public sealed class VenueDeclarationTests
         foreach ((string venue, VenueDescriptor descriptor) in Declarations())
         {
             HashSet<string> declared = [.. descriptor.Families.SelectMany(f =>
-                new[] { f.HttpBase, f.WsBase }.Concat(f.FreeDatasets.Select(d => d.Address)).OfType<string>())];
+                new[] { f.HttpBase, f.WsBase, f.ExecutionWsBase }.Concat(f.FreeDatasets.Select(d => d.Address)).OfType<string>())];
 
             foreach (string file in Repo.SourceFiles(venue))
             {
@@ -742,6 +742,7 @@ public sealed class VenueDeclarationTests
             {
                 Assert.Equal(before.HttpBase, after.HttpBase);
                 Assert.Equal(before.WsBase, after.WsBase);
+                Assert.Equal(before.ExecutionWsBase, after.ExecutionWsBase);
                 Assert.Equal(before.PaysFunding, after.PaysFunding);
                 Assert.Equal(before.InstrumentClasses, after.InstrumentClasses);
                 Assert.Equal(before.Config, after.Config);
@@ -755,6 +756,40 @@ public sealed class VenueDeclarationTests
                 "\"Venue\"",
                 json,
                 StringComparison.Ordinal);
+        }
+    }
+
+    private sealed record PreviousFamily(string Name, string HttpBase, string? WsBase);
+
+    [Fact]
+    public void Only_Binance_spot_declares_a_separate_execution_socket_and_older_contracts_still_read_it()
+    {
+        foreach ((string venue, VenueDescriptor descriptor) in Declarations())
+        {
+            foreach (VenueFamily family in descriptor.Families)
+            {
+                string json = JsonSerializer.Serialize(family, BytexJson.Options);
+                using JsonDocument payload = JsonDocument.Parse(json);
+                bool separate = venue == "Binance" && family.Name == "spot";
+                Assert.Equal(separate, payload.RootElement.TryGetProperty("executionWsBase", out var origin));
+                var previous = JsonSerializer.Deserialize<PreviousFamily>(json, BytexJson.Options);
+                Assert.Equal(new PreviousFamily(family.Name, family.HttpBase, family.WsBase), previous);
+                if (separate)
+                {
+                    Assert.Equal("wss://ws-api.binance.com:443", origin.GetString());
+                    Assert.Equal("wss://stream.binance.com:9443", family.WsBase);
+                    var old = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+                    Assert.True(old.Remove("executionWsBase"));
+                    VenueFamily read = old.Deserialize<VenueFamily>(BytexJson.Options)!;
+                    Assert.Null(read.ExecutionWsBase);
+                    Assert.Equal(family.WsBase, read.WsBase);
+                    Assert.Equal(family.Capabilities, read.Capabilities);
+                }
+                else
+                {
+                    Assert.Null(family.ExecutionWsBase);
+                }
+            }
         }
     }
 }

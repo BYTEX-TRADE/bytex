@@ -73,9 +73,12 @@ public sealed class DatabentoDataClient : DataClientBase
         _apiKey = Secrets.Require(config.ApiKey, EnvApiKey);
     }
 
-    public override Task ConnectAsync(CancellationToken ct) => Task.CompletedTask;
+    /// <summary>
+    /// Connects the historical client to its data sink.
+    /// </summary>
+    public override Task ConnectAsync(CancellationToken ct) => base.ConnectAsync(ct);
 
-    public override Task DisconnectAsync(CancellationToken ct) => Task.CompletedTask;
+    public override Task DisconnectAsync(CancellationToken ct) => base.DisconnectAsync(ct);
 
     /// <summary>
     /// Trades for one symbol over a period.
@@ -92,6 +95,11 @@ public sealed class DatabentoDataClient : DataClientBase
 
         await foreach (IReadOnlyDictionary<string, string> row in RowsAsync("trades", symbol, start, end, ct).ConfigureAwait(false))
         {
+            if (Undefined(row, "price"))
+            {
+                continue;
+            }
+
             UnixNanos ts = Nanos(row, "ts_recv");
             trades.Add(new TradeTick(
                 instrument.Id,
@@ -120,6 +128,11 @@ public sealed class DatabentoDataClient : DataClientBase
 
         await foreach (IReadOnlyDictionary<string, string> row in RowsAsync("mbp-1", symbol, start, end, ct).ConfigureAwait(false))
         {
+            if (Undefined(row, "bid_px_00") || Undefined(row, "ask_px_00"))
+            {
+                continue;
+            }
+
             quotes.Add(new QuoteTick(
                 instrument.Id,
                 instrument.MakePrice(Price(row, "bid_px_00")),
@@ -149,16 +162,24 @@ public sealed class DatabentoDataClient : DataClientBase
 
         await foreach (IReadOnlyDictionary<string, string> row in RowsAsync(schema, symbol, start, end, ct).ConfigureAwait(false))
         {
-            bars.Add(BarFrom(row, instrument, candleSeries));
+            if (BarFrom(row, instrument, candleSeries) is { } bar)
+            {
+                bars.Add(bar);
+            }
         }
 
         return bars;
     }
 
     /// <summary>One of this vendor's aggregation rows as a bar, in one place so both ways of asking agree.</summary>
-    internal static Bar BarFrom(IReadOnlyDictionary<string, string> row, Instrument instrument, CandleSeries candleSeries)
+    internal static Bar? BarFrom(IReadOnlyDictionary<string, string> row, Instrument instrument, CandleSeries candleSeries)
     {
-        UnixNanos ts = Nanos(row, "ts_event");
+        if (Undefined(row, "open") || Undefined(row, "high") || Undefined(row, "low") || Undefined(row, "close"))
+        {
+            return null;
+        }
+
+        UnixNanos ts = Nanos(row, "ts_event").AddNanos(candleSeries.Spec.IntervalNanos);
         return new Bar(
             candleSeries,
             instrument.MakePrice(Price(row, "open")),
@@ -180,6 +201,11 @@ public sealed class DatabentoDataClient : DataClientBase
     /// </summary>
     public static string SchemaFor(CandleSeries candleSeries)
     {
+        if (candleSeries.Spec.PriceType != PriceType.Last)
+        {
+            throw new InvalidOperationException($"Databento OHLCV is trade-based and cannot supply {candleSeries.Spec.PriceType} bars.");
+        }
+
         return (candleSeries.Spec.Aggregation, candleSeries.Spec.Step) switch
         {
             (SamplingMethod.Second, 1) => "ohlcv-1s",
@@ -216,7 +242,7 @@ public sealed class DatabentoDataClient : DataClientBase
             throw new InvalidOperationException("This vendor serves many datasets and assumes none, so one has to be named: GLBX.MDP3, XNAS.ITCH and so on.");
         }
 
-        using HttpClient client = new() { BaseAddress = new Uri(baseUrl), Timeout = TimeSpan.FromMinutes(5) };
+        using HttpClient client = new() { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromMinutes(5) };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Basic",
             Convert.ToBase64String(Encoding.ASCII.GetBytes(apiKey + ":")));
@@ -233,8 +259,17 @@ public sealed class DatabentoDataClient : DataClientBase
             ["compression"] = "none",
         });
 
-        using HttpResponseMessage response = await client.PostAsync("/v0/timeseries.get_range", form, ct).ConfigureAwait(false);
+        using HttpResponseMessage response = await client.PostAsync("v0/timeseries.get_range", form, ct).ConfigureAwait(false);
         string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+
+        if (response.StatusCode == HttpStatusCode.PartialContent)
+        {
+            string warning = response.Headers.TryGetValues("X-Warning", out var warnings)
+                ? Trim(string.Join(" ", warnings))
+                : "Partial symbol coverage";
+            throw new VenueHttpException(response.StatusCode, string.Empty,
+                $"Databento answered 206 for {symbol} ({schema} on {dataset}): {warning}");
+        }
 
         if (!response.IsSuccessStatusCode)
         {
@@ -244,7 +279,7 @@ public sealed class DatabentoDataClient : DataClientBase
                 $"Databento answered {(int)response.StatusCode} for {schema} on {dataset}: {Trim(body)}");
         }
 
-        string[] lines = body.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        string[] lines = body.TrimStart('\uFEFF').Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (lines.Length == 0)
         {
             yield break;
@@ -283,6 +318,9 @@ public sealed class DatabentoDataClient : DataClientBase
     /// <summary>A price, out of the fixed-point integer this vendor writes: every unit is a billionth.</summary>
     private static decimal Price(IReadOnlyDictionary<string, string> row, string column) =>
         Dec(Field(row, column)) / PriceScale;
+
+    private static bool Undefined(IReadOnlyDictionary<string, string> row, string column) =>
+        Field(row, column) == "9223372036854775807";
 
     private static UnixNanos Nanos(IReadOnlyDictionary<string, string> row, string column) =>
         new(long.Parse(Field(row, column), NumberStyles.Integer, CultureInfo.InvariantCulture));

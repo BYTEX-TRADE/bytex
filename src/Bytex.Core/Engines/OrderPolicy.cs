@@ -92,6 +92,19 @@ public enum LossLimitBreach
     Flatten,
 }
 
+/// <summary>Where a stop-at-drawdown limit measures the fall from.</summary>
+public enum DrawdownBaseline
+{
+    /// <summary>The fall since the current daily window opened.</summary>
+    Day,
+
+    /// <summary>The fall since the node started.</summary>
+    SinceStart,
+
+    /// <summary>The fall from the highest mark since the node started.</summary>
+    SinceHigh,
+}
+
 /// <summary>
 /// A limit the risk engine measures in money. It is either a fixed amount, which is only ever compared with a figure
 /// in its own currency, or a percentage of the equity the account held when the period opened, which keeps its meaning
@@ -209,8 +222,28 @@ public sealed record RiskLimits
     /// </summary>
     public TimeSpan LossPeriod { get; init; } = TimeSpan.FromDays(1);
 
+    /// <summary>
+    /// How far after 00:00 UTC the daily window resets. Zero is 00:00 UTC. The window stays <see cref="LossPeriod"/> long.
+    /// </summary>
+    public TimeSpan LossReset { get; init; } = TimeSpan.Zero;
+
+    /// <summary>
+    /// Stop when the account has fallen this far from <see cref="DrawdownBaseline"/>. A percentage uses the equity at
+    /// that baseline. Off until it is set.
+    /// </summary>
+    public RiskLimit? MaxDrawdown { get; init; }
+
+    /// <summary>Where <see cref="MaxDrawdown"/> measures the fall from. The current day, unless a launch says otherwise.</summary>
+    public DrawdownBaseline DrawdownBaseline { get; init; } = DrawdownBaseline.Day;
+
     /// <summary>The most exposure the account may carry at once, the order being judged included.</summary>
     public RiskLimit? MaxExposure { get; init; }
+
+    /// <summary>
+    /// The largest position a node may hold, in base-asset units, per instrument id. An order that would add past the
+    /// cap is denied. An order that only reduces is left alone.
+    /// </summary>
+    public IReadOnlyDictionary<string, decimal>? MaxPositionBase { get; init; }
 
     /// <summary>The most open positions the account may hold on one instrument at once.</summary>
     public int? MaxOpenPositionsPerInstrument { get; init; }
@@ -226,8 +259,9 @@ public sealed record RiskLimits
 
     /// <summary>Whether anything is set at all: an engine with nothing to enforce does not look at the portfolio.</summary>
     public bool IsEmpty =>
-        MaxLossPerPeriod is null && MaxExposure is null && MaxOpenPositionsPerInstrument is null
-        && MaxOpenPositions is null && MaxWorkingOrdersPerInstrument is null && MaxWorkingOrders is null;
+        MaxLossPerPeriod is null && MaxDrawdown is null && MaxExposure is null && MaxOpenPositionsPerInstrument is null
+        && MaxOpenPositions is null && MaxWorkingOrdersPerInstrument is null && MaxWorkingOrders is null
+        && (MaxPositionBase is null || MaxPositionBase.Count == 0);
 }
 
 
@@ -246,6 +280,12 @@ public sealed class OrderPolicy : Component
 
     /// <summary>What each venue's realised PnL and equity were when the current loss period opened.</summary>
     private readonly Dictionary<Venue, PeriodMark> _marks = new();
+
+    /// <summary>Where each venue stood when the node started. It does not roll when the day does.</summary>
+    private readonly Dictionary<Venue, PeriodMark> _start = new();
+
+    /// <summary>The highest profit mark seen since the node started, per venue and currency.</summary>
+    private readonly Dictionary<(Venue Venue, Currency Currency), Level> _high = new();
 
     /// <summary>The period the engine began its life in; what happened before that belongs to no period it measures.</summary>
     private long? _startedPeriod;
@@ -267,10 +307,9 @@ public sealed class OrderPolicy : Component
         _portfolio = portfolio;
         _config = config ?? new OrderPolicyConfig();
         _limits = _config.Limits;
-        _bus.Register(Endpoints.OrderPolicyExecute, Execute);
+        RegisterEndpoint(_bus, Endpoints.OrderPolicyExecute, Execute);
 
-        // The open-loss watch is driven by whatever moves what an open position is worth. One throttled handler, and
-        // it leaves at once when there is no loss limit to watch, so a node with no limits pays a field read per price.
+        // Keep the period boundary independent of whether the operator has set a loss limit yet.
         foreach (string topic in WatchedTopics)
         {
             _bus.Subscribe(topic, OnPriceSeen);
@@ -331,7 +370,22 @@ public sealed class OrderPolicy : Component
         Log.LogWarning("Trading state set to {State}", state);
     }
 
-    protected override void OnStart() => _startedPeriod = PeriodOf(Clock.Timestamp);
+    private long? _observedPeriod;
+
+    protected override void OnStart()
+    {
+        if (_startedPeriod is not null)
+        {
+            return;
+        }
+
+        _startedPeriod = PeriodOf(Clock.Timestamp);
+        foreach (Venue venue in _cache.Accounts().Select(a => a.Id.Venue)
+            .Concat(_cache.Positions().Select(p => p.MarketKey.Venue)).Distinct())
+        {
+            MarkFor(venue, restored: true);
+        }
+    }
 
     protected override void OnReset()
     {
@@ -345,6 +399,10 @@ public sealed class OrderPolicy : Component
         CapDeniedCount = 0;
         MarginDeniedCount = 0;
         _marks.Clear();
+        _start.Clear();
+        _high.Clear();
+        _observedPeriod = null;
+        LastLossStopReason = null;
         _startedPeriod = null;
         _lastWatch = null;
         _stoppedPeriod = null;
@@ -377,7 +435,7 @@ public sealed class OrderPolicy : Component
         }
     }
 
-    private void HandleSubmitOrder(SubmitOrder command)
+    private void HandleSubmitOrder(SubmitOrder command, bool emergencyClose = false)
     {
         Order order = command.Order;
         if (_config.Bypass)
@@ -399,27 +457,44 @@ public sealed class OrderPolicy : Component
             return;
         }
 
-        if (TradingState == TradingState.Reducing && !WouldReduce(order))
-        {
-            Deny(order, "TRADING_REDUCING: order would not reduce a position");
-            return;
-        }
-
-        string? reason = CheckOrder(instrument, order) ?? CheckLimits(instrument, order) ?? CheckCaps(instrument, order);
+        string? reason = CheckReduction(instrument, order, command.PositionId) ?? TrimToMaxPosition(instrument, order) ?? CheckOrder(instrument, order, target: command.PositionId) ?? CheckLimits(instrument, order) ?? CheckCaps(instrument, order);
         if (reason is not null)
         {
             Deny(order, reason);
             return;
         }
 
-        if (!CheckRate(_submitTimes, _config.MaxOrderSubmitRate))
+        if (!emergencyClose && !CheckRate(_submitTimes, _config.MaxOrderSubmitRate))
         {
             Deny(order, $"Exceeded max order submit rate of {_config.MaxOrderSubmitRate} per {_config.OrderRateInterval}");
             return;
         }
 
+        if (emergencyClose)
+        {
+            LossLimitFlattenedCount++;
+        }
+
         Forward(command);
     }
+
+    internal bool SimulatedBacktest { get; init; }
+
+    internal Func<StrategyId, StrategyConfig?>? StrategySettings { get; set; }
+
+    // Only the simulated venue checks the pair as an atomic inventory claim.
+    // All real execution paths keep the full per-order reservation.
+    private static bool IsExitPair(IReadOnlyList<Order> orders) =>
+        orders is [var first, var second] &&
+        first.Contingency is ContingencyType.Oco or ContingencyType.Ouo &&
+        second.Contingency == first.Contingency &&
+        first.ModuleHostId == second.ModuleHostId && first.StrategyId == second.StrategyId &&
+        first.MarketKey == second.MarketKey && first.IsSell && second.IsSell &&
+        !first.IsQuoteQuantity && !second.IsQuoteQuantity &&
+        first.OrderListId is not null && second.OrderListId == first.OrderListId &&
+        first.ClientOrderId != second.ClientOrderId &&
+        first.LinkedOrderIds is [var other] && other == second.ClientOrderId &&
+        second.LinkedOrderIds is [var parent] && parent == first.ClientOrderId;
 
     private void HandleSubmitOrderList(SubmitOrderList command)
     {
@@ -441,16 +516,17 @@ public sealed class OrderPolicy : Component
 
         // A list is judged order by order against what the ones before it in the same list would already have added,
         // so a list cannot walk past a limit or a cap one small order at a time.
-        Pending pending = new();
+        Pending pending = new() { SharedExitInventory = SimulatedBacktest && IsExitPair(command.OrderList.Orders) };
         foreach (Order order in command.OrderList.Orders)
         {
             Instrument? instrument = _cache.Instrument(order.MarketKey);
             string? reason = instrument is null ? $"Instrument {order.MarketKey} not found in cache"
-                : TradingState == TradingState.Reducing && !WouldReduce(order) ? "TRADING_REDUCING: order would not reduce a position"
-                : CheckOrder(instrument, order) ?? CheckLimits(instrument, order, pending) ?? CheckCaps(instrument, order, pending);
+                : CheckReduction(instrument, order, command.PositionId);
+            reason ??= instrument is null ? null
+                : TrimToMaxPosition(instrument, order) ?? CheckOrder(instrument, order, pending, command.PositionId) ?? CheckLimits(instrument, order, pending) ?? CheckCaps(instrument, order, pending);
             if (reason is null && instrument is not null && !order.IsReduceOnly && !WouldReduce(order))
             {
-                pending.Add(instrument.Id, Notional(instrument, order));
+                pending.Add(instrument.Id, ExposureChange(instrument, order, pending), _cache.PositionsOpenCount(marketKey: instrument.Id) == 0);
             }
 
             if (reason is not null)
@@ -504,12 +580,18 @@ public sealed class OrderPolicy : Component
             return;
         }
 
+        if (!order.IsQuoteQuantity && command.Quantity is { } amendedSize && amendedSize.Value < order.FilledQuantity.Value)
+        {
+            RejectModify(order, "Amended quantity is less than the quantity already filled");
+            return;
+        }
+
         Instrument? instrument = _cache.Instrument(order.MarketKey);
         if (instrument is not null)
         {
             if (command.Quantity is { } quantity)
             {
-                string? qtyReason = CheckQuantity(instrument, quantity);
+                string? qtyReason = order.IsQuoteQuantity ? CheckQuoteQuantity(instrument, quantity) : CheckQuantity(instrument, quantity);
                 if (qtyReason is not null)
                 {
                     RejectModify(order, qtyReason);
@@ -536,6 +618,24 @@ public sealed class OrderPolicy : Component
                     return;
                 }
             }
+
+            if (_config.MaxNotionalPerOrder.TryGetValue(order.MarketKey, out decimal cap))
+            {
+                Quantity amended = command.Quantity ?? order.Quantity;
+                Price? reference = command.Price ?? order.Price ?? command.TriggerPrice ?? ReferencePrice(order);
+                Money? notional = Cost(instrument, amended, reference, order.IsQuoteQuantity);
+                if (notional is null)
+                {
+                    RejectModify(order, "NOTIONAL_UNAVAILABLE");
+                    return;
+                }
+
+                if (notional.Value.Amount > cap)
+                {
+                    RejectModify(order, string.Create(CultureInfo.InvariantCulture, $"NOTIONAL_EXCEEDS_MAX_PER_ORDER: {notional} > {cap}"));
+                    return;
+                }
+            }
         }
 
         if (!CheckRate(_modifyTimes, _config.MaxOrderModifyRate))
@@ -547,12 +647,19 @@ public sealed class OrderPolicy : Component
         Forward(command);
     }
 
-    private string? CheckOrder(Instrument instrument, Order order)
+    private string? CheckOrder(Instrument instrument, Order order, Pending? pending = null, PositionId? target = null)
     {
         // A quote-quantity order states its size in the quote currency: 1,000 means 1,000 USDT, not 1,000 BTC. Judging
         // it against the instrument's size rules, or costing it as a size times a price, said a 1,000 USDT buy needed
         // fifty million USDT.
-        string? qty = order.IsQuoteQuantity ? CheckQuoteQuantity(instrument, order.Quantity) : CheckQuantity(instrument, order.Quantity);
+        // Permit an actual reduce-only exit below the opening notional floor.
+        // The flag alone must not exempt a new position, a reversal or an unrelated leg.
+        bool close = order.IsReduceOnly && (target is { } id
+            ? _cache.Position(id) is { IsOpen: true } position && position.MarketKey == order.MarketKey
+                && position.StrategyId == order.StrategyId && position.IsOppositeSide(order.Side)
+                && FitsPosition(instrument, order, position.Quantity.Value)
+            : WouldReduce(order));
+        string? qty = order.IsQuoteQuantity ? CheckQuoteQuantity(instrument, order.Quantity, close) : CheckQuantity(instrument, order.Quantity);
         if (qty is not null)
         {
             return qty;
@@ -576,35 +683,70 @@ public sealed class OrderPolicy : Component
             }
         }
 
-        Price? reference = ReferencePrice(order);
-        if (reference is { } refPx)
+        if (instrument.IsInverse && !order.IsQuoteQuantity)
         {
-            // The quote quantity already IS the notional; converting it again multiplied money by a price.
-            Money notional = Notional(instrument, order)!.Value;
+            Money face = instrument.NotionalValue(order.Quantity, Price.Zero(0), useQuoteForInverse: true);
+            if (!close && instrument.MinNotional is { } min && min.Currency == face.Currency && face.Amount < min.Amount)
+            {
+                return $"NOTIONAL_LESS_THAN_MIN: {face} < {min}";
+            }
+
+            if (instrument.MaxNotional is { } max && max.Currency == face.Currency && face.Amount > max.Amount)
+            {
+                return $"NOTIONAL_EXCEEDS_MAX: {face} > {max}";
+            }
+        }
+
+        if (Notional(instrument, order) is { } notional)
+        {
             if (instrument.MaxNotional is { } maxNotional && notional.Currency.Equals(maxNotional.Currency) && notional.Amount > maxNotional.Amount)
             {
                 return $"NOTIONAL_EXCEEDS_MAX: {notional} > {maxNotional}";
             }
 
-            if (instrument.MinNotional is { } minNotional && notional.Currency.Equals(minNotional.Currency) && notional.Amount < minNotional.Amount)
+            if (!close && instrument.MinNotional is { } minNotional && notional.Currency.Equals(minNotional.Currency) && notional.Amount < minNotional.Amount)
             {
                 return $"NOTIONAL_LESS_THAN_MIN: {notional} < {minNotional}";
             }
 
-            if (_config.MaxNotionalPerOrder.TryGetValue(order.MarketKey, out decimal maxPerOrder) && notional.Amount > maxPerOrder)
+            if (!order.IsReduceOnly && _config.MaxNotionalPerOrder.TryGetValue(order.MarketKey, out decimal maxPerOrder) && notional.Amount > maxPerOrder)
             {
                 return string.Create(CultureInfo.InvariantCulture, $"NOTIONAL_EXCEEDS_MAX_PER_ORDER: {notional} > {maxPerOrder}");
             }
 
+            Price? reference = ReferencePrice(order);
+            if (order.IsQuoteQuantity && (instrument.Multiplier.IsZero || reference is { Value: <= 0m }))
+            {
+                return "INVALID_QUOTE_CONVERSION: a positive price and multiplier are required";
+            }
+
+            Quantity Contracts(Price price) => order.IsQuoteQuantity
+                ? instrument.MakeQuantity(order.Quantity.Value / (instrument.Multiplier.Value * (instrument.IsInverse ? 1m : price.Value)))
+                : order.Quantity;
             if (_config.CheckCashBalance && _cache.AccountForVenue(order.MarketKey.Venue) is CashAccount cash && !order.IsReduceOnly)
             {
                 // A quote-quantity buy costs exactly the amount it names; a sell of that much quote currency has to
                 // deliver the base it converts to at the reference price.
-                Money required = order.IsQuoteQuantity
-                    ? order.IsBuy
-                        ? new Money(order.Quantity.Value, instrument.QuoteCurrency)
-                        : cash.CalculateBalanceLocked(instrument, order.Side, instrument.MakeQuantity(order.Quantity.Value / refPx.Value), refPx)
-                    : cash.CalculateBalanceLocked(instrument, order.Side, order.Quantity, refPx);
+                Money required;
+                if (order.IsQuoteQuantity && order.IsBuy)
+                {
+                    required = notional;
+                }
+                else if (reference is { } cashPrice)
+                {
+                    Quantity size = Contracts(cashPrice);
+                    required = cash.CalculateBalanceLocked(instrument, order.Side, size, cashPrice);
+                }
+                else
+                {
+                    return null;
+                }
+
+                if (pending is { SharedExitInventory: false })
+                {
+                    required = pending.Reserve(order.MarketKey.Venue, required);
+                }
+
                 Money free = cash.BalanceFree(required.Currency) ?? Money.Zero(required.Currency);
                 if (free.Amount < required.Amount)
                 {
@@ -616,11 +758,12 @@ public sealed class OrderPolicy : Component
             // The venue reports the margin already committed as the locked part of the balance, so what is free is
             // free of it, and an order that needs more than that is one the account cannot carry. Anything that
             // reduces is let through, because closing a position gives margin back rather than asking for more.
-            if (_config.CheckMargin && _cache.AccountForVenue(order.MarketKey.Venue) is MarginAccount marginAccount
+            if (_config.CheckMargin && reference is { } refPx && _cache.AccountForVenue(order.MarketKey.Venue) is MarginAccount marginAccount
                 && !order.IsReduceOnly && !WouldReduce(order))
             {
-                Quantity size = order.IsQuoteQuantity ? instrument.MakeQuantity(order.Quantity.Value / refPx.Value) : order.Quantity;
-                Money required = marginAccount.CalculateInitialMargin(instrument, size, refPx);
+                Quantity size = Contracts(refPx);
+                Money required = AdditionalMargin(marginAccount, instrument, order, size, refPx, pending);
+                required = pending?.Reserve(order.MarketKey.Venue, required) ?? required;
                 Money free = marginAccount.BalanceFree(required.Currency) ?? Money.Zero(required.Currency);
                 if (free.Amount < required.Amount)
                 {
@@ -632,11 +775,60 @@ public sealed class OrderPolicy : Component
             }
         }
 
+        else if (instrument.IsInverse && (_config.MaxNotionalPerOrder.ContainsKey(instrument.Id) || _limits.MaxExposure is not null
+            || (_config.CheckMargin && _cache.AccountForVenue(instrument.Id.Venue) is MarginAccount)))
+        {
+            return "NOTIONAL_UNAVAILABLE";
+        }
+
         return null;
     }
 
+    private Money AdditionalMargin(MarginAccount account, Instrument instrument, Order order, Quantity size, Price price, Pending? pending)
+    {
+        decimal net = _portfolio.NetPosition(instrument.Id);
+        if (Opposes(order, net) && pending?.Orders(instrument.Id) is null or 0)
+        {
+            // Reserve margin for the new side without borrowing the margin
+            // that will only become available after the close executes.
+            Quantity opening = new(Math.Max(0m, size.Value - Math.Abs(net)), Math.Max(size.Precision, instrument.SizePrecision));
+            return account.CalculateInitialMargin(instrument, opening, price);
+        }
+
+        if (account.MarginModel is TieredMarginModel && !instrument.IsInverse)
+        {
+            var key = (instrument.Id, order.Side);
+            var (held, basis) = pending?.MarginBasis.GetValueOrDefault(key) ?? default;
+            if (held == 0m)
+            {
+                foreach (Position position in _cache.PositionsOpen(marketKey: instrument.Id, strategyId: order.StrategyId)
+                    .Where(p => p.AccountId == account.Id && !p.IsOppositeSide(order.Side)))
+                {
+                    held += position.Quantity.Value;
+                    basis += position.Quantity.Value * position.AvgPxOpen;
+                }
+            }
+
+            Money Requirement(decimal quantity, decimal value) => account.CalculateInitialMargin(instrument,
+                new Quantity(quantity, Math.Max(instrument.SizePrecision, size.Precision)), Price.FromDecimal(value / quantity));
+            decimal combined = held + size.Value;
+            decimal totalBasis = basis + size.Value * price.Value;
+            if (pending is not null)
+            {
+                pending.MarginBasis[key] = (combined, totalBasis);
+            }
+
+            if (held > 0m && combined > 0m)
+            {
+                return Requirement(combined, totalBasis) - Requirement(held, basis);
+            }
+        }
+
+        return account.CalculateInitialMargin(instrument, size, price);
+    }
+
     /// <summary>What can be checked about an amount of quote currency: that it is there, and that it is not absurd.</summary>
-    private static string? CheckQuoteQuantity(Instrument instrument, Quantity quantity)
+    private static string? CheckQuoteQuantity(Instrument instrument, Quantity quantity, bool close = false)
     {
         if (quantity.IsZero)
         {
@@ -648,7 +840,7 @@ public sealed class OrderPolicy : Component
             return $"NOTIONAL_EXCEEDS_MAX: {quantity} > {max}";
         }
 
-        if (instrument.MinNotional is { } min && min.Currency.Equals(instrument.QuoteCurrency) && quantity.Value < min.Amount)
+        if (!close && instrument.MinNotional is { } min && min.Currency.Equals(instrument.QuoteCurrency) && quantity.Value < min.Amount)
         {
             return $"NOTIONAL_LESS_THAN_MIN: {quantity} < {min}";
         }
@@ -744,20 +936,25 @@ public sealed class OrderPolicy : Component
 
         // Adding to a position the account already holds opens nothing new, so only an instrument it is flat on can
         // take the total past its cap.
-        if (_limits.MaxOpenPositions is { } total && here == 0 && _cache.PositionsOpenCount() >= total)
+        int positions = _cache.PositionsOpenCount() + (pending?.NewMarkets.Count ?? 0);
+        if (_limits.MaxOpenPositions is { } total && here == 0 && pending?.NewMarkets.Contains(instrument.Id) != true && positions >= total)
         {
             CapDeniedCount++;
-            return $"POSITION_CAP: {_cache.PositionsOpenCount()} open across the account reaches the cap of {total}";
+            return $"POSITION_CAP: {positions} open across the account reaches the cap of {total}";
         }
 
-        int working = _cache.OrdersOpenCount(marketKey: instrument.Id) + (pending?.Orders(instrument.Id) ?? 0);
+        // Pending update/cancel orders are also indexed as open. Only count
+        // submitted orders in addition to the open set.
+        var inflight = _cache.OrdersInflight();
+        int working = _cache.OrdersOpenCount(marketKey: instrument.Id) + (pending?.Orders(instrument.Id) ?? 0)
+            + inflight.Count(o => o.Status == OrderStatus.Submitted && o.MarketKey == instrument.Id);
         if (_limits.MaxWorkingOrdersPerInstrument is { } ordersHere && working >= ordersHere)
         {
             CapDeniedCount++;
             return $"ORDER_CAP: {working} working on {instrument.Id} reaches the cap of {ordersHere}";
         }
 
-        int workingAll = _cache.OrdersOpenCount() + (pending?.Count ?? 0);
+        int workingAll = _cache.OrdersOpenCount() + (pending?.Count ?? 0) + inflight.Count(o => o.Status == OrderStatus.Submitted);
         if (_limits.MaxWorkingOrders is { } ordersAll && workingAll >= ordersAll)
         {
             CapDeniedCount++;
@@ -773,17 +970,35 @@ public sealed class OrderPolicy : Component
     /// </summary>
     private sealed class Pending
     {
+        public bool SharedExitInventory { get; init; }
+
+        private readonly Dictionary<(Venue, Currency), decimal> _reserved = new();
         private readonly Dictionary<Currency, decimal> _exposure = new();
         private readonly Dictionary<MarketKey, int> _orders = new();
 
         public int Count { get; private set; }
+        public HashSet<MarketKey> NewMarkets { get; } = new();
+        public Dictionary<(MarketKey, OrderSide), (decimal Quantity, decimal Basis)> MarginBasis { get; } = new();
+
+        public Money Reserve(Venue venue, Money required)
+        {
+            var key = (venue, required.Currency);
+            decimal total = _reserved.GetValueOrDefault(key) + required.Amount;
+            _reserved[key] = total;
+            return new Money(total, required.Currency);
+        }
 
         public decimal Exposure(Currency currency) => _exposure.GetValueOrDefault(currency);
 
         public int Orders(MarketKey marketKey) => _orders.GetValueOrDefault(marketKey);
 
-        public void Add(MarketKey marketKey, Money? notional)
+        public void Add(MarketKey marketKey, Money? notional, bool newMarket)
         {
+            if (newMarket)
+            {
+                NewMarkets.Add(marketKey);
+            }
+
             _orders[marketKey] = _orders.GetValueOrDefault(marketKey) + 1;
             Count++;
             if (notional is { } money)
@@ -797,14 +1012,40 @@ public sealed class OrderPolicy : Component
     private Price? ReferencePrice(Order order) =>
         order.Price ?? order.TriggerPrice ?? _cache.Price(order.MarketKey, order.IsBuy ? PriceType.Ask : PriceType.Bid) ?? _cache.Price(order.MarketKey, PriceType.Last);
 
-    /// <summary>
-    /// What an order is worth, or null when nothing prices it. A quote-quantity order already names its notional; any
-    /// other has to be costed at a reference price.
-    /// </summary>
+    private static Money? Cost(Instrument instrument, Quantity quantity, Price? reference, bool quote)
+    {
+        if (instrument.IsInverse && reference is not { Value: > 0m })
+        {
+            return null;
+        }
+
+        if (quote)
+        {
+            decimal amount = instrument.IsInverse ? quantity.Value / reference!.Value.Value : quantity.Value;
+            return new Money(amount, instrument.CostCurrency);
+        }
+
+        return reference is { } px ? instrument.NotionalValue(quantity, px) : null;
+    }
+
     private Money? Notional(Instrument instrument, Order order) =>
-        order.IsQuoteQuantity ? new Money(order.Quantity.Value, instrument.QuoteCurrency)
-        : ReferencePrice(order) is { } reference ? instrument.NotionalValue(order.Quantity, reference)
-        : null;
+        Cost(instrument, order.Quantity, ReferencePrice(order), order.IsQuoteQuantity);
+
+    private Money? ExposureChange(Instrument instrument, Order order, Pending? pending)
+    {
+        Money? notional = Notional(instrument, order);
+        decimal held = _portfolio.NetPosition(instrument.Id);
+        if (notional is not { } value || !Opposes(order, held) || pending?.Orders(instrument.Id) > 0 ||
+            ReferencePrice(order) is not { } px)
+        {
+            return notional;
+        }
+
+        Money closed = instrument.NotionalValue(new Quantity(Math.Abs(held), instrument.SizePrecision), px);
+        decimal remaining = Math.Abs(value.Amount - closed.Amount);
+        decimal carried = _portfolio.NetExposure(instrument.Id)?.Amount ?? 0m;
+        return new Money(remaining - carried, value.Currency);
+    }
 
     /// <summary>What the open-loss watch listens to: everything that changes what an open position is worth.</summary>
     private static readonly string[] WatchedTopics = [Topics.AllQuotes, Topics.AllTrades, Topics.AllBars, Topics.AllMarkPrices];
@@ -813,9 +1054,26 @@ public sealed class OrderPolicy : Component
     /// A price arrived. The watch runs at most once per <see cref="OrderPolicyConfig.LossWatchInterval"/> of the
     /// engine's own clock, which is simulated time in a backtest, so a run watches the same moments every time.
     /// </summary>
+    internal override void DisposeOwnedState()
+    {
+        foreach (string topic in WatchedTopics)
+        {
+            _bus.Unsubscribe(topic, OnPriceSeen);
+        }
+    }
+
     private void OnPriceSeen(object message)
     {
-        if (_config.Bypass || _limits.MaxLossPerPeriod is null || TradingState != TradingState.Active)
+        if (!_config.Bypass && _startedPeriod is not null && _observedPeriod != PeriodOf(Clock.Timestamp))
+        {
+            _observedPeriod = PeriodOf(Clock.Timestamp);
+            foreach (Account account in _cache.Accounts())
+            {
+                MarkFor(account.Id.Venue);
+            }
+        }
+
+        if (_config.Bypass || TradingState != TradingState.Active || (_limits.MaxLossPerPeriod is null && _limits.MaxDrawdown is null))
         {
             return;
         }
@@ -840,7 +1098,7 @@ public sealed class OrderPolicy : Component
     public void WatchOpenLoss()
     {
         LossWatchCount++;
-        if (_config.Bypass || _limits.MaxLossPerPeriod is not { } limit || TradingState != TradingState.Active)
+        if (_config.Bypass || TradingState != TradingState.Active || (_limits.MaxLossPerPeriod is null && _limits.MaxDrawdown is null))
         {
             return;
         }
@@ -851,15 +1109,18 @@ public sealed class OrderPolicy : Component
             PeriodMark mark = MarkFor(venue);
             foreach (Currency currency in LossCurrencies(venue))
             {
-                if (limit.In(currency, mark.Equity(currency)) is not { } allowed)
+                if (_limits.MaxLossPerPeriod is { } limit && limit.In(currency, mark.Equity(currency)) is { } allowed)
                 {
-                    continue;
+                    decimal lost = LostThisPeriod(venue, currency, mark);
+                    if (lost >= allowed.Amount)
+                    {
+                        StopTrading($"LOSS_LIMIT: {new Money(lost, currency)} lost this period, realised and open, reaches the limit of {allowed}");
+                        return;
+                    }
                 }
 
-                decimal lost = LostThisPeriod(venue, currency, mark);
-                if (lost >= allowed.Amount)
+                if (DrawdownBreach(venue, currency, mark) is not null)
                 {
-                    StopTrading($"LOSS_LIMIT: {new Money(lost, currency)} lost this period, realised and open, reaches the limit of {allowed}");
                     return;
                 }
             }
@@ -899,6 +1160,7 @@ public sealed class OrderPolicy : Component
 
         _stoppedPeriod = period;
         LossLimitStoppedCount++;
+        LastLossStopReason = reason;
         Log.LogWarning("Trading stopped: {Reason}. Nothing that adds will be sent until a host resumes the node", reason);
         SetTradingState(TradingState.Reducing);
 
@@ -907,6 +1169,8 @@ public sealed class OrderPolicy : Component
             Flatten();
         }
     }
+
+    public string? LastLossStopReason { get; private set; }
 
     /// <summary>
     /// Takes the book off the venue: every working order cancelled, every open position sent a reduce-only market
@@ -918,7 +1182,7 @@ public sealed class OrderPolicy : Component
         ModuleHostId moduleHostId = _bus.ModuleHostId;
         UnixNanos now = Clock.Timestamp;
 
-        foreach (IGrouping<StrategyId, Order> byStrategy in _cache.OrdersOpen().GroupBy(o => o.StrategyId))
+        foreach (IGrouping<StrategyId, Order> byStrategy in _cache.OrdersOpen().Concat(_cache.OrdersEmulated()).GroupBy(o => o.StrategyId))
         {
             foreach (MarketKey marketKey in byStrategy.Select(o => o.MarketKey).Distinct().ToList())
             {
@@ -930,15 +1194,21 @@ public sealed class OrderPolicy : Component
         {
             // The same id seeding a host's own flatten uses: far enough past the strategy's own count that a closing
             // order cannot collide with one the strategy is about to write.
-            OrderFactory factory = new(moduleHostId, byStrategy.Key, Clock, _cache.Orders(strategyId: byStrategy.Key).Count + 1000);
+            StrategyId owner = byStrategy.Key;
+            StrategyConfig? config = StrategySettings?.Invoke(owner);
+            StrategyId idOwner = config?.OrderIdTag is { } tag ? new StrategyId($"{owner.Value.Split('-')[0]}-{tag}") : owner;
+            OrderFactory factory = new(moduleHostId, owner, Clock, _cache.Orders(strategyId: owner).Count + 1000,
+                useHyphens: config?.UseHyphensInClientOrderIds ?? true, idOwner: idOwner);
             foreach (Position position in byStrategy.ToList())
             {
                 MarketOrder order = factory.Market(position.MarketKey, position.Side.ClosingSide(), position.Quantity, reduceOnly: true, tags: ["LOSS_LIMIT_FLATTEN"]);
                 _cache.AddOrder(order, position.Id);
-                LossLimitFlattenedCount++;
                 Log.LogWarning("Closing {Position} on {MarketKey}: {Side} {Quantity} reduce-only, because the loss limit was reached",
                     position.Id, position.MarketKey, order.Side, order.Quantity);
-                _bus.Send(Endpoints.OrderPolicyExecute, new SubmitOrder(moduleHostId, byStrategy.Key, order, position.Id, null, null, Guid.NewGuid(), now));
+                // Only closes generated here bypass the ordinary submit burst limit.
+                // A caller cannot opt into this path with an order tag.
+                CommandCount++;
+                HandleSubmitOrder(new SubmitOrder(moduleHostId, byStrategy.Key, order, position.Id, null, null, Guid.NewGuid(), now), emergencyClose: true);
             }
         }
     }
@@ -951,7 +1221,7 @@ public sealed class OrderPolicy : Component
     /// </summary>
     private string? CheckLimits(Instrument instrument, Order order, Pending? pending = null)
     {
-        if (_limits.MaxLossPerPeriod is null && _limits.MaxExposure is null)
+        if (_limits.MaxLossPerPeriod is null && _limits.MaxDrawdown is null && _limits.MaxExposure is null)
         {
             return null;
         }
@@ -980,6 +1250,11 @@ public sealed class OrderPolicy : Component
             }
         }
 
+        if (DrawdownBreach(venue, instrument.SettlementCurrency, mark) is { } drawdown)
+        {
+            return drawdown;
+        }
+
         if (_limits.MaxExposure is { } exposureLimit)
         {
             Currency currency = instrument.CostCurrency;
@@ -987,7 +1262,7 @@ public sealed class OrderPolicy : Component
             {
                 decimal carried = Amount(_portfolio.NetExposures(venue), currency)
                     + (pending?.Exposure(currency) ?? 0m)
-                    + (Notional(instrument, order) is { } notional && notional.Currency.Equals(currency) ? notional.Amount : 0m);
+                    + (ExposureChange(instrument, order, pending) is { } notional && notional.Currency.Equals(currency) ? notional.Amount : 0m);
                 if (carried > allowed.Amount)
                 {
                     ExposureLimitDeniedCount++;
@@ -1000,11 +1275,100 @@ public sealed class OrderPolicy : Component
     }
 
     /// <summary>
-    /// Which period a moment falls in. Periods are counted off the epoch rather than from when the engine happened to
-    /// start, so a day is a UTC day for every engine that measures one.
+    /// Which period a moment falls in. With no reset offset, periods are counted off the epoch, so a day is a UTC day.
+    /// A reset of 08:00 UTC shifts that boundary without changing the length of the window.
     /// </summary>
-    private long PeriodOf(UnixNanos ts) =>
-        _limits.LossPeriod.Ticks <= 0 ? 0 : ts.Value / (_limits.LossPeriod.Ticks * UnixNanos.NanosPerTick);
+    private long PeriodOf(UnixNanos ts)
+    {
+        Int128 span = (Int128)_limits.LossPeriod.Ticks * UnixNanos.NanosPerTick;
+        if (span <= 0)
+        {
+            return 0;
+        }
+
+        Int128 shift = (Int128)Math.Max(0L, _limits.LossReset.Ticks) * UnixNanos.NanosPerTick % span;
+        Int128 adjusted = ts.Value - shift;
+        return (long)(adjusted / span - (adjusted % span < 0 ? 1 : 0));
+    }
+
+    /// <summary>
+    /// A drawdown breach, or null. The close-positions switch is the same one daily loss uses.
+    /// </summary>
+    private string? DrawdownBreach(Venue venue, Currency currency, PeriodMark dayMark)
+    {
+        if (_limits.MaxDrawdown is not { } limit)
+        {
+            return null;
+        }
+
+        NoteHigh(venue, currency);
+        decimal lost = _limits.DrawdownBaseline switch
+        {
+            DrawdownBaseline.SinceStart => LostThisPeriod(venue, currency, StartMark(venue)),
+            DrawdownBaseline.SinceHigh => HighDrop(venue, currency),
+            _ => LostThisPeriod(venue, currency, dayMark),
+        };
+        Money? equity = _limits.DrawdownBaseline switch
+        {
+            DrawdownBaseline.SinceStart => StartMark(venue).Equity(currency),
+            DrawdownBaseline.SinceHigh => _high.TryGetValue((venue, currency), out Level peak) ? peak.Equity : dayMark.Equity(currency),
+            _ => dayMark.Equity(currency),
+        };
+        if (limit.In(currency, equity) is not { } allowed || lost < allowed.Amount)
+        {
+            return null;
+        }
+
+        string reason = $"DRAWDOWN_LIMIT: {new Money(lost, currency)} down from {BaselineName()} reaches the limit of {allowed}";
+        StopTrading(reason);
+        return reason;
+    }
+
+    private string BaselineName() => _limits.DrawdownBaseline switch
+    {
+        DrawdownBaseline.SinceStart => "the start of the node",
+        DrawdownBaseline.SinceHigh => "the high since the node started",
+        _ => "the start of the day",
+    };
+
+    private PeriodMark StartMark(Venue venue) => _start.TryGetValue(venue, out PeriodMark? mark) ? mark : MarkFor(venue);
+
+    private decimal HighDrop(Venue venue, Currency currency)
+    {
+        decimal realized = Amount(_portfolio.RealizedPnls(venue), currency);
+        if (!_high.TryGetValue((venue, currency), out Level peak))
+        {
+            return 0m;
+        }
+
+        return peak.Pnl - (realized + Amount(_portfolio.UnrealizedPnls(venue), currency));
+    }
+
+    private void NoteHigh(Venue venue, Currency currency)
+    {
+        decimal realized = Amount(_portfolio.RealizedPnls(venue), currency);
+        decimal pnl = realized + Amount(_portfolio.UnrealizedPnls(venue), currency);
+        Money? equity = null;
+        if (_cache.AccountForVenue(venue)?.Balances is { } balances)
+        {
+            foreach (KeyValuePair<Currency, AccountBalance> pair in balances)
+            {
+                if (pair.Key.Equals(currency))
+                {
+                    equity = AccountEquity(_cache.AccountForVenue(venue)!, currency, pair.Value.Total);
+                    break;
+                }
+            }
+        }
+
+        var key = (venue, currency);
+        if (!_high.TryGetValue(key, out Level peak) || pnl > peak.Pnl)
+        {
+            _high[key] = new Level(pnl, equity);
+        }
+    }
+
+    private readonly record struct Level(decimal Pnl, Money? Equity);
 
     /// <summary>
     /// Where the venue stood when the current period opened. A period that rolled while the engine was running is
@@ -1012,23 +1376,46 @@ public sealed class OrderPolicy : Component
     /// its own life in was not trading when it began, so that period opens at nothing realised - otherwise a loss
     /// taken before the first order of the run would be marked as the opening balance and never counted.
     /// </summary>
-    private PeriodMark MarkFor(Venue venue)
+    private PeriodMark MarkFor(Venue venue, bool restored = false)
     {
         long period = PeriodOf(Clock.Timestamp);
         _startedPeriod ??= period;
         if (_marks.TryGetValue(venue, out PeriodMark? mark) && mark.Period == period)
         {
+            mark.Observe(_cache.AccountForVenue(venue), this);
             return mark;
         }
 
-        bool openedFlat = mark is null && period == _startedPeriod;
+        bool openedFlat = !restored && mark is null && period == _startedPeriod;
         mark = new PeriodMark(
             period,
             openedFlat ? EmptyMoney : _portfolio.RealizedPnls(venue),
-            openedFlat ? EmptyMoney : _portfolio.UnrealizedPnls(venue),
-            _cache.AccountForVenue(venue)?.Balances.ToDictionary(b => b.Key, b => b.Value.Total));
+            openedFlat ? EmptyMoney : _portfolio.UnrealizedPnls(venue));
+        mark.Observe(_cache.AccountForVenue(venue), this);
         _marks[venue] = mark;
+        _start.TryAdd(venue, mark);
         return mark;
+    }
+
+    private Money AccountEquity(Account account, Currency currency, Money balance)
+    {
+        decimal amount = balance.Amount;
+        if (account is MarginAccount)
+        {
+            amount += Amount(_portfolio.UnrealizedPnls(account.Id.Venue), currency);
+        }
+        else if (account is CashAccount)
+        {
+            foreach (var (asset, held) in account.Balances)
+            {
+                if (asset != currency && held.Total.Amount != 0m && _cache.ExchangeRate(asset, currency) is > 0m and { } rate)
+                {
+                    amount += held.Total.Amount * rate;
+                }
+            }
+        }
+
+        return new Money(amount, currency);
     }
 
     private static readonly IReadOnlyDictionary<Currency, Money> EmptyMoney = new Dictionary<Currency, Money>();
@@ -1045,18 +1432,33 @@ public sealed class OrderPolicy : Component
     {
         private readonly IReadOnlyDictionary<Currency, Money> _realized;
         private readonly IReadOnlyDictionary<Currency, Money> _unrealized;
-        private readonly IReadOnlyDictionary<Currency, Money>? _equity;
+        private readonly Dictionary<Currency, Money> _equity = new();
 
         public PeriodMark(
             long period,
             IReadOnlyDictionary<Currency, Money> realized,
-            IReadOnlyDictionary<Currency, Money> unrealized,
-            IReadOnlyDictionary<Currency, Money>? equity)
+            IReadOnlyDictionary<Currency, Money> unrealized)
         {
             Period = period;
             _realized = realized;
             _unrealized = unrealized;
-            _equity = equity;
+        }
+
+        public void Observe(Account? account, OrderPolicy policy)
+        {
+            if (account is null)
+            {
+                return;
+            }
+
+            // An account and its individual currencies can arrive after the first order of the period.
+            foreach ((Currency currency, AccountBalance balance) in account.Balances)
+            {
+                if (!_equity.ContainsKey(currency))
+                {
+                    _equity[currency] = policy.AccountEquity(account, currency, balance.Total);
+                }
+            }
         }
 
         public long Period { get; }
@@ -1065,20 +1467,185 @@ public sealed class OrderPolicy : Component
 
         public decimal Unrealized(Currency currency) => _unrealized.TryGetValue(currency, out Money money) ? money.Amount : 0m;
 
-        public Money? Equity(Currency currency) => _equity is not null && _equity.TryGetValue(currency, out Money money) ? money : null;
+        public Money? Equity(Currency currency) => _equity.TryGetValue(currency, out Money money) ? money : null;
+    }
+
+    /// <summary>
+    /// Denies an adding order that would pass the launch limit for this instrument. Reducing orders are left alone.
+    /// </summary>
+    private string? TrimToMaxPosition(Instrument instrument, Order order)
+    {
+        if (_limits.MaxPositionBase is null || order.IsQuoteQuantity || order.IsReduceOnly)
+        {
+            return null;
+        }
+
+        if (!_limits.MaxPositionBase.TryGetValue(order.MarketKey.Value, out decimal cap) || cap <= 0m)
+        {
+            return null;
+        }
+
+        decimal held = Holding(instrument);
+        bool reducingSide = (held > 0m && order.IsSell) || (held < 0m && order.IsBuy);
+        if (reducingSide || WouldReduce(order))
+        {
+            return null;
+        }
+
+        decimal room = cap - Math.Abs(held);
+        if (room <= 0m)
+        {
+            return $"MAX_POSITION: position {held} is already at the cap of {cap} {instrument.BaseCurrency?.Code ?? "base"}";
+        }
+
+        if (order.Quantity.Value <= room)
+        {
+            return null;
+        }
+
+        return $"MAX_POSITION: order {order.Quantity.Value} would exceed the cap of {cap} {instrument.BaseCurrency?.Code ?? "base"} with room {room}";
+    }
+
+    /// <summary>
+    /// Spot uses the account's base-asset balance, so coins that were already there are part of the position.
+    /// A derivative uses the open position the portfolio is tracking.
+    /// When cash is flat but the book still shows a strategy position (delayed balance / fee dust), keep the book size
+    /// so Reducing closes are not denied while coins remain on the venue.
+    /// </summary>
+    private decimal Holding(Instrument instrument)
+    {
+        decimal portfolio = _portfolio.NetPosition(instrument.Id);
+        if (instrument is CurrencyPair && instrument.BaseCurrency is { } baseCurrency
+            && _cache.AccountForVenue(instrument.Id.Venue) is CashAccount cash
+            && cash.BalanceTotal(baseCurrency) is { } total)
+        {
+            decimal cashAmount = total.Amount;
+            if (cashAmount == 0m)
+            {
+                return portfolio;
+            }
+            if (portfolio == 0m)
+            {
+                return cashAmount;
+            }
+            if (Math.Sign(cashAmount) != Math.Sign(portfolio))
+            {
+                return cashAmount;
+            }
+            // Same side: never oversell the thinner of cash vs book (venue fees shrink cash first).
+            return Math.Sign(cashAmount) * Math.Min(Math.Abs(cashAmount), Math.Abs(portfolio));
+        }
+
+        return portfolio;
+    }
+
+    private static bool Opposes(Order order, decimal holding) =>
+        (holding > 0m && order.IsSell) || (holding < 0m && order.IsBuy);
+
+    private bool FitsPosition(Instrument instrument, Order order, decimal quantity)
+    {
+        if (!order.IsQuoteQuantity)
+        {
+            return order.Quantity.Value <= quantity;
+        }
+
+        return !instrument.Multiplier.IsZero && ReferencePrice(order) is { Value: > 0m } price &&
+            order.Quantity.Value <= quantity * instrument.Multiplier.Value * (instrument.IsInverse ? 1m : price.Value);
+    }
+
+    private string? CheckReduction(Instrument instrument, Order order, PositionId? target)
+    {
+        if (TradingState == TradingState.Reducing)
+        {
+            if (order.IsReduceOnly && target is { } id)
+            {
+                // In hedge mode a named leg can be closed even when the net position is flat.
+                if (_cache.Position(id) is not { IsOpen: true } position ||
+                    position.MarketKey != order.MarketKey || position.StrategyId != order.StrategyId ||
+                    !position.IsOppositeSide(order.Side) || !FitsPosition(instrument, order, position.Quantity.Value))
+                {
+                    return "TRADING_REDUCING: order does not close the specified position";
+                }
+
+                return instrument is CurrencyPair && _cache.AccountForVenue(order.MarketKey.Venue) is CashAccount
+                    ? TrimReducingQuantity(instrument, order) : null;
+            }
+
+            return WouldReduce(order) ? TrimReducingQuantity(instrument, order)
+                : "TRADING_REDUCING: order would not reduce a position";
+        }
+
+        // Active spot exits size from the fill book. Fees may already have reduced available cash.
+        return instrument is CurrencyPair && !order.IsQuoteQuantity && WouldReduce(order)
+            ? TrimReducingQuantity(instrument, order) : null;
     }
 
     private bool WouldReduce(Order order)
     {
-        decimal net = _portfolio.NetPosition(order.MarketKey);
-        if (net == 0m)
+        Instrument? instrument = _cache.Instrument(order.MarketKey);
+        decimal net = instrument is null ? _portfolio.NetPosition(order.MarketKey) : Holding(instrument);
+        if (!Opposes(order, net))
         {
             return false;
         }
 
-        bool opposite = (net > 0m && order.IsSell) || (net < 0m && order.IsBuy);
-        return opposite && order.Quantity.Value <= Math.Abs(net);
+        if (order.IsQuoteQuantity)
+        {
+            return instrument is not null && FitsPosition(instrument, order, Math.Abs(net));
+        }
+
+        // Reducing commands are trimmed to the actual holding. A spot sale
+        // sized from the fill book can require the same trim for fees.
+        return TradingState == TradingState.Reducing || order.Quantity.Value <= Math.Abs(net)
+            || (instrument is CurrencyPair && order.Quantity.Value <= Math.Abs(_portfolio.NetPosition(order.MarketKey)));
     }
+
+    /// <summary>Shrinks a Reducing close to the held size (stepped). Returns a deny reason when nothing remains.</summary>
+    private string? TrimReducingQuantity(Instrument instrument, Order order)
+    {
+        if (order.IsQuoteQuantity)
+        {
+            // The converted amount was verified by WouldReduce. Trimming
+            // quote currency against a base quantity would change its units.
+            return null;
+        }
+
+        decimal booked = Math.Abs(_portfolio.NetPosition(order.MarketKey));
+        if (booked <= 0m)
+        {
+            booked = Math.Abs(Holding(instrument));
+        }
+        decimal cap = SpotSellable.Base(instrument, booked, CashBase(instrument));
+        if (order.Quantity.Value <= cap)
+        {
+            return null;
+        }
+        if (cap <= 0m)
+        {
+            // Dust cash must not deny a close of a position the book still holds. That denial
+            // left the position open after Stop and close all while a loss-limit flatten sold.
+            if (booked > 0m)
+            {
+                return null;
+            }
+            return "TRADING_REDUCING: order would not reduce a position";
+        }
+
+        if (order.TrimQuantity(new Quantity(cap, instrument.SizePrecision)))
+        {
+            Log.LogInformation("Trimmed reducing {ClientOrderId} on {MarketKey} to {Quantity}", order.ClientOrderId, order.MarketKey, cap);
+        }
+
+        return null;
+    }
+
+    private decimal? CashBase(Instrument instrument) =>
+        instrument.BaseCurrency is { } baseCurrency
+        && _cache.AccountForVenue(instrument.Id.Venue) is CashAccount cash
+        && cash.BalanceTotal(baseCurrency) is { } total
+            ? total.Amount
+            : null;
+
 
     private bool CheckRate(Queue<UnixNanos> times, int max)
     {

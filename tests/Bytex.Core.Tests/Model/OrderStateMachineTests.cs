@@ -12,6 +12,106 @@ namespace Bytex.Core.Tests.Model;
 // illegal table lists transitions that no document allows. Each case drives a real order through real events.
 public class OrderStateMachineTests
 {
+    [Theory]
+    [InlineData("")]
+    [InlineData("Denied")]
+    [InlineData("Submitted,Rejected")]
+    [InlineData("Submitted,Accepted,Canceled")]
+    [InlineData("Submitted,Accepted,Expired")]
+    [InlineData("Submitted,Accepted,Fill")]
+    public void Invalid_amendments_are_rejected_before_mutating_the_order(string path)
+    {
+        LimitOrder order = Drive(path);
+        var before = (order.Quantity, order.Price, order.LeavesQuantity, order.Status, order.TsClosed, order.Events.Count);
+        Assert.Throws<InvalidOrderTransitionException>(() => order.Apply(Updated(order, "20", "101.00")));
+        Assert.Equal(before, (order.Quantity, order.Price, order.LeavesQuantity, order.Status, order.TsClosed, order.Events.Count));
+    }
+
+    [Theory]
+    [InlineData("PendingCancel", "ModifyRejected")]
+    [InlineData("PendingCancel", "Updated")]
+    [InlineData("PendingUpdate", "CancelRejected")]
+    public void A_late_reply_cannot_clear_a_different_pending_request(string pending, string reply)
+    {
+        LimitOrder order = Drive("Submitted,Accepted," + pending);
+        OrderStatus original = order.Status;
+        order.Apply(Make(order, reply, 10));
+        Assert.Equal(original, order.Status);
+    }
+
+    [Fact]
+    public void Close_time_is_stable_until_a_late_fill_reopens_the_order()
+    {
+        LimitOrder order = Drive("Submitted,Accepted,Canceled");
+        order.Apply(CancelRejected(order, 7));
+        Assert.Equal(At(3), order.TsClosed);
+        order.Apply(Make(order, "PartialFill", 8));
+        Assert.Null(order.TsClosed);
+        order.Apply(Make(order, "Fill", 10));
+        Assert.Equal(At(10), order.TsClosed);
+    }
+
+    [Theory]
+    [InlineData("Submitted,Accepted,PartialFill")]
+    [InlineData("Submitted,Accepted,PartialFill,PendingUpdate")]
+    public void Amendments_cannot_erase_execution_and_close_at_exact_filled_size(string path)
+    {
+        LimitOrder order = Drive(path);
+        var before = (order.Status, order.Quantity, order.LeavesQuantity, order.Price, order.Events.Count);
+        Assert.Throws<ArgumentException>(() => order.Apply(Updated(order, "3", "120.00")));
+        Assert.Equal(before, (order.Status, order.Quantity, order.LeavesQuantity, order.Price, order.Events.Count));
+        order.Apply(Updated(order, "4", t: 10));
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.True(order.LeavesQuantity.IsZero);
+        Assert.Equal(At(10), order.TsClosed);
+    }
+
+    [Fact]
+    public void Whole_quantity_accepts_finer_executions_without_rounding_them_away()
+    {
+        LimitOrder order = LimitOrder.Create(BtcParams(OrderSide.Buy, "1"), Price.Parse("100.00"));
+        order.Apply(Accepted(order));
+        order.Apply(Fill(order, "0.25", "98.00", "T-1"));
+        Assert.Equal(0.75m, order.LeavesQuantity.Value);
+        order.Apply(Fill(order, "0.75", "100.00", "T-2"));
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.True(order.LeavesQuantity.IsZero);
+        Assert.Equal(99.50m, order.AvgPx);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Stop_trigger_is_recorded_even_during_a_cancel_request(bool pending)
+    {
+        StopMarketOrder market = StopMarketOrder.Create(BtcParams(OrderSide.Sell), Price.Parse("95.00"));
+        StopLimitOrder limit = StopLimitOrder.Create(BtcParams(OrderSide.Sell), Price.Parse("94.50"), Price.Parse("95.00"));
+        foreach (Order order in new Order[] { market, limit })
+        {
+            order.Apply(Accepted(order));
+            if (pending)
+            {
+                order.Apply(PendingCancel(order));
+            }
+
+            order.Apply(Triggered(order, 7));
+            Assert.Equal(OrderStatus.Triggered, order.Status);
+            order.Apply(Canceled(order, 10));
+        }
+
+        Assert.True(market.IsTriggered);
+        Assert.Equal(At(7), market.TsTriggered);
+        Assert.True(limit.IsTriggered);
+    }
+
+    [Fact]
+    public void A_released_emulated_order_can_be_rejected_before_submission()
+    {
+        LimitOrder order = Drive("Emulated,Released,Rejected");
+        Assert.Equal(OrderStatus.Rejected, order.Status);
+        Assert.Equal(At(3), order.TsClosed);
+    }
+
     /// <summary>A buy limit for 10 units; fills in these tests are 4 (partial) or 10 (complete).</summary>
     private static LimitOrder NewOrder() => LimitOrder.Create(BtcParams(OrderSide.Buy, "10.000000"), Price.Parse("100.00"));
 

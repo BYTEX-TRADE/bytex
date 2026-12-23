@@ -13,6 +13,32 @@ namespace Bytex.Backtest.Tests;
 // in the instrument's own increment instead of jumping between four prices.
 public sealed class BarExecutionModeTests
 {
+    [Fact]
+    public void A_walk_or_stated_path_must_have_been_used_to_be_applied()
+    {
+        foreach (var mode in new[] { BarExecutionMode.HighFirst, BarExecutionMode.LowFirst, BarExecutionMode.TickSizePath })
+        {
+            using SimHarness quotes = SimHarness.Spot(Mode(mode));
+            quotes.Quote(1000, 100, 101).Run();
+            var applied = quotes.Engine.GetResult().Applied;
+            Assert.DoesNotContain(SimulationCapabilities.TickSizePath, applied);
+            Assert.DoesNotContain(SimulationCapabilities.StatedBarOrder, applied);
+        }
+
+        using SimHarness jumped = SimHarness.Spot(new SimOptions { BarExecution = BarExecutionMode.TickSizePath, MaxBarWalkSteps = 10 });
+        jumped.Bar(60_000, 100, 110, 90, 100).Run();
+        Assert.Contains(SimulationCapabilities.BarWalkBounded, jumped.Engine.GetResult().Applied);
+        Assert.DoesNotContain(SimulationCapabilities.TickSizePath, jumped.Engine.GetResult().Applied);
+    }
+
+    [Fact]
+    public void Whole_fills_have_no_volume_budget()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { FillSizing = FillSizing.WholeFills });
+        sim.Bar(60_000, 100, 101, 99, 100).Run();
+        Assert.Null(sim.Engine.GetResult().Participation.BarVolumeShare);
+    }
+
     private static SimOptions Mode(BarExecutionMode mode) => new() { BarExecution = mode };
 
     /// <summary>

@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Bytex.Core\Bytex.Core.csproj" />
     <ProjectReference Include="..\Bytex.Indicators\Bytex.Indicators.csproj" />
+    <InternalsVisibleTo Include="bytex" />
   </ItemGroup>
 
   <ItemGroup>

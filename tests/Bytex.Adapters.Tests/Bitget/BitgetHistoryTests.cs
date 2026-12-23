@@ -133,6 +133,50 @@ public sealed class BitgetHistoryTests
     private static BitgetHttp Http(LoopbackServer server, BitgetProductType type = BitgetProductType.UsdtFutures) =>
         new(new BitgetDataClientConfig { ProductType = type, BaseUrlHttp = server.HttpBase });
 
+    [Fact]
+    public async Task Start_anchors_a_limit_across_pages()
+    {
+        await using LoopbackServer server = Venue(barsAtVenue: 420, settlementsAtVenue: 237);
+        using BitgetHttp http = Http(server);
+        var bars = await BitgetHistory.FetchBarsAsync(http, Contract(), _candleSeries,
+            UnixNanos.FromMilliseconds(OpenOf(12) + 1), null, 2, UnixNanos.FromMilliseconds(OpenOf(420)));
+        Assert.Equal([OpenOf(13), OpenOf(14)], bars.Select(x => x.EventTime.ToMilliseconds()));
+    }
+
+    [Fact]
+    public async Task Settlement_limit_keeps_the_anchored_end()
+    {
+        await using LoopbackServer server = Venue(settlementsAtVenue: 237);
+        using BitgetHttp http = Http(server);
+        var first = await BitgetHistory.FetchFundingRatesAsync(http, Contract().Id, FundingAt(13), null, 2);
+        var last = await BitgetHistory.FetchFundingRatesAsync(http, Contract().Id, null, null, 2);
+        Assert.Equal([FundingAt(13), FundingAt(14)], first.Select(x => x.EventTime.ToMilliseconds()));
+        Assert.Equal([FundingAt(235), FundingAt(236)], last.Select(x => x.EventTime.ToMilliseconds()));
+    }
+
+    [Fact]
+    public async Task Short_derivative_pages_can_have_earlier_days()
+    {
+        const long day = 86_400_000;
+        const long epoch = 20_000 * day;
+        var days = CandleSeries.Parse("bx-candle:v2/BITGET/BTCUSDT-PERP/day/1/last/provider");
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", BitgetHistory.FuturesHistoryCandlesPath, r =>
+            {
+                long end = long.Parse(r.Query("endTime")!, CultureInfo.InvariantCulture);
+                var rows = Enumerable.Range(0, 237).Select(i => epoch + (i * day))
+                    .Where(t => t + day <= end).TakeLast(90)
+                    .Select(t => FormattableString.Invariant($"[{t},100,101,97,99,2,198]"));
+                return StubResponse.Json(BitgetPayloads.Envelope($"[{string.Join(",", rows)}]"));
+            }).Handle);
+        using BitgetHttp http = Http(server);
+        var bars = await BitgetHistory.FetchBarsAsync(http, Contract(), days, null, null, 220,
+            UnixNanos.FromMilliseconds(epoch + (237 * day)));
+        Assert.Equal(220, bars.Count);
+        Assert.Equal(epoch + (18 * day), bars[0].EventTime.ToMilliseconds());
+        Assert.Equal(epoch + (237 * day), bars[^1].EventTime.ToMilliseconds());
+    }
+
     // ----- bars -----
 
     [Fact]

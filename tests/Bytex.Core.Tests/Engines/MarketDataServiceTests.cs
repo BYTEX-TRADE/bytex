@@ -71,6 +71,188 @@ public class MarketDataServiceTests
 
     private static UnsubscribeQuoteTicks UnsubscribeQuotes() => new(TestIds.BtcUsdt, null, Guid.NewGuid(), TestOrders.T0);
 
+    private static CandleSeries Minutes(int count, CandleOrigin origin = CandleOrigin.Provider) =>
+        new(TestIds.BtcUsdt, new SamplingRule(count, SamplingMethod.Minute, PriceType.Last), origin);
+
+    private static Bar Close(CandleSeries series, int minute, string volume = "1.000") =>
+        new(series, Price.Parse("100"), Price.Parse("100"), Price.Parse("100"), Price.Parse("100"),
+            Quantity.Parse(volume), At(minute, 0), At(minute, 0));
+
+    [Fact]
+    public void History_merges_by_time_without_shadowing_live_data_or_depleting_the_queue()
+    {
+        Harness h = new();
+        var key = TestIds.BtcUsdt;
+        var book = h.Cache.GetOrCreateOrderBook(key, BookType.L2);
+        book.Apply(Quote("99", "101"));
+        var order = TestOrders.Limit("ask", key, OrderSide.Sell, "1", "101");
+        h.Cache.OwnOrders.Joined(order, 101m, book, TestOrders.T0);
+        h.Engine.Process(Trade("100", "1", At(3, 0), "LIVE"));
+        h.Engine.Process(Quote("99", "101", At(3, 0)));
+        h.Engine.Process(Close(Minutes(1), 3));
+        DataResponse response = new(Guid.NewGuid(), h.Client.ClientId, TestIds.Binance, typeof(IData),
+            [Trade("101", "1", At(2, 0), "B"), Trade("101", "1", At(1, 0), "A"),
+                Quote("50", "51", At(1, 0)), Close(Minutes(1), 1)], At(4, 0));
+        h.Engine.OnResponse(response);
+        h.Engine.OnResponse(response);
+        Assert.Equal([At(3, 0), At(2, 0), At(1, 0)], h.Cache.TradeTicks(key).Select(t => t.EventTime));
+        Assert.Equal([At(3, 0), At(1, 0)], h.Cache.QuoteTicks(key).Select(t => t.EventTime));
+        Assert.Equal([At(3, 0), At(1, 0)], h.Cache.Bars(Minutes(1)).Select(t => t.EventTime));
+        Assert.Equal(1m, h.Cache.OwnOrders.SizeAhead(order.ClientOrderId));
+    }
+
+    [Fact]
+    public void Historical_funding_updates_an_empty_cache_but_never_overwrites_a_newer_rate()
+    {
+        Harness h = new();
+        FundingRateUpdate older = new(TestIds.BtcUsdt, 0.0001m, null, At(1, 0), At(1, 0));
+        var newer = older with { EventTime = At(2, 0) };
+        DataResponse response = new(Guid.NewGuid(), h.Client.ClientId, TestIds.Binance, typeof(FundingRateUpdate), [newer, older], At(3, 0));
+        h.Engine.OnResponse(response);
+        Assert.Same(newer, h.Cache.FundingRate(TestIds.BtcUsdt));
+        h.Engine.OnResponse(response with { Data = [older] });
+        Assert.Same(newer, h.Cache.FundingRate(TestIds.BtcUsdt));
+    }
+
+    [Fact]
+    public void Sequence_checks_cover_bars_marks_indexes_and_funding_before_cache_or_publication()
+    {
+        Harness h = new(new MarketDataServiceConfig { ValidateDataSequence = true });
+        var key = TestIds.BtcUsdt;
+        BusRecorder seen = h.Record("data.*");
+        foreach (int i in new[] { 2, 1 })
+        {
+            h.Engine.Process(Close(Minutes(1), i));
+            h.Engine.Process(new MarkPriceUpdate(key, Price.Parse("100"), At(i, 0), At(i, 0)));
+            h.Engine.Process(new IndexPriceUpdate(key, Price.Parse("100"), At(i, 0), At(i, 0)));
+            h.Engine.Process(new FundingRateUpdate(key, 0.01m, null, At(i, 0), At(i, 0)));
+        }
+
+        Assert.Equal(4, seen.Messages.Count);
+        Assert.Equal(At(2, 0), h.Cache.Bar(Minutes(1))?.EventTime);
+        Assert.Equal(At(2, 0), h.Cache.MarkPrice(key)?.EventTime);
+        Assert.Equal(At(2, 0), h.Cache.IndexPrice(key)?.EventTime);
+        Assert.Equal(At(2, 0), h.Cache.FundingRate(key)?.EventTime);
+    }
+
+    [Fact]
+    public void Snapshot_batch_observes_the_rebuilt_book_once_and_validates_before_clear()
+    {
+        Harness h = new();
+        var key = TestIds.BtcUsdt;
+        var book = h.Cache.GetOrCreateOrderBook(key, BookType.L2);
+        book.Apply(Quote("99", "101"));
+        var order = TestOrders.Limit("bid", key, OrderSide.Buy, "1", "99");
+        h.Cache.OwnOrders.Joined(order, 99m, book, TestOrders.T0);
+        var clear = OrderBookDelta.Clear(key, 1, At(1, 0), At(1, 0));
+        var bid = clear with { Action = BookAction.Add, Order = new BookOrder(OrderSide.Buy, Price.Parse("99"), Quantity.Parse("0.5"), 1) };
+        OrderBookDeltas batch = new(key, [clear, bid], RecordFlags.Snapshot, 2, At(1, 0), At(1, 0));
+        h.Engine.Process(batch);
+        Assert.Equal(0.5m, h.Cache.OwnOrders.SizeAhead(order.ClientOrderId));
+        Assert.Throws<ArgumentException>(() => h.Engine.Process(batch with { Deltas = [clear, bid with { MarketKey = TestIds.EthUsdt }] }));
+        Assert.Equal(0.5m, book.BestBidSize?.Value);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_new_depth_subscription_changes_the_book_type_after_release(bool snapshots)
+    {
+        Harness h = new();
+        var key = TestIds.BtcUsdt;
+        h.Execute(new SubscribeOrderBookDeltas(key, BookType.L1, 0, null, Guid.NewGuid(), TestOrders.T0));
+        h.Engine.Process(Quote("95", "101"));
+        h.Execute(new UnsubscribeOrderBookDeltas(key, null, Guid.NewGuid(), TestOrders.T0));
+        if (snapshots)
+        {
+            h.Execute(new SubscribeOrderBookSnapshots(key, BookType.L2, 5, TimeSpan.FromSeconds(1), null, Guid.NewGuid(), TestOrders.T0));
+        }
+        else
+        {
+            h.Execute(new SubscribeOrderBookDeltas(key, BookType.L2, 0, null, Guid.NewGuid(), TestOrders.T0));
+        }
+
+        foreach (string price in new[] { "100", "99" })
+        {
+            h.Engine.Process(new OrderBookDelta(key, BookAction.Add, new BookOrder(OrderSide.Buy, Price.Parse(price), Quantity.Parse("2"), 1),
+                RecordFlags.None, 1, TestOrders.T0, TestOrders.T0));
+        }
+
+        var book = h.Cache.OrderBook(key)!;
+        Assert.Equal(BookType.L2, book.BookType);
+        Assert.Equal(2, book.BidLevelCount);
+        Assert.Equal(100m, book.BestBidPrice?.Value);
+        Assert.Null(book.BestAskPrice);
+    }
+
+    [Fact]
+    public void Reconnection_only_replays_upstream_subscriptions()
+    {
+        Harness h = new();
+        h.Execute(new SubscribeBars(Minutes(5, CandleOrigin.Computed), null, Guid.NewGuid(), TestOrders.T0));
+        h.Execute(new SubscribeOrderBookSnapshots(TestIds.BtcUsdt, BookType.L2, 5, TimeSpan.FromSeconds(1), null, Guid.NewGuid(), TestOrders.T0));
+        h.Client.Subscriptions.Clear();
+        h.Engine.Resubscribe(h.Client);
+        Assert.Equal(2, h.Client.Subscriptions.Count);
+        Assert.Single(h.Client.Subscriptions.OfType<SubscribeTradeTicks>());
+        Assert.Single(h.Client.Subscriptions.OfType<SubscribeOrderBookDeltas>());
+    }
+
+    [Fact]
+    public void Mark_candles_use_only_marks_and_have_zero_traded_volume()
+    {
+        Harness h = new();
+        CandleSeries series = new(TestIds.BtcUsdt, new SamplingRule(3, SamplingMethod.Tick, PriceType.Mark), CandleOrigin.Computed);
+        h.Execute(new SubscribeBars(series, null, Guid.NewGuid(), TestOrders.T0));
+        Assert.IsType<SubscribeMarkPrices>(Assert.Single(h.Client.Subscriptions));
+        h.Engine.Process(Quote("10", "20"));
+        foreach (var price in new[] { "100", "103.50", "98.25" })
+        {
+            h.Engine.Process(new MarkPriceUpdate(TestIds.BtcUsdt, Price.Parse(price), TestOrders.T0, TestOrders.T0));
+        }
+
+        Bar result = Assert.Single(h.Cache.Bars(series));
+        Assert.Equal((100m, 103.5m, 98.25m, 98.25m, 0m), (result.Open.Value, result.High.Value, result.Low.Value, result.Close.Value, result.Volume.Value));
+        h.Execute(new UnsubscribeBars(series, null, Guid.NewGuid(), TestOrders.T0));
+        Assert.IsType<UnsubscribeMarkPrices>(Assert.Single(h.Client.Unsubscriptions));
+    }
+
+    [Fact]
+    public void Computed_timeframes_cannot_reconsume_local_bars_or_forming_revisions()
+    {
+        Harness h = new();
+        CandleSeries five = Minutes(5, CandleOrigin.Computed);
+        h.Execute(new SubscribeBars(Minutes(1), null, Guid.NewGuid(), TestOrders.T0));
+        h.Execute(new SubscribeBars(five, null, Guid.NewGuid(), TestOrders.T0));
+        h.Engine.Process(Close(Minutes(1), 1, "7") with { IsRevision = true });
+        h.Engine.Process(Close(Minutes(1, CandleOrigin.Computed), 1, "4"));
+        h.Engine.Process(Close(Minutes(1), 1, "2"));
+        h.Clock.AdvanceAndRun(At(5, 0));
+        Assert.Equal(2m, Assert.Single(h.Cache.Bars(five)).Volume.Value);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Computed_windows_follow_a_single_compatible_source(bool ticks)
+    {
+        Harness h = new();
+        var five = Minutes(5, CandleOrigin.Computed);
+        h.Execute(new SubscribeBars(five, null, Guid.NewGuid(), TestOrders.T0));
+        h.Engine.Process(Close(Minutes(2), 2, "50"));
+        if (ticks)
+        {
+            h.Engine.Process(Trade("100", "3", At(0, 10)));
+        }
+
+        h.Engine.Process(Close(Minutes(1), 1, "1"));
+        h.Engine.Process(Close(Minutes(1), 2, "2"));
+        h.Engine.Process(new Bar(CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/second/30/last/provider"),
+            Price.Parse("100"), Price.Parse("100"), Price.Parse("100"), Price.Parse("100"), Quantity.Parse("3"), At(2, 0), At(2, 0)));
+        h.Clock.AdvanceAndRun(At(5, 0));
+        Assert.Equal(3m, Assert.Single(h.Cache.Bars(five)).Volume.Value);
+    }
+
     [Fact]
     public void Subscription_is_sent_to_the_client_of_the_instrument_venue()
     {
@@ -666,4 +848,159 @@ public class MarketDataServiceTests
     }
 
     private sealed record NewsItem(string Headline, UnixNanos EventTime, UnixNanos CreatedTime) : CustomData(EventTime, CreatedTime);
+
+    [Fact]
+    public void Failed_aggregation_can_be_retried_without_a_phantom_subscriber()
+    {
+        Harness h = new();
+        var series = CandleSeries.Parse("bx-candle:v2/BINANCE/ETHUSDT/tick/2/last/computed");
+        h.Execute(new SubscribeBars(series, null, Guid.NewGuid(), TestOrders.T0));
+        Assert.Empty(h.Engine.SubscribedTopics);
+        h.Cache.AddInstrument(TestInstruments.EthUsdt());
+        h.Execute(new SubscribeBars(series, null, Guid.NewGuid(), TestOrders.T0));
+        Assert.IsType<SubscribeTradeTicks>(Assert.Single(h.Client.Subscriptions));
+        h.Execute(new UnsubscribeBars(series, null, Guid.NewGuid(), TestOrders.T0));
+        Assert.Empty(h.Engine.SubscribedTopics);
+        Assert.Single(h.Client.Unsubscriptions);
+    }
+
+    [Theory]
+    [InlineData(PriceType.Last)]
+    [InlineData(PriceType.Mark)]
+    [InlineData(PriceType.Bid)]
+    public void The_original_source_receives_the_last_release(PriceType price)
+    {
+        Harness h = new();
+        var alternate = new RecordingDataClient(h.Services, TestIds.Binance, "SECOND");
+        h.Engine.RegisterClient(alternate);
+        CandleSeries series = new(TestIds.BtcUsdt, new SamplingRule(2, SamplingMethod.Tick, price), CandleOrigin.Computed);
+        h.Execute(new SubscribeBars(series, alternate.ClientId, Guid.NewGuid(), TestOrders.T0));
+        h.Execute(new SubscribeBars(series, null, Guid.NewGuid(), TestOrders.T0));
+        h.Execute(new UnsubscribeBars(series, alternate.ClientId, Guid.NewGuid(), TestOrders.T0));
+        Assert.Empty(alternate.Unsubscriptions);
+        h.Execute(new UnsubscribeBars(series, null, Guid.NewGuid(), TestOrders.T0));
+        Assert.Equal(alternate.ClientId, Assert.Single(alternate.Unsubscriptions).ClientId);
+        Assert.Empty(h.Client.Unsubscriptions);
+    }
+
+    [Theory]
+    [InlineData("stop")]
+    [InlineData("reset")]
+    [InlineData("dispose")]
+    public void Local_market_timers_have_the_lifetime_of_the_service(string action)
+    {
+        Harness h = new();
+        if (action == "stop")
+        {
+            h.Engine.Start();
+        }
+
+        h.Execute(new SubscribeBars(Minutes(5, CandleOrigin.Computed), null, Guid.NewGuid(), TestOrders.T0));
+        h.Execute(new SubscribeOrderBookSnapshots(TestIds.BtcUsdt, BookType.L2, 5, TimeSpan.FromSeconds(1), null, Guid.NewGuid(), TestOrders.T0));
+        Assert.Equal(2, h.Clock.TimerCount);
+        if (action == "reset")
+        {
+            h.Engine.Reset();
+        }
+        else if (action == "stop")
+        {
+            h.Engine.Stop();
+            Assert.Empty(h.Clock.TimerNames);
+            h.Engine.Start();
+            Assert.Equal(2, h.Clock.TimerCount);
+            h.Engine.Stop();
+        }
+        else
+        {
+            h.Engine.Dispose();
+        }
+
+        Assert.Empty(h.Clock.TimerNames);
+        h.Clock.AdvanceAndRun(At(6, 0));
+        Assert.Equal(0, h.Engine.DataCount);
+    }
+
+    [Fact]
+    public void New_aggregators_start_with_the_next_input_even_when_added_by_a_bar_handler()
+    {
+        Harness h = new();
+        CandleSeries Series(int step) => new(TestIds.BtcUsdt, new SamplingRule(step, SamplingMethod.Tick, PriceType.Last), CandleOrigin.Computed);
+        h.Execute(new SubscribeBars(Series(1), null, Guid.NewGuid(), TestOrders.T0));
+        h.Bus.Subscribe(Topics.Bars(Series(1)), _ =>
+        {
+            if (h.Engine.DataCount == 2)
+            {
+                h.Execute(new SubscribeBars(Series(2), null, Guid.NewGuid(), TestOrders.T0));
+            }
+        });
+        var bars = h.Record(Topics.Bars(Series(2)));
+        h.Engine.Process(Trade("10", "1", At(0, 1)));
+        h.Engine.Process(Trade("20", "2", At(0, 2)));
+        Assert.Empty(bars.Messages);
+        h.Engine.Process(Trade("30", "4", At(0, 3)));
+        var closed = Assert.IsType<Bar>(Assert.Single(bars.Messages));
+        Assert.Equal(20m, closed.Open.Value);
+        Assert.Equal(6m, closed.Volume.Value);
+    }
+
+    private sealed class FailingHistory(TradingRuntimeServices services, Func<Task> respond)
+        : DataClientBase(new ClientId("history"), TestIds.Binance, services)
+    {
+        public override Task RequestAsync(RequestCommand command, CancellationToken ct) => respond();
+    }
+
+    [Theory]
+    [InlineData("sync")]
+    [InlineData("cancelled")]
+    [InlineData("pending")]
+    public async Task History_failures_return_one_correlated_error(string mode)
+    {
+        Harness h = new(registerClient: false);
+        TaskCompletionSource pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new FailingHistory(h.Services, () => mode switch
+        {
+            "sync" => throw new InvalidOperationException("history unavailable"),
+            "cancelled" => Task.FromCanceled(new CancellationToken(true)),
+            _ => pending.Task,
+        });
+        h.Engine.RegisterClient(client);
+        RuntimeModuleId requester = new("Monitor-001");
+        TaskCompletionSource<DataResponse> reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        h.Bus.Subscribe(Topics.DataResponses(requester), value => reply.TrySetResult((DataResponse)value));
+        RequestTradeTicks request = new(TestIds.BtcUsdt, null, null, 10, client.ClientId, Guid.NewGuid(), TestOrders.T0) { Requester = requester };
+        h.Bus.Send(Endpoints.MarketDataServiceRequest, request);
+        if (mode == "pending")
+        {
+            Assert.False(reply.Task.IsCompleted);
+            pending.SetCanceled();
+        }
+
+        DataResponse response = await reply.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(request.CommandId, response.CorrelationId);
+        Assert.True(response.IsError);
+        Assert.Contains(mode == "sync" ? "history unavailable" : "Canceled", response.Error!, StringComparison.Ordinal);
+        Assert.Empty(response.Data);
+        Assert.Equal(1, h.Engine.ResponseCount);
+    }
+
+    [Fact]
+    public void Disposing_engines_releases_handlers_but_preserves_replacement_endpoints()
+    {
+        Harness h = new();
+        var portfolio = new Bytex.Core.Portfolios.Portfolio(h.Cache, h.Bus);
+        var orders = new OrderCoordinator(h.Bus, h.Cache);
+        var policy = new OrderPolicy(h.Bus, h.Cache, portfolio);
+        Assert.NotEmpty(h.Bus.Topics);
+        Assert.Equal(8, h.Bus.Endpoints.Count);
+        bool received = false;
+        h.Bus.Register(Endpoints.OrderCoordinatorExecute, _ => received = true);
+        policy.Dispose();
+        orders.Dispose();
+        portfolio.Dispose();
+        h.Engine.Dispose();
+        Assert.Empty(h.Bus.Topics);
+        Assert.Equal(Endpoints.OrderCoordinatorExecute, Assert.Single(h.Bus.Endpoints));
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute, new object());
+        Assert.True(received);
+    }
 }

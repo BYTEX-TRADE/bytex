@@ -50,6 +50,16 @@ public abstract class Strategy : RuntimeModule
         RuntimeModuleId = new RuntimeModuleId(StrategyId.Value);
         Id = new Model.Identifiers.ComponentId(StrategyId.Value);
         OmsType = Config.OmsType;
+        if (Config.ManageGtdExpiry)
+        {
+            StateChanged += _ =>
+            {
+                if (IsRunning)
+                {
+                    RestoreGtdTimers();
+                }
+            };
+        }
     }
 
     public new StrategyConfig Config { get; }
@@ -67,15 +77,15 @@ public abstract class Strategy : RuntimeModule
         base.Register(moduleHostId, clock, cache, bus, portfolio, loggerFactory, post);
         // The tag shapes the client order ids the venue sees; the orders stay this strategy's, so its own events reach it.
         StrategyId idForOrders = Config.OrderIdTag is { } tag ? new StrategyId($"{StrategyId.Value.Split('-')[0]}-{tag}") : StrategyId;
-        _orderFactory = new OrderFactory(moduleHostId, StrategyId, clock, useHyphens: Config.UseHyphensInClientOrderIds, idOwner: idForOrders);
+        _orderFactory = new OrderFactory(moduleHostId, StrategyId, clock, useHyphens: Config.UseHyphensInClientOrderIds, idOwner: idForOrders) { OwnershipCache = cache };
 
         // Seed identifier counters from cached orders so ids never repeat after a restart.
         int count = cache.Orders(strategyId: StrategyId).Count;
         _orderFactory.SetOrderIdCount(count);
         _orderFactory.SetListIdCount(cache.OrderLists(strategyId: StrategyId).Count);
 
-        bus.Subscribe(Topics.OrderEvents(StrategyId), m => HandleOrderEvent((OrderEvent)m));
-        bus.Subscribe(Topics.PositionEvents(StrategyId), m => HandlePositionEvent((PositionEvent)m));
+        SubscribeTopic(Topics.OrderEvents(StrategyId), m => HandleOrderEvent((OrderEvent)m));
+        SubscribeTopic(Topics.PositionEvents(StrategyId), m => HandlePositionEvent((PositionEvent)m));
     }
 
     protected override void OnReset()
@@ -190,7 +200,7 @@ public abstract class Strategy : RuntimeModule
             CancelGtdTimer(e.ClientOrderId);
         }
 
-        if (Config.ManageContingentOrders && e is OrderFilled or OrderCanceled or OrderExpired)
+        if (Config.ManageContingentOrders && e is OrderFilled or OrderCanceled or OrderExpired or OrderRejected or OrderDenied)
         {
             ManageContingencies(e);
         }
@@ -370,12 +380,10 @@ public abstract class Strategy : RuntimeModule
             cancels.Add(new CancelOrder(ModuleHostId, StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, clientId, Guid.NewGuid(), Clock.Timestamp));
         }
 
-        if (cancels.Count == 0)
+        foreach (var group in cancels.GroupBy(c => c.MarketKey))
         {
-            return;
+            SendTradingCommand(new BatchCancelOrders(ModuleHostId, StrategyId, group.Key, group.ToList(), clientId, Guid.NewGuid(), Clock.Timestamp));
         }
-
-        SendTradingCommand(new BatchCancelOrders(ModuleHostId, StrategyId, cancels[0].MarketKey, cancels, clientId, Guid.NewGuid(), Clock.Timestamp));
     }
 
     protected void CancelAllOrders(MarketKey marketKey, OrderSide? side = null, ClientId? clientId = null)
@@ -434,6 +442,39 @@ public abstract class Strategy : RuntimeModule
     }
 
     // ----- GTD expiry management -----
+
+    internal override void ResetOwnedState()
+    {
+        base.ResetOwnedState();
+        foreach (string timer in _gtdTimers.Values)
+        {
+            CancelTimer(timer);
+        }
+
+        _gtdTimers.Clear();
+    }
+
+    private void RestoreGtdTimers()
+    {
+        // Only restore alerts still owned by this strategy. Explicitly abandoned orders stay unmanaged.
+        foreach (ClientOrderId id in _gtdTimers.Keys.ToArray())
+        {
+            CancelGtdTimer(id);
+            if (Cache.Order(id) is not { IsClosed: false, ExpireTime: { } due } order)
+            {
+                continue;
+            }
+
+            if (due <= Clock.Timestamp)
+            {
+                CancelOrder(order);
+            }
+            else
+            {
+                ScheduleGtdExpiry(order);
+            }
+        }
+    }
 
     private void ScheduleGtdExpiry(Order order)
     {
@@ -511,9 +552,9 @@ public abstract class Strategy : RuntimeModule
                         {
                             CancelOrder(linked);
                         }
-                        else if (linked.LeavesQuantity != order.LeavesQuantity)
+                        else if (linked.LeavesQuantity.Value > order.LeavesQuantity.Value)
                         {
-                            ModifyOrder(linked, order.LeavesQuantity);
+                            ModifyOrder(linked, linked.FilledQuantity + order.LeavesQuantity);
                         }
                     }
                 }
@@ -532,7 +573,8 @@ public abstract class Strategy : RuntimeModule
                 break;
 
             case ContingencyType.Oto:
-                if (e is OrderCanceled or OrderExpired)
+                // A canceled remainder does not undo the position opened by the earlier fills.
+                if (order.FilledQuantity.Value == 0m && e is OrderCanceled or OrderExpired or OrderRejected or OrderDenied)
                 {
                     foreach (ClientOrderId linkedId in order.LinkedOrderIds)
                     {

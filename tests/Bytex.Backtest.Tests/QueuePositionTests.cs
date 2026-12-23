@@ -11,6 +11,22 @@ namespace Bytex.Backtest.Tests;
 public sealed class QueuePositionTests
 {
     [Fact]
+    public void A_flattened_snapshot_is_applied_once_before_matching_the_queue()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.BookDepth(1000, 100m, 100.1m, 5m, 3)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(100m))));
+        var snapshot = Scripted.BookDepth(sim.Instrument, 2000, 100m, 100.1m, 5m, 3, replacing: true);
+        sim.Engine.AddData(snapshot.Deltas.Cast<Core.Model.Data.IData>());
+        sim.Trade(3000, 100m, size: 2m, aggressor: AggressorSide.Seller).Run();
+        Assert.Empty(sim.Fills(order!));
+        Assert.Equal(3m, sim.Exchange.SizeAhead(order!));
+        Assert.Equal(2, sim.Strategy.Journal.Count(line => line.Contains("|book ", StringComparison.Ordinal)));
+        Assert.Equal(snapshot.Deltas.Count + 2, sim.Engine.Iteration);
+    }
+
+    [Fact]
     public void An_order_joining_a_price_finds_what_is_already_resting_there_ahead_of_it()
     {
         using SimHarness sim = SimHarness.Spot();
