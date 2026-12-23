@@ -453,6 +453,17 @@ public static class BinanceVenue
     internal static bool IsPerpetual(string contractType) => contractType is PerpetualContractType or "TRADIFI_PERPETUAL";
 
     /// <summary>
+    /// The other name this venue gives a perpetual. Its gold, silver, oil and equity perpetuals - XAUUSDT, TSLAUSDT and
+    /// 254 more on the USD-margined family, measured 2026-12-15 - carry contractType TRADIFI_PERPETUAL and the same
+    /// far-future deliveryDate every PERPETUAL carries. They are funded and never deliver.
+    /// </summary>
+    private const string TradFiPerpetualContractType = "TRADIFI_PERPETUAL";
+
+    /// <summary>Whether a <c>contractType</c> names a perpetual rather than a contract that delivers.</summary>
+    internal static bool IsPerpetual(string contractType) =>
+        contractType is PerpetualContractType or TradFiPerpetualContractType;
+
+    /// <summary>
     /// Where each futures family publishes whether a contract can be traded, and they do not agree. Measured
     /// 2026-09-25: every one of the USD-margined family's 907 symbols carries <c>status</c> and none carries
     /// <c>contractStatus</c>, and every one of the coin-margined family's 30 carries <c>contractStatus</c> and none
