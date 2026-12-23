@@ -326,6 +326,50 @@ public class ExtendedIndicatorTests
         Assert.True(psar.Value >= 90m, "the stop is now above price");
     }
 
+    [Fact]
+    public void A_parabolic_sar_outside_reversal_to_downtrend_clamps_to_the_reversal_bar_high_and_does_not_loosen()
+    {
+        ParabolicSar psar = new();
+        psar.Update(Make.Bar(101m, 99m, 100m));
+        psar.Update(Make.Bar(103m, 101m, 102m));
+        psar.Update(Make.Bar(105m, 103m, 104m));
+        Assert.Equal(1, psar.Direction);
+
+        // Outside bearish reversal: makes a new high (112 > 105) and breaks below SAR in the same bar.
+        psar.Update(Make.Bar(112m, 95m, 96m));
+        Assert.Equal(-1, psar.Direction);
+        Assert.True(psar.Flipped);
+        Assert.Equal(112m, psar.Value);
+
+        // Next bar in the downtrend must not loosen the stop upwards.
+        decimal reversalStop = psar.Value;
+        psar.Update(Make.Bar(98m, 92m, 94m));
+        Assert.Equal(-1, psar.Direction);
+        Assert.True(psar.Value <= reversalStop, $"downtrend stop loosened from {reversalStop} to {psar.Value}");
+    }
+
+    [Fact]
+    public void A_parabolic_sar_outside_reversal_to_uptrend_clamps_to_the_reversal_bar_low_and_does_not_loosen()
+    {
+        ParabolicSar psar = new();
+        psar.Update(Make.Bar(101m, 99m, 100m));
+        psar.Update(Make.Bar(99m, 97m, 98m));
+        psar.Update(Make.Bar(97m, 95m, 96m));
+        Assert.Equal(-1, psar.Direction);
+
+        // Outside bullish reversal: makes a new low (88 < 95) and breaks above SAR in the same bar.
+        psar.Update(Make.Bar(105m, 88m, 104m));
+        Assert.Equal(1, psar.Direction);
+        Assert.True(psar.Flipped);
+        Assert.Equal(88m, psar.Value);
+
+        // Next bar in the uptrend must not loosen the stop downwards.
+        decimal reversalStop = psar.Value;
+        psar.Update(Make.Bar(108m, 102m, 106m));
+        Assert.Equal(1, psar.Direction);
+        Assert.True(psar.Value >= reversalStop, $"uptrend stop loosened from {reversalStop} to {psar.Value}");
+    }
+
     // ----- Book imbalance -----
 
     [Fact]
