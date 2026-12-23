@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "suritri-supertrend-rsi-pullback", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT", "0 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/4/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Supertrend RSI pullback re-entry",
+      "payload": { "documentPath": "examples/community/suritri-supertrend-rsi-pullback/strategy.json", "strategyId": "SuritriStRsi-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

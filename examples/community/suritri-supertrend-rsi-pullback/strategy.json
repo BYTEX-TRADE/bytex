@@ -1,0 +1,419 @@
+{
+  "schemaVersion": "2.0",
+  "id": "suritri-supertrend-rsi-pullback",
+  "name": "Supertrend RSI pullback re-entry",
+  "description": "Long only BTCUSDT 4h. In a bullish Supertrend(10,4) regime with EMA(50) sloping up, wait for RSI(14) to dip below 45 while price holds above the Supertrend line, then enter when RSI crosses back above 50. Stop below the Supertrend line, 2R target, breakeven trail after 1R, exit on a bearish Supertrend flip, 90-bar time stop, 12-bar cooldown after a losing exit.",
+  "metadata": {
+    "tags": [
+      "trend",
+      "pullback",
+      "community"
+    ],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "stPeriod",
+      "type": "int",
+      "label": "Supertrend period",
+      "value": "10",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "stMult",
+      "type": "decimal",
+      "label": "Supertrend multiplier",
+      "value": "4",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.5"
+    },
+    {
+      "name": "emaPeriod",
+      "type": "int",
+      "label": "Trend EMA",
+      "value": "50",
+      "min": "5",
+      "max": "400",
+      "step": "1"
+    },
+    {
+      "name": "rsiDip",
+      "type": "decimal",
+      "label": "RSI pullback dip below",
+      "value": "45",
+      "min": "20",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "rsiTrigger",
+      "type": "decimal",
+      "label": "RSI re-entry above",
+      "value": "50",
+      "min": "40",
+      "max": "80",
+      "step": "1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "1",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "st",
+      "type": "ind.supertrend",
+      "params": {
+        "period": {
+          "$param": "stPeriod"
+        },
+        "multiplier": {
+          "$param": "stMult"
+        }
+      }
+    },
+    {
+      "id": "ema",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      }
+    },
+    {
+      "id": "emaSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": 5
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "bullish",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "bearish",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "aboveLine",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "rsiDipped",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiDip"
+        }
+      }
+    },
+    {
+      "id": "setupNow",
+      "type": "cond.all"
+    },
+    {
+      "id": "setup",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "rsiBack",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "rsiTrigger"
+        }
+      }
+    },
+    {
+      "id": "slopeUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 12
+      }
+    },
+    {
+      "id": "regimeOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "0.5"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 90
+      }
+    },
+    {
+      "id": "flipExit",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "st:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "ema:value",
+      "to": "emaSlope:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "st:direction",
+      "to": "bullish:a"
+    },
+    {
+      "from": "st:direction",
+      "to": "bearish:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveLine:a"
+    },
+    {
+      "from": "st:value",
+      "to": "aboveLine:b"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiDipped:a"
+    },
+    {
+      "from": "rsiDipped:out",
+      "to": "setupNow:a"
+    },
+    {
+      "from": "bullish:out",
+      "to": "setupNow:b"
+    },
+    {
+      "from": "aboveLine:out",
+      "to": "setupNow:c"
+    },
+    {
+      "from": "setupNow:out",
+      "to": "setup:set"
+    },
+    {
+      "from": "bearish:out",
+      "to": "setup:reset"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiBack:a"
+    },
+    {
+      "from": "emaSlope:value",
+      "to": "slopeUp:a"
+    },
+    {
+      "from": "bullish:out",
+      "to": "regimeOk:a"
+    },
+    {
+      "from": "slopeUp:out",
+      "to": "regimeOk:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "regimeOk:c"
+    },
+    {
+      "from": "setup:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "rsiBack:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "regimeOk:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "st:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "st:value",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "bearish:out",
+      "to": "flipExit:trigger"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "setupNow",
+        "setup",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
