@@ -255,6 +255,20 @@ public class NodeBoundaryTests
         Assert.Equal((decimal)expected, h.Eval(node, 3)[output]);
     }
 
+    [Fact]
+    public void Swing_node_load_state_handles_explicit_json_null_without_throwing()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("level.swing", new { strength = 3 });
+        IStatefulNode stateful = Assert.IsAssignableFrom<IStatefulNode>(node);
+        using System.Text.Json.JsonDocument doc = System.Text.Json.JsonDocument.Parse("{\"bars\":[], \"high\": null, \"low\": null}");
+        stateful.LoadState(doc.RootElement);
+
+        Observe(node, h.Candle(1, 100m), h.Candle(2, 105m), h.Candle(3, 102m));
+        var eval = h.Eval(node, 3);
+        Assert.NotNull(eval);
+    }
+
     [Theory]
     [InlineData("level.session", "barsInSession", 2)]
     [InlineData("level.vwapBands", "vwap", 7)]

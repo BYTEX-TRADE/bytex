@@ -198,8 +198,8 @@ internal static class LevelNodes
         {
             _bars.Clear();
             _bars.AddRange(state.GetProperty("bars").Deserialize<Bar[]>(BytexJson.Options) ?? []);
-            _high = state.TryGetProperty("high", out var h) ? h.GetDecimal() : null;
-            _low = state.TryGetProperty("low", out var l) ? l.GetDecimal() : null;
+            _high = state.TryGetProperty("high", out var h) && h.ValueKind == JsonValueKind.Number ? h.GetDecimal() : null;
+            _low = state.TryGetProperty("low", out var l) && l.ValueKind == JsonValueKind.Number ? l.GetDecimal() : null;
             _newHigh = _newLow = false;
         }
 
