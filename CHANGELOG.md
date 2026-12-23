@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Search CSV files now include a trailing `Custom` column for each candidate, including reused runs. Readers that require an exact column count should accept the extra field.
+
 ## [1.0.1]
 
 ### Engine and SDK
