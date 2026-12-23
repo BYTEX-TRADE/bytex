@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 
@@ -183,6 +184,105 @@ public sealed class HullMovingAverage : MovingAverage
         _half.Reset();
         _full.Reset();
         _sqrt.Reset();
+    }
+}
+
+/// <summary>
+/// Kaufman's adaptive moving average (KAMA): scales its smoothing factor between a slow and a fast EMA constant
+/// according to the squared efficiency ratio over the lookback window.
+///
+/// <para>
+/// Seeded with the arithmetic mean of the first <see cref="Period"/> observations; the first adaptive value is
+/// produced on observation <c>Period + 1</c>, when the first full <see cref="Period"/>-step volatility path exists.
+/// A zero-length price path over the lookback has efficiency ratio 0, so smoothing falls back to the squared slow
+/// constant rather than dividing by zero.
+/// </para>
+/// </summary>
+public sealed class KaufmanAdaptiveMovingAverage : Indicator
+{
+    /// <summary>The efficiency lookback period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 10;
+
+    /// <summary>The fast EMA period this indicator is conventionally used with.</summary>
+    public const int DefaultFastPeriod = 2;
+
+    /// <summary>The slow EMA period this indicator is conventionally used with.</summary>
+    public const int DefaultSlowPeriod = 30;
+
+    private readonly RollingWindow _prices;
+    private readonly RollingWindow _changes;
+    private readonly decimal _fastAlpha;
+    private readonly decimal _slowAlpha;
+
+    public KaufmanAdaptiveMovingAverage(
+        int period = DefaultPeriod,
+        int fastPeriod = DefaultFastPeriod,
+        int slowPeriod = DefaultSlowPeriod,
+        PriceType priceType = PriceType.Last)
+        : base(string.Create(CultureInfo.InvariantCulture, $"KAMA({period},{fastPeriod},{slowPeriod})"), priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+
+        Period = period;
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        _prices = new RollingWindow(period + 1);
+        _changes = new RollingWindow(period);
+        _fastAlpha = 2m / (fastPeriod + 1);
+        _slowAlpha = 2m / (slowPeriod + 1);
+    }
+
+    public int Period { get; }
+
+    public int FastPeriod { get; }
+
+    public int SlowPeriod { get; }
+
+    public decimal Value { get; private set; }
+
+    /// <summary>Most recent efficiency ratio in the range 0–1 (0 when the lookback price path has zero length).</summary>
+    public decimal EfficiencyRatio { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        if (HasInputs)
+        {
+            _changes.Add(Math.Abs(value - _prices.Latest));
+        }
+
+        _prices.Add(value);
+        HasInputs = true;
+
+        if (!_prices.IsFull)
+        {
+            if (_prices.Count == Period)
+            {
+                Value = _prices.Average;
+            }
+
+            return;
+        }
+
+        decimal change = Math.Abs(value - _prices.Oldest);
+        decimal volatility = _changes.Sum;
+        decimal efficiency = volatility == 0m ? 0m : change / volatility;
+        decimal smoothing = efficiency * (_fastAlpha - _slowAlpha) + _slowAlpha;
+        decimal smoothingConstant = smoothing * smoothing;
+
+        EfficiencyRatio = efficiency;
+        Value += smoothingConstant * (value - Value);
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _prices.Clear();
+        _changes.Clear();
+        Value = 0m;
+        EfficiencyRatio = 0m;
     }
 }
 
