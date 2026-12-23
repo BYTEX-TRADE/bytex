@@ -68,6 +68,22 @@ Requests are signed with five lines joined by newlines: the method, the path
 SHA-512 of the body, and the timestamp **in seconds**. The body's hash is the
 hash of the empty string when there is no body, not an empty field.
 
+### Public spot sandbox
+
+`examples/configs/sandbox-gate-ema-cross.json` runs the example EMA crossover on
+live Gate BTC/USDT spot public trades with local simulated execution. It uses
+computed one-minute candles, needs no exchange credentials, and sets `SANDBOX`
+as the only execution client. Build `examples/Bytex.Examples`, copy only
+`Bytex.Examples.dll` into `./plugins/`, then run:
+
+```sh
+dotnet run --project src/Bytex.Cli -- --plugins ./plugins run --config examples/configs/sandbox-gate-ema-cross.json
+```
+
+The sandbox asks Gate for the public order book as well as trades. A node
+heartbeat with a positive data count confirms that public market data arrived;
+a simulated fill is additional evidence, not a requirement for the data feed.
+
 ## Hosts
 
 | Market | REST | WebSocket |
