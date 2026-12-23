@@ -28,8 +28,21 @@ No credentials are needed for public market data. The sandbox client listens
 to every quote, trade, and bar for its venue flowing through the engine and
 fills orders exactly as the backtest venue would.
 
+From the repository root, build the examples plugin and copy its assembly into
+`./plugins` (start from an empty directory so a leftover full-output copy from
+an earlier attempt cannot shadow this one):
+
 ```bash
-bytex --plugins ./plugins run --config sandbox-binance-ema-cross.json
+dotnet build examples/Bytex.Examples
+rm -rf ./plugins
+mkdir -p ./plugins
+cp examples/Bytex.Examples/bin/Debug/net10.0/Bytex.Examples.dll ./plugins/
+```
+
+Then, still from the repository root:
+
+```bash
+bytex --plugins ./plugins run --config examples/configs/sandbox-binance-ema-cross.json
 ```
 
 ## Live: real account
@@ -56,10 +69,10 @@ against the book the venue is streaming - and move to this once it behaves:
 }
 ```
 
-Set `BYBIT_API_KEY` and `BYBIT_API_SECRET`, then:
+Set `BYBIT_API_KEY` and `BYBIT_API_SECRET`, then, from the repository root:
 
 ```bash
-bytex --plugins ./plugins run --config live-bybit-ema-cross.json
+bytex --plugins ./plugins run --config examples/configs/live-bybit-ema-cross.json
 ```
 
 ## What happens at startup
