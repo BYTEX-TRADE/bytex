@@ -55,6 +55,31 @@ public sealed class LegacyArchiveMigrationTests : IDisposable
     }
 
     [Fact]
+    public async Task A_legacy_quote_without_precision_cannot_be_verified_as_whole_units()
+    {
+        MemoryObjectStore source = new();
+        MemoryObjectStore target = new();
+        var row = new QuoteWithoutPrecision { TsEvent = 9, TsInit = 10, Bid = 1.2345m, Ask = 1.2346m, BidSize = 0.1m, AskSize = 0.2m };
+        await source.WriteAsync("quotes/BTCUSDT.BINANCE/10-10.parquet",
+            stream => ParquetSerializer.SerializeAsync(new[] { row }, stream));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => LegacyArchiveMigration.ConvertAsync(source, target));
+
+        Assert.Empty(new MarketArchive(target).Segments("quotes", Sample.Btc.Value));
+        Assert.False(target.Exists("migration/completed.json"));
+    }
+
+    private sealed class QuoteWithoutPrecision
+    {
+        public long TsEvent { get; set; }
+        public long TsInit { get; set; }
+        public decimal Bid { get; set; }
+        public decimal Ask { get; set; }
+        public decimal BidSize { get; set; }
+        public decimal AskSize { get; set; }
+    }
+
+    [Fact]
     public async Task A_changed_source_is_refused_on_resume()
     {
         LocalObjectStore source = new(_source.Root);
