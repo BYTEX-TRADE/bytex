@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Bytex.Core/Bytex.Core.csproj" />
+    <ProjectReference Include="../../../src/Bytex.Indicators/Bytex.Indicators.csproj" />
+  </ItemGroup>
+</Project>
