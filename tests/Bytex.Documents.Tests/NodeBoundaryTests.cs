@@ -286,4 +286,52 @@ public class NodeBoundaryTests
         decimal a = 10000m / 1001, b = 10000m / 1002;
         Assert.Equal((a * a + b * b) / 2m, width * width, 16);
     }
+
+    [Fact]
+    public void Tick_frames_do_not_advance_bar_rolling_windows_in_slope_zscore_or_divergence()
+    {
+        using NodeHarness h = new();
+        QuoteTick quote = new(h.Market.Id, h.Market.MakePrice(100m), h.Market.MakePrice(101m),
+            h.Market.MakeQuantity(1m), h.Market.MakeQuantity(1m), UnixNanos.FromSeconds(70), UnixNanos.FromSeconds(70));
+
+        INodeEvaluator slope = h.Create("ind.slope", new { lookback = 2 });
+        INodeEvaluator zscore = h.Create("ind.zscore", new { period = 3 });
+        INodeEvaluator divergence = h.Create("cond.pattern.divergence", new { type = "bullish", lookback = 2 });
+
+        // One bar close is not enough to warm up any of the three nodes.
+        Assert.Equal(false, h.Eval(slope, 0, new() { ["value"] = 100m })["ready"]);
+        Assert.Equal(false, h.Eval(zscore, 0, new() { ["value"] = 100m })["ready"]);
+        Assert.Equal(false, h.Eval(divergence, 0, new() { ["price"] = 100m, ["oscillator"] = 40m })["out"]);
+
+        // Intra-bar quotes within bar 0 must not fill or overwrite bar-based rolling windows.
+        for (int i = 0; i < 4; i++)
+        {
+            Assert.Equal(false, h.Eval(slope, 0, new() { ["value"] = 100m + i }, quote: quote)["ready"]);
+            Assert.Equal(false, h.Eval(zscore, 0, new() { ["value"] = 100m + i }, quote: quote)["ready"]);
+            Assert.Equal(false, h.Eval(divergence, 0, new() { ["price"] = 90m - i, ["oscillator"] = 60m + i }, quote: quote)["out"]);
+        }
+
+        // Complete bar 1 and bar 2 on bar closes; now slope (lookback 2 -> 3 bars) and zscore (period 3 -> 3 bars) warm up cleanly.
+        Assert.Equal(false, h.Eval(slope, 1, new() { ["value"] = 102m })["ready"]);
+        var slopeAt2 = h.Eval(slope, 2, new() { ["value"] = 104m });
+        Assert.Equal(true, slopeAt2["ready"]);
+        Assert.Equal(2m, (decimal)slopeAt2["value"]!);
+
+        Assert.Equal(false, h.Eval(zscore, 1, new() { ["value"] = 102m })["ready"]);
+        var zAt2 = h.Eval(zscore, 2, new() { ["value"] = 104m });
+        Assert.Equal(true, zAt2["ready"]);
+        decimal expectedZ = (decimal)zAt2["value"]!;
+
+        // Quotes inside bar 2 must leave the bar-close slope and zscore unchanged.
+        var slopeOnQuote = h.Eval(slope, 2, new() { ["value"] = 200m }, quote: quote);
+        var zOnQuote = h.Eval(zscore, 2, new() { ["value"] = 200m }, quote: quote);
+        Assert.Equal(true, slopeOnQuote["ready"]);
+        Assert.Equal(2m, (decimal)slopeOnQuote["value"]!);
+        Assert.Equal(true, zOnQuote["ready"]);
+        Assert.Equal(expectedZ, (decimal)zOnQuote["value"]!);
+
+        // Divergence sees bar 1 (95, 35), then on bar 2 (90, 45) price makes a lower low while oscillator is higher -> true.
+        Assert.Equal(false, h.Eval(divergence, 1, new() { ["price"] = 95m, ["oscillator"] = 35m })["out"]);
+        Assert.Equal(true, h.Eval(divergence, 2, new() { ["price"] = 90m, ["oscillator"] = 45m })["out"]);
+    }
 }
