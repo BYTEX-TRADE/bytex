@@ -28,6 +28,14 @@ No credentials are needed for public market data. The sandbox client listens
 to every quote, trade, and bar for its venue flowing through the engine and
 fills orders exactly as the backtest venue would.
 
+Build the examples plugin and copy its assembly into `./plugins`:
+
+```bash
+dotnet build examples/Bytex.Examples
+mkdir -p ./plugins
+cp examples/Bytex.Examples/bin/Debug/net10.0/Bytex.Examples.dll ./plugins/
+```
+
 ```bash
 bytex --plugins ./plugins run --config sandbox-binance-ema-cross.json
 ```

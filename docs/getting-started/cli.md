@@ -86,9 +86,19 @@ bytex --plugins ./plugins backtest --config backtest-ema-cross.json
 ```
 
 `--plugins` points at a directory of assemblies; each subdirectory holds one
-plugin with its dependencies. The built-in `bytex.importable` provider
-deserialises `payload` into the strategy's config type and calls its
-constructor.
+plugin with its dependencies. The strategy in this configuration is in the
+examples project, so build it and copy its assembly into `./plugins` (copy
+only that assembly: the build output also holds copies of the engine's
+assemblies, which the CLI has already registered):
+
+```bash
+dotnet build examples/Bytex.Examples
+mkdir -p ./plugins
+cp examples/Bytex.Examples/bin/Debug/net10.0/Bytex.Examples.dll ./plugins/
+```
+
+The built-in `bytex.importable` provider deserialises `payload` into the
+strategy's config type and calls its constructor.
 
 A file may contain an array of run configurations; they are executed in
 sequence and each gets its own report directory under `outputDirectory`.
