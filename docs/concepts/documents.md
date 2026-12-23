@@ -409,7 +409,7 @@ annotation applies wherever any of its scopes matches:
 ```csharp
 Annotation rates = new(Guid.NewGuid(), ts, ts, null,
     [AnnotationScope.ForCurrency("USDT", CurrencyRole.Quote)],
-    category: "calendar", AnnotationSeverity.Warning, "Rate decision", null, null, provenance: "calendar:fed");
+    Category: "calendar", AnnotationSeverity.Warning, "Rate decision", null, null, Provenance: "calendar:fed");
 
 bool applies = rates.AppliesTo(instrument);
 ```
