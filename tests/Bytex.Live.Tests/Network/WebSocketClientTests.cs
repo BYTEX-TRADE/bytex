@@ -141,6 +141,38 @@ public sealed class WebSocketClientTests
     }
 
     [Fact]
+    public async Task A_cancelled_connection_attempt_does_not_cancel_the_remaining_retries()
+    {
+        await using LoopbackServer server = new();
+        int attempts = 0;
+        WebSocketClientConfig config = Config(server) with
+        {
+            MaxReconnectAttempts = 2,
+            UrlProvider = _ => Interlocked.Increment(ref attempts) == 2
+                ? Task.FromCanceled<Uri>(new CancellationToken(canceled: true))
+                : Task.FromResult(new Uri(server.WsBase + "/stream")),
+        };
+        TaskCompletionSource<string> received = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using WebSocketClient client = new(config)
+        {
+            OnText = text =>
+            {
+                received.TrySetResult(text);
+                return Task.CompletedTask;
+            },
+        };
+        await client.ConnectAsync().WaitAsync(_timeout);
+        WsSession first = await server.NextSessionAsync();
+
+        first.Drop();
+        WsSession recovered = await server.NextSessionAsync();
+        await recovered.SendTextAsync("resumed");
+
+        Assert.Equal("resumed", await received.Task.WaitAsync(_timeout));
+        Assert.Equal(3, attempts);
+    }
+
+    [Fact]
     public async Task A_dropped_connection_is_reported_then_reopened_and_flagged_as_a_reconnection()
     {
         await using LoopbackServer server = new();
