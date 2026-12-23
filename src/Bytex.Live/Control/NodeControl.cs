@@ -251,6 +251,9 @@ public sealed class NodeControlServer : IAsyncDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly ILoggerFactory _loggerFactory;
     private NodeController? _controller;
+
+    /// <summary>The strategy command answered last, which the next one waits for; see <see cref="Answer"/>.</summary>
+    private Task _answers = Task.CompletedTask;
     private Task? _loop;
     private readonly List<(string Topic, Action<object> Handler)> _relays = [];
     private readonly object _lifecycle = new();
@@ -844,8 +847,13 @@ public sealed class NodeControlServer : IAsyncDisposable
     /// </summary>
     private void Answer(Func<Task<ControllerOutcome>> work, string what)
     {
-        _ = Task.Run(async () =>
+        // One after another, in the order they arrived: a host may send "add-strategy" and "start-strategy" without
+        // waiting for the first answer, and a start that ran while the add was still reading its file would find
+        // nothing to start. Handle is only ever called from the one reading task, so the chain needs no lock.
+        Task previous = _answers;
+        _answers = Task.Run(async () =>
         {
+            await previous.ConfigureAwait(false);
             ControllerOutcome outcome;
             try
             {
