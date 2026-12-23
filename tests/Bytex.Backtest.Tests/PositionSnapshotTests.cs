@@ -135,4 +135,41 @@ public sealed class PositionSnapshotTests
         Assert.Single(positions, p => p.IsOpen && p.IsShort);
         Assert.NotEqual(positions[0].Id, positions[1].Id);
     }
+
+    [Fact]
+    public void Identical_snapshots_of_the_same_position_are_equal_by_value_and_commissions_cannot_be_mutated()
+    {
+        SimOptions withFee = new()
+        {
+            AccountType = AccountType.Margin,
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT)],
+            DefaultLeverage = 20m,
+            FeeModel = new PercentFeeModel(0.001m),
+        };
+
+        using SimHarness sim = SimHarness.Perp(withFee);
+        sim.Quote(1000, 50_000.0m, 50_000.0m, size: 100m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 51_000.0m, 51_000.0m, size: 100m)
+            .Run();
+
+        Position position = Assert.Single(sim.Engine.Cache.PositionsOpen());
+        UnixNanos ts = Scripted.Ms(2000);
+        Price mark = sim.Px(51_000.0m);
+
+        PositionSnapshot first = PositionSnapshot.Of(position, ts, mark);
+        PositionSnapshot second = PositionSnapshot.Of(position, ts, mark);
+        PositionSnapshot differentCommissions = first with
+        {
+            Commissions = new Dictionary<Currency, Money> { [Currencies.USDT] = new Money(999m, Currencies.USDT) },
+        };
+
+        Assert.Equal(first, second);
+        Assert.True(first == second);
+        Assert.Equal(first.GetHashCode(), second.GetHashCode());
+        Assert.NotEqual(first, differentCommissions);
+
+        IDictionary<Currency, Money> asMutable = Assert.IsAssignableFrom<IDictionary<Currency, Money>>(first.Commissions);
+        Assert.Throws<NotSupportedException>(() => asMutable[Currencies.USDT] = new Money(0m, Currencies.USDT));
+    }
 }
