@@ -833,6 +833,38 @@ public sealed class KrakenExecutionClientTests
         Assert.Equal("mark", form["triggerSignal"]);
     }
 
+    [Theory]
+    [InlineData(TriggerType.LastPrice, "last")]
+    [InlineData(TriggerType.IndexPrice, "index")]
+    [InlineData(TriggerType.MarkPrice, "mark")]
+    public async Task A_futures_stop_that_names_its_price_watches_that_price(TriggerType trigger, string signal)
+    {
+        // The venue offers all three. Mark is the right answer when the strategy leaves the choice to the adapter,
+        // but a stop that names the last or the index price has to be sent watching that price, not mark.
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+
+        StopMarketOrder stop = rig.Orders.StopMarket(
+            _perp, OrderSide.Sell, rig.Instrument.MakeQuantity(0.001m), rig.Instrument.MakePrice(48_000m), trigger);
+
+        await rig.SubmitAsync(stop);
+
+        Assert.Equal(signal, Form(rig.LastOrder())["triggerSignal"]);
+    }
+
+    [Fact]
+    public async Task A_futures_stop_on_a_price_the_venue_cannot_watch_is_rejected_without_a_request()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+
+        StopMarketOrder stop = rig.Orders.StopMarket(
+            _perp, OrderSide.Sell, rig.Instrument.MakeQuantity(0.001m), rig.Instrument.MakePrice(48_000m), TriggerType.BidAsk);
+
+        await rig.SubmitAsync(stop);
+
+        Assert.IsType<OrderRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Empty(rig.Server.RequestsTo("/derivatives/api/v3/sendorder"));
+    }
+
     [Fact]
     public async Task A_refusal_the_venue_hides_inside_a_successful_answer_rejects_the_order()
     {

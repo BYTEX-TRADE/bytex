@@ -416,9 +416,11 @@ Post-only and immediate-or-cancel are **order types** on this platform rather
 than a flag and a time in force, which is the same intent expressed as a
 different value of the same field from its spot sibling.
 
-A stop carries `triggerSignal: mark`, because the mark price is what the venue
-liquidates against: a stop watching the traded price could be missed while the
-position it guards is liquidated.
+A stop carries `triggerSignal: mark` unless it names its trigger price, because
+the mark price is what the venue liquidates against: a stop watching the traded
+price could be missed while the position it guards is liquidated. A stop that
+names `LastPrice` or `IndexPrice` is sent with `last` or `index`, and one on a
+price the venue cannot watch (`BidAsk`) is rejected before it is sent.
 
 **A refusal can arrive inside a successful answer.** The platform answers a
 refused order with HTTP 200 and `result: "success"`, and puts the refusal in

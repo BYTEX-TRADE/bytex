@@ -44,10 +44,17 @@ internal static class KrakenFuturesOrders
 
     /// <summary>
     /// Which price a stop watches. The venue offers the last traded price, the index and the mark price; the mark
-    /// price is what it liquidates against, so a stop guarding a position has to watch the same one or the position
-    /// can be liquidated without the stop ever triggering.
+    /// price is what it liquidates against, so a stop that leaves the choice to the adapter watches that one, or the
+    /// position it guards can be liquidated without the stop ever triggering. A stop that names a price is sent
+    /// watching the price it names, and one this venue cannot watch is refused rather than sent watching another.
     /// </summary>
-    public const string TriggerSignal = "mark";
+    public static string TriggerSignal(TriggerType trigger) => trigger switch
+    {
+        TriggerType.Default or TriggerType.MarkPrice => "mark",
+        TriggerType.LastPrice => "last",
+        TriggerType.IndexPrice => "index",
+        _ => throw new NotSupportedException($"Kraken futures cannot trigger a stop on {trigger}."),
+    };
 
     /// <summary>The field a broker id travels in on an order, which is the mechanism this venue publishes.</summary>
     public const string BrokerField = "broker";
@@ -641,7 +648,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         if (order.TriggerPrice is { } trigger)
         {
             form["stopPrice"] = Json.Fmt(trigger.Value);
-            form["triggerSignal"] = KrakenFuturesOrders.TriggerSignal;
+            form["triggerSignal"] = KrakenFuturesOrders.TriggerSignal(order.TriggerType);
         }
 
         if (order.IsReduceOnly)
