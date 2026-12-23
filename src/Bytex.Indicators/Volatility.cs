@@ -56,6 +56,96 @@ public sealed class AverageTrueRange : Indicator
     }
 }
 
+/// <summary>
+/// Choppiness index: how much of the ground a market covered it covered more than once.
+/// <c>100 * log10(sum of true ranges / (highest high - lowest low)) / log10(period)</c> over the last <c>period</c> bars.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Zero is a straight run, where the true ranges add up to the distance travelled. One hundred is <c>period</c> bars
+/// repeating the same range. The value says nothing about direction.
+/// </para>
+/// <para>
+/// One hundred is not a ceiling. The oldest bar's true range reaches back to a close that is outside the window, so a
+/// gap into the window is in the sum and not in the range. The value is the formula's and is not clamped.
+/// </para>
+/// </remarks>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    /// <summary>One bar has nothing to be choppy against, and log(1) = 0 is the divisor.</summary>
+    private const int MinimumPeriod = 2;
+
+    /// <summary>
+    /// A window without a range. The ratio is 0 / 0 there; <c>period</c> identical bars read 100 at any height above
+    /// zero, so that is what they read at zero.
+    /// </summary>
+    private const decimal FlatValue = Scales.Percent;
+
+    private readonly RollingWindow _trueRanges;
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+    private readonly decimal _logPeriod;
+    private decimal _lastClose;
+
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base($"CHOP({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, MinimumPeriod);
+        _trueRanges = new RollingWindow(period);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+        _logPeriod = DecimalMath.Ln(period);
+    }
+
+    public int Period => _trueRanges.Capacity;
+
+    /// <summary>
+    /// 0 for a straight run, 100 for a market going nowhere, above 100 when a gap has just left the window's range.
+    /// Zero until <see cref="Indicator.IsInitialized"/>.
+    /// </summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        decimal trueRange = high - low;
+        if (HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+        }
+
+        _trueRanges.Add(trueRange);
+        _highs.Add(high);
+        _lows.Add(low);
+        _lastClose = close;
+        HasInputs = true;
+        IsInitialized = _trueRanges.IsFull;
+        if (IsInitialized)
+        {
+            decimal range = _highs.Max() - _lows.Min();
+
+            // The base of the logarithm cancels out, so the natural one serves.
+            Value = range == 0m ? FlatValue : DecimalMath.LnRatio(_trueRanges.Sum, range) / _logPeriod * Scales.Percent;
+        }
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _trueRanges.Clear();
+        _highs.Clear();
+        _lows.Clear();
+        _lastClose = 0m;
+        Value = 0m;
+    }
+}
+
 public sealed class BollingerBands : Indicator
 {
     private readonly RollingWindow _window;

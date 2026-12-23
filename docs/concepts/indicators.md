@@ -22,6 +22,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
+| Choppiness (`CHOP`) | `ChoppinessIndex(period)`, period ≥ 2, default 14 | `Value`: 0 straight run, 100 going nowhere; can exceed 100 |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
 | Keltner | `KeltnerChannel(period, k, atrPeriod)` | `Upper`, `Middle`, `Lower` |
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
@@ -40,6 +41,26 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Choppiness: what the ends of the scale mean
+
+`100 × log10(sum of true ranges / (highest high − lowest low)) / log10(period)`
+over the last `period` bars. A high value is a market covering the same ground
+again, a low one is a market going somewhere, and neither says which way.
+
+- **Warm-up.** `IsInitialized` turns true on bar `period`, and `Value` is zero
+  before that. The first bar has no previous close, so its true range is its
+  high minus its low.
+- **Above 100.** The oldest bar's true range is measured from the close before
+  it, which is outside the window. A gap into the window is therefore in the sum
+  and not in the range, and the bar after a large one can read several hundred
+  at a short period. The value is not clamped: compare with `>`, not `==`.
+- **No range at all.** When the highest high equals the lowest low the formula
+  is 0 / 0 or a gap over 0, and the value is 100: `period` identical bars read
+  100 at every height above zero, and a halted market is not a trend.
+- **Feed it bars.** A quote, a trade or a raw value is taken as a bar without
+  height, as ATR takes it, and a straight line of those does not read zero once
+  the window has moved off the first one.
 
 ### Ichimoku: which cloud
 
