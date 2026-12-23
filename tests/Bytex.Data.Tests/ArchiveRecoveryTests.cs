@@ -86,6 +86,24 @@ public sealed class ArchiveRecoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task Reopening_the_verified_snapshot_store_preserves_its_pinned_revision()
+    {
+        string source = _temp.Combine("source");
+        string snapshot = _temp.Combine("snapshot");
+        MarketArchive archive = new(source);
+        await archive.WriteQuoteTicksAsync([Sample.Quote(1)]);
+        string revision = await ArchiveSnapshot.CreateAsync(source, snapshot);
+        MarketArchive pinned = new(snapshot);
+        Assert.Equal(revision, pinned.SnapshotRevision);
+
+        MarketArchive reopened = new(pinned.Store);
+        Assert.Equal(revision, reopened.SnapshotRevision);
+        Assert.Equal([Sample.Quote(1)], await reopened.QuoteTicksAsync(Sample.Btc));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => reopened.WriteQuoteTicksAsync([Sample.Quote(2)]));
+        Assert.Null(new MarketArchive(archive.Store).SnapshotRevision);
+    }
+
+    [Fact]
     public async Task Corrupted_committed_segment_is_refused_and_reported()
     {
         MarketArchive archive = new(_temp.Root);
