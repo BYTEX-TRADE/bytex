@@ -34,6 +34,18 @@ public class ReportsAndCommandsTests
     }
 
     [Theory]
+    [InlineData("1.00", "0.001", "0.999")] // a venue fill finer than the order quantity keeps its precision
+    [InlineData("1.0", "0.25", "0.75")]
+    [InlineData("2.500", "0.0001", "2.4999")]
+    public void Order_report_leaves_quantity_keeps_the_finer_filled_precision(string quantity, string filled, string expected)
+    {
+        OrderStatusReport report = OrderReport(OrderStatus.PartiallyFilled, quantity, filled);
+
+        Assert.Equal(Quantity.Parse(expected), report.LeavesQuantity);
+        Assert.Equal(Quantity.Parse(quantity).Value, report.LeavesQuantity.Value + report.FilledQuantity.Value);
+    }
+
+    [Theory]
     [InlineData(OrderStatus.Accepted, true)]
     [InlineData(OrderStatus.Triggered, true)]
     [InlineData(OrderStatus.PendingUpdate, true)]
