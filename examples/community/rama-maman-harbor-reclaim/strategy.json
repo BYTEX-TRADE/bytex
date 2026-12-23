@@ -45,6 +45,7 @@
     { "from": "adxOk:out", "to": "entry:c" },
     { "from": "entry:out", "to": "buy:trigger" },
     { "from": "atr:value", "to": "buy:atr" },
+    { "from": "ema:value", "to": "buy:stop" },
     { "from": "buy:position", "to": "protect:position" },
     { "from": "atr:value", "to": "protect:atr" }
   ],
