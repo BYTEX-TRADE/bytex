@@ -111,6 +111,49 @@ public sealed class ShutdownHelperTests
         Assert.Equal(OrderStatus.Accepted, othersBtc.Status);
     }
 
+    // A node trading two accounts of one venue (spot and futures of one exchange, say) routes each account's orders
+    // with that account's client id. The cancel-all a stop, a halt or a loss limit sends for a strategy's instrument must
+    // reach the client those orders work through: the venue's other client cancels that symbol on its own account and
+    // leaves these orders working.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Cancel_all_goes_to_the_client_of_the_account_the_orders_work_on(bool lossLimit)
+    {
+        using Rig rig = new();
+        var runtime = rig.TradingRuntime;
+        ClientId futuresClient = new("FAKE-FUT");
+        FakeExecutionClient second = new(futuresClient, new Venue("FAKE"), runtime.Services, new Journal(), new AccountId("FAKE-FUTURES"));
+        runtime.OrderCoordinator.RegisterClient(second);
+        second.Start();
+        second.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
+        second.MarketFillPrice = 2_000m;
+        rig.Mine.Submit(rig.Mine.Orders.Market(rig.Eth.Id, OrderSide.Buy, rig.Eth.MakeQuantity(1m)), futuresClient);
+        LimitOrder resting = rig.Mine.Orders.Limit(rig.Eth.Id, OrderSide.Buy, rig.Eth.MakeQuantity(1m), rig.Eth.MakePrice(1_500m));
+        rig.Mine.Submit(resting, futuresClient);
+        Assert.Equal(new AccountId("FAKE-FUTURES"), resting.AccountId);
+
+        if (lossLimit)
+        {
+            runtime.OrderPolicy.SetLimits(new Core.Engines.RiskLimits
+            {
+                MaxLossPerPeriod = Core.Engines.RiskLimit.Of(new Money(10m, Currencies.USDT)),
+                OnLossLimit = Core.Engines.LossLimitBreach.Flatten,
+            });
+            runtime.MarketDataService.OnData(TestInstruments.Quote(rig.Eth, 2_000m, 2_001m, runtime.Clock.Timestamp));
+            runtime.OrderPolicy.WatchOpenLoss();
+            runtime.MarketDataService.OnData(TestInstruments.Quote(rig.Eth, 1_900m, 1_901m, runtime.Clock.Timestamp.AddNanos(1)));
+            runtime.OrderPolicy.WatchOpenLoss();
+        }
+        else
+        {
+            ShutdownHelper.Flatten(rig.Mine, runtime, cancelOrders: true, closePositions: false);
+        }
+
+        Assert.Empty(rig.Exec.CancelAlls);
+        Assert.Equal(rig.Eth.Id, Assert.Single(second.CancelAlls).MarketKey);
+    }
+
     [Theory]
     [InlineData(OrderSide.Buy, OrderSide.Sell)]
     [InlineData(OrderSide.Sell, OrderSide.Buy)]

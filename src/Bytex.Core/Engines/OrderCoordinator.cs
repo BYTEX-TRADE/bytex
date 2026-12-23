@@ -542,7 +542,36 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             }
         }
 
+        // A cancel-all that names no client (a stop, a halt or a loss limit builds it so) goes to the client of each
+        // account its orders work on. A venue can have one client per account (spot and futures of one exchange), and
+        // the venue's routed client is only the first of them: it would cancel the symbol on its own account and leave
+        // these orders working.
+        if (command.ClientId is null)
+        {
+            ClientId[] owners = _cache.Orders(marketKey: command.MarketKey, strategyId: command.StrategyId, side: command.OrderSide)
+                .Where(o => !o.IsClosed && o.AccountId is not null)
+                .Select(o => o.AccountId!.Value).Distinct()
+                .Select(account => AccountClient(command.MarketKey.Venue, account)).OfType<ClientId>().Distinct().ToArray();
+            if (owners.Length > 0)
+            {
+                foreach (ClientId owner in owners)
+                {
+                    CancelAllOrders routed = command with { ClientId = owner };
+                    Route(routed, (c, ct) => c.CancelAllOrdersAsync(routed, ct));
+                }
+
+                return;
+            }
+        }
+
         Route(command, (c, ct) => c.CancelAllOrdersAsync(command, ct));
+    }
+
+    /// <summary>The one registered client on a venue that trades an account; null when none or several do.</summary>
+    private ClientId? AccountClient(Venue venue, AccountId account)
+    {
+        IExecutionClient[] owners = _clients.Values.Where(c => c.Venue == venue && c.AccountId == account).Take(2).ToArray();
+        return owners is [var owner] ? owner.ClientId : null;
     }
 
     // ----- Order emulation -----
