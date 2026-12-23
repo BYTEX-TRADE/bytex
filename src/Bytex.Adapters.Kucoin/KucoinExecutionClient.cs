@@ -438,6 +438,13 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             {
                 body["postOnly"] = true;
             }
+
+            // An iceberg shows only its display quantity on the book. Left off, the whole size would be visible.
+            if (order.DisplayQuantity is { } display)
+            {
+                body["iceberg"] = true;
+                body["visibleSize"] = Json.Fmt(display.Value);
+            }
         }
         else if (order.IsQuoteQuantity)
         {
