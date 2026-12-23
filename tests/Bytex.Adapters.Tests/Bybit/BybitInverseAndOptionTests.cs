@@ -158,6 +158,23 @@ public sealed class BybitInverseAndOptionTests
     }
 
     [Fact]
+    public async Task An_inverse_contract_is_charged_the_rates_the_venue_publishes_for_contracts()
+    {
+        // The venue's fee schedule (help centre, "Bybit Trading Fee Structure", VIP 0 row) charges Perpetual &
+        // Expiry contracts 0.0550% taker and 0.0200% maker, and its inverse contract FAQ states the same two figures
+        // for the inverse perpetual and expiry contracts: "Taker fee: 0.055% Maker fee: 0.02%". The linear family
+        // already carries them; an inverse contract is the same schedule.
+        await using LoopbackServer server = new(InverseVenue().Handle);
+        BybitInstrumentProvider provider = await LoadedAsync(server, BybitProductType.Inverse);
+
+        Instrument perp = provider.Find(_inversePerp)!;
+        Instrument future = provider.Find(_inverseFuture)!;
+
+        Assert.Equal((0.0002m, 0.00055m), (perp.MakerFee, perp.TakerFee));
+        Assert.Equal((0.0002m, 0.00055m), (future.MakerFee, future.TakerFee));
+    }
+
+    [Fact]
     public async Task The_inverse_family_takes_its_margin_and_its_ceiling_from_the_venue()
     {
         await using LoopbackServer server = new(InverseVenue().Handle);

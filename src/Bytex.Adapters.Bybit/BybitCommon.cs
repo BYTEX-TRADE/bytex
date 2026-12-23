@@ -184,7 +184,9 @@ public static class BybitVenue
     /// What the venue charges on an inverse contract, maker and taker, as its published standard schedule states
     /// them. They are the venue's figures for the family rather than for a symbol, in the same way the spot and
     /// linear defaults above are, and an instrument's own rates replace them the moment a key can read
-    /// <c>/v5/account/fee-rate</c> - which is the reason these could not be measured: that endpoint needs one.
+    /// <c>/v5/account/fee-rate</c> - which is the reason these could not be measured: that endpoint needs one. The
+    /// schedule's VIP 0 row charges every Perpetual &amp; Expiry contract 0.0200% maker and 0.0550% taker, and the
+    /// venue's inverse contract FAQ states the same two figures for its inverse perpetual and expiry contracts.
     /// <para>
     /// A fee on an inverse contract is charged in the BASE coin, because that is the currency its notional is in.
     /// Nothing here has to arrange that: the engine takes a commission out of <c>NotionalValue</c>, which inverts
