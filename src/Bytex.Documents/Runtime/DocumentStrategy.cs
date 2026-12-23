@@ -757,7 +757,11 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         List<Bar> history = _warmupBars
             .Where(b => _warmup.ContainsKey(b.CandleSeries) && b.EventTime <= now && !b.IsRevision)
             .GroupBy(b => b.CandleSeries)
-            .SelectMany(g => g.OrderBy(b => b.EventTime).TakeLast(WarmupPlan.RequestSize(Math.Max(1, _warmup[g.Key].Needed))))
+            .SelectMany(g =>
+            {
+                int needed = Math.Max(1, _warmup[g.Key].Needed);
+                return g.OrderBy(b => b.EventTime).TakeLast(Math.Max(needed, WarmupPlan.RequestSize(needed)));
+            })
             .OrderBy(b => b.EventTime).ThenBy(b => b.CandleSeries == plan.PrimaryCandleSeries ? 1 : 0)
             .ToList();
         _warmupBars.Clear();

@@ -346,4 +346,40 @@ public sealed class WarmupAndSnapshotTests
         Assert.True(Condition(entering, "anywhere").Output);
         Assert.Equal("0", Condition(entering, "anywhere").Params["value"]);
     }
+
+    [Fact]
+    public void Supplied_warmup_history_is_not_truncated_below_needed_when_needed_exceeds_max_request()
+    {
+        const string longSmaDocument = """
+            {
+              "schemaVersion": "2.0",
+              "id": "warmup-long-sma",
+              "name": "Long SMA",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "parameters": [],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "sma", "type": "ind.sma", "params": { "period": 1200 } },
+                { "id": "positive", "type": "cond.compare", "params": { "op": "gt", "value": 0 } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "bars:bars", "to": "sma:bars" },
+                { "from": "sma:value", "to": "positive:a" },
+                { "from": "positive:out", "to": "buy:trigger" }
+              ]
+            }
+            """;
+
+        IReadOnlyList<Bar> bars = Bars(1251);
+        Bar firstLive = bars[1250];
+
+        (_, DocumentStrategy strategy) = Run(longSmaDocument, [firstLive], c => c with { WarmupHistory = bars.Take(1250).ToList() });
+
+        WarmupState state = Assert.Single(strategy.Warmup);
+        Assert.Equal(1201, state.Needed);
+        Assert.True(state.FromHistory >= state.Needed, $"Expected at least {state.Needed} history bars replayed, got {state.FromHistory}.");
+        Assert.True(Condition(strategy, "positive").Output);
+    }
 }
