@@ -1,0 +1,4 @@
+bars 78024, fills 572, start equity 100000.00, replayed end equity 295298.95 USDT, average exposure 27.0 %
+PASS equity curve: 78024 points compared, largest gap 0 USDT
+PASS fills inside their candle: 572 of 572
+PASS floor: lowest close equity / best of the previous 30 days = 0.9000 at 2018-02-02 13:00 (floor 0.90, tolerance 0.02)

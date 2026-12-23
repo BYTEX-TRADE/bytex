@@ -73,6 +73,9 @@ the open.
 | `evidence/sweep.json` and `_USDT.csv` | 30 markets x 5 multipliers x 4 floors = 600 runs |
 | `evidence/window.json` and `_USDT.csv` | 20 markets x 3 window lengths = 60 runs |
 | `evidence/real/` | the real-data configurations, frozen before any real candle was read (see below) |
+| `evidence/real/binance-full_USDT.csv`, `binance-years_USDT.csv` | the real-data results, as the Engine wrote them |
+| `evidence/real/data.sha256` | the 107 Binance files used and their SHA-256 |
+| `evidence/real/check-000.txt`, `check-004.txt` | the independent replay of the submitted rule and of the 5 % band run |
 
 The `_USDT.csv` files are the tables the Engine writes for a batch, committed as written.
 
@@ -247,9 +250,52 @@ read, what will be run and what would count as a pass:
 - **Frozen files**: `evidence/real/FROZEN.sha256` holds the SHA-256 of the strategy source, the importer and both
   configurations as committed here. A rerun checks them first (`sha256sum -c`).
 
-**Status: not yet run.** The results will be added in a later commit of
-this pull request, with the tables the Engine writes, the `check` output and `data.sha256`, and this section will say
-which criteria passed. If one fails, it will say so here.
+**Status: run on 23 December 2026, after this pull request was opened with the rules above. Criterion 1 passed,
+criterion 2 failed.** Windows 11 Pro 10.0.26200, .NET SDK 10.0.405, no file in `FROZEN.sha256` changed. The importer
+printed:
+
+```text
+107 monthly files verified against Binance's SHA-256; 78024 hourly candles from 2018-01-01 01:00 to 2026-12-01 00:00 (stamped at the end of each hour); 28 gaps between consecutive candles
+candle fingerprint (SHA-256 of time,open,high,low,close,volume lines): 6a09d9a1ef3bc52dec09229fc5e9148c18882ae2a74ee2993aa8d1b9bf85c233
+```
+
+The whole period, 100,000 USDT to start (`evidence/real/binance-full_USDT.csv`; fees and fills from each run's
+`result.json`):
+
+| Rule | Return | Max drawdown | Fees (USDT) | Fills |
+| --- | ---: | ---: | ---: | ---: |
+| **Floor (submitted)** | **+195.4 %** | **29.78 %** | 13,662.31 | 2,564 |
+| Floor with a 5 % band | +195.3 % | 29.29 % | 6,597.18 | 572 |
+| Constant 40 % | +187.2 % | 44.38 % | 1,722.92 | 448 |
+| Buy 40 % and hold | +136.2 % | 59.59 % | 40.00 | 1 |
+| Buy 95 % and hold | +323.5 % | 78.22 % | 95.00 | 1 |
+
+1. **The promise: PASSED.** The lowest hourly close was 0.8999 of the best close of the previous 30 days, on
+   2020-03-12 at 11:00 (the criterion allowed 0.88). `check` also replayed all 78,024 equity points with a largest gap
+   of 0 USDT (`evidence/real/check-000.txt`).
+2. **The point of the rule: FAILED.** The maximum drawdown was 29.78 %, against 44.38 % for the constant 40 % holding.
+   That is 67 % of it, and the criterion asked for less than half (22.19 %). The floor limits the loss from the best of
+   the last 30 days; in a fall that lasts for months, that best moves down and the losses add up, as the 1-day window
+   above showed on made-up data. The criterion was set too high for a rule with a rolling window.
+3. **Year by year**, each year started afresh with 100,000 USDT, return / maximum drawdown
+   (`evidence/real/binance-years_USDT.csv`):
+
+| Year | Floor (submitted) | Constant 40 % | Buy 40 % and hold | Buy 95 % and hold |
+| --- | ---: | ---: | ---: | ---: |
+| 2018 | -6.8 % / 19.1 % | -34.8 % / 44.4 % | -29.1 % / 37.2 % | -69.1 % / 78.2 % |
+| 2019 | +37.4 % / 15.7 % | +38.0 % / 23.8 % | +37.7 % / 38.0 % | +89.5 % / 52.4 % |
+| 2020 | +66.3 % / 11.2 % | +86.6 % / 29.7 % | +120.8 % / 29.8 % | +286.8 % / 58.4 % |
+| 2021 | +10.6 % / 19.7 % | +33.3 % / 24.9 % | +23.9 % / 32.7 % | +56.7 % / 53.5 % |
+| 2022 | -23.7 % / 24.9 % | -30.4 % / 34.0 % | -25.7 % / 27.6 % | -61.1 % / 64.2 % |
+| 2023 | +36.4 % / 7.6 % | +48.6 % / 9.2 % | +62.2 % / 11.7 % | +147.7 % / 21.0 % |
+| 2024 | +29.7 % / 11.9 % | +42.8 % / 13.2 % | +48.5 % / 17.4 % | +115.1 % / 31.4 % |
+| 2025 | -2.9 % / 12.3 % | -0.0 % / 15.4 % | -2.6 % / 16.5 % | -6.1 % / 33.5 % |
+| 2026 | -3.7 % / 11.1 % | -12.3 % / 18.2 % | -12.8 % / 18.3 % | -30.5 % / 41.0 % |
+
+The floor rule had a smaller maximum drawdown than both 40 % holdings in all nine years. It returned more than the
+constant 40 % holding in 2018, 2022 and 2026, the three years in which every rule lost at least 3 %, and less in the
+other six. Its fees were eight times those of the constant holding; the 5 % band halved them for the same return.
+Nothing was changed or rerun after these figures were seen.
 
 The importer and both configurations were run once end to end on a made-up archive of random hourly candles in
 Binance's file format, to test the code path; no figure from it is reported, and nothing in the strategy was changed
