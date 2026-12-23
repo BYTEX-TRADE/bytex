@@ -64,6 +64,9 @@ internal sealed class OrderMatchingEngine
     // between the last step and this one. Between bars, and on a quote or a trade, it jumps, so a trigger in between
     // was never traded at.
     private bool _continuousMove;
+    // True while a new order is matched on its arrival. Its trigger can only have been crossed before it existed, so
+    // the inside of a bar gives it no path through that trigger to be priced at: it is a gap, priced at the market.
+    private bool _arriving;
     private readonly Dictionary<ClientOrderId, decimal> _trailingTriggers = new();
     private readonly Dictionary<ClientOrderId, decimal> _pendingActivation = new();
     // A participation budget can defer a candle-close order until a later market event.
@@ -716,7 +719,16 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        MatchOrder(order, aggressive: true);
+        bool arriving = _arriving;
+        _arriving = announcedAs is null;
+        try
+        {
+            MatchOrder(order, aggressive: true);
+        }
+        finally
+        {
+            _arriving = arriving;
+        }
     }
 
     /// <summary>
@@ -1113,7 +1125,7 @@ internal sealed class OrderMatchingEngine
     private void MatchTriggeredLimit(Order order)
     {
         decimal price = order.Price!.Value.Value;
-        if (!_continuousMove)
+        if (!TradedThroughTrigger)
         {
             MatchLimit(order, price, aggressive: true);
             return;
@@ -1246,7 +1258,7 @@ internal sealed class OrderMatchingEngine
 
         // The price traded through the trigger to get here, so that is where the order became a market order. Filling
         // at the extreme the path reached would be a price no real fill could have had.
-        decimal price = _continuousMove && triggeredAt is { } touched ? touched : opposite.Value;
+        decimal price = TradedThroughTrigger && triggeredAt is { } touched ? touched : opposite.Value;
         if (order.Type == OrderType.MarketToLimit && _book is not null && (_liveBook || !_fromBar) &&
             _fillSizing != FillSizing.WholeFills)
         {
@@ -1287,7 +1299,7 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        decimal price = _continuousMove ? CurrentTrigger(order) : opposite.Value;
+        decimal price = TradedThroughTrigger ? CurrentTrigger(order) : opposite.Value;
         decimal adjustment = _fillModel.IsStopFilled() ? 0m : (order.IsBuy ? Tick : -Tick);
         Take(order, price + adjustment, null, adjustment);
     }
@@ -1627,6 +1639,9 @@ internal sealed class OrderMatchingEngine
 
         return !order.IsClosed;
     }
+
+    /// <summary>Whether the price reached a trigger by trading through it, so that the trigger is where it executes.</summary>
+    private bool TradedThroughTrigger => _continuousMove && !_arriving;
 
     private bool Trigger(Order order)
     {
