@@ -25,8 +25,8 @@ matter most after a day of selling inside an uptrend.
 | Candles | 1-hour for signals, 5-minute for execution |
 | Entry | At 21:00 UTC, buy at market if the hourly close is below the close 24 hours earlier **and** above its 480-hour (20-day) average |
 | Exit | At 23:00 UTC, sell everything at market |
-| Stop | 3 x hourly ATR(24) below the fill, resting at the venue from the moment of entry |
-| Size | 0.25% of the balance at risk between entry and stop, never more than 25% of the free balance |
+| Stop | 3 x hourly ATR(24) below the actual fill price, resting at the venue from the moment of entry. There is no profit target and no trailing stop |
+| Size | Calculated when the signal fires, from the 21:00 close of the 5-minute candle: the quantity that would lose 0.25% of the balance over 3 x ATR, before costs. The estimated order value is capped at 25% of the free balance |
 | Other limits | One position at a time, never added to; at most one trade a day; a 30-bar time stop closes the position if the 23:00 candle is missing |
 
 The five numbers are document parameters: `trendHours`, `dipHours`, `stopAtr`, `riskPct`, `capPct`.
@@ -47,6 +47,11 @@ From `result.json`, in USDT:
 
 The risk rules did their job: the worst trade cost 0.28% of the starting balance. They cannot fix an edge that is
 smaller than its costs.
+
+Size and stop use the same 3 x ATR distance but not the same price: the size starts from the signal close, the stop from
+the fill, which is a little higher. That, slippage and fees are why the worst loss came to 0.30% of the balance at that
+time. The median position was 13% of the free balance. 17 trades reached the cap, and the largest came to 25.02% after
+slippage.
 
 ### Where the money goes
 
@@ -119,8 +124,8 @@ orders, fills and balances.
 
 ### The independent check
 
-`check.py` replays the rule from the CSV files without any Engine code. All 696 fills match the Engine on time, side and
-price, within 0.02 USDT.
+`check.py` replays the rule from the CSV files without any Engine code. All 696 filled orders match the Engine on time,
+side and price, within 0.02 USDT. `result.json` lists 697 fills, because one buy (17 January 2026) filled in two parts.
 
 ### Two things to know
 
