@@ -337,6 +337,7 @@ public sealed class TrailingStopMarketOrder : Order
         if (updated.TriggerPrice is { } trigger)
         {
             TriggerPrice = trigger;
+            Activate();
         }
     }
 
@@ -412,6 +413,7 @@ public sealed class TrailingStopLimitOrder : Order
         if (updated.TriggerPrice is { } trigger)
         {
             TriggerPrice = trigger;
+            Activate();
         }
     }
 

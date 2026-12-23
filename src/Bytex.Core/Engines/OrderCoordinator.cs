@@ -1538,6 +1538,22 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             _ => MarketOrder.Create(p with { TimeInForce = report.TimeInForce is TimeInForce.Gtd or TimeInForce.AtTheOpen or TimeInForce.AtTheClose ? TimeInForce.Gtc : report.TimeInForce }),
         };
 
+        // A trailing order is restored with the trigger it had reached, but no activation state is part of an
+        // order report: the engine resumes trailing from that trigger, so a restored order carrying one is
+        // working, not dormant. Reconstructing the flag keeps it from being false for the rest of its life.
+        if (report.TriggerPrice is not null)
+        {
+            switch (order)
+            {
+                case TrailingStopMarketOrder trailingMarket:
+                    trailingMarket.Activate();
+                    break;
+                case TrailingStopLimitOrder trailingLimit:
+                    trailingLimit.Activate();
+                    break;
+            }
+        }
+
         _cache.AddOrder(order);
         if (owner is null)
         {

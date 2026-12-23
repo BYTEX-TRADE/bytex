@@ -321,6 +321,14 @@ public abstract class Order
                 {
                     limit.MarkTriggered();
                 }
+                else if (this is TrailingStopMarketOrder trailingMarket)
+                {
+                    trailingMarket.Activate();
+                }
+                else if (this is TrailingStopLimitOrder trailingLimit)
+                {
+                    trailingLimit.Activate();
+                }
 
                 break;
             case OrderFilled f:
