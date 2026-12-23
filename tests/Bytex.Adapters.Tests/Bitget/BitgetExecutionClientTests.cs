@@ -270,6 +270,36 @@ public sealed class BitgetExecutionClientTests
     }
 
     [Fact]
+    public async Task Spot_fill_on_the_replaced_order_does_not_confirm_the_amend()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = await WorkingOrder(rig);
+        await Amend(rig, order, rig.Qty(0.09m), rig.At(95m));
+        string id = order.ClientOrderId.Value;
+
+        // The original trades once more before the venue cancels it and places the replacement.
+        await rig.Session.SendTextAsync($$"""
+            {"action":"update","arg":{"instType":"SPOT","channel":"orders","instId":"default"},
+             "data":[{"instId":"BTCUSDT","orderId":"1","clientOid":"{{id}}","price":"100","size":"0.08",
+                      "orderType":"limit","force":"gtc","side":"buy","status":"partially_filled","fillPrice":"100",
+                      "tradeId":"t-old","baseVolume":"0.01","fillFee":"-0.001","fillFeeCoin":"USDT",
+                      "tradeScope":"maker","cTime":"1790358274804","uTime":"1790358274850"}]}
+            """);
+        var fill = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal("1", fill.VenueOrderId!.Value.Value);
+        order.Apply(fill);
+
+        await rig.Session.SendTextAsync(OrderUpdate(id, "1", "cancelled"));
+        await rig.Session.SendTextAsync(OrderUpdate(id + "-R", "2", "live"));
+        var update = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        Assert.Equal("2", update.VenueOrderId!.Value.Value);
+        Assert.Equal(95m, update.Price!.Value.Value);
+        order.Apply(update);
+        Assert.Equal(95m, order.Price!.Value.Value);
+        Assert.Equal(OrderStatus.PartiallyFilled, order.Status);
+    }
+
+    [Fact]
     public async Task Private_maker_fill_uses_execution_time()
     {
         await using Rig rig = await new Rig().ConnectAsync();

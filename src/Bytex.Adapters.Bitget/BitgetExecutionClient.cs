@@ -403,6 +403,9 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         UnixNanos ts = o.Has("uTime") ? o.Ms("uTime") : o.Has("cTime") ? o.Ms("cTime") : Clock.Timestamp;
         string status = o.Str("status");
 
+        // On spot an amend is confirmed by the replacement the venue placed, never by the order it replaced: a fill on
+        // the original while the cancel-replace is in flight is a fill, and says nothing about the new price or size.
+        bool confirms = IsFutures && order.Status == OrderStatus.PendingUpdate;
         if (!IsFutures && clientOid.Length != 0)
         {
             lock (_gate)
@@ -425,10 +428,12 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 {
                     return;
                 }
+
+                confirms = current == clientOid && order.IsOpen && order.VenueOrderId != venueOrderId;
             }
         }
 
-        if (order.Status == OrderStatus.PendingUpdate && (status is "live" or "new" || IsFill(status)))
+        if (confirms && (status is "live" or "new" || IsFill(status)))
         {
             decimal size = o.Dec("size");
             decimal limit = o.Dec("price");
