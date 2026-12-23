@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `cond.cross` now remembers an equal sample as the previous side, so the next move above or below the reference counts as a crossing, including when the first sample is equal. A touch of the reference followed by a return to the same side also fires again, matching the documented "at or below" and "at or above" wording.
+
 ## [1.0.1]
 
 ### Engine and SDK
