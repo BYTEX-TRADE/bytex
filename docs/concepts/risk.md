@@ -93,8 +93,13 @@ is free is free of it. An order needing more is denied with
 `INSUFFICIENT_MARGIN` naming the margin, the leverage and what was free, and
 `OrderPolicy.MarginDeniedCount` counts them.
 
-Anything that reduces is let through, because closing a position gives margin
-back rather than asking for more. A quote-quantity order is judged on the size
+Closing a position gives margin back rather than asking for more, but that
+credit is the position itself and can only be spent once: an order against the
+position is credited only with the part no working order on the same side -
+resting, inflight, or earlier in the same submitted list - has already claimed
+to close, and the part that would open the other side is margined. Reduce-only
+orders are let through, because the venue will not let them open anything. A
+quote-quantity order is judged on the size
 it converts to at the reference price. Turn the check off for a venue that
 judges margin itself and is the only one that knows its own rules.
 
