@@ -1,0 +1,35 @@
+{
+    "data": [
+        {
+            "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/60/last/provider",
+            "catalogPath": "./catalog",
+            "dataKind": "bars"
+        }
+    ],
+    "engine": {
+        "runId": "ichimoku-cloud-reclaim",
+        "tradingRuntime": {
+            "moduleHostId": "BACKTESTER-001"
+        }
+    },
+    "outputDirectory": "./reports",
+    "strategies": [
+        {
+            "name": "Ichimoku cloud reclaim (document)",
+            "payload": {
+                "documentPath": "examples/community/1263881hxw-cyber-ichimoku-cloud-reclaim/strategy.json",
+                "strategyId": "IchimokuCloudReclaim-001"
+            },
+            "providerId": "bytex.document"
+        }
+    ],
+    "venues": [
+        {
+            "accountType": "cash",
+            "startingBalances": [
+                "100000 USDT"
+            ],
+            "venue": "SIM"
+        }
+    ]
+}
