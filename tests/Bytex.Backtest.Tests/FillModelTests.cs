@@ -212,4 +212,23 @@ public sealed class FillModelTests
         Assert.Contains(100.10m, first);
         Assert.Contains(100.11m, first);
     }
+
+    [Fact]
+    public void Closing_bar_market_order_with_slippage_includes_wick_offset_and_records_fill_reference_price()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            FillModel = new FillModel(probFillOnLimit: 1m, probFillOnStop: 1m, probSlippage: 1m, seed: 1)
+        });
+        MarketOrder? order = null;
+        sim.Strategy.BarHandler = (s, _) => order ??= s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m)));
+        sim.Bar(60_000, 100m, 110m, 98m, 100m)
+            .Bar(120_000, 100m, 105m, 99m, 104m)
+            .Run();
+
+        Assert.NotNull(order);
+        OrderFilled fill = sim.SingleFill(order);
+        Assert.Equal(sim.Px(105.01m), fill.LastPx);
+        Assert.Equal(100m, fill.FillReferencePrice);
+    }
 }

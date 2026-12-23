@@ -1302,11 +1302,11 @@ internal sealed class OrderMatchingEngine
         bool useBook = _book is not null && _fillSizing != FillSizing.WholeFills && (_liveBook || !_fromBar);
         if (!useBook)
         {
-            if (_closingBar is { } bar && order.Type == OrderType.Market && limit is null && touchPrice == bar.Close.Value)
+            if (_closingBar is { } bar && order.Type == OrderType.Market && limit is null && touchPrice - adjustment == bar.Close.Value)
             {
                 decimal close = bar.Close.Value;
                 decimal offset = order.IsBuy ? Math.Max(0m, bar.High.Value - close) : Math.Min(0m, bar.Low.Value - close);
-                touchPrice = _instrument.MakePrice(close + offset / 2m).Value;
+                touchPrice = _instrument.MakePrice(close + offset / 2m).Value + adjustment;
                 _pendingFillReferences[order.ClientOrderId] = close;
             }
 
