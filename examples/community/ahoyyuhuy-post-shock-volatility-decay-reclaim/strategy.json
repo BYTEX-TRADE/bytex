@@ -1,0 +1,624 @@
+{
+  "schemaVersion": "2.0",
+  "id": "ahoyyuhuy-post-shock-volatility-decay-reclaim",
+  "name": "Post-Shock Volatility-Decay Reclaim",
+  "description": "Long-only BTCUSDT hourly strategy. A volatility shock arms a latch; entry waits for ATR to decay, then buys only when price reclaims EMA21 with ADX/DI and EMA-structure filters. Risk is sized from a prior-range stop, with a 2R target, breakeven trail after 1R, a 72-bar time stop, cooldown, and daily-loss gate.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "volatility",
+      "mean-reversion",
+      "trend-filter",
+      "btcusdt",
+      "hourly"
+    ],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "volatile"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "shockAtrPct",
+      "type": "decimal",
+      "label": "Shock ATR (% of close)",
+      "value": "0.85",
+      "min": "0.3",
+      "max": "3",
+      "step": "0.05"
+    },
+    {
+      "name": "shockRangeAtr",
+      "type": "decimal",
+      "label": "Shock 24-bar range (ATR multiples)",
+      "value": "6",
+      "min": "3",
+      "max": "12",
+      "step": "0.25"
+    },
+    {
+      "name": "decayAtrPct",
+      "type": "decimal",
+      "label": "Decayed ATR ceiling (% of close)",
+      "value": "0.65",
+      "min": "0.2",
+      "max": "2",
+      "step": "0.05"
+    },
+    {
+      "name": "decaySlopePct",
+      "type": "decimal",
+      "label": "ATR slope ceiling (% per bar)",
+      "value": "-0.2",
+      "min": "-2",
+      "max": "0",
+      "step": "0.05"
+    },
+    {
+      "name": "adxMin",
+      "type": "decimal",
+      "label": "Minimum ADX",
+      "value": "16",
+      "min": "0",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "emaGapPct",
+      "type": "decimal",
+      "label": "Minimum EMA21 vs EMA50 gap (%)",
+      "value": "-0.75",
+      "min": "-5",
+      "max": "5",
+      "step": "0.05"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "1",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "stopBufferAtr",
+      "type": "decimal",
+      "label": "Stop buffer below prior range (ATR)",
+      "value": "0.25",
+      "min": "0",
+      "max": "2",
+      "step": "0.05"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "2",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "ema21",
+      "type": "ind.ema",
+      "params": {
+        "period": 21
+      }
+    },
+    {
+      "id": "ema50",
+      "type": "ind.ema",
+      "params": {
+        "period": 50
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "range24",
+      "type": "level.range",
+      "params": {
+        "lookback": 24,
+        "excludeCurrent": false
+      }
+    },
+    {
+      "id": "range12",
+      "type": "level.range",
+      "params": {
+        "lookback": 12,
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "atrRatio",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "atrPct",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "100"
+      }
+    },
+    {
+      "id": "rangeAtr",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "shockAtr",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "shockAtrPct"
+        }
+      }
+    },
+    {
+      "id": "shockRange",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "shockRangeAtr"
+        }
+      }
+    },
+    {
+      "id": "shock",
+      "type": "cond.all"
+    },
+    {
+      "id": "timeout",
+      "type": "cond.time.afterBars",
+      "params": {
+        "bars": 72
+      }
+    },
+    {
+      "id": "position",
+      "type": "data.position"
+    },
+    {
+      "id": "resetArmed",
+      "type": "cond.any"
+    },
+    {
+      "id": "armed",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": false
+      }
+    },
+    {
+      "id": "atrSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": 6,
+        "percent": true
+      }
+    },
+    {
+      "id": "decayLevel",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "decayAtrPct"
+        }
+      }
+    },
+    {
+      "id": "decaySlope",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "decaySlopePct"
+        }
+      }
+    },
+    {
+      "id": "decay",
+      "type": "cond.all"
+    },
+    {
+      "id": "reclaim",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "adxOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "adxMin"
+        }
+      }
+    },
+    {
+      "id": "diOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "emaGap",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "gapOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "emaGapPct"
+        }
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 24,
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "2",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "entryCore",
+      "type": "cond.all"
+    },
+    {
+      "id": "entryFilters",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopBufferAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 72
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema21:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema50:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "range24:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "range12:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrRatio:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "atrRatio:b"
+    },
+    {
+      "from": "atrRatio:value",
+      "to": "atrPct:a"
+    },
+    {
+      "from": "range24:width",
+      "to": "rangeAtr:a"
+    },
+    {
+      "from": "atr:value",
+      "to": "rangeAtr:b"
+    },
+    {
+      "from": "atrPct:value",
+      "to": "shockAtr:a"
+    },
+    {
+      "from": "rangeAtr:value",
+      "to": "shockRange:a"
+    },
+    {
+      "from": "shockAtr:out",
+      "to": "shock:a"
+    },
+    {
+      "from": "shockRange:out",
+      "to": "shock:b"
+    },
+    {
+      "from": "shock:out",
+      "to": "timeout:since"
+    },
+    {
+      "from": "timeout:out",
+      "to": "resetArmed:a"
+    },
+    {
+      "from": "position:open",
+      "to": "resetArmed:b"
+    },
+    {
+      "from": "shock:out",
+      "to": "armed:set"
+    },
+    {
+      "from": "resetArmed:out",
+      "to": "armed:reset"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrSlope:value"
+    },
+    {
+      "from": "atrPct:value",
+      "to": "decayLevel:a"
+    },
+    {
+      "from": "atrSlope:value",
+      "to": "decaySlope:a"
+    },
+    {
+      "from": "decayLevel:out",
+      "to": "decay:a"
+    },
+    {
+      "from": "decaySlope:out",
+      "to": "decay:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "ema21:value",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxOk:a"
+    },
+    {
+      "from": "adx:plusDi",
+      "to": "diOk:a"
+    },
+    {
+      "from": "adx:minusDi",
+      "to": "diOk:b"
+    },
+    {
+      "from": "ema21:value",
+      "to": "emaGap:value"
+    },
+    {
+      "from": "ema50:value",
+      "to": "emaGap:reference"
+    },
+    {
+      "from": "emaGap:value",
+      "to": "gapOk:a"
+    },
+    {
+      "from": "armed:out",
+      "to": "entryCore:a"
+    },
+    {
+      "from": "decay:out",
+      "to": "entryCore:b"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entryCore:c"
+    },
+    {
+      "from": "adxOk:out",
+      "to": "entryCore:d"
+    },
+    {
+      "from": "diOk:out",
+      "to": "entryFilters:a"
+    },
+    {
+      "from": "gapOk:out",
+      "to": "entryFilters:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryFilters:c"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entryFilters:d"
+    },
+    {
+      "from": "entryCore:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "entryFilters:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "range12:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "range12:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "shock",
+        "armed",
+        "decay",
+        "reclaim",
+        "entryCore",
+        "entryFilters",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}

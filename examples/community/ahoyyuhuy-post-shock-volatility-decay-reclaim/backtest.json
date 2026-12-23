@@ -1,0 +1,44 @@
+{
+  "engine": {
+    "runId": "post-shock-volatility-decay-reclaim-btcusdt-1h",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1.0,
+      "probSlippage": 0.0,
+      "fillModelSeed": 42,
+      "fees": {
+        "mode": "custom",
+        "maker": 0.001,
+        "taker": 0.001
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./examples/community/ahoyyuhuy-post-shock-volatility-decay-reclaim/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Post-Shock Volatility-Decay Reclaim",
+      "payload": {
+        "documentPath": "./examples/community/ahoyyuhuy-post-shock-volatility-decay-reclaim/strategy.json",
+        "strategyId": "PostShockDecayReclaim-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
