@@ -535,28 +535,44 @@ internal static class LevelNodes
             }
 
             int n = _closes.Count;
-            decimal sumX = 0m, sumY = 0m, sumXY = 0m, sumXX = 0m;
+            // Center x on its mean and y on the window's minimum, as LinearRegression does, so the
+            // slope is a small least-squares quotient instead of a difference of huge raw sums.
+            decimal origin = _closes.Min();
+            decimal meanX = (n - 1) / 2m;
+            decimal sumY = 0m, xx = 0m, xy = 0m;
             for (int i = 0; i < n; i++)
             {
-                decimal x = i, y = _closes[i];
-                sumX += x;
+                decimal x = i - meanX;
+                decimal y = _closes[i] - origin;
                 sumY += y;
-                sumXY += x * y;
-                sumXX += x * x;
+                xx += x * x;
+                xy += x * y;
             }
 
-            decimal denominator = n * sumXX - sumX * sumX;
-            decimal slope = denominator == 0m ? 0m : (n * sumXY - sumX * sumY) / denominator;
-            decimal intercept = (sumY - slope * sumX) / n;
-            decimal mid = intercept + slope * (n - 1);
-            decimal sumSq = 0m;
+            decimal slope = xx == 0m ? 0m : xy / xx;
+            decimal meanY = sumY / n;
+            decimal mid = origin + meanY + slope * meanX;
+
+            decimal Residual(int i) => _closes[i] - origin - meanY - slope * (i - meanX);
+
+            // Squaring raw residuals underflows for tiny prices and overflows for large ones.
+            // Measure them in units of the largest absolute residual first, as VwapBandsNode does
+            // with its deviations: the largest becomes exactly 1, so the sum cannot collapse to
+            // zero while any residual is nonzero, and every square stays within [0, 1].
+            decimal scale = 0m;
             for (int i = 0; i < n; i++)
             {
-                decimal residual = _closes[i] - (intercept + slope * i);
-                sumSq += residual * residual;
+                scale = Math.Max(scale, Math.Abs(Residual(i)));
             }
 
-            decimal sd = DecimalMathSqrt(sumSq / n);
+            decimal sumSq = 0m;
+            for (int i = 0; scale > 0m && i < n; i++)
+            {
+                decimal error = Residual(i) / scale;
+                sumSq += error * error;
+            }
+
+            decimal sd = scale * DecimalMathSqrt(sumSq / n);
             ctx.Set("mid", mid);
             ctx.Set("upper", mid + _k * sd);
             ctx.Set("lower", mid - _k * sd);
