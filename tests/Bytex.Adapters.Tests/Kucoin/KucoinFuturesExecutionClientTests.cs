@@ -692,4 +692,26 @@ public sealed class KucoinFuturesExecutionClientTests
 
         Assert.Equal(KucoinFuturesVenue.PrivateTopics.Order(StringComparer.Ordinal), topics.Order(StringComparer.Ordinal));
     }
+
+    [Fact]
+    public async Task Fill_reports_filter_locally_by_instrument_and_venue_order_id()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("GET", "/api/v1/fills", KucoinPayloads.Envelope("""
+            {"items":[
+              {"symbol":"XBTUSDTM","tradeId":"t-match","orderId":"ord-1","side":"buy","size":10,"price":"84000","fee":"0.5","feeCurrency":"USDT","liquidity":"taker","tradeTime":1729177117878000000},
+              {"symbol":"DOGEUSDTM","tradeId":"t-other-symbol","orderId":"ord-1","side":"buy","size":10,"price":"0.2","fee":"0.01","feeCurrency":"USDT","liquidity":"taker","tradeTime":1729177117878000000},
+              {"symbol":"XBTUSDTM","tradeId":"t-other-order","orderId":"ord-2","side":"buy","size":10,"price":"84000","fee":"0.5","feeCurrency":"USDT","liquidity":"taker","tradeTime":1729177117878000000}
+            ],"currentPage":1,"totalPage":1}
+            """));
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(
+            rig.Contract.Id,
+            new VenueOrderId("ord-1"),
+            null,
+            null,
+            CancellationToken.None);
+
+        Assert.Equal(["t-match"], fills.Select(f => f.TradeId.Value));
+    }
 }
