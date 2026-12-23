@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "adyshinyo-mega-mendung-dip", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT", "0 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Mega Mendung dip (document)",
+      "payload": { "documentPath": "examples/community/adyshinyo-mega-mendung-dip/strategy.json", "strategyId": "MegaMendungDip-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
