@@ -383,4 +383,20 @@ public sealed class HyperliquidRecordedTests
                 else { Assert.IsType<OrderModifyRejected>(e); }
             });
     }
+
+    [Fact]
+    public async Task Single_order_status_report_returns_null_when_venue_oid_belongs_to_a_different_market()
+    {
+        using Fixture f = new();
+        await f.Exec.Instruments.LoadAllAsync(CancellationToken.None);
+        f.Read = _ => $"{{\"order\":{{\"order\":{Row()},\"status\":\"open\",\"statusTimestamp\":1700000000010}}}}";
+
+        MarketKey eth = HyperliquidVenue.ToMarketKey("ETH");
+        OrderStatusReport? mismatched = await f.Exec.GenerateOrderStatusReportAsync(eth, null, new VenueOrderId("101"), CancellationToken.None);
+        Assert.Null(mismatched);
+
+        OrderStatusReport? matched = await f.Exec.GenerateOrderStatusReportAsync(_btc, null, new VenueOrderId("101"), CancellationToken.None);
+        Assert.NotNull(matched);
+        Assert.Equal(_btc, matched.MarketKey);
+    }
 }

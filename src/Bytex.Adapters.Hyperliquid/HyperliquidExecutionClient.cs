@@ -884,10 +884,11 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             },
             ct).ConfigureAwait(false);
 
-        return answer.TryGetProperty(OrderField, out JsonElement wrapped) && wrapped.TryGetProperty(OrderField, out JsonElement o)
+        OrderStatusReport? report = answer.TryGetProperty(OrderField, out JsonElement wrapped) && wrapped.TryGetProperty(OrderField, out JsonElement o)
             ? ParseOrder(o, wrapped.Str(HyperliquidChannels.Status),
                 wrapped.Has(HyperliquidChannels.StatusTimestamp) ? wrapped.Ms(HyperliquidChannels.StatusTimestamp) : null)
             : null;
+        return report is not null && report.MarketKey == marketKey ? report : null;
     }
 
     /// <summary>
