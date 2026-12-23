@@ -1,0 +1,330 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "hour",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 4
+    }
+  ],
+  "description": "Long-only trend following on 4-hour bars: buy when DEMA(20) crosses above SMA(50) while the SMA itself is rising over the last 10 bars, protect with a 3x ATR(14) stop, target 3R, trail to breakeven after 1R, time-stop after 120 bars, and cool down 12 bars after a losing close.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "dema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "sma:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "sma:value",
+      "to": "slope:value"
+    },
+    {
+      "from": "dema:value",
+      "to": "crossUp:value"
+    },
+    {
+      "from": "sma:value",
+      "to": "crossUp:reference"
+    },
+    {
+      "from": "slope:value",
+      "to": "rising:a"
+    },
+    {
+      "from": "crossUp:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "rising:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrDist:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrDist:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    }
+  ],
+  "id": "skydropz32-dema-trend-ride",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "trend",
+      "dema",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "DEMA trend ride",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "dema",
+      "params": {
+        "period": {
+          "$param": "demaPeriod"
+        }
+      },
+      "type": "ind.dema"
+    },
+    {
+      "id": "sma",
+      "params": {
+        "period": {
+          "$param": "smaPeriod"
+        }
+      },
+      "type": "ind.sma"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "slope",
+      "params": {
+        "lookback": {
+          "$param": "slopeLookback"
+        }
+      },
+      "type": "ind.slope"
+    },
+    {
+      "id": "atrDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "atrMult"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "crossUp",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "rising",
+      "params": {
+        "op": "gt",
+        "value": 0
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "bars": 12
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": 120,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "DEMA period",
+      "max": "100",
+      "min": "5",
+      "name": "demaPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "SMA period",
+      "max": "200",
+      "min": "10",
+      "name": "smaPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "SMA slope lookback (bars)",
+      "max": "50",
+      "min": "1",
+      "name": "slopeLookback",
+      "step": "1",
+      "type": "int",
+      "value": "10"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "6",
+      "min": "0.5",
+      "name": "atrMult",
+      "step": "0.5",
+      "type": "decimal",
+      "value": "3"
+    },
+    {
+      "label": "Target (R)",
+      "max": "6",
+      "min": "0.5",
+      "name": "targetR",
+      "step": "0.5",
+      "type": "decimal",
+      "value": "3"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "crossUp",
+        "rising",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
