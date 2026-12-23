@@ -588,4 +588,18 @@ public class OrderBookTests
         Assert.Empty(book.SimulateFills(OrderSide.Sell, Quantity.Parse("0")));
         Assert.Empty(book.SimulateFills(OrderSide.Buy, Quantity.Parse("0"), Price.Parse("200.00")));
     }
+
+    [Fact]
+    public void Simulated_average_price_preserves_maximum_precision_across_walked_levels()
+    {
+        OrderBook book = new(_btc, BookType.L2);
+        book.Apply(Delta(BookAction.Add, OrderSide.Sell, "100.25", "1"));
+        book.Apply(Delta(BookAction.Add, OrderSide.Sell, "101", "1"));
+
+        Price? average = book.SimulateAveragePrice(OrderSide.Buy, Quantity.Parse("2"));
+
+        Assert.NotNull(average);
+        Assert.Equal(2, average.Value.Precision);
+        Assert.Equal(100.62m, average.Value.Value);
+    }
 }
