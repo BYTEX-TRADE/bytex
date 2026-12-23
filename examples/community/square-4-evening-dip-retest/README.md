@@ -4,8 +4,11 @@ Published research found that Bitcoin tends to rise between 21:00 and 23:00 UTC.
 strategy, runs it only on the years after the research sample ended, and charges it real costs.
 
 **It loses money: 100,000 USDT becomes 89,618.43 USDT (-10.38%).** The pattern is still slightly positive, but one
-trade earns about 0.05% before costs and pays about 0.27%. Do not trade it. It is useful as a worked example of
-testing a time-of-day idea, and of why costs come first.
+trade earns about 0.05% before costs and pays about 0.27%. Do not trade it.
+
+What it is good for is the test itself, which works for any time-of-day idea: a pass mark written down before looking at
+the later years, the other 23 hours as a placebo, and a replay without Engine code. It also has one finding of its own:
+in an uptrend, the little that is left of the effect comes [after a down day](#what-the-dip-condition-adds).
 
 ## Idea
 
@@ -86,7 +89,24 @@ The same rule can start at any hour, so the other 23 hours are a natural placebo
 Before looking at the later years I wrote down the rule and a pass mark: t above 1.65 and a rank in the top 3.
 **It fails both.** The best hour of the day became an ordinary one, and the average fell by about three quarters.
 
-What was tried, so the figures can be discounted fairly:
+## What the dip condition adds
+
+The dip condition is this entry's own addition to the published pattern. The 21:00 trade with and without it, before costs:
+
+| 21:00 trade | 2017-09 to 2022-02-03 | 2022-02-04 to 2026-11 |
+| --- | ---: | ---: |
+| Every evening, as published | +11.0 bp (1,596 trades) | +4.2 bp (1,761) |
+| Uptrend only | +14.6 bp (861) | +2.2 bp (894) |
+| **Uptrend and down on the day, this entry** | **+22.7 bp (311)** | **+5.3 bp (348)** |
+| Uptrend and not down on the day | +10.0 bp (550) | +0.2 bp (546) |
+
+Within an uptrend, the evenings after a down day did better in both periods, and in the later years the other evenings
+earned nothing. That fits the idea behind the rule. It is not proof: I made this comparison after seeing the later years,
+the later difference is about one standard error, and 5 bp does not pay for a 20 bp round trip.
+
+## What was tried
+
+So the figures can be discounted fairly:
 
 - 15 variants each on BTC and ETH, on data before 2022-02-04 only. They were the plain 21:00-23:00 trade, four
   filters on it, and five versions of the dip filter with and without the stop. This version was picked for its
