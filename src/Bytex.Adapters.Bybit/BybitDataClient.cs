@@ -437,6 +437,13 @@ public sealed class BybitDataClient : DataClientBase
                 continue;
             }
 
+            // An option's trade topic is its underlying's and carries every contract on that coin, so a row is only
+            // published for a contract whose trades were asked for.
+            if (_config.ProductType == BybitProductType.Option && !_optionTradeSubscribers.Contains(instrument.Id))
+            {
+                continue;
+            }
+
             HandleData(new TradeTick(instrument.Id, instrument.MakePrice(t.Dec("p")), instrument.MakeQuantity(t.Dec("v")),
                 t.Str("S") == "Buy" ? AggressorSide.Buyer : AggressorSide.Seller, new TradeId(t.Str("i")), t.Ms("T"), Clock.Timestamp));
         }
