@@ -78,6 +78,10 @@ public sealed class KrakenFuturesDataClient : DataClientBase
     private readonly Dictionary<string, CandleSeries> _candleBars = new(StringComparer.Ordinal);
     private readonly Dictionary<CandleSeries, Candle> _forming = new();
     private readonly Dictionary<MarketKey, Book> _books = new();
+
+    // Per contract, the time of the newest trade published and the trade ids published at that time, so the recent
+    // trades the venue repeats when a subscription is made again are not published a second time.
+    private readonly Dictionary<MarketKey, (UnixNanos Time, HashSet<string> Uids)> _newestTrade = new();
     private readonly object _gate = new();
     private WebSocketClient? _ws;
     private CancellationTokenSource? _closer;
@@ -360,7 +364,7 @@ public sealed class KrakenFuturesDataClient : DataClientBase
                     break;
 
                 case KrakenFuturesStream.TradeFeed:
-                    HandleTrade(root);
+                    HandleTrade(root, fromSnapshot: false);
                     break;
 
                 case KrakenFuturesStream.TradeFeed + KrakenFuturesStream.SnapshotSuffix:
@@ -370,7 +374,7 @@ public sealed class KrakenFuturesDataClient : DataClientBase
                         // expects, so it is reversed before publishing.
                         foreach (JsonElement trade in trades.EnumerateArray().Reverse())
                         {
-                            HandleTrade(trade);
+                            HandleTrade(trade, fromSnapshot: true);
                         }
                     }
 
@@ -448,11 +452,41 @@ public sealed class KrakenFuturesDataClient : DataClientBase
         }
     }
 
-    private void HandleTrade(JsonElement d)
+    /// <summary>
+    /// One trade. A snapshot carries the venue's recent trades and is sent for every subscription, including the one
+    /// made again after a reconnect, so a snapshot trade at or before the newest one already published is a repeat.
+    /// </summary>
+    private void HandleTrade(JsonElement d, bool fromSnapshot)
     {
         if (InstrumentFor(d.Str("product_id")) is not { } instrument)
         {
             return;
+        }
+
+        UnixNanos time = d.Ms("time");
+        string uid = d.Str("uid");
+        lock (_gate)
+        {
+            if (_newestTrade.TryGetValue(instrument.Id, out (UnixNanos Time, HashSet<string> Uids) newest))
+            {
+                if (fromSnapshot && (time < newest.Time || (time == newest.Time && newest.Uids.Contains(uid))))
+                {
+                    return;
+                }
+
+                if (time == newest.Time)
+                {
+                    newest.Uids.Add(uid);
+                }
+                else if (time > newest.Time)
+                {
+                    _newestTrade[instrument.Id] = (time, new HashSet<string>(StringComparer.Ordinal) { uid });
+                }
+            }
+            else
+            {
+                _newestTrade[instrument.Id] = (time, new HashSet<string>(StringComparer.Ordinal) { uid });
+            }
         }
 
         HandleData(new TradeTick(
@@ -460,8 +494,8 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             instrument.MakePrice(d.Dec("price")),
             instrument.MakeQuantity(d.Dec("qty")),
             d.Str("side") == "buy" ? AggressorSide.Buyer : AggressorSide.Seller,
-            new TradeId(d.Str("uid")),
-            d.Ms("time"),
+            new TradeId(uid),
+            time,
             Clock.Timestamp));
     }
 
