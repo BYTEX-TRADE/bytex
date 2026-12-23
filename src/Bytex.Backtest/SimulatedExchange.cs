@@ -448,14 +448,27 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     /// instrument settles in. A venue publishes a rate whether anybody holds the contract or not, so nothing happens
     /// when the account is flat.
     /// <para>
-    /// Only a perpetual swap has funding, and only a margin account can hold one. The price is the last the venue saw
-    /// rather than a separate mark price, because a mark of its own is something this simulator does not keep.
+    /// Only a perpetual swap has funding, and only a margin account can hold one. The price is the middle of the
+    /// last valuation the venue saw rather than a separate mark price, because a mark of its own is something this
+    /// simulator does not keep.
     /// </para>
     /// </summary>
     public void ProcessFundingRate(FundingRateUpdate update)
     {
         ArgumentNullException.ThrowIfNull(update);
         ProcessDueCommands(update.EventTime);
+        ApplyFundingRate(update);
+
+        // The margin check is about the state the account is in at this moment, not about which way the payment
+        // went. An account can already be below its maintenance margin when funding arrives - fees on the opening
+        // fill took it there, or a liquidation only partly filled against the size on offer - and a funding credit
+        // too small to restore it does not make it carryable. Gating the check on a debit, or on there being a
+        // payment at all, let such an account ride until the next price happened to arrive.
+        CheckMargin(update.EventTime);
+    }
+
+    private void ApplyFundingRate(FundingRateUpdate update)
+    {
         if (!_instruments.TryGetValue(update.MarketKey, out Instrument? instrument)
             || instrument.InstrumentClass != InstrumentClass.Swap
             || _config.AccountType == AccountType.Cash
@@ -470,7 +483,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         }
 
         if (!_engines.TryGetValue(update.MarketKey, out OrderMatchingEngine? engine)
-            || engine.LatestPrice is not { } price
+            || engine.MidPrice is not { } price
             || price <= 0m)
         {
             _log.LogWarning("Funding rate {Rate} for {MarketKey} arrived before any price, so there is nothing to value the position at", update.Rate, update.MarketKey);
@@ -488,10 +501,6 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         _funding.Add(new FundingPayment(update.MarketKey, update.Rate, position.SignedQuantity, instrument.MakePrice(price), payment, update.EventTime));
         _log.LogInformation("Funding {Rate} on {Quantity} {MarketKey} at {Price}: {Payment}", update.Rate, position.SignedQuantity, update.MarketKey, price, payment);
         Client.RaiseAccountState(BuildBalances(), _config.AccountType == AccountType.Margin ? BuildMargins() : [], reported: true, update.EventTime);
-        if (payment.Amount < 0m)
-        {
-            CheckMargin(update.EventTime);
-        }
     }
 
     /// <summary>Every funding payment this venue has applied, oldest first.</summary>
@@ -603,7 +612,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         {
             if (position.SignedQuantity == 0m
                 || !_instruments.TryGetValue(marketKey, out Instrument? instrument)
-                || MarkPrice(marketKey) is not { } price)
+                || MarkPrice(marketKey, position.SignedQuantity) is not { } price)
             {
                 continue;
             }
@@ -665,7 +674,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         foreach ((MarketKey marketKey, VenuePosition net) in _positions.ToList())
         {
             Instrument instrument = _instruments[marketKey];
-            if (!instrument.SettlementCurrency.Equals(currency) || MarkPrice(marketKey) is not { } price)
+            if (!instrument.SettlementCurrency.Equals(currency) || MarkPrice(marketKey, net.SignedQuantity) is null)
             {
                 continue;
             }
@@ -679,13 +688,13 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 {
                     if (leg.IsOpen)
                     {
-                        ForceClose(instrument, leg.ModuleHostId, leg.StrategyId, leg.Id, leg.SignedQuantity, price);
+                        ForceClose(instrument, leg.ModuleHostId, leg.StrategyId, leg.Id, leg.SignedQuantity);
                     }
                 }
             }
             else if (net.SignedQuantity != 0m && _owners.TryGetValue(marketKey, out var owner))
             {
-                ForceClose(instrument, owner.ModuleHostId, owner.StrategyId, null, net.SignedQuantity, price);
+                ForceClose(instrument, owner.ModuleHostId, owner.StrategyId, null, net.SignedQuantity);
             }
             else if (net.SignedQuantity != 0m)
             {
@@ -693,9 +702,14 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             }
         }
 
-        void ForceClose(Instrument instrument, ModuleHostId host, StrategyId strategy, PositionId? id, decimal signed, decimal price)
+        void ForceClose(Instrument instrument, ModuleHostId host, StrategyId strategy, PositionId? id, decimal signed)
         {
             MarketKey marketKey = instrument.Id;
+            if (MarkPrice(marketKey, signed) is not { } price)
+            {
+                return;
+            }
+
             if (_forcedCloses.TryGetValue((marketKey, id), out Order? previous) && !previous.IsClosed)
             {
                 return;
@@ -725,10 +739,13 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         }
     }
 
-    /// <summary>The price the venue last saw for an instrument, which is what it values a position at.</summary>
-    private decimal? MarkPrice(MarketKey marketKey) =>
+    /// <summary>
+    /// The price a position is valued at: the side of the latest valuation it would close on, so a short is marked
+    /// at the ask it would have to pay rather than the bid that flatters it by the spread.
+    /// </summary>
+    private decimal? MarkPrice(MarketKey marketKey, decimal signedQuantity) =>
         _engines.TryGetValue(marketKey, out OrderMatchingEngine? engine)
-            ? engine.LatestPrice
+            ? engine.ExitPrice(signedQuantity > 0m)
             : null;
 
     /// <summary>The leverage this venue grants, per instrument, for the account to be told.</summary>
@@ -1824,7 +1841,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             if (Instrument(marketKey) is not { } instrument
                 || !exchange._positions.TryGetValue(marketKey, out VenuePosition? position)
                 || position.SignedQuantity == 0m
-                || Price(marketKey) is not { } price
+                || !exchange._engines.TryGetValue(marketKey, out OrderMatchingEngine? engine)
+                || engine.MidPrice is not { } price
                 || price <= 0m)
             {
                 return null;
@@ -1857,10 +1875,9 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 exchange._config.AccountType == AccountType.Margin ? exchange.BuildMargins() : [],
                 reported: true,
                 ts);
-            if (amount.Amount < 0m)
-            {
-                exchange.CheckMargin(ts);
-            }
+            // As with funding, the check follows the state of the account rather than the direction of the
+            // movement: a credit too small to restore maintenance margin leaves a position the venue must close.
+            exchange.CheckMargin(ts);
         }
     }
 }

@@ -130,6 +130,64 @@ public sealed class LiquidationTests
     }
 
     [Fact]
+    public void A_short_is_marked_at_the_ask_it_would_buy_back_at()
+    {
+        // Short one contract at 50 000 on 2 600. A quote of 49 000/53 000 has a bid below the entry, so marking
+        // the short at the bid shows it 1 000 in profit; buying it back costs the ask, which is 3 000 against the
+        // account and through the 1 325 of maintenance margin on 53 000. The venue values a position on the side
+        // it would close on, so this liquidates.
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());
+        sim.Quote(1000, 50_000m, 50_000m, size: 10m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(1m))))
+            .Quote(2000, 49_000m, 53_000m, size: 10m)
+            .Run();
+
+        Liquidation liquidation = Assert.Single(sim.Exchange.Liquidations);
+        Assert.Equal(sim.Px(53_000m), liquidation.Price);
+        Assert.Equal(-400m, liquidation.Equity.Amount);
+        Assert.Equal(1_325m, liquidation.MaintenanceMargin.Amount);
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+    }
+
+    [Fact]
+    public void A_funding_credit_too_small_to_restore_maintenance_still_liquidates()
+    {
+        // Maintenance nearly as large as initial margin, so the opening fee alone takes the account under it:
+        // 2 500 posted against 2 475 of maintenance, less a 30 fee, is 2 470 of equity. A negative funding rate
+        // then pays the long 2.50 - still under - and the check that follows funding is about the state of the
+        // account, not the direction of the payment, so the venue closes it there rather than waiting for a price.
+        CryptoPerpetual tight = new(new InstrumentSpec
+        {
+            Id = TestInstruments.Perp().Id,
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 1,
+            SizePrecision = 3,
+            PriceIncrement = new Price(0.1m, 1),
+            SizeIncrement = new Quantity(0.001m, 3),
+            MarginInit = 0.05m,
+            MarginMaint = 0.0495m,
+        });
+        SimOptions options = Thin() with
+        {
+            StartingBalances = [new Money(2_500m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(new Money(30m, Currencies.USDT)),
+        };
+        using SimHarness sim = SimHarness.For(tight, options);
+        sim.Quote(1000, 50_000m, 50_000m, size: 10m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Funding(2000, -0.00005m)
+            .Run();
+
+        Assert.Equal(new Money(2.5m, Currencies.USDT), Assert.Single(sim.Exchange.FundingPayments).Amount);
+        Assert.Single(sim.Exchange.Liquidations);
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+    }
+
+    [Fact]
     public void A_short_is_liquidated_when_the_market_goes_up()
     {
         using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());
