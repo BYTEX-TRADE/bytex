@@ -303,6 +303,19 @@ public sealed class BinanceRecordedTests
         Assert.IsType<OrderCanceled>(Assert.Single(f.Sink.AllOrderEvents));
     }
 
+    [Fact]
+    public async Task A_decremented_self_trade_keeps_the_order_working_with_less_quantity()
+    {
+        // DECREMENT (and TRANSFER) take the prevented quantity off both orders and expire only the smaller one.
+        // The larger stays on the book, still NEW, with q - z - A left to fill.
+        using Fixture f = new();
+        f.Add();
+        await Admit(f);
+        await f.Account("""{"e":"executionReport","c":"tracked","x":"TRADE_PREVENTION","X":"NEW","i":28,"E":1200,"q":"1.00000","z":"0.00000","A":"0.40000","B":"0.40000"}""");
+        OrderUpdated updated = Assert.IsType<OrderUpdated>(Assert.Single(f.Sink.AllOrderEvents));
+        Assert.Equal(new Quantity(0.6m, 5), updated.Quantity);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
