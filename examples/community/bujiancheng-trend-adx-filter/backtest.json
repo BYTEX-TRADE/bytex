@@ -1,0 +1,33 @@
+{
+  "engine": {
+    "runId": "bujiancheng-trend-adx-filter",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "OKX",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT", "1 BTC"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/BTC-USDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Trend ADX Regime Filter",
+      "payload": {
+        "documentPath": "examples/community/bujiancheng-trend-adx-filter/strategy.json",
+        "strategyId": "TrendAdxFilter-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
