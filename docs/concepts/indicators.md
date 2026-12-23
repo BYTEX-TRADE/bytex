@@ -15,6 +15,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | WMA | `WeightedMovingAverage(period)` | `Value` |
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |
 | HMA | `HullMovingAverage(period)` | `Value` |
+| KAMA | `KaufmanAdaptiveMovingAverage(period, fast, slow)` | `Value`, `EfficiencyRatio` 0–1, `SmoothingConstant` 0–1 |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
@@ -40,6 +41,22 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### KAMA: warm-up and special cases
+
+KAMA publishes its first value on the `period + 1`th input. The mean of the
+first `period` inputs seeds the recurrence one input earlier, but that seed is
+held in `Value` while `IsInitialized` stays false, because it is not yet a
+finished KAMA. A lookback window in which the price did not move has
+efficiency 0, which means the slowest smoothing, and the efficiency ratio is
+clamped to 1. `period` 1 applies the general formula to the single change
+instead of copying the input. `fast` and `slow` are the endpoints of the
+interpolation and may be given in either order.
+
+In a strategy document it is `ind.kama`, taking `period` (10), `fast` (2),
+`slow` (30) and `priceType`, and publishing the KAMA on its `value` port. Its
+warm-up is `period + 2` bars: KAMA needs `period + 1` inputs to publish, and
+the warm-up plan counts one more for the evaluation bar.
 
 ### Ichimoku: which cloud
 

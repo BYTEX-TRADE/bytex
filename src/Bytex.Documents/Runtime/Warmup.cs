@@ -88,6 +88,8 @@ internal static class WarmupPlan
             "ind.keltner" => Math.Max(period, Read("atrPeriod")),
             "ind.stoch" => Read("k") + Read("d") - 1,
             "ind.hma" => period + (int)Math.Sqrt(period) - 1,
+            // KAMA publishes its first value on the (period + 1)th input, after the seed window.
+            "ind.kama" => period + 1,
             "ind.adx" => 2 * period,
             "level.swing" => 2 * Read("strength") + 1,
             "level.prevBar" => Read("back"),

@@ -175,6 +175,8 @@ public class DocumentInputTests
     [InlineData("level.swing", "{\"strength\": 4}", 10)]
     [InlineData("level.prevBar", "{\"back\": 4}", 5)]
     [InlineData("ind.keltner", "{\"atrPeriod\": 36}", 37)]
+    [InlineData("ind.kama", "{}", 12)]
+    [InlineData("ind.kama", "{\"period\": 5}", 7)]
     [InlineData("ind.macd", "{\"signal\": 33}", 34)]
     [InlineData("ind.stoch", "{\"k\": 6, \"d\": 8}", 14)]
     public void Runtime_and_preflight_share_the_actual_lookback(string type, string json, int bars)
