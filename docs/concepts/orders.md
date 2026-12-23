@@ -192,8 +192,8 @@ Initialized → Denied | Emulated | Released | Submitted
 Submitted   → Accepted | Rejected | Canceled | Expired | Triggered | PartiallyFilled | Filled | PendingUpdate | PendingCancel
 Accepted    → Canceled | Expired | Triggered | PendingUpdate | PendingCancel | PartiallyFilled | Filled
 Triggered   → Canceled | Expired | PendingUpdate | PendingCancel | PartiallyFilled | Filled
-PendingUpdate / PendingCancel → back to the previous state on rejection, or on to Accepted / Canceled / Filled ...
-PartiallyFilled → Canceled | Expired | PendingUpdate | PendingCancel | PartiallyFilled | Filled
+PendingUpdate / PendingCancel → back to the previous state on rejection, or on to Accepted (an unfilled order) / PartiallyFilled (an order that has already filled in part) / Canceled / Filled ...
+PartiallyFilled → Canceled | Expired | Rejected | Triggered | PendingUpdate | PendingCancel | PartiallyFilled | Filled
 ```
 
 `OrderUpdated`, `OrderModifyRejected`, and `OrderCancelRejected` do not change

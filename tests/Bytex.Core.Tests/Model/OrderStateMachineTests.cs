@@ -200,7 +200,9 @@ public class OrderStateMachineTests
     [InlineData("Submitted,Accepted,PendingCancel", "Expired", OrderStatus.Expired)]
     [InlineData("Submitted,Accepted,PendingCancel", "PartialFill", OrderStatus.PartiallyFilled)]
     [InlineData("Submitted,Accepted,PendingCancel", "Fill", OrderStatus.Filled)]
-    // PartiallyFilled
+    // PartiallyFilled - it keeps every follow-up Accepted has, so a redirect from Accepted never narrows it
+    [InlineData("Submitted,Accepted,PartialFill", "Rejected", OrderStatus.Rejected)]
+    [InlineData("Submitted,Accepted,PartialFill", "Triggered", OrderStatus.Triggered)]
     [InlineData("Submitted,Accepted,PartialFill", "Canceled", OrderStatus.Canceled)]
     [InlineData("Submitted,Accepted,PartialFill", "Expired", OrderStatus.Expired)]
     [InlineData("Submitted,Accepted,PartialFill", "PendingUpdate", OrderStatus.PendingUpdate)]
@@ -254,8 +256,6 @@ public class OrderStateMachineTests
     [InlineData("Submitted,Accepted,Triggered", "Triggered")]
     [InlineData("Submitted,Accepted,Triggered", "Accepted")]
     [InlineData("Submitted,Accepted,PartialFill", "Accepted")]
-    [InlineData("Submitted,Accepted,PartialFill", "Rejected")]
-    [InlineData("Submitted,Accepted,PartialFill", "Triggered")]
     [InlineData("Submitted,Accepted,PartialFill", "Submitted")]
     public void Illegal_transition_throws_and_leaves_the_order_untouched(string path, string step)
     {

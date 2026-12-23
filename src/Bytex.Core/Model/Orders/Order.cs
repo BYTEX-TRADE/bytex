@@ -352,6 +352,14 @@ public abstract class Order
             throw new InvalidOrderTransitionException(ClientOrderId, Status, e.GetType().Name);
         }
 
+        // An accepted answer to a pending amend or cancel puts the order back to work. An order that has filled
+        // in part is still PartiallyFilled: a direct PartiallyFilled -> Accepted step is illegal, and the fills
+        // would be lost from the status even though FilledQuantity keeps them.
+        if (next == OrderStatus.Accepted && !FilledQuantity.IsZero)
+        {
+            next = OrderStatus.PartiallyFilled;
+        }
+
         if (next is OrderStatus.PendingUpdate or OrderStatus.PendingCancel)
         {
             _previousStatus = Status is OrderStatus.PendingUpdate or OrderStatus.PendingCancel ? _previousStatus : Status;
@@ -543,6 +551,12 @@ public abstract class Order
         Add(OrderStatus.Triggered, partial, OrderStatus.PartiallyFilled);
         Add(OrderStatus.Triggered, filled, OrderStatus.Filled);
 
+        // A partly filled order is a working order that has traded, so it keeps every follow-up Accepted has.
+        // The pending -> Accepted redirect in NextStatus lands here, and a persisted history written before
+        // that redirect (... PartialFill, PendingUpdate, Accepted, Rejected) must still replay to the same
+        // final status instead of being dropped by the recovery path.
+        Add(OrderStatus.PartiallyFilled, rejected, OrderStatus.Rejected);
+        Add(OrderStatus.PartiallyFilled, triggered, OrderStatus.Triggered);
         Add(OrderStatus.PartiallyFilled, pendingUpdate, OrderStatus.PendingUpdate);
         Add(OrderStatus.PartiallyFilled, pendingCancel, OrderStatus.PendingCancel);
         Add(OrderStatus.PartiallyFilled, canceled, OrderStatus.Canceled);
