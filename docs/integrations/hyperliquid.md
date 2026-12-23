@@ -44,6 +44,10 @@ every account read, so the account is netting and there is no position id.
 } }
 ```
 
+This is an execution client entry. `leverage` and `crossMargin` exist only on
+`HyperliquidExecutionClientConfig`; leave them out of a `dataClients` entry,
+which is read strictly and refuses a member its type does not have.
+
 Credentials: `HYPERLIQUID_PRIVATE_KEY`, and optionally
 `HYPERLIQUID_ACCOUNT_ADDRESS`.
 
