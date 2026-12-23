@@ -78,6 +78,8 @@ internal sealed class OrderMatchingEngine
     private AggressorSide _aggressor;
     private readonly HashSet<ClientOrderId> _takingLimits = new();
     private readonly Dictionary<ClientOrderId, decimal> _displayLeft = new();
+    private readonly Dictionary<ClientOrderId, decimal> _quoteBudgets = new();
+    private readonly HashSet<ClientOrderId> _baseQuantityAmended = new();
     private UnixNanos _now;
     private UnixNanos? _barInterior;
     private long? _finestBar;
@@ -814,6 +816,17 @@ internal sealed class OrderMatchingEngine
         }
 
         _host.OnUpdated(order, newQuantity, price ?? order.Price, triggerPrice ?? order.TriggerPrice, ts);
+        if (order.IsQuoteQuantity && quantity is not null)
+        {
+            if (order.FilledQuantity.IsZero)
+            {
+                _quoteBudgets[order.ClientOrderId] = newQuantity.Value;
+            }
+            else
+            {
+                _baseQuantityAmended.Add(order.ClientOrderId);
+            }
+        }
         if (order.IsClosed || !_orders.Contains(order) || _pendingActivation.ContainsKey(order.ClientOrderId))
         {
             return;
@@ -1316,7 +1329,7 @@ internal sealed class OrderMatchingEngine
 
         // Plan in executable lots. A fill callback may submit another order before the walk returns.
         // Reserve every selected level before dispatch and release only the unexecuted portion on exit.
-        decimal? budget = order.IsQuoteQuantity ? RemainingBudget(order) : null;
+        decimal? budget = UsesQuoteBudget(order) ? RemainingBudget(order) : null;
         decimal target = order.LeavesQuantity.Value;
         decimal planned = 0m;
         bool reduce = order.IsReduceOnly && !_hedging;
@@ -1438,7 +1451,7 @@ internal sealed class OrderMatchingEngine
     /// </summary>
     private void Fill(Order order, decimal price, LiquiditySide liquiditySide, decimal? offeredOverride = null, bool walking = false)
     {
-        if (!walking && order.IsQuoteQuantity && !ApplyConversion(order, ContractsForQuote(RemainingBudget(order), price).Value, price))
+        if (!walking && UsesQuoteBudget(order) && !ApplyConversion(order, ContractsForQuote(RemainingBudget(order), price).Value, price))
         {
             Close(order);
             return;
@@ -1597,9 +1610,20 @@ internal sealed class OrderMatchingEngine
         return _instrument.MakeQuantity((budget - (budget % step)) / unit);
     }
 
-    private decimal RemainingBudget(Order order) => order.FilledQuantity.IsZero
-        ? order.Quantity.Value
-        : order.InitEvent.Quantity.Value - order.Events.OfType<OrderFilled>().Sum(f => f.LastQty.Value * QuoteCost(f.LastPx.Value));
+    private bool UsesQuoteBudget(Order order) => order.IsQuoteQuantity && !_baseQuantityAmended.Contains(order.ClientOrderId);
+
+    private decimal RemainingBudget(Order order)
+    {
+        if (order.FilledQuantity.IsZero)
+        {
+            return _quoteBudgets.TryGetValue(order.ClientOrderId, out decimal amended) ? amended : order.Quantity.Value;
+        }
+
+        decimal budget = _quoteBudgets.TryGetValue(order.ClientOrderId, out decimal tracked)
+            ? tracked
+            : order.InitEvent.Quantity.Value;
+        return budget - order.Events.OfType<OrderFilled>().Sum(f => f.LastQty.Value * QuoteCost(f.LastPx.Value));
+    }
 
     private bool ApplyConversion(Order order, decimal remaining, decimal price)
     {
@@ -1646,6 +1670,8 @@ internal sealed class OrderMatchingEngine
         _trailingTriggers.Remove(order.ClientOrderId);
         _pendingActivation.Remove(order.ClientOrderId);
         _pendingFillReferences.Remove(order.ClientOrderId);
+        _quoteBudgets.Remove(order.ClientOrderId);
+        _baseQuantityAmended.Remove(order.ClientOrderId);
     }
 
     // ----- Trigger logic -----

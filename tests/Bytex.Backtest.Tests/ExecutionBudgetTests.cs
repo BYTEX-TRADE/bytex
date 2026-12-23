@@ -260,4 +260,45 @@ public sealed class ExecutionBudgetTests
             .Quote(1400, 99m, 99.49m, size: 1m).Run();
         Assert.Equal(5m, Assert.Single(sim.Events.OfType<OrderFilled>()).LastQty.Value);
     }
+
+    [Fact]
+    public void Quote_order_modified_before_fill_keeps_its_amended_budget_across_partial_fills()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            StartingBalances = [new Money(1500m, Currencies.USDT)],
+            BarVolumeShare = 0.1m,
+        });
+        LimitOrder? order = null;
+        sim.Bar(1000, 105m, 105m, 105m, 105m, volume: 10m)
+            .At(1100, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1000m), sim.Px(100m), quoteQuantity: true)))
+            .At(1200, s => s.Modify(order!, quantity: sim.Qty(300m)))
+            .Bar(2000, 100m, 100m, 100m, 100m, volume: 10m)
+            .Bar(3000, 100m, 100m, 100m, 100m, volume: 100m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Equal(3m, order.FilledQuantity.Value);
+        Assert.Equal(300m, sim.Fills(order).Sum(f => f.LastQty.Value * f.LastPx.Value));
+    }
+
+    [Fact]
+    public void Quote_order_modified_after_partial_fill_respects_amended_base_quantity()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            StartingBalances = [new Money(1500m, Currencies.USDT)],
+            BarVolumeShare = 0.1m,
+        });
+        LimitOrder? order = null;
+        sim.Bar(1000, 105m, 105m, 105m, 105m, volume: 10m)
+            .At(1100, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1000m), sim.Px(100m), quoteQuantity: true)))
+            .Bar(2000, 100m, 100m, 100m, 100m, volume: 10m)
+            .At(2500, s => s.Modify(order!, quantity: sim.Qty(2m)))
+            .Bar(3000, 100m, 100m, 100m, 100m, volume: 100m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Equal(2m, order.FilledQuantity.Value);
+    }
 }
