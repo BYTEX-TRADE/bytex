@@ -249,6 +249,18 @@ internal static class ConditionNodes
         {
         }
 
+        public System.Text.Json.JsonElement SaveState() => System.Text.Json.JsonSerializer.SerializeToElement(new
+        {
+            previousSign = _previousSign,
+            hasPrevious = _hasPrevious,
+        });
+
+        public void LoadState(System.Text.Json.JsonElement state)
+        {
+            _previousSign = state.TryGetProperty("previousSign", out System.Text.Json.JsonElement s) && s.ValueKind == System.Text.Json.JsonValueKind.Number ? s.GetInt32() : 0;
+            _hasPrevious = state.TryGetProperty("hasPrevious", out System.Text.Json.JsonElement h) && h.ValueKind == System.Text.Json.JsonValueKind.True;
+        }
+
         public override void Evaluate(EvalContext ctx)
         {
             // A crossing is a two-sample event, so it is the one built-in condition whose MEANING depends on how often
