@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bytex.Core.Indicators;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
@@ -323,7 +324,7 @@ internal static class IndicatorNodes
         }
     }
 
-    private sealed class SlopeNode : NodeBase
+    private sealed class SlopeNode : NodeBase, IStatefulNode
     {
         private readonly History _history;
         private readonly int _lookback;
@@ -335,6 +336,32 @@ internal static class IndicatorNodes
             _lookback = P.Int("lookback", 5);
             _percent = P.Bool("percent", false);
             _history = new History(_lookback + 1);
+        }
+
+        public JsonElement SaveState()
+        {
+            decimal[] values = new decimal[_history.Count];
+            for (int i = 0; i < _history.Count; i++)
+            {
+                values[i] = _history[i];
+            }
+
+            return JsonSerializer.SerializeToElement(new { history = values });
+        }
+
+        public void LoadState(JsonElement state)
+        {
+            _history.Clear();
+            if (state.TryGetProperty("history", out JsonElement arr) && arr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement item in arr.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.Number)
+                    {
+                        _history.Add(item.GetDecimal());
+                    }
+                }
+            }
         }
 
         public override void Evaluate(EvalContext ctx)
