@@ -69,7 +69,9 @@ bytex --plugins ./plugins run --config live-bybit-ema-cross.json
 2. With `reconcileOnStart`, each execution client reports open orders, recent
    fills, and positions. Unknown venue orders become external orders (owned by
    the strategy that claims the instrument through `externalOrderClaims`, or
-   by `EXTERNAL`); missing fills are replayed; position mismatches are logged.
+   by `EXTERNAL`); missing fills are replayed; a position that differs from the
+   venue's is logged and the difference booked as a fill on an order of its own
+   (`RECON-POS-…`, owned the same way), so the node holds what the venue reports.
 3. The tradingRuntime starts; strategies run `OnStart` and subscribe to data.
 4. A heartbeat line is logged every `heartbeatInterval` with queue depth,
    open orders, and positions.
