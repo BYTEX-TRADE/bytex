@@ -1,0 +1,51 @@
+{
+  "engine": {
+    "runId": "slx202-v2-perp-donchian-vol-sizing",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-101"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "margin",
+      "omsType": "netting",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "defaultLeverage": 2,
+      "liquidate": true,
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillModelSeed": 2025,
+      "latency": "00:00:00"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSDT-PERP/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/XRPUSDT-PERP"
+    }
+  ],
+  "start": 1735693200000000000,
+  "end": 1767225600000000000,
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Perpetual Donchian Volatility Sizing",
+      "payload": {
+        "documentPath": "examples/community/slx202-v2-perp-donchian-vol-sizing/strategy.json",
+        "strategyId": "XrpDonchian-101"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
