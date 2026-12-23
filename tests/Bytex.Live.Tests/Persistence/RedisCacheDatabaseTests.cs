@@ -97,6 +97,35 @@ public sealed class RedisCacheDatabaseTests
         Assert.Equal(position.Id, Assert.Single(db.LoadPositions(new Dictionary<MarketKey, Instrument> { [instrument.Id] = instrument })).Id);
     }
 
+    [Theory]
+    [InlineData("accounts", "SIM-002")]
+    [InlineData("orders", "O-2")]
+    [InlineData("positions", "P-2")]
+    public void Recovery_rejects_valid_histories_stored_under_another_entity_key(string kind, string wrongId)
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        Instrument instrument = Instrument();
+        Order order = FilledOrder(instrument);
+        db.AddOrder(order);
+        db.AddPosition(new Position(instrument, Fill(instrument, order)));
+        db.AddAccount(new CashAccount(new AccountState(_account, AccountType.Cash, Currencies.USDT, true,
+            [AccountBalance.Unlocked(new Money(5m, Currencies.USDT))], [], new Dictionary<string, string>(), Guid.NewGuid(), _ts, _ts)));
+
+        string index = $"bytex:TESTER-001:index:{kind}";
+        string prefix = $"bytex:TESTER-001:{kind}:";
+        string id = Assert.Single(store.SetMembers(index));
+        store.SetAdd(index, wrongId);
+        store.Lists[prefix + wrongId] = [.. store.Lists[prefix + id]];
+
+        string[] restored = kind switch
+        {
+            "accounts" => [.. db.LoadAccounts().Select(account => account.Id.Value)],
+            "orders" => [.. db.LoadOrders().Select(o => o.ClientOrderId.Value)],
+            _ => [.. db.LoadPositions(new Dictionary<MarketKey, Instrument> { [instrument.Id] = instrument }).Select(p => p.Id.Value)],
+        };
+        Assert.Equal(id, Assert.Single(restored));
+    }
+
     // ----- keys and indexes -----
 
     [Fact]
