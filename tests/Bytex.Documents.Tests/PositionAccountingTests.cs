@@ -105,6 +105,25 @@ public class PositionAccountingTests
     }
 
     [Theory]
+    [InlineData(90, 120, -10)]
+    [InlineData(101, 80, 1)]
+    public void Daily_loss_counts_only_this_strategys_realized_pnl(int ownExit, int otherExit, int expected)
+    {
+        using NodeHarness h = new();
+        var node = h.Create("risk.dailyLoss", new { limit = 5m });
+        h.Eval(node, 1);
+        var own = h.Open(1m, 100m, observer: node, minute: 2);
+        h.Change(own, -1m, ownExit, node, minute: 3);
+        // Another strategy trading the same instrument: its events never reach this strategy.
+        var other = h.Open(1m, 100m, owner: new StrategyId("Other-002"), minute: 2);
+        h.Change(other, -1m, otherExit, minute: 3);
+
+        var values = h.Eval(node, 4);
+        Assert.Equal((decimal)expected, values["todayPnl"]);
+        Assert.Equal(expected > -5, values["ok"]);
+    }
+
+    [Theory]
     [InlineData("act.order")]
     [InlineData("act.bracket")]
     public void Another_strategy_does_not_block_flat_entry(string type)

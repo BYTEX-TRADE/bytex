@@ -880,7 +880,9 @@ internal static class RiskNodes
             _lastRealized = realized;
         }
 
-        private decimal Realized => Services.Portfolio.RealizedPnl(Ctx.MarketKey)?.Amount ?? 0m;
+        // This strategy's own positions only: the portfolio total also holds every other strategy on the instrument.
+        private decimal Realized => Services.Cache.Positions(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId)
+            .Sum(p => p.RealizedPnl.Amount);
 
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
         {
