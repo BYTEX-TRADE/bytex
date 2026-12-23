@@ -11,6 +11,95 @@ namespace Bytex.Indicators.Tests;
 //   Seeded with the mean of the first N prices; the first adaptive step and IsInitialized occur on bar N + 1.
 public class KaufmanAdaptiveMovingAverageTests
 {
+    [Theory]
+    [InlineData(1, 1, 5)]
+    [InlineData(3, 2, 7)]
+    [InlineData(10, 2, 30)]
+    [InlineData(64, 5, 21)]
+    public void Streaming_results_match_a_fresh_path_sum_at_every_step(int period, int fast, int slow)
+    {
+        // Recompute the path from the input array, including repeated prices and reversals.
+        decimal[] prices = Enumerable.Range(0, 1024)
+            .Select(i => 100m + (i % 113 < 72 ? 0m : (i * 17 % 23 - 11) / 100m))
+            .ToArray();
+        KaufmanAdaptiveMovingAverage kama = new(period, fast, slow);
+        decimal expected = prices.Take(period).Average();
+        for (int i = 0; i < prices.Length; i++)
+        {
+            kama.UpdateRaw(prices[i]);
+            Assert.Equal(i >= period, kama.IsInitialized);
+            if (i < period)
+            {
+                Assert.Equal(0m, kama.Value);
+                continue;
+            }
+
+            decimal path = 0m;
+            for (int j = i - period; j < i; j++)
+            {
+                path += Math.Abs(prices[j + 1] - prices[j]);
+            }
+
+            decimal ratio = path == 0m ? 0m : Math.Abs(prices[i] - prices[i - period]) / path;
+            decimal alpha = ratio * 2m / (fast + 1m) + (1m - ratio) * 2m / (slow + 1m);
+            expected = alpha * alpha * prices[i] + (1m - alpha * alpha) * expected;
+            Assert.Equal(ratio, kama.EfficiencyRatio);
+            Check.Close(expected, kama.Value);
+        }
+    }
+
+    [Fact]
+    public void Large_prices_can_have_a_representable_mean_and_efficiency()
+    {
+        KaufmanAdaptiveMovingAverage kama = new(2, 1, 3);
+        kama.UpdateRaw(decimal.MaxValue);
+        kama.UpdateRaw(decimal.MaxValue);
+        kama.UpdateRaw(decimal.MaxValue);
+        Assert.Equal(decimal.MaxValue, kama.Value);
+        Assert.Equal(0m, kama.EfficiencyRatio);
+
+        kama.UpdateRaw(decimal.MinValue);
+        Assert.Equal(1m, kama.EfficiencyRatio);
+        Assert.Equal(decimal.MinValue, kama.Value);
+        kama.UpdateRaw(decimal.MaxValue);
+        Assert.Equal(0m, kama.EfficiencyRatio);
+        Check.Close(-decimal.MaxValue / 2m, kama.Value, 1m);
+    }
+
+    [Fact]
+    public void A_unit_weight_copies_the_new_price_even_across_scales()
+    {
+        KaufmanAdaptiveMovingAverage kama = new(1, 1, 3);
+        kama.UpdateRaw(1e25m);
+        kama.UpdateRaw(1e-12m);
+        Assert.Equal(1m, kama.EfficiencyRatio);
+        Assert.Equal(1e-12m, kama.Value);
+    }
+
+    [Fact]
+    public void Tiny_moves_are_retained_when_a_large_move_leaves_the_path()
+    {
+        KaufmanAdaptiveMovingAverage kama = new(2, 2, 3);
+        kama.UpdateRaw(1e25m);
+        kama.UpdateRaw(0m);
+        kama.UpdateRaw(1e-12m);
+        kama.UpdateRaw(0m);
+        kama.UpdateRaw(2e-12m);
+        Assert.Equal(1m / 3m, kama.EfficiencyRatio);
+    }
+
+    [Fact]
+    public void Large_smoothing_periods_do_not_wrap_when_adding_one()
+    {
+        // A half-efficient path exercises both smoothing bounds before squaring.
+        KaufmanAdaptiveMovingAverage kama = new(2, 1, int.MaxValue);
+        kama.UpdateRaw(0m);
+        kama.UpdateRaw(3m);
+        kama.UpdateRaw(2m);
+        decimal alpha = 0.5m + 1m / 2147483648m;
+        Check.Close(1.5m + 0.5m * alpha * alpha, kama.Value);
+    }
+
     [Fact]
     public void Straight_move_has_efficiency_one_and_uses_fast_constant()
     {
@@ -149,7 +238,7 @@ public class KaufmanAdaptiveMovingAverageTests
     }
 
     [Fact]
-    public void Bar_and_quote_updates_feed_the_configured_price()
+    public void Bar_quote_and_trade_updates_feed_the_configured_price()
     {
         KaufmanAdaptiveMovingAverage fromBars = new(period: 2, fastPeriod: 2, slowPeriod: 3);
         fromBars.Update(Make.Bar(high: 11m, low: 9m, close: 10m));
@@ -166,6 +255,12 @@ public class KaufmanAdaptiveMovingAverageTests
 
         Assert.True(fromQuotes.IsInitialized);
         Assert.Equal(10.75m, fromQuotes.Value);
+
+        KaufmanAdaptiveMovingAverage fromTrades = new(2, 2, 3);
+        fromTrades.Update(Make.Trade(10m));
+        fromTrades.Update(Make.Trade(12m));
+        fromTrades.Update(Make.Trade(10m));
+        Assert.Equal(10.75m, fromTrades.Value);
     }
 
     [Fact]
@@ -224,9 +319,11 @@ public class KaufmanAdaptiveMovingAverageTests
             ["period"] = "2",
             ["fast"] = "2",
             ["slow"] = "3",
+            ["priceType"] = "Bid",
         });
         KaufmanAdaptiveMovingAverage customKama = Assert.IsType<KaufmanAdaptiveMovingAverage>(customIndicator);
         Assert.Equal("KAMA(2,2,3)", customKama.Name);
+        Assert.Equal(PriceType.Bid, customKama.PriceType);
 
         customKama.UpdateRaw(10m);
         customKama.UpdateRaw(12m);

@@ -15,7 +15,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | WMA | `WeightedMovingAverage(period)` | `Value` |
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |
 | HMA | `HullMovingAverage(period)` | `Value` |
-| KAMA | `KaufmanAdaptiveMovingAverage(period, fast, slow)` | `Value`, `EfficiencyRatio` (0–1; seeded with the mean of the first `period` prices, initialized on bar `period + 1`, efficiency 0 on a zero-length price path) |
+| [KAMA](#kaufmans-adaptive-moving-average) | `KaufmanAdaptiveMovingAverage(period, fastPeriod, slowPeriod, priceType)` | `Value`, `EfficiencyRatio` (0–1). Ready after `period + 1` prices. A flat path has zero efficiency. |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
@@ -41,6 +41,28 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Kaufman's adaptive moving average
+
+Use factory key `KAMA` with `period` (10), `fast` (2), `slow` (30) and
+`priceType` (Last). The three periods must be positive integers. Bars supply
+their close and trades supply their price. For quotes, Last uses the midpoint.
+
+The first `period` prices seed the average with their arithmetic mean.
+Wait for `IsInitialized` on the next price. At that point the window spans
+`period` changes. Divide the absolute net change by the sum of the absolute
+changes to get the efficiency ratio. A flat window gives zero. Interpolate
+between the slow and fast EMA weights using that ratio, then square the
+interpolated weight.
+
+For example, run each row on a fresh `new KaufmanAdaptiveMovingAverage(2, 2, 3)`.
+The slow and fast weights before squaring are 1/2 and 2/3.
+
+| Prices | Seed | Efficiency | Squared weight | First value |
+|---|---:|---:|---:|---:|
+| 10, 10, 14 | 10 | 1 | 4/9 | 10 + 16/9 |
+| 10, 12, 10 | 11 | 0 | 1/4 | 10.75 |
+| 10, 13, 12 | 11.5 | 1/2 | 49/144 | 11.5 + 49/288 |
 
 ### Ichimoku: which cloud
 
