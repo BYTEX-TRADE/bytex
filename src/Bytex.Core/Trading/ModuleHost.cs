@@ -324,7 +324,16 @@ public sealed class ModuleHost : Component
     {
         foreach (RuntimeModule runtimeModule in AllComponents.Reverse())
         {
-            runtimeModule.Dispose();
+            // Isolated like a start or a stop: one runtimeModule that throws while it is disposed must not leave the
+            // rest of them undisposed and this moduleHost stuck half way.
+            try
+            {
+                runtimeModule.Dispose();
+            }
+            catch (Exception e)
+            {
+                Log.LogError(e, "RuntimeModule {RuntimeModuleId} failed to dispose", runtimeModule.RuntimeModuleId);
+            }
         }
 
         ClearRegistrations();
