@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "2.0",
+  "id": "pawarvinod1967-ema-rsi-trend-pullback",
+  "name": "EMA Cross with RSI Momentum Gate and ATR Breakeven Exit",
+  "description": "Long-only BTCUSDT strategy that enters when EMA(12) crosses above EMA(34) with RSI(14) > 52 momentum confirmation, sizes risk at 1% against the 20-bar range low minus 1.5 ATR, targets 2.2R, and trails to breakeven at 1R.",
+  "metadata": {
+    "template": false,
+    "tags": ["trend", "momentum", "atr-risk", "community"],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "simple",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "fastPeriod", "type": "int", "label": "Fast EMA period", "value": "12", "min": "3", "max": "100", "step": "1" },
+    { "name": "slowPeriod", "type": "int", "label": "Slow EMA period", "value": "34", "min": "10", "max": "300", "step": "1" },
+    { "name": "rsiMin", "type": "decimal", "label": "Minimum RSI momentum filter", "value": "52", "min": "40", "max": "75", "step": "1" },
+    { "name": "rangeLookback", "type": "int", "label": "Stop anchor range lookback (bars)", "value": "20", "min": "5", "max": "200", "step": "1" },
+    { "name": "atrMult", "type": "decimal", "label": "Stop buffer below range low (ATR)", "value": "1.5", "min": "0.5", "max": "5", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Account risk per trade (%)", "value": "1", "min": "0.1", "max": "5", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "fastEma", "type": "ind.ema", "params": { "period": { "$param": "fastPeriod" } } },
+    { "id": "slowEma", "type": "ind.ema", "params": { "period": { "$param": "slowPeriod" } } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": 14 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "range", "type": "level.range", "params": { "lookback": { "$param": "rangeLookback" }, "excludeCurrent": true } },
+    { "id": "emaCrossUp", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "rsiMomentumOk", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "rsiMin" } } },
+    { "id": "entrySignal", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" } }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "atrMult" } } },
+        "target": { "unit": "r", "value": "2.2" },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": 0
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "fastEma:bars" },
+    { "from": "bars:bars", "to": "slowEma:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "range:bars" },
+    { "from": "fastEma:value", "to": "emaCrossUp:value" },
+    { "from": "slowEma:value", "to": "emaCrossUp:reference" },
+    { "from": "rsi:value", "to": "rsiMomentumOk:a" },
+    { "from": "emaCrossUp:out", "to": "entrySignal:a" },
+    { "from": "rsiMomentumOk:out", "to": "entrySignal:b" },
+    { "from": "entrySignal:out", "to": "buy:trigger" },
+    { "from": "range:low", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "range:low", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["emaCrossUp", "rsiMomentumOk", "entrySignal"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
