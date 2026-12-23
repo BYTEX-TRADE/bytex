@@ -230,6 +230,63 @@ public sealed class SandboxCheckpointTests
         });
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Recovery_close_uses_a_revised_bid_at_the_same_exchange_time_only_once(bool changePrice)
+    {
+        using TestDirectory dir = new();
+        await using (Rig first = new(dir.Path, halted: false))
+        {
+            await first.Start();
+            await first.Quote();
+            await first.Read(() =>
+            {
+                first.Strategy.Submit(first.Strategy.Orders.Market(first.Market.Id, OrderSide.Buy, first.Market.MakeQuantity(1m)));
+                return true;
+            });
+        }
+
+        await using Rig restored = new(dir.Path);
+        restored.Node.Build();
+        restored.Venue.RequireRecoveryCloseOnly();
+        await restored.Start();
+        await restored.Read(() =>
+        {
+            var runtime = restored.Node.TradingRuntime;
+            var market = restored.Market;
+            var at = runtime.Clock.Timestamp.Add(TimeSpan.FromSeconds(1));
+            var quote = TestInstruments.Quote(market, 99m, 100m, at) with { BidSize = market.MakeQuantity(.5m) };
+            runtime.MarketDataService.Process(quote);
+            restored.Node.Halt(cancelOrders: true, closePositions: true);
+            Assert.Equal(.5m, Assert.Single(runtime.Cache.PositionsOpen()).SignedQuantity);
+
+            // Receiving the same exchange quote again does not replenish its bid.
+            runtime.MarketDataService.Process(quote with { CreatedTime = at.AddNanos(1) });
+            restored.Node.Halt(cancelOrders: true, closePositions: true);
+            Assert.Equal(.5m, Assert.Single(runtime.Cache.PositionsOpen()).SignedQuantity);
+
+            // The exchange may print the same prices and sizes with fewer decimal places.
+            runtime.MarketDataService.Process(quote with
+            {
+                Bid = Price.Parse("99.0"), Ask = Price.Parse("100.0"),
+                BidSize = Quantity.Parse("0.5"), AskSize = Quantity.Parse("10.0"),
+                CreatedTime = at.AddNanos(2),
+            });
+            restored.Node.Halt(cancelOrders: true, closePositions: true);
+            Assert.Equal(.5m, Assert.Single(runtime.Cache.PositionsOpen()).SignedQuantity);
+
+            var revised = changePrice
+                ? quote with { Bid = market.MakePrice(98m) }
+                : quote with { BidSize = market.MakeQuantity(.75m) };
+            runtime.MarketDataService.Process(revised with { CreatedTime = at.AddNanos(3) });
+            restored.Node.Halt(cancelOrders: true, closePositions: true);
+            Assert.Empty(runtime.Cache.PositionsOpen());
+            Assert.True(restored.Venue.VerifyCleanup(true));
+            return true;
+        });
+    }
+
     private sealed class StartupOrder : Bytex.Core.Trading.Strategy
     {
         private readonly CurrencyPair _market;
