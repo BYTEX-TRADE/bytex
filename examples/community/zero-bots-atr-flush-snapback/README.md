@@ -83,7 +83,7 @@ whole catalog, 2025-01-01T00:01Z to 2025-01-04T11:20Z.
 
 ## Results
 
-`result.json` is the engine's output of step 3, copied unchanged. Figures
+`result.json` is the engine's output of step 3 on BYTEX Engine 1.0.1 (commit 0cc833d), copied unchanged. Figures
 to check (USDT unless stated):
 
 | Figure | Value | Where in `result.json` |
@@ -91,13 +91,13 @@ to check (USDT unless stated):
 | Orders | 52 | `totalOrders` |
 | Positions | 17, all closed | `totalPositions` |
 | Fills | 34 | `fills` |
-| Exits | 6 targets, 10 stops, 1 time stop | `orders` (limit / stop-market / market sells) |
-| Win rate | 41.2 % (7 winners, 10 losers) | `positions` |
-| Commissions | 178.753189 | `currencies[USDT].totalCommissions` |
-| Net PnL | -135.692189 (-0.0136 %) | `currencies[USDT].totalPnl` |
-| Ending balance | 999,864.307811 | `currencies[USDT].endingBalance` |
-| Max drawdown | 154.349695 (0.0154 %) | `currencies[USDT].maxDrawdown` |
-| Profit factor | 0.32 | `currencies[USDT].profitFactor` |
+| Exits | 5 targets, 11 stops, 1 time stop | `orders` (limit / stop-market / market sells) |
+| Win rate | 29.4 % (5 winners, 12 losers) | `positions` |
+| Commissions | 178.76131 | `currencies[USDT].totalCommissions` |
+| Net PnL | -169.56531 (-0.0170 %) | `currencies[USDT].totalPnl` |
+| Ending balance | 999,830.43469 | `currencies[USDT].endingBalance` |
+| Max drawdown | 183.296958 (0.0183 %) | `currencies[USDT].maxDrawdown` |
+| Profit factor | 0.28 | `currencies[USDT].profitFactor` |
 
 The BTC balance is unchanged at 10 BTC: every position is opened and closed
 inside the run.
@@ -109,7 +109,7 @@ Running step 3 twice gives byte-identical `orders.csv`, `fills.csv`,
 
 The sample is a seeded random walk, so there is no edge to find and the sign
 of the result is not a claim about real markets. Before commissions the 17
-trades made +43.06 USDT; the 0.1 % taker/maker fee on both legs turned that
+trades made +9.20 USDT; the 0.1 % taker/maker fee on both legs turned that
 into a loss. On a venue with lower fees, or on bars long enough for the
 target to be large against the fee, that balance shifts; on this sample it
 does not.
@@ -118,9 +118,9 @@ How the default `flushAtr` was chosen, one parameter at a time, same data:
 
 | `flushAtr` | Positions | Win rate | Net PnL |
 | ---------- | --------- | -------- | ------- |
-| 2 (default) | 17 | 41.2 % | -135.69 |
-| 2.5 | 5 | 60.0 % | -8.93 |
-| 3 | 2 | 50.0 % | -16.52 |
+| 2 (default) | 17 | 29.4 % | -169.57 |
+| 2.5 | 5 | 60.0 % | -2.29 |
+| 3 | 2 | 50.0 % | -17.41 |
 | 4 | 0 | - | 0.00 |
 
 A deeper flush trades far less; 2 is the default so that the run has enough
