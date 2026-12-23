@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>EarlyLow</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <!-- The CLI already holds the engine. Copying it beside the plugin would load it twice. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Bytex.Core\Bytex.Core.csproj" Private="false" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+</Project>
