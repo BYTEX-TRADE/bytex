@@ -383,4 +383,40 @@ public sealed class HyperliquidRecordedTests
                 else { Assert.IsType<OrderModifyRejected>(e); }
             });
     }
+
+    [Fact]
+    public async Task Position_status_reports_emit_flat_for_cached_open_positions_absent_from_clearinghouse_state()
+    {
+        using Fixture f = new();
+        await f.Exec.Instruments.LoadAllAsync(CancellationToken.None);
+        Instrument btc = f.Exec.Instruments.Find(_btc)!;
+        OrderFilled openFill = new(
+            f.Runtime.Services.ModuleHostId,
+            _strategy,
+            _btc,
+            new ClientOrderId("O-POS-1"),
+            new VenueOrderId("V-POS-1"),
+            f.Exec.AccountId,
+            new TradeId("T-POS-1"),
+            new PositionId("P-POS-1"),
+            OrderSide.Buy,
+            OrderType.Market,
+            btc.MakeQuantity(0.5m),
+            btc.MakePrice(83_000m),
+            btc.QuoteCurrency,
+            Money.Zero(btc.SettlementCurrency),
+            LiquiditySide.Taker,
+            Guid.NewGuid(),
+            TestTradingRuntime.Now,
+            TestTradingRuntime.Now);
+        f.Runtime.TradingRuntime.Cache.AddPosition(new Bytex.Core.Model.Positions.Position(btc, openFill));
+
+        f.Read = _ => """{"assetPositions":[],"time":1790360864964}""";
+        IReadOnlyList<PositionStatusReport> reports = await f.Exec.GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None);
+
+        PositionStatusReport flat = Assert.Single(reports);
+        Assert.Equal(_btc, flat.MarketKey);
+        Assert.Equal(PositionSide.Flat, flat.PositionSide);
+        Assert.True(flat.Quantity.IsZero);
+    }
 }
