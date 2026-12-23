@@ -173,6 +173,70 @@ public sealed class MoneyFlowIndex : Indicator
 }
 
 /// <summary>
+/// Chaikin money flow: volume-weighted accumulation/distribution over a rolling window.
+/// </summary>
+public sealed class ChaikinMoneyFlow : Indicator
+{
+    public const int DefaultPeriod = 20;
+
+    private readonly RollingWindow _moneyFlowVolume;
+    private readonly RollingWindow _volume;
+
+    public ChaikinMoneyFlow(int period = DefaultPeriod)
+        : base($"CMF({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _moneyFlowVolume = new RollingWindow(period);
+        _volume = new RollingWindow(period);
+    }
+
+    public int Period => _volume.Capacity;
+
+    /// <summary>Value in the range -1 to 1.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar)
+    {
+        decimal high = bar.High.Value;
+        decimal low = bar.Low.Value;
+        decimal close = bar.Close.Value;
+        decimal volume = bar.Volume.Value;
+
+        decimal range = high - low;
+        decimal multiplier = range == 0m ? 0m : ((close - low) - (high - close)) / range;
+        _moneyFlowVolume.Add(multiplier * volume);
+        _volume.Add(volume);
+        HasInputs = true;
+
+        if (!_volume.IsFull)
+        {
+            return;
+        }
+
+        decimal totalVolume = _volume.Sum;
+        Value = totalVolume == 0m ? 0m : _moneyFlowVolume.Sum / totalVolume;
+        IsInitialized = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("Chaikin money flow is price and volume, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("Chaikin money flow needs volume, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("Chaikin money flow is built from bars, whose high, low, close, and volume span the period.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _moneyFlowVolume.Clear();
+        _volume.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// Chande momentum oscillator: what share of the period's movement went one way, from -100 to 100 (R7.8).
 ///
 /// <para>
