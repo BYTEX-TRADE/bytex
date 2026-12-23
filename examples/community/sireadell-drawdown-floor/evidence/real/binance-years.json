@@ -1,0 +1,128 @@
+{
+  "run": {
+    "engine": {
+      "runId": "sireadell-drawdown-floor-binance-year",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001"
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ]
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./data/drawdown-floor/catalog-binance",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Sireadell.DrawdownFloor.DrawdownFloorStrategy",
+        "payload": {
+          "strategyId": "DrawdownFloor-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+          "rule": "floor",
+          "multiplier": 4,
+          "floorFraction": 0.9,
+          "peakWindowDays": 30,
+          "maxExposure": 0.95,
+          "rebalanceBand": 0.02,
+          "floorStop": true
+        }
+      }
+    ],
+    "outputDirectory": "./data/drawdown-floor/reports/binance"
+  },
+  "instruments": [
+    "bx-market:v2/BINANCE/BTCUSDT"
+  ],
+  "instrumentPaths": [
+    "marketKey"
+  ],
+  "candleSeriesPaths": [
+    "candleSeries"
+  ],
+  "parameterSets": [
+    {
+      "values": {
+        "rule": "floor"
+      }
+    },
+    {
+      "values": {
+        "rule": "constantMix",
+        "weight": "0.40"
+      }
+    },
+    {
+      "values": {
+        "rule": "buyAndHold",
+        "weight": "0.40"
+      }
+    },
+    {
+      "values": {
+        "rule": "buyAndHold",
+        "weight": "0.95"
+      }
+    }
+  ],
+  "maxParallel": 4,
+  "reportName": "binance-years",
+  "periods": [
+    {
+      "start": "2018-01-01T00:00:00Z",
+      "end": "2019-01-01T00:00:00Z",
+      "label": "2018"
+    },
+    {
+      "start": "2019-01-01T00:00:00Z",
+      "end": "2020-01-01T00:00:00Z",
+      "label": "2019"
+    },
+    {
+      "start": "2020-01-01T00:00:00Z",
+      "end": "2021-01-01T00:00:00Z",
+      "label": "2020"
+    },
+    {
+      "start": "2021-01-01T00:00:00Z",
+      "end": "2022-01-01T00:00:00Z",
+      "label": "2021"
+    },
+    {
+      "start": "2022-01-01T00:00:00Z",
+      "end": "2023-01-01T00:00:00Z",
+      "label": "2022"
+    },
+    {
+      "start": "2023-01-01T00:00:00Z",
+      "end": "2024-01-01T00:00:00Z",
+      "label": "2023"
+    },
+    {
+      "start": "2024-01-01T00:00:00Z",
+      "end": "2025-01-01T00:00:00Z",
+      "label": "2024"
+    },
+    {
+      "start": "2025-01-01T00:00:00Z",
+      "end": "2026-01-01T00:00:00Z",
+      "label": "2025"
+    },
+    {
+      "start": "2026-01-01T00:00:00Z",
+      "end": "2026-12-01T00:00:00Z",
+      "label": "2026"
+    }
+  ]
+}

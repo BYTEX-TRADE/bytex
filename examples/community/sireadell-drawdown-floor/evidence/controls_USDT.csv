@@ -1,0 +1,5 @@
+Index,RunId,Instrument,Period,Parameters,Trades,TotalPnl,ReturnPercent,MaxDrawdownPercent,SharpeRatio,ProfitFactor,Failure,Custom
+0,sireadell-drawdown-floor-controls-000,bx-market:v2/SIM/BTCUSDT,,rule=floor,0,5644.92950046,5.6449295004600,0.9894256470120705971830593700,12.443071096407875,0,,none
+1,sireadell-drawdown-floor-controls-001,bx-market:v2/SIM/BTCUSDT,,rule=constantMix; weight=0.40,0,5861.93832248,5.8619383224800,1.0073301755360389447835281200,12.425902209165988,0,,none
+2,sireadell-drawdown-floor-controls-002,bx-market:v2/SIM/BTCUSDT,,rule=buyAndHold; weight=0.40,0,5988.19224915,5.9881922491500,1.0073301755360389447835281200,12.598783034183924,0,,none
+3,sireadell-drawdown-floor-controls-003,bx-market:v2/SIM/BTCUSDT,,rule=buyAndHold; weight=0.95,0,14225.60853842,14.2256085384200,2.3845308209791112961002010300,12.424813328468936,0,,none
