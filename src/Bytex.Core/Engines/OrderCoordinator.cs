@@ -791,7 +791,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     private void Route(TradingCommand command, Func<IExecutionClient, CancellationToken, Task> action)
     {
-        IExecutionClient? client = ClientFor(command.ClientId, command.MarketKey.Venue);
+        IExecutionClient? client = ClientFor(command.ClientId ?? OrderClient(command), command.MarketKey.Venue);
         if (client is null)
         {
             Log.LogError("No execution client for {Venue} (client={ClientId}); cannot execute {Command}", command.MarketKey.Venue, command.ClientId, command.GetType().Name);
@@ -843,6 +843,33 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         {
             Log.LogError(e, "Execution client {ClientId} threw for {Command}", client.ClientId, command.GetType().Name);
         }
+    }
+
+    /// <summary>
+    /// The client of the account an order already works on, for a cancel, amend or query of it that names no client. A
+    /// venue can have one client per account (spot and futures of one exchange) and the venue's routed client is only
+    /// the first of them: the cancel and the resize the engine sends for an order's OCO or OUO sibling, and the cancel of
+    /// an order whose GTD time has come, name no client, and sent to another account's client they leave the order
+    /// working. Null when the order has no account yet or no single client serves it.
+    /// </summary>
+    private ClientId? OrderClient(TradingCommand command)
+    {
+        ClientOrderId? id = command switch
+        {
+            CancelOrder cancel => cancel.ClientOrderId,
+            ModifyOrder modify => modify.ClientOrderId,
+            QueryOrder query => query.ClientOrderId,
+            _ => null,
+        };
+
+        if (id is not { } clientOrderId || _cache.Order(clientOrderId)?.AccountId is not { } account)
+        {
+            return null;
+        }
+
+        IExecutionClient[] owners = _clients.Values
+            .Where(c => c.Venue == command.MarketKey.Venue && c.AccountId == account).Take(2).ToArray();
+        return owners is [var owner] ? owner.ClientId : null;
     }
 
     private void Deny(Order order, string reason) =>
