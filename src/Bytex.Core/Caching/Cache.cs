@@ -1067,11 +1067,12 @@ public sealed class Cache : ICache
         ArgumentNullException.ThrowIfNull(position);
 
         // The price it is marked at, in order: the one asked for, then the side that would close it, then the last
-        // traded. A position with no price anywhere is snapshotted without an unrealised figure rather than with a zero,
+        // traded, then the cached mark. A position with no price anywhere is snapshotted without an unrealised figure,
         // because "nothing to measure it against" and "flat" are different facts.
         Price? mark = markPrice
             ?? Price(position.MarketKey, position.IsLong ? PriceType.Bid : PriceType.Ask)
-            ?? Price(position.MarketKey, PriceType.Last);
+            ?? Price(position.MarketKey, PriceType.Last)
+            ?? MarkPrice(position.MarketKey)?.Value;
 
         UnixNanos time = position.TsLast;
         if (position.IsOpen)
