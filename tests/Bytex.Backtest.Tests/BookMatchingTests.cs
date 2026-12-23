@@ -287,6 +287,23 @@ public sealed class BookMatchingTests
     }
 
     [Fact]
+    public void A_print_through_the_book_leaves_no_depth_behind_it_to_take()
+    {
+        // The book offers one unit at 100.00, 100.01 and 100.02. A buyer then prints at 100.05: the market could not
+        // have traded there with those offers still standing, and the ask is dragged to the print. A buy stop at 100.03
+        // triggered by that print must fill at the ask it was triggered on, not at an offer the print proved was gone,
+        // and never below its own trigger.
+        using SimHarness sim = SimHarness.Spot();
+        StopMarketOrder? stop = null;
+        sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 1m, levels: 3)
+            .At(1500, s => stop = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(100.03m))))
+            .Trade(2000, 100.05m, size: 1m, aggressor: AggressorSide.Buyer)
+            .Run();
+
+        Assert.Equal([100.05m], sim.Fills(stop!).Select(f => f.LastPx.Value));
+    }
+
+    [Fact]
     public void A_bar_without_a_share_still_does_not_walk_a_book()
     {
         // The rule is about what the price came from, not about whether a share was configured. With the bound
