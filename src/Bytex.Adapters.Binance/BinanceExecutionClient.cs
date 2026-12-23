@@ -988,7 +988,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             foreach (JsonElement o in doc.RootElement.EnumerateArray())
             {
                 OrderStatusReport? report = ParseOrderReport(o);
-                if (report is not null)
+                if (report is not null && (marketKey is null || report.MarketKey == marketKey.Value))
                 {
                     reports.Add(report);
                 }
@@ -1016,7 +1016,10 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         foreach (JsonElement o in all.RootElement.EnumerateArray())
         {
             OrderStatusReport? report = ParseOrderReport(o);
-            if (report is not null)
+            if (report is not null
+                && report.MarketKey == marketKey.Value
+                && (start is not { } from || report.TsLast >= from)
+                && (end is not { } to || report.TsLast <= to))
             {
                 reports.Add(report);
             }

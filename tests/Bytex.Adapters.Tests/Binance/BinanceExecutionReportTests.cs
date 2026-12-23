@@ -299,4 +299,38 @@ public sealed class BinanceExecutionReportTests
         Assert.Equal(expected, report.ExpireTime?.Value);
         Assert.Equal(tif == "GTD" ? TimeInForce.Gtd : TimeInForce.Gtc, report.TimeInForce);
     }
+
+    [Fact]
+    public async Task Order_status_reports_filter_locally_by_instrument_and_nanosecond_bounds()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(BinanceExecRig.DatedFuture());
+
+        static string Row(string symbol, long orderId, string clientOrderId, long updateTimeMs) => $$"""
+            {"symbol":"{{symbol}}","orderId":{{orderId}},"orderListId":-1,"clientOrderId":"{{clientOrderId}}","price":"25000.1","origQty":"1.0","executedQty":"0.0","cummulativeQuoteQty":"0.0","status":"NEW","timeInForce":"GTC","type":"LIMIT","side":"BUY","stopPrice":"0.0","time":{{updateTimeMs}},"updateTime":{{updateTimeMs}},"isWorking":true}
+            """;
+
+        rig.Routes
+            .On("GET", "/fapi/v1/allOrders", "[" + string.Join(",",
+                Row("BTCUSDT", 1, "btc-before", 1_000),
+                Row("BTCUSDT", 2, "btc-in", 1_001),
+                Row("BTCUSDT", 3, "btc-after", 2_001),
+                Row("BTCUSDT_250926", 4, "dated-in", 1_500)) + "]")
+            .On("GET", "/fapi/v1/openOrders", "[" + string.Join(",",
+                Row("BTCUSDT", 5, "btc-open", 500),
+                Row("BTCUSDT_250926", 6, "dated-open", 1_500)) + "]");
+
+        UnixNanos start = UnixNanos.FromMilliseconds(1_000).AddNanos(1);
+        UnixNanos end = UnixNanos.FromMilliseconds(2_000).AddNanos(999_999);
+
+        IReadOnlyList<OrderStatusReport> history = await rig.Client
+            .GenerateOrderStatusReportsAsync(rig.Instrument.Id, start, end, openOnly: false, CancellationToken.None)
+            .WaitAsync(Wait.Timeout);
+        Assert.Equal(["btc-in"], history.Select(r => r.ClientOrderId!.Value.Value).ToArray());
+
+        IReadOnlyList<OrderStatusReport> open = await rig.Client
+            .GenerateOrderStatusReportsAsync(rig.Instrument.Id, start, end, openOnly: true, CancellationToken.None)
+            .WaitAsync(Wait.Timeout);
+        Assert.Equal(["btc-open"], open.Select(r => r.ClientOrderId!.Value.Value).ToArray());
+    }
 }
