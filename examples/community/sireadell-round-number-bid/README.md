@@ -10,9 +10,10 @@ dynamics", Journal of Finance). This strategy joins that queue: when the price d
 round number under it, it rests a limit buy a few dollars above that number, and gives the bid only a
 few bars to fill. Once filled it holds for a fixed take-profit or a fixed stop.
 
-Two other entries also trade round numbers: #2198 (a sweep and reclaim on 4-hour candles) and #2535 (a second
-touch on 1-hour candles). Both enter with a market order after the price has done something at the level. This one
-enters before, with a resting limit order at a computed level, and is filled only if the price comes to it.
+Other entries trade round numbers too (#1321, #2198, #2452, #2535, #2602, #3429). The ones I read wait for a signal at
+the level first, such as a rejection candle, a reclaim or a second touch; #3429 then rests a ladder. This one needs no
+such signal, only that the price is close: it rests a limit order at a computed level and is filled only if the price
+comes to it.
 
 ## Rules
 
