@@ -608,6 +608,8 @@ public sealed class BybitDataClient : DataClientBase
 
     private async Task<IReadOnlyList<IData>> FetchTradesAsync(RequestTradeTicks request, CancellationToken ct)
     {
+        const int SpotTradePage = 60;
+        int page = _config.ProductType == BybitProductType.Spot ? SpotTradePage : BybitVenue.TradePage;
         Instrument instrument = RequireLoaded(_instruments.Find(request.MarketKey) ?? Services.Cache.Instrument(request.MarketKey), request.MarketKey);
 
         int page = _config.ProductType == BybitProductType.Spot ? 60 : BybitVenue.TradePage;
