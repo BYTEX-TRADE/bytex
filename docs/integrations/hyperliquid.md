@@ -71,6 +71,22 @@ The venue takes a **whole-number** leverage. Measured: `5.5` is refused at
 HTTP 422 before the signature is examined, so a fractional `leverage` is
 refused when the client is built.
 
+## Paper trading
+
+`examples/configs/sandbox-hyperliquid-ema-cross.json` runs the EMA crossover
+example on live BTC-PERP prices with simulated fills. It needs no wallet and no
+key, because it only reads public data:
+
+```bash
+dotnet build
+mkdir -p plugins && cp examples/Bytex.Examples/bin/Debug/net10.0/Bytex.Examples.dll plugins/
+dotnet run --project src/Bytex.Cli -- --plugins ./plugins run --config examples/configs/sandbox-hyperliquid-ema-cross.json
+```
+
+The [sandbox client](sandbox.md) holds a margin account in USDC, the currency
+these contracts settle in. One-minute candles are built from the public trades,
+and orders match against the public book.
+
 ## Test network
 
 `https://api.hyperliquid-testnet.xyz` and
