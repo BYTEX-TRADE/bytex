@@ -300,6 +300,58 @@ public sealed class TardisDataClientTests : IDisposable
     }
 
     [Fact]
+    public async Task A_limit_with_no_start_counts_backwards_from_the_newest_row()
+    {
+        // With no start, a limit asks for the newest rows up to the end - the rule every other
+        // adapter's trade request follows (Binance, Kraken, KuCoin and Gate all take the tail).
+        // The day files are read oldest first, so stopping the read at the limit instead answers
+        // with the first rows of the day before the end: a request for the latest two trades
+        // silently returns trades a day old.
+        static string Day(string kind, int firstId, long dayMicros)
+        {
+            string header = kind switch
+            {
+                "trades" => "exchange,symbol,timestamp,local_timestamp,id,side,price,amount",
+                "quotes" => "exchange,symbol,timestamp,local_timestamp,ask_amount,ask_price,bid_price,bid_amount",
+                _ => "exchange,symbol,timestamp,local_timestamp,asks[0].price,asks[0].amount,bids[0].price,bids[0].amount",
+            };
+            IEnumerable<string> rows = Enumerable.Range(0, 3).Select(i =>
+            {
+                long ts = dayMicros + ((i + 1) * 1_000_000L);
+                int id = firstId + i;
+                return kind switch
+                {
+                    "trades" => FormattableString.Invariant($"x,s,{ts},{ts},{id},buy,{100 + id},1"),
+                    "quotes" => FormattableString.Invariant($"x,s,{ts},{ts},1,{101 + id},{100 + id},1"),
+                    _ => FormattableString.Invariant($"x,s,{ts},{ts},{101 + id},1,{100 + id},1"),
+                };
+            });
+            return header + "\n" + string.Join("\n", rows) + "\n";
+        }
+
+        await using LoopbackServer server = new(r =>
+        {
+            string kind = r.Path.Contains("/trades/", StringComparison.Ordinal) ? "trades"
+                : r.Path.Contains("/quotes/", StringComparison.Ordinal) ? "quotes" : "book";
+            bool secondDay = r.Path.Contains("/2020/04/02/", StringComparison.Ordinal);
+            return StubResponse.Binary(Gzip(Day(kind, secondDay ? 4 : 1, 1_585_699_200_000_000L + (secondDay ? 86_400_000_000L : 0L))));
+        });
+        (TestTradingRuntime tradingRuntime, TardisDataClient client, _) = Client(server);
+        using TestTradingRuntime tradingRuntimeLifetime = tradingRuntime;
+        UnixNanos end = _dayStart.Add(TimeSpan.FromDays(1) + TimeSpan.FromHours(12));
+
+        IReadOnlyList<IData> trades = await client.LoadTradesAsync(_perpId, null, end, 2, CancellationToken.None).WaitAsync(Wait.Timeout);
+        IReadOnlyList<IData> quotes = await client.LoadQuotesAsync(_perpId, null, end, 2, CancellationToken.None).WaitAsync(Wait.Timeout);
+        IReadOnlyList<IData> snapshots = await client.LoadBookSnapshotsAsync(_perpId, null, end, 2, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(["5", "6"], trades.Cast<TradeTick>().Select(t => t.TradeId.Value));
+        Assert.Equal([105m, 106m], quotes.Cast<QuoteTick>().Select(q => q.Bid.Value));
+        Assert.Equal([105m, 106m], snapshots.Cast<OrderBookDepth>().Select(d => d.Bids[0].Price.Value));
+        Assert.Equal([5UL, 6UL], snapshots.Cast<OrderBookDepth>().Select(d => d.Sequence));
+        client.Dispose();
+    }
+
+    [Fact]
     public async Task A_window_spanning_midnight_reads_one_file_per_utc_day_and_a_missing_day_is_skipped()
     {
         await using LoopbackServer server = new(r => r.Path.Contains("/2020/04/02/", StringComparison.Ordinal) ? StubResponse.Error(404, string.Empty) : StubResponse.Binary(Gzip(TradesCsv)));

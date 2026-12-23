@@ -210,7 +210,7 @@ public sealed class TardisDataClient : DataClientBase
     {
         Instrument instrument = RequireInstrument(marketKey);
         if (limit is <= 0) { return []; }
-        List<IData> result = new();
+        Window window = new(limit, start is not null);
         await foreach (var (_, row) in RowsAsync(instrument, "trades", start, end, ct).ConfigureAwait(false))
         {
             // exchange,symbol,timestamp,local_timestamp,id,side,price,amount
@@ -226,22 +226,22 @@ public sealed class TardisDataClient : DataClientBase
             }
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
-            result.Add(new TradeTick(instrument.Id, instrument.MakePrice(Dec(row[6])), QuantityOf(instrument, Dec(row[7])),
+            window.Add(new TradeTick(instrument.Id, instrument.MakePrice(Dec(row[6])), QuantityOf(instrument, Dec(row[7])),
                 row[5] == "buy" ? AggressorSide.Buyer : row[5] == "sell" ? AggressorSide.Seller : AggressorSide.None, new TradeId(row[4]), ts, local));
-            if (limit is { } l && result.Count >= l)
+            if (window.Full)
             {
                 break;
             }
         }
 
-        return result;
+        return window.Result;
     }
 
     public async Task<IReadOnlyList<IData>> LoadQuotesAsync(MarketKey marketKey, UnixNanos? start, UnixNanos? end, int? limit, CancellationToken ct)
     {
         Instrument instrument = RequireInstrument(marketKey);
         if (limit is <= 0) { return []; }
-        List<IData> result = new();
+        Window window = new(limit, start is not null);
         await foreach (var (_, row) in RowsAsync(instrument, "quotes", start, end, ct).ConfigureAwait(false))
         {
             // exchange,symbol,timestamp,local_timestamp,ask_amount,ask_price,bid_price,bid_amount
@@ -259,14 +259,14 @@ public sealed class TardisDataClient : DataClientBase
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
             // The archive permits one-sided quotes. A two-sided tick needs both prices and both amounts.
             if (row[4].Length == 0 || row[5].Length == 0 || row[6].Length == 0 || row[7].Length == 0) { continue; }
-            result.Add(new QuoteTick(instrument.Id, instrument.MakePrice(Dec(row[6])), instrument.MakePrice(Dec(row[5])), QuantityOf(instrument, Dec(row[7])), QuantityOf(instrument, Dec(row[4])), ts, local));
-            if (limit is { } l && result.Count >= l)
+            window.Add(new QuoteTick(instrument.Id, instrument.MakePrice(Dec(row[6])), instrument.MakePrice(Dec(row[5])), QuantityOf(instrument, Dec(row[7])), QuantityOf(instrument, Dec(row[4])), ts, local));
+            if (window.Full)
             {
                 break;
             }
         }
 
-        return result;
+        return window.Result;
     }
 
     /// <summary>
@@ -284,7 +284,9 @@ public sealed class TardisDataClient : DataClientBase
     /// <para>
     /// <b>The limit is not optional here.</b> A day is roughly 1.5 million rows of fifty levels, so a caller that
     /// cannot say how many it wants cannot use this at all - which is exactly why the deltas loader beside it, which
-    /// takes none, is unusable. A row past the limit stops the read rather than being collected and dropped.
+    /// takes none, is unusable. With a start anchoring the limit, a row past it stops the read rather than being
+    /// collected and dropped; with no start the limit counts backwards from the newest row, so the read runs to
+    /// the end of the window but only the last <c>limit</c> snapshots are ever held.
     /// </para>
     ///
     /// <para>
@@ -297,7 +299,7 @@ public sealed class TardisDataClient : DataClientBase
     {
         Instrument instrument = RequireInstrument(marketKey);
         if (limit is <= 0) { return []; }
-        List<IData> result = new();
+        Window window = new(limit, start is not null);
         await foreach (var (_, row) in RowsAsync(instrument, BookSnapshotDataType, start, end, ct).ConfigureAwait(false))
         {
             // exchange,symbol,timestamp,local_timestamp, then FOUR columns per level, interleaved:
@@ -329,14 +331,57 @@ public sealed class TardisDataClient : DataClientBase
             // A snapshot IS the book, not a change to it, so it carries the snapshot flag: anything applying it
             // replaces what it held rather than merging into it. The sequence is the row's position in the day,
             // because the file gives no sequence of its own and a consumer needs them to increase.
-            result.Add(new OrderBookDepth(instrument.Id, bids, asks, RecordFlags.Snapshot, (ulong)result.Count + 1, ts, local));
-            if (limit is { } l && result.Count >= l)
+            window.Add(new OrderBookDepth(instrument.Id, bids, asks, RecordFlags.Snapshot, (ulong)window.Seen + 1, ts, local));
+            if (window.Full)
             {
                 break;
             }
         }
 
-        return result;
+        return window.Result;
+    }
+
+    /// <summary>
+    /// Which rows of a window a limit keeps, counted from the end the caller anchored.
+    ///
+    /// <para>
+    /// A start anchors the front, so the limit is the first that many rows after it and the read can stop there.
+    /// With no start there is nothing anchoring the front and the newest rows are the ones wanted - the rule the
+    /// venue adapters' trade requests all follow, taking the tail of what they collected. The day files here are
+    /// read oldest first, so stopping at the limit in that case answered a request for the latest rows with the
+    /// first rows of the day before the end, silently a day stale. The whole day file is downloaded either way,
+    /// so reading to its end costs parsing rather than bandwidth, and only the last <c>limit</c> rows are held.
+    /// </para>
+    /// </summary>
+    private sealed class Window(int? limit, bool anchored)
+    {
+        private readonly List<IData> _rows = [];
+        private readonly Queue<IData>? _tail = !anchored && limit is not null ? new Queue<IData>() : null;
+
+        /// <summary>Rows accepted so far, kept or since dropped from the tail.</summary>
+        public int Seen { get; private set; }
+
+        /// <summary>An anchored limit has been reached, so no later row can be wanted.</summary>
+        public bool Full => _tail is null && limit is { } cap && _rows.Count >= cap;
+
+        public void Add(IData row)
+        {
+            Seen++;
+            if (_tail is { } tail)
+            {
+                tail.Enqueue(row);
+                if (tail.Count > limit)
+                {
+                    tail.Dequeue();
+                }
+            }
+            else
+            {
+                _rows.Add(row);
+            }
+        }
+
+        public IReadOnlyList<IData> Result => _tail is { } tail ? [.. tail] : _rows;
     }
 
     /// <summary>
