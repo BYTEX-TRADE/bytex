@@ -410,6 +410,7 @@ public sealed class OkxInstrumentProvider : InstrumentProviderBase
             : settlement;
 
         decimal maxLimitSize = item.Dec("maxLmtSz");
+        decimal maxLeverage = margin is { MaxLeverage: > 0m } ? margin.MaxLeverage : item.Dec("lever");
         UnixNanos now = UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow);
         InstrumentSpec spec = new()
         {
@@ -446,11 +447,11 @@ public sealed class OkxInstrumentProvider : InstrumentProviderBase
             // LeverageGuard reads this property and skips an instrument without it, so while the figure lived only in
             // Info an over-limit leverage was accepted in silence: the venue grants what it will and the strategy
             // trades at a size it was never tested at. A zero means the venue published none.
-            MaxLeverage = (margin?.MaxLeverage ?? item.Dec("lever")) is > 0m and var ceiling ? ceiling : null,
+            MaxLeverage = maxLeverage > 0m ? maxLeverage : null,
             Info = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 [OkxVenue.ContractValueInfo] = (contractValue * multiplier).ToString(CultureInfo.InvariantCulture),
-                [OkxVenue.MaxLeverageInfo] = (margin?.MaxLeverage ?? item.Dec("lever")).ToString(CultureInfo.InvariantCulture),
+                [OkxVenue.MaxLeverageInfo] = maxLeverage.ToString(CultureInfo.InvariantCulture),
                 [OkxVenue.UnderlyingInfo] = underlying,
                 ["ruleType"] = item.Str("ruleType"),
             },
