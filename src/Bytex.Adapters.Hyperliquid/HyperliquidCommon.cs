@@ -873,6 +873,9 @@ public sealed class HyperliquidHttp : IDisposable
                     case string text:
                         writer.WriteString(name, text);
                         break;
+                    case ulong number:
+                        writer.WriteNumber(name, number);
+                        break;
                     case long number:
                         writer.WriteNumber(name, number);
                         break;
