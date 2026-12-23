@@ -81,18 +81,23 @@ dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 5
 }
 ```
 
+From the repository root:
+
 ```bash
-bytex --plugins ./plugins backtest --config backtest-ema-cross.json
+bytex --plugins ./plugins backtest --config examples/configs/backtest-ema-cross.json
 ```
 
 `--plugins` points at a directory of assemblies; each subdirectory holds one
 plugin with its dependencies. The strategy in this configuration is in the
 examples project, so build it and copy its assembly into `./plugins` (copy
 only that assembly: the build output also holds copies of the engine's
-assemblies, which the CLI has already registered):
+assemblies, which can already be registered):
 
 ```bash
+# still in the repository root; start from an empty directory so a leftover
+# full-output copy from an earlier attempt cannot shadow this one
 dotnet build examples/Bytex.Examples
+rm -rf ./plugins
 mkdir -p ./plugins
 cp examples/Bytex.Examples/bin/Debug/net10.0/Bytex.Examples.dll ./plugins/
 ```
@@ -132,8 +137,11 @@ document by path:
 
 ## Run a trading node
 
+Build the examples plugin as in [Run a backtest](#run-a-backtest), then, from
+the repository root:
+
 ```bash
-bytex --plugins ./plugins run --config sandbox-binance-ema-cross.json
+bytex --plugins ./plugins run --config examples/configs/sandbox-binance-ema-cross.json
 ```
 
 The node runs until `Ctrl+C`, then cancels orders and/or flattens positions
