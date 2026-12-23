@@ -22,6 +22,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
+| Choppiness | `ChoppinessIndex(period)` | `Value` (0 trending, 100 sideways) |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
 | Keltner | `KeltnerChannel(period, k, atrPeriod)` | `Upper`, `Middle`, `Lower` |
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
@@ -40,6 +41,24 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Choppiness: what the reading covers
+
+`ChoppinessIndex` (factory name `CHOP`, default period 14) reads
+`100 × log10(sum of true ranges / (highest high − lowest low)) / log10(period)`
+over the last `period` bars. It measures whether the market is going somewhere,
+not which way.
+
+- `IsInitialized` turns true on bar `period`, and `Value` is zero until then. A
+  period below two is refused, because `log10(1)` is zero.
+- The very first bar has no close before it, so its true range is its high minus
+  its low. From then on each bar's true range includes the gap from the close
+  before it.
+- **It can read above 100.** The first bar of the window counts its gap from a
+  close outside the window, and the high-low range does not. The value is not
+  clamped, so test for `>= 61.8` rather than for a band that ends at 100.
+- **A window with no range reads 100.** Identical bars read 100 however small
+  their range is, so a market that does not move at all is treated the same way.
 
 ### Ichimoku: which cloud
 
