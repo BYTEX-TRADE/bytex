@@ -91,7 +91,7 @@ public sealed class Ichimoku : Indicator
 
         ConversionLine = Midpoint(_conversion);
         BaseLine = Midpoint(_base);
-        SpanAAhead = (ConversionLine + BaseLine) / 2m;
+        SpanAAhead = DecimalMath.Midpoint(ConversionLine, BaseLine);
         SpanBAhead = Midpoint(_spanB);
 
         // What is plotted forward is kept until the bar it belongs to arrives, which is the whole of the displacement.
@@ -152,7 +152,7 @@ public sealed class Ichimoku : Indicator
             low = Math.Min(low, _lows[i]);
         }
 
-        return count == 0 ? 0m : (high + low) / 2m;
+        return count == 0 ? 0m : DecimalMath.Midpoint(high, low);
     }
 }
 
@@ -208,7 +208,7 @@ public sealed class Supertrend : Indicator
             return;
         }
 
-        decimal middle = (bar.High.Value + bar.Low.Value) / 2m;
+        decimal middle = DecimalMath.Midpoint(bar.High.Value, bar.Low.Value);
         decimal basicUpper = middle + (_multiplier * _atr.Value);
         decimal basicLower = middle - (_multiplier * _atr.Value);
         int previousDirection = Direction;
