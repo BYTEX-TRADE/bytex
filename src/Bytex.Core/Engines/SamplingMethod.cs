@@ -135,6 +135,10 @@ public abstract class BarAggregator
         ArgumentNullException.ThrowIfNull(instrument);
         ArgumentNullException.ThrowIfNull(handler);
         ArgumentNullException.ThrowIfNull(clock);
+        if (candleSeries.Spec.Step <= 0)
+        {
+            throw new ArgumentException("A bar needs a step above zero: a volume or value bar of nothing never fills, and the loop that fills it never ends.", nameof(candleSeries));
+        }
         Instrument = instrument;
         CandleSeries = candleSeries;
         Handler = handler;

@@ -395,4 +395,23 @@ public class SamplingMethodTests
         Assert.Equal(1, builder.Count);
         Assert.Equal(At(0, 1), builder.TsLast);
     }
+
+    [Theory]
+    [InlineData(SamplingMethod.Volume)]
+    [InlineData(SamplingMethod.Value)]
+    [InlineData(SamplingMethod.Tick)]
+    public void An_aggregator_refuses_a_step_of_nothing(SamplingMethod method)
+    {
+        // SamplingRule.Parse already refuses a non-positive step, but the positional constructor does not, and a
+        // volume or value aggregator built with step 0 loops forever on the first trade: the room in the bar is
+        // nothing, so nothing is ever taken and the remainder never falls.
+        CandleSeries series = new(TestIds.BtcUsdt, new SamplingRule(0, method, PriceType.Last), CandleOrigin.Computed);
+
+        Assert.Throws<ArgumentException>(() => method switch
+        {
+            SamplingMethod.Volume => new VolumeBarAggregator(TestInstruments.BtcUsdt(), series, _ => { }, new TestClock()),
+            SamplingMethod.Value => new ValueBarAggregator(TestInstruments.BtcUsdt(), series, _ => { }, new TestClock()),
+            _ => (BarAggregator)new TickBarAggregator(TestInstruments.BtcUsdt(), series, _ => { }, new TestClock()),
+        });
+    }
 }
