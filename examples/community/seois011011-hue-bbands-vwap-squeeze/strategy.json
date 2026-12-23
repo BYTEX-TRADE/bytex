@@ -1,0 +1,84 @@
+{
+  "schemaVersion": "2.0",
+  "id": "community-seois011011-hue-bbands-vwap-squeeze",
+  "name": "Bollinger Upper Breakout + Daily VWAP + OBV Slope + Cooldown/Daily-Loss Exit",
+  "description": "Enters long on SIM BTCUSDT 1-minute bars when close breaks above the upper Bollinger Band (20, 2.0) while trading above daily VWAP and On-Balance Volume 5-bar slope is positive, gated by max 1 position, 15-bar post-loss cooldown, and a 500 USDT daily loss limit. Protects every entry with ATR stop loss, 2.5R profit target, 1.2R breakeven trail, and a 90-bar time stop.",
+  "metadata": {
+    "template": false,
+    "tags": ["community", "bollinger", "vwap", "obv", "breakout", "atr"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "breakout",
+    "author": "seois011011-hue"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "bbPeriod", "type": "int", "label": "Bollinger period", "value": "20", "min": "5", "max": "100", "step": "1" },
+    { "name": "bbWidth", "type": "decimal", "label": "Bollinger std dev multiple", "value": "2.0", "min": "0.5", "max": "5.0", "step": "0.1" },
+    { "name": "obvSlopeLookback", "type": "int", "label": "OBV slope lookback", "value": "5", "min": "1", "max": "50", "step": "1" },
+    { "name": "minObvSlope", "type": "decimal", "label": "Minimum OBV slope", "value": "0", "min": "-1000", "max": "1000", "step": "1" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown bars after loss", "value": "15", "min": "1", "max": "240", "step": "1" },
+    { "name": "dailyLossLimit", "type": "decimal", "label": "Daily loss limit (USDT)", "value": "500", "min": "50", "max": "10000", "step": "50" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "atrStopMultiple", "type": "decimal", "label": "Stop distance (x ATR)", "value": "2.0", "min": "0.5", "max": "6.0", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Target (R multiple)", "value": "2.5", "min": "0.5", "max": "5.0", "step": "0.1" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "90", "min": "0", "max": "1440", "step": "5" },
+    { "name": "tradeSize", "type": "decimal", "label": "Order size (BTC)", "value": "0.25", "min": "0.01", "max": "10", "step": "0.05" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "bbands", "type": "ind.bbands", "params": { "period": { "$param": "bbPeriod" }, "k": { "$param": "bbWidth" } } },
+    { "id": "vwap", "type": "ind.vwap" },
+    { "id": "obv", "type": "ind.obv" },
+    { "id": "obvSlope", "type": "ind.slope", "params": { "lookback": { "$param": "obvSlopeLookback" }, "percent": false } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "aboveUpper", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "aboveVwap", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "obvPositive", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "minObvSlope" } } },
+    { "id": "canEnter", "type": "risk.maxPositions", "params": { "max": 1, "thisInstrumentOnly": true } },
+    { "id": "cooldownOk", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "dailyLossOk", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossLimit" }, "unit": "quote" } },
+    { "id": "riskGate", "type": "cond.all" },
+    { "id": "entrySignal", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": true, "sizing": { "mode": "fixed", "value": { "$param": "tradeSize" } } } },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "atrStopMultiple" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": 1.2, "to": "breakeven", "value": 0.0 },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "bbands:bars" },
+    { "from": "bars:bars", "to": "vwap:bars" },
+    { "from": "bars:bars", "to": "obv:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "obv:value", "to": "obvSlope:value" },
+    { "from": "bars:close", "to": "aboveUpper:a" },
+    { "from": "bbands:upper", "to": "aboveUpper:b" },
+    { "from": "bars:close", "to": "aboveVwap:a" },
+    { "from": "vwap:value", "to": "aboveVwap:b" },
+    { "from": "obvSlope:value", "to": "obvPositive:a" },
+    { "from": "canEnter:ok", "to": "riskGate:a" },
+    { "from": "cooldownOk:ok", "to": "riskGate:b" },
+    { "from": "dailyLossOk:ok", "to": "riskGate:c" },
+    { "from": "aboveUpper:out", "to": "entrySignal:a" },
+    { "from": "aboveVwap:out", "to": "entrySignal:b" },
+    { "from": "obvPositive:out", "to": "entrySignal:c" },
+    { "from": "riskGate:out", "to": "entrySignal:d" },
+    { "from": "entrySignal:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "repeat": { "enabled": true }
+}

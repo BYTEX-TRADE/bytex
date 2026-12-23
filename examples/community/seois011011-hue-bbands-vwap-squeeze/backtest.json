@@ -1,0 +1,39 @@
+{
+  "engine": {
+    "runId": "seois011011-hue-bbands-vwap-squeeze",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["1000000 USDT", "10 BTC"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Bollinger Upper Breakout + Daily VWAP + OBV Slope + Cooldown/Daily-Loss Exit",
+      "payload": {
+        "documentPath": "./examples/community/seois011011-hue-bbands-vwap-squeeze/strategy.json",
+        "strategyId": "BbandsVwapSqueeze-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
