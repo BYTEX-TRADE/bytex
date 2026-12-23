@@ -844,6 +844,7 @@ class Bytex.Documents.Validation.Codes
     ParameterUnknown = PARAMETER_UNKNOWN : System.String
     PhaseDuplicate = PHASE_DUPLICATE : System.String
     PhaseInitial = PHASE_INITIAL : System.String
+    PhaseNodeDuplicate = PHASE_NODE_DUPLICATE : System.String
     PhaseNodeUnknown = PHASE_NODE_UNKNOWN : System.String
     PortTypeMismatch = PORT_TYPE_MISMATCH : System.String
     PortUnknown = PORT_UNKNOWN : System.String

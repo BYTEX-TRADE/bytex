@@ -119,6 +119,7 @@ public static class Codes
     public const string GraphCycle = "GRAPH_CYCLE";
     public const string CapExceeded = "CAP_EXCEEDED";
     public const string PhaseDuplicate = "PHASE_DUPLICATE";
+    public const string PhaseNodeDuplicate = "PHASE_NODE_DUPLICATE";
     public const string PhaseNodeUnknown = "PHASE_NODE_UNKNOWN";
     public const string PhaseInitial = "PHASE_INITIAL";
     public const string TransitionInvalid = "TRANSITION_INVALID";
@@ -477,6 +478,7 @@ public sealed class DocumentValidator
 
         // Phases and transitions
         HashSet<string> phaseIds = new(StringComparer.Ordinal);
+        Dictionary<string, string> phaseOfNode = new(StringComparer.Ordinal);
         int initial = 0;
         foreach (PhaseDef p in doc.Phases)
         {
@@ -495,6 +497,25 @@ public sealed class DocumentValidator
                 if (!nodes.ContainsKey(nodeId))
                 {
                     f.Add(new Finding(FindingLevel.Block, Codes.PhaseNodeUnknown, $"Phase '{p.Id}' lists unknown node '{nodeId}'."));
+                }
+
+                // The evaluation plan keeps one phase per node, so a second listing would silently win and the
+                // node would never run in the phase listed first. Refuse it here instead of running half the
+                // document the author wrote.
+                if (phaseOfNode.TryGetValue(nodeId, out string? firstPhase))
+                {
+                    f.Add(new Finding(
+                        FindingLevel.Block,
+                        Codes.PhaseNodeDuplicate,
+                        firstPhase == p.Id
+                            ? $"Phase '{p.Id}' lists node '{nodeId}' twice."
+                            : $"Node '{nodeId}' is listed in both phase '{firstPhase}' and phase '{p.Id}'; a node runs in one phase only, so one of the listings would be ignored.",
+                        nodeId,
+                        Fix: "List the node in the one phase it belongs to, or leave it out of every phase to run it always."));
+                }
+                else
+                {
+                    phaseOfNode[nodeId] = p.Id;
                 }
             }
         }

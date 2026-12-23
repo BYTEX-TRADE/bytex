@@ -454,6 +454,12 @@ public class ValidatorTests
 
         Block(doc with { Phases = [hunting, hunting] }, Codes.PhaseDuplicate);
         Block(doc with { Phases = [hunting with { Nodes = ["ghost"] }] }, Codes.PhaseNodeUnknown);
+
+        // A node listed in two phases would only ever run in the last one: the plan keeps one phase per node, so
+        // the earlier listing is silently dropped rather than meaning "active in both".
+        Finding shared = Block(doc with { Phases = [hunting, holding with { Nodes = ["above", "buy"] }] }, Codes.PhaseNodeDuplicate);
+        Assert.Equal("above", shared.NodeId);
+        Block(doc with { Phases = [hunting with { Nodes = ["above", "above"] }] }, Codes.PhaseNodeDuplicate);
         Block(doc with { Phases = [hunting with { Initial = false }] }, Codes.PhaseInitial);
         Block(doc with { Phases = [hunting, holding with { Initial = true }] }, Codes.PhaseInitial);
 
