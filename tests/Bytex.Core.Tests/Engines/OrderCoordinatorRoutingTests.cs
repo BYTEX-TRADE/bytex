@@ -166,6 +166,25 @@ public class OrderCoordinatorRoutingTests
     }
 
     [Fact]
+    public void Modify_naming_another_strategys_order_is_not_sent_to_the_venue()
+    {
+        // A cancel from one strategy for another strategy's order is refused; an amendment changes the order just as
+        // much and must be refused the same way, or one strategy reprices another's resting order at the venue.
+        ExecHarness h = new();
+        StrategyId other = new("OTHER-002");
+        LimitOrder theirs = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00", other));
+        h.Client.Commands.Clear();
+
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute, new CancelOrder(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt,
+            theirs.ClientOrderId, theirs.VenueOrderId, null, Guid.NewGuid(), h.Clock.Timestamp));
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute, new ModifyOrder(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt,
+            theirs.ClientOrderId, theirs.VenueOrderId, null, Price.Parse("49000.00"), null, null, Guid.NewGuid(), h.Clock.Timestamp));
+
+        Assert.Empty(h.Client.Received<CancelOrder>());
+        Assert.Empty(h.Client.Received<ModifyOrder>());
+    }
+
+    [Fact]
     public void Batch_cancel_reaches_the_client_as_one_cancel_per_order()
     {
         // RecordingExecutionClient keeps the base-class default for batch cancel, which fans out to CancelOrderAsync.
