@@ -138,6 +138,33 @@ public sealed class BookMatchingTests
         Assert.Equal(OrderStatus.Filled, order.Status);
     }
 
+    [Theory]
+    [InlineData(OrderSide.Buy)]
+    [InlineData(OrderSide.Sell)]
+    public void Reduce_only_fill_or_kill_leaves_the_book_untouched_when_the_position_is_too_small(OrderSide entry)
+    {
+        // Three units are available, but only two can be closed. The exact-size retry needs both best levels.
+        using SimHarness sim = SimHarness.Perp();
+        OrderSide exit = entry.Opposite();
+        LimitOrder? oversized = null;
+        LimitOrder? retry = null;
+        sim.Quote(1000, 50_000m, 50_000.1m)
+            .At(1100, s => s.Submit(s.Orders.Market(sim.Id, entry, sim.Qty(2m))))
+            .BookDepth(1200, bid: 50_000m, ask: 50_000.1m, size: 1m, levels: 3)
+            .At(1300, s => oversized = s.Submit(s.Orders.Limit(sim.Id, exit, sim.Qty(3m),
+                sim.Px(exit == OrderSide.Sell ? 49_999.8m : 50_000.3m), TimeInForce.Fok, reduceOnly: true)))
+            .At(1400, s => retry = s.Submit(s.Orders.Limit(sim.Id, exit, sim.Qty(2m),
+                sim.Px(exit == OrderSide.Sell ? 49_999.9m : 50_000.2m), TimeInForce.Fok, reduceOnly: true)))
+            .BookDepth(2000, bid: 50_000m, ask: 50_000.1m, size: 1m, levels: 3)
+            .Run();
+
+        Assert.Equal(sim.Qty(0m), oversized!.FilledQuantity);
+        Assert.Equal(OrderStatus.Canceled, oversized.Status);
+        Assert.Equal(OrderStatus.Filled, retry!.Status);
+        Assert.Equal([1m, 1m], sim.Fills(retry).Select(f => f.LastQty.Value));
+        Assert.Equal(0m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
+    }
+
     [Fact]
     public void A_run_says_whether_it_walked_a_book_or_only_could_have()
     {

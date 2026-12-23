@@ -1458,7 +1458,8 @@ internal sealed class OrderMatchingEngine
         if (order.IsReduceOnly && !_hedging)
         {
             decimal room = Math.Abs(_host.NetPosition(_instrument.Id));
-            if (!WouldReduce(order) || room <= 0m)
+            // A book walk checks total depth in Take, but the position must also cover the whole FOK order.
+            if (!WouldReduce(order) || room <= 0m || (order.TimeInForce == TimeInForce.Fok && room < wanted))
             {
                 Close(order);
                 Cancel(order);
