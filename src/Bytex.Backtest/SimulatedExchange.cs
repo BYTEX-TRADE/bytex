@@ -832,6 +832,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         foreach (Order order in command.OrderList.Orders)
         {
             _orders[order.ClientOrderId] = order;
+            _owners[order.MarketKey] = (order.ModuleHostId, order.StrategyId);
         }
 
         Enqueue(_latency.InsertLatency, ts =>

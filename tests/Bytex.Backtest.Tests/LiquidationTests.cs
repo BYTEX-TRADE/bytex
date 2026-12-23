@@ -320,4 +320,55 @@ public sealed class LiquidationTests
         Assert.Equal(Currencies.USDT, row.Currency);
         Assert.True(row.Equity < row.MaintenanceMargin);
     }
+
+    [Fact]
+    public void A_position_opened_by_a_bracket_order_is_liquidated_and_its_exits_are_canceled()
+    {
+        // Entry at 50 000 with a stop-loss at 45 000 and take-profit at 55 000. At 47 400 equity is
+        // 2 600 - (50 000 - 47 400) = 0 USDT against 47 400 * 2.5% = 1 185 USDT maintenance margin,
+        // before the stop-loss triggers, so the venue must cancel both resting exits and liquidate.
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());
+        OrderList? bracket = null;
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => bracket = s.SubmitList(s.Orders.BracketOrder(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(45_000.0m), sim.Px(55_000.0m))))
+            .Quote(2000, 47_400.0m, 47_400.0m)
+            .Quote(3000, 47_400.0m, 47_400.0m)
+            .Run();
+
+        Liquidation liquidation = Assert.Single(sim.Exchange.Liquidations);
+        Assert.Equal(1m, liquidation.SignedQuantity);
+        Assert.Equal(sim.Px(47_400.0m), liquidation.Price);
+        Assert.Equal(new Money(0m, Currencies.USDT), liquidation.Equity);
+        Assert.Equal(new Money(1_185m, Currencies.USDT), liquidation.MaintenanceMargin);
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+
+        Assert.Equal(OrderStatus.Canceled, bracket!.Orders[1].Status);
+        Assert.Equal(OrderStatus.Canceled, bracket.Orders[2].Status);
+
+        Order closing = Assert.Single(sim.Engine.Cache.Orders(), o => o.Tags?.Contains(SimulatedExchange.LiquidationTag) == true);
+        Assert.Equal(OrderSide.Sell, closing.Side);
+        Assert.Equal(OrderType.Market, closing.Type);
+        Assert.True(closing.IsReduceOnly);
+        Assert.Equal(OrderStatus.Filled, closing.Status);
+
+        Position position = Assert.Single(sim.Positions);
+        Assert.Equal(PositionSide.Flat, position.Side);
+        Assert.True(position.IsClosed);
+    }
+
+    [Fact]
+    public void A_position_opened_by_a_non_oto_order_list_is_liquidated()
+    {
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin());
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.SubmitList(s.Orders.CreateList([s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))])))
+            .Quote(2000, 47_400.0m, 47_400.0m)
+            .Quote(3000, 47_400.0m, 47_400.0m)
+            .Run();
+
+        Liquidation liquidation = Assert.Single(sim.Exchange.Liquidations);
+        Assert.Equal(1m, liquidation.SignedQuantity);
+        Assert.Equal(sim.Px(47_400.0m), liquidation.Price);
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+    }
 }
