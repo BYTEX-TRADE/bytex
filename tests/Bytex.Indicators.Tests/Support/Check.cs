@@ -28,6 +28,7 @@ internal static class Check
         MovingAverageConvergenceDivergence macd => [macd.Value, macd.Signal, macd.Histogram],
         RateOfChange roc => [roc.Value],
         Stochastics stoch => [stoch.ValueK, stoch.ValueD],
+                WilliamsPercentR willr => [willr.Value],
         OnBalanceVolume obv => [obv.Value],
         AverageTrueRange atr => [atr.Value],
         BollingerBands bb => [bb.Upper, bb.Middle, bb.Lower, bb.Width],
