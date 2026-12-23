@@ -356,4 +356,53 @@ public class OrderFactoryTests
         Assert.EndsWith("-1", owner.GenerateOrderListId().Value, StringComparison.Ordinal);
         Assert.EndsWith("-1", owner.GenerateClientOrderId().Value, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(OrderSide.Buy, "50000.00", "45000.00", "55000.00", 5000)]
+    [InlineData(OrderSide.Sell, "50000.00", "55000.00", "45000.00", 5000)]
+    public void Bracket_with_trailing_stop_loss_derives_offset_from_entry_price(
+        OrderSide side, string entry, string stop, string target, decimal expectedOffset)
+    {
+        OrderFactory factory = NewFactory(out _);
+
+        OrderList list = factory.BracketOrder(
+            TestIds.BtcUsdt,
+            side,
+            _one,
+            Price.Parse(stop),
+            Price.Parse(target),
+            entryPrice: Price.Parse(entry),
+            entryType: OrderType.Limit,
+            stopLossType: OrderType.TrailingStopMarket);
+
+        TrailingStopMarketOrder stopLoss = Assert.IsType<TrailingStopMarketOrder>(list.Orders[1]);
+        Assert.Equal(expectedOffset, stopLoss.TrailingOffset);
+        Assert.Equal(TrailingOffsetType.Price, stopLoss.TrailingOffsetType);
+        Assert.Equal(Price.Parse(stop), stopLoss.TriggerPrice);
+    }
+
+    [Fact]
+    public void Bracket_with_trailing_stop_loss_refuses_missing_or_invalid_stop_distance()
+    {
+        OrderFactory factory = NewFactory(out _);
+
+        Assert.Throws<ArgumentException>(() => factory.BracketOrder(
+            TestIds.BtcUsdt,
+            OrderSide.Buy,
+            _one,
+            Price.Parse("45000.00"),
+            Price.Parse("55000.00"),
+            stopLossType: OrderType.TrailingStopMarket));
+        Assert.Throws<ArgumentException>(() => factory.BracketOrder(
+            TestIds.BtcUsdt,
+            OrderSide.Buy,
+            _one,
+            Price.Parse("51000.00"),
+            Price.Parse("55000.00"),
+            entryPrice: Price.Parse("50000.00"),
+            entryType: OrderType.Limit,
+            stopLossType: OrderType.TrailingStopMarket));
+        Assert.Equal(0, factory.OrderIdCount);
+        Assert.Equal(0, factory.ListIdCount);
+    }
 }
