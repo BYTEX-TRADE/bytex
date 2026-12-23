@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -244,16 +245,20 @@ public sealed class NodeStore : IAsyncDisposable
 
     // ----- Saved state -----
 
+    /// <exception cref="InvalidDataException">An ambiguous legacy file needs an explicit owner.</exception>
     public void SaveState(RuntimeModuleId runtimeModuleId, IDictionary<string, byte[]> state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        string path = StatePath(runtimeModuleId);
+        var (path, tagged, _) = ResolveState(runtimeModuleId);
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             Dictionary<string, string> encoded = state.ToDictionary(kv => kv.Key, kv => Convert.ToBase64String(kv.Value), StringComparer.Ordinal);
             string temp = path + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(encoded, Lines), Encoding.UTF8);
+            string json = tagged
+                ? JsonSerializer.Serialize(new { moduleId = runtimeModuleId.Value, state = encoded }, Lines)
+                : JsonSerializer.Serialize(encoded, Lines);
+            File.WriteAllText(temp, json, Encoding.UTF8);
             File.Move(temp, path, overwrite: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
@@ -263,17 +268,20 @@ public sealed class NodeStore : IAsyncDisposable
     }
 
     /// <summary>The state saved for that runtimeModule, or null when there is none or it cannot be read.</summary>
+    /// <exception cref="InvalidDataException">An ambiguous legacy file needs an explicit owner.</exception>
     public IDictionary<string, byte[]>? LoadState(RuntimeModuleId runtimeModuleId)
     {
-        string path = StatePath(runtimeModuleId);
-        if (!File.Exists(path))
+        var (path, tagged, saved) = ResolveState(runtimeModuleId);
+        if (!tagged && !File.Exists(path))
         {
             return null;
         }
 
         try
         {
-            Dictionary<string, string>? encoded = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path, Encoding.UTF8), Lines);
+            Dictionary<string, string>? encoded = tagged
+                ? saved?.Deserialize<Dictionary<string, string>>(Lines)
+                : JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path, Encoding.UTF8), Lines);
             return encoded?.ToDictionary(kv => kv.Key, kv => Convert.FromBase64String(kv.Value), StringComparer.Ordinal);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or FormatException)
@@ -332,15 +340,43 @@ public sealed class NodeStore : IAsyncDisposable
         }
     }
 
-    private string StatePath(RuntimeModuleId runtimeModuleId)
+    private (string Path, bool Tagged, JsonElement? Saved) ResolveState(RuntimeModuleId runtimeModuleId)
     {
-        // Keep existing module and component paths. The old node.* names
-        // belong to the node, even on a case-insensitive filesystem.
         string name = Sanitize(runtimeModuleId.Value);
-        string file = name + ".json";
-        return name.StartsWith("node.", StringComparison.OrdinalIgnoreCase)
-            ? Path.Combine(StateDirectory, "modules", file)
-            : Path.Combine(StateDirectory, file);
+        // The old node.* names belong to the node, even on a case-insensitive filesystem.
+        string legacy = name.StartsWith("node.", StringComparison.OrdinalIgnoreCase)
+            ? Path.Combine(StateDirectory, "modules", name + ".json")
+            : Path.Combine(StateDirectory, name + ".json");
+        if (!name.Contains('_'))
+        {
+            return (legacy, false, null);
+        }
+
+        string id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(runtimeModuleId.Value)));
+        string exact = Path.Combine(StateDirectory, "modules", $"id-{id}.json");
+        if (File.Exists(exact))
+        {
+            return (exact, false, null);
+        }
+
+        // An underscore may be literal or stand for any punctuation. Only new literal files
+        // identify their owner. Legacy files contain just a dictionary of base64 strings.
+        JsonElement? saved = null;
+        if (File.Exists(legacy))
+        {
+            JsonElement root = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(legacy, Encoding.UTF8), Lines);
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("moduleId", out var owner)
+                || owner.ValueKind != JsonValueKind.String || !owner.ValueEquals(name)
+                || !root.TryGetProperty("state", out var data) || data.ValueKind != JsonValueKind.Object)
+            {
+                throw new InvalidDataException($"Ambiguous legacy module state at '{legacy}'. " +
+                    $"Only if its owner is '{runtimeModuleId}', move the file to '{exact}' before restarting.");
+            }
+
+            saved = data;
+        }
+
+        return name == runtimeModuleId.Value ? (legacy, true, saved) : (exact, false, null);
     }
 
     private string ComponentPath(string component) => Path.Combine(StateDirectory, "node." + Sanitize(component) + ".json");
