@@ -1,0 +1,137 @@
+{
+  "schemaVersion": "2.0",
+  "id": "shangyuexu3-code-donchian-cmo-breakout",
+  "name": "Donchian-CMO volatility breakout",
+  "description": "Long-only volatility breakout strategy combining a completed-bar Donchian Channel upper breakout with Chande Momentum Oscillator confirmation, Hull Moving Average trend filtering, loss cooldown, volatility-normalized riskPercent sizing capped at 25% of free balance, and ATR-based stop, target, trailing stop, and time stop.",
+  "metadata": {
+    "template": false,
+    "tags": ["breakout", "momentum", "volatility", "donchian", "cmo", "community"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "donchianPeriod", "type": "int", "label": "Donchian lookback (bars)", "value": "20", "min": "5", "max": "200", "step": "1" },
+    { "name": "cmoPeriod", "type": "int", "label": "CMO period (bars)", "value": "14", "min": "5", "max": "100", "step": "1" },
+    { "name": "cmoThreshold", "type": "decimal", "label": "Minimum CMO", "value": "15", "min": "0", "max": "80", "step": "1" },
+    { "name": "trendPeriod", "type": "int", "label": "HMA trend period (bars)", "value": "55", "min": "10", "max": "300", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period (bars)", "value": "14", "min": "5", "max": "100", "step": "1" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Initial stop distance (ATR)", "value": "2", "min": "0.5", "max": "5", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Take-profit target (R)", "value": "2.5", "min": "1", "max": "10", "step": "0.25" },
+    { "name": "trailAfterR", "type": "decimal", "label": "Trail start (R)", "value": "1.2", "min": "0.5", "max": "5", "step": "0.1" },
+    { "name": "trailAtrMult", "type": "decimal", "label": "Trail distance (ATR)", "value": "1.5", "min": "0.5", "max": "5", "step": "0.25" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "180", "min": "10", "max": "5000", "step": "10" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after loss (bars)", "value": "10", "min": "1", "max": "200", "step": "1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1", "min": "0.1", "max": "5", "step": "0.1" },
+    { "name": "maxBalancePct", "type": "decimal", "label": "Max position (% of free balance)", "value": "25", "min": "1", "max": "100", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "donchian", "type": "ind.donchian", "params": { "period": { "$param": "donchianPeriod" }, "excludeCurrent": true } },
+    { "id": "cmo", "type": "ind.cmo", "params": { "period": { "$param": "cmoPeriod" } } },
+    { "id": "trendHma", "type": "ind.hma", "params": { "period": { "$param": "trendPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "stopOffset", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtrMult" } } },
+    { "id": "stopPrice", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "maxPos", "type": "risk.maxPositions", "params": { "max": 1, "thisInstrumentOnly": true } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "breakout", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "cmoOk", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "cmoThreshold" } } },
+    { "id": "trendOk", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "riskOk", "type": "cond.all" },
+    { "id": "entry", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": { "$param": "maxBalancePct" }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtrMult" } }
+        },
+        "target": {
+          "unit": "r",
+          "value": { "$param": "targetR" }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": { "$param": "trailAfterR" },
+          "to": "atr",
+          "value": { "$param": "trailAtrMult" }
+        },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "donchian:bars" },
+    { "from": "bars:bars", "to": "cmo:bars" },
+    { "from": "bars:bars", "to": "trendHma:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "atr:value", "to": "stopOffset:a" },
+    { "from": "bars:close", "to": "stopPrice:a" },
+    { "from": "stopOffset:value", "to": "stopPrice:b" },
+    { "from": "bars:close", "to": "breakout:value" },
+    { "from": "donchian:upper", "to": "breakout:reference" },
+    { "from": "cmo:value", "to": "cmoOk:a" },
+    { "from": "bars:close", "to": "trendOk:a" },
+    { "from": "trendHma:value", "to": "trendOk:b" },
+    { "from": "maxPos:ok", "to": "riskOk:a" },
+    { "from": "cooldown:ok", "to": "riskOk:b" },
+    { "from": "breakout:out", "to": "entry:a" },
+    { "from": "cmoOk:out", "to": "entry:b" },
+    { "from": "trendOk:out", "to": "entry:c" },
+    { "from": "riskOk:out", "to": "entry:d" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "stopPrice:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": ["breakout", "cmoOk", "trendOk", "riskOk", "entry"],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
