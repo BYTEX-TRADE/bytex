@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bytex.Core.Indicators;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
@@ -421,7 +422,7 @@ internal static class IndicatorNodes
         }
     }
 
-    private sealed class ZScoreNode : NodeBase
+    private sealed class ZScoreNode : NodeBase, IStatefulNode
     {
         private readonly History _history;
 
@@ -429,6 +430,32 @@ internal static class IndicatorNodes
             : base(ctx)
         {
             _history = new History(P.Int("period", 50));
+        }
+
+        public JsonElement SaveState()
+        {
+            decimal[] values = new decimal[_history.Count];
+            for (int i = 0; i < _history.Count; i++)
+            {
+                values[i] = _history[i];
+            }
+
+            return JsonSerializer.SerializeToElement(new { history = values });
+        }
+
+        public void LoadState(JsonElement state)
+        {
+            _history.Clear();
+            if (state.TryGetProperty("history", out JsonElement arr) && arr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement item in arr.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.Number)
+                    {
+                        _history.Add(item.GetDecimal());
+                    }
+                }
+            }
         }
 
         public override void Evaluate(EvalContext ctx)
