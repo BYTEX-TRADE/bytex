@@ -48,6 +48,7 @@ For Engine 1.0.1 we reviewed 864 distinct reports. We made corrections for 843, 
 
 ### Added
 
+- Williams %R indicator (`WilliamsPercentR`, factory name `WILLR`, default period 14): close position inside the lookback range on the inverted 0 to -100 scale, flat window reading the -50 midpoint. Public surface recorded in `api/Bytex.Indicators.txt`.
 - Explicit legacy document and archive conversion into separate destinations,
   with source verification, resumable archive checkpoints and deterministic
   document IDs when a legacy document omits its ID.
