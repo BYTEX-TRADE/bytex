@@ -1,0 +1,46 @@
+{
+  "engine": {
+    "runId": "ma3ba3d4-rsi-trend-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["1000000 USDT", "10 BTC"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./examples/community/ma3ba3d4-rsi-trend-pullback/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "RSI Trend Pullback with ATR Risk",
+      "payload": {
+        "documentPath": "./examples/community/ma3ba3d4-rsi-trend-pullback/strategy.json",
+        "strategyId": "ma3ba3d4-rsi-trend-pullback",
+        "parameterOverrides": {
+          "fastEma": 21,
+          "slowEma": 55,
+          "rsiThreshold": 40,
+          "atrMult": 1.5,
+          "riskPct": 1
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
