@@ -374,6 +374,34 @@ public sealed class KucoinExecutionClientTests
     }
 
     [Fact]
+    public async Task An_iceberg_limit_order_shows_only_its_display_quantity()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("POST", "/api/v1/hf/orders", KucoinPayloads.Envelope("""{"orderId":"1","clientOid":"x"}"""));
+
+        await rig.SubmitAsync(rig.Track(rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.5m), rig.Px(50_000m), displayQuantity: rig.Qty(0.1m))));
+
+        JsonElement body = rig.Body("/api/v1/hf/orders");
+        Assert.Equal("0.50000000", body.GetProperty("size").GetString());
+        Assert.True(body.TryGetProperty("iceberg", out JsonElement iceberg) && iceberg.GetBoolean(), "the iceberg flag was not sent");
+        Assert.True(body.TryGetProperty("visibleSize", out JsonElement visible), "the visible size was not sent");
+        Assert.Equal("0.10000000", visible.GetString());
+    }
+
+    [Fact]
+    public async Task A_plain_limit_order_is_not_an_iceberg()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("POST", "/api/v1/hf/orders", KucoinPayloads.Envelope("""{"orderId":"1","clientOid":"x"}"""));
+
+        await rig.SubmitAsync(rig.Track(rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.5m), rig.Px(50_000m))));
+
+        JsonElement body = rig.Body("/api/v1/hf/orders");
+        Assert.False(body.TryGetProperty("iceberg", out _));
+        Assert.False(body.TryGetProperty("visibleSize", out _));
+    }
+
+    [Fact]
     public async Task A_good_till_date_order_becomes_GTT_with_the_seconds_left()
     {
         await using Rig rig = await new Rig().ConnectAsync();
