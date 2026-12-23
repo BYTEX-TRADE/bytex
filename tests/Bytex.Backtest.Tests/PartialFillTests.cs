@@ -1,5 +1,6 @@
 using Bytex.Backtest;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
 using Bytex.Backtest.Tests.Support;
@@ -359,5 +360,53 @@ public sealed class PartialFillTests
             .Run();
 
         Assert.Equal(sim.Qty(2m), Assert.Single(sim.Positions).Quantity);
+    }
+
+    [Fact]
+    public void Walking_an_order_book_does_not_count_intermediate_levels_as_bounded_fills_when_full_size_executes()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        sim.Engine.AddData([
+            new OrderBookDeltas(sim.Instrument.Id, [
+                new OrderBookDelta(sim.Instrument.Id, BookAction.Add, new BookOrder(OrderSide.Buy, sim.Px(99.00m), sim.Qty(10m), 1UL), RecordFlags.None, 1, Scripted.Ms(1000), Scripted.Ms(1000)),
+                new OrderBookDelta(sim.Instrument.Id, BookAction.Add, new BookOrder(OrderSide.Sell, sim.Px(100.00m), sim.Qty(4m), 2UL), RecordFlags.None, 1, Scripted.Ms(1000), Scripted.Ms(1000)),
+                new OrderBookDelta(sim.Instrument.Id, BookAction.Add, new BookOrder(OrderSide.Sell, sim.Px(101.00m), sim.Qty(6m), 3UL), RecordFlags.None, 1, Scripted.Ms(1000), Scripted.Ms(1000)),
+            ], RecordFlags.None, 1, Scripted.Ms(1000), Scripted.Ms(1000))
+        ]);
+
+        MarketOrder? order = null;
+        sim.At(1500, s => order = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(10m))))
+           .Quote(2000, 99.00m, 101.00m)
+           .Run();
+
+        Assert.NotNull(order);
+        Assert.Equal(sim.Qty(10m), order.FilledQuantity);
+        BacktestResult result = sim.Engine.GetResult();
+        Assert.Equal(0, result.Participation.BoundedFills);
+        Assert.Equal(0m, result.Participation.BoundedQuantity);
+    }
+
+    [Fact]
+    public void Walking_an_order_book_counts_as_bounded_fills_when_book_runs_out_of_liquidity()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        sim.Engine.AddData([
+            new OrderBookDeltas(sim.Instrument.Id, [
+                new OrderBookDelta(sim.Instrument.Id, BookAction.Add, new BookOrder(OrderSide.Buy, sim.Px(99.00m), sim.Qty(10m), 1UL), RecordFlags.None, 1, Scripted.Ms(1000), Scripted.Ms(1000)),
+                new OrderBookDelta(sim.Instrument.Id, BookAction.Add, new BookOrder(OrderSide.Sell, sim.Px(100.00m), sim.Qty(4m), 2UL), RecordFlags.None, 1, Scripted.Ms(1000), Scripted.Ms(1000)),
+                new OrderBookDelta(sim.Instrument.Id, BookAction.Add, new BookOrder(OrderSide.Sell, sim.Px(101.00m), sim.Qty(6m), 3UL), RecordFlags.None, 1, Scripted.Ms(1000), Scripted.Ms(1000)),
+            ], RecordFlags.None, 1, Scripted.Ms(1000), Scripted.Ms(1000))
+        ]);
+
+        MarketOrder? order = null;
+        sim.At(1500, s => order = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(12m))))
+           .Quote(2000, 99.00m, 101.00m)
+           .Run();
+
+        Assert.NotNull(order);
+        Assert.Equal(sim.Qty(10m), order.FilledQuantity);
+        BacktestResult result = sim.Engine.GetResult();
+        Assert.Equal(2, result.Participation.BoundedFills);
+        Assert.Equal(10m, result.Participation.BoundedQuantity);
     }
 }

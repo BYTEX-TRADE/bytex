@@ -1386,7 +1386,7 @@ internal sealed class OrderMatchingEngine
                 }
 
                 decimal before = order.FilledQuantity.Value;
-                Fill(order, price + adjustment, LiquiditySide.Taker, size, walking: true);
+                Fill(order, price + adjustment, LiquiditySide.Taker, size, walking: true, walkShort: planned < Math.Min(target, capacity));
                 decimal filled = order.FilledQuantity.Value - before;
                 if (filled < size && revision == _bookRevision)
                 {
@@ -1436,7 +1436,7 @@ internal sealed class OrderMatchingEngine
     /// already worked it out - one level of a book it is walking; null leaves the fill to find its own bound from the
     /// touch.
     /// </summary>
-    private void Fill(Order order, decimal price, LiquiditySide liquiditySide, decimal? offeredOverride = null, bool walking = false)
+    private void Fill(Order order, decimal price, LiquiditySide liquiditySide, decimal? offeredOverride = null, bool walking = false, bool walkShort = false)
     {
         if (!walking && order.IsQuoteQuantity && !ApplyConversion(order, ContractsForQuote(RemainingBudget(order), price).Value, price))
         {
@@ -1544,7 +1544,7 @@ internal sealed class OrderMatchingEngine
             _orders.Add(order);
         }
 
-        if (fill.Value < wanted)
+        if (walking ? walkShort : fill.Value < wanted)
         {
             BoundedFills++;
             BoundedQuantity += fill.Value;
