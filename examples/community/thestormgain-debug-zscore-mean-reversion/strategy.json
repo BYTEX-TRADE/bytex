@@ -1,0 +1,347 @@
+{
+  "schemaVersion": "2.0",
+  "id": "zscore-mean-reversion",
+  "name": "Z-score mean reversion",
+  "description": "Buys statistical stretch, not strength: when the close sits more than two standard deviations below its rolling mean and RSI confirms oversold, it buys the dislocation and targets the Bollinger middle band, with an ATR stop and a time stop if the reversion does not come.",
+  "metadata": {
+    "tags": [
+      "mean-reversion",
+      "zscore",
+      "rsi"
+    ],
+    "difficulty": "medium",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/OKX/BTC-USDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 15,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "zPeriod",
+      "type": "int",
+      "label": "Z-score period",
+      "value": "100",
+      "min": "20",
+      "max": "1000",
+      "step": "10"
+    },
+    {
+      "name": "zEntry",
+      "type": "decimal",
+      "label": "Entry z-score (below)",
+      "value": "-2.5",
+      "min": "-4",
+      "max": "-1",
+      "step": "0.1"
+    },
+    {
+      "name": "rsiPeriod",
+      "type": "int",
+      "label": "RSI period",
+      "value": "14",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "rsiMax",
+      "type": "decimal",
+      "label": "RSI must be below",
+      "value": "30",
+      "min": "10",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "bbPeriod",
+      "type": "int",
+      "label": "Bollinger period (target)",
+      "value": "100",
+      "min": "20",
+      "max": "1000",
+      "step": "10"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "1",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "zscore",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      }
+    },
+    {
+      "id": "bbands",
+      "type": "ind.bbands",
+      "params": {
+        "period": {
+          "$param": "bbPeriod"
+        },
+        "k": 2
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "stretched",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "zEntry"
+        }
+      }
+    },
+    {
+      "id": "oversold",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiMax"
+        }
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 30,
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "gate",
+      "type": "flow.gate"
+    },
+    {
+      "id": "stopDistance",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "atrMult"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "25"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "level",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 240
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:close",
+      "to": "zscore:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "bbands:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "zscore:value",
+      "to": "stretched:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "oversold:a"
+    },
+    {
+      "from": "stretched:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "oversold:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "gate:in"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "gate:enable"
+    },
+    {
+      "from": "gate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopDistance:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "stopDistance:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "bbands:middle",
+      "to": "protect:targetLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "stretched",
+        "oversold",
+        "setup",
+        "gate"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
