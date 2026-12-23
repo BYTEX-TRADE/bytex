@@ -1,7 +1,13 @@
 using System.Text.Json;
+using Bytex.Adapters.Kraken;
 using Bytex.Backtest;
+using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Serialization;
+using Bytex.Examples.Strategies;
 using Bytex.Live;
+using Bytex.Live.Sandbox;
 
 namespace Bytex.Cli.Tests;
 
@@ -263,5 +269,38 @@ public sealed class ShippedExampleTests
                 node.DataClients.Select(c => (c.Factory, c.ClientId)),
                 again.DataClients.Select(c => (c.Factory, c.ClientId)));
         }
+    }
+
+    [Fact]
+    public void Kraken_sandbox_example_binds_public_btc_usd_spot_feed_to_local_sandbox_only()
+    {
+        string path = Path.Combine(Examples().FullName, "configs", "sandbox-kraken-ema-cross.json");
+        TradingNodeConfig node = JsonSerializer.Deserialize<TradingNodeConfig>(File.ReadAllText(path), BytexJson.Options)!;
+        Assert.Equal(TradingEnvironment.Sandbox, node.TradingRuntime.Environment);
+        Assert.False(node.ReconcileOnStart);
+        Assert.True(node.CancelOrdersOnStop);
+
+        ClientEntry dataEntry = Assert.Single(node.DataClients);
+        Assert.Equal(("KRAKEN", "KRAKEN"), (dataEntry.Factory, dataEntry.ClientId));
+        KrakenDataClientConfig dataConfig = Assert.IsType<JsonElement>(dataEntry.Config).Deserialize<KrakenDataClientConfig>(BytexJson.Options)!;
+        Assert.Equal(KrakenProductType.Spot, dataConfig.ProductType);
+        Assert.True(string.IsNullOrEmpty(dataConfig.ApiKey));
+        Assert.True(string.IsNullOrEmpty(dataConfig.ApiSecret));
+        MarketKey expectedMarket = MarketKey.Parse("bx-market:v2/KRAKEN/BTC-USD");
+        Assert.Equal([expectedMarket], dataConfig.InstrumentProvider.LoadIds);
+
+        ClientEntry execEntry = Assert.Single(node.ExecutionClients);
+        Assert.Equal(("SANDBOX", "KRAKEN-SANDBOX"), (execEntry.Factory, execEntry.ClientId));
+        SandboxExecutionClientConfig execConfig = Assert.IsType<JsonElement>(execEntry.Config).Deserialize<SandboxExecutionClientConfig>(BytexJson.Options)!;
+        Assert.Equal("KRAKEN", execConfig.Venue);
+        Assert.Equal(AccountType.Cash, execConfig.AccountType);
+        Assert.Equal(["100000 USD", "1 BTC"], execConfig.StartingBalances);
+
+        var strategyEntry = Assert.Single(node.Strategies);
+        Assert.Equal(("bytex.importable", typeof(EmaCross).FullName), (strategyEntry.ProviderId, strategyEntry.Name));
+        EmaCrossConfig strategyConfig = strategyEntry.Payload.Deserialize<EmaCrossConfig>(BytexJson.Options)!;
+        Assert.Equal(expectedMarket, strategyConfig.MarketKey);
+        Assert.Equal(CandleSeries.Parse("bx-candle:v2/KRAKEN/BTC-USD/minute/1/last/computed"), strategyConfig.CandleSeries);
+        Assert.Equal((5, 13, 0.01m), (strategyConfig.FastPeriod, strategyConfig.SlowPeriod, strategyConfig.TradeSize));
     }
 }
