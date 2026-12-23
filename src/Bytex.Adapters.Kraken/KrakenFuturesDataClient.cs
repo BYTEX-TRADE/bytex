@@ -472,15 +472,28 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             return;
         }
 
+        UnixNanos ts = d.Ms("timestamp");
+        UnixNanos now = Clock.Timestamp;
+        ulong sequence = (ulong)d.Long("seq");
+        List<OrderBookDelta> deltas = [OrderBookDelta.Clear(instrument.Id, sequence, ts, now)];
         lock (_gate)
         {
             Book book = new();
             Fill(book.Bids, d, "bids");
             Fill(book.Asks, d, "asks");
             _books[instrument.Id] = book;
+            foreach ((OrderSide side, SortedDictionary<decimal, decimal> levels) in new[] { (OrderSide.Buy, book.Bids), (OrderSide.Sell, book.Asks) })
+            {
+                foreach ((decimal price, decimal qty) in levels)
+                {
+                    BookOrder level = new(side, instrument.MakePrice(price), instrument.MakeQuantity(qty), (ulong)deltas.Count);
+                    deltas.Add(new OrderBookDelta(instrument.Id, BookAction.Add, level, RecordFlags.None, sequence, ts, now));
+                }
+            }
         }
 
-        PublishTop(instrument, d.Ms("timestamp"));
+        PublishTop(instrument, ts);
+        HandleData(new OrderBookDeltas(instrument.Id, deltas, RecordFlags.Snapshot | RecordFlags.Last, sequence, ts, now));
     }
 
     /// <summary>
@@ -516,7 +529,14 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             }
         }
 
-        PublishTop(instrument, d.Ms("timestamp"));
+        UnixNanos ts = d.Ms("timestamp");
+        UnixNanos now = Clock.Timestamp;
+        ulong sequence = (ulong)d.Long("seq");
+        decimal size = Math.Max(0m, d.Dec("qty"));
+        BookOrder order = new(d.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell, instrument.MakePrice(d.Dec("price")), instrument.MakeQuantity(size), 1);
+        OrderBookDelta delta = new(instrument.Id, size == 0m ? BookAction.Delete : BookAction.Update, order, RecordFlags.None, sequence, ts, now);
+        PublishTop(instrument, ts);
+        HandleData(new OrderBookDeltas(instrument.Id, [delta], RecordFlags.Last, sequence, ts, now));
     }
 
     private static void Fill(SortedDictionary<decimal, decimal> side, JsonElement d, string name)

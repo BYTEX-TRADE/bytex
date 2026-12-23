@@ -495,10 +495,40 @@ public sealed class KrakenDataClientTests
         QuoteTick fromSnapshot = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
         Assert.Equal(83998m, fromSnapshot.Bid.Value);
         Assert.Equal(83999m, fromSnapshot.Ask.Value);
+        Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
 
         await rig.Session.SendTextAsync(KrakenPayloads.FuturesBookRemovesTopAsk);
         QuoteTick afterRemoval = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
         Assert.Equal(84001m, afterRemoval.Ask.Value);
+    }
+
+    [Fact]
+    public async Task Futures_depth_publishes_snapshot_and_delete_beside_quotes()
+    {
+        // A book subscription has to deliver the book, as the spot client does: the quote alone leaves a depth
+        // subscriber with nothing.
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+
+        await rig.Client.SubscribeAsync(Commands.Book(_perp), CancellationToken.None);
+        await rig.NextRequestAsync();
+
+        await rig.Session.SendTextAsync(KrakenPayloads.FuturesBookSnapshot);
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        OrderBookDeltas snapshot = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.Equal(RecordFlags.Snapshot | RecordFlags.Last, snapshot.Flags);
+        Assert.Equal(7, snapshot.Deltas.Count);
+        Assert.Equal(BookAction.Clear, snapshot.Deltas[0].Action);
+        Assert.All(snapshot.Deltas.Skip(1), d => Assert.Equal(BookAction.Add, d.Action));
+        Assert.Equal((OrderSide.Buy, 83998m, 0.0371m), (snapshot.Deltas[1].Order.Side, snapshot.Deltas[1].Order.Price.Value, snapshot.Deltas[1].Order.Size.Value));
+        Assert.Equal((OrderSide.Sell, 84003m, 0.06m), (snapshot.Deltas[6].Order.Side, snapshot.Deltas[6].Order.Price.Value, snapshot.Deltas[6].Order.Size.Value));
+
+        await rig.Session.SendTextAsync(KrakenPayloads.FuturesBookRemovesTopAsk);
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        OrderBookDeltas removal = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.Equal(RecordFlags.Last, removal.Flags);
+        OrderBookDelta deleted = Assert.Single(removal.Deltas);
+        Assert.Equal((BookAction.Delete, OrderSide.Sell, 83999m), (deleted.Action, deleted.Order.Side, deleted.Order.Price.Value));
+        Assert.True(snapshot.Sequence < removal.Sequence);
     }
 
     [Fact]
