@@ -428,7 +428,7 @@ internal sealed class OrderMatchingEngine
             return Liquidity.None;
         }
 
-        if (liquiditySide == LiquiditySide.Maker && _printSize is not null)
+        if (liquiditySide == LiquiditySide.Maker && _print is not null)
         {
             return Liquidity.Print;
         }
