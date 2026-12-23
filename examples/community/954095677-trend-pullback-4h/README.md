@@ -136,10 +136,37 @@ absolute numbers differ from the Engine, used for relative robustness):
 - 2022 (bear year) still loses (-29,659 USDT, 9 positions). Bear-market
   gates strong enough to fix 2022 cost more bull-market profit than they
   saved, so the loss is disclosed rather than tuned away.
-- Position-cap note: raising the cap from 25% to 40% of balance (same
-  signals) gives +143.54% / drawdown 4.47% / PF 3.76 in the Engine. That
-  is position-size amplification, not a better signal, so the submitted
-  document keeps the conservative 25% cap and reports +94.57%.
+## Two sizing versions of the same signal (read this before comparing returns)
+
+The entry/exit signal above is one strategy. It can be run at different
+position caps, and the headline return changes a lot while the signal does
+not change at all. Both versions below were run in the Engine on the same
+real data, same 96 positions, same fees:
+
+| Version | Position cap | Return | Max drawdown | PF | Sharpe | 2022 PnL | Commissions |
+|---|---|---|---|---|---|---|---|
+| **Conservative (submitted, `strategy.json`)** | 25% of balance | **+94.57%** | 4.06% | 3.73 | 1.32 | -29,660 USDT | 72,217 USDT |
+| Position-amplified (not submitted) | 35% of balance | +130.52% | 4.02% | 3.76 | 1.34 | -37,376 USDT | 103,167 USDT |
+| Position-amplified (not submitted) | 40% of balance | +143.54% | 4.47% | 3.76 | — | — | — |
+
+What this means, plainly:
+
+- The amplified versions are **not a better signal**. Same entries, same
+  exits, same 96 trades, PF/Sharpe almost unchanged — only the position
+  size is bigger, so gains **and losses scale up together**: at cap 35 the
+  2022 bear-year loss grows from -29,660 to -37,376 USDT and commissions
+  rise about 43% (72,217 -> 103,167 USDT).
+- Max drawdown does not rise in proportion in this particular backtest
+  path (4.06% -> 4.02% at cap 35, 4.47% at cap 40). That is a path /
+  compounding effect of this sample, **not evidence that bigger positions
+  are safer**; in a worse path the amplified version's drawdown and losses
+  would be correspondingly larger.
+- The submitted document therefore keeps the **conservative cap 25**
+  version and reports **+94.57%**. The cap 35 / cap 40 figures are
+  disclosed here only so nobody mistakes position-size amplification for
+  signal improvement; anyone preferring the amplified sizing can change
+  the single `maxPercentOfBalance` value in `strategy.json` and reproduce
+  those numbers.
 - The long 2020-2026 window includes strong BTC trend years, so the
   headline return is not comparable to shorter-window entries. Past
   backtest performance is not a promise of live results.
