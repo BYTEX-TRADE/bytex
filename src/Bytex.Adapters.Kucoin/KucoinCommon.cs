@@ -112,8 +112,10 @@ public static class KucoinVenue
     public static readonly IReadOnlySet<string> ErrorsThatMeanNoSuchInstrument =
         new HashSet<string>(StringComparer.Ordinal) { "900001", "404000" };
 
+    public const string ErrorClockSkew = "400002";
+
     public static readonly IReadOnlySet<string> ErrorsThatAreNotTheKeyVersion =
-        new HashSet<string>(StringComparer.Ordinal) { "400002", "400003", "400006", "429000" };
+        new HashSet<string>(StringComparer.Ordinal) { ErrorClockSkew, "400003", "400006", "429000" };
 
     /// <summary>The key version a configuration or the environment states, or null when neither does.</summary>
     public static string? StatedApiKeyVersion(IKucoinSettings s)
@@ -331,16 +333,26 @@ public sealed class KucoinHttp : IDisposable
         Dictionary<string, string>? headers = signed ? Sign(method.Method, endpoint, json ?? string.Empty, version) : null;
         StringContent? content = string.IsNullOrEmpty(json) ? null : new StringContent(json, Encoding.UTF8, new MediaTypeHeaderValue("application/json"));
         string text;
+        JsonElement data;
         try
         {
             text = await _http.SendAsync(method, endpoint, null, content, headers, 1, ct).ConfigureAwait(false);
+            data = Unwrap(text);
         }
         catch (VenueHttpException e) when (TryError(e.Body) is { } error)
         {
+            if (signed && error.Code == KucoinVenue.ErrorClockSkew)
+            {
+                _clock.MarkStale();
+            }
+
             throw new KucoinApiException(error.Code, error.Message, (int)e.StatusCode);
         }
-
-        JsonElement data = Unwrap(text);
+        catch (KucoinApiException e) when (signed && e.Code == KucoinVenue.ErrorClockSkew)
+        {
+            _clock.MarkStale();
+            throw;
+        }
 
         if (signed)
         {
