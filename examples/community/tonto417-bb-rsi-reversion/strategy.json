@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "2.0",
+  "id": "tonto417-bb-rsi-reversion",
+  "name": "Bollinger Band + RSI Mean Reversion",
+  "description": "Buys when price closes below the lower Bollinger Band while RSI is oversold, and exits when price crosses back above the middle Bollinger Band.",
+  "metadata": {
+    "template": false,
+    "tags": ["mean-reversion", "bollinger", "rsi", "community"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "bbPeriod", "type": "int", "label": "Bollinger period", "value": "20", "min": "5", "max": "200", "step": "1" },
+    { "name": "bbK", "type": "decimal", "label": "Bollinger std dev multiplier", "value": "2.0", "min": "0.5", "max": "5.0", "step": "0.1" },
+    { "name": "rsiPeriod", "type": "int", "label": "RSI period", "value": "14", "min": "2", "max": "100", "step": "1" },
+    { "name": "rsiOversold", "type": "decimal", "label": "RSI oversold threshold", "value": "35", "min": "5", "max": "50", "step": "1" },
+    { "name": "size", "type": "decimal", "label": "Trade size (BTC)", "value": "0.25", "min": "0.001", "max": "10", "step": "0.05" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "bb", "type": "ind.bbands", "params": { "period": { "$param": "bbPeriod" }, "k": { "$param": "bbK" } } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": { "$param": "rsiPeriod" } } },
+    { "id": "belowLower", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "rsiLow", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "rsiOversold" } } },
+    { "id": "entrySignal", "type": "cond.all" },
+    { "id": "reclaimMid", "type": "cond.cross", "params": { "direction": "above" } },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": { "$param": "size" } }, "onlyWhenFlat": true } },
+    { "id": "exit", "type": "act.close" }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "bb:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:close", "to": "belowLower:a" },
+    { "from": "bb:lower", "to": "belowLower:b" },
+    { "from": "rsi:value", "to": "rsiLow:a" },
+    { "from": "belowLower:out", "to": "entrySignal:a" },
+    { "from": "rsiLow:out", "to": "entrySignal:b" },
+    { "from": "entrySignal:out", "to": "buy:trigger" },
+    { "from": "bars:close", "to": "reclaimMid:value" },
+    { "from": "bb:middle", "to": "reclaimMid:reference" },
+    { "from": "reclaimMid:out", "to": "exit:trigger" }
+  ],
+  "phases": [
+    { "id": "flat", "name": "Looking for reversion entry", "nodes": ["belowLower", "rsiLow", "entrySignal"], "initial": true },
+    { "id": "inPosition", "name": "Waiting for middle band reclaim", "nodes": ["reclaimMid"] }
+  ],
+  "transitions": [
+    { "from": "flat", "to": "inPosition", "on": "buy:filled" }
+  ],
+  "repeat": { "enabled": true }
+}
