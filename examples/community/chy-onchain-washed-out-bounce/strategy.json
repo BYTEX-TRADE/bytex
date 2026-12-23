@@ -1,0 +1,263 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 15
+    }
+  ],
+  "description": "Buys a washed-out pullback only inside an uptrend: price above the 200-bar EMA on 15-minute bars, RSI(14) below 32, close under the lower Bollinger band (20, 2), and a bullish pin bar showing sellers were rejected inside the same bar. Without the trend filter this exact entry is a falling-knife catcher in a downtrend, which a first backtest over Sep-Nov 2025 showed plainly (15 trades, -473.93 USDT). The bracket targets the upper Bollinger band and stops 2 ATR under the entry close (anchored to the entry, not the band, so a close far under the band cannot put the stop above the fill), with an 8-bar cooldown after a losing close.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bands:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rejection:bars"
+    },
+    {
+      "from": "rsi:value",
+      "to": "washedOut:a"
+    },
+    {
+      "from": "price:value",
+      "to": "underBand:a"
+    },
+    {
+      "from": "bands:lower",
+      "to": "underBand:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopLevel:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "bands:upper",
+      "to": "buy:target"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopDistance:a"
+    },
+    {
+      "from": "price:value",
+      "to": "stopLevel:a"
+    },
+    {
+      "from": "stopDistance:value",
+      "to": "stopLevel:b"
+    },
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "price:value",
+      "to": "inUptrend:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "inUptrend:b"
+    },
+    {
+      "from": "washedOut:out",
+      "to": "entryCore:a"
+    },
+    {
+      "from": "underBand:out",
+      "to": "entryCore:b"
+    },
+    {
+      "from": "rejection:out",
+      "to": "entryCore:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryCore:d"
+    },
+    {
+      "from": "entryCore:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "inUptrend:out",
+      "to": "entry:b"
+    }
+  ],
+  "id": "chy-onchain-washed-out-bounce",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "name": "Washed-out bounce",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "price",
+      "type": "data.price"
+    },
+    {
+      "id": "bands",
+      "params": {
+        "k": "2",
+        "period": 20
+      },
+      "type": "ind.bbands"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "stopDistance",
+      "params": {
+        "op": "multiply",
+        "value": "2"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "stopLevel",
+      "params": {
+        "op": "subtract"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "washedOut",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "underBand",
+      "params": {
+        "op": "lt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rejection",
+      "params": {
+        "bodyMax": "0.35",
+        "direction": "bullish",
+        "wickRatio": "0.6"
+      },
+      "type": "cond.pattern.pinBar"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.bracket"
+    },
+    {
+      "id": "trend",
+      "type": "ind.ema",
+      "params": {
+        "period": 200
+      }
+    },
+    {
+      "id": "inUptrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "entryCore",
+      "type": "cond.all"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "RSI must be below",
+      "max": "50",
+      "min": "10",
+      "name": "rsiCap",
+      "step": "1",
+      "type": "decimal",
+      "value": "32"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "1",
+      "min": "0.001",
+      "name": "size",
+      "step": "0.01",
+      "type": "decimal",
+      "value": "0.05"
+    },
+    {
+      "label": "Cooldown after a loss (bars)",
+      "max": "500",
+      "min": "0",
+      "name": "cooldownBars",
+      "step": "1",
+      "type": "int",
+      "value": "8"
+    }
+  ],
+  "schemaVersion": "2.0"
+}
