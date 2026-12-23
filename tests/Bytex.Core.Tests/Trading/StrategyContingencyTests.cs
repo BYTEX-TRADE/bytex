@@ -89,6 +89,24 @@ public class StrategyContingencyTests
     }
 
     [Fact]
+    public void Oco_sibling_cancel_after_a_partial_fill_leaves_the_filling_leg_working()
+    {
+        // The leg that started filling has won the OCO: its sibling goes, and the rest of the winner keeps
+        // working. When the sibling's cancel comes back it must not take the winner's remainder with it.
+        using TradingRuntimeHarness h = new();
+        (_, LimitOrder a, LimitOrder b) = WorkingPair(h, ContingencyType.Oco);
+        h.Client.EmitFilled(a, "T-1", "0.250", "55000.00");
+        Assert.Equal(b.ClientOrderId, Assert.Single(h.Client.Received<CancelOrder>()).ClientOrderId);
+        h.Client.Commands.Clear();
+
+        h.Client.EmitCanceled(b);
+
+        Assert.Empty(h.Client.Received<CancelOrder>());
+        Assert.True(a.IsOpen);
+        Assert.Equal(Quantity.Parse("0.750"), a.LeavesQuantity);
+    }
+
+    [Fact]
     public void Oco_cancel_of_one_order_cancels_the_other()
     {
         using TradingRuntimeHarness h = new();
