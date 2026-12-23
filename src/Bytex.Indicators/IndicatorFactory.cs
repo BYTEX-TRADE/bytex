@@ -35,6 +35,7 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
         ["MFI"] = p => new MoneyFlowIndex(Int(p, "period", MoneyFlowIndex.DefaultPeriod)),
         ["CMO"] = p => new ChandeMomentumOscillator(Int(p, "period", ChandeMomentumOscillator.DefaultPeriod), PriceTypeOf(p)),
         ["LINREG"] = p => new LinearRegression(Int(p, "period", LinearRegression.DefaultPeriod), PriceTypeOf(p)),
+        ["BOP"] = p => new BalanceOfPower(Int(p, "period", BalanceOfPower.DefaultPeriod)),
         ["BOOKIMB"] = p => new BookImbalance(Int(p, "levels", BookImbalance.DefaultLevels)),
     };
 

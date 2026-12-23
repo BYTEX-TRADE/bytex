@@ -298,3 +298,54 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Igor Livshin's Balance of Power (BOP), measuring buyer vs. seller strength within each bar as
+/// <c>(Close - Open) / (High - Low)</c>, smoothed by a simple moving average over the configured period.
+/// </summary>
+public sealed class BalanceOfPower : Indicator
+{
+    /// <summary>The smoothing period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _window;
+
+    public BalanceOfPower(int period = DefaultPeriod)
+        : base($"BOP({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _window = new RollingWindow(period);
+    }
+
+    public int Period { get; }
+
+    /// <summary>Smoothed balance of power value in the range -1 to 1.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.Open.Value, bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value, value);
+
+    public void Update(decimal open, decimal high, decimal low, decimal close)
+    {
+        decimal range = high - low;
+        if (range < 0m)
+        {
+            throw new ArgumentException("High must be greater than or equal to low.", nameof(high));
+        }
+
+        decimal raw = range == 0m ? 0m : (close - open) / range;
+        _window.Add(raw);
+        HasInputs = true;
+        Value = _window.Average;
+        IsInitialized = _window.IsFull;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _window.Clear();
+        Value = 0m;
+    }
+}
