@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "buahrasa-rsi-mean-reversion",
   "name": "RSI mean reversion with trend filter",
-  "description": "Buys when RSI(14) crosses back above 30 while price is above EMA(100); ATR stop, 2R target, breakeven trail, 240-bar time stop.",
+  "description": "Buys pullbacks when RSI(14) crosses back above 42 while price is above EMA(50); range-low stop buffered by 3x ATR(14), 4R target, 2.5x ATR trailing stop after 1R, 720-bar time stop.",
   "metadata": {
     "tags": [
       "community"
@@ -31,7 +31,7 @@
       "name": "rsiLevel",
       "type": "decimal",
       "label": "RSI reclaim level",
-      "value": "30",
+      "value": "42",
       "min": "10",
       "max": "50",
       "step": "1"
@@ -56,7 +56,7 @@
       "id": "ema",
       "type": "ind.ema",
       "params": {
-        "period": 100
+        "period": 50
       }
     },
     {
@@ -107,20 +107,20 @@
           "anchor": "level",
           "offset": {
             "unit": "atr",
-            "value": "1.5"
+            "value": "3"
           }
         },
         "target": {
           "unit": "r",
-          "value": "2"
+          "value": "4"
         },
         "trail": {
           "enabled": true,
           "afterR": "1",
-          "to": "breakeven",
-          "value": "0"
+          "to": "atr",
+          "value": "2.5"
         },
-        "timeStopBars": 240
+        "timeStopBars": 720
       }
     },
     {
@@ -144,7 +144,9 @@
       "type": "ind.math",
       "params": {
         "op": "add",
-        "value": "30"
+        "value": {
+          "$param": "rsiLevel"
+        }
       }
     }
   ],
