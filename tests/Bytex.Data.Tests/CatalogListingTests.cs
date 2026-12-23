@@ -1,5 +1,6 @@
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Primitives;
 using Bytex.Data.Tests.Support;
 
 namespace Bytex.Data.Tests;
@@ -45,6 +46,18 @@ public sealed class CatalogListingTests : IDisposable
             new[] { "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider", "bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider" },
             _catalog.CandleSeriesDefinitions().Select(b => b.ToString()).Order(StringComparer.Ordinal));
         Assert.Contains(Sample.BtcHour, _catalog.CandleSeriesDefinitions());
+    }
+
+    [Fact]
+    public async Task Maximum_timestamp_is_a_valid_single_quote_range()
+    {
+        QuoteTick tick = Sample.Quote(0) with { EventTime = UnixNanos.MaxValue, CreatedTime = UnixNanos.MaxValue };
+        await _catalog.WriteQuoteTicksAsync([tick]);
+
+        CatalogEntry entry = Assert.Single(_catalog.Entries());
+        Assert.Equal(1, entry.FileCount);
+        Assert.Equal(UnixNanos.MaxValue, entry.Start);
+        Assert.Equal(UnixNanos.MaxValue, entry.End);
     }
 
     [Fact]
