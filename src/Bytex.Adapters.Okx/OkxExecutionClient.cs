@@ -610,6 +610,11 @@ public sealed class OkxExecutionClient : ExecutionClientBase
 
                 return;
             }
+
+            // An empty data array carries no per-order verdict at all, so nothing says the order was taken.
+            // Amend and cancel already refuse that answer; treating it as success here would leave the order
+            // Submitted for ever, waiting on a fill that cannot come.
+            throw new InvalidDataException("OKX did not acknowledge the order.");
         }
         catch (OkxApiException e)
         {
