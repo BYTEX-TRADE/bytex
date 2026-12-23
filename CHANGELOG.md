@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A trailing stop order now reports `IsActivated` once it starts trailing (or once it triggers), instead of leaving the flag false for its whole life.
+
 ## [1.0.1]
 
 ### Engine and SDK
