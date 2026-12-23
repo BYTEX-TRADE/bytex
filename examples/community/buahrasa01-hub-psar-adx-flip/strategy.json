@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "buahrasa-psar-adx-flip",
   "name": "Parabolic SAR flip gated by ADX trend strength",
-  "description": "Buys when Parabolic SAR (0.02/0.2) flips bullish while ADX(14) is above 25 and +DI is above -DI; stop anchored at the SAR level buffered by 0.5x ATR(14), 2.5R target, 2.5x ATR trailing stop after 1R, 360-bar time stop.",
+  "description": "Buys when Parabolic SAR (0.02/0.2) flips bullish while ADX(14) is above 25 and +DI is above -DI; stop anchored at the SAR level buffered by 1.5x ATR(14), 3R target, 2.5x ATR trailing stop after 1R, 360-bar time stop.",
   "metadata": {
     "tags": [
       "community"
@@ -118,12 +118,12 @@
           "anchor": "level",
           "offset": {
             "unit": "atr",
-            "value": "0.5"
+            "value": "1.5"
           }
         },
         "target": {
           "unit": "r",
-          "value": "2.5"
+          "value": "3"
         },
         "trail": {
           "enabled": true,
