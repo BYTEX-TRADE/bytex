@@ -1,0 +1,46 @@
+{
+  "engine": {
+    "runId": "adaptive-atr-regime-5k",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1.0,
+      "probSlippage": 0.0,
+      "fillModelSeed": 42,
+      "fillSizing": "availableSize",
+      "barVolumeShare": 0.10,
+      "feeModel": {
+        "kind": "makerTaker"
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Adaptive ATR Momentum Pullback",
+      "payload": {
+        "documentPath": "examples/community/lzongtai672-droid-adaptive-atr-regime/strategy.json",
+        "strategyId": "AdaptiveAtr-001",
+        "parameterOverrides": {}
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
