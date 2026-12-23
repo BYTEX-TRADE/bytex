@@ -111,6 +111,20 @@ public sealed class TearsheetTests
     }
 
     [Fact]
+    public void Custom_statistic_names_are_escaped_in_currency_cards()
+    {
+        PerformanceStatistic statistic = new("Risk & <script>alert(1)</script>", _ => 1m);
+        using SimHarness sim = SimHarness.Spot(new SimOptions { Statistics = [statistic] });
+        sim.Quote(1000, 100m, 100.1m).Run();
+
+        string html = TearsheetWriter.ToHtml(sim.Engine.GetResult());
+
+        Assert.DoesNotContain("<script", html, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Risk &amp; &lt;script&gt;alert(1)&lt;/script&gt;", html, StringComparison.Ordinal);
+        Parse(html);
+    }
+
+    [Fact]
     public void The_page_fetches_nothing_from_anywhere()
     {
         // The promise is one file. A stylesheet, a font or a chart library from elsewhere would make the report render
