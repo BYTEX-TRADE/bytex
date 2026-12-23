@@ -54,6 +54,31 @@ public sealed class SnapshotCommandTests
     }
 
     [Fact]
+    public async Task Coverage_joins_adjacent_provider_months_and_keeps_a_missing_month_visible()
+    {
+        using TempDirectory temp = new();
+        string source = temp.Combine("source"), snapshot = temp.Combine("snapshot");
+        MarketArchive catalog = new(source);
+        var monthly = CandleSeries.Parse("bx-candle:v2/SIM/BTC-USDT%2FUSD/month/1/last/provider");
+        var january = new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        foreach (int month in new[] { 0, 1, 2, 4, 5 })
+        {
+            var at = UnixNanos.FromDateTimeOffset(january.AddMonths(month));
+            await catalog.WriteBarsAsync([Candle(1) with { CandleSeries = monthly, EventTime = at, CreatedTime = at }]);
+        }
+        string revision = await ArchiveSnapshot.CreateAsync(source, snapshot);
+        var result = await CliRunner.RunAsync(["catalog", "coverage", "--path", snapshot, "--revision", revision]);
+        Assert.True(result.ExitCode == 0, result.AllOutput);
+        using var document = JsonDocument.Parse(result.StdOut);
+        var spans = Assert.Single(document.RootElement.EnumerateArray()).GetProperty("spans");
+        Assert.Equal(2, spans.GetArrayLength());
+        Assert.Equal(january, spans[0].GetProperty("start").GetDateTimeOffset());
+        Assert.Equal(january.AddMonths(2), spans[0].GetProperty("end").GetDateTimeOffset());
+        Assert.Equal(january.AddMonths(4), spans[1].GetProperty("start").GetDateTimeOffset());
+        Assert.Equal(january.AddMonths(5), spans[1].GetProperty("end").GetDateTimeOffset());
+    }
+
+    [Fact]
     public async Task Bar_pages_filter_by_creation_time_and_display_event_time_in_both_directions()
     {
         using TempDirectory temp = new();
