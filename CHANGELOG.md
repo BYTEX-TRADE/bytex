@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Indicators
+
+- Add `ChoppinessIndex`, registered as `CHOP` with a `period` parameter (default 14, at least 2). It reports `100 × log10(sum of true ranges / (highest high − lowest low)) / log10(period)` once `period` bars have arrived: near 0 for a steady trend, near 100 for sideways price action, and above 100 when the oldest bar gapped into the window, which is not clamped. A window with no price range reads 50. The logarithms are taken in `decimal`.
+
 ## [1.0.1]
 
 ### Engine and SDK

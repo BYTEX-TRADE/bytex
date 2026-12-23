@@ -136,6 +136,7 @@ public class IndicatorBoundaryTests
     [InlineData("SMA", "priceType", "999")]
     [InlineData("SMA", "priceType", "ask,bid")]
     [InlineData("EMA", "period", "?")]
+    [InlineData("CHOP", "period", "14.5")]
     [InlineData("DC", "excludeCurrent", "sometimes")]
     [InlineData("ICHIMOKU", "displacement", "none")]
     [InlineData("SUPERTREND", "multiplier", "auto")]

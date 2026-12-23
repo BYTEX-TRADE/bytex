@@ -296,4 +296,64 @@ public static class DecimalMath
 
         return x;
     }
+
+    // ln 10 and ln 2, rounded to the precision a decimal literal keeps.
+    private const decimal Ln10 = 2.3025850929940456840179914547m;
+    private const decimal Ln2 = 0.6931471805599453094172321215m;
+    private const decimal Sqrt2 = 1.4142135623730950488016887242m;
+
+    /// <summary>
+    /// Natural logarithm in <see cref="decimal"/>, for an indicator whose formula takes the logarithm of a ratio.
+    /// <see cref="Math.Log(double)"/> carries 15 or 16 digits and is only required to be close, so a decimal result
+    /// built from it would differ from the textbook figure in the sixteenth digit and could differ between runtimes.
+    ///
+    /// <para>
+    /// The argument is shifted by powers of ten (exact for a decimal) and then by at most four halvings into
+    /// [1/sqrt(2), sqrt(2)], where <c>ln m = 2 * (z + z^3/3 + z^5/5 + ...)</c> with <c>z = (m - 1) / (m + 1)</c>
+    /// and |z| at most 0.172, so every term is at least 33 times smaller than the one before and the series
+    /// reaches decimal's precision in about twenty terms. An argument of exactly 1 gives exactly 0.
+    /// </para>
+    /// </summary>
+    internal static decimal Ln(decimal value)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, 0m);
+
+        int tens = 0;
+        while (value >= 10m)
+        {
+            value /= 10m;
+            tens++;
+        }
+
+        while (value < 1m)
+        {
+            value *= 10m;
+            tens--;
+        }
+
+        int twos = 0;
+        while (value > Sqrt2)
+        {
+            value /= 2m;
+            twos++;
+        }
+
+        decimal z = (value - 1m) / (value + 1m);
+        decimal zSquared = z * z;
+        decimal power = z;
+        decimal series = 0m;
+        for (int n = 1; power != 0m; n += 2)
+        {
+            decimal next = series + power / n;
+            if (next == series)
+            {
+                break;
+            }
+
+            series = next;
+            power *= zSquared;
+        }
+
+        return tens * Ln10 + twos * Ln2 + 2m * series;
+    }
 }
