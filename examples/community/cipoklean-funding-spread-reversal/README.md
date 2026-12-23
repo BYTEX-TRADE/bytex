@@ -69,7 +69,7 @@ latest settled BTC funding - latest settled ETH funding
 7. Hold for 12 completed 4h bars, measured as 48 hours fill-to-fill in the backtest, then flatten both legs with reduce-only immediate-or-cancel limit orders priced at each instrument's bar close, symmetric with the entry.
 8. One pair at a time. Re-entry is allowed only after both legs have been closed.
 
-Exits are deliberately limit orders at the bar close rather than plain market orders. A market order priced from a candle close is filled by some engine builds at a tick-rounded estimate partway toward the bar's adverse extreme, which taxes every exit and makes the backtest sensitive to that one modelling choice. A reduce-only limit at the close fills at the close or better and sidesteps it, so the committed result reproduces identically on the current engine and on the draft Engine 1.0.1 (see "Engine-version stability" below). Each exit closes the exact open leg quantity read from a per-instrument position node; the phase returns to the entry state on the exit's submission pulse, matching the one-pair-at-a-time re-entry timing.
+Exits are deliberately limit orders at the bar close rather than plain market orders. A market order priced from a candle close is filled by some engine builds at a tick-rounded estimate partway toward the bar's adverse extreme, which taxes every exit and makes the backtest sensitive to that one modelling choice. A reduce-only limit at the close fills at the close or better and sidesteps it, so the trades and ending balance are identical on the 0.11.0 preview and on the released Engine 1.0.1 (see "Engine-version stability" below). Each exit closes the exact open leg quantity read from a per-instrument position node; the phase returns to the entry state on the exit's submission pulse, matching the one-pair-at-a-time re-entry timing.
 
 Instrument routing uses the document runtime's rule that a node's instrument is inferred from its upstream data inputs. The `btcBarValid` and `ethBarValid` gates keep the hold timer on valid bars; each exit order routes to its own leg through its price input (`btcBars:close` or `ethBars:close`) and the matching position node, and `ethPosition` is routed to the ETH leg by feeding `ethBars:close` into its otherwise-unused risk input. These are wiring adapters, not additional trading conditions.
 
@@ -137,18 +137,29 @@ Requirements: .NET 10 SDK, Python 3, and network access to `data.binance.vision`
    Expected final line approximately:
 
    ```text
-   VERIFY RESULT PASS: end 102019.20 USDT, total PnL 1984.48 USDT, max drawdown 0.83%, profit factor 1.21
+   VERIFY RESULT PASS: end 102019.20 USDT, total PnL 2019.20 USDT, max drawdown 0.83%, profit factor 1.21
    ```
+
+   That is the output on Engine 1.0.1. On the 0.11.0 preview, and for the committed `result.json`, the total PnL reads 1984.48 because that engine leaves funding out of the figure (see "Engine-version stability").
 
 The committed `result.json` is the output of this exact configuration on engine commit `a0e400c3438e29dd0839bca6b081491c097606b2` (`metadata.createdWith` in the document is bytex 0.11.0). Wall-clock fields such as `runStarted`, `runFinished`, and `elapsedSeconds` naturally differ between runs; deterministic trading outputs do not. In three repeated local runs the generated `positions.csv`, `fills.csv`, `funding.csv`, `accounts.csv`, `orders.csv`, and `equity_USDT.csv` were byte-identical.
 
 ### Engine-version stability
 
-The committed numbers reproduce on two engine versions. On the current `main` engine (commit `a0e400c`, the 0.11.0 preview) and on the draft Engine 1.0.1 (`BYTEX-TRADE/bytex#2702`), this document and dataset end at the same cash balance of 102,019.19669765 USDT with the same 34 pairs, the same 136 fills, the same per-leg quantities and prices, and the same +34.71 USDT funding. Each engine was run three times and produced byte-identical CSV artifacts. The result is independent of the engine's market-order candle-fill rule because every entry and exit is a limit order at the bar close; a market-exit version of the same idea pays roughly half a percent (median 0.39%, mean 0.49%) of notional to adverse candle fills on each 1.0.1 market exit, which turns the full-sample result negative there and does not reproduce across versions. One reporting difference remains: 1.0.1 folds funding into its equity and P&amp;L statistics, so it reports `totalPnl` 2,019.20 and the funding-adjusted maximum drawdown 835.44 USDT (0.8268%) directly, where 0.11.0 reports 1,984.48 and 838.25 USDT (0.8296%) and leaves funding to the verifier. The cash outcome is the same.
+The trades and ending balance reproduce on two engine versions. On the 0.11.0 preview (commit `a0e400c`) and on the released Engine 1.0.1 (`main` at commit `0cc833d`), this document and dataset end at the same cash balance of 102,019.19669765 USDT with the same 34 pairs, the same 136 fills, the same per-leg quantities and prices, and the same +34.71 USDT funding. Each engine was run three times and produced byte-identical CSV artifacts. The result is independent of the engine's market-order candle-fill rule because every entry and exit is a limit order at the bar close; a market-exit version of the same idea pays roughly half a percent (median 0.39%, mean 0.49%) of notional to adverse candle fills on each 1.0.1 market exit, which turns the full-sample result negative there and does not reproduce across versions. The remaining difference is reporting: 1.0.1 includes funding in its equity and P&amp;L statistics and 0.11.0 does not. The committed `result.json` is the 0.11.0 output, so a rerun on 1.0.1 compares as follows:
+
+| Statistic | Committed (0.11.0) | Rerun on 1.0.1 |
+| --- | ---: | ---: |
+| `endingBalance` | 102,019.19669765 | 102,019.19669765 |
+| `totalPnl` and `realizedPnl` | 1,984.48186896 | 2,019.19669765 |
+| `maxDrawdown` | 838.24875765 (0.8296%) | 835.44471331 (0.8268%) |
+| `sharpeRatio` | 0.6410 | 0.6533 |
+| `sortinoRatio` | 1.0224 | 1.0451 |
+| `profitFactor` | 1.2098 | 1.2098 |
 
 ## Reported result
 
-All amounts are USDT. The account starts with 100,000 USDT.
+All amounts are USDT. The account starts with 100,000 USDT. These are the values in the committed `result.json`, produced by the 0.11.0 preview.
 
 | Metric | Value |
 | --- | ---: |
@@ -176,7 +187,7 @@ position PnL 1,984.48186896 + funding 34.71482869
 = account balance change 2,019.19669765
 ```
 
-The engine's position-P&amp;L and equity figures omit funding payments even though its ending balance includes them. `verify_result.py` therefore reports both components instead of hiding the difference. Adding cumulative funding back to the equity curve changes maximum drawdown only slightly in this run, to about 835.44 USDT (0.8268%), because funding is small here.
+On the 0.11.0 preview, the engine's position-P&amp;L and equity figures omit funding payments even though its ending balance includes them; Engine 1.0.1 includes them in all three. `verify_result.py` therefore reports both components instead of hiding the difference. Adding cumulative funding back to the equity curve changes maximum drawdown only slightly in this run, to about 835.44 USDT (0.8268%), because funding is small here.
 
 Yearly pair-level position P&amp;L was positive in each calendar year, but the sample is small:
 
@@ -192,7 +203,7 @@ Fees and leverage are explicit. Every fill pays the Binance USD-M taker fee of 0
 
 `tools/run_parameter_study.py` uses the engine's batch runner to cross five funding thresholds and four holding periods over three windows: 2024-2025, calendar 2026, and the full sample. It writes `sensitivity.csv`; 60 of 60 batch runs finished with no failures. The committed point uses a round 0.015%/8h threshold and a 48-hour (12-bar) hold. These are round numbers chosen for the committed example, not the grid's best-performing cell; the holding period in particular was shortened to 48h during development from longer values, so do not read it as an untouched prior.
 
-At the committed 0.015 / 12-bar point, the chronological split is positive in both windows but small in the later one. Engine period endpoints are inclusive, so the training run ends at the final 2025 close strictly before the boundary (2025-12-31 20:00 UTC) rather than sharing the 2026-01-01 00:00 bar with validation. Each window is a fresh 100,000 USDT run starting flat. If a window ends with a pair still open, the study marks it to market: `economicEquity` is the cash `endingBalance` (which already includes funding) plus any open-position unrealized P&amp;L, `accountReturnPct` uses that economic equity, and `openLegs` discloses the unfinished legs. This valuation is deliberately independent of whether the engine folds funding into its `totalPnl` statistic, so the number is the same whether the study is rerun on the 0.11.0 preview or on Engine 1.0.1.
+At the committed 0.015 / 12-bar point, the chronological split is positive in both windows but small in the later one. Engine period endpoints are inclusive, so the training run ends at the final 2025 close strictly before the boundary (2025-12-31 20:00 UTC) rather than sharing the 2026-01-01 00:00 bar with validation. Each window is a fresh 100,000 USDT run starting flat. If a window ends with a pair still open, the study marks it to market: `economicEquity` is the cash `endingBalance` (which already includes funding) plus any open-position unrealized P&amp;L, `accountReturnPct` uses that economic equity, and `openLegs` discloses the unfinished legs. This valuation is deliberately independent of whether the engine folds funding into its `totalPnl` statistic, so the number is the same whether the study is rerun on the 0.11.0 preview or on Engine 1.0.1. The `positionPnl` and `maxDrawdownPercent` columns do depend on the engine version, because 1.0.1 includes funding in both. The committed `sensitivity.csv` and the table below use the 0.11.0 values.
 
 | Window | Pairs | Pair winners | Economic equity | Economic return | Position P&amp;L | Funding | Max drawdown | Profit factor |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -276,14 +287,14 @@ These paths are listed in the directory's `.gitignore` and are not part of the s
 - Release-configuration engine build passed with 0 warnings and 0 errors.
 - Document validation with catalog context and the CI no-catalog command both exited 0 with the single advisory `NO_EXIT` warning described under "Trading rules" (no price stop by design).
 - Backtest exit code 0 in repeated runs on both engine versions.
-- On the 0.11.0 preview engine and on the draft Engine 1.0.1, three repeated final backtests each produced byte-identical `positions.csv`, `fills.csv`, `funding.csv`, `accounts.csv`, `orders.csv`, and `equity_USDT.csv`, and the two engines produced the same 136-fill trade set and the same 102,019.19669765 USDT ending balance.
+- On the 0.11.0 preview engine and on the released Engine 1.0.1, three repeated final backtests each produced byte-identical `positions.csv`, `fills.csv`, `funding.csv`, `accounts.csv`, `orders.csv`, and `equity_USDT.csv`, and the two engines produced the same 136-fill trade set and the same 102,019.19669765 USDT ending balance.
 - Independent signal replay matched all 34 engine entry times and directions exactly.
 - Independent entry-notional check found BTC/ETH leg ratios from 0.9891 to 0.9999.
 - Independent leg P&amp;L recomputation matched exactly: price movement less entry and exit commissions.
 - Independent funding-payment recomputation matched within 5e-9 USDT per payment.
 - Position P&amp;L plus funding reconciled exactly to the ending account balance; the independent verifier passed on both engine versions.
-- The 60-run parameter-study batch completed with 60 finished and 0 failed runs; two repeated studies produced byte-identical `sensitivity.csv` output (SHA-256 `58eb5fb6ea99555fa14ace1d070dc7f84d341b0ea3a134699582282d5e1ddc5a`), and the full-sample grid is byte-identical whether generated on the 0.11.0 preview or on Engine 1.0.1.
-- Full clean engine build passed with 0 warnings and 0 errors; the clean full test suite passed 6,206 tests with 23 skipped at the same engine commit. With the final file set, `ShippedExampleTests` passes 14 of 15 cases on the current `main` engine; the only failure is this required `result.json`, which is currently misread as a strategy document because of known upstream issue `BYTEX-TRADE/bytex#4`. The draft Engine 1.0.1 teaches that test to read a saved result, and there this file passes.
+- The 60-run parameter-study batch completed with 60 finished and 0 failed runs; two repeated studies produced byte-identical `sensitivity.csv` output on 0.11.0 (SHA-256 `58eb5fb6ea99555fa14ace1d070dc7f84d341b0ea3a134699582282d5e1ddc5a`). Two further studies on Engine 1.0.1 were byte-identical to each other (SHA-256 `0b62336712a3c0f4b399f545591da5aa6ae37445f96d5ea0ca16b69e0a863b5d`). Between the two engines, only the `positionPnl` and `maxDrawdownPercent` columns differ; trade counts, balances, economic equity, returns, funding, commissions, and profit factors match in all 60 rows.
+- On Engine 1.0.1 (`main` at `0cc833d`) with this directory added, the build passed with 0 warnings and 0 errors and the full test suite passed: 7,913 passed, 0 failed, 24 skipped. On the older 0.11.0 preview, `ShippedExampleTests` fails on the required `result.json` because of `BYTEX-TRADE/bytex#4`; Engine 1.0.1 reads that file correctly.
 
 ## AI disclosure
 
