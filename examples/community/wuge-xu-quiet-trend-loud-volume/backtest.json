@@ -1,16 +1,10 @@
 {
   "engine": {
     "runId": "quiet-trend-loud-volume-btcusdt-5m-20261201-20261222",
-    "tradingRuntime": {
-      "moduleHostId": "bytex.node-registry"
-    }
+    "tradingRuntime": { "moduleHostId": "bytex.node-registry" }
   },
   "venues": [
-    {
-      "venue": "BINANCE",
-      "accountType": "cash",
-      "startingBalances": ["10000 USDT"]
-    }
+    { "venue": "BINANCE", "accountType": "cash", "startingBalances": ["10000 USDT"] }
   ],
   "data": [
     {
@@ -36,7 +30,7 @@
           "mfiPeriod": 14,
           "mfiFloor": 55,
           "confirmBars": 2,
-          "riskPercent": 1
+          "size": 0.02
         }
       }
     }
