@@ -6,16 +6,18 @@ backtested on real OKX BTC-USDT 4-hour bars, 2020-01-01 to 2026-12-19
 
 ## Two sizing versions — at a glance
 
-One signal, two position sizes. **The submitted `strategy.json` is the
-conservative version**; the amplified figures are disclosed only so the
-return is not misread (details in "Two sizing versions of the same signal"
-below).
+One signal, two position sizes, both files in this folder. **The official
+entry is `strategy.json`, the conservative cap-25 version.**
+`strategy-amplified-cap35.json` is the same signal with only the position
+cap raised to 35% — included so reviewers can run it directly, labelled
+optional amplified, **not** the official entry (details in "Two sizing
+versions of the same signal" below).
 
 | Version | Position cap | Return | Max drawdown | PF | Sharpe |
 |---|---|---|---|---|---|
-| **Conservative (submitted)** | 25% of balance | **+94.57%** | 4.06% | 3.73 | 1.32 |
-| Position-amplified (not submitted) | 35% of balance | +130.52% | 4.02% | 3.76 | 1.34 |
-| Position-amplified (not submitted) | 40% of balance | +143.54% | 4.47% | 3.76 | — |
+| **Conservative (official entry, `strategy.json`)** | 25% of balance | **+94.57%** | 4.06% | 3.73 | 1.32 |
+| Optional amplified (`strategy-amplified-cap35.json`, not official entry) | 35% of balance | +130.52% | 4.02% | 3.76 | 1.34 |
+| Position-amplified (disclosed figure only, no file) | 40% of balance | +143.54% | 4.47% | 3.76 | — |
 
 Same entries, same exits, same 96 trades — only the cap differs, so gains
 **and losses scale up together** (2022 bear-year loss -29,660 USDT at cap 25
@@ -164,8 +166,8 @@ real data, same 96 positions, same fees:
 | Version | Position cap | Return | Max drawdown | PF | Sharpe | 2022 PnL | Commissions |
 |---|---|---|---|---|---|---|---|
 | **Conservative (submitted, `strategy.json`)** | 25% of balance | **+94.57%** | 4.06% | 3.73 | 1.32 | -29,660 USDT | 72,217 USDT |
-| Position-amplified (not submitted) | 35% of balance | +130.52% | 4.02% | 3.76 | 1.34 | -37,376 USDT | 103,167 USDT |
-| Position-amplified (not submitted) | 40% of balance | +143.54% | 4.47% | 3.76 | — | — | — |
+| Optional amplified (`strategy-amplified-cap35.json`, not official entry) | 35% of balance | +130.52% | 4.02% | 3.76 | 1.34 | -37,376 USDT | 103,167 USDT |
+| Position-amplified (disclosed figure only, no file) | 40% of balance | +143.54% | 4.47% | 3.76 | — | — | — |
 
 What this means, plainly:
 
@@ -179,12 +181,15 @@ What this means, plainly:
   compounding effect of this sample, **not evidence that bigger positions
   are safer**; in a worse path the amplified version's drawdown and losses
   would be correspondingly larger.
-- The submitted document therefore keeps the **conservative cap 25**
-  version and reports **+94.57%**. The cap 35 / cap 40 figures are
-  disclosed here only so nobody mistakes position-size amplification for
-  signal improvement; anyone preferring the amplified sizing can change
-  the single `maxPercentOfBalance` value in `strategy.json` and reproduce
-  those numbers.
+- The official entry therefore keeps the **conservative cap 25**
+  `strategy.json` and reports **+94.57%**. The cap-35 version is included
+  as `strategy-amplified-cap35.json` (identical except
+  `maxPercentOfBalance` 25 -> 35, plus its name/description labelling it
+  optional amplified, not the official entry) so reviewers can run both
+  files side by side; it was re-run in the Engine from that exact file and
+  reproduces +130.52% / 4.02% max drawdown / PF 3.76 / 96 positions. The
+  cap-40 figure is disclosed only, with no file, so nobody mistakes
+  position-size amplification for signal improvement.
 - The long 2020-2026 window includes strong BTC trend years, so the
   headline return is not comparable to shorter-window entries. Past
   backtest performance is not a promise of live results.

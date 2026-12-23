@@ -1,0 +1,515 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "hour",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 4
+    }
+  ],
+  "description": "OPTIONAL AMPLIFIED VERSION - NOT the official entry. Same v3 signal as strategy.json (long-only BTC 4h trend pullback: SMA50/EMA200/SMA300 gates, supertrend up, ADX>22, close within 1.5% of EMA20; 1.5ATR initial stop, 2.75ATR trailing stop, 90-bar time stop, 30-bar cooldown, risk 1%) with only the position cap raised 25% -> 35% of balance. Gains and losses scale up together; this is position amplification, not a better signal. Official submitted version is strategy.json (conservative cap25, +94.57%). This file backtests +130.52% / max drawdown 4.02% on the same data.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "dist:value"
+    },
+    {
+      "from": "ema:value",
+      "to": "dist:reference"
+    },
+    {
+      "from": "trend:direction",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxOk:a"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "adxOk:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "held:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "cool:ok",
+      "to": "entry:d"
+    },
+    {
+      "from": "trend:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "dist:value",
+      "to": "belowBand:a"
+    },
+    {
+      "from": "dist:value",
+      "to": "aboveBand:a"
+    },
+    {
+      "from": "belowBand:out",
+      "to": "inBand:a"
+    },
+    {
+      "from": "aboveBand:out",
+      "to": "inBand:b"
+    },
+    {
+      "from": "inBand:out",
+      "to": "held:in"
+    },
+    {
+      "from": "bars:bars",
+      "to": "sma50:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "distSma:value"
+    },
+    {
+      "from": "sma50:value",
+      "to": "distSma:reference"
+    },
+    {
+      "from": "distSma:value",
+      "to": "aboveSma:a"
+    },
+    {
+      "from": "entry:out",
+      "to": "entry2:a"
+    },
+    {
+      "from": "aboveSma:out",
+      "to": "entry2:b"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema200:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "distEma200:value"
+    },
+    {
+      "from": "ema200:value",
+      "to": "distEma200:reference"
+    },
+    {
+      "from": "distEma200:value",
+      "to": "aboveEma200:a"
+    },
+    {
+      "from": "entry2:out",
+      "to": "entry3:a"
+    },
+    {
+      "from": "aboveEma200:out",
+      "to": "entry3:b"
+    },
+    {
+      "from": "bars:bars",
+      "to": "sma300:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "distSma300:value"
+    },
+    {
+      "from": "sma300:value",
+      "to": "distSma300:reference"
+    },
+    {
+      "from": "distSma300:value",
+      "to": "aboveSma300:a"
+    },
+    {
+      "from": "aboveSma300:out",
+      "to": "entry4:b"
+    },
+    {
+      "from": "entry4:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "entry3:out",
+      "to": "entry4:a"
+    }
+  ],
+  "id": "954095677-trend-pullback-4h-amplified-cap35",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "medium",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "trend",
+      "pullback",
+      "community"
+    ]
+  },
+  "name": "Trend pullback 4h (optional amplified cap35, not official entry)",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "trend",
+      "params": {
+        "multiplier": "3",
+        "period": 10
+      },
+      "type": "ind.supertrend"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "dist",
+      "params": {
+        "unit": "percent"
+      },
+      "type": "ind.distance"
+    },
+    {
+      "id": "trendUp",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "adxOk",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxMin"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "held",
+      "params": {
+        "bars": {
+          "$param": "holdBars"
+        }
+      },
+      "type": "cond.holdFor"
+    },
+    {
+      "id": "cool",
+      "params": {
+        "afterAnyClose": true,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "35",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": "1.5"
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "timeStopBars": 90,
+        "trail": {
+          "afterR": "0",
+          "enabled": true,
+          "to": "atr",
+          "value": "2.75"
+        }
+      },
+      "type": "risk.exit"
+    },
+    {
+      "id": "belowBand",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "bandPct"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "aboveBand",
+      "params": {
+        "op": "gt",
+        "value": "-1.5"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "inBand",
+      "type": "cond.all"
+    },
+    {
+      "id": "sma50",
+      "params": {
+        "period": 50
+      },
+      "type": "ind.sma"
+    },
+    {
+      "id": "distSma",
+      "params": {
+        "unit": "percent"
+      },
+      "type": "ind.distance"
+    },
+    {
+      "id": "aboveSma",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "entry2",
+      "type": "cond.all"
+    },
+    {
+      "id": "ema200",
+      "params": {
+        "period": 200
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "distEma200",
+      "params": {
+        "unit": "percent"
+      },
+      "type": "ind.distance"
+    },
+    {
+      "id": "aboveEma200",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "entry3",
+      "type": "cond.all"
+    },
+    {
+      "id": "sma300",
+      "params": {
+        "period": 300
+      },
+      "type": "ind.sma"
+    },
+    {
+      "id": "distSma300",
+      "params": {
+        "unit": "percent"
+      },
+      "type": "ind.distance"
+    },
+    {
+      "id": "aboveSma300",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "entry4",
+      "type": "cond.all"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Minimum ADX",
+      "max": "60",
+      "min": "10",
+      "name": "adxMin",
+      "step": "1",
+      "type": "decimal",
+      "value": "22"
+    },
+    {
+      "label": "Pullback EMA",
+      "max": "200",
+      "min": "5",
+      "name": "emaPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "Pullback band (% from EMA)",
+      "max": "3",
+      "min": "0.05",
+      "name": "bandPct",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "1.5"
+    },
+    {
+      "label": "Hold in band (bars)",
+      "max": "50",
+      "min": "1",
+      "name": "holdBars",
+      "step": "1",
+      "type": "int",
+      "value": "1"
+    },
+    {
+      "label": "Cooldown after loss (bars)",
+      "max": "5000",
+      "min": "1",
+      "name": "cooldownBars",
+      "step": "1",
+      "type": "int",
+      "value": "30"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "trendUp",
+        "adxOk",
+        "belowBand",
+        "aboveBand",
+        "inBand",
+        "held",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
