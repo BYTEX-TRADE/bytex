@@ -993,4 +993,30 @@ public sealed class OkxExecutionClientTests
         // Netting, because this client never sends a position side - which is what the venue's net mode means.
         Assert.Equal(OmsType.Netting, rig.Client.OmsType);
     }
+
+    [Theory]
+    [InlineData(OkxInstrumentType.Spot, "BTC-USDT", "ETH-USDT")]
+    [InlineData(OkxInstrumentType.Swap, "BTC-USDT-SWAP", "ETH-USDT-SWAP")]
+    public async Task Fill_reports_filter_locally_by_instrument_and_venue_order_id(OkxInstrumentType type, string wantedSymbol, string otherSymbol)
+    {
+        await using Rig rig = new(type);
+        await rig.ConnectAsync();
+        MarketKey wanted = OkxVenue.ToMarketKey(wantedSymbol);
+        rig.Routes.On("GET", FillsPath, OkxPayloads.Envelope($$"""
+            [
+              {"billId":"1","instId":"{{wantedSymbol}}","ordId":"ord-1","tradeId":"t-match","side":"buy","fillSz":"1","fillPx":"50000","fee":"-0.1","feeCcy":"USDT","execType":"M","fillTime":"1700000000000"},
+              {"billId":"2","instId":"{{otherSymbol}}","ordId":"ord-1","tradeId":"t-other-symbol","side":"buy","fillSz":"1","fillPx":"3000","fee":"-0.1","feeCcy":"USDT","execType":"M","fillTime":"1700000000000"},
+              {"billId":"3","instId":"{{wantedSymbol}}","ordId":"ord-2","tradeId":"t-other-order","side":"buy","fillSz":"1","fillPx":"50000","fee":"-0.1","feeCcy":"USDT","execType":"M","fillTime":"1700000000000"}
+            ]
+            """));
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(
+            wanted,
+            new VenueOrderId("ord-1"),
+            null,
+            null,
+            CancellationToken.None);
+
+        Assert.Equal(["t-match"], fills.Select(f => f.TradeId.Value));
+    }
 }
