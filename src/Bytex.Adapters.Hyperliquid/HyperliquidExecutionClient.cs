@@ -544,15 +544,12 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         {
             wire = await WireAsync(order, instrument, order.Quantity, order.Price, order.TriggerPrice, ct).ConfigureAwait(false);
         }
-        catch (NotSupportedException e)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, e.Message, Clock.Timestamp);
-            return;
-        }
-        catch (HyperliquidApiException e)
-        {
-            // The book read a market order needs, which is a request of its own and can fail on its own.
-            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, e.Detail, Clock.Timestamp);
+            // Nothing has been sent yet. The book read a market order needs is a request of its own and can fail
+            // on its own, by refusal or transport, and either way the order has to end here rather than stay unsent.
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId,
+                e is HyperliquidApiException api ? api.Detail : e.Message, Clock.Timestamp);
             return;
         }
 
