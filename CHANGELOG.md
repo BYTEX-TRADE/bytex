@@ -6,7 +6,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- A trailing stop order now reports `IsActivated` once it starts trailing (or once it triggers), instead of leaving the flag false for its whole life.
+- A trailing stop order now reports `IsActivated` once it starts trailing - when its activation price is reached, including when a trigger was supplied up front - or once it triggers, instead of leaving the flag false for its whole life. A quantity amendment no longer marks a still-dormant order activated, and an open trailing order restored from a venue report that carries its trigger is rebuilt as activated.
 
 ## [1.0.1]
 

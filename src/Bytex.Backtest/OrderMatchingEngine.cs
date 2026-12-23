@@ -813,7 +813,11 @@ internal sealed class OrderMatchingEngine
             RejoinQueue(order);
         }
 
-        _host.OnUpdated(order, newQuantity, price ?? order.Price, triggerPrice ?? order.TriggerPrice, ts);
+        // A trailing order that waits for its activation price has not started trailing, so an amendment must not
+        // report a trigger: `OrderUpdated` is what marks it activated, and it is still dormant. Its other fields
+        // (quantity, limit price) are still amended.
+        bool awaitingActivation = _pendingActivation.ContainsKey(order.ClientOrderId);
+        _host.OnUpdated(order, newQuantity, price ?? order.Price, awaitingActivation ? null : triggerPrice ?? order.TriggerPrice, ts);
         if (order.IsClosed || !_orders.Contains(order) || _pendingActivation.ContainsKey(order.ClientOrderId))
         {
             return;
@@ -1726,11 +1730,13 @@ internal sealed class OrderMatchingEngine
 
         trigger = _instrument.MakePrice(trigger).Value;
         _trailingTriggers[order.ClientOrderId] = trigger;
-        if (order.TriggerPrice is null || (order is TrailingStopLimitOrder && order.Price is null))
-        {
-            Price? price = order is TrailingStopLimitOrder limit ? TrailingLimit(limit, trigger) : order.Price;
-            _host.OnUpdated(order, order.Quantity, price, _instrument.MakePrice(trigger), _now);
-        }
+        // Report the start of the trail even when the trigger came with the order: this update is what marks a
+        // trailing stop activated (`IsActivated`), and without it an up-front trigger would stay unactivated until
+        // the trigger improved or fired. The update is idempotent - it carries the trigger the order already has.
+        Price? price = order is TrailingStopLimitOrder limit && (order.TriggerPrice is null || limit.Price is null)
+            ? TrailingLimit(limit, trigger)
+            : order.Price;
+        _host.OnUpdated(order, order.Quantity, price, _instrument.MakePrice(trigger), _now);
     }
 
     private Price TrailingLimit(TrailingStopLimitOrder order, decimal trigger)

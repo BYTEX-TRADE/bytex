@@ -893,6 +893,26 @@ public class OrderCoordinatorReconciliationTests
         Assert.Equal(expected, order.LimitOffset);
         Assert.Equal(report.Price, order.Price);
         Assert.Equal(report.TriggerPrice, order.TriggerPrice);
+        Assert.True(order.IsActivated, "a restored trailing order that carries a trigger is already working");
+    }
+
+    [Fact]
+    public void Restored_trailing_market_stop_is_activated_only_when_the_report_carries_a_trigger()
+    {
+        ExecHarness h = new();
+        var armed = Report("V-TM", OrderStatus.Accepted, "0.100", "0.000", "T-M", OrderSide.Sell,
+            OrderType.TrailingStopMarket, price: null, trigger: "50000.00");
+        h.Engine.ReconcileOrderReport(armed, []);
+        var order = Assert.IsType<TrailingStopMarketOrder>(Assert.Single(h.Cache.Orders()));
+        Assert.True(order.IsActivated);
+        Assert.Equal(armed.TriggerPrice, order.TriggerPrice);
+
+        var unarmed = Report("V-TN", OrderStatus.Accepted, "0.100", "0.000", "T-N", OrderSide.Sell,
+            OrderType.TrailingStopMarket, price: null);
+        h.Engine.ReconcileOrderReport(unarmed, []);
+        var waiting = Assert.IsType<TrailingStopMarketOrder>(h.Cache.Order(unarmed.ClientOrderId!.Value));
+        Assert.False(waiting.IsActivated);
+        Assert.Null(waiting.TriggerPrice);
     }
 
     [Fact]
