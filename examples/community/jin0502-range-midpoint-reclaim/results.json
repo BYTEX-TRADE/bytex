@@ -1,0 +1,397 @@
+{
+ "base": {
+  "trades": 265,
+  "wins": 93,
+  "losses": 172,
+  "win_rate_pct": 35.1,
+  "final_balance": 116031.19,
+  "pnl": 16031.19,
+  "pnl_pct": 16.03,
+  "max_drawdown": 16498.77,
+  "profit_factor": 1.2,
+  "exit_reasons": {
+   "stop": 168,
+   "target": 71,
+   "time": 25,
+   "end": 1
+  },
+  "blocks": [
+   {
+    "bars": "0-1999",
+    "regime": "trend-up",
+    "trades": 18,
+    "pnl": 13282.96
+   },
+   {
+    "bars": "2000-3999",
+    "regime": "chop",
+    "trades": 18,
+    "pnl": 2991.18
+   },
+   {
+    "bars": "4000-5999",
+    "regime": "trend-down",
+    "trades": 30,
+    "pnl": -4339.77
+   },
+   {
+    "bars": "6000-7999",
+    "regime": "volatile-chop",
+    "trades": 42,
+    "pnl": -3238.0
+   },
+   {
+    "bars": "8000-9999",
+    "regime": "trend-up",
+    "trades": 23,
+    "pnl": 12789.96
+   },
+   {
+    "bars": "10000-11999",
+    "regime": "chop",
+    "trades": 18,
+    "pnl": -28.69
+   },
+   {
+    "bars": "12000-13999",
+    "regime": "trend-down",
+    "trades": 27,
+    "pnl": -9899.46
+   },
+   {
+    "bars": "14000-15999",
+    "regime": "volatile-chop",
+    "trades": 47,
+    "pnl": -2291.77
+   },
+   {
+    "bars": "16000-17999",
+    "regime": "trend-up",
+    "trades": 23,
+    "pnl": 8298.85
+   },
+   {
+    "bars": "18000-19999",
+    "regime": "chop",
+    "trades": 19,
+    "pnl": -1534.08
+   }
+  ]
+ },
+ "ema6": {
+  "trades": 274,
+  "wins": 94,
+  "losses": 180,
+  "win_rate_pct": 34.3,
+  "final_balance": 112159.3,
+  "pnl": 12159.3,
+  "pnl_pct": 12.16,
+  "max_drawdown": 14990.5,
+  "profit_factor": 1.15,
+  "exit_reasons": {
+   "stop": 176,
+   "target": 70,
+   "time": 27,
+   "end": 1
+  },
+  "blocks": [
+   {
+    "bars": "0-1999",
+    "regime": "trend-up",
+    "trades": 18,
+    "pnl": 13282.96
+   },
+   {
+    "bars": "2000-3999",
+    "regime": "chop",
+    "trades": 22,
+    "pnl": 1813.63
+   },
+   {
+    "bars": "4000-5999",
+    "regime": "trend-down",
+    "trades": 31,
+    "pnl": -4766.31
+   },
+   {
+    "bars": "6000-7999",
+    "regime": "volatile-chop",
+    "trades": 49,
+    "pnl": -6335.88
+   },
+   {
+    "bars": "8000-9999",
+    "regime": "trend-up",
+    "trades": 23,
+    "pnl": 12296.91
+   },
+   {
+    "bars": "10000-11999",
+    "regime": "chop",
+    "trades": 18,
+    "pnl": 167.74
+   },
+   {
+    "bars": "12000-13999",
+    "regime": "trend-down",
+    "trades": 27,
+    "pnl": -9492.04
+   },
+   {
+    "bars": "14000-15999",
+    "regime": "volatile-chop",
+    "trades": 46,
+    "pnl": -1750.67
+   },
+   {
+    "bars": "16000-17999",
+    "regime": "trend-up",
+    "trades": 21,
+    "pnl": 8471.02
+   },
+   {
+    "bars": "18000-19999",
+    "regime": "chop",
+    "trades": 19,
+    "pnl": -1528.05
+   }
+  ]
+ },
+ "ema12": {
+  "trades": 255,
+  "wins": 88,
+  "losses": 167,
+  "win_rate_pct": 34.5,
+  "final_balance": 115189.8,
+  "pnl": 15189.8,
+  "pnl_pct": 15.19,
+  "max_drawdown": 14395.85,
+  "profit_factor": 1.19,
+  "exit_reasons": {
+   "stop": 161,
+   "target": 70,
+   "time": 23,
+   "end": 1
+  },
+  "blocks": [
+   {
+    "bars": "0-1999",
+    "regime": "trend-up",
+    "trades": 18,
+    "pnl": 13413.98
+   },
+   {
+    "bars": "2000-3999",
+    "regime": "chop",
+    "trades": 17,
+    "pnl": 3723.35
+   },
+   {
+    "bars": "4000-5999",
+    "regime": "trend-down",
+    "trades": 29,
+    "pnl": -3891.12
+   },
+   {
+    "bars": "6000-7999",
+    "regime": "volatile-chop",
+    "trades": 41,
+    "pnl": -4444.34
+   },
+   {
+    "bars": "8000-9999",
+    "regime": "trend-up",
+    "trades": 24,
+    "pnl": 10490.79
+   },
+   {
+    "bars": "10000-11999",
+    "regime": "chop",
+    "trades": 17,
+    "pnl": 197.17
+   },
+   {
+    "bars": "12000-13999",
+    "regime": "trend-down",
+    "trades": 25,
+    "pnl": -8801.04
+   },
+   {
+    "bars": "14000-15999",
+    "regime": "volatile-chop",
+    "trades": 42,
+    "pnl": -1584.41
+   },
+   {
+    "bars": "16000-17999",
+    "regime": "trend-up",
+    "trades": 24,
+    "pnl": 7947.42
+   },
+   {
+    "bars": "18000-19999",
+    "regime": "chop",
+    "trades": 18,
+    "pnl": -1862.0
+   }
+  ]
+ },
+ "don20": {
+  "trades": 322,
+  "wins": 103,
+  "losses": 219,
+  "win_rate_pct": 32.0,
+  "final_balance": 104667.31,
+  "pnl": 4667.31,
+  "pnl_pct": 4.67,
+  "max_drawdown": 25958.58,
+  "profit_factor": 1.05,
+  "exit_reasons": {
+   "stop": 215,
+   "target": 80,
+   "time": 26,
+   "end": 1
+  },
+  "blocks": [
+   {
+    "bars": "0-1999",
+    "regime": "trend-up",
+    "trades": 27,
+    "pnl": 17430.34
+   },
+   {
+    "bars": "2000-3999",
+    "regime": "chop",
+    "trades": 19,
+    "pnl": 4201.03
+   },
+   {
+    "bars": "4000-5999",
+    "regime": "trend-down",
+    "trades": 38,
+    "pnl": -8458.71
+   },
+   {
+    "bars": "6000-7999",
+    "regime": "volatile-chop",
+    "trades": 58,
+    "pnl": -7393.95
+   },
+   {
+    "bars": "8000-9999",
+    "regime": "trend-up",
+    "trades": 28,
+    "pnl": 11932.1
+   },
+   {
+    "bars": "10000-11999",
+    "regime": "chop",
+    "trades": 19,
+    "pnl": 544.04
+   },
+   {
+    "bars": "12000-13999",
+    "regime": "trend-down",
+    "trades": 34,
+    "pnl": -11239.47
+   },
+   {
+    "bars": "14000-15999",
+    "regime": "volatile-chop",
+    "trades": 53,
+    "pnl": -9318.14
+   },
+   {
+    "bars": "16000-17999",
+    "regime": "trend-up",
+    "trades": 26,
+    "pnl": 7551.25
+   },
+   {
+    "bars": "18000-19999",
+    "regime": "chop",
+    "trades": 20,
+    "pnl": -581.15
+   }
+  ]
+ },
+ "don40": {
+  "trades": 227,
+  "wins": 81,
+  "losses": 146,
+  "win_rate_pct": 35.7,
+  "final_balance": 115191.95,
+  "pnl": 15191.95,
+  "pnl_pct": 15.19,
+  "max_drawdown": 12980.82,
+  "profit_factor": 1.22,
+  "exit_reasons": {
+   "stop": 143,
+   "target": 62,
+   "time": 21,
+   "end": 1
+  },
+  "blocks": [
+   {
+    "bars": "0-1999",
+    "regime": "trend-up",
+    "trades": 13,
+    "pnl": 8834.63
+   },
+   {
+    "bars": "2000-3999",
+    "regime": "chop",
+    "trades": 15,
+    "pnl": 1476.55
+   },
+   {
+    "bars": "4000-5999",
+    "regime": "trend-down",
+    "trades": 25,
+    "pnl": -3441.84
+   },
+   {
+    "bars": "6000-7999",
+    "regime": "volatile-chop",
+    "trades": 37,
+    "pnl": -2431.47
+   },
+   {
+    "bars": "8000-9999",
+    "regime": "trend-up",
+    "trades": 22,
+    "pnl": 12786.64
+   },
+   {
+    "bars": "10000-11999",
+    "regime": "chop",
+    "trades": 17,
+    "pnl": 166.14
+   },
+   {
+    "bars": "12000-13999",
+    "regime": "trend-down",
+    "trades": 27,
+    "pnl": -9567.97
+   },
+   {
+    "bars": "14000-15999",
+    "regime": "volatile-chop",
+    "trades": 35,
+    "pnl": 46.67
+   },
+   {
+    "bars": "16000-17999",
+    "regime": "trend-up",
+    "trades": 20,
+    "pnl": 8765.42
+   },
+   {
+    "bars": "18000-19999",
+    "regime": "chop",
+    "trades": 16,
+    "pnl": -1442.81
+   }
+  ]
+ }
+}
