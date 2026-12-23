@@ -1,6 +1,8 @@
+using System.Reflection;
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
+using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 
 namespace Bytex.Backtest.Tests;
@@ -185,5 +187,44 @@ public sealed class MarketOrderMatchingTests
             .Run();
 
         Assert.Equal(sim.Px(100.10m), sim.SingleFill(order!).LastPx);
+    }
+
+    [Fact]
+    public void FillMarket_rejection_cleans_up_working_state_for_triggered_stop_orders()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        var exchange = sim.Exchange;
+        var enginesField = typeof(SimulatedExchange).GetField("_engines", BindingFlags.NonPublic | BindingFlags.Instance);
+        var engines = (Dictionary<MarketKey, OrderMatchingEngine>)enginesField!.GetValue(exchange)!;
+        OrderMatchingEngine engine = engines[sim.Id];
+
+        var ordersField = typeof(OrderMatchingEngine).GetField("_orders", BindingFlags.NonPublic | BindingFlags.Instance);
+        var orders = (List<Order>)ordersField!.GetValue(engine)!;
+
+        var triggeredField = typeof(OrderMatchingEngine).GetField("_triggered", BindingFlags.NonPublic | BindingFlags.Instance);
+        var triggered = (HashSet<ClientOrderId>)triggeredField!.GetValue(engine)!;
+
+        var trailingField = typeof(OrderMatchingEngine).GetField("_trailingTriggers", BindingFlags.NonPublic | BindingFlags.Instance);
+        var trailing = (Dictionary<ClientOrderId, decimal>)trailingField!.GetValue(engine)!;
+
+        var order = sim.Strategy.Orders.TrailingStopMarket(sim.Id, OrderSide.Buy, sim.Qty(1m), trailingOffset: 5m, triggerPrice: sim.Px(100m));
+        orders.Add(order);
+        triggered.Add(order.ClientOrderId);
+        trailing[order.ClientOrderId] = 100m;
+
+        // Verify pre-conditions
+        Assert.Contains(order, orders);
+        Assert.Contains(order.ClientOrderId, triggered);
+        Assert.True(trailing.ContainsKey(order.ClientOrderId));
+
+        // When opposite ask is null, FillMarket rejects the order for "no market price available"
+        var fillMarketMethod = typeof(OrderMatchingEngine).GetMethod("FillMarket", BindingFlags.NonPublic | BindingFlags.Instance);
+        fillMarketMethod!.Invoke(engine, [order, LiquiditySide.Taker, null]);
+
+        // Prior to the fix, FillMarket removed order from _orders directly without calling Close(order),
+        // leaking zombie state in _triggered and _trailingTriggers.
+        Assert.DoesNotContain(order, orders);
+        Assert.DoesNotContain(order.ClientOrderId, triggered);
+        Assert.False(trailing.ContainsKey(order.ClientOrderId));
     }
 }

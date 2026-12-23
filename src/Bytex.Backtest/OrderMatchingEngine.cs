@@ -1239,7 +1239,7 @@ internal sealed class OrderMatchingEngine
         decimal? opposite = order.IsBuy ? _ask : _bid;
         if (opposite is null)
         {
-            _orders.Remove(order);
+            Close(order);
             _host.OnRejected(order, "no market price available", _now);
             return;
         }
