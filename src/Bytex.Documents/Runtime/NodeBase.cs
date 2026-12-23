@@ -38,25 +38,40 @@ internal abstract class NodeBase : INodeEvaluator
 
         decimal? price = null;
         UnixNanos time = default;
-        if (Services.Cache.TradeTick(key) is { } trade && trade.EventTime <= ctx.EventTime)
+        UnixNanos frameTime = ctx.EventTime;
+        // Windows are in arrival order. Strict comparisons keep trades ahead of quotes, then bars on ties.
+        bool Newer(UnixNanos candidate) => candidate <= frameTime && (price is null || candidate > time);
+
+        for (int i = 0; Services.Cache.TradeTick(key, i) is { } trade; i++)
         {
-            price = trade.Price.Value;
-            time = trade.EventTime;
+            if (Newer(trade.EventTime))
+            {
+                price = trade.Price.Value;
+                time = trade.EventTime;
+                if (time == frameTime) { return price; }
+            }
         }
 
-        if (Services.Cache.QuoteTick(key) is { } quote && quote.EventTime <= ctx.EventTime && (price is null || quote.EventTime > time))
+        for (int i = 0; Services.Cache.QuoteTick(key, i) is { } quote; i++)
         {
-            price = (quote.Bid.Value + quote.Ask.Value) / 2m;
-            time = quote.EventTime;
+            if (Newer(quote.EventTime))
+            {
+                price = (quote.Bid.Value + quote.Ask.Value) / 2m;
+                time = quote.EventTime;
+                if (time == frameTime) { return price; }
+            }
         }
 
         foreach (var series in Services.Cache.CandleSeriesDefinitions(key))
         {
-            if (Services.Cache.Bar(series) is { IsRevision: false } bar && bar.EventTime <= ctx.EventTime &&
-                (price is null || bar.EventTime > time))
+            for (int i = 0; Services.Cache.Bar(series, i) is { } bar; i++)
             {
-                price = bar.Close.Value;
-                time = bar.EventTime;
+                if (!bar.IsRevision && Newer(bar.EventTime))
+                {
+                    price = bar.Close.Value;
+                    time = bar.EventTime;
+                    if (time == frameTime) { return price; }
+                }
             }
         }
 

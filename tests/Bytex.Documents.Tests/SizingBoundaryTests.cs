@@ -1,5 +1,6 @@
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -141,6 +142,64 @@ public sealed class SizingBoundaryTests
         var order = h.Create("act.order", new { sizing = new { value = 10000m } });
         h.Eval(order, 1, new() { ["trigger"] = true });
         Assert.Equal(tiered ? 999.999m : 4975m, Assert.Single(h.Orders).Quantity.Value);
+    }
+
+    [Theory]
+    [InlineData("forming")]
+    [InlineData("bar")]
+    [InlineData("trade")]
+    [InlineData("quote")]
+    public void Secondary_sizing_uses_the_latest_eligible_event_even_when_updates_arrive_out_of_order(string source)
+    {
+        using NodeHarness primary = new();
+        using NodeHarness h = new(Perp());
+        foreach (var candle in new[] { h.Candle(2, 2000m), h.Candle(1, 1000m), h.Candle(3, 4000m) })
+        {
+            var time = candle.EventTime;
+            switch (source)
+            {
+                case "quote":
+                    h.Store.AddQuoteTick(new QuoteTick(h.Market.Id, candle.Close, candle.Close, candle.Volume, candle.Volume, time, time));
+                    break;
+                case "trade":
+                    h.Store.AddTradeTick(new TradeTick(h.Market.Id, candle.Close, candle.Volume, AggressorSide.Buyer,
+                        new TradeId(time.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)), time, time));
+                    break;
+                default:
+                    h.Store.AddBar(candle with { IsRevision = source == "forming" && candle.Close.Value == 4000m });
+                    break;
+            }
+        }
+
+        var order = h.Create("act.order", new { sizing = new { mode = "notional", value = 1000m } });
+        h.Eval(order, 3, new() { ["trigger"] = true }, primary.Candle(source == "forming" ? 3 : 2, 50000m));
+
+        var submitted = Assert.Single(h.Orders);
+        Assert.Equal(2000m, submitted.InitEvent.SizingReferencePrice);
+        Assert.Equal(0.5m, submitted.Quantity.Value);
+    }
+
+    [Theory]
+    [InlineData(true, 2000)]
+    [InlineData(false, 2500)]
+    public void Equal_secondary_event_times_prefer_trades_then_quotes_then_bars(bool withTrade, decimal expected)
+    {
+        using NodeHarness primary = new();
+        using NodeHarness h = new(Perp());
+        var bar = h.Candle(2, 3000m);
+        var time = bar.EventTime;
+        h.Store.AddBar(bar);
+        h.Store.AddQuoteTick(new QuoteTick(h.Market.Id, h.Market.MakePrice(2499m), h.Market.MakePrice(2501m),
+            bar.Volume, bar.Volume, time, time));
+        if (withTrade)
+        {
+            h.Store.AddTradeTick(new TradeTick(h.Market.Id, h.Market.MakePrice(2000m), bar.Volume,
+                AggressorSide.Buyer, new TradeId("T"), time, time));
+        }
+
+        var order = h.Create("act.order", new { sizing = new { mode = "notional", value = 1000m } });
+        h.Eval(order, 3, new() { ["trigger"] = true }, primary.Candle(3, 50000m));
+        Assert.Equal(expected, Assert.Single(h.Orders).InitEvent.SizingReferencePrice);
     }
 
     [Theory]
