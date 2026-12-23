@@ -1,0 +1,9 @@
+Backtest vwap-stretch-fade (BACKTESTER-001)
+  Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-14T21:20:00.0000000Z
+  Iterations:  20000 in 1.060s
+  Orders:      136   Positions: 58 (closed 58, open 0)
+  Win rate:    29.3 %   Winners: 17   Losers: 41   Avg duration: 00:20:43.4482758
+  [USDT] start 1,000,000.00  end 999,163.68  pnl -836.32 (-0.08%)  realized -836.32  unrealized 0.00  fees 758.76
+           max drawdown 877.78 (0.09%)  sharpe -11.05  sortino -9.30  profit factor 0.22  expectancy -14.42
+  [BTC] start 10.00  end 10.00  pnl 0.00 (0.00%)  realized 0.00  unrealized 0.00  fees 0.00
+           max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
