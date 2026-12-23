@@ -46,6 +46,27 @@ public sealed class OrderEmulationTests
         Assert.Equal(1m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_bid_ask_stop_is_released_when_the_book_reaches_it_and_no_quote_was_ever_sent(bool emulated)
+    {
+        // A strategy fed by the order book alone: the book is the bid and the ask. The venue's own stop judges its
+        // trigger on the book, and the same stop triggered here has to judge it on the same prices.
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), NoStopsAtTheVenue);
+        sim.BookSnapshot(1000, 49_999.0m, 50_000.0m, 5m, 3)
+            .At(1500, s => s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(51_000m),
+                triggerType: TriggerType.BidAsk, emulationTrigger: emulated ? TriggerType.BidAsk : TriggerType.Default)))
+            .BookSnapshot(2000, 50_499.0m, 50_500.0m, 5m, 3)
+            .BookSnapshot(3000, 51_099.0m, 51_100.0m, 5m, 3)
+            .Run();
+
+        Order order = Assert.Single(sim.Engine.TradingRuntime.Cache.Orders());
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal(1m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
+        Assert.Equal(51_100m, Assert.Single(sim.Events.OfType<OrderFilled>()).LastPx.Value);
+    }
+
     [Fact]
     public void Nothing_reaches_the_venue_while_the_market_stays_away_from_the_trigger()
     {

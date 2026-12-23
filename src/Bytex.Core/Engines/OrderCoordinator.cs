@@ -548,8 +548,10 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     // ----- Order emulation -----
 
     /// <summary>What the emulator listens to: everything that carries a price a local trigger can be judged against.</summary>
+    // The order book is one of them: its best bid and ask are what a BidAsk trigger reads when the strategy is fed
+    // the book rather than quotes.
     private static readonly string[] EmulationTopics =
-        [Topics.AllQuotes, Topics.AllTrades, Topics.AllBars, Topics.AllMarkPrices, Topics.AllIndexPrices];
+        [Topics.AllQuotes, Topics.AllTrades, Topics.AllBars, Topics.AllMarkPrices, Topics.AllIndexPrices, "data.book.deltas.*", "data.book.snapshots.*"];
 
     /// <summary>The orders held here instead of at the venue, by the instrument whose price will release them.</summary>
     private readonly Dictionary<MarketKey, HashSet<ClientOrderId>> _emulated = new();
@@ -638,6 +640,8 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             Bar bar => bar.CandleSeries.MarketKey,
             MarkPriceUpdate mark => mark.MarketKey,
             IndexPriceUpdate index => index.MarketKey,
+            OrderBookDeltas deltas => deltas.MarketKey,
+            OrderBook book => book.MarketKey,
             _ => null,
         };
 
@@ -708,7 +712,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         Price? seen = order.EmulationTrigger switch
         {
             TriggerType.LastPrice => _cache.Price(id, PriceType.Last),
-            TriggerType.BidAsk => _cache.QuoteTick(id)?.ExtractPrice(order.IsBuy ? PriceType.Ask : PriceType.Bid),
+            TriggerType.BidAsk => Side(id, order.IsBuy),
             TriggerType.MarkPrice => _cache.MarkPrice(id)?.Value,
             TriggerType.IndexPrice => _cache.IndexPrice(id)?.Value,
             _ => null,
@@ -723,6 +727,23 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             ? order.IsBuy ? price.Value >= trigger.Value : price.Value <= trigger.Value
             : order.IsBuy ? price.Value <= trigger.Value : price.Value >= trigger.Value;
         return reached ? price : null;
+    }
+
+    /// <summary>
+    /// The side of the market an order would have to cross - the ask for a buy, the bid for a sell - from whichever of
+    /// the quote and the order book is newer. A strategy fed the book alone has no quote, and its book is its bid and ask.
+    /// </summary>
+    private Price? Side(MarketKey id, bool buy)
+    {
+        QuoteTick? quote = _cache.QuoteTick(id);
+        OrderBook? book = _cache.OrderBook(id);
+        Price? fromBook = buy ? book?.BestAskPrice : book?.BestBidPrice;
+        if (fromBook is not null && (quote is null || book!.TsLast > quote.Value.EventTime))
+        {
+            return fromBook;
+        }
+
+        return quote?.ExtractPrice(buy ? PriceType.Ask : PriceType.Bid);
     }
 
     /// <summary>
