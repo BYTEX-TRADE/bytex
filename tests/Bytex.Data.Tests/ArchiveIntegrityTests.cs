@@ -104,6 +104,28 @@ public sealed class ArchiveIntegrityTests
         Assert.Equal(new[] { "first", "second" }, ids);
     }
 
+    [Fact]
+    public async Task Streaming_overlapping_segments_with_boundary_tie_throws_instead_of_reversing_publication_order()
+    {
+        MarketArchive archive = new(new MemoryObjectStore());
+        await archive.WriteTradeTicksAsync([Sample.Trade(10, "first")]);
+        await archive.WriteTradeTicksAsync([Sample.Trade(5), Sample.Trade(10, "second")]);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await foreach (var _ in archive.StreamTradeTicksAsync(Sample.Btc, Sample.At(6), Sample.At(10)))
+            {
+            }
+        });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await foreach (var _ in archive.StreamTradeTicksAsync(Sample.Btc))
+            {
+            }
+        });
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
