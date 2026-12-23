@@ -1,4 +1,4 @@
-using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 
 namespace Bytex.Indicators;
 
@@ -28,7 +28,7 @@ public sealed class WilliamsPercentR : Indicator
 
     public decimal Value { get; private set; }
 
-    protected override void UpdateRaw(decimal value) => UpdateBar(value, value, value);
+    public override void UpdateRaw(decimal value) => UpdateBar(value, value, value);
 
     public override void Update(Bar bar) => UpdateBar(bar.High.Value, bar.Low.Value, bar.Close.Value);
 
