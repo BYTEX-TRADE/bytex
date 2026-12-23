@@ -1,0 +1,97 @@
+{
+  "schemaVersion": "2.0",
+  "id": "keltner-mfi-pullback",
+  "name": "Keltner MFI Trend Pullback",
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "macroEmaPeriod", "type": "int", "value": "200", "min": "50", "max": "500" },
+    { "name": "keltnerPeriod", "type": "int", "value": "20", "min": "5", "max": "100" },
+    { "name": "keltnerMult", "type": "decimal", "value": "1.0", "min": "0.5", "max": "4.0" },
+    { "name": "atrPeriod", "type": "int", "value": "14", "min": "5", "max": "100" },
+    { "name": "mfiPeriod", "type": "int", "value": "14", "min": "5", "max": "50" },
+    { "name": "mfiMax", "type": "decimal", "value": "45", "min": "10", "max": "60" },
+    { "name": "adxPeriod", "type": "int", "value": "14", "min": "5", "max": "50" },
+    { "name": "adxMin", "type": "decimal", "value": "15", "min": "5", "max": "50" },
+    { "name": "cooldownBars", "type": "int", "value": "45", "min": "1", "max": "500" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "macroEma", "type": "ind.ema", "params": { "period": { "$param": "macroEmaPeriod" } } },
+    { "id": "kc", "type": "ind.keltner", "params": { "period": { "$param": "keltnerPeriod" }, "k": { "$param": "keltnerMult" }, "atrPeriod": { "$param": "atrPeriod" } } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": { "$param": "mfiPeriod" } } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": { "$param": "adxPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "trendUp", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "adxStrong", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "adxMin" } } },
+    { "id": "kcPullback", "type": "cond.compare", "params": { "op": "lte" } },
+    { "id": "mfiOversold", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "mfiMax" } } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "regimeGate", "type": "cond.all", "params": {} },
+    { "id": "entryGate", "type": "cond.all", "params": {} },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": true,
+        "sizing": { "mode": "percentOfBalance", "value": "15" }
+      }
+    },
+    {
+      "id": "exit",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": "2.0" } },
+        "target": { "unit": "r", "value": "2.5" },
+        "trail": { "enabled": true, "afterR": "1.2", "to": "atr", "value": "1.5" },
+        "timeStopBars": 360
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "macroEma:bars" },
+    { "from": "bars:bars", "to": "kc:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+
+    { "from": "bars:close", "to": "trendUp:a" },
+    { "from": "macroEma:value", "to": "trendUp:b" },
+
+    { "from": "adx:value", "to": "adxStrong:a" },
+
+    { "from": "bars:close", "to": "kcPullback:a" },
+    { "from": "kc:lower", "to": "kcPullback:b" },
+
+    { "from": "mfi:value", "to": "mfiOversold:a" },
+
+    { "from": "trendUp:out", "to": "regimeGate:a" },
+    { "from": "adxStrong:out", "to": "regimeGate:b" },
+    { "from": "cooldown:ok", "to": "regimeGate:c" },
+
+    { "from": "regimeGate:out", "to": "entryGate:a" },
+    { "from": "kcPullback:out", "to": "entryGate:b" },
+    { "from": "mfiOversold:out", "to": "entryGate:c" },
+
+    { "from": "entryGate:out", "to": "buy:trigger" },
+
+    { "from": "buy:position", "to": "exit:position" },
+    { "from": "atr:value", "to": "exit:atr" }
+  ]
+}
