@@ -214,12 +214,15 @@ public sealed class KrakenDataClient : DataClientBase
 
                 return;
 
+            // The ticker is pushed on every trade unless asked otherwise, and the best bid and ask move between trades
+            // with nothing sent - so it is asked for on every change of the best bid or offer instead.
             case SubscribeQuoteTicks q:
                 Add(Key(KrakenStream.TickerChannel, q.MarketKey), new
                 {
                     channel = KrakenStream.TickerChannel,
                     event_trigger = "bbo",
                     symbol = new[] { Raw(q.MarketKey) },
+                    event_trigger = "bbo",
                 });
                 break;
 

@@ -230,6 +230,23 @@ public sealed class KrakenDataClientTests
     }
 
     [Fact]
+    public async Task A_quote_subscription_asks_for_a_ticker_on_every_change_of_the_best_bid_or_ask()
+    {
+        // The ticker channel's event_trigger decides what pushes an update, and it defaults to "trades": the
+        // venue's own acknowledgement of a plain subscription reads "event_trigger":"trades". Measured on ALGO/EUR
+        // on 2026-12-15: over fifteen seconds a plain subscription sent its snapshot and nothing else while the best
+        // bid and ask moved, and the same subscription with "bbo" sent hundreds of updates. Without it a quote is
+        // the book as it stood at the last trade.
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+
+        await rig.Client.SubscribeAsync(Commands.Quotes(_btc), CancellationToken.None);
+        JsonElement parameters = (await rig.NextRequestAsync()).GetProperty("params");
+
+        Assert.Equal("ticker", parameters.Str("channel"));
+        Assert.Equal("bbo", parameters.Str("event_trigger"));
+    }
+
+    [Fact]
     public async Task A_spot_trade_carries_the_takers_side_and_the_venues_trade_id()
     {
         await using SpotRig rig = await new SpotRig().ConnectAsync();
