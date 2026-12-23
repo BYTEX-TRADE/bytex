@@ -104,6 +104,27 @@ public sealed class FetchInstrumentsCommandTests
         Assert.Empty(new MarketArchive(catalog).Instruments());
     }
 
+    [Theory]
+    [InlineData("BYBIT", 403, "/v5/market/instruments-info")]
+    [InlineData("BINANCE", 451, "/api/v3/exchangeInfo")]
+    public async Task A_refused_catalog_request_reports_the_route_without_the_query_or_the_response(
+        string venueName, int status, string path)
+    {
+        using TempDirectory temp = new();
+        await using LoopbackServer venue = new(_ => StubResponse.Error(status, "untrusted venue detail"));
+        string catalog = temp.Combine("catalog");
+
+        CliResult result = await CliRunner.RunAsync(["catalog", "fetch-instruments", "--path", catalog, "--venue", venueName, "--base-url", venue.HttpBase]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains($"{venueName} catalog fetch failed: GET {path} returned {status}", result.StdErr, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unhandled exception", result.AllOutput, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(" at Bytex.", result.AllOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("untrusted venue detail", result.AllOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("?category", result.StdErr, StringComparison.Ordinal);
+        Assert.Empty(new MarketArchive(catalog).Instruments());
+    }
+
     private const string KucoinContracts = """
         {"code":"200000","data":[
           {"symbol":"XBTUSDTM","type":"FFWCSX","status":"Open","baseCurrency":"XBT","quoteCurrency":"USDT","settleCurrency":"USDT",
