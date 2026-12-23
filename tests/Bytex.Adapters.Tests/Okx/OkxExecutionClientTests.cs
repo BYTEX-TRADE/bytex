@@ -780,6 +780,25 @@ public sealed class OkxExecutionClientTests
     }
 
     [Fact]
+    public async Task Filled_spot_market_reports_express_quote_sized_orders_in_executed_base_units()
+    {
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+        rig.Routes.On("GET", OrderPath, OkxPayloads.Envelope("""
+            [{"instType":"SPOT","instId":"BTC-USDT","ordId":"123","clOrdId":"O1","ordType":"market",
+              "side":"buy","state":"filled","tgtCcy":"quote_ccy","sz":"100","accFillSz":"0.002",
+              "avgPx":"50000","px":"","cTime":"1700000000000","uTime":"1700000000100"}]
+            """));
+
+        var report = await rig.Client.GenerateOrderStatusReportAsync(_pair, null, new VenueOrderId("123"), CancellationToken.None);
+        Assert.NotNull(report);
+        Assert.Equal(OrderStatus.Filled, report.OrderStatus);
+        Assert.Equal(.002m, report.FilledQuantity.Value);
+        Assert.Equal(.002m, report.Quantity.Value);
+        Assert.True(report.LeavesQuantity.IsZero);
+    }
+
+    [Fact]
     public async Task A_fill_report_negates_the_venues_fee_and_names_the_engines_order()
     {
         await using Rig rig = new();

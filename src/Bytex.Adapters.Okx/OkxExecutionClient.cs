@@ -1076,7 +1076,6 @@ public sealed class OkxExecutionClient : ExecutionClientBase
 
         string ordType = o.Str("ordType");
         decimal price = o.Dec("px");
-        Quantity size = OkxVenue.FromVenueSize(instrument, o.Dec("sz"));
         Quantity filled = OkxVenue.FromVenueSize(instrument, o.Dec("accFillSz"));
 
         OrderStatus status = o.Str("state") switch
@@ -1087,6 +1086,13 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             "canceled" or "mmp_canceled" => OrderStatus.Canceled,
             _ => filled.Value > 0m ? OrderStatus.PartiallyFilled : OrderStatus.Accepted,
         };
+
+        // A quote-sized spot market order reports its budget in sz. Only the final
+        // cumulative fill establishes the total base quantity for reconciliation.
+        Quantity size = IsSpot && ordType == "market" && status == OrderStatus.Filled && filled.Value > 0m
+            && o.Str("tgtCcy") == OkxVenue.SizeInQuoteCurrency
+            ? filled
+            : OkxVenue.FromVenueSize(instrument, o.Dec("sz"));
 
         UnixNanos created = o.Filled("cTime") ? o.Ms("cTime") : Clock.Timestamp;
         return new OrderStatusReport(
