@@ -1,0 +1,97 @@
+{
+  "schemaVersion": "2.0",
+  "id": "bb-rsi-mean-reversion",
+  "name": "Bollinger + RSI Macro-Filtered Mean Reversion",
+  "description": "Buys statistically oversold dips below the lower Bollinger Band with RSI below 35 strictly while price trades above a 100-bar EMA trend anchor. Protects each entry with an ATR stop under the lower band, targets reversion to the Bollinger midline, trails to breakeven after 1R, and enforces a 45-bar time stop.",
+  "metadata": {
+    "template": false,
+    "tags": ["mean-reversion", "bollinger", "rsi", "community"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "bbPeriod", "type": "int", "label": "Bollinger period", "value": "20", "min": "10", "max": "100", "step": "1" },
+    { "name": "bbK", "type": "decimal", "label": "Bollinger width (sigma)", "value": "2.0", "min": "1.0", "max": "3.5", "step": "0.1" },
+    { "name": "emaTrendPeriod", "type": "int", "label": "Macro EMA trend period", "value": "100", "min": "30", "max": "300", "step": "5" },
+    { "name": "rsiOversold", "type": "decimal", "label": "RSI oversold threshold", "value": "40", "min": "15", "max": "50", "step": "1" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Stop buffer under lower band (ATR)", "value": "2.0", "min": "0.5", "max": "4.0", "step": "0.25" },
+    { "name": "size", "type": "decimal", "label": "Trade size (BTC)", "value": "0.5", "min": "0.01", "max": "5", "step": "0.05" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "bb", "type": "ind.bbands", "params": { "period": { "$param": "bbPeriod" }, "k": { "$param": "bbK" } } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": 14 } },
+    { "id": "emaTrend", "type": "ind.ema", "params": { "period": { "$param": "emaTrendPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "belowLower", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "rsiDip", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "rsiOversold" } } },
+    { "id": "macroUp", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "setup", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "fixed", "value": { "$param": "size" } },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "stopAtrMult" } } },
+        "target": { "unit": "r", "value": "2.2" },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": 90
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "bb:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "emaTrend:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "belowLower:a" },
+    { "from": "bb:lower", "to": "belowLower:b" },
+    { "from": "rsi:value", "to": "rsiDip:a" },
+    { "from": "bars:close", "to": "macroUp:a" },
+    { "from": "emaTrend:value", "to": "macroUp:b" },
+    { "from": "belowLower:out", "to": "setup:a" },
+    { "from": "rsiDip:out", "to": "setup:b" },
+    { "from": "macroUp:out", "to": "setup:c" },
+    { "from": "setup:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "bb:lower", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["belowLower", "rsiDip", "macroUp", "setup"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}

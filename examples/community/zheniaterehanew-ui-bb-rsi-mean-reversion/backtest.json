@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "bb-rsi-mean-reversion",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Bollinger + RSI Macro-Filtered Mean Reversion",
+      "payload": {
+        "documentPath": "examples/community/zheniaterehanew-ui-bb-rsi-mean-reversion/strategy.json",
+        "strategyId": "BbRsiMeanRev-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
