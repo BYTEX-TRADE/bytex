@@ -14,7 +14,7 @@
   ],
   "data": [
     {
-      "catalogPath": "./catalog",
+      "catalogPath": "examples/community/wuge-xu-quiet-trend-loud-volume/catalog",
       "dataKind": "bars",
       "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/5/last/provider"
     }
@@ -24,7 +24,7 @@
       "providerId": "bytex.document",
       "name": "Quiet Trend, Loud Volume",
       "payload": {
-        "documentPath": "./strategy.json",
+        "documentPath": "examples/community/wuge-xu-quiet-trend-loud-volume/strategy.json",
         "strategyId": "quiet-trend-loud-volume",
         "parameterOverrides": {
           "fastPeriod": 34,
@@ -41,5 +41,5 @@
       }
     }
   ],
-  "outputDirectory": "./reports"
+  "outputDirectory": "examples/community/wuge-xu-quiet-trend-loud-volume/reports"
 }
