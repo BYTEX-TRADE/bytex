@@ -365,6 +365,13 @@ public sealed class GateDataClient : DataClientBase
             return;
         }
 
+        // An empty side arrives as an empty price string, which reads as 0. A book with no bid or no ask is not a
+        // quote, as the depth snapshot path already treats it.
+        if (d.Dec("b") <= 0m || d.Dec("a") <= 0m || d.Dec("B") <= 0m || d.Dec("A") <= 0m)
+        {
+            return;
+        }
+
         HandleData(new QuoteTick(
             instrument.Id,
             instrument.MakePrice(d.Dec("b")),
