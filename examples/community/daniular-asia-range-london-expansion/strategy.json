@@ -1,0 +1,330 @@
+{
+  "schemaVersion": "2.0",
+  "id": "daniular-asia-range-london-expansion",
+  "name": "Asia range, London expansion",
+  "description": "On BTC-USDT 1h bars, the eight completed bars before 08:00 UTC are treated as the Asia session range. During the 08:00-12:00 UTC London window, buy only a close that breaks above that range while price is above the daily VWAP and the Asia range was compressed relative to ATR (range width below a multiple of ATR14). One trade attempt per London window is enforced by the phase machine plus a post-loss cooldown. Risk is 0.5% per trade with a stop below the Asia range low, a 2R target, breakeven trail after 1R, and a 12-bar time stop.",
+  "metadata": {
+    "tags": [
+      "session",
+      "breakout",
+      "vwap",
+      "community"
+    ],
+    "createdWith": "bytex documents",
+    "difficulty": "medium",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/OKX/BTC-USDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "asiaBars",
+      "type": "int",
+      "label": "Asia range bars",
+      "value": "8",
+      "min": "4",
+      "max": "12",
+      "step": "1"
+    },
+    {
+      "name": "maxWidthAtr",
+      "type": "decimal",
+      "label": "Max Asia width (x ATR14)",
+      "value": "2.5",
+      "min": "1",
+      "max": "6",
+      "step": "0.25"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop offset below range low (ATR)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "3",
+      "step": "0.1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "2",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "asiaRange",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "asiaBars"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "vwap",
+      "type": "ind.vwap"
+    },
+    {
+      "id": "widthAtr",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "compressed",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "maxWidthAtr"
+        }
+      }
+    },
+    {
+      "id": "breakout",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "aboveVwap",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "london",
+      "type": "cond.time.window",
+      "params": {
+        "from": "08:00",
+        "to": "12:00",
+        "days": "mon,tue,wed,thu,fri"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 24,
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "25"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 12
+      }
+    },
+    {
+      "id": "gate",
+      "type": "flow.gate"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "asiaRange:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "vwap:bars"
+    },
+    {
+      "from": "asiaRange:width",
+      "to": "widthAtr:a"
+    },
+    {
+      "from": "atr:value",
+      "to": "widthAtr:b"
+    },
+    {
+      "from": "widthAtr:value",
+      "to": "compressed:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "asiaRange:high",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveVwap:a"
+    },
+    {
+      "from": "vwap:value",
+      "to": "aboveVwap:b"
+    },
+    {
+      "from": "breakout:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "aboveVwap:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "compressed:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "london:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "asiaRange:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "asiaRange:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "entry:out",
+      "to": "gate:in"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "gate:enable"
+    },
+    {
+      "from": "gate:out",
+      "to": "buy:trigger"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Wait for London expansion",
+      "nodes": [
+        "breakout",
+        "aboveVwap",
+        "compressed",
+        "london",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
