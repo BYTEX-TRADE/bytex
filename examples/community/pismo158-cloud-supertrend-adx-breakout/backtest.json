@@ -1,0 +1,46 @@
+{
+  "engine": {
+    "runId": "pismo158-cloud-supertrend-adx-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Supertrend + ADX Regime Donchian Breakout",
+      "payload": {
+        "documentPath": "./examples/community/pismo158-cloud-supertrend-adx-breakout/strategy.json",
+        "strategyId": "SupertrendAdxBreakout-001",
+        "parameterOverrides": {
+          "donchianPeriod": 20,
+          "adxPeriod": 14,
+          "adxThreshold": 22,
+          "supertrendPeriod": 10,
+          "supertrendMult": 3,
+          "atrMult": 1.5,
+          "riskPct": 1,
+          "cooldownBars": 5
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
