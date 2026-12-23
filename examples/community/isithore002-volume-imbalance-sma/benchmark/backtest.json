@@ -1,0 +1,43 @@
+{
+  "engine": {
+    "runId": "fixed-time-baseline",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000 USDT",
+        "0 BTC"
+      ],
+      "probSlippage": 0,
+      "fillModelSeed": 40721
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "trades",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "VolumeImbalanceAudit.CrossStrategy",
+      "payload": {
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/computed",
+        "strategyId": "VolumeImbalance-001"
+      }
+    }
+  ],
+  "start": "2025-01-01T00:00:00Z",
+  "end": "2025-01-01T00:14:20Z",
+  "closePositionsAtEnd": true,
+  "outputDirectory": "./results/A-1"
+}
