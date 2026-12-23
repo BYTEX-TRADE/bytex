@@ -279,12 +279,26 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     private void AppendChanges(string key, IReadOnlyList<Event> events)
     {
         long count = _db.ListLength(key);
-        if (count > 0 && (count > events.Count || _db.ListLast(key) != EventSerializer.Serialize(events[(int)count - 1])))
+        if (count > 0)
         {
+            IReadOnlyList<string> stored = _db.ListRange(key);
+            if (stored.Count <= events.Count
+                && stored.SequenceEqual(events.Take(stored.Count).Select(EventSerializer.Serialize), StringComparer.Ordinal))
+            {
+                for (int i = stored.Count; i < events.Count; i++)
+                {
+                    _db.ListRightPush(key, EventSerializer.Serialize(events[i]));
+                }
+
+                return;
+            }
+
             // A second copy of a fill can put the physical tail ahead of
             // replay, even when the next event makes the two counts equal.
-            // Never replace a different or longer history with a stale one.
-            IReadOnlyList<string> stored = _db.ListRange(key);
+            // Never replace a different or longer history with a stale one, and
+            // never append onto a history that disagrees earlier than its tail:
+            // two histories can share a tail event while differing before it, so
+            // the whole stored prefix has to agree, not only its last entry.
             string[] canonical = [.. events.Select(EventSerializer.Serialize)];
             HashSet<string> seen = new(StringComparer.Ordinal);
             int next = 0;
