@@ -421,6 +421,8 @@ public static class BacktestSearchPlanner
             return fresh;
         }
 
+        // The elites are distinct points: a generation can hold one point twice (an elite carried over and a child
+        // bred back into it), and carrying it twice would drop the next best in its place.
         List<BacktestParameterSet> next = new(search.Population);
         foreach (BacktestSearchCandidate elite in usable.DistinctBy(c => Key(c.Point), StringComparer.Ordinal).Take(search.Elites))
         {
