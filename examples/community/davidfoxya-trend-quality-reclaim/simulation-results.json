@@ -1,0 +1,81 @@
+{
+  "data": "synthetic random walk, own generator/seeds; logic check only, not market performance",
+  "fee_per_side": 0.001,
+  "runs": [
+    {
+      "seed": 7,
+      "bars": 20000,
+      "trades": 51,
+      "wins": 32,
+      "win_rate": 0.627,
+      "final_balance_usdt": 103497.2,
+      "max_drawdown_usdt": 389.97,
+      "exit_reasons": {
+        "stop": 19,
+        "target": 31,
+        "breakeven": 0,
+        "time": 1
+      }
+    },
+    {
+      "seed": 11,
+      "bars": 20000,
+      "trades": 50,
+      "wins": 29,
+      "win_rate": 0.58,
+      "final_balance_usdt": 102690.8,
+      "max_drawdown_usdt": 1188.35,
+      "exit_reasons": {
+        "stop": 21,
+        "target": 29,
+        "breakeven": 0,
+        "time": 0
+      }
+    },
+    {
+      "seed": 23,
+      "bars": 20000,
+      "trades": 41,
+      "wins": 23,
+      "win_rate": 0.561,
+      "final_balance_usdt": 101842.34,
+      "max_drawdown_usdt": 384.55,
+      "exit_reasons": {
+        "stop": 18,
+        "target": 22,
+        "breakeven": 0,
+        "time": 1
+      }
+    },
+    {
+      "seed": 42,
+      "bars": 20000,
+      "trades": 43,
+      "wins": 30,
+      "win_rate": 0.698,
+      "final_balance_usdt": 103788.32,
+      "max_drawdown_usdt": 487.6,
+      "exit_reasons": {
+        "stop": 13,
+        "target": 29,
+        "breakeven": 0,
+        "time": 1
+      }
+    },
+    {
+      "seed": 101,
+      "bars": 20000,
+      "trades": 48,
+      "wins": 37,
+      "win_rate": 0.771,
+      "final_balance_usdt": 105499.26,
+      "max_drawdown_usdt": 414.47,
+      "exit_reasons": {
+        "stop": 11,
+        "target": 37,
+        "breakeven": 0,
+        "time": 0
+      }
+    }
+  ]
+}

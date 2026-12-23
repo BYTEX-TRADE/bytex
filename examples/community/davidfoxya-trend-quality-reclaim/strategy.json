@@ -1,0 +1,468 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only pullback continuation on 1-minute SIM BTCUSDT bars, tuned slow on purpose: a 240-bar regression must say the trend is rising and well explained (slope > 0, R-squared >= 0.45), price must reclaim the 120-bar EMA from below with RSI not stretched, and ATR must sit inside a sane volatility band. The stop is a wide 3 ATR so the venue's 0.1% taker fee stays a small fraction of one R instead of most of it. Risk is capped three ways: 0.5% of balance per trade with a 20% notional ceiling, a 2.5R target with breakeven trail after 1.5R and a 480-bar time stop, plus cooldown, daily-loss and max-positions guardrails.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "regression:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrRatio:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "atrRatio:b"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopDistance:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "stopDistance:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "regression:rSquared",
+      "to": "trendQuality:a"
+    },
+    {
+      "from": "regression:slope",
+      "to": "trendRising:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "ema:value",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiOk:a"
+    },
+    {
+      "from": "atrRatio:value",
+      "to": "volatilityFloor:a"
+    },
+    {
+      "from": "atrRatio:value",
+      "to": "volatilityCeiling:a"
+    },
+    {
+      "from": "trendQuality:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "trendRising:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "rsiOk:out",
+      "to": "setup:d"
+    },
+    {
+      "from": "volatilityFloor:out",
+      "to": "guardrails:a"
+    },
+    {
+      "from": "volatilityCeiling:out",
+      "to": "guardrails:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "guardrails:c"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "guardrails:d"
+    },
+    {
+      "from": "setup:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "guardrails:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "maxPositions:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "davidfoxya-trend-quality-reclaim",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "intermediate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "trend",
+      "pullback",
+      "risk-managed",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Trend-quality reclaim",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "regression",
+      "params": {
+        "period": {
+          "$param": "regressionPeriod"
+        }
+      },
+      "type": "ind.linreg"
+    },
+    {
+      "id": "ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "atrRatio",
+      "params": {
+        "op": "divide"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "stopDistance",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtrMult"
+        }
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "stopPrice",
+      "params": {
+        "op": "subtract"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "trendQuality",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "minRSquared"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "trendRising",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "reclaim",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "rsiOk",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "volatilityFloor",
+      "params": {
+        "op": "gt",
+        "value": "0.0004"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "volatilityCeiling",
+      "params": {
+        "op": "lt",
+        "value": "0.004"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": 120
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "dailyLoss",
+      "params": {
+        "limit": "2",
+        "unit": "percentOfBalance"
+      },
+      "type": "risk.dailyLoss"
+    },
+    {
+      "id": "maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      },
+      "type": "risk.maxPositions"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "guardrails",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "20",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2.5"
+        },
+        "timeStopBars": 480,
+        "trail": {
+          "afterR": "1.5",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Regression lookback (bars)",
+      "max": "500",
+      "min": "30",
+      "name": "regressionPeriod",
+      "step": "10",
+      "type": "int",
+      "value": "240"
+    },
+    {
+      "label": "Minimum regression R-squared",
+      "max": "0.95",
+      "min": "0.05",
+      "name": "minRSquared",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.45"
+    },
+    {
+      "label": "Reclaim EMA period (bars)",
+      "max": "300",
+      "min": "10",
+      "name": "emaPeriod",
+      "step": "5",
+      "type": "int",
+      "value": "120"
+    },
+    {
+      "label": "RSI cap (do not chase)",
+      "max": "90",
+      "min": "55",
+      "name": "rsiCap",
+      "step": "1",
+      "type": "decimal",
+      "value": "70"
+    },
+    {
+      "label": "ATR period (bars)",
+      "max": "60",
+      "min": "5",
+      "name": "atrPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "30"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "5",
+      "min": "0.5",
+      "name": "stopAtrMult",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "3"
+    },
+    {
+      "label": "Risk per trade (% of balance)",
+      "max": "2",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "trendQuality",
+        "trendRising",
+        "reclaim",
+        "rsiOk",
+        "volatilityFloor",
+        "volatilityCeiling",
+        "setup",
+        "guardrails",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
