@@ -1,0 +1,141 @@
+{
+  "schemaVersion": "2.0",
+  "id": "165yang-sol-keltner-reclaim",
+  "name": "SOL Keltner Reclaim",
+  "description": "Long-only trend pullback strategy on OKX SOL-USDT 4h spot that buys a confirmed close back above the Keltner middle EMA when trend, ADX, and volatility filters align, with ATR-anchored stops, 2R target, breakeven lock-in, time stop, daily loss cap, cooldown, and exposure limit.",
+  "metadata": {
+    "tags": ["trend", "pullback", "keltner", "okx"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/OKX/SOL-USDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "emaFast", "type": "int", "label": "Fast trend EMA (bars)", "value": "50", "min": "10", "max": "150", "step": "1" },
+    { "name": "emaSlow", "type": "int", "label": "Slow trend EMA (bars)", "value": "200", "min": "50", "max": "400", "step": "5" },
+    { "name": "adxMin", "type": "decimal", "label": "Minimum ADX", "value": "20", "min": "10", "max": "50", "step": "1" },
+    { "name": "kPeriod", "type": "int", "label": "Keltner EMA period (bars)", "value": "20", "min": "5", "max": "100", "step": "1" },
+    { "name": "kMult", "type": "decimal", "label": "Keltner ATR multiplier", "value": "2", "min": "0.5", "max": "5", "step": "0.1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period (bars)", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "volZMax", "type": "decimal", "label": "Max ATR z-score", "value": "2", "min": "0.5", "max": "5", "step": "0.1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1", "min": "0.1", "max": "5", "step": "0.1" },
+    { "name": "maxNotional", "type": "decimal", "label": "Max order/exposure notional (USDT)", "value": "3000", "min": "100", "max": "10000", "step": "100" },
+    { "name": "targetR", "type": "decimal", "label": "Take-profit target (R)", "value": "2", "min": "0.5", "max": "6", "step": "0.1" },
+    { "name": "beAfterR", "type": "decimal", "label": "Move stop to breakeven after (R)", "value": "1", "min": "0.5", "max": "3", "step": "0.1" },
+    { "name": "timeStop", "type": "int", "label": "Time stop (bars)", "value": "42", "min": "6", "max": "200", "step": "1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss circuit breaker (%)", "value": "2", "min": "0.5", "max": "10", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after losing trade (bars)", "value": "6", "min": "1", "max": "60", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "emaF", "type": "ind.ema", "params": { "period": { "$param": "emaFast" } } },
+    { "id": "emaS", "type": "ind.ema", "params": { "period": { "$param": "emaSlow" } } },
+    { "id": "trendUp", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": 14 } },
+    { "id": "adxStrong", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "adxMin" } } },
+    { "id": "diBull", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "kc", "type": "ind.keltner", "params": { "period": { "$param": "kPeriod" }, "k": { "$param": "kMult" }, "atrPeriod": { "$param": "atrPeriod" } } },
+    { "id": "reclaim", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "atrZ", "type": "ind.zscore", "params": { "period": 100 } },
+    { "id": "volOk", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "volZMax" } } },
+    { "id": "trendOk", "type": "cond.all" },
+    { "id": "setup", "type": "cond.all" },
+    { "id": "dayGuard", "type": "risk.dailyLoss", "params": { "unit": "percentOfBalance", "limit": { "$param": "dailyLossPct" } } },
+    { "id": "cool", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "expo", "type": "risk.exposure", "params": { "maxNotional": { "$param": "maxNotional" } } },
+    { "id": "gates", "type": "cond.all" },
+    { "id": "entry", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxNotional": { "$param": "maxNotional" },
+          "maxPercentOfBalance": "30"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": "0" } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": { "$param": "beAfterR" }, "to": "breakeven", "value": "0.1" },
+        "timeStopBars": { "$param": "timeStop" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "emaF:bars" },
+    { "from": "bars:bars", "to": "emaS:bars" },
+    { "from": "emaF:value", "to": "trendUp:a" },
+    { "from": "emaS:value", "to": "trendUp:b" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "adx:value", "to": "adxStrong:a" },
+    { "from": "adx:plusDi", "to": "diBull:a" },
+    { "from": "adx:minusDi", "to": "diBull:b" },
+    { "from": "bars:bars", "to": "kc:bars" },
+    { "from": "bars:close", "to": "reclaim:value" },
+    { "from": "kc:middle", "to": "reclaim:reference" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "atr:value", "to": "atrZ:value" },
+    { "from": "atrZ:value", "to": "volOk:a" },
+    { "from": "trendUp:out", "to": "trendOk:a" },
+    { "from": "adxStrong:out", "to": "trendOk:b" },
+    { "from": "diBull:out", "to": "trendOk:c" },
+    { "from": "reclaim:out", "to": "setup:a" },
+    { "from": "trendOk:out", "to": "setup:b" },
+    { "from": "volOk:out", "to": "setup:c" },
+    { "from": "dayGuard:ok", "to": "gates:a" },
+    { "from": "cool:ok", "to": "gates:b" },
+    { "from": "expo:ok", "to": "gates:c" },
+    { "from": "setup:out", "to": "entry:a" },
+    { "from": "gates:out", "to": "entry:b" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "kc:lower", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "kc:lower", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": ["trendUp", "adxStrong", "diBull", "reclaim", "volOk", "trendOk", "setup", "entry"],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": {
+    "live": { "allowAiAnnotationConditions": false }
+  }
+}
