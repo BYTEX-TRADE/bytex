@@ -1,0 +1,80 @@
+# Taruh di fork sahabatculun78-hub/bytex sebagai .github/workflows/bytex-evidence.yml
+# Runner GitHub terisolasi, TANPA secret apa pun selain GITHUB_TOKEN default
+# read-only. workflow_dispatch saja (manual, tidak jalan sendiri).
+# Tujuan: bukti run nyata untuk run-report + katalog node + validate/backtest
+# strategy, tanpa eksekusi lokal. Live venue check = data publik saja,
+# tanpa API key; boleh gagal venue-side, log tetap artefak jujur.
+name: bytex-evidence
+
+on:
+  workflow_dispatch:
+    inputs:
+      strategy_dir:
+        description: "examples/community/<dir> untuk validate+backtest (kosong = lewati)"
+        required: false
+        default: ""
+      live_venues:
+        description: "jalankan live venue tests publik (1/0)"
+        required: false
+        default: "1"
+
+permissions:
+  contents: read
+
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Environment + build (quick start resmi)
+        shell: bash
+        run: |
+          mkdir -p evidence
+          uname -a | tee evidence/os.txt
+          dotnet --version | tee evidence/dotnet-version.txt
+          git rev-parse HEAD | tee evidence/engine-commit.txt
+          dotnet build 2>&1 | tee evidence/build.log
+      - name: EMA backtest resmi
+        shell: bash
+        run: |
+          dotnet run --project examples/Bytex.Examples -- backtest-ema-cross 2>&1 | tee evidence/ema-backtest.log
+      - name: Katalog node + schema dokumen (untuk kunci node strategy)
+        shell: bash
+        run: |
+          dotnet run --project src/Bytex.Cli -- documents catalog > evidence/documents-catalog.txt 2>&1 || true
+          dotnet run --project src/Bytex.Cli -- documents schema > evidence/documents-schema.json 2>&1 || true
+          head -50 evidence/documents-catalog.txt
+      - name: Sample catalog deterministik + validate/backtest strategy
+        if: inputs.strategy_dir != ''
+        shell: bash
+        run: |
+          dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 20000 2>&1 | tee evidence/write-catalog.log
+          sha256sum catalog/* > evidence/catalog-sha256.txt || true
+          dotnet run --project src/Bytex.Cli -- documents validate \
+            --document "${{ inputs.strategy_dir }}/strategy.json" --catalog ./catalog \
+            2>&1 | tee evidence/validate.log
+          dotnet run --project src/Bytex.Cli -- backtest \
+            --config "${{ inputs.strategy_dir }}/backtest.json" --output ./reports \
+            2>&1 | tee evidence/strategy-backtest.log
+          find reports -name result.json -exec cp {} evidence/result.json \; -print
+          cat evidence/result.json
+      - name: Live venue tests (publik, tanpa API key)
+        if: inputs.live_venues == '1'
+        shell: bash
+        env:
+          BYTEX_LIVE_VENUE_TESTS: "1"
+        run: |
+          dotnet test tests/Bytex.Adapters.Tests --filter "FullyQualifiedName~Live" \
+            --logger "trx;LogFileName=live-venues.trx" \
+            --results-directory evidence 2>&1 | tee evidence/live-venues.log
+        continue-on-error: true
+      - name: Upload evidence artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bytex-evidence
+          path: evidence/
