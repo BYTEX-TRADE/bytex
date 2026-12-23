@@ -304,6 +304,11 @@ public sealed class DocumentValidator
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesInvalid, $"Bar type '{b.Ref}' has an invalid step, aggregation, price type, or source."));
             }
+            else if (b.Aggregation.Contains(',') || b.PriceType.Contains(',') || b.Source.Contains(','))
+            {
+                // Enum.TryParse combines names even for non-flags enums, so "Bid, Ask" would select Mid.
+                f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesInvalid, $"Bar type '{b.Ref}' requires one value per field for aggregation, price type and source."));
+            }
         }
 
         HashSet<string> parameterNames = new(StringComparer.Ordinal);
