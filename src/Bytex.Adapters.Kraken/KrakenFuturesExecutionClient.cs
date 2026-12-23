@@ -400,7 +400,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         if (OrderPlacedHere(o.Str("cli_ord_id"), o.Str("order_id")) is not { IsClosed: false } order) { return; }
         VenueOrderId id = new(o.Str("order_id"));
         var ts = o.Has("time") ? o.Ms("time") : Clock.Timestamp;
-        if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized or OrderStatus.Triggered)
+        if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized)
         {
             GenerateOrderAccepted(order.StrategyId, order.MarketKey, order.ClientOrderId, id, ts);
             return;

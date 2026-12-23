@@ -509,4 +509,24 @@ public sealed class KrakenRecordedTests
         Assert.Equal(["B", "C"], rows.Select(x => x.TradeId.Value));
         Assert.Contains("end=102", Assert.Single(f.Calls).Body, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task A_triggered_futures_order_update_emits_order_updated_not_order_accepted()
+    {
+        using Fixture f = new(true);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        StopLimitOrder order = f.Orders.StopLimit(_perp, OrderSide.Buy, new Quantity(0.5m, 4), new Price(50000m, 1), new Price(49500m, 1));
+        TrackedOrders.Accept(order, f.Client.AccountId, "901");
+        order.Apply(new OrderTriggered(order.ModuleHostId, _strategy, _perp, order.ClientOrderId, order.VenueOrderId,
+            f.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        f.Runtime.TradingRuntime.Cache.AddOrder(order);
+
+        await f.Account("""
+            {"feed":"open_orders","reason":"edited_by_user","order":{"order_id":"901","qty":0.4,"filled":0.0,"limit_price":50100,"stop_price":49500}}
+            """);
+
+        OrderUpdated updated = Assert.IsType<OrderUpdated>(Assert.Single(f.Sink.AllOrderEvents));
+        Assert.Equal(0.4m, updated.Quantity.Value);
+        Assert.Equal(50100m, updated.Price!.Value.Value);
+    }
 }
