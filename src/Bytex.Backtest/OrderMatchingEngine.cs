@@ -211,6 +211,13 @@ internal sealed class OrderMatchingEngine
         _ask = quote.Ask.Value;
         _bidSize = quote.BidSize.Value;
         _askSize = quote.AskSize.Value;
+        // A quote can confirm the book, but once its top changes the old levels are no longer executable.
+        if (_book is { } book && (book.BestBidPrice?.Value != _bid || book.BestAskPrice?.Value != _ask
+            || book.BestBidSize?.Value != _bidSize || book.BestAskSize?.Value != _askSize))
+        {
+            _book = null;
+        }
+
         _barBudget = null;
         _fromBar = false;
         _closingBar = null;

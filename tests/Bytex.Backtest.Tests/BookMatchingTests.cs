@@ -88,6 +88,26 @@ public sealed class BookMatchingTests
     }
 
     [Fact]
+    public void A_new_quote_replaces_stale_depth_for_market_orders_until_the_next_book()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        MarketOrder? order = null;
+        MarketOrder? later = null;
+        sim.BookDepth(1000, bid: 99.99m, ask: 100m, size: 1m, levels: 3)
+            .Quote(2000, bid: 104.99m, ask: 105m, size: 1m)
+            .At(2500, s => order = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(2m))))
+            .BookSnapshot(3000, bid: 105.99m, ask: 106m, size: 1m, levels: 2)
+            .At(3500, s => later = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(2m))))
+            .Quote(4000, 106m, 106.01m)
+            .Run();
+
+        Assert.Equal(sim.Px(105m), sim.SingleFill(order!).LastPx);
+        Assert.Equal(sim.Qty(1m), order!.FilledQuantity);
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+        Assert.Equal([106m, 106.01m], sim.Fills(later!).Select(f => f.LastPx.Value));
+    }
+
+    [Fact]
     public void One_book_cannot_be_eaten_twice()
     {
         // Two orders against three units of depth: the first takes it, the second finds what is left and no more.
