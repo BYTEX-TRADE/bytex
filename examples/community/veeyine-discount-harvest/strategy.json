@@ -1,0 +1,359 @@
+{
+  "schemaVersion": "2.0",
+  "id": "veeyine-discount-harvest",
+  "name": "Discount harvest",
+  "description": "Harvests a discount: close within 0.5% of the 90-bar range low, below the 50-bar EMA (cheap versus trend), RSI under 40, and price has held above the low for 5 bars. Small fixed size, stop under support, target the range midpoint.",
+  "metadata": {
+    "tags": [
+      "mean-reversion",
+      "discount",
+      "community"
+    ],
+    "createdWith": "veeyine",
+    "difficulty": "simple",
+    "runMode": "constant"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "lookback",
+      "type": "int",
+      "label": "Range lookback (bars)",
+      "value": "90",
+      "min": "20",
+      "max": "400",
+      "step": "1"
+    },
+    {
+      "name": "holdBars",
+      "type": "int",
+      "label": "Hold above low for (bars)",
+      "value": "5",
+      "min": "1",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "rsiCap",
+      "type": "decimal",
+      "label": "RSI cap",
+      "value": "40",
+      "min": "20",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.1",
+      "min": "0.001",
+      "max": "2",
+      "step": "0.05"
+    },
+    {
+      "name": "bufferAtr",
+      "type": "decimal",
+      "label": "Buffer under support (ATR)",
+      "value": "0.75",
+      "min": "0.1",
+      "max": "3",
+      "step": "0.05"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "range",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "lookback"
+        }
+      }
+    },
+    {
+      "id": "ema",
+      "type": "ind.ema",
+      "params": {
+        "period": 50
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "nearLow",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "closeEnough",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0.5"
+      }
+    },
+    {
+      "id": "belowEma",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "rsiOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiCap"
+        }
+      }
+    },
+    {
+      "id": "aboveLow",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "held",
+      "type": "cond.holdFor",
+      "params": {
+        "bars": {
+          "$param": "holdBars"
+        }
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "setup2",
+      "type": "cond.all"
+    },
+    {
+      "id": "setup3",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "bufferAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "level",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "nearLow:value"
+    },
+    {
+      "from": "range:low",
+      "to": "nearLow:reference"
+    },
+    {
+      "from": "nearLow:value",
+      "to": "closeEnough:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "belowEma:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "belowEma:b"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiOk:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveLow:a"
+    },
+    {
+      "from": "range:low",
+      "to": "aboveLow:b"
+    },
+    {
+      "from": "aboveLow:out",
+      "to": "held:in"
+    },
+    {
+      "from": "closeEnough:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "held:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "setup2:a"
+    },
+    {
+      "from": "belowEma:out",
+      "to": "setup2:b"
+    },
+    {
+      "from": "setup2:out",
+      "to": "setup3:a"
+    },
+    {
+      "from": "rsiOk:out",
+      "to": "setup3:b"
+    },
+    {
+      "from": "setup3:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "range:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "range:mid",
+      "to": "protect:targetLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "closeEnough",
+        "belowEma",
+        "rsiOk",
+        "aboveLow",
+        "held",
+        "setup",
+        "setup2",
+        "setup3"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
