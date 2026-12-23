@@ -1,0 +1,31 @@
+{
+  "engine": {
+    "runId": "devtino2605-dema-obv-squeeze-breakout",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-dema-obv-squeeze",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/SOLUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "DEMA-Gated Bollinger-Keltner Squeeze OBV Breakout",
+      "payload": {
+        "documentPath": "examples/community/devtino2605-dema-obv-squeeze-breakout/strategy.json",
+        "strategyId": "DemaObvSqueezeBreakout-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
