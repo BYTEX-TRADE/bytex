@@ -811,7 +811,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         if (timed)
         {
             query["from"] = ((start?.Value ?? 0L) / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture);
-            query["to"] = ((end ?? Clock.Timestamp).Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture);
+            query["to"] = Json.CeilSeconds(end ?? Clock.Timestamp).ToString(CultureInfo.InvariantCulture);
             // The time-range endpoint does not accept a per-order filter.
             query.Remove("order");
         }
