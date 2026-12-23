@@ -835,6 +835,18 @@ public sealed class MarketArchive
 
     // ----- Row types -----
 
+    // A row stores the bid or close precision once, but the other decimals can have
+    // finer increments. Keep the shared precision unless it would change a value.
+    private static byte ExactPrecision(decimal value, byte precision, byte maximum)
+    {
+        while (precision < maximum && decimal.Round(value, precision) != value)
+        {
+            precision++;
+        }
+
+        return precision;
+    }
+
     public sealed class QuoteRow
     {
         public long EventTime { get; set; }
@@ -865,7 +877,10 @@ public sealed class MarketArchive
             SizePrecision = Math.Max(t.BidSize.Precision, t.AskSize.Precision),
         };
 
-        public QuoteTick ToTick(MarketKey id) => new(id, new Price(Bid, PricePrecision), new Price(Ask, PricePrecision), new Quantity(BidSize, SizePrecision), new Quantity(AskSize, SizePrecision), new UnixNanos(EventTime), new UnixNanos(CreatedTime));
+        public QuoteTick ToTick(MarketKey id) => new(
+            id, new Price(Bid, PricePrecision), new Price(Ask, ExactPrecision(Ask, PricePrecision, Price.MaxPrecision)),
+            new Quantity(BidSize, SizePrecision), new Quantity(AskSize, ExactPrecision(AskSize, SizePrecision, Quantity.MaxPrecision)),
+            new UnixNanos(EventTime), new UnixNanos(CreatedTime));
     }
 
     public sealed class TradeRow
@@ -937,7 +952,13 @@ public sealed class MarketArchive
             IsRevision = b.IsRevision,
         };
 
-        public Bar ToBar(CandleSeries candleSeries) => new(candleSeries, new Price(Open, PricePrecision), new Price(High, PricePrecision), new Price(Low, PricePrecision), new Price(Close, PricePrecision), new Quantity(Volume, SizePrecision), new UnixNanos(EventTime), new UnixNanos(CreatedTime), IsRevision);
+        public Bar ToBar(CandleSeries candleSeries) => new(
+            candleSeries,
+            new Price(Open, ExactPrecision(Open, PricePrecision, Price.MaxPrecision)),
+            new Price(High, ExactPrecision(High, PricePrecision, Price.MaxPrecision)),
+            new Price(Low, ExactPrecision(Low, PricePrecision, Price.MaxPrecision)),
+            new Price(Close, PricePrecision), new Quantity(Volume, SizePrecision),
+            new UnixNanos(EventTime), new UnixNanos(CreatedTime), IsRevision);
     }
 
     /// <summary>
