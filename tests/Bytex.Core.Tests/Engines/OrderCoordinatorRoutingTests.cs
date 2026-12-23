@@ -137,6 +137,22 @@ public class OrderCoordinatorRoutingTests
     }
 
     [Fact]
+    public void Deregistered_default_client_no_longer_receives_fallback_commands()
+    {
+        ExecHarness h = new(registerClient: false);
+        h.Cache.AddInstrument(TestInstruments.BtcUsdtOnBybit());
+        h.Engine.RegisterDefaultClient(h.Client);
+
+        h.Engine.DeregisterClient(h.Client);
+        LimitOrder order = TestOrders.Limit("O-1", TestIds.BtcUsdtBybit, OrderSide.Buy, "1.000", "50000.00");
+        h.Submit(order);
+
+        Assert.Empty(h.Client.Commands);
+        Assert.Equal(OrderStatus.Denied, order.Status);
+        Assert.Null(h.Engine.ClientFor(null, TestIds.Bybit));
+    }
+
+    [Fact]
     public void Deregistered_client_no_longer_receives_commands()
     {
         ExecHarness h = new();
