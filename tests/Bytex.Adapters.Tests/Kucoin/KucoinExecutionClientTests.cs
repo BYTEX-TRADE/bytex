@@ -828,6 +828,49 @@ public sealed class KucoinExecutionClientTests
     }
 
     [Fact]
+    public async Task Fill_reports_filter_locally_by_instrument_order_and_nanosecond_bounds()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(new CurrencyPair(new InstrumentSpec
+        {
+            Id = MarketKey.Parse("bx-market:v2/KUCOIN/ETH-USDT"),
+            RawSymbol = new Symbol("ETH-USDT"),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.ETH,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 2,
+            SizePrecision = 6,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(0.000001m, 6),
+            MakerFee = 0.001m,
+            TakerFee = 0.001m,
+        }));
+        rig.Routes.On("GET", "/api/v1/hf/fills", KucoinPayloads.Envelope("""
+            {"items":[
+                {"symbol":"ETH-USDT","orderId":"ord-1","tradeId":"wrong-sym","side":"buy","size":"0.1","price":"3000","fee":"0.3","feeCurrency":"USDT","liquidity":"taker","createdAt":1700000000001},
+                {"symbol":"BTC-USDT","orderId":"ord-2","tradeId":"wrong-ord","side":"buy","size":"0.1","price":"50000","fee":"5","feeCurrency":"USDT","liquidity":"taker","createdAt":1700000000001},
+                {"symbol":"BTC-USDT","orderId":"ord-1","tradeId":"before-subms","side":"buy","size":"0.1","price":"50000","fee":"5","feeCurrency":"USDT","liquidity":"taker","createdAt":1700000000000},
+                {"symbol":"BTC-USDT","orderId":"ord-1","tradeId":"in-window","side":"buy","size":"0.1","price":"50000","fee":"5","feeCurrency":"USDT","liquidity":"taker","createdAt":1700000000001},
+                {"symbol":"BTC-USDT","orderId":"ord-1","tradeId":"at-end","side":"buy","size":"0.1","price":"50000","fee":"5","feeCurrency":"USDT","liquidity":"taker","createdAt":1700000000002},
+                {"symbol":"BTC-USDT","orderId":"ord-1","tradeId":"after-end","side":"buy","size":"0.1","price":"50000","fee":"5","feeCurrency":"USDT","liquidity":"taker","createdAt":1700000000003}
+            ]}
+            """));
+
+        UnixNanos start = new(1_700_000_000_000_500_000L);
+        UnixNanos end = new(1_700_000_000_002_000_000L);
+        IReadOnlyList<FillReport> fills = await rig.Client
+            .GenerateFillReportsAsync(rig.Instrument.Id, new VenueOrderId("ord-1"), start, end, CancellationToken.None)
+            .WaitAsync(Wait.Timeout);
+
+        Assert.Equal(["in-window", "at-end"], fills.Select(f => f.TradeId.Value));
+        RecordedRequest request = Assert.Single(rig.Server.RequestsTo("/api/v1/hf/fills"));
+        Assert.Equal("1700000000000", request.Query("startAt"));
+        Assert.Equal("1700000000002", request.Query("endAt"));
+    }
+
+    [Fact]
     public async Task A_spot_account_reports_no_positions()
     {
         await using Rig rig = await new Rig().ConnectAsync();
