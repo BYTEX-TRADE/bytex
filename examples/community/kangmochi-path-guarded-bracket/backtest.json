@@ -1,0 +1,70 @@
+{
+  "engine": {
+    "runId": "kangmochi-path-guarded-bracket-solusdt-1h",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT", "0 SOL"],
+      "barExecution": "tickSizePath",
+      "maxBarWalkSteps": 10000,
+      "fillSizing": "availableSize",
+      "barVolumeShare": 0.10,
+      "fillModelSeed": 42,
+      "supportContingentOrders": true,
+      "rejectStopOrdersAtMarket": true,
+      "feeModel": {
+        "kind": "percent",
+        "rate": 0.001
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/kangmochi-path-guarded-bracket/catalog-snapshot",
+      "catalogRevision": "BA4EE475299E368E6AEB2302865D2DF649D405B4FCB7E14AA764B93BCDBCA23F",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Kangmochi.PathGuardedBracket.PathGuardedBracketStrategy",
+      "payload": {
+        "strategyId": "PathGuardedBracket-001",
+        "marketKey": "bx-market:v2/BINANCE/SOLUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/1/last/provider",
+        "trendEmaPeriod": 200,
+        "fastAtrPeriod": 14,
+        "slowAtrPeriod": 50,
+        "compressionRatioMax": 0.90,
+        "breakoutLookback": 12,
+        "contextWindow": 24,
+        "entryBufferAtr": 0.10,
+        "entryLimitCapAtr": 0.35,
+        "stopAtrMultiple": 1.15,
+        "targetAtrMultiple": 1.90,
+        "riskPerTradeFraction": 0.01,
+        "maxNotionalFraction": 0.35,
+        "entryExpiryBars": 6,
+        "maxHoldBars": 48,
+        "maxDrawdownFraction": 0.15,
+        "enableFragilityGate": true,
+        "minBracketToRecentMaxRange": 1.25,
+        "minLegToMedianRange": 1.50,
+        "maxBarVolumeFraction": 0.04
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

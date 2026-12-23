@@ -1,0 +1,436 @@
+using System.Globalization;
+using Bytex.Core.Model;
+using Bytex.Core.Model.Accounts;
+using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Events;
+using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
+using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
+using Bytex.Core.Trading;
+using Bytex.Indicators;
+using Microsoft.Extensions.Logging;
+
+namespace Kangmochi.PathGuardedBracket;
+
+/// <summary>
+/// Volatility-compression breakout strategy using venue-native OTO/OCO StopLimit brackets
+/// guarded by causal intrabar path-fragility and single-bar volume budget checks.
+/// </summary>
+public sealed class PathGuardedBracketStrategy : Strategy<PathGuardedBracketConfig>
+{
+    private readonly ExponentialMovingAverage _trendEma;
+    private readonly AverageTrueRange _fastAtr;
+    private readonly AverageTrueRange _slowAtr;
+    private readonly Queue<decimal> _recentHighs = new();
+    private readonly Queue<decimal> _recentRanges = new();
+    private readonly Queue<decimal> _recentVolumes = new();
+
+    private Instrument? _instrument;
+    private int _barIndex;
+    private int? _entryPlacedBar;
+    private int? _positionOpenedBar;
+    private decimal _peakEquity;
+    private bool _drawdownHalted;
+
+    public PathGuardedBracketStrategy(PathGuardedBracketConfig config)
+        : base(ValidateConfig(config))
+    {
+        _trendEma = new ExponentialMovingAverage(config.TrendEmaPeriod);
+        _fastAtr = new AverageTrueRange(config.FastAtrPeriod);
+        _slowAtr = new AverageTrueRange(config.SlowAtrPeriod);
+    }
+
+    public int SetupsConsidered { get; private set; }
+
+    public int BracketsSubmitted { get; private set; }
+
+    public int SkippedByFragilityGate { get; private set; }
+
+    public int CappedByVolumeGuard { get; private set; }
+
+    public int ExpiredEntries { get; private set; }
+
+    public int TimeStoppedPositions { get; private set; }
+
+    public int DrawdownHaltedBars { get; private set; }
+
+    protected override void OnStart()
+    {
+        _instrument = Cache.Instrument(Config.MarketKey);
+        if (_instrument is null)
+        {
+            Log.LogError("Instrument {MarketKey} not found in cache; strategy will remain idle.", Config.MarketKey);
+            return;
+        }
+
+        RegisterIndicatorForBars(Config.CandleSeries, _trendEma);
+        RegisterIndicatorForBars(Config.CandleSeries, _fastAtr);
+        RegisterIndicatorForBars(Config.CandleSeries, _slowAtr);
+        SubscribeBars(Config.CandleSeries);
+    }
+
+    protected override void OnReset()
+    {
+        base.OnReset();
+        _trendEma.Reset();
+        _fastAtr.Reset();
+        _slowAtr.Reset();
+        _recentHighs.Clear();
+        _recentRanges.Clear();
+        _recentVolumes.Clear();
+        _barIndex = 0;
+        _entryPlacedBar = null;
+        _positionOpenedBar = null;
+        _peakEquity = 0m;
+        _drawdownHalted = false;
+        SetupsConsidered = 0;
+        BracketsSubmitted = 0;
+        SkippedByFragilityGate = 0;
+        CappedByVolumeGuard = 0;
+        ExpiredEntries = 0;
+        TimeStoppedPositions = 0;
+        DrawdownHaltedBars = 0;
+    }
+
+    protected override void OnBar(Bar bar)
+    {
+        if (_instrument is null)
+        {
+            return;
+        }
+
+        _barIndex++;
+        decimal close = bar.Close.Value;
+        decimal high = bar.High.Value;
+        decimal low = bar.Low.Value;
+        decimal range = high - low;
+        decimal volume = bar.Volume.Value;
+
+        // Strictly causal rolling history updated only on closed bars.
+        EnqueueBounded(_recentHighs, high, Config.BreakoutLookback);
+        EnqueueBounded(_recentRanges, range, Config.ContextWindow);
+        EnqueueBounded(_recentVolumes, volume, Config.ContextWindow);
+
+        decimal equity = ComputeEquity(close);
+        if (equity > _peakEquity)
+        {
+            _peakEquity = equity;
+        }
+
+        if (_peakEquity > 0m && (_peakEquity - equity) / _peakEquity >= Config.MaxDrawdownFraction)
+        {
+            _drawdownHalted = true;
+        }
+
+        bool isFlat = Portfolio.IsFlat(Config.MarketKey);
+        IReadOnlyList<Order> openOrders = Cache.OrdersOpen(marketKey: Config.MarketKey, strategyId: StrategyId);
+
+        // 1. Manage open position time-stop.
+        if (!isFlat)
+        {
+            _entryPlacedBar = null;
+            _positionOpenedBar ??= _barIndex;
+            if (_barIndex - _positionOpenedBar.Value >= Config.MaxHoldBars)
+            {
+                CancelAllOrders(Config.MarketKey);
+                CloseAllPositions(Config.MarketKey);
+                TimeStoppedPositions++;
+                _positionOpenedBar = null;
+            }
+
+            return;
+        }
+
+        _positionOpenedBar = null;
+
+        // 2. Expire stale unfilled resting entries.
+        if (openOrders.Count > 0)
+        {
+            if (_entryPlacedBar is { } placed && _barIndex - placed >= Config.EntryExpiryBars)
+            {
+                CancelAllOrders(Config.MarketKey);
+                ExpiredEntries++;
+                _entryPlacedBar = null;
+            }
+
+            return;
+        }
+
+        _entryPlacedBar = null;
+
+        // 3. Wait for full indicator and context warm-up.
+        if (!_trendEma.IsInitialized || !_fastAtr.IsInitialized || !_slowAtr.IsInitialized)
+        {
+            return;
+        }
+
+        if (_recentHighs.Count < Config.BreakoutLookback || _recentRanges.Count < Config.ContextWindow)
+        {
+            return;
+        }
+
+        if (_drawdownHalted)
+        {
+            DrawdownHaltedBars++;
+            return;
+        }
+
+        decimal fastAtr = _fastAtr.Value;
+        decimal slowAtr = _slowAtr.Value;
+        if (fastAtr <= 0m || slowAtr <= 0m)
+        {
+            return;
+        }
+
+        // 4. Signal: Bullish macro trend + Volatility compression.
+        if (close <= _trendEma.Value)
+        {
+            return;
+        }
+
+        decimal compressionRatio = fastAtr / slowAtr;
+        if (compressionRatio > Config.CompressionRatioMax)
+        {
+            return;
+        }
+
+        decimal breakoutHigh = MaxOf(_recentHighs);
+        decimal tick = _instrument.PriceIncrement.Value;
+
+        decimal rawTrigger = Math.Max(breakoutHigh + (fastAtr * Config.EntryBufferAtr), close + (tick * 2m));
+        decimal trigger = CeilToIncrement(rawTrigger, tick);
+        decimal limitCap = CeilToIncrement(trigger + (fastAtr * Config.EntryLimitCapAtr), tick);
+        if (limitCap < trigger)
+        {
+            limitCap = trigger;
+        }
+
+        decimal stopLoss = FloorToIncrement(trigger - (fastAtr * Config.StopAtrMultiple), tick);
+        decimal takeProfit = CeilToIncrement(trigger + (fastAtr * Config.TargetAtrMultiple), tick);
+
+        if (stopLoss <= tick || takeProfit <= limitCap || trigger <= close)
+        {
+            return;
+        }
+
+        SetupsConsidered++;
+
+        // 5. Original Causal Risk Rule: Path-Fragility Gate (Intrabar Ambiguity Clearance).
+        if (Config.EnableFragilityGate)
+        {
+            decimal recentMaxRange = MaxOf(_recentRanges);
+            decimal recentMedianRange = MedianOf(_recentRanges);
+            decimal bracketSpan = takeProfit - stopLoss;
+            decimal shorterLeg = Math.Min(takeProfit - trigger, trigger - stopLoss);
+
+            bool tooNarrowVsMaxBar = recentMaxRange > 0m && bracketSpan < recentMaxRange * Config.MinBracketToRecentMaxRange;
+            bool legTooNarrowVsMedianBar = recentMedianRange > 0m && shorterLeg < recentMedianRange * Config.MinLegToMedianRange;
+
+            if (tooNarrowVsMaxBar || legTooNarrowVsMedianBar)
+            {
+                SkippedByFragilityGate++;
+                return;
+            }
+        }
+
+        // 6. Risk-based position sizing + causal single-bar volume budget cap.
+        decimal qtyDecimal;
+        if (Config.FixedQuantityOverride is { } fixedQty)
+        {
+            qtyDecimal = fixedQty;
+        }
+        else
+        {
+            decimal riskPerUnit = trigger - stopLoss;
+            if (riskPerUnit <= 0m || equity <= 0m)
+            {
+                return;
+            }
+
+            decimal freeQuote = FreeQuoteBalance();
+            decimal riskQty = (equity * Config.RiskPerTradeFraction) / riskPerUnit;
+            decimal notionalQty = (equity * Config.MaxNotionalFraction) / limitCap;
+            decimal feeBuffer = 1m + Math.Max(_instrument.TakerFee, _instrument.MakerFee) + 0.002m;
+            decimal affordableQty = freeQuote / (limitCap * feeBuffer);
+            qtyDecimal = Math.Min(riskQty, Math.Min(notionalQty, affordableQty));
+        }
+
+        if (Config.EnableFragilityGate)
+        {
+            decimal medianVol = MedianOf(_recentVolumes);
+            if (medianVol > 0m)
+            {
+                decimal volCap = medianVol * Config.MaxBarVolumeFraction;
+                if (qtyDecimal > volCap)
+                {
+                    qtyDecimal = volCap;
+                    CappedByVolumeGuard++;
+                }
+            }
+        }
+
+        decimal sizeStep = _instrument.SizeIncrement.Value;
+        decimal roundedQty = FloorToIncrement(qtyDecimal, sizeStep);
+        decimal minQty = _instrument.MinQuantity?.Value ?? sizeStep;
+        if (roundedQty < minQty)
+        {
+            return;
+        }
+
+        Quantity quantity = _instrument.MakeQuantity(roundedQty);
+        Price entryPx = _instrument.MakePrice(limitCap);
+        Price entryTriggerPx = _instrument.MakePrice(trigger);
+        Price slPx = _instrument.MakePrice(stopLoss);
+        Price tpPx = _instrument.MakePrice(takeProfit);
+
+        OrderList bracket = OrderFactory.BracketOrder(
+            marketKey: Config.MarketKey,
+            side: OrderSide.Buy,
+            quantity: quantity,
+            stopLossTrigger: slPx,
+            takeProfitPrice: tpPx,
+            entryPrice: entryPx,
+            entryTriggerPrice: entryTriggerPx,
+            entryType: OrderType.StopLimit,
+            stopLossType: OrderType.StopMarket,
+            takeProfitType: OrderType.Limit,
+            takeProfitPostOnly: false);
+
+        SubmitOrderList(bracket);
+        BracketsSubmitted++;
+        _entryPlacedBar = _barIndex;
+    }
+
+    protected override void OnPositionOpened(PositionOpened e) => _positionOpenedBar = _barIndex;
+
+    protected override void OnPositionClosed(PositionClosed e) => _positionOpenedBar = null;
+
+    protected override void OnOrderRejected(OrderRejected e)
+    {
+        Log.LogWarning("Order {OrderId} rejected: {Reason}", e.ClientOrderId, e.Reason);
+    }
+
+    protected override void OnStop()
+    {
+        if (_instrument is null)
+        {
+            return;
+        }
+
+        CancelAllOrders(Config.MarketKey);
+        if (!Portfolio.IsFlat(Config.MarketKey))
+        {
+            CloseAllPositions(Config.MarketKey);
+        }
+    }
+
+    private decimal ComputeEquity(decimal markPrice)
+    {
+        if (_instrument is null)
+        {
+            return 0m;
+        }
+
+        Account? account = Portfolio.Account(_instrument.Venue);
+        if (account is null)
+        {
+            return 0m;
+        }
+
+        decimal quoteTotal = account.Balances.TryGetValue(_instrument.QuoteCurrency, out AccountBalance? qBal)
+            ? qBal.Total.Amount
+            : 0m;
+        decimal baseTotal = _instrument.BaseCurrency is { } baseCur && account.Balances.TryGetValue(baseCur, out AccountBalance? bBal)
+            ? bBal.Total.Amount
+            : 0m;
+        return quoteTotal + (baseTotal * markPrice);
+    }
+
+    private decimal FreeQuoteBalance()
+    {
+        if (_instrument is null)
+        {
+            return 0m;
+        }
+
+        Account? account = Portfolio.Account(_instrument.Venue);
+        if (account is null)
+        {
+            return 0m;
+        }
+
+        return account.Balances.TryGetValue(_instrument.QuoteCurrency, out AccountBalance? qBal)
+            ? qBal.Free.Amount
+            : 0m;
+    }
+
+    private static void EnqueueBounded(Queue<decimal> queue, decimal value, int capacity)
+    {
+        queue.Enqueue(value);
+        while (queue.Count > capacity)
+        {
+            queue.Dequeue();
+        }
+    }
+
+    private static decimal MaxOf(Queue<decimal> values)
+    {
+        decimal max = decimal.MinValue;
+        foreach (decimal v in values)
+        {
+            if (v > max)
+            {
+                max = v;
+            }
+        }
+
+        return max;
+    }
+
+    private static decimal MedianOf(Queue<decimal> values)
+    {
+        if (values.Count == 0)
+        {
+            return 0m;
+        }
+
+        decimal[] sorted = values.ToArray();
+        Array.Sort(sorted);
+        int mid = sorted.Length / 2;
+        return sorted.Length % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2m;
+    }
+
+    private static decimal CeilToIncrement(decimal value, decimal increment) =>
+        increment <= 0m ? value : Math.Ceiling(value / increment) * increment;
+
+    private static decimal FloorToIncrement(decimal value, decimal increment) =>
+        increment <= 0m ? value : Math.Floor(value / increment) * increment;
+
+    private static PathGuardedBracketConfig ValidateConfig(PathGuardedBracketConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.TrendEmaPeriod, 2);
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.FastAtrPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.SlowAtrPeriod, config.FastAtrPeriod);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(config.CompressionRatioMax, 0m);
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.BreakoutLookback, 2);
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.ContextWindow, 2);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(config.StopAtrMultiple, 0m);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(config.TargetAtrMultiple, 0m);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(config.RiskPerTradeFraction, 0m);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(config.RiskPerTradeFraction, 1m);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(config.MaxNotionalFraction, 0m);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(config.MaxNotionalFraction, 1m);
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.EntryExpiryBars, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.MaxHoldBars, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(config.MaxDrawdownFraction, 0m);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(config.MaxDrawdownFraction, 1m);
+        return config;
+    }
+
+    public string DiagnosticSummary() =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"setups={SetupsConsidered} submitted={BracketsSubmitted} skippedFragile={SkippedByFragilityGate} cappedVol={CappedByVolumeGuard} expired={ExpiredEntries} timeStopped={TimeStoppedPositions} ddHaltedBars={DrawdownHaltedBars}");
+}
