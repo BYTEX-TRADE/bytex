@@ -1,0 +1,38 @@
+{
+  "engine": {
+    "runId": "clean-trend-is",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/clean-trend/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider",
+      "start": "2019-01-01T00:00:00Z",
+      "end": "2023-01-01T00:00:00Z"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Clean trend",
+      "payload": {
+        "documentPath": "./examples/community/investorquab-clean-trend/strategy.json",
+        "strategyId": "CleanTrend-001"
+      }
+    }
+  ],
+  "outputDirectory": "./data/clean-trend/reports"
+}
