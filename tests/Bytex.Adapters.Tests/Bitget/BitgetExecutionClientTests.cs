@@ -1077,6 +1077,14 @@ public sealed class BitgetExecutionClientTests
     }
 
     [Fact]
+    public async Task A_derivative_account_state_includes_the_configured_leverage()
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures, leverage: 3).ConnectAsync();
+
+        Assert.Equal(3m, (await rig.Sink.NextAccountStateAsync()).DefaultLeverage);
+    }
+
+    [Fact]
     public async Task A_derivative_balance_is_the_equity_the_venue_reports()
     {
         // The derivative account reports an equity that already includes what is locked behind positions, where the

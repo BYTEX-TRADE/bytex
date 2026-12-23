@@ -464,7 +464,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             all = _balances.Values.ToList();
         }
 
-        GenerateAccountState(all, [], reported: true, b.Has("time_ms") ? b.Ms("time_ms") : Clock.Timestamp);
+        GenerateAccountState(all, [], reported: true, b.Has("time_ms") ? b.Ms("time_ms") : Clock.Timestamp, defaultLeverage: _config.Leverage);
     }
 
     private void HandlePosition(JsonElement p)
@@ -507,7 +507,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
                 all = _balances.Values.ToList();
             }
 
-            GenerateAccountState(all, [], reported: true, Clock.Timestamp);
+            GenerateAccountState(all, [], reported: true, Clock.Timestamp, defaultLeverage: _config.Leverage);
             return data.Str("user");
         }
         catch (Exception e) when (e is not OperationCanceledException)

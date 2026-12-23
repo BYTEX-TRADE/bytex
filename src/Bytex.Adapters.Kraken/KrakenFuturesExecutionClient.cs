@@ -496,7 +496,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
             }
         }
 
-        GenerateAccountState(Snapshot(), [], reported: true, Clock.Timestamp);
+        GenerateAccountState(Snapshot(), [], reported: true, Clock.Timestamp, defaultLeverage: _config.Leverage);
     }
 
     private List<AccountBalance> Snapshot()
@@ -531,7 +531,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                 }
             }
 
-            GenerateAccountState(Snapshot(), [], reported: true, Clock.Timestamp);
+            GenerateAccountState(Snapshot(), [], reported: true, Clock.Timestamp, defaultLeverage: _config.Leverage);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

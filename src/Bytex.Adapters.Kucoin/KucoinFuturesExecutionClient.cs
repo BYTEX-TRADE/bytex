@@ -374,7 +374,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
             all = _balances.Values.ToList();
         }
 
-        GenerateAccountState(all, [], reported: true, w.Has("timestamp") ? w.Ms("timestamp") : Clock.Timestamp);
+        GenerateAccountState(all, [], reported: true, w.Has("timestamp") ? w.Ms("timestamp") : Clock.Timestamp, defaultLeverage: _config.Leverage);
         Log.LogDebug("KuCoin futures wallet {Subject}: {Currency} {Total}", subject, currency.Code, total);
     }
 
@@ -429,7 +429,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                 }
             }
 
-            GenerateAccountState(all, [], reported: true, Clock.Timestamp);
+            GenerateAccountState(all, [], reported: true, Clock.Timestamp, defaultLeverage: _config.Leverage);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

@@ -1017,6 +1017,14 @@ public sealed class KrakenExecutionClientTests
     // ----- futures: the account and its positions -----
 
     [Fact]
+    public async Task The_futures_account_state_includes_the_configured_leverage()
+    {
+        await using FuturesRig rig = await new FuturesRig(leverage: 5m).ConnectAsync();
+
+        Assert.Equal(5m, (await rig.Sink.NextAccountStateAsync()).DefaultLeverage);
+    }
+
+    [Fact]
     public async Task The_multi_collateral_account_is_the_one_this_family_is_margined_out_of()
     {
         // The platform keeps several accounts under one key - one per coin-margined collateral plus this one - and
