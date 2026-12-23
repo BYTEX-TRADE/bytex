@@ -128,6 +128,30 @@ public sealed class PositionHandlingTests
         Assert.Equal(sim.Qty(5m), open.Quantity);
     }
 
+    // A bracket's exits are sent before the position they protect exists, so they cannot name it: the entry does.
+    [Theory]
+    [InlineData(OrderSide.Buy, 49_000, 52_000, 52_000, 2_000)] // target: (52 000 - 50 000) * 1
+    [InlineData(OrderSide.Buy, 49_000, 52_000, 48_900, -1_100)] // stop, at the 48 900 it gapped to
+    [InlineData(OrderSide.Sell, 51_000, 48_000, 48_000, 2_000)] // target: (50 000 - 48 000) * 1
+    [InlineData(OrderSide.Sell, 51_000, 48_000, 51_100, -1_100)] // stop, at the 51 100 it gapped to
+    public void Hedging_bracket_exit_closes_the_position_its_entry_opened(OrderSide side, decimal stop, decimal target, decimal exit, decimal pnl)
+    {
+        using SimHarness sim = SimHarness.Perp(ZeroFees(OmsType.Hedging));
+        OrderList? bracket = null;
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1100, s => s.Submit(s.Orders.Market(sim.Id, side, sim.Qty(0.5m)))) // another position on the same side
+            .At(1200, s => bracket = s.SubmitList(s.Orders.BracketOrder(sim.Id, side, sim.Qty(1m), sim.Px(stop), sim.Px(target))))
+            .Quote(2000, exit, exit)
+            .Run();
+
+        Assert.Equal(2, sim.Positions.Count);
+        Position protectedPosition = sim.Positions.Single(p => p.OpeningOrderId == bracket!.First.ClientOrderId);
+        Assert.True(protectedPosition.IsClosed);
+        Assert.Equal(new Money(pnl, Currencies.USDT), protectedPosition.RealizedPnl);
+        Position other = sim.Positions.Single(p => p.OpeningOrderId != bracket!.First.ClientOrderId);
+        Assert.Equal(sim.Qty(0.5m), other.Quantity);
+    }
+
     // The venue's own book is netted whatever the account does, so a long leg and a short leg net to nothing: judged
     // against that net, the close of either leg would be refused as an order that increases a position.
     [Fact]

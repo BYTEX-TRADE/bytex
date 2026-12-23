@@ -1195,6 +1195,15 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 return venuePositionId;
             }
 
+            // A bracket's exits are submitted before the position they protect exists, so they cannot name it. It is
+            // the one their entry opened; a new id here would open a position on the other side instead of closing it.
+            if (order.IsReduceOnly && order.ParentOrderId is { } parentId
+                && _cache.PositionForOrder(parentId) is { IsOpen: true } opened
+                && opened.MarketKey == order.MarketKey && opened.IsOppositeSide(fill.OrderSide))
+            {
+                return opened.Id;
+            }
+
             return new PositionId($"P-{Clock.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}-{++_positionSequence:000}");
         }
 
