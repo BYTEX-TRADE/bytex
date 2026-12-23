@@ -24,6 +24,8 @@ public class IndicatorContractTests
         ["signal"] = "4",
         ["k"] = "5",
         ["d"] = "3",
+        ["rsiPeriod"] = "2",
+        ["stochPeriod"] = "3",
         ["atr"] = "4",
         ["conversion"] = "2",
         ["base"] = "3",
@@ -156,6 +158,8 @@ public class IndicatorContractTests
     [InlineData("KC", "period=3;atr=5", 5)]
     // %D with a period of 1 is %K itself, so nothing beyond the %K window is needed.
     [InlineData("STOCH", "k=5;d=1", 5)]
+    // RSI of period N is first defined on price N+1; the rolling range then needs stochPeriod of those readings.
+    [InlineData("STOCHRSI", "rsiPeriod=5;stochPeriod=3", 8)]
     public void IsInitialized_flips_on_exactly_the_expected_bar(string name, string parameters, int expectedBars)
     {
         IIndicator indicator = Factory.Create(name, Parse(parameters));

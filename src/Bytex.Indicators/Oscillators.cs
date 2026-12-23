@@ -234,6 +234,80 @@ public sealed class Stochastics : Indicator
 }
 
 /// <summary>
+/// Stochastic RSI: where the latest initialized Wilder RSI sits in its own rolling range.
+/// </summary>
+/// <remarks>
+/// The unsmoothed value is <c>100 × (RSI − lowest RSI) / (highest RSI − lowest RSI)</c> over
+/// <see cref="StochPeriod"/> initialized RSI readings. RSI itself needs <see cref="RsiPeriod"/> + 1
+/// prices, so the first textbook value arrives on price <c>RsiPeriod + StochPeriod</c>. A window in
+/// which every RSI reading is equal has no range to measure and reads 50, matching
+/// <see cref="Stochastics"/>.
+/// </remarks>
+public sealed class StochasticRsi : Indicator
+{
+    /// <summary>The RSI period this indicator is conventionally used with.</summary>
+    public const int DefaultRsiPeriod = 14;
+
+    /// <summary>The rolling RSI lookback this indicator is conventionally used with.</summary>
+    public const int DefaultStochPeriod = 14;
+
+    /// <summary>The reading when the RSI window is flat: the latest RSI is neither the high nor the low of the window.</summary>
+    private const decimal NeutralValue = 50m;
+
+    private readonly RelativeStrengthIndex _rsi;
+    private readonly RollingWindow _rsiWindow;
+
+    public StochasticRsi(int rsiPeriod = DefaultRsiPeriod, int stochPeriod = DefaultStochPeriod, PriceType priceType = PriceType.Last)
+        : base($"STOCHRSI({rsiPeriod},{stochPeriod})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(rsiPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(stochPeriod, 1);
+        RsiPeriod = rsiPeriod;
+        StochPeriod = stochPeriod;
+        _rsi = new RelativeStrengthIndex(rsiPeriod, priceType);
+        _rsiWindow = new RollingWindow(stochPeriod);
+    }
+
+    public int RsiPeriod { get; }
+
+    public int StochPeriod { get; }
+
+    /// <summary>Unsmoothed Stochastic RSI in the range 0–100.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _rsi.UpdateRaw(value);
+        HasInputs = true;
+        if (!_rsi.IsInitialized)
+        {
+            return;
+        }
+
+        // Only initialized RSI readings enter the window: a still-settling RSI is not a stochastic input.
+        _rsiWindow.Add(_rsi.Value);
+        if (!_rsiWindow.IsFull)
+        {
+            return;
+        }
+
+        decimal lowest = _rsiWindow.Min();
+        decimal highest = _rsiWindow.Max();
+        decimal range = highest - lowest;
+        Value = range == 0m ? NeutralValue : (_rsi.Value - lowest) / range * Scales.Percent;
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _rsi.Reset();
+        _rsiWindow.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// On-balance volume.
 /// </summary>
 public sealed class OnBalanceVolume : Indicator
