@@ -1,0 +1,131 @@
+{
+  "version": "1.0",
+  "name": "quiet-trend-loud-volume-btcusdt-5m-20261201-20261223",
+  "mode": "backtest",
+  "venues": [
+    {
+      "id": "binance-main",
+      "exchange": "binance",
+      "market": "spot",
+      "apiKeyRef": null,
+      "apiSecretRef": null,
+      "testnet": false,
+      "region": null,
+      "productType": null,
+      "options": {}
+    }
+  ],
+  "data": {
+    "catalogPath": "examples/community/wuge-xu-quiet-trend-loud-volume/catalog",
+    "download": {
+      "enabled": false,
+      "allowHistoricalBootstrap": false,
+      "from": null,
+      "to": null,
+      "instruments": []
+    }
+  },
+  "strategies": [
+    {
+      "id": "quiet-trend-loud-volume",
+      "name": "Quiet Trend, Loud Volume",
+      "kind": "document",
+      "enabled": true,
+      "venue": "binance-main",
+      "instruments": [
+        {
+          "exchange": "binance",
+          "market": "spot",
+          "symbol": "BTCUSDT",
+          "baseAsset": "BTC",
+          "quoteAsset": "USDT",
+          "settlementAsset": "USDT",
+          "contractType": null,
+          "contractSize": null
+        }
+      ],
+      "parameters": {},
+      "limits": {
+        "maxPositionNotional": null,
+        "maxOrderNotional": null,
+        "maxGrossExposure": null,
+        "maxOrdersPerMinute": null,
+        "maxDailyLoss": null,
+        "maxDrawdownPercent": 5,
+        "allowedSides": ["long"],
+        "allowShort": false,
+        "reduceOnlyAfterLossLimit": false
+      },
+      "payload": {
+        "documentPath": "examples/community/wuge-xu-quiet-trend-loud-volume/strategy.json",
+        "document": null,
+        "parameters": {
+          "fastPeriod": 34,
+          "slowPeriod": 89,
+          "rsiPeriod": 14,
+          "rsiFloor": 42,
+          "rsiCeiling": 62,
+          "cciPeriod": 20,
+          "mfiPeriod": 14,
+          "mfiFloor": 55,
+          "confirmBars": 2,
+          "riskPercent": 1
+        }
+      }
+    }
+  ],
+  "run": {
+    "start": "2026-12-01T00:00:00Z",
+    "end": "2026-12-23T00:00:00Z",
+    "initialBalances": [
+      { "asset": "USDT", "amount": 10000, "venue": "binance-main" }
+    ],
+    "fees": [
+      {
+        "venue": "binance-main",
+        "market": "spot",
+        "makerFeeRate": 0.001,
+        "takerFeeRate": 0.001,
+        "feeAsset": null
+      }
+    ],
+    "slippage": {
+      "model": "fixed-bps",
+      "basisPoints": 2,
+      "seed": 42
+    },
+    "fillModel": "next-bar-open",
+    "barAggregation": {
+      "step": 5,
+      "aggregation": "minute"
+    },
+    "tradeAggregation": null,
+    "randomSeed": 42,
+    "options": {}
+  },
+  "logging": {
+    "minimumLevel": "information",
+    "console": true,
+    "filePath": null,
+    "structured": false
+  },
+  "risk": {
+    "killSwitch": {
+      "enabled": true,
+      "maxDrawdownPercent": 5,
+      "maxDailyLoss": null,
+      "maxConsecutiveLosses": null,
+      "maxRejectsPerMinute": null,
+      "flattenOnTrigger": true,
+      "haltTradingOnTrigger": true
+    },
+    "limits": {
+      "maxGrossExposure": null,
+      "maxNetExposure": null,
+      "maxPositionNotional": null,
+      "maxOrderNotional": null,
+      "maxOrdersPerMinute": null,
+      "maxOpenOrders": null
+    }
+  }
+}
