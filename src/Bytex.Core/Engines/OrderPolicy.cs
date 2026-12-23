@@ -697,6 +697,31 @@ public sealed class OrderPolicy : Component
             }
         }
 
+        Quantity Contracts(Price price) => order.IsQuoteQuantity
+            ? instrument.MakeQuantity(order.Quantity.Value / (instrument.Multiplier.Value * (instrument.IsInverse ? 1m : price.Value)))
+            : order.Quantity;
+
+        if (instrument is Equity && order.IsSell && !order.IsReduceOnly && _config.CheckCashBalance &&
+            _cache.AccountForVenue(order.MarketKey.Venue) is CashAccount { Securities: { } holdings })
+        {
+            // A complete snapshot omitting this market means zero shares. An unknown lock leaves free shares unknown.
+            decimal? free = holdings.TryGetValue(order.MarketKey, out SecurityBalance? holding) ? holding.Free : 0m;
+            Price? priceForSale = ReferencePrice(order);
+            if (free is { } available && (!order.IsQuoteQuantity || (priceForSale is { Value: > 0m } && !instrument.Multiplier.IsZero)))
+            {
+                decimal shares = Contracts(priceForSale.GetValueOrDefault()).Value;
+                if (pending is { SharedExitInventory: false })
+                {
+                    shares = pending.ReserveShares(order.MarketKey, shares);
+                }
+
+                if (shares > available)
+                {
+                    return $"INSUFFICIENT_BALANCE: {shares} shares of {order.MarketKey} required, {available} free";
+                }
+            }
+        }
+
         if (Notional(instrument, order) is { } notional)
         {
             if (instrument.MaxNotional is { } maxNotional && notional.Currency.Equals(maxNotional.Currency) && notional.Amount > maxNotional.Amount)
@@ -720,9 +745,6 @@ public sealed class OrderPolicy : Component
                 return "INVALID_QUOTE_CONVERSION: a positive price and multiplier are required";
             }
 
-            Quantity Contracts(Price price) => order.IsQuoteQuantity
-                ? instrument.MakeQuantity(order.Quantity.Value / (instrument.Multiplier.Value * (instrument.IsInverse ? 1m : price.Value)))
-                : order.Quantity;
             if (_config.CheckCashBalance && _cache.AccountForVenue(order.MarketKey.Venue) is CashAccount cash && !order.IsReduceOnly)
             {
                 // A quote-quantity buy costs exactly the amount it names; a sell of that much quote currency has to
@@ -973,6 +995,7 @@ public sealed class OrderPolicy : Component
         public bool SharedExitInventory { get; init; }
 
         private readonly Dictionary<(Venue, Currency), decimal> _reserved = new();
+        private readonly Dictionary<MarketKey, decimal> _shares = new();
         private readonly Dictionary<Currency, decimal> _exposure = new();
         private readonly Dictionary<MarketKey, int> _orders = new();
 
@@ -987,6 +1010,9 @@ public sealed class OrderPolicy : Component
             _reserved[key] = total;
             return new Money(total, required.Currency);
         }
+
+        internal decimal ReserveShares(MarketKey market, decimal quantity) =>
+            _shares[market] = _shares.GetValueOrDefault(market) + quantity;
 
         public decimal Exposure(Currency currency) => _exposure.GetValueOrDefault(currency);
 
