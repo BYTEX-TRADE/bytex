@@ -744,6 +744,9 @@ public sealed class BacktestEngine : IDisposable
             }
         }
 
+        _equity.Clear();
+        _realizedPerPosition.Clear();
+        _realized.Clear();
         _accountsInitialized = false;
         ClosedAtEnd = false;
         _fills.Clear();
