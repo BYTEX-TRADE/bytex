@@ -133,15 +133,35 @@ public sealed class PluginRegistry : IPluginRegistry
         _plugins.Add(plugin);
     }
 
-    public void AddStrategyProvider(IStrategyProvider provider) => _strategyProviders[provider.Id] = provider ?? throw new ArgumentNullException(nameof(provider));
+    public void AddStrategyProvider(IStrategyProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        _strategyProviders[provider.Id] = provider;
+    }
 
-    public void AddRuntimeModuleProvider(IRuntimeModuleProvider provider) => _runtimeModuleProviders[provider.Id] = provider ?? throw new ArgumentNullException(nameof(provider));
+    public void AddRuntimeModuleProvider(IRuntimeModuleProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        _runtimeModuleProviders[provider.Id] = provider;
+    }
 
-    public void AddOrderScheduleProvider(IOrderScheduleProvider provider) => _orderScheduleProviders[provider.Id] = provider ?? throw new ArgumentNullException(nameof(provider));
+    public void AddOrderScheduleProvider(IOrderScheduleProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        _orderScheduleProviders[provider.Id] = provider;
+    }
 
-    public void AddDataClientFactory(IDataClientFactory factory) => _dataClientFactories[factory.Name] = factory ?? throw new ArgumentNullException(nameof(factory));
+    public void AddDataClientFactory(IDataClientFactory factory)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        _dataClientFactories[factory.Name] = factory;
+    }
 
-    public void AddExecutionClientFactory(IExecutionClientFactory factory) => _executionClientFactories[factory.Name] = factory ?? throw new ArgumentNullException(nameof(factory));
+    public void AddExecutionClientFactory(IExecutionClientFactory factory)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        _executionClientFactories[factory.Name] = factory;
+    }
 
     public void AddIndicatorFactory(IIndicatorFactory factory) => _indicatorFactories.Add(factory ?? throw new ArgumentNullException(nameof(factory)));
 
@@ -170,6 +190,12 @@ public sealed class PluginRegistry : IPluginRegistry
             throw new InvalidOperationException($"No runtimeModule provider registered with id '{definition.ProviderId}'.");
         }
 
+        ValidationResult validation = provider.Validate(definition);
+        if (!validation.IsValid)
+        {
+            throw new InvalidOperationException($"RuntimeModule definition '{definition.Name}' is invalid: {string.Join("; ", validation.Errors)}");
+        }
+
         return provider.Create(definition);
     }
 
@@ -179,6 +205,12 @@ public sealed class PluginRegistry : IPluginRegistry
         if (!_orderScheduleProviders.TryGetValue(definition.ProviderId, out IOrderScheduleProvider? provider))
         {
             throw new InvalidOperationException($"No execution algorithm provider registered with id '{definition.ProviderId}'.");
+        }
+
+        ValidationResult validation = provider.Validate(definition);
+        if (!validation.IsValid)
+        {
+            throw new InvalidOperationException($"OrderSchedule definition '{definition.Name}' is invalid: {string.Join("; ", validation.Errors)}");
         }
 
         return provider.Create(definition);
@@ -267,12 +299,24 @@ public sealed class ImportableRuntimeModuleProvider : IRuntimeModuleProvider
     public ValidationResult Validate(RuntimeModuleDefinition definition)
     {
         Type? type = ImportableStrategyProvider.ResolveType(definition.Name);
-        return type is null ? ValidationResult.Invalid($"Type '{definition.Name}' could not be resolved.") : ValidationResult.Valid;
+        if (type is null)
+        {
+            return ValidationResult.Invalid($"Type '{definition.Name}' could not be resolved.");
+        }
+
+        return typeof(RuntimeModule).IsAssignableFrom(type) && !type.IsAbstract && !type.ContainsGenericParameters
+            ? ValidationResult.Valid
+            : ValidationResult.Invalid($"Type '{definition.Name}' is not a concrete RuntimeModule.");
     }
 
     public RuntimeModule Create(RuntimeModuleDefinition definition)
     {
         Type type = ImportableStrategyProvider.ResolveType(definition.Name) ?? throw new InvalidOperationException($"Type '{definition.Name}' could not be resolved.");
+        if (!typeof(RuntimeModule).IsAssignableFrom(type) || type.IsAbstract || type.ContainsGenericParameters)
+        {
+            throw new InvalidOperationException($"Type '{definition.Name}' is not a concrete RuntimeModule.");
+        }
+
         return (RuntimeModule)TypeActivator.Create(type, definition.Payload, definition.Config);
     }
 }
@@ -291,11 +335,11 @@ internal static class TypeActivator
             Type configType = configCtor.GetParameters()[0].ParameterType;
             object config = payload.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
                 ? Activator.CreateInstance(configType) ?? throw new InvalidOperationException($"Cannot create {configType.Name}.")
-                : JsonSerializer.Deserialize(payload.GetRawText(), configType, BytexJson.Options) ?? throw new InvalidOperationException($"Cannot deserialise {configType.Name}.");
+                : JsonSerializer.Deserialize(payload.GetRawText(), configType, BytexJson.Strict) ?? throw new InvalidOperationException($"Cannot deserialise {configType.Name}.");
 
             if (baseConfig is not null)
             {
-                MergeBaseConfig(config, baseConfig);
+                MergeBaseConfig(config, baseConfig, payload);
             }
 
             return configCtor.Invoke([config]);
@@ -304,6 +348,14 @@ internal static class TypeActivator
         ConstructorInfo? defaultCtor = constructors.FirstOrDefault(c => c.GetParameters().Length == 0);
         if (defaultCtor is not null)
         {
+            if (payload.ValueKind == JsonValueKind.Object)
+            {
+                foreach (JsonProperty member in payload.EnumerateObject())
+                {
+                    throw new JsonException($"Configuration member '{member.Name}' is unsupported by {type.Name}.");
+                }
+            }
+
             return defaultCtor.Invoke([]);
         }
 
@@ -339,22 +391,33 @@ internal static class TypeActivator
         return untouched is not null && Equals(current, untouched);
     }
 
-    private static void MergeBaseConfig(object config, RuntimeModuleConfig baseConfig)
+    private static void MergeBaseConfig(object config, RuntimeModuleConfig baseConfig, JsonElement payload)
     {
-        // Copy engine-level settings from the base config onto the typed config where the typed config left defaults.
-        // What the payload set wins: a base config carries its own defaults for everything it does not mean to say, and
-        // copying those over the payload turned manageGtdExpiry: true back into false.
-        object? untouched = Untouched(config.GetType());
+        // Explicit JSON (including false, null and empty arrays) wins. An
+        // engine overlay contributes only settings changed from its own defaults.
+        var supplied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (payload.ValueKind == JsonValueKind.Object)
+        {
+            foreach (JsonProperty member in payload.EnumerateObject())
+            {
+                supplied.Add(member.Name);
+            }
+        }
+
+        var defaults = Untouched(baseConfig.GetType()) ??
+            (baseConfig is StrategyConfig ? new StrategyConfig() : new RuntimeModuleConfig());
         foreach (PropertyInfo property in baseConfig.GetType().GetProperties())
         {
             PropertyInfo? target = config.GetType().GetProperty(property.Name);
-            if (target is null || !target.CanWrite)
+            if (target is null || !target.CanWrite || !property.CanRead || property.GetIndexParameters().Length != 0)
             {
                 continue;
             }
 
+            string name = target.GetCustomAttribute<System.Text.Json.Serialization.JsonPropertyNameAttribute>()?.Name ?? target.Name;
             object? value = property.GetValue(baseConfig);
-            if (value is not null && IsDefault(target.GetValue(config), untouched is null ? null : target.GetValue(untouched)))
+            if (!supplied.Contains(name) && value is not null &&
+                !IsDefault(value, defaults.GetType().GetProperty(property.Name)?.GetValue(defaults)))
             {
                 target.SetValue(config, value);
             }

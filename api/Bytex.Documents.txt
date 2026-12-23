@@ -299,7 +299,7 @@ class Bytex.Documents.Runtime.DocumentMonitorWarmupPoint : System.IEquatable<Byt
     Values : System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> { get; init; }
     op_Equality(Bytex.Documents.Runtime.DocumentMonitorWarmupPoint left, Bytex.Documents.Runtime.DocumentMonitorWarmupPoint right) -> System.Boolean
     op_Inequality(Bytex.Documents.Runtime.DocumentMonitorWarmupPoint left, Bytex.Documents.Runtime.DocumentMonitorWarmupPoint right) -> System.Boolean
-class Bytex.Documents.Runtime.DocumentStrategy : Bytex.Core.Trading.Strategy<Bytex.Documents.Runtime.DocumentStrategyConfig>, Bytex.Core.Common.IComponent, Bytex.Core.Trading.INeedsOrderSchedules, Bytex.Core.Trading.IStrategyMonitorView
+class Bytex.Documents.Runtime.DocumentStrategy : Bytex.Core.Trading.Strategy<Bytex.Documents.Runtime.DocumentStrategyConfig>, Bytex.Core.Common.IComponent, Bytex.Core.Trading.IHistoricalStreamOrder, Bytex.Core.Trading.IHistoricalWarmup, Bytex.Core.Trading.INeedsOrderSchedules, Bytex.Core.Trading.IStrategyMonitorView
     .ctor(Bytex.Documents.Runtime.DocumentStrategyConfig config)
     .ctor(Bytex.Documents.Runtime.DocumentStrategyConfig config, Bytex.Documents.Catalog.NodeCatalog catalog)
     BarFrames : System.Int64 { get; }

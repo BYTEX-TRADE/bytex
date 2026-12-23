@@ -27,6 +27,79 @@ public class OrderBookTests
     }
 
     [Fact]
+    public void L3_identity_follows_readds_side_changes_and_unspecified_deletes()
+    {
+        OrderBook book = new(_btc, BookType.L3);
+        book.Apply(Delta(BookAction.Add, OrderSide.Buy, "100", "3", 42));
+        book.Apply(Delta(BookAction.Add, OrderSide.Buy, "101", "4", 42));
+        Assert.Equal(101m, Assert.Single(book.Bids()).Price.Value);
+        book.Apply(Delta(BookAction.Update, OrderSide.Sell, "101", "2", 42));
+        Assert.Empty(book.Bids());
+        Assert.Equal(2m, Assert.Single(book.Asks()).Size.Value);
+        book.Apply(Delta(BookAction.Add, OrderSide.Buy, "100", "1", 43));
+        book.Apply(Delta(BookAction.Delete, default, "0", "0", 43));
+        Assert.Empty(book.Bids());
+        Assert.Single(book.Asks());
+    }
+
+    [Theory]
+    [InlineData(BookType.L1)]
+    [InlineData(BookType.L2)]
+    [InlineData(BookType.L3)]
+    public void Depth_preserves_counts_until_a_level_changes(BookType type)
+    {
+        OrderBook book = new(_btc, type);
+        book.Apply(new OrderBookDepth(_btc, [new(Price.Parse("100"), Quantity.Parse("8"), 4)],
+            [new(Price.Parse("101"), Quantity.Parse("12"), 7)], RecordFlags.Snapshot, 1, T0, T0));
+        Assert.Equal(4, Assert.Single(book.Bids()).Count);
+        book.Apply(Delta(BookAction.Add, OrderSide.Buy, "100", "1", 1));
+        Assert.Equal(type == BookType.L3 ? 5 : 1, Assert.Single(book.Bids()).Count);
+        if (type == BookType.L3)
+        {
+            book.Apply(Delta(BookAction.Delete, default, "0", "0", 1));
+            Assert.Equal(4, Assert.Single(book.Bids()).Count);
+            Assert.Equal(8m, book.BestBidSize?.Value);
+        }
+        Assert.Equal(7, Assert.Single(book.Asks()).Count);
+    }
+
+    [Fact]
+    public void Whole_lot_requests_preserve_fractional_available_and_remaining_sizes()
+    {
+        OrderBook book = new(_btc, BookType.L2);
+        book.Apply(Delta(BookAction.Add, OrderSide.Sell, "100", "0.375"));
+        book.Apply(Delta(BookAction.Add, OrderSide.Sell, "101", "1"));
+        var fills = book.SimulateFills(OrderSide.Buy, Quantity.Parse("1"));
+        Assert.Equal([0.375m, 0.625m], fills.Select(row => row.Size.Value));
+    }
+
+    [Fact]
+    public void Sweeping_mixed_scales_keeps_the_finest_price()
+    {
+        OrderBook book = new(_btc, BookType.L2);
+        book.Apply(Delta(BookAction.Add, OrderSide.Sell, "100.12", "1"));
+        book.Apply(Delta(BookAction.Add, OrderSide.Sell, "101", "1"));
+        Assert.Equal(Price.Parse("100.56"), book.SimulateAveragePrice(OrderSide.Buy, Quantity.Parse("2")));
+    }
+
+    [Fact]
+    public void Wrong_market_input_cannot_even_partially_replace_depth()
+    {
+        OrderBook book = TwoLevelBook();
+        var foreign = EthPerp().Id;
+        var clear = OrderBookDelta.Clear(_btc, 20, T0, T0);
+        var wrong = clear with { MarketKey = foreign };
+        Assert.Throws<ArgumentException>(() => book.Apply(wrong));
+        Assert.Throws<ArgumentException>(() => book.Apply(new OrderBookDeltas(_btc, [clear, wrong], RecordFlags.None, 21, T0, T0)));
+        Assert.Throws<ArgumentException>(() => book.Apply(new OrderBookDeltas(foreign, [clear], RecordFlags.None, 22, T0, T0)));
+        Assert.Throws<ArgumentException>(() => book.Apply(new OrderBookDepth(foreign, [], [], RecordFlags.Snapshot, 23, T0, T0)));
+        Assert.Throws<ArgumentException>(() => book.Apply(new QuoteTick(foreign, default, default, default, default, T0, T0)));
+        Assert.Equal(4, book.UpdateCount);
+        Assert.Equal(2, book.BidLevelCount);
+        Assert.Equal(2, book.AskLevelCount);
+    }
+
+    [Fact]
     public void An_empty_book_has_no_top_of_book()
     {
         OrderBook book = new(_btc, BookType.L2);
