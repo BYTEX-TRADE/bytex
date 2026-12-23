@@ -20,6 +20,7 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
         ["RSI"] = p => new RelativeStrengthIndex(Int(p, "period", RelativeStrengthIndex.DefaultPeriod), PriceTypeOf(p)),
         ["MACD"] = p => new MovingAverageConvergenceDivergence(Int(p, "fast", MovingAverageConvergenceDivergence.DefaultFastPeriod), Int(p, "slow", MovingAverageConvergenceDivergence.DefaultSlowPeriod), Int(p, "signal", MovingAverageConvergenceDivergence.DefaultSignalPeriod), PriceTypeOf(p)),
         ["ROC"] = p => new RateOfChange(Int(p, "period", RateOfChange.DefaultPeriod), PriceTypeOf(p)),
+        ["KST"] = p => new KnowSureThing(Int(p, "roc1", KnowSureThing.DefaultRoc1Period), Int(p, "roc2", KnowSureThing.DefaultRoc2Period), Int(p, "roc3", KnowSureThing.DefaultRoc3Period), Int(p, "roc4", KnowSureThing.DefaultRoc4Period), Int(p, "sma1", KnowSureThing.DefaultSma1Period), Int(p, "sma2", KnowSureThing.DefaultSma2Period), Int(p, "sma3", KnowSureThing.DefaultSma3Period), Int(p, "sma4", KnowSureThing.DefaultSma4Period), Int(p, "signal", KnowSureThing.DefaultSignalPeriod), PriceTypeOf(p)),
         ["STOCH"] = p => new Stochastics(Int(p, "k", Stochastics.DefaultKPeriod), Int(p, "d", Stochastics.DefaultDPeriod)),
         ["OBV"] = _ => new OnBalanceVolume(),
         ["ATR"] = p => new AverageTrueRange(Int(p, "period", AverageTrueRange.DefaultPeriod)),
