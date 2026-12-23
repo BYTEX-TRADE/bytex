@@ -265,8 +265,12 @@ public static class LegacyArchiveMigration
         }
 
         List<ArchiveSegment> segments = [];
-        foreach (TRow[] chunk in rows.OrderBy(timestamp).Chunk(MarketArchive.MaxRowsPerFile))
+        List<TRow> ordered = rows.OrderBy(timestamp).ToList();
+        for (int offset = 0; offset < ordered.Count;)
         {
+            int length = MarketArchive.SegmentLength(ordered, offset, MarketArchive.MaxRowsPerFile, timestamp);
+            TRow[] chunk = ordered.GetRange(offset, length).ToArray();
+            offset += length;
             long start = timestamp(chunk[0]);
             long end = timestamp(chunk[^1]);
             ArchiveSegment segment;
@@ -277,6 +281,10 @@ public static class LegacyArchiveMigration
             }
             else
             {
+                if (segments.Count >= prior.Segments.Length)
+                {
+                    throw new InvalidDataException("Checkpoint segment count does not match the legacy source.");
+                }
                 segment = prior.Segments[segments.Count];
                 if (segment.Start != start || segment.End != end || segment.Rows != chunk.Length)
                 {
