@@ -493,6 +493,16 @@ internal static class RiskNodes
 
             OrderSide exitSide = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
             bool replaced = false;
+            if (_stopOrder is null && _stop is <= 0m)
+            {
+                Levels(instrument, position);
+            }
+
+            if (_target is <= 0m)
+            {
+                _target = null;
+            }
+
             if (_stopOrder is null && _stop is { } wanted)
             {
                 StopMarketOrder stop = Services.OrderFactory.StopMarket(instrument.Id, exitSide, position.Quantity, instrument.MakePrice(wanted), reduceOnly: true, tags: ["exit:stop", "node:" + NodeId]);
@@ -562,11 +572,34 @@ internal static class RiskNodes
             decimal stopValue = stopParams.Str("anchor", "level") == "percent" ? anchor
                 : ActionNodes.ApplyOffset(stopParams.Obj("offset"), instrument, anchor, _atr, away, "atr", 1m);
             decimal rounded = instrument.MakePrice(stopValue).Value;
-            if (isLong ? rounded >= _entry : rounded <= _entry)
+            if (isLong ? (rounded <= 0m || rounded >= _entry) : rounded <= _entry)
             {
-                decimal fallback = Math.Max(instrument.PriceIncrement.Value, _atr is > 0m ? _atr.Value : _entry * 0.01m);
-                Services.Emit(NodeId, "exit", $"stop {F(rounded)} is not {(isLong ? "below" : "above")} the entry {F(_entry)}; placed {F(fallback)} away from the entry instead");
-                rounded = instrument.MakePrice(_entry + away * fallback).Value;
+                decimal minStep = instrument.PriceIncrement.Value;
+                decimal fallback = Math.Max(minStep, _atr is > 0m ? _atr.Value : _entry * 0.01m);
+                decimal candidate = instrument.MakePrice(_entry + away * fallback).Value;
+                if (isLong && candidate <= 0m)
+                {
+                    // An oversized ATR (e.g. ATR >= entry) cannot produce a positive stop below entry;
+                    // fall back to 1% of entry or one tick below entry so the stop remains positive.
+                    decimal onePercent = instrument.MakePrice(_entry * 0.99m).Value;
+                    if (onePercent > 0m && onePercent < _entry)
+                    {
+                        candidate = onePercent;
+                    }
+                    else
+                    {
+                        decimal oneTickBelow = instrument.MakePrice(_entry - minStep).Value;
+                        candidate = oneTickBelow > 0m && oneTickBelow < _entry ? oneTickBelow : instrument.MakePrice(minStep).Value;
+                    }
+
+                    fallback = Math.Abs(_entry - candidate);
+                }
+
+                string reason = isLong && rounded <= 0m
+                    ? $"stop {F(rounded)} is not positive"
+                    : $"stop {F(rounded)} is not {(isLong ? "below" : "above")} the entry {F(_entry)}";
+                Services.Emit(NodeId, "exit", $"{reason}; placed {F(fallback)} away from the entry instead");
+                rounded = candidate;
             }
 
             _stop = rounded;
@@ -583,10 +616,13 @@ internal static class RiskNodes
                 _ => _entry - away * _risk * value,
             };
             _target = targetValue is { } tv ? instrument.MakePrice(tv).Value : null;
-            if (_target is { } wanted && (isLong ? wanted <= _entry : wanted >= _entry))
+            if (_target is { } wanted && (isLong ? wanted <= _entry : (wanted <= 0m || wanted >= _entry)))
             {
-                // A target that is not beyond the entry would fill at once, at the entry price: a round trip that only pays commission.
-                Services.Emit(NodeId, "exit", $"target {F(wanted)} is not {(isLong ? "above" : "below")} the entry {F(_entry)}; no target placed, the stop stays");
+                string reason = !isLong && wanted <= 0m
+                    ? $"target {F(wanted)} is not positive"
+                    : $"target {F(wanted)} is not {(isLong ? "above" : "below")} the entry {F(_entry)}";
+                // A target that is not beyond the entry (or at/below zero) would fill at once or be refused: drop it and keep the stop.
+                Services.Emit(NodeId, "exit", $"{reason}; no target placed, the stop stays");
                 _target = null;
             }
 
@@ -740,7 +776,7 @@ internal static class RiskNodes
                 _ => _entry * (1m + (isLong ? 1 : -1) * value / 100m),
             };
             candidate = instrument.MakePrice(candidate).Value;
-            bool improves = _stop is { } current && (isLong ? candidate > current : candidate < current);
+            bool improves = candidate > 0m && _stop is { } current && (isLong ? candidate > current : candidate < current);
             if (!improves)
             {
                 return;

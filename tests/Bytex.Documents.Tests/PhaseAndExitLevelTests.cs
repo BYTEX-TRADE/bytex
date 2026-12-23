@@ -1,5 +1,10 @@
 using Bytex.Backtest;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
+using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 using Bytex.Documents.Runtime;
 using Bytex.Documents.Schema;
 using Bytex.Documents.Validation;
@@ -220,5 +225,77 @@ public sealed class PhaseAndExitLevelTests
         Assert.Contains(strategy.Decisions, d => d.Kind == "order" && d.NodeId == "enter");
         Assert.NotEmpty(result.Positions);
         Assert.DoesNotContain(strategy.Decisions, d => d.Kind is "skip" or "rejected" && d.Message.Contains("entry", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Short_R_target_that_falls_at_or_below_zero_is_dropped_and_the_stop_stays()
+    {
+        CryptoPerpetual perp = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSDT-PERP"), Fixtures.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 2,
+            SizePrecision = 3,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(0.001m, 3),
+            MakerFee = 0.0002m,
+            TakerFee = 0.00055m,
+        });
+
+        string docJson = ExitDocument(
+                "sell",
+                """{ "anchor": "percent", "offset": { "unit": "percent", "value": 60 } }""",
+                RTarget,
+                "0",
+                "0")
+            .Replace("bx-market:v2/SIM/BTCUSDT", perp.Id.Value, StringComparison.Ordinal);
+
+        StrategyDocument doc = DocumentJson.Deserialize(docJson);
+        Assert.True(new DocumentValidator().Validate(doc).IsValid);
+
+        CandleSeries candleSeries = Fixtures.MinuteBars(perp);
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "short-nonpositive-target" });
+        engine.AddInstrument(perp);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Margin,
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT)],
+        });
+        engine.AddData(Fixtures.RandomWalkBars(perp, candleSeries, 3000).Cast<IData>());
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = doc, StrategyId = new StrategyId("Doc-001") });
+        engine.AddStrategy(strategy);
+        engine.Run();
+        BacktestResult result = engine.GetResult();
+
+        Assert.NotEmpty(result.Positions);
+        Assert.DoesNotContain(strategy.Decisions, d => d.Kind is "denied" or "rejected");
+        Assert.Contains(strategy.Decisions, d => d.Kind == "exit" && d.Message.Contains("is not positive", StringComparison.Ordinal) && d.Message.EndsWith("no target placed, the stop stays", StringComparison.Ordinal));
+        Assert.All(strategy.Decisions.Where(d => d.Kind == "exit" && d.Message.StartsWith("protecting", StringComparison.Ordinal)),
+            d => Assert.DoesNotContain("target", d.Message, StringComparison.Ordinal));
+        Assert.Contains(result.Orders, o => o.Type == OrderType.StopMarket && o.Status != OrderStatus.Denied && o.TriggerPrice is { IsPositive: true });
+    }
+
+    [Fact]
+    public void Long_stop_that_falls_at_or_below_zero_is_replaced_with_a_positive_stop_inside_entry()
+    {
+        StrategyDocument doc = DocumentJson.Deserialize(ExitDocument(
+            "buy",
+            """{ "anchor": "percent", "offset": { "unit": "percent", "value": 100 } }""",
+            RTarget,
+            "0",
+            "0"));
+        Assert.True(new DocumentValidator().Validate(doc).IsValid);
+
+        (BacktestResult result, DocumentStrategy strategy) = Fixtures.RunBacktest(doc, bars: 3000);
+
+        Assert.NotEmpty(result.Positions);
+        Assert.DoesNotContain(strategy.Decisions, d => d.Kind is "denied" or "rejected");
+        Assert.Contains(strategy.Decisions, d => d.Kind == "exit" && d.Message.StartsWith("stop ", StringComparison.Ordinal) && d.Message.Contains("is not positive", StringComparison.Ordinal));
+        Assert.Contains(result.Orders, o => o.Type == OrderType.StopMarket && o.Status != OrderStatus.Denied && o.TriggerPrice is { IsPositive: true });
     }
 }
