@@ -180,6 +180,39 @@ public sealed class ArchiveRecoveryTests : IDisposable
         Assert.Throws<System.Text.Json.JsonException>(() => archive.Segments("quotes", Sample.Btc.Value));
     }
 
+    [Fact]
+    public void Corrupt_snapshot_receipt_with_null_or_duplicate_entries_throws_InvalidDataException()
+    {
+        string nullEntryDir = Path.Combine(_temp.Root, "snap-null");
+        Directory.CreateDirectory(nullEntryDir);
+        string nullFilesJson = "[null]";
+        string nullRev = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(nullFilesJson)));
+        File.WriteAllText(Path.Combine(nullEntryDir, "snapshot.json"), $$"""{"Format":1,"Revision":"{{nullRev}}","Files":{{nullFilesJson}}}""");
+        Assert.Throws<InvalidDataException>(() => new MarketArchive(nullEntryDir));
+
+        string dupDir = Path.Combine(_temp.Root, "snap-dup");
+        Directory.CreateDirectory(dupDir);
+        string dupFilesJson = """[{"Key":"instruments/a.json","Bytes":2,"Sha256":"44136FA355B3678A1146AD16F7E8649E94FB4FC21FE77E8310C060F61CAAFF8A"},{"Key":"instruments/a.json","Bytes":2,"Sha256":"44136FA355B3678A1146AD16F7E8649E94FB4FC21FE77E8310C060F61CAAFF8A"}]""";
+        string dupRev = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(dupFilesJson)));
+        File.WriteAllText(Path.Combine(dupDir, "snapshot.json"), $$"""{"Format":1,"Revision":"{{dupRev}}","Files":{{dupFilesJson}}}""");
+        Assert.Throws<InvalidDataException>(() => new MarketArchive(dupDir));
+    }
+
+    [Fact]
+    public async Task Snapshot_replay_store_List_validates_and_normalizes_prefixes_like_LocalObjectStore()
+    {
+        string source = Path.Combine(_temp.Root, "src-list");
+        string snap = Path.Combine(_temp.Root, "snap-list");
+        MarketArchive archive = new(source);
+        await archive.WriteQuoteTicksAsync([Sample.Quote(0)]);
+        await ArchiveSnapshot.CreateAsync(source, snap);
+
+        IObjectStore replay = new MarketArchive(snap).Store;
+        Assert.Throws<ArgumentNullException>(() => replay.List(null!));
+        Assert.Throws<ArgumentException>(() => replay.List("../outside"));
+        Assert.Equal(replay.List(string.Empty), replay.List("."));
+    }
+
     private static IEnumerable<string> ManifestKeys(IObjectStore store) =>
         store.List("quotes").Select(o => o.Key).Where(k => k.Contains("/commits/", StringComparison.Ordinal)
             && k.EndsWith(".json", StringComparison.Ordinal));
