@@ -1,0 +1,294 @@
+{
+  "schemaVersion": "2.0",
+  "id": "qq85397059-rsi-dip-trend",
+  "name": "RSI dip in an uptrend",
+  "description": "Buys a short-term RSI dip only while price holds above its long simple moving average and RSI has already turned back up, then protects the position with an ATR stop, a 2R target and a breakeven trail.",
+  "metadata": {
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "mean-reversion",
+      "trend-filter",
+      "community"
+    ],
+    "template": false
+  },
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "parameters": [
+    {
+      "label": "RSI period",
+      "max": "100",
+      "min": "2",
+      "name": "rsiPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "7"
+    },
+    {
+      "label": "RSI dip threshold",
+      "max": "60",
+      "min": "5",
+      "name": "oversold",
+      "step": "1",
+      "type": "decimal",
+      "value": "40"
+    },
+    {
+      "label": "Trend SMA period (bars)",
+      "max": "1000",
+      "min": "10",
+      "name": "trendPeriod",
+      "step": "10",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "5",
+      "min": "0.5",
+      "name": "stopAtr",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1.5"
+    },
+    {
+      "label": "Target (R)",
+      "max": "10",
+      "min": "0.5",
+      "name": "targetR",
+      "step": "0.5",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "10",
+      "min": "0.001",
+      "name": "size",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "rsiSlope",
+      "params": {
+        "lookback": 3
+      },
+      "type": "ind.slope"
+    },
+    {
+      "id": "trend",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      },
+      "type": "ind.sma"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "dip",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "oversold"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "turningUp",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "uptrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": 240,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiSlope:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "rsi:value",
+      "to": "dip:a"
+    },
+    {
+      "from": "rsiSlope:value",
+      "to": "turningUp:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "uptrend:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "uptrend:b"
+    },
+    {
+      "from": "dip:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "turningUp:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "uptrend:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "dip",
+        "turningUp",
+        "uptrend",
+        "setup"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
