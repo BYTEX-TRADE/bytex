@@ -26,6 +26,22 @@ public sealed class BarWindowTests
     private static long Minutes(long n) => n * Minute;
 
     [Fact]
+    public void Closed_filters_the_requested_series_before_deduplicating_close_times()
+    {
+        Bar otherMarket = At(4) with { CandleSeries = _candleSeries with { MarketKey = TestIds.EthUsdt } };
+        Bar otherInterval = At(5) with
+        {
+            CandleSeries = _candleSeries with { Spec = new SamplingRule(5, SamplingMethod.Minute, PriceType.Last) },
+        };
+        Bar computed = At(6) with { CandleSeries = _candleSeries with { Source = CandleOrigin.Computed } };
+
+        var window = BarWindow.Closed([otherMarket, otherInterval, computed, At(5), At(4), At(4)],
+            _candleSeries, null, null, new UnixNanos(Minutes(7)));
+
+        Assert.Equal([At(4), At(5)], window);
+    }
+
+    [Fact]
     public void A_revision_is_never_the_closed_observation()
     {
         var revision = At(1) with { IsRevision = true };
