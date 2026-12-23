@@ -300,6 +300,34 @@ public sealed class TardisDataClientTests : IDisposable
     }
 
     [Fact]
+    public async Task A_limit_with_no_start_returns_the_newest_rows_before_the_end()
+    {
+        // No start anchors nothing, so a limit means the most recent rows, as BarWindow.Capped,
+        // BacktestEngine history and the venue clients read the same request.
+        string quotes = QuotesCsv
+            + "binance-futures,BTCUSDT,1585699200490000,1585699200597389,2.0,6410.0,6409.9,1.0\n"
+            + "binance-futures,BTCUSDT,1585699201000000,1585699201100000,1.5,6410.1,6410.0,0.5\n";
+        await using LoopbackServer server = new(r => !r.Path.Contains("/2020/04/01/", StringComparison.Ordinal)
+            ? StubResponse.Error(404, string.Empty)
+            : StubResponse.Binary(Gzip(r.Path.Contains("/quotes/", StringComparison.Ordinal) ? quotes : TradesCsv)));
+        var (runtime, client, _) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            UnixNanos end = _dayStart.Add(TimeSpan.FromHours(1));
+            IReadOnlyList<IData> trades = await client.LoadTradesAsync(_perpId, null, end, 2, CancellationToken.None).WaitAsync(Wait.Timeout);
+            IReadOnlyList<IData> latest = await client.LoadQuotesAsync(_perpId, null, end, 1, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+            Assert.Equal(["356714549", "356714550"], trades.Cast<TradeTick>().Select(t => t.TradeId.Value));
+            Assert.Equal(6410.0m, Assert.IsType<QuoteTick>(Assert.Single(latest)).Bid.Value);
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task A_window_spanning_midnight_reads_one_file_per_utc_day_and_a_missing_day_is_skipped()
     {
         await using LoopbackServer server = new(r => r.Path.Contains("/2020/04/02/", StringComparison.Ordinal) ? StubResponse.Error(404, string.Empty) : StubResponse.Binary(Gzip(TradesCsv)));

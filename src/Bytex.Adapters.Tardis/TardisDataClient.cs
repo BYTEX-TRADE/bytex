@@ -228,13 +228,13 @@ public sealed class TardisDataClient : DataClientBase
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
             result.Add(new TradeTick(instrument.Id, instrument.MakePrice(Dec(row[6])), QuantityOf(instrument, Dec(row[7])),
                 row[5] == "buy" ? AggressorSide.Buyer : row[5] == "sell" ? AggressorSide.Seller : AggressorSide.None, new TradeId(row[4]), ts, local));
-            if (limit is { } l && result.Count >= l)
+            if (Full(result, start, limit))
             {
                 break;
             }
         }
 
-        return result;
+        return Newest(result, start, limit);
     }
 
     public async Task<IReadOnlyList<IData>> LoadQuotesAsync(MarketKey marketKey, UnixNanos? start, UnixNanos? end, int? limit, CancellationToken ct)
@@ -260,14 +260,43 @@ public sealed class TardisDataClient : DataClientBase
             // The archive permits one-sided quotes. A two-sided tick needs both prices and both amounts.
             if (row[4].Length == 0 || row[5].Length == 0 || row[6].Length == 0 || row[7].Length == 0) { continue; }
             result.Add(new QuoteTick(instrument.Id, instrument.MakePrice(Dec(row[6])), instrument.MakePrice(Dec(row[5])), QuantityOf(instrument, Dec(row[7])), QuantityOf(instrument, Dec(row[4])), ts, local));
-            if (limit is { } l && result.Count >= l)
+            if (Full(result, start, limit))
             {
                 break;
             }
         }
 
-        return result;
+        return Newest(result, start, limit);
     }
+
+    /// <summary>
+    /// Whether a read can stop. A start anchors the window, so the limit counts forward from it and the read stops
+    /// once it has that many. With no start the newest rows are the ones wanted, as <see cref="BarWindow.Capped"/>
+    /// has it, so the read goes on to the end and only the most recent are kept, trimmed in blocks to stay bounded.
+    /// </summary>
+    private static bool Full(List<IData> result, UnixNanos? start, int? limit)
+    {
+        if (limit is not { } l || result.Count < l)
+        {
+            return false;
+        }
+
+        if (start is not null)
+        {
+            return true;
+        }
+
+        if (result.Count - l >= l)
+        {
+            result.RemoveRange(0, result.Count - l);
+        }
+
+        return false;
+    }
+
+    /// <summary>The last <paramref name="limit"/> rows when no start anchored the window.</summary>
+    private static List<IData> Newest(List<IData> result, UnixNanos? start, int? limit) =>
+        start is null && limit is { } l && result.Count > l ? result.GetRange(result.Count - l, l) : result;
 
     /// <summary>
     /// Order-book depth from this vendor's <c>book_snapshot_25</c> dataset: one <see cref="OrderBookDepth"/> per
