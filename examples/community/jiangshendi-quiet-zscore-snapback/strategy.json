@@ -1,0 +1,339 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Mean reversion that only trades in a quiet, non-trending regime: when ADX says there is no trend and the close has been stretched more than two standard deviations below its 120-bar mean, it buys the first bar where the z-score crosses back above -2, i.e. the snap-back has started rather than catching the fall. A percent stop, a percent target, a time stop and a post-loss cooldown bound the trade.",
+  "edges": [
+    {
+      "from": "bars:close",
+      "to": "z:value"
+    },
+    {
+      "from": "z:value",
+      "to": "zShifted:a"
+    },
+    {
+      "from": "zShifted:value",
+      "to": "zShifted2:a"
+    },
+    {
+      "from": "zShifted2:value",
+      "to": "snapBack:value"
+    },
+    {
+      "from": "one:price",
+      "to": "snapBack:reference"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "adx:value",
+      "to": "quiet:a"
+    },
+    {
+      "from": "quiet:out",
+      "to": "regimeOk:a"
+    },
+    {
+      "from": "cool:ok",
+      "to": "regimeOk:b"
+    },
+    {
+      "from": "snapBack:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "regimeOk:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    }
+  ],
+  "id": "jiangshendi-quiet-zscore-snapback",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "ranging",
+    "runMode": "constant",
+    "tags": [
+      "mean-reversion",
+      "zscore",
+      "regime-filter",
+      "community"
+    ],
+    "template": false
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Quiet-market z-score snap-back",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "z",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      },
+      "type": "ind.zscore"
+    },
+    {
+      "id": "zShifted",
+      "params": {
+        "op": "add",
+        "value": {
+          "$param": "stretch"
+        }
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "one",
+      "params": {
+        "price": "1"
+      },
+      "type": "level.pinned"
+    },
+    {
+      "id": "snapBack",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": {
+          "$param": "adxPeriod"
+        }
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "quiet",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "adxCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cool",
+      "params": {
+        "afterAnyClose": false,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "regimeOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "10",
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "percent",
+          "offset": {
+            "value": {
+              "$param": "stopPercent"
+            }
+          }
+        },
+        "target": {
+          "unit": "percent",
+          "value": {
+            "$param": "targetPercent"
+          }
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        },
+        "trail": {
+          "enabled": false
+        }
+      },
+      "type": "risk.exit"
+    },
+    {
+      "id": "zShifted2",
+      "params": {
+        "op": "add",
+        "value": "1"
+      },
+      "type": "ind.math"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Z-score lookback (bars)",
+      "max": "1000",
+      "min": "20",
+      "name": "zPeriod",
+      "step": "10",
+      "type": "int",
+      "value": "120"
+    },
+    {
+      "label": "Stretch threshold (standard deviations below the mean)",
+      "max": "4",
+      "min": "0.5",
+      "name": "stretch",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "ADX period",
+      "max": "100",
+      "min": "5",
+      "name": "adxPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "Trade only while ADX is below",
+      "max": "60",
+      "min": "5",
+      "name": "adxCap",
+      "step": "1",
+      "type": "decimal",
+      "value": "20"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "10",
+      "min": "0.001",
+      "name": "size",
+      "step": "0.01",
+      "type": "decimal",
+      "value": "0.1"
+    },
+    {
+      "label": "Stop (% below the fill)",
+      "max": "50",
+      "min": "0.1",
+      "name": "stopPercent",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.8"
+    },
+    {
+      "label": "Target (% above the entry)",
+      "max": "100",
+      "min": "0.1",
+      "name": "targetPercent",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1.2"
+    },
+    {
+      "label": "Time stop (bars)",
+      "max": "100000",
+      "min": "0",
+      "name": "timeStopBars",
+      "step": "10",
+      "type": "int",
+      "value": "240"
+    },
+    {
+      "label": "Cooldown after a losing close (bars)",
+      "max": "100000",
+      "min": "1",
+      "name": "cooldownBars",
+      "step": "5",
+      "type": "int",
+      "value": "60"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "snapBack",
+        "quiet",
+        "regimeOk",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
