@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "aging-high",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./aging-catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Aging high",
+      "payload": {
+        "documentPath": "examples/community/emiryasa-aging-high/strategy.json",
+        "strategyId": "AgingHigh-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
