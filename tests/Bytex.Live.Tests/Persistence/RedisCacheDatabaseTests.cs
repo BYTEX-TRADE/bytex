@@ -465,4 +465,31 @@ public sealed class RedisCacheDatabaseTests
         Assert.Throws<InvalidDataException>(() => db.UpdateOrder(stale));
         Assert.Equal(OrderStatus.Accepted, Assert.Single(db.LoadOrders()).Status);
     }
+
+    [Fact]
+    public void A_divergent_history_cannot_append_past_a_matching_tail()
+    {
+        // The append fast path compared only the stored tail with the replay's event at the same
+        // position. Two histories for one client order id can share that tail - here the same
+        // submitted event - while disagreeing earlier, here on the quantity the order was
+        // initialised with. Appending the divergent history's next event onto the stored one
+        // splices two orders into a history neither of them had, and a restart then replays the
+        // stored quantity with the other history's acceptance. A disagreement anywhere in the
+        // stored prefix is the disagreement the stale-history guard already refuses.
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        var instrument = Instrument();
+        var stored = Submitted(instrument, "O-DIVERGENT");
+        db.AddOrder(stored);
+
+        OrderFactory factory = new(_moduleHost, _strategy, new TestClock(_ts));
+        MarketOrder divergent = factory.Market(instrument.Id, OrderSide.Buy, instrument.MakeQuantity(0.25m), clientOrderId: stored.ClientOrderId);
+        divergent.Apply(stored.Events[1]);
+        divergent.Apply(new OrderAccepted(_moduleHost, _strategy, instrument.Id, divergent.ClientOrderId, _venueOrderId, _account, Guid.NewGuid(), _ts, _ts));
+
+        Assert.Throws<InvalidDataException>(() => db.UpdateOrder(divergent));
+        Order restored = Assert.Single(db.LoadOrders());
+        Assert.Equal(stored.Quantity, restored.Quantity);
+        Assert.Equal(OrderStatus.Submitted, restored.Status);
+        Assert.Equal(2, store.ListLength("bytex:TESTER-001:orders:O-DIVERGENT"));
+    }
 }
