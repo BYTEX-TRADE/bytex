@@ -535,28 +535,36 @@ internal static class LevelNodes
             }
 
             int n = _closes.Count;
-            decimal sumX = 0m, sumY = 0m, sumXY = 0m, sumXX = 0m;
+            // Center x on its mean and y on the window's minimum, and measure the residuals in units
+            // of the window's range. Squaring raw residuals underflows for tiny prices and overflows
+            // for large ones; the same scaling is what LinearRegression and VwapBandsNode use.
+            decimal origin = _closes.Min();
+            decimal scale = _closes.Max() - origin;
+            decimal meanX = (n - 1) / 2m;
+            decimal sumY = 0m, xx = 0m, xy = 0m;
             for (int i = 0; i < n; i++)
             {
-                decimal x = i, y = _closes[i];
-                sumX += x;
+                decimal x = i - meanX;
+                decimal y = _closes[i] - origin;
                 sumY += y;
-                sumXY += x * y;
-                sumXX += x * x;
+                xx += x * x;
+                xy += x * y;
             }
 
-            decimal denominator = n * sumXX - sumX * sumX;
-            decimal slope = denominator == 0m ? 0m : (n * sumXY - sumX * sumY) / denominator;
-            decimal intercept = (sumY - slope * sumX) / n;
-            decimal mid = intercept + slope * (n - 1);
+            decimal slope = xx == 0m ? 0m : xy / xx;
+            decimal meanY = sumY / n;
+            decimal mid = origin + meanY + slope * meanX;
             decimal sumSq = 0m;
-            for (int i = 0; i < n; i++)
+            if (scale > 0m)
             {
-                decimal residual = _closes[i] - (intercept + slope * i);
-                sumSq += residual * residual;
+                for (int i = 0; i < n; i++)
+                {
+                    decimal error = (_closes[i] - origin - meanY - slope * (i - meanX)) / scale;
+                    sumSq += error * error;
+                }
             }
 
-            decimal sd = DecimalMathSqrt(sumSq / n);
+            decimal sd = scale * DecimalMathSqrt(sumSq / n);
             ctx.Set("mid", mid);
             ctx.Set("upper", mid + _k * sd);
             ctx.Set("lower", mid - _k * sd);
