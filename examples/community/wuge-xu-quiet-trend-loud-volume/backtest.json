@@ -30,7 +30,7 @@
           "mfiPeriod": 14,
           "mfiFloor": 55,
           "confirmBars": 2,
-          "size": 0.02
+          "riskPercent": 1
         }
       }
     }
