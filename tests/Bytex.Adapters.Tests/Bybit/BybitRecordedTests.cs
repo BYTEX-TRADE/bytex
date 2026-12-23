@@ -348,6 +348,44 @@ public sealed class BybitRecordedTests
         Assert.DoesNotContain("endTime=", f.Calls[1].Uri.Query, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Order_history_reaching_back_more_than_seven_days_returns_the_newest_orders(bool explicitEnd)
+    {
+        // The venue's documented window for /v5/order/history: startTime alone means startTime + 7 days, and
+        // both together must be at most 7 days apart.
+        using Fixture f = new();
+        const long week = 7 * 86400000L;
+        long now = _now.ToMilliseconds();
+        (string Id, long Created)[] held = [("old", now - 9 * 86400000L), ("recent", now - 3600000L)];
+        f.Reply = u =>
+        {
+            var q = System.Web.HttpUtility.ParseQueryString(u.Query);
+            long? s = q["startTime"] is { } a ? long.Parse(a, System.Globalization.CultureInfo.InvariantCulture) : null;
+            long? e = q["endTime"] is { } b ? long.Parse(b, System.Globalization.CultureInfo.InvariantCulture) : null;
+            long from = s ?? (e ?? now) - week;
+            long to = e ?? (s is { } only ? only + week : now);
+            if (to - from > week)
+            {
+                return BybitPayloads.Error(10001, "The time range cannot exceed 7 days");
+            }
+
+            return Page([.. held.Where(o => o.Created >= from && o.Created <= to).Select(o => new
+            {
+                category = "linear", symbol = "BTCUSDT", orderId = o.Id, orderLinkId = o.Id, orderStatus = "Filled",
+                orderType = "Limit", side = "Buy", qty = "0.5", cumExecQty = "0.5", price = "50001", timeInForce = "GTC",
+                createdTime = o.Created.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                updatedTime = o.Created.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            })]);
+        };
+
+        var reports = await f.Exec.GenerateOrderStatusReportsAsync(f.Key, UnixNanos.FromMilliseconds(now - 10 * 86400000L),
+            explicitEnd ? _now : null, false, CancellationToken.None);
+
+        Assert.Equal(["old", "recent"], reports.Select(r => r.VenueOrderId.Value).Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public async Task A_wallet_update_includes_the_configured_leverage()
     {
