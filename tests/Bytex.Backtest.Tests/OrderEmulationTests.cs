@@ -64,6 +64,26 @@ public sealed class OrderEmulationTests
         Assert.Equal(0m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
     }
 
+    [Theory]
+    [InlineData(TriggerType.Default)]
+    [InlineData(TriggerType.LastPrice)]
+    public void A_bar_that_trades_through_a_stop_reaches_it_whether_the_venue_or_the_engine_holds_it(TriggerType trigger)
+    {
+        // A sell stop at 49,000, placed on the close of one minute bar. The next minute trades down to 48,800 and
+        // closes back at 49,500: the market traded through the trigger, so the stop is reached - at the venue, which
+        // walks the bar, and here, which must not judge the bar on its close alone.
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), NoStopsAtTheVenue);
+        sim.Bar(60_000, 50_000.0m, 50_100.0m, 49_900.0m, 50_000.0m)
+            .At(60_000, s => s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(49_000m), emulationTrigger: trigger)))
+            .Bar(120_000, 50_000.0m, 50_000.0m, 48_800.0m, 49_500.0m)
+            .Bar(180_000, 49_500.0m, 49_600.0m, 49_400.0m, 49_500.0m)
+            .Run();
+
+        Order order = Assert.Single(sim.Engine.TradingRuntime.Cache.Orders());
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal(-1m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
+    }
+
     [Fact]
     public void A_stop_that_gets_a_position_out_is_released_reduce_only()
     {

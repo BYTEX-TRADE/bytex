@@ -142,6 +142,40 @@ public class OrderEmulationTests
         Assert.Equal(OrderType.Market, Routed(h).Type);
     }
 
+    private static void BarClosed(ExecHarness h, string open, string high, string low, string close)
+    {
+        CandleSeries minute = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider");
+        Bar bar = new(minute, Price.Parse(open), Price.Parse(high), Price.Parse(low), Price.Parse(close), Quantity.Parse("10.000"), h.Clock.Timestamp, h.Clock.Timestamp);
+        h.Cache.AddBar(bar);
+        h.Bus.Publish(Topics.Bars(minute), bar);
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(30, false)]
+    public void A_bar_reaches_a_stop_on_its_range_once_the_stop_was_held_for_all_of_it(int heldSecondsIntoBar, bool released)
+    {
+        // A sell stop at 49,000 and a minute bar that trades down to 48,800 and closes at 49,500. Held since the bar
+        // began, the stop was traded through; placed half way through it, the low may have come before it existed.
+        ExecHarness h = new();
+        UnixNanos barStart = h.Clock.Timestamp;
+        h.Clock.SetTime(barStart + TimeSpan.FromSeconds(heldSecondsIntoBar));
+        h.Submit(StopMarketOrder.Create(Emulated("O-1", OrderSide.Sell), Price.Parse("49000.00")));
+
+        h.Clock.SetTime(barStart + TimeSpan.FromMinutes(1));
+        BarClosed(h, "50000.00", "50000.00", "48800.00", "49500.00");
+
+        if (released)
+        {
+            Assert.Equal(OrderType.Market, Routed(h).Type);
+            Assert.Equal(Price.Parse("49000.00"), Assert.Single(h.OrderEvents.Messages.OfType<OrderReleased>()).ReleasedPrice);
+        }
+        else
+        {
+            Assert.Empty(h.Client.Commands);
+        }
+    }
+
     [Fact]
     public void The_bid_ask_trigger_reads_the_side_the_order_would_have_to_cross()
     {
