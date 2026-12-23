@@ -1,20 +1,17 @@
-using Bytex.Core;
-using Bytex.Indicators;
-using Bytex.Testing;
-using Xunit;
+using Bytex.Indicators.Tests.Support;
 
 namespace Bytex.Indicators.Tests;
 
-public class WilliamsPercentRTests
+public sealed class WilliamsPercentRTests
 {
     [Fact]
     public void Close_near_the_low_of_the_range_reads_minus_75()
     {
         var willr = new WilliamsPercentR(period: 3);
-        willr.Update(Make.Bar(open: 9m, high: 10m, low: 8m, close: 9m));
-        willr.Update(Make.Bar(open: 10m, high: 12m, low: 9m, close: 10m));
+        willr.Update(Make.Bar(high: 10m, low: 8m, close: 9m));
+        willr.Update(Make.Bar(high: 12m, low: 9m, close: 10m));
         Assert.False(willr.IsInitialized);
-        willr.Update(Make.Bar(open: 9m, high: 11m, low: 8m, close: 9m));
+        willr.Update(Make.Bar(high: 11m, low: 8m, close: 9m));
         Assert.True(willr.IsInitialized);
         Assert.Equal(-75m, willr.Value);
     }
@@ -23,8 +20,8 @@ public class WilliamsPercentRTests
     public void Close_at_the_highest_high_reads_zero()
     {
         var willr = new WilliamsPercentR(period: 2);
-        willr.Update(Make.Bar(open: 9m, high: 10m, low: 8m, close: 9m));
-        willr.Update(Make.Bar(open: 11m, high: 12m, low: 10m, close: 12m));
+        willr.Update(Make.Bar(high: 10m, low: 8m, close: 9m));
+        willr.Update(Make.Bar(high: 12m, low: 10m, close: 12m));
         Assert.Equal(0m, willr.Value);
     }
 
@@ -32,8 +29,8 @@ public class WilliamsPercentRTests
     public void Close_at_the_lowest_low_reads_minus_100()
     {
         var willr = new WilliamsPercentR(period: 2);
-        willr.Update(Make.Bar(open: 9m, high: 10m, low: 8m, close: 9m));
-        willr.Update(Make.Bar(open: 9m, high: 11m, low: 8m, close: 8m));
+        willr.Update(Make.Bar(high: 10m, low: 8m, close: 9m));
+        willr.Update(Make.Bar(high: 11m, low: 8m, close: 8m));
         Assert.Equal(-100m, willr.Value);
     }
 
@@ -41,9 +38,9 @@ public class WilliamsPercentRTests
     public void Flat_window_reads_minus_50()
     {
         var willr = new WilliamsPercentR(period: 3);
-        willr.UpdateBar(10m);
-        willr.UpdateBar(10m);
-        willr.UpdateBar(10m);
+        willr.UpdateRaw(10m);
+        willr.UpdateRaw(10m);
+        willr.UpdateRaw(10m);
         Assert.True(willr.IsInitialized);
         Assert.Equal(-50m, willr.Value);
     }
@@ -52,8 +49,8 @@ public class WilliamsPercentRTests
     public void Reset_clears_the_window()
     {
         var willr = new WilliamsPercentR(period: 2);
-        willr.UpdateBar(10m);
-        willr.UpdateBar(11m);
+        willr.UpdateRaw(10m);
+        willr.UpdateRaw(11m);
         Assert.True(willr.IsInitialized);
         willr.Reset();
         Assert.False(willr.IsInitialized);
