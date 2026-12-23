@@ -1,0 +1,23 @@
+{
+  "engine": { "runId": "rantax-shavesh-r2-value-ratchet", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/day/1/last/provider",
+      "start": "2017-08-17T00:00:00Z",
+      "end": "2026-11-30T23:59:59Z"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "R2 trend day with value ratchet",
+      "payload": { "documentPath": "./examples/community/rantax-shavesh-r2-value-ratchet/strategy.json", "strategyId": "R2ValueRatchet-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
