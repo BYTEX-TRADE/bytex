@@ -29,6 +29,34 @@ public sealed class DocumentCommandTests
         Assert.Contains("Duplicate member 'TAGS'", duplicate.StdErr);
     }
 
+    [Fact]
+    public async Task Normalize_accepts_minor_2x_schema_versions_and_rejects_malformed_ones()
+    {
+        using TempDirectory temp = new();
+        string validMinor = temp.File("v21.json", """{"schemaVersion":"2.1","id":"stable","name":"Example"}""");
+        CliResult accepted = await CliRunner.RunAsync(["documents", "normalize", "--document", validMinor]);
+        Assert.True(accepted.ExitCode == 0, accepted.AllOutput);
+        using var normalized = JsonDocument.Parse(accepted.StdOut);
+        Assert.Equal("2.1", normalized.RootElement.GetProperty("schemaVersion").GetString());
+
+        string bad = temp.File("bad.json", """{"schemaVersion":"2.abc","id":"stable","name":"Example"}""");
+        CliResult rejected = await CliRunner.RunAsync(["documents", "normalize", "--document", bad]);
+        Assert.NotEqual(0, rejected.ExitCode);
+
+        string v1 = temp.File("v1.json", """{"schemaVersion":"1.0","id":"stable","name":"Example"}""");
+        CliResult rejectedV1 = await CliRunner.RunAsync(["documents", "normalize", "--document", v1]);
+        Assert.NotEqual(0, rejectedV1.ExitCode);
+
+        string trailingDot = temp.File("v2dot.json", """{"schemaVersion":"2.","id":"stable","name":"Example"}""");
+        CliResult rejectedDot = await CliRunner.RunAsync(["documents", "normalize", "--document", trailingDot]);
+        Assert.NotEqual(0, rejectedDot.ExitCode);
+
+        string nullVersion = temp.File("null.json", """{"schemaVersion":null,"id":"stable","name":"Example"}""");
+        CliResult rejectedNull = await CliRunner.RunAsync(["documents", "normalize", "--document", nullVersion]);
+        Assert.NotEqual(0, rejectedNull.ExitCode);
+        Assert.Contains("Expected schema version 2.x", rejectedNull.StdErr);
+    }
+
     private const string InstrumentJson = """
         {
           "kind": "CurrencyPair",

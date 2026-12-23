@@ -162,9 +162,9 @@ internal static class DocumentCommands
 
                 RequireUniqueNames(members.RootElement);
                 StrategyDocument strategy = DocumentJson.Deserialize(input);
-                if (strategy.SchemaVersion != StrategyDocument.CurrentSchemaVersion)
+                if (!IsSupportedV2Schema(strategy.SchemaVersion))
                 {
-                    Console.Error.WriteLine($"Expected schema version {StrategyDocument.CurrentSchemaVersion}.");
+                    Console.Error.WriteLine($"Expected schema version 2.x (current: {StrategyDocument.CurrentSchemaVersion}).");
                     return 1;
                 }
 
@@ -221,6 +221,9 @@ internal static class DocumentCommands
         documents.Subcommands.Add(examples);
         return documents;
     }
+
+    private static bool IsSupportedV2Schema(string? version) =>
+        version is not null && version.Length > 2 && version.StartsWith("2.", StringComparison.Ordinal) && version.AsSpan(2).IndexOfAnyExceptInRange('0', '9') < 0;
 
     private static void RequireUniqueNames(JsonElement value)
     {
