@@ -444,6 +444,12 @@ public sealed class OrderPolicy : Component
             return;
         }
 
+        if (CheckSubmissionIdentity(order) is { } identity)
+        {
+            Deny(order, identity);
+            return;
+        }
+
         if (TradingState == TradingState.Halted)
         {
             Deny(order, "TRADING_HALTED");
@@ -496,11 +502,78 @@ public sealed class OrderPolicy : Component
         first.LinkedOrderIds is [var other] && other == second.ClientOrderId &&
         second.LinkedOrderIds is [var parent] && parent == first.ClientOrderId;
 
+    /// <summary>
+    /// A submission is the start of one order's life: only an order still
+    /// <see cref="OrderStatus.Initialized"/> may be submitted, and the object submitted under a
+    /// client id must be the object the cache holds under that id. Forwarding anything else sends
+    /// a duplicate to a venue that may not deduplicate client ids, while events for it keep
+    /// landing on the cached order. Returns the deny reason, or null.
+    /// </summary>
+    private string? CheckSubmissionIdentity(Order order)
+    {
+        if (order.Status != OrderStatus.Initialized)
+        {
+            return $"ORDER_NOT_INITIALIZED: {order.ClientOrderId} is {order.Status}, only an initialized order can be submitted";
+        }
+
+        if (_cache.Order(order.ClientOrderId) is { } cached && !ReferenceEquals(cached, order))
+        {
+            return $"DUPLICATE_CLIENT_ORDER_ID: {order.ClientOrderId} already belongs to another order";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A list is routed as one submission to the first leg's venue for one strategy, so legs
+    /// that do not belong together - another venue, another strategy, or a reused client id
+    /// inside the list - are denied as a whole rather than forwarded under the first leg's
+    /// venue. Legs on different markets of the same venue are a list the engine already
+    /// judges and caps as one, and stay allowed. Returns the deny reason, or null.
+    /// </summary>
+    private string? CheckListIdentity(IReadOnlyList<Order> orders)
+    {
+        HashSet<ClientOrderId> seen = new();
+        foreach (Order order in orders)
+        {
+            if (!seen.Add(order.ClientOrderId))
+            {
+                return $"DUPLICATE_CLIENT_ORDER_ID: {order.ClientOrderId} appears twice in the order list";
+            }
+
+            if (CheckSubmissionIdentity(order) is { } identity)
+            {
+                return identity;
+            }
+        }
+
+        Order first = orders[0];
+        foreach (Order order in orders.Skip(1))
+        {
+            if (order.MarketKey.Venue != first.MarketKey.Venue || order.StrategyId != first.StrategyId || order.ModuleHostId != first.ModuleHostId)
+            {
+                return $"ORDER_LIST_MISMATCH: {order.ClientOrderId} is for {order.MarketKey}/{order.StrategyId}, the list is for {first.MarketKey}/{first.StrategyId}";
+            }
+        }
+
+        return null;
+    }
+
     private void HandleSubmitOrderList(SubmitOrderList command)
     {
         if (_config.Bypass)
         {
             Forward(command);
+            return;
+        }
+
+        if (command.OrderList.Orders.Count > 0 && CheckListIdentity(command.OrderList.Orders) is { } identity)
+        {
+            foreach (Order order in command.OrderList.Orders)
+            {
+                Deny(order, identity);
+            }
+
             return;
         }
 
