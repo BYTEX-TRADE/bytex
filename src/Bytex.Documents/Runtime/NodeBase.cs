@@ -336,13 +336,34 @@ internal static class Sizing
         // against the account's own model, keeping the closing portion out of the charge.
         decimal step = instrument.SizeIncrement.Value;
         Price entry = instrument.MakePrice(price);
+
+        // An addition moves the whole linear position into the tier of the combined notional, as the order
+        // policy charges it: only the increase over what the held position already needs has to be free.
+        decimal held = 0m;
+        decimal basis = 0m;
+        if (side is { } orderSide && closing == 0m && !instrument.IsInverse)
+        {
+            foreach (var position in services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: services.StrategyId)
+                .Where(position => !position.IsOppositeSide(orderSide)))
+            {
+                held += position.Quantity.Value;
+                basis += position.Quantity.Value * position.AvgPxOpen;
+            }
+        }
+
+        Money Requirement(decimal quantity, decimal value) => margin.CalculateInitialMargin(instrument,
+            new Quantity(quantity, instrument.SizePrecision), Price.FromDecimal(value / quantity));
+        decimal heldCost = held > 0m ? Requirement(held, basis).Amount : 0m;
         decimal low = 0m;
         decimal high = decimal.Floor((requested - closing) / step);
         while (low < high)
         {
             decimal lots = low + decimal.Ceiling((high - low) / 2m);
-            Money cost = margin.CalculateInitialMargin(instrument, instrument.MakeQuantity(lots * step), entry);
-            if (cost.Amount <= budget)
+            Quantity adding = instrument.MakeQuantity(lots * step);
+            decimal cost = held > 0m
+                ? Requirement(held + adding.Value, basis + (adding.Value * entry.Value)).Amount - heldCost
+                : margin.CalculateInitialMargin(instrument, adding, entry).Amount;
+            if (cost <= budget)
             {
                 low = lots;
             }
