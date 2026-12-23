@@ -1,0 +1,54 @@
+{
+  "engine": {
+    "runId": "slx202-adaptive-liquidity-twap-execution",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-101"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillModelSeed": 2025,
+      "latency": "00:00:00"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+    }
+  ],
+  "start": 1735693200000000000,
+  "end": 1767225600000000000,
+  "strategies": [
+    {
+      "providerId": "slx202.adaptive-liquidity-twap",
+      "name": "AdaptiveLiquidityTwap",
+      "payload": {
+        "strategyId": "LiquidityTwap-101",
+        "market": "bx-market:v2/BINANCE/ETHUSDT",
+        "parentQuantity": 6,
+        "slices": 6,
+        "startHourUtc": 6,
+        "fastHours": 12,
+        "slowHours": 96,
+        "volumeHours": 24,
+        "shockRatio": 1.35,
+        "thinVolumeRatio": 0.6,
+        "passiveAtr": 0.2,
+        "passiveEnabled": true
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
