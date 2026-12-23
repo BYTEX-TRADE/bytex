@@ -261,6 +261,44 @@ public sealed class RollingWindow
 
 public static class DecimalMath
 {
+    // Adding first overflows on large values of one sign whose midpoint is itself
+    // representable (7e28 and 7e28). Overflow needs that one sign, so the difference
+    // of the pair cannot overflow, and it stays exact where halving each side rounds.
+    internal static decimal Midpoint(decimal a, decimal b)
+    {
+        try
+        {
+            return (a + b) / 2m;
+        }
+        catch (OverflowException)
+        {
+            return a + (b - a) / 2m;
+        }
+    }
+
+    // The same overflow on a typical price: three large equal values sum past the
+    // decimal range although their mean is the value itself. Measuring from the low
+    // keeps equal values exact, and on a bar whose close sits inside its range the
+    // differences are no larger than the range.
+    internal static decimal TypicalPrice(decimal high, decimal low, decimal close)
+    {
+        try
+        {
+            return (high + low + close) / 3m;
+        }
+        catch (OverflowException)
+        {
+            try
+            {
+                return low + ((high - low) + (close - low)) / 3m;
+            }
+            catch (OverflowException)
+            {
+                return high / 3m + low / 3m + close / 3m;
+            }
+        }
+    }
+
     // Each side is non-negative. When both fit separately, scale before adding
     // only if their sum is too large to represent.
     internal static decimal Share(decimal positive, decimal negative, bool difference)

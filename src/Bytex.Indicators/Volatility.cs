@@ -83,7 +83,7 @@ public sealed class BollingerBands : Indicator
 
     public decimal Width => Middle == 0m ? 0m : (Upper - Lower) / Middle;
 
-    public override void Update(Bar bar) => UpdateRaw((bar.High.Value + bar.Low.Value + bar.Close.Value) / 3m);
+    public override void Update(Bar bar) => UpdateRaw(DecimalMath.TypicalPrice(bar.High.Value, bar.Low.Value, bar.Close.Value));
 
     public override void UpdateRaw(decimal value)
     {
@@ -136,7 +136,7 @@ public sealed class KeltnerChannel : Indicator
 
     public override void Update(Bar bar)
     {
-        decimal typical = (bar.High.Value + bar.Low.Value + bar.Close.Value) / 3m;
+        decimal typical = DecimalMath.TypicalPrice(bar.High.Value, bar.Low.Value, bar.Close.Value);
         _ema.UpdateRaw(typical);
         _atr.Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
         Compute();
@@ -213,7 +213,7 @@ public sealed class DonchianChannel : Indicator
             {
                 Upper = _highs.Max();
                 Lower = _lows.Min();
-                Middle = (Upper + Lower) / 2m;
+                Middle = DecimalMath.Midpoint(Upper, Lower);
             }
 
             _highs.Add(high);
@@ -227,7 +227,7 @@ public sealed class DonchianChannel : Indicator
         _lows.Add(low);
         Upper = _highs.Max();
         Lower = _lows.Min();
-        Middle = (Upper + Lower) / 2m;
+        Middle = DecimalMath.Midpoint(Upper, Lower);
         HasInputs = true;
         IsInitialized = _highs.IsFull;
     }

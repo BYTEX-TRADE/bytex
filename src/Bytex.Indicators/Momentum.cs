@@ -35,7 +35,7 @@ public sealed class CommodityChannelIndex : Indicator
 
     public override void Update(Bar bar)
     {
-        Add((bar.High.Value + bar.Low.Value + bar.Close.Value) / 3m);
+        Add(DecimalMath.TypicalPrice(bar.High.Value, bar.Low.Value, bar.Close.Value));
     }
 
     /// <summary>
@@ -116,7 +116,7 @@ public sealed class MoneyFlowIndex : Indicator
 
     public override void Update(Bar bar)
     {
-        decimal typical = (bar.High.Value + bar.Low.Value + bar.Close.Value) / 3m;
+        decimal typical = DecimalMath.TypicalPrice(bar.High.Value, bar.Low.Value, bar.Close.Value);
         decimal flow = Math.Abs(typical) * bar.Volume.Value;
         HasInputs = true;
 

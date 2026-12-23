@@ -224,4 +224,59 @@ public class IndicatorArithmeticTests
             Assert.Equal(sign * 4.5e28m, dema.Value);
         }
     }
+
+    [Fact]
+    public void Midpoints_and_typical_prices_do_not_overflow_on_large_equal_values()
+    {
+        // 7e28 + 7e28 overflows a decimal, but the midpoint and the typical price of
+        // equal 7e28 values are 7e28 itself, so none of these may throw.
+        const decimal large = 7e28m;
+
+        DonchianChannel donchian = new(1);
+        donchian.Update(Make.Bar(large, large, large));
+        Assert.Equal(large, donchian.Middle);
+
+        DonchianChannel excluded = new(1, excludeCurrent: true);
+        excluded.Update(Make.Bar(large, large, large));
+        excluded.Update(Make.Bar(large, large, large));
+        Assert.Equal(large, excluded.Middle);
+
+        DonchianChannel negative = new(1);
+        negative.Update(Make.Bar(-large, -large, -large));
+        Assert.Equal(-large, negative.Middle);
+
+        Ichimoku ichimoku = new(1, 1, 1);
+        ichimoku.Update(Make.Bar(large, large, large));
+        Assert.Equal(large, ichimoku.ConversionLine);
+        Assert.Equal(large, ichimoku.BaseLine);
+        Assert.Equal(large, ichimoku.SpanAAhead);
+        Assert.Equal(large, ichimoku.SpanBAhead);
+
+        Supertrend supertrend = new(1);
+        supertrend.Update(Make.Bar(large, large, large));
+        Assert.Equal(large, supertrend.Value);
+
+        CommodityChannelIndex cci = new(1);
+        cci.Update(Make.Bar(large, large, large));
+        Assert.Equal(0m, cci.Value);
+
+        MoneyFlowIndex mfi = new(1);
+        mfi.Update(Make.Bar(large, large, large));
+        mfi.Update(Make.Bar(large, large, large));
+        Assert.Equal(50m, mfi.Value);
+
+        BollingerBands bands = new(1);
+        bands.Update(Make.Bar(large, large, large));
+        Assert.Equal(large, bands.Middle);
+        Assert.Equal(large, bands.Upper);
+        Assert.Equal(large, bands.Lower);
+
+        KeltnerChannel keltner = new(1, atrPeriod: 1);
+        keltner.Update(Make.Bar(large, large, large));
+        Assert.Equal(large, keltner.Middle);
+
+        VolumeWeightedAveragePrice vwap = new();
+        vwap.Update(Make.Bar(large, large, large));
+        Assert.Equal(large, vwap.Value);
+    }
 }
