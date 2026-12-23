@@ -93,7 +93,35 @@ public sealed class FetchInstrumentsCommandTests
 
         CliResult result = await CliRunner.RunAsync(["catalog", "fetch-instruments", "--path", catalog, "--venue", "BINANCE", "--base-url", venue.HttpBase]);
 
-        Assert.NotEqual(0, result.ExitCode);
+        // A venue refusing the request is an answer, not a crash: exit 1 and one line on stderr naming the venue
+        // and the status, rather than an unhandled exception and its stack trace.
+        Assert.Equal(1, result.ExitCode);
+        string[] lines = result.StdErr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string line = Assert.Single(lines);
+        Assert.Contains("BINANCE", line, StringComparison.Ordinal);
+        Assert.Contains("418", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unhandled exception", result.AllOutput, StringComparison.Ordinal);
+        Assert.Empty(new MarketArchive(catalog).Instruments());
+    }
+
+    [Theory]
+    [InlineData("BYBIT", 403, "/v5/market/instruments-info")]
+    [InlineData("BINANCE", 451, "/api/v3/exchangeInfo")]
+    public async Task A_refused_catalog_request_reports_the_route_without_the_query_or_the_response(
+        string venueName, int status, string path)
+    {
+        using TempDirectory temp = new();
+        await using LoopbackServer venue = new(_ => StubResponse.Error(status, "untrusted venue detail"));
+        string catalog = temp.Combine("catalog");
+
+        CliResult result = await CliRunner.RunAsync(["catalog", "fetch-instruments", "--path", catalog, "--venue", venueName, "--base-url", venue.HttpBase]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains($"{venueName} catalog fetch failed: GET {path} returned {status}", result.StdErr, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unhandled exception", result.AllOutput, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(" at Bytex.", result.AllOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("untrusted venue detail", result.AllOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("?category", result.StdErr, StringComparison.Ordinal);
         Assert.Empty(new MarketArchive(catalog).Instruments());
     }
 
