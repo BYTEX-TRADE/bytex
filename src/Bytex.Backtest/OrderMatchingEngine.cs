@@ -263,6 +263,15 @@ internal sealed class OrderMatchingEngine
             {
                 _ask = _last;
             }
+
+            // The same print proves the levels it went through had gone: depth on the far side of it is no longer
+            // executable, as with a quote that contradicts the book.
+            if (_book is not null && !_bookFromQuote &&
+                ((_book.BestAskPrice is { } bookAsk && _last > bookAsk.Value) ||
+                 (_book.BestBidPrice is { } bookBid && _last < bookBid.Value)))
+            {
+                _book = null;
+            }
         }
 
         // A trade past a resting order is proof that the queue in front of it had already gone: the market could
