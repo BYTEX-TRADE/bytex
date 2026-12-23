@@ -22,7 +22,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
-| Choppiness | `ChoppinessIndex(period)` | `Value` (0 to 100; 50 when the range is flat) |
+| CHOP | `ChoppinessIndex(period)`, default 14, at least 2 | `Value` 0 (trending) to 100 (choppy), above 100 after a gap into the window; 0 until `period` bars, 50 for a window with no range ([details](#choppiness-travel-against-range)) |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
 | Keltner | `KeltnerChannel(period, k, atrPeriod)` | `Upper`, `Middle`, `Lower` |
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
@@ -41,6 +41,41 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Choppiness: travel against range
+
+`ChoppinessIndex` (factory key `CHOP`, parameter `period`) compares how far the
+last `period` bars travelled with the range they covered:
+
+`100 × log10(sum of true ranges / (highest high − lowest low)) / log10(period)`
+
+The first input's true range is its high − low; every later one also reaches
+to the previous close. A reading near 0 means the bars moved through their
+range in one direction, a high one that they kept covering the same ground.
+The index has no direction: it says whether there is a trend, not which way.
+Common thresholds are 38.2 for trending and 61.8 for choppy.
+
+- **Warm-up.** `Value` is 0 and `IsInitialized` false until `period` bars have
+  arrived. A period of 1 is refused, because `log10(1)` is 0.
+- **Not capped at 100.** When each close lies within its bar, consecutive true
+  ranges meet at the close between them, so together they cover the window's
+  range: the ratio is at least 1 and the index never goes below 0. For the
+  same reason every true range but the oldest fits inside the range. The
+  oldest one reaches back to a close that has left the window, and after a gap
+  that close lies outside the window's range, so the index can go above 100:
+  at period 2, a close of 100 followed by two bars of high 10 and low 9 reads
+  about 652. That is the formula's answer, and it is not clamped.
+- **No range.** When the highest high equals the lowest low the ratio has no
+  value. It reads 50, the neutral midpoint, as a flat `Stochastics` window
+  does, so a rule testing either threshold treats a market that did not move as
+  neither trending nor choppy. A reading of 50 is therefore not proof of a
+  flat window: a ratio of 2 at period 4 gives 50 too.
+- **Single prices.** A raw value, a quote or a trade is a bar whose high, low
+  and close are that price, so its true range is the move from the previous one.
+  A bar whose high is below its low is refused, and leaves the window unchanged.
+- **Exact end points.** The logarithms are taken in `decimal`. A ratio of 1
+  reads exactly 0, a ratio equal to the period exactly 100, and the digits do
+  not depend on the platform's floating-point library.
 
 ### Ichimoku: which cloud
 

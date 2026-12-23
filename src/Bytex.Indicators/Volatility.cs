@@ -57,17 +57,53 @@ public sealed class AverageTrueRange : Indicator
 }
 
 /// <summary>
-/// Choppiness index: 100 × log10(sum of true range ÷ (highest high − lowest low)) ÷ log10(period).
-/// Values near 100 mean price moved sideways. Values near 0 mean a steady trend.
-/// When the highest high equals the lowest low, there is no range to measure and the value is 50.
-/// Reports 0 until a full period of bars has arrived.
+/// Choppiness index: how far the last <c>period</c> bars travelled, bar by bar, against the range they covered
+/// between them, on a logarithmic scale -
+/// <c>100 * log10(sum of true ranges / (highest high - lowest low)) / log10(period)</c>.
+/// Low readings mean the bars moved through their range in one direction; high readings mean they churned inside it.
+/// It says nothing about which direction.
 /// </summary>
+/// <remarks>
+/// <para>
+/// The first input's true range is its own high - low. Every later one also reaches to the previous close, including
+/// a close that belongs to a bar which has since left the window.
+/// </para>
+/// <para>
+/// When each close lies within its bar the reading is never below 0: consecutive true ranges meet at the close between
+/// them, so together they cover the window's whole range and the ratio is at least 1. It is 100 when the ratio equals
+/// the period. It goes above 100 only when the oldest bar in the window gapped away from the close before it, because
+/// that gap is travel lying outside the window's range. The value is not clamped: a reading above 100 is what the
+/// formula gives. A bar whose high is below its low is refused.
+/// </para>
+/// <para>
+/// <see cref="Value"/> is 0 and <see cref="Indicator.IsInitialized"/> is false until <c>period</c> bars have arrived.
+/// </para>
+/// <para>
+/// A window whose highest high equals its lowest low has no range, and the ratio has no value: it is 0/0 when nothing
+/// moved, and unbounded when the window's first bar gapped in from an earlier close. Such a window reads 50, the
+/// neutral midpoint that <see cref="Stochastics"/> also gives a flat window, so a rule that tests a threshold on
+/// either side reads a market that did not move as neither trending nor choppy. The indicator stays initialized, and
+/// the next window with a range is measured by the formula again.
+/// </para>
+/// <para>
+/// A raw value, a quote's price or a trade's price is a bar whose high, low and close are that price, so its true
+/// range is the move from the previous input.
+/// </para>
+/// <para>
+/// The logarithms are taken in <see cref="decimal"/>: a ratio of 1 reads exactly 0, a ratio equal to the period reads
+/// exactly 100, and the digits do not depend on the runtime's floating-point library.
+/// </para>
+/// </remarks>
 public sealed class ChoppinessIndex : Indicator
 {
     /// <summary>The period this indicator is conventionally used with.</summary>
     public const int DefaultPeriod = 14;
 
+    /// <summary>The reading of a window with no price range; see the remarks on the class.</summary>
+    private const decimal FlatWindowValue = 50m;
+
     private readonly int _period;
+    private readonly decimal _lnPeriod;
     private readonly RollingWindow _highs;
     private readonly RollingWindow _lows;
     private readonly RollingWindow _trueRanges;
@@ -76,8 +112,10 @@ public sealed class ChoppinessIndex : Indicator
     public ChoppinessIndex(int period = DefaultPeriod)
         : base($"CHOP({period})")
     {
+        // log10(1) is 0, so a one-bar window would have nothing to normalise by.
         ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
         _period = period;
+        _lnPeriod = DecimalMath.Ln(period);
         _highs = new RollingWindow(period);
         _lows = new RollingWindow(period);
         _trueRanges = new RollingWindow(period);
@@ -85,6 +123,10 @@ public sealed class ChoppinessIndex : Indicator
 
     public int Period => _period;
 
+    /// <summary>
+    /// 0 for a window that went straight through its range, 100 when its travel is <c>period</c> times its range, above 100
+    /// only after a gap into the window. 0 during warm-up, 50 for a window with no range.
+    /// </summary>
     public decimal Value { get; private set; }
 
     public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
@@ -93,6 +135,10 @@ public sealed class ChoppinessIndex : Indicator
 
     public void Update(decimal high, decimal low, decimal close)
     {
+        // An inverted bar has a negative range, and the ratio built from it means nothing. Refused before any state
+        // changes, so the window is the same as before the call.
+        ArgumentOutOfRangeException.ThrowIfLessThan(high, low);
+
         decimal trueRange = high - low;
         if (HasInputs)
         {
@@ -105,22 +151,16 @@ public sealed class ChoppinessIndex : Indicator
         _lows.Add(low);
         _trueRanges.Add(trueRange);
 
-        IsInitialized = _highs.IsFull;
-        if (!IsInitialized)
+        if (!_trueRanges.IsFull)
         {
-            Value = 0m;
             return;
         }
 
+        IsInitialized = true;
         decimal range = _highs.Max() - _lows.Min();
-        if (range <= 0m)
-        {
-            Value = 50m;
-            return;
-        }
-
-        double ratio = (double)(_trueRanges.Sum / range);
-        Value = 100m * (decimal)(Math.Log10(ratio) / Math.Log10(_period));
+        Value = range == 0m
+            ? FlatWindowValue
+            : Scales.Percent * (DecimalMath.Ln(_trueRanges.Sum / range) / _lnPeriod);
     }
 
     public override void Reset()
