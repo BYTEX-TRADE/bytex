@@ -257,10 +257,14 @@ wrote it, it was dropped, and they passed on the venue's default.
   order after the last one filled.
   A hold is given back when the order fills, is amended, cancels, expires or is
   rejected. Reduce-only exits hold nothing, so a stop and a target over one
-  position cost one position's funds; on a netting venue any order that closes
+  position cost one position's funds; on a netting venue an order that closes
   holds nothing, because closing gives margin back rather than asking for more,
   while on a hedging venue the same order opens a position of its own and pays
-  for it like any other.
+  for it like any other. The closing credit is the position itself and is spent
+  once: a second unlinked order on the closing side is judged on what the first
+  leaves unclaimed, so the part of it that would open the other side holds its
+  margin like any opening order. A linked stop-and-target pair is one exit with
+  two triggers and claims the position once between them.
 
 ### How a bar is read (R8.25)
 
