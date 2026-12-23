@@ -81,6 +81,19 @@ public class DocumentFrameTests
     }
 
     [Fact]
+    public void A_gate_passes_each_consecutive_pulse()
+    {
+        StrategyDocument d = Document(
+            [Node("clock", "flow.timer", new { everyBars = 1, fireImmediately = true }),
+                Node("open", "cond.compare", new { op = "gt", value = 0 }), Node("gate", "flow.gate"), Node("n", "flow.counter")],
+            [Wire("bars:close", "open:a"), Wire("clock:tick", "gate:in"), Wire("open:out", "gate:enable"),
+                Wire("gate:out", "n:increment"), Wire("gate:out", "buy:trigger")]);
+        (BacktestResult result, DocumentStrategy strategy) = Fixtures.RunBacktest(d, 5);
+        Assert.Equal(5m, strategy.LastValues["n:count"]);
+        Assert.Equal(5, result.Fills.Count);
+    }
+
+    [Fact]
     public void A_sustained_condition_has_only_one_edge()
     {
         StrategyDocument d = Document([Node("condition", "cond.compare", new { op = "gt", value = 0 }), Node("n", "flow.counter")],

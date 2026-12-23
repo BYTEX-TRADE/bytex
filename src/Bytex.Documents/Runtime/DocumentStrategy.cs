@@ -333,6 +333,12 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
                 _frame.Pulses.Add(node.Node.Id + ":" + output.Name);
             }
 
+            // A gate passes its input through, so a gated pulse is still a pulse. Nodes are in graph order.
+            if (node.Node.Type == "flow.gate" && node.Inputs.TryGetValue("in", out string? gated) && _frame.Pulses.Contains(gated))
+            {
+                _frame.Pulses.Add(node.Node.Id + ":out");
+            }
+
             if (node.Evaluator is IIndicatorHost host)
             {
                 // Updated here rather than by the runtimeModule, so that warm-up bars and live bars held back behind them reach the
