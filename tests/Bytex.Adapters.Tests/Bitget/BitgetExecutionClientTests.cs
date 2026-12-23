@@ -1157,6 +1157,45 @@ public sealed class BitgetExecutionClientTests
     }
 
     [Fact]
+    public async Task A_maker_rebate_on_the_stream_is_a_credit_and_not_a_fee()
+    {
+        // The venue signs a fee it charged as negative, so a positive figure is one it paid: a maker rebate. A
+        // commission is the other way round, so a rebate of 0.01 is a commission of -0.01, not a cost of 0.01.
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m));
+        await rig.SubmitAsync(order);
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+
+        await rig.Session.SendTextAsync($$"""
+            {"action":"snapshot","arg":{"instType":"USDT-FUTURES","channel":"orders","instId":"default"},
+             "data":[{"instId":"BTCUSDT","orderId":"1","clientOid":"{{order.ClientOrderId.Value}}","price":"50000",
+                      "size":"0.01","orderType":"limit","force":"gtc","side":"buy","status":"filled",
+                      "fillPrice":"50000","tradeId":"t-1","baseVolume":"0.01","fillFee":"0.05","fillFeeCoin":"USDT",
+                      "tradeScope":"maker","cTime":"1790358274804","uTime":"1790358274900"}],"ts":1790358274900}
+            """);
+
+        OrderFilled filled = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+
+        // 0.01 BTC at 50000 is 500 USDT; a 0.01% maker rebate on it is 0.05 USDT paid to the account.
+        Assert.Equal(-0.05m, filled.Commission.Amount);
+    }
+
+    [Fact]
+    public async Task A_maker_rebate_in_a_fill_report_is_a_credit_and_not_a_fee()
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        rig.Routes.On("GET", FuturesFills, BitgetPayloads.Envelope("""
+            {"fillList":[{"tradeId":"t-2","symbol":"BTCUSDT","orderId":"1","price":"50000","baseVolume":"0.01",
+              "side":"buy","quoteVolume":"500","tradeScope":"maker","cTime":"1790358274804",
+              "feeDetail":[{"deduction":"no","feeCoin":"USDT","totalDeductionFee":"0","totalFee":"0.05"}]}],"endId":"1"}
+            """));
+
+        FillReport report = Assert.Single(await rig.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None));
+
+        Assert.Equal(-0.05m, report.Commission.Amount);
+    }
+
+    [Fact]
     public async Task Positions_come_back_with_the_side_the_venue_names_rather_than_a_sign()
     {
         await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
