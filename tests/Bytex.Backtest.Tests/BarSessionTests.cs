@@ -189,4 +189,33 @@ public sealed class BarSessionTests
         Assert.Empty(sim.Exchange.GenerateMassStatus().OrderReports);
         Assert.Empty(sim.Positions);
     }
+
+    [Theory]
+    [InlineData(OrderType.StopMarket, TimeInForce.AtTheOpen)]
+    [InlineData(OrderType.StopMarket, TimeInForce.AtTheClose)]
+    [InlineData(OrderType.StopLimit, TimeInForce.AtTheOpen)]
+    [InlineData(OrderType.MarketIfTouched, TimeInForce.AtTheClose)]
+    [InlineData(OrderType.LimitIfTouched, TimeInForce.AtTheOpen)]
+    [InlineData(OrderType.TrailingStopMarket, TimeInForce.AtTheClose)]
+    [InlineData(OrderType.TrailingStopLimit, TimeInForce.AtTheOpen)]
+    public void Conditional_orders_with_auction_time_in_force_are_rejected_instead_of_bypassing_triggers(OrderType type, TimeInForce tif)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        Order? order = null;
+        sim.Quote(1000, 99.9m, 100.0m)
+            .At(1400, s => order = type switch
+            {
+                OrderType.StopMarket => s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(150m), timeInForce: tif)),
+                OrderType.StopLimit => s.Submit(s.Orders.StopLimit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(155m), sim.Px(150m), timeInForce: tif)),
+                OrderType.MarketIfTouched => s.Submit(s.Orders.MarketIfTouched(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(50m), timeInForce: tif)),
+                OrderType.LimitIfTouched => s.Submit(s.Orders.LimitIfTouched(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(105m), sim.Px(50m), timeInForce: tif)),
+                OrderType.TrailingStopMarket => s.Submit(s.Orders.TrailingStopMarket(sim.Id, OrderSide.Buy, sim.Qty(1m), 50m, timeInForce: tif)),
+                OrderType.TrailingStopLimit => s.Submit(s.Orders.TrailingStopLimit(sim.Id, OrderSide.Buy, sim.Qty(1m), 50m, 1m, timeInForce: tif)),
+                _ => throw new InvalidOperationException(),
+            })
+            .Bar(3000, 100m, 101m, 99m, 100m).Run();
+
+        Assert.Equal(OrderStatus.Rejected, order!.Status);
+        Assert.Empty(sim.Fills(order));
+    }
 }
