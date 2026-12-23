@@ -885,4 +885,31 @@ public sealed class GateExecutionClientTests
         OrderRejected rejected = await rig.Sink.NextOrderEventAsync<OrderRejected>();
         Assert.Equal("not enough balance", rejected.Reason);
     }
+
+    [Fact]
+    public async Task Spot_order_status_reports_filter_out_foreign_currency_pairs()
+    {
+        await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
+        MarketKey btc = GateVenue.ToMarketKey("BTC_USDT");
+
+        const string btcOpen = """{"id":"1001","text":"t-BTC-OPEN","currency_pair":"BTC_USDT","type":"limit","side":"buy","amount":"0.1","left":"0.1","price":"50000","filled_total":"0","time_in_force":"gtc","status":"open","create_time_ms":"1700000000000","update_time_ms":"1700000000000"}""";
+        const string ethOpen = """{"id":"1002","text":"t-ETH-OPEN","currency_pair":"ETH_USDT","type":"limit","side":"buy","amount":"1.0","left":"1.0","price":"3000","filled_total":"0","time_in_force":"gtc","status":"open","create_time_ms":"1700000000000","update_time_ms":"1700000000000"}""";
+        const string btcDone = """{"id":"2001","text":"t-BTC-DONE","currency_pair":"BTC_USDT","type":"limit","side":"buy","amount":"0.1","left":"0","price":"50000","filled_total":"5000","time_in_force":"gtc","status":"closed","finish_as":"filled","create_time_ms":"1700000000000","update_time_ms":"1700000001000"}""";
+        const string ethDone = """{"id":"2002","text":"t-ETH-DONE","currency_pair":"ETH_USDT","type":"limit","side":"buy","amount":"1.0","left":"0","price":"3000","filled_total":"3000","time_in_force":"gtc","status":"closed","finish_as":"filled","create_time_ms":"1700000000000","update_time_ms":"1700000001000"}""";
+
+        rig.Routes
+            .On("GET", "/api/v4/spot/orders", req => req.Query("status") == "open"
+                ? StubResponse.Json($"[{btcOpen},{ethOpen}]")
+                : StubResponse.Json($"[{btcDone},{ethDone}]"))
+            .On("GET", "/api/v4/spot/orders/2002", _ => StubResponse.Json(ethDone));
+
+        IReadOnlyList<OrderStatusReport> open = await rig.Client.GenerateOrderStatusReportsAsync(btc, null, null, openOnly: true, CancellationToken.None);
+        Assert.Equal(["1001"], open.Select(r => r.VenueOrderId.Value));
+
+        IReadOnlyList<OrderStatusReport> finished = await rig.Client.GenerateOrderStatusReportsAsync(btc, null, null, openOnly: false, CancellationToken.None);
+        Assert.Equal(["2001"], finished.Select(r => r.VenueOrderId.Value));
+
+        OrderStatusReport? foreignSingle = await rig.Client.GenerateOrderStatusReportAsync(btc, null, new VenueOrderId("2002"), CancellationToken.None);
+        Assert.Null(foreignSingle);
+    }
 }

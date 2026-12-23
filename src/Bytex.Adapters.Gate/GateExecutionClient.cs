@@ -546,7 +546,9 @@ public sealed class GateExecutionClient : ExecutionClientBase
                 .GetSignedAsync("/spot/orders/" + Uri.EscapeDataString(OrderPath(clientOrderId, venueOrderId)), PairQuery(marketKey), ct)
                 .ConfigureAwait(false);
 
-            return o.ValueKind == JsonValueKind.Object ? ParseOrder(o) : null;
+            return o.ValueKind == JsonValueKind.Object && ParseOrder(o) is { } report && report.MarketKey == marketKey
+                ? report
+                : null;
         }
         catch (GateApiException)
         {
@@ -577,6 +579,7 @@ public sealed class GateExecutionClient : ExecutionClientBase
             foreach (JsonElement o in data.EnumerateArray())
             {
                 if (ParseOrder(o) is { } report
+                    && report.MarketKey == id
                     && (openOnly || ((start is not { } from || report.TsLast >= from)
                         && (end is not { } to || report.TsLast <= to))))
                 {
