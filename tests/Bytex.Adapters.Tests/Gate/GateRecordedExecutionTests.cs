@@ -259,6 +259,39 @@ public sealed class GateRecordedExecutionTests
     [Theory]
     [InlineData(GateProductType.Spot)]
     [InlineData(GateProductType.Futures)]
+    public async Task Fill_reports_round_a_subsecond_upper_bound_up_before_local_filtering(GateProductType product)
+    {
+        using Fixture f = new(product);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        bool spot = product == GateProductType.Spot;
+        long? observedTo = null;
+        long[] timestampsMs = [1699999999050L, 1699999999250L, 1699999999750L];
+        f.Reply = uri =>
+        {
+            long fromSec = Parameter(uri, "from");
+            long toSec = Parameter(uri, "to");
+            observedTo = toSec;
+            bool timed = uri.AbsolutePath.EndsWith("my_trades_timerange", StringComparison.Ordinal);
+            return "[" + string.Join(",", timestampsMs
+                .Select((at, i) => (Id: i + 1, At: at))
+                .Where(row => row.At >= fromSec * 1000L && row.At <= toSec * 1000L)
+                .Select(row => Fill(row.Id, row.At, spot, timed))) + "]";
+        };
+
+        var reports = await f.Client.GenerateFillReportsAsync(
+            _btc,
+            null,
+            UnixNanos.FromMilliseconds(1699999999100L),
+            UnixNanos.FromMilliseconds(1699999999500L),
+            CancellationToken.None);
+
+        Assert.Equal(1700000000L, observedTo);
+        Assert.Equal(["2"], reports.Select(row => row.TradeId.Value));
+    }
+
+    [Theory]
+    [InlineData(GateProductType.Spot)]
+    [InlineData(GateProductType.Futures)]
     public async Task Every_fill_on_pages_beyond_the_first_hundred_reaches_reconciliation(GateProductType product)
     {
         using Fixture f = new(product);

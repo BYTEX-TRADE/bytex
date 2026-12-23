@@ -613,6 +613,16 @@ internal static class Json
     public static UnixNanos Seconds(this JsonElement e, string name) => UnixNanos.FromSeconds(e.Long(name));
 
     /// <summary>
+    /// Converts a nanosecond instant into the smallest whole second at or after it, so a second-granularity upper
+    /// bound keeps fills from the final fractional second before local nanosecond filtering runs.
+    /// </summary>
+    public static long CeilSeconds(UnixNanos instant)
+    {
+        long whole = instant.Value / UnixNanos.NanosPerSecond;
+        return instant.Value % UnixNanos.NanosPerSecond > 0 && whole < long.MaxValue ? whole + 1 : whole;
+    }
+
+    /// <summary>
     /// A field Gate stamps in fractional seconds, as nanoseconds, keeping the fraction. The two trade endpoints both
     /// call this field <c>create_time_ms</c> and neither is in milliseconds: spot sends the string
     /// <c>"1790359364969.221000"</c>, which IS milliseconds, and futures sends the number
