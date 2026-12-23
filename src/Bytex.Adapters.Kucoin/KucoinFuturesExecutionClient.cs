@@ -772,7 +772,10 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         await foreach (JsonElement x in Pages("/api/v1/fills", query, ct).ConfigureAwait(false))
         {
             Instrument? instrument = FindByRaw(x.Str("symbol"));
-            if (instrument is null || !seen.Add((x.Str("orderId"), x.Str("tradeId"))))
+            if (instrument is null
+                || (marketKey is { } wanted && instrument.Id != wanted)
+                || (venueOrderId is { } order && x.Str("orderId") != order.Value)
+                || !seen.Add((x.Str("orderId"), x.Str("tradeId"))))
             {
                 continue;
             }
