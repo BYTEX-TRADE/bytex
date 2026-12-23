@@ -424,3 +424,73 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Ulcer index: the depth and duration of drawdown over a period, as one number.
+///
+/// <para>
+/// Each close in the window is measured against the highest close in the window:
+/// drawdown percent = 100 * (close - highest) / highest, zero at the high and negative below it.
+/// The index is the root mean square of those percents, so a long shallow drawdown and a short deep
+/// one can read the same, and a window that never fell from its high reads zero. Unlike a standard
+/// deviation it punishes only downside: a steady rise is zero, not volatile. The engine already
+/// reports an ulcer figure for a finished backtest; this is the same measure as a live indicator a
+/// strategy can gate on bar by bar.
+/// </para>
+/// </summary>
+public sealed class UlcerIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _closes;
+    private readonly RollingWindow _drawdownPercents;
+
+    public UlcerIndex(int period = DefaultPeriod)
+        : base($"ULCER({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _closes = new RollingWindow(period);
+        _drawdownPercents = new RollingWindow(period);
+    }
+
+    public int Period => _closes.Capacity;
+
+    /// <summary>Root mean square drawdown percent once initialized; 0 before, and 0 while price never fell from its trailing high.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _closes.Add(value);
+        HasInputs = true;
+
+        // Each bar's drawdown is measured against the highest close of its own trailing
+        // period, then stored: the index is the root mean square of the period's daily
+        // drawdowns, so a steady rise stores zeros and reads zero.
+        decimal highest = _closes.Max();
+        decimal drawdownPercent = highest <= 0m ? 0m : Scales.Percent * (value - highest) / highest;
+        _drawdownPercents.Add(drawdownPercent);
+
+        if (!_drawdownPercents.IsFull)
+        {
+            return;
+        }
+
+        decimal sumSquares = 0m;
+        for (int i = 0; i < _drawdownPercents.Count; i++)
+        {
+            sumSquares += _drawdownPercents[i] * _drawdownPercents[i];
+        }
+
+        Value = DecimalMath.Sqrt(sumSquares / _drawdownPercents.Count);
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _closes.Clear();
+        _drawdownPercents.Clear();
+        Value = 0m;
+    }
+}
