@@ -1,0 +1,73 @@
+{
+  "base": {
+    "data": "SYNTHETIC seeded regime-switching random walk, NOT market data, NOT a Bytex engine result",
+    "seed": 42,
+    "bars": 17520,
+    "timeframe": "1h synthetic",
+    "start_price": 60000.0,
+    "starting_balance_usdt": 100000.0,
+    "ending_balance_usdt": 115264.52,
+    "pnl_usdt": 15264.52,
+    "pnl_pct": 15.26,
+    "closed_positions": 300,
+    "winners": 98,
+    "losers": 202,
+    "win_rate_pct": 32.7,
+    "fees_usdt": 15563.24,
+    "max_drawdown_usdt": 12408.56,
+    "profit_factor": 1.22,
+    "params": {
+      "aroonPeriod": 25,
+      "aroonFloor": 50.0,
+      "hmaPeriod": 50,
+      "cciCap": 100.0,
+      "atrMult": 2.0,
+      "sizePct": 25.0,
+      "targetR": 2.0,
+      "timeStopBars": 72,
+      "feePerSide": 0.001
+    }
+  },
+  "parameter_neighbours": {
+    "aroonFloor40": {
+      "pnl_usdt": 15788.34,
+      "closed_positions": 331,
+      "max_drawdown_usdt": 12997.4
+    },
+    "aroonFloor60": {
+      "pnl_usdt": 9513.77,
+      "closed_positions": 235,
+      "max_drawdown_usdt": 10033.94
+    },
+    "hma40": {
+      "pnl_usdt": -509.52,
+      "closed_positions": 263,
+      "max_drawdown_usdt": 10826.06
+    },
+    "hma60": {
+      "pnl_usdt": 8525.04,
+      "closed_positions": 321,
+      "max_drawdown_usdt": 13283.38
+    },
+    "cciCap80": {
+      "pnl_usdt": 2013.87,
+      "closed_positions": 215,
+      "max_drawdown_usdt": 11061.17
+    },
+    "cciCap120": {
+      "pnl_usdt": 13903.88,
+      "closed_positions": 344,
+      "max_drawdown_usdt": 15207.38
+    },
+    "atrMult1.5": {
+      "pnl_usdt": -335.61,
+      "closed_positions": 344,
+      "max_drawdown_usdt": 10610.93
+    },
+    "atrMult2.5": {
+      "pnl_usdt": 19057.93,
+      "closed_positions": 262,
+      "max_drawdown_usdt": 15371.75
+    }
+  }
+}
