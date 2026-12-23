@@ -1,0 +1,431 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "day",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only daily strategy: waits for a Bollinger-inside-Keltner volatility squeeze to persist, then buys the first close above the upper Bollinger band while price is above the 20-day EMA and ADX/+DI confirm an uptrend. Exits on an ATR-buffered stop under the Bollinger midline, a 2.5R target, a breakeven trail after 1R, or a 40-bar time stop.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "kc:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bb:upper",
+      "to": "bbInsideTop:a"
+    },
+    {
+      "from": "kc:upper",
+      "to": "bbInsideTop:b"
+    },
+    {
+      "from": "bb:lower",
+      "to": "bbInsideBottom:a"
+    },
+    {
+      "from": "kc:lower",
+      "to": "bbInsideBottom:b"
+    },
+    {
+      "from": "bbInsideTop:out",
+      "to": "squeezeNow:a"
+    },
+    {
+      "from": "bbInsideBottom:out",
+      "to": "squeezeNow:b"
+    },
+    {
+      "from": "squeezeNow:out",
+      "to": "squeezeHeld:in"
+    },
+    {
+      "from": "squeezeHeld:out",
+      "to": "squeezeLatch:set"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "bb:upper",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveTrend:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "aboveTrend:b"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxOk:a"
+    },
+    {
+      "from": "adx:plusDi",
+      "to": "diOk:a"
+    },
+    {
+      "from": "adx:minusDi",
+      "to": "diOk:b"
+    },
+    {
+      "from": "aboveTrend:out",
+      "to": "trendOk:a"
+    },
+    {
+      "from": "adxOk:out",
+      "to": "trendOk:b"
+    },
+    {
+      "from": "diOk:out",
+      "to": "trendOk:c"
+    },
+    {
+      "from": "squeezeLatch:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "breakout:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "trendOk:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "bb:middle",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "bb:middle",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "sugiarto96-squeeze-trend-release",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/OKX/BTC-USDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "intermediate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "volatility",
+      "breakout",
+      "trend"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Squeeze trend release",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "bb",
+      "params": {
+        "k": 2,
+        "period": 20
+      },
+      "type": "ind.bbands"
+    },
+    {
+      "id": "kc",
+      "params": {
+        "atrPeriod": 10,
+        "k": 1.5,
+        "period": 20
+      },
+      "type": "ind.keltner"
+    },
+    {
+      "id": "ema",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "bbInsideTop",
+      "params": {
+        "op": "lt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "bbInsideBottom",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "squeezeNow",
+      "type": "cond.all"
+    },
+    {
+      "id": "squeezeHeld",
+      "params": {
+        "bars": {
+          "$param": "squeezeBars"
+        }
+      },
+      "type": "cond.holdFor"
+    },
+    {
+      "id": "squeezeLatch",
+      "params": {
+        "resetOnPhaseEntry": true
+      },
+      "type": "flow.latch"
+    },
+    {
+      "id": "breakout",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "aboveTrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "adxOk",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "adxFloor"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "diOk",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "trendOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": 5
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2.5"
+        },
+        "timeStopBars": 40,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Squeeze must persist (bars)",
+      "max": "20",
+      "min": "1",
+      "name": "squeezeBars",
+      "step": "1",
+      "type": "int",
+      "value": "3"
+    },
+    {
+      "label": "Trend EMA period",
+      "max": "200",
+      "min": "10",
+      "name": "trendPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "Minimum ADX",
+      "max": "50",
+      "min": "5",
+      "name": "adxFloor",
+      "step": "1",
+      "type": "decimal",
+      "value": "25"
+    },
+    {
+      "label": "Stop buffer under midline (ATR)",
+      "max": "3",
+      "min": "0.1",
+      "name": "stopAtr",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "3"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "bbInsideTop",
+        "bbInsideBottom",
+        "squeezeNow",
+        "squeezeHeld",
+        "squeezeLatch",
+        "breakout",
+        "aboveTrend",
+        "adxOk",
+        "diOk",
+        "trendOk",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
