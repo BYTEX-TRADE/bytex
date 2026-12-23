@@ -30,11 +30,20 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
+| CHOP | `ChoppinessIndex(period)` | `Value` 0–100 (period of 2 or more) |
 | Linear regression | `LinearRegression(period)` | `Value`, `Slope`, `Intercept`, `RSquared` |
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
+
+`CHOP` needs a period of at least two: `log10(1)` is zero, so a period of one
+is refused by the constructor. Its first bar's true range is the high-low range,
+as there is no previous close yet, and the index is initialized on the
+`period`-th bar. A window whose highs and lows are all equal has no range to
+divide by and reports 50, the middle of the scale; a gap from the bar before
+the window enters the first true range and can carry the value above 100,
+which is not clipped.
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
