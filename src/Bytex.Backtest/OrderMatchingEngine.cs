@@ -60,6 +60,10 @@ internal sealed class OrderMatchingEngine
     private readonly Dictionary<ClientOrderId, VenueOrderId> _venueIds = new();
     private readonly HashSet<ClientOrderId> _triggered = new();
 
+    // Limit orders that crossed on arrival and were bounded by the touch or by a bar's share. The market is still through
+    // their price, so they have not come to rest: they go on paying the market until it leaves them behind.
+    private readonly HashSet<ClientOrderId> _taking = new();
+
     // True only while replaying the inside of a bar, where the price is assumed to have traded through everything
     // between the last step and this one. Between bars, and on a quote or a trade, it jumps, so a trigger in between
     // was never traded at.
@@ -1190,7 +1194,23 @@ internal sealed class OrderMatchingEngine
             _takingLimits.Add(order.ClientOrderId);
             // Crossing on arrival takes as far into the book as its own price allows.
             Take(order, opposite.Value, limitPrice);
+            if (through && (_book is null || _fromBar) && _orders.Contains(order))
+            {
+                _taking.Add(order.ClientOrderId);
+            }
+
             return;
+        }
+
+        if (_taking.Contains(order.ClientOrderId))
+        {
+            if (through)
+            {
+                Take(order, opposite.Value, limitPrice);
+                return;
+            }
+
+            _taking.Remove(order.ClientOrderId);
         }
 
         if (!aggressive && (through || (touch && _fillModel.IsLimitFilled())))
@@ -1643,6 +1663,7 @@ internal sealed class OrderMatchingEngine
         _takingLimits.Remove(order.ClientOrderId);
         _displayLeft.Remove(order.ClientOrderId);
         _triggered.Remove(order.ClientOrderId);
+        _taking.Remove(order.ClientOrderId);
         _trailingTriggers.Remove(order.ClientOrderId);
         _pendingActivation.Remove(order.ClientOrderId);
         _pendingFillReferences.Remove(order.ClientOrderId);
