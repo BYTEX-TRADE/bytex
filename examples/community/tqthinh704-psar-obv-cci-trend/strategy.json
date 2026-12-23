@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "2.0",
+  "id": "tqthinh704-psar-obv-cci-trend",
+  "name": "Parabolic SAR Flip with OBV Slope and CCI Momentum",
+  "description": "Enters long when bar close crosses above Parabolic SAR (fresh bullish flip tracked continuously on bar close), On-Balance Volume slope over the lookback window confirms positive volume accumulation (slope > 0), and Commodity Channel Index (CCI) confirms bullish momentum (CCI > 0). Both entry sizing and protective stop use the exact same PSAR-minus-ATR buffered stop level, paired with 2.5R take-profit targets, +1.0R breakeven trailing, time stops, loss cooldown, and a UTC daily realized-loss entry gate.",
+  "metadata": {
+    "tags": ["trend", "psar", "obv", "slope", "cci", "risk-managed"],
+    "createdWith": "bytex/0.11.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending-volume"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "psarStep", "type": "decimal", "label": "Parabolic SAR step", "value": "0.02", "min": "0.005", "max": "0.05", "step": "0.005" },
+    { "name": "psarMax", "type": "decimal", "label": "Parabolic SAR max", "value": "0.2", "min": "0.10", "max": "0.5", "step": "0.05" },
+    { "name": "obvSlopeBars", "type": "int", "label": "OBV slope lookback (bars)", "value": "10", "min": "3", "max": "60", "step": "1" },
+    { "name": "cciPeriod", "type": "int", "label": "CCI period", "value": "20", "min": "5", "max": "100", "step": "1" },
+    { "name": "cciMin", "type": "decimal", "label": "Minimum CCI", "value": "0", "min": "-150", "max": "150", "step": "10" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1", "min": "0.1", "max": "5", "step": "0.1" },
+    { "name": "maxPosPct", "type": "decimal", "label": "Max allocation of available balance (%)", "value": "25", "min": "1", "max": "100", "step": "1" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Stop buffer below PSAR (ATR)", "value": "1.5", "min": "0.25", "max": "5.0", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Take-profit target (R)", "value": "2.5", "min": "0.5", "max": "6.0", "step": "0.25" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars, 0 = off)", "value": "360", "min": "0", "max": "1440", "step": "10" },
+    { "name": "cooldownBars", "type": "int", "label": "Loss cooldown (bars)", "value": "20", "min": "1", "max": "200", "step": "1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily realized-loss entry gate (%)", "value": "3", "min": "0.5", "max": "20", "step": "0.5" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "psar", "type": "ind.psar", "params": { "step": { "$param": "psarStep" }, "maximum": { "$param": "psarMax" } } },
+    { "id": "obv", "type": "ind.obv" },
+    { "id": "obvSlope", "type": "ind.slope", "params": { "lookback": { "$param": "obvSlopeBars" }, "percent": false } },
+    { "id": "cci", "type": "ind.cci", "params": { "period": { "$param": "cciPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "atrBuf", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtrMult" } } },
+    { "id": "stopPrice", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "psarCross", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "obvUp", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "cciBull", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "cciMin" } } },
+    { "id": "setup", "type": "cond.all" },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "entryGate", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": { "$param": "maxPosPct" } }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": "0" } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": { "$param": "timeStopBars" }
+    } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "psar:bars" },
+    { "from": "bars:bars", "to": "obv:bars" },
+    { "from": "obv:value", "to": "obvSlope:value" },
+    { "from": "bars:bars", "to": "cci:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "atr:value", "to": "atrBuf:a" },
+    { "from": "psar:value", "to": "stopPrice:a" },
+    { "from": "atrBuf:value", "to": "stopPrice:b" },
+    { "from": "bars:close", "to": "psarCross:value" },
+    { "from": "psar:value", "to": "psarCross:reference" },
+    { "from": "obvSlope:value", "to": "obvUp:a" },
+    { "from": "cci:value", "to": "cciBull:a" },
+    { "from": "psarCross:out", "to": "setup:a" },
+    { "from": "obvUp:out", "to": "setup:b" },
+    { "from": "cciBull:out", "to": "setup:c" },
+    { "from": "setup:out", "to": "entryGate:a" },
+    { "from": "cooldown:ok", "to": "entryGate:b" },
+    { "from": "dailyLoss:ok", "to": "entryGate:c" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "stopPrice:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "stopPrice:value", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["entryGate"], "initial": true },
+    { "id": "manage", "name": "Manage position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
