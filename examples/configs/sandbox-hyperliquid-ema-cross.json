@@ -1,0 +1,52 @@
+{
+  "tradingRuntime": {
+    "moduleHostId": "SANDBOX-001",
+    "environment": "sandbox",
+    "loadState": false,
+    "saveState": false
+  },
+  "dataClients": [
+    {
+      "factory": "HYPERLIQUID",
+      "clientId": "HYPERLIQUID",
+      "config": {
+        "instrumentProvider": {
+          "loadIds": [
+            "bx-market:v2/HYPERLIQUID/BTC-PERP"
+          ]
+        }
+      }
+    }
+  ],
+  "executionClients": [
+    {
+      "factory": "SANDBOX",
+      "clientId": "HYPERLIQUID-SANDBOX",
+      "config": {
+        "venue": "HYPERLIQUID",
+        "accountType": "margin",
+        "startingBalances": [
+          "100000 USDC"
+        ]
+      }
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Examples.Strategies.EmaCross",
+      "payload": {
+        "strategyId": "EmaCross-001",
+        "marketKey": "bx-market:v2/HYPERLIQUID/BTC-PERP",
+        "candleSeries": "bx-candle:v2/HYPERLIQUID/BTC-PERP/minute/1/last/computed",
+        "fastPeriod": 5,
+        "slowPeriod": 13,
+        "tradeSize": 0.01
+      }
+    }
+  ],
+  "reconcileOnStart": false,
+  "cancelOrdersOnStop": true,
+  "closePositionsOnStop": false,
+  "heartbeatInterval": "00:00:10"
+}
