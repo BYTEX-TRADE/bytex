@@ -939,7 +939,9 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         await foreach (JsonElement x in ReportRows(path, query, "billId", ct).ConfigureAwait(false))
         {
             Instrument? instrument = FindByRaw(x.Str("instId"));
-            if (instrument is null)
+            if (instrument is null
+                || (marketKey is { } wanted && instrument.Id != wanted)
+                || (venueOrderId is { } order && x.Str("ordId") != order.Value))
             {
                 continue;
             }
