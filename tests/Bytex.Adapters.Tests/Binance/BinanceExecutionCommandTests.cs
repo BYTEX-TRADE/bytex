@@ -239,6 +239,29 @@ public sealed class BinanceExecutionCommandTests
         Assert.Equal("1.5", rig.Server.RequestsTo("/fapi/v1/order").Last().Query("callbackRate"));
     }
 
+    /// <summary>
+    /// A trailing stop follows the price its working type names, like any other futures stop: the venue defaults to
+    /// the contract (last) price, and takes MARK_PRICE for both the activation price and the trail. A trailing stop
+    /// asked to follow the mark price, by its own trigger type or by the configured default, must say so.
+    /// </summary>
+    [Theory]
+    [InlineData(TriggerType.MarkPrice, TriggerType.LastPrice, "MARK_PRICE")]
+    [InlineData(TriggerType.Default, TriggerType.MarkPrice, "MARK_PRICE")]
+    [InlineData(TriggerType.LastPrice, TriggerType.MarkPrice, "CONTRACT_PRICE")]
+    public async Task A_futures_trailing_stop_is_sent_with_the_working_type_of_its_trigger(TriggerType trigger, TriggerType configured, string expected)
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures, configured);
+        rig.Routes.On("POST", "/fapi/v1/order", AckJson);
+        Order order = rig.Orders.TrailingStopMarket(
+            rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.5m), 150m, TrailingOffsetType.BasisPoints, activationPrice: rig.Px(26_000m), triggerType: trigger);
+
+        await rig.SubmitAsync(order);
+
+        RecordedRequest request = Assert.Single(rig.Server.RequestsTo("/fapi/v1/order"));
+        Assert.Equal("TRAILING_STOP_MARKET", request.Query("type"));
+        Assert.Equal(expected, request.Query("workingType"));
+    }
+
     [Fact]
     public async Task An_order_for_an_instrument_the_client_does_not_know_is_rejected_locally()
     {

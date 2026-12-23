@@ -758,7 +758,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 return null;
         }
 
-        if (_futures && q.ContainsKey("stopPrice"))
+        // A trailing stop has no stopPrice, but its activation price and its trail follow the working type too.
+        if (_futures && (q.ContainsKey("stopPrice") || q["type"] == "TRAILING_STOP_MARKET"))
         {
             q["workingType"] = workingType;
         }
