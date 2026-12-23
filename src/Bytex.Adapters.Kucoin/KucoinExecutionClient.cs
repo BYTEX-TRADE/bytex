@@ -887,6 +887,22 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             await foreach (JsonElement x in FillRows(q, ct).ConfigureAwait(false))
             {
                 MarketKey fillInstrument = KucoinVenue.ToMarketKey(x.Str("symbol"));
+                if (marketKey is { } only && fillInstrument != only)
+                {
+                    continue;
+                }
+
+                if (venueOrderId is { } wanted && x.Str("orderId") != wanted.Value)
+                {
+                    continue;
+                }
+
+                UnixNanos ts = x.Ms("createdAt");
+                if ((start is { } from && ts < from) || (end is { } to && ts > to))
+                {
+                    continue;
+                }
+
                 Instrument? instrument = _instruments.Find(fillInstrument) ?? Services.Cache.Instrument(fillInstrument);
                 if (instrument is null)
                 {
@@ -896,7 +912,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                 Currency feeCurrency = x.Str("feeCurrency").Length > 0 ? Currency.FromCode(x.Str("feeCurrency")) : instrument.QuoteCurrency;
                 fills.Add(new FillReport(AccountId, fillInstrument, new VenueOrderId(x.Str("orderId")), new TradeId(x.Str("tradeId")), x.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
                     instrument.MakeQuantity(x.Dec("size")), instrument.MakePrice(x.Dec("price")), new Money(x.Dec("fee"), feeCurrency),
-                    x.Str("liquidity") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker, x.Ms("createdAt"), Clock.Timestamp, Guid.NewGuid(), null));
+                    x.Str("liquidity") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker, ts, Clock.Timestamp, Guid.NewGuid(), null));
             }
         }
 
