@@ -1,0 +1,131 @@
+{
+  "schemaVersion": "2.0",
+  "id": "hasib-malik-keltner-rsi-pullback",
+  "name": "Supertrend Keltner-RSI Pullback",
+  "description": "Buys trend pullbacks on BTCUSDT: requires an active bullish Supertrend and minimum ADX trend strength, arms a stateful latch when RSI dips below the pullback threshold, triggers on a close crossing back above the Keltner midline, gates entries with loss cooldown and daily loss limits, sizes by riskPercent capped by maxPercentOfBalance, and protects positions with a Supertrend-anchored stop, 2.5R target, ATR trailing stop, and bar time stop.",
+  "metadata": {
+    "template": false,
+    "tags": ["trend", "pullback", "keltner", "supertrend", "rsi", "adx", "community"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending",
+    "author": "Hasib-malik"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "supertrendPeriod", "type": "int", "label": "Supertrend ATR period", "value": "14", "min": "5", "max": "100", "step": "1" },
+    { "name": "supertrendMult", "type": "decimal", "label": "Supertrend multiplier", "value": "3", "min": "1", "max": "10", "step": "0.25" },
+    { "name": "keltnerPeriod", "type": "int", "label": "Keltner EMA period", "value": "20", "min": "5", "max": "200", "step": "1" },
+    { "name": "keltnerMult", "type": "decimal", "label": "Keltner ATR multiplier", "value": "1.5", "min": "0.5", "max": "5", "step": "0.1" },
+    { "name": "rsiPeriod", "type": "int", "label": "RSI period", "value": "14", "min": "2", "max": "100", "step": "1" },
+    { "name": "rsiPullback", "type": "decimal", "label": "RSI pullback threshold", "value": "46", "min": "15", "max": "65", "step": "1" },
+    { "name": "adxPeriod", "type": "int", "label": "ADX period", "value": "14", "min": "5", "max": "100", "step": "1" },
+    { "name": "adxMin", "type": "decimal", "label": "Minimum ADX", "value": "18", "min": "5", "max": "60", "step": "1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "0.75", "min": "0.1", "max": "5", "step": "0.05" },
+    { "name": "maxAllocPct", "type": "decimal", "label": "Max allocation (% of balance)", "value": "20", "min": "1", "max": "100", "step": "1" },
+    { "name": "stopAtrBuffer", "type": "decimal", "label": "Stop buffer below Supertrend (ATR)", "value": "0.5", "min": "0", "max": "4", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R)", "value": "2.5", "min": "0.5", "max": "10", "step": "0.1" },
+    { "name": "trailAfterR", "type": "decimal", "label": "Trail activation (R)", "value": "1.2", "min": "0.2", "max": "5", "step": "0.1" },
+    { "name": "trailAtrMult", "type": "decimal", "label": "Trailing stop distance (ATR)", "value": "1.5", "min": "0.5", "max": "5", "step": "0.1" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "120", "min": "0", "max": "2000", "step": "10" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after loss (bars)", "value": "15", "min": "1", "max": "500", "step": "1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss limit (%)", "value": "2", "min": "0.2", "max": "20", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "supertrend", "type": "ind.supertrend", "params": { "period": { "$param": "supertrendPeriod" }, "multiplier": { "$param": "supertrendMult" } } },
+    { "id": "keltner", "type": "ind.keltner", "params": { "period": { "$param": "keltnerPeriod" }, "k": { "$param": "keltnerMult" }, "atrPeriod": 14 } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": { "$param": "rsiPeriod" } } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": { "$param": "adxPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "reclaimMid", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "trendUp", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "trendDown", "type": "cond.compare", "params": { "op": "lt", "value": "0" } },
+    { "id": "adxOk", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "adxMin" } } },
+    { "id": "rsiDip", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "rsiPullback" } } },
+    { "id": "armPullback", "type": "cond.all" },
+    { "id": "pullbackLatch", "type": "flow.latch", "params": { "resetOnPhaseEntry": true } },
+    { "id": "setupReady", "type": "cond.all" },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "entrySignal", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": { "$param": "maxAllocPct" }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "stopAtrBuffer" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": { "$param": "trailAfterR" }, "to": "atr", "value": { "$param": "trailAtrMult" } },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "supertrend:bars" },
+    { "from": "bars:bars", "to": "keltner:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "reclaimMid:value" },
+    { "from": "keltner:middle", "to": "reclaimMid:reference" },
+    { "from": "supertrend:direction", "to": "trendUp:a" },
+    { "from": "supertrend:direction", "to": "trendDown:a" },
+    { "from": "adx:value", "to": "adxOk:a" },
+    { "from": "rsi:value", "to": "rsiDip:a" },
+    { "from": "trendUp:out", "to": "armPullback:a" },
+    { "from": "rsiDip:out", "to": "armPullback:b" },
+    { "from": "armPullback:out", "to": "pullbackLatch:set" },
+    { "from": "trendDown:out", "to": "pullbackLatch:reset" },
+    { "from": "trendUp:out", "to": "setupReady:a" },
+    { "from": "adxOk:out", "to": "setupReady:b" },
+    { "from": "pullbackLatch:out", "to": "setupReady:c" },
+    { "from": "reclaimMid:out", "to": "setupReady:d" },
+    { "from": "setupReady:out", "to": "entrySignal:a" },
+    { "from": "cooldown:ok", "to": "entrySignal:b" },
+    { "from": "dailyLoss:ok", "to": "entrySignal:c" },
+    { "from": "entrySignal:out", "to": "buy:trigger" },
+    { "from": "supertrend:value", "to": "buy:stop" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "supertrend:value", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "scan",
+      "name": "Scan for pullback",
+      "nodes": ["trendUp", "trendDown", "adxOk", "rsiDip", "armPullback", "pullbackLatch", "setupReady", "entrySignal"],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "scan", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "scan", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
