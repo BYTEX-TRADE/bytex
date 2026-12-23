@@ -1525,6 +1525,15 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             Tags = report.Tags ?? [],
         };
 
+        // Some venues (Binance futures "GTD", KuCoin "GTT") report a good-till-date order without its expire time. The order
+        // cannot be rebuilt as GTD without one, and throwing here would abort the rest of the mass status, so it is adopted as
+        // GTC: the venue still expires it, and that arrives as an ordinary expiry report.
+        if (report.TimeInForce == TimeInForce.Gtd && report.ExpireTime is null && report.OrderType != OrderType.Market)
+        {
+            Log.LogWarning("External order {VenueOrderId} is reported as GTD without an expire time; adopting it as GTC", report.VenueOrderId);
+            p = p with { TimeInForce = TimeInForce.Gtc };
+        }
+
         Order order = report.OrderType switch
         {
             OrderType.Limit => LimitOrder.Create(p, report.Price ?? Price.Zero(instrument.PricePrecision), report.ExpireTime, report.DisplayQuantity),
