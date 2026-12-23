@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Bytex.Adapters.Binance;
 using Bytex.Adapters.Tests.Support;
@@ -269,6 +270,46 @@ public sealed class BinanceExecutionReportTests
 
         Assert.Empty(positions);
         Assert.Empty(rig.Server.Requests);
+    }
+
+    [Theory]
+    [InlineData(BinanceAccountType.Spot, "/api/v3/allOrders", 1)]
+    [InlineData(BinanceAccountType.UsdMFutures, "/fapi/v1/allOrders", 7)]
+    [InlineData(BinanceAccountType.CoinMFutures, "/dapi/v1/allOrders", 7)]
+    public async Task Order_history_respects_each_venues_time_range_and_continues_across_empty_windows(BinanceAccountType type, string path, int days)
+    {
+        await using BinanceExecRig rig = new(type);
+        const long start = 1_499_000_000_000;
+        long window = days * 86_400_000L;
+        long end = start + 3 * window + 123;
+        long[] times = [start - 1, start, start + window - 1, start + window, end, end + 1];
+        rig.Routes.On("GET", path, request =>
+        {
+            long from = long.Parse(request.Query("startTime")!, CultureInfo.InvariantCulture);
+            long to = long.Parse(request.Query("endTime")!, CultureInfo.InvariantCulture);
+            if (to - from > window || (days == 7 && to - from == window))
+            {
+                return new StubResponse(400, """{"code":-1127,"msg":"Order query time range too large"}""");
+            }
+
+            JsonArray rows = new();
+            foreach (long time in times.Where(t => t >= from && t <= to))
+            {
+                JsonObject row = JsonNode.Parse(OrderRow(rig.Instrument.RawSymbol.Value, status: "CANCELED"))!.AsObject();
+                row["time"] = time;
+                row["updateTime"] = time;
+                row["orderId"] = time;
+                rows.Add(row);
+            }
+
+            return StubResponse.Json(rows.ToJsonString());
+        });
+
+        var reports = await rig.Client.GenerateOrderStatusReportsAsync(rig.Instrument.Id,
+            UnixNanos.FromMilliseconds(start), UnixNanos.FromMilliseconds(end), openOnly: false, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(times[1..^1].Select(t => t.ToString(CultureInfo.InvariantCulture)), reports.Select(r => r.VenueOrderId.Value));
+        Assert.All(rig.Server.RequestsTo(path), request => Assert.Equal(rig.Instrument.RawSymbol.Value, request.Query("symbol")));
     }
 
     [Fact]

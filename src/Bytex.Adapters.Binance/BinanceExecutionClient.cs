@@ -1002,24 +1002,40 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             return reports;
         }
 
-        if (start is { } s)
+        // /allOrders accepts one day on spot and less than seven days on futures. Both bounds are inclusive.
+        long windowMs = (_futures ? 7L : 1L) * 86_400_000;
+        long? from = start?.ToMilliseconds();
+        long? last = end?.ToMilliseconds();
+        while (true)
         {
-            q["startTime"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
-        }
-
-        if (end is { } e)
-        {
-            q["endTime"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
-        }
-
-        using JsonDocument all = await _http.GetSignedAsync(_http.Prefix + "/allOrders", q, BinanceVenue.Weights.AllOrders, ct).ConfigureAwait(false);
-        foreach (JsonElement o in all.RootElement.EnumerateArray())
-        {
-            OrderStatusReport? report = ParseOrderReport(o);
-            if (report is not null)
+            ct.ThrowIfCancellationRequested();
+            long? through = from is { } first && last is { } stop ? Math.Min(stop, first + windowMs - 1) : last;
+            if (from is { } s)
             {
-                reports.Add(report);
+                q["startTime"] = s.ToString(CultureInfo.InvariantCulture);
             }
+
+            if (through is { } e)
+            {
+                q["endTime"] = e.ToString(CultureInfo.InvariantCulture);
+            }
+
+            using JsonDocument all = await _http.GetSignedAsync(_http.Prefix + "/allOrders", q, BinanceVenue.Weights.AllOrders, ct).ConfigureAwait(false);
+            foreach (JsonElement o in all.RootElement.EnumerateArray())
+            {
+                OrderStatusReport? report = ParseOrderReport(o);
+                if (report is not null)
+                {
+                    reports.Add(report);
+                }
+            }
+
+            if (through == last)
+            {
+                break;
+            }
+
+            from = through + 1;
         }
 
         return reports;
