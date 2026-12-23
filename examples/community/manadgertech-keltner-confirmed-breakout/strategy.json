@@ -1,0 +1,61 @@
+{
+  "schemaVersion": "2.0",
+  "id": "manadgertech-keltner-confirmed-breakout",
+  "name": "Keltner-confirmed Donchian breakout",
+  "description": "Buys a break of the Donchian high only when the close is also above the Keltner upper band, so the breakout has to arrive with the volatility envelope expanding, and takes the trade off when price falls back through the Keltner middle. The idea: a range break on its own is often a wick; a range break that also clears an ATR-based envelope is a move with the volatility behind it.",
+  "metadata": { "tags": ["breakout", "volatility", "community"], "runMode": "constant", "marketRegime": "trending" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "donchianPeriod", "type": "int", "label": "Donchian period (bars)", "value": "20", "min": "5", "max": "200", "step": "1" },
+    { "name": "keltnerPeriod", "type": "int", "label": "Keltner period (bars)", "value": "20", "min": "5", "max": "200", "step": "1" },
+    { "name": "keltnerK", "type": "decimal", "label": "Keltner width (ATR)", "value": "1.5", "min": "0.5", "max": "4", "step": "0.25" },
+    { "name": "atrMult", "type": "decimal", "label": "Stop distance (ATR)", "value": "1.5", "min": "0.5", "max": "5", "step": "0.25" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "120", "min": "10", "max": "1000", "step": "10" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "donchian", "type": "ind.donchian", "params": { "period": { "$param": "donchianPeriod" }, "excludeCurrent": true } },
+    { "id": "keltner", "type": "ind.keltner", "params": { "period": { "$param": "keltnerPeriod" }, "k": { "$param": "keltnerK" }, "atrPeriod": 14 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "breakout", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "expanded", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.5" }, "onlyWhenFlat": true } },
+    { "id": "exitOnMiddle", "type": "cond.cross", "params": { "direction": "below", "confirm": "barClose" } },
+    { "id": "close", "type": "act.close" },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "atrMult" } } },
+        "target": { "unit": "r", "value": "3" },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": { "$param": "timeStopBars" } } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "donchian:bars" },
+    { "from": "bars:bars", "to": "keltner:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "breakout:value" },
+    { "from": "donchian:upper", "to": "breakout:reference" },
+    { "from": "bars:close", "to": "expanded:a" },
+    { "from": "keltner:upper", "to": "expanded:b" },
+    { "from": "breakout:out", "to": "entry:a" },
+    { "from": "expanded:out", "to": "entry:b" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "bars:close", "to": "exitOnMiddle:value" },
+    { "from": "keltner:middle", "to": "exitOnMiddle:reference" },
+    { "from": "exitOnMiddle:out", "to": "close:trigger" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["breakout", "expanded", "entry"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": ["exitOnMiddle", "close"] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
