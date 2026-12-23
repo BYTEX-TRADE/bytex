@@ -1,0 +1,93 @@
+{
+  "schemaVersion": "2.0",
+  "id": "milanicode-close-location-hold",
+  "name": "Close-location hold",
+  "description": "Buys when the close has stayed in the top of the bar for several bars and the bar's range is still inside a multiple of ATR. One long at a time, with a percent stop, an R target, a time stop, a loss cooldown and a daily loss cap.",
+  "metadata": {
+    "template": false,
+    "tags": ["momentum", "community"],
+    "createdWith": "bytex/0.11.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "clvMin", "type": "decimal", "label": "Minimum close location", "value": "0.75", "min": "0.5", "max": "1", "step": "0.05" },
+    { "name": "holdBars", "type": "int", "label": "Bars the close must stay high", "value": "3", "min": "1", "max": "20", "step": "1" },
+    { "name": "rangeAtr", "type": "decimal", "label": "Max bar range, in ATR", "value": "1.5", "min": "0.5", "max": "5", "step": "0.1" },
+    { "name": "size", "type": "decimal", "label": "Trade size (BTC)", "value": "0.05", "min": "0.001", "max": "1", "step": "0.01" },
+    { "name": "stopPercent", "type": "decimal", "label": "Stop, percent of the fill", "value": "1", "min": "0.1", "max": "10", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Target, multiples of risk", "value": "1.5", "min": "0.5", "max": "5", "step": "0.1" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "20", "min": "1", "max": "200", "step": "1" },
+    { "name": "cooldownBars", "type": "int", "label": "Bars to wait after a loss", "value": "6", "min": "1", "max": "100", "step": "1" },
+    { "name": "dailyLossQuote", "type": "decimal", "label": "Daily loss cap (USDT)", "value": "5000", "min": "100", "max": "100000", "step": "100" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "span", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "loc", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "clv", "type": "ind.math", "params": { "op": "divide" } },
+    { "id": "highClose", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "clvMin" } } },
+    { "id": "held", "type": "cond.holdFor", "params": { "bars": { "$param": "holdBars" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "cap", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "rangeAtr" } } },
+    { "id": "orderly", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "tradable", "type": "cond.compare", "params": { "op": "gt", "value": "0.01" } },
+    { "id": "cool", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" } } },
+    { "id": "day", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossQuote" }, "unit": "quote" } },
+    { "id": "gOrderly", "type": "flow.gate" },
+    { "id": "gTradable", "type": "flow.gate" },
+    { "id": "gCool", "type": "flow.gate" },
+    { "id": "gDay", "type": "flow.gate" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "fixed", "value": { "$param": "size" }, "maxNotional": "10000", "maxPercentOfBalance": "5" },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "percent", "offset": { "unit": "percent", "value": { "$param": "stopPercent" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": false },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:high", "to": "span:a" },
+    { "from": "bars:low", "to": "span:b" },
+    { "from": "bars:close", "to": "loc:a" },
+    { "from": "bars:low", "to": "loc:b" },
+    { "from": "loc:value", "to": "clv:a" },
+    { "from": "span:value", "to": "clv:b" },
+    { "from": "clv:value", "to": "highClose:a" },
+    { "from": "highClose:out", "to": "held:in" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "atr:value", "to": "cap:a" },
+    { "from": "span:value", "to": "orderly:a" },
+    { "from": "cap:value", "to": "orderly:b" },
+    { "from": "span:value", "to": "tradable:a" },
+    { "from": "held:out", "to": "gOrderly:in" },
+    { "from": "orderly:out", "to": "gOrderly:enable" },
+    { "from": "gOrderly:out", "to": "gTradable:in" },
+    { "from": "tradable:out", "to": "gTradable:enable" },
+    { "from": "gTradable:out", "to": "gCool:in" },
+    { "from": "cool:ok", "to": "gCool:enable" },
+    { "from": "gCool:out", "to": "gDay:in" },
+    { "from": "day:ok", "to": "gDay:enable" },
+    { "from": "gDay:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" }
+  ],
+  "repeat": { "enabled": true }
+}
