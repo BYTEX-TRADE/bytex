@@ -521,6 +521,33 @@ public sealed class KrakenDataClientTests
     }
 
     [Fact]
+    public async Task After_a_reconnect_a_futures_book_delta_before_the_new_snapshot_is_dropped_too()
+    {
+        // The book held before the socket dropped is the venue's book as it stood then; nothing that happened while
+        // the socket was down reached it. A delta on the new connection is a delta of the NEW snapshot, so applying
+        // it to the old book publishes a top made of levels that may have gone long ago.
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+
+        await rig.Client.SubscribeAsync(Commands.Book(_perp), CancellationToken.None);
+        await rig.NextRequestAsync();
+        await rig.Session.SendTextAsync(KrakenPayloads.FuturesBookSnapshot);
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+
+        rig.Session.Drop();
+        WsSession again = await rig.Server.NextSessionAsync();
+        await again.SendTextAsync(KrakenPayloads.FuturesInfo);
+
+        await again.SendTextAsync(KrakenPayloads.FuturesBookRemovesTopAsk);
+        await again.SendTextAsync(KrakenPayloads.FuturesBookSnapshot);
+
+        // The first quote on the new connection is the new snapshot's: 83998 / 83999. Built from the old book with
+        // the delta applied, it would have been 83998 / 84001.
+        QuoteTick quote = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(83998m, quote.Bid.Value);
+        Assert.Equal(83999m, quote.Ask.Value);
+    }
+
+    [Fact]
     public async Task A_futures_candle_feed_carries_its_length_in_the_feed_name()
     {
         // The length is part of the feed NAME here - candles_trade_1m - so a client subscribes to a different feed
