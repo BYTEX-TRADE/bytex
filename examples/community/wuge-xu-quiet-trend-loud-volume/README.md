@@ -103,3 +103,49 @@ dotnet run --project src/Bytex.Cli -c Release -- backtest \
 ## Disclaimer
 
 Original work by wuge-xu for the Bytex hackathon Community Strategy track. Backtest and paper use only. Past simulated performance does not predict future results. This is not investment advice, and no real trading was performed.
+
+## Reproduction record
+
+- Evidence run (build, catalog import, backtest and result write all succeeded): https://github.com/wuge-xu/bytex/actions/runs/51226825286/job/158230183588
+- Checked-out tree for that run: [`761e17cda479c258488b2b6623c8aacef7c61cf9`](https://github.com/wuge-xu/bytex/tree/761e17cda479c258488b2b6623c8aacef7c61cf9)
+- Engine baseline commit: `0cc833dadc17d5e616a2109f1c7f184541184ab8`
+
+Validate the strategy document first (official command from `examples/community/README.md`, directory adapted):
+
+```sh
+dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/wuge-xu-quiet-trend-loud-volume/strategy.json
+```
+
+Fetch the exact input data and build `bars.csv` (the same acquisition/conversion commands used by the evidence run, copyable as-is):
+
+```bash
+python3 - <<'PY'
+import csv, datetime, io, urllib.request, zipfile
+rows = []
+start = datetime.date(2026, 12, 1)
+for i in range(21):
+    day = start + datetime.timedelta(days=i)
+    url = f"https://data.binance.vision/data/spot/daily/klines/BTCUSDT/5m/BTCUSDT-5m-{day.isoformat()}.zip"
+    print("fetch", url, flush=True)
+    data = urllib.request.urlopen(url).read()
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        name = z.namelist()[0]
+        text = z.read(name).decode()
+    for line in text.strip().splitlines():
+        p = line.split(",")
+        ts = int(p[0])
+        if ts > 10_000_000_000_000:
+            ts //= 1000
+        rows.append([ts, p[1], p[2], p[3], p[4], p[5]])
+rows.sort()
+with open("bars.csv", "w", newline="") as f:
+    w = csv.writer(f)
+    w.writerow(["timestamp", "open", "high", "low", "close", "volume"])
+    w.writerows(rows)
+print("bars", len(rows), rows[0], rows[-1])
+PY
+```
+
+Then register instruments, import the bars and run the backtest with the catalog/backtest commands in the Reproduce section above.
+
+Dataset check: the 21 Binance Vision daily archives (2026-12-01 through 2026-12-21) were independently re-downloaded and converted with the same timestamp conversion, sorting and Python `csv.writer` default CRLF line endings, regenerating `bars.csv` with 6,048 consecutive bars, 528,633 bytes, covering 2026-12-01 00:00 UTC to before 2026-12-22 00:00 UTC (last bar 2026-12-21 23:55 UTC); its first and last rows match the evidence run log. SHA-256 of that independently regenerated CSV: `941b5bad574f572fb97cec27ceb411165c54720c5c6499f86c8e992795095ba9`. Note this checksum is from the independent re-fetch with the same commands, not a checksum recorded by the original evidence run itself.
