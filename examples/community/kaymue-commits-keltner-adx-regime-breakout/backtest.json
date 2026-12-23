@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "kaymue-keltner-adx-regime-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "OKX",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/BTC-USDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Keltner-ADX Regime Breakout",
+      "payload": {
+        "documentPath": "examples/community/kaymue-commits-keltner-adx-regime-breakout/strategy.json",
+        "strategyId": "KeltnerAdxBreakout-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
