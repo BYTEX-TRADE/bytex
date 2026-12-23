@@ -375,6 +375,12 @@ internal static class LevelNodes
         public void OnBar(Bar bar)
         {
             DateOnly day = DateOnly.FromDateTime(BarMath.SessionTime(bar).UtcDateTime);
+            // A late bar from a previous day must not wipe today's accumulation.
+            if (_day is { } current && day < current)
+            {
+                return;
+            }
+
             if (_day != day)
             {
                 _day = day;

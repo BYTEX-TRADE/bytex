@@ -224,6 +224,14 @@ public sealed class VolumeWeightedAveragePrice : Indicator
     public void UpdateRaw(decimal price, decimal volume, DateOnly day)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(volume);
+        // A late update from a previous day must not wipe today's accumulation: it belongs to a
+        // session that has already closed, and the next update from today would reset again and
+        // lose everything accumulated since midnight.
+        if (HasInputs && day < _day)
+        {
+            return;
+        }
+
         if (day != _day)
         {
             _day = day;

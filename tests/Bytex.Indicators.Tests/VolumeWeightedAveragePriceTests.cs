@@ -82,6 +82,21 @@ public class VolumeWeightedAveragePriceTests
     }
 
     [Fact]
+    public void A_late_update_from_a_previous_day_does_not_wipe_today()
+    {
+        VolumeWeightedAveragePrice vwap = new();
+        vwap.Update(Make.Trade(price: 100m, size: 10m, ts: Day2));
+        vwap.Update(Make.Trade(price: 110m, size: 10m, ts: Day2));
+        Assert.Equal(105m, vwap.Value);
+
+        vwap.Update(Make.Trade(price: 50m, size: 10m, ts: Day1)); // late, yesterday's session
+        Assert.Equal(105m, vwap.Value);
+
+        vwap.Update(Make.Trade(price: 100m, size: 10m, ts: Day2));
+        Assert.Equal(3100m / 30m, vwap.Value); // today's accumulation survived intact
+    }
+
+    [Fact]
     public void With_no_volume_at_all_the_value_is_the_latest_price()
     {
         VolumeWeightedAveragePrice vwap = new();

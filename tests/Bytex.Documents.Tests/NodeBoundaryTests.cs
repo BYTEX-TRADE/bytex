@@ -276,6 +276,18 @@ public class NodeBoundaryTests
     }
 
     [Fact]
+    public void A_late_bar_from_a_previous_day_does_not_wipe_vwap_bands()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("level.vwapBands", new { period = 2 });
+        Observe(node, h.Candle(1441, 111m), h.Candle(1442, 113m));
+        Assert.Equal(112m, h.Eval(node, 1442)["vwap"]);
+
+        Observe(node, h.Candle(1439, 50m)); // late, yesterday's session
+        Assert.Equal(112m, h.Eval(node, 1442)["vwap"]);
+    }
+
+    [Fact]
     public void Bands_measure_distance_from_vwap()
     {
         using NodeHarness h = new();
