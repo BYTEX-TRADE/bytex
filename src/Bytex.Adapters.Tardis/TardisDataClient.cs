@@ -399,6 +399,7 @@ public sealed class TardisDataClient : DataClientBase
         bool initialized = false;
         bool inSnapshot = false;
         bool started = false;
+        UnixNanos entry = default;
         await foreach (var (first, row) in RowsAsync(instrument, "incremental_book_L2", start, end, ct).ConfigureAwait(false))
         {
             if (first)
@@ -434,16 +435,25 @@ public sealed class TardisDataClient : DataClientBase
             Quantity size = QuantityOf(instrument, amount);
             if (start is { } s && ts < s)
             {
-                if (amount == 0m)
+                if (started)
                 {
-                    previous.Remove((side, price));
+                    // Received after the window opened, so the book already emitted predates it: this change has to
+                    // reach the consumer, stamped where the window's book was opened so nothing is dated before start.
+                    ts = entry;
                 }
                 else
                 {
-                    previous[(side, price)] = size;
-                }
+                    if (amount == 0m)
+                    {
+                        previous.Remove((side, price));
+                    }
+                    else
+                    {
+                        previous[(side, price)] = size;
+                    }
 
-                continue;
+                    continue;
+                }
             }
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
@@ -461,6 +471,7 @@ public sealed class TardisDataClient : DataClientBase
                 }
 
                 previous.Clear();
+                entry = ts;
             }
 
             started = true;
