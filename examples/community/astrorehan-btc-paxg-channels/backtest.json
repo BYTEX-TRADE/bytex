@@ -1,0 +1,61 @@
+{
+  "engine": {
+    "runId": "channels-test",
+    "stopOnRuntimeModuleFault": true
+  },
+  "start": "2023-09-23T00:00:00Z",
+  "end": "2026-11-30T00:00:00Z",
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "feeModel": {
+        "kind": "makerTaker"
+      },
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.01,
+      "probSlippage": 1,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "examples/community/astrorehan-btc-paxg-channels/obj/cat15",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "examples/community/astrorehan-btc-paxg-channels/obj/cat15",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/PAXGUSDT/day/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Astrorehan.GoldChannels.Channels",
+      "payload": {
+        "strategyId": "Channel-BTC",
+        "series": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider",
+        "budget": 2000,
+        "firstSignal": "2024-01-01T00:00:00Z",
+        "liquidateAt": "2026-11-30T00:00:00Z"
+      }
+    },
+    {
+      "providerId": "bytex.importable",
+      "name": "Astrorehan.GoldChannels.Channels",
+      "payload": {
+        "strategyId": "Channel-PAXG",
+        "series": "bx-candle:v2/BINANCE/PAXGUSDT/day/1/last/provider",
+        "budget": 4000,
+        "firstSignal": "2024-01-01T00:00:00Z",
+        "liquidateAt": "2026-11-30T00:00:00Z"
+      }
+    }
+  ]
+}
