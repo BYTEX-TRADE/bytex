@@ -150,12 +150,19 @@ public static class ArchiveSnapshot
     private static async Task<Entry[]> MetadataAsync(string root, CancellationToken ct)
     {
         List<Entry> result = [];
-        bool migrationStarted = false, migrationComplete = false;
+        string? inventory = null, completion = null;
         foreach (string key in Keys(root, root).Order(StringComparer.Ordinal))
         {
             ct.ThrowIfCancellationRequested();
-            if (key == "migration/source-inventory.json") { migrationStarted = true; continue; }
-            if (key == "migration/completed.json") { migrationComplete = true; continue; }
+            if (key is "migration/source-inventory.json" or "migration/completed.json")
+            {
+                // Migration commits a copy of its inventory. Verify it before omitting both records from replay.
+                await using Stream marker = File.OpenRead(Path.Combine(root, key));
+                string digest = Convert.ToHexString(await SHA256.HashDataAsync(marker, ct).ConfigureAwait(false));
+                if (key == "migration/source-inventory.json") { inventory = digest; }
+                else { completion = digest; }
+                continue;
+            }
             if (key == ReceiptKey) { throw new InvalidDataException("Source is already a snapshot."); }
 
             string[] parts = key.Split('/');
@@ -172,7 +179,7 @@ public static class ArchiveSnapshot
             await using Stream stream = File.OpenRead(Path.Combine(root, key));
             result.Add(new Entry(key, stream.Length, Convert.ToHexString(await SHA256.HashDataAsync(stream, ct).ConfigureAwait(false))));
         }
-        if (migrationStarted != migrationComplete) { throw new InvalidDataException("Archive migration is incomplete."); }
+        if (inventory != completion) { throw new InvalidDataException("Archive migration is incomplete or its inventory does not match completion."); }
         return [.. result];
     }
 

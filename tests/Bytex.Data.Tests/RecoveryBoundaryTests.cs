@@ -68,6 +68,31 @@ public sealed class RecoveryBoundaryTests : IDisposable
         Assert.Equal(2, source.List(string.Empty).Count);
     }
 
+    [Fact]
+    public async Task Snapshot_refuses_a_completion_record_from_another_migration()
+    {
+        IObjectStore source = Store(false, source: true), destination = Store(false);
+        await Seed(source);
+        var fault = new BoundaryFaultStore(destination, key => key.Contains("/segments/", StringComparison.Ordinal), occurrence: 2);
+        await Assert.ThrowsAsync<IOException>(() => LegacyArchiveMigration.ConvertAsync(source, fault));
+        Assert.Single(await new MarketArchive(destination).QuoteTicksAsync(Sample.Btc));
+
+        // A stale marker covers just the first of the two source files.
+        const string completion = "migration/completed.json";
+        var inventory = JsonNode.Parse(destination.ReadText("migration/source-inventory.json"))!.AsArray();
+        inventory.RemoveAt(1);
+        await destination.WriteTextAsync(completion, inventory.ToJsonString());
+        using TempDirectory output = new();
+        string snapshot = output.Combine("snapshot");
+        await Assert.ThrowsAsync<InvalidDataException>(() => ArchiveSnapshot.CreateAsync(_target.Root, snapshot));
+        Assert.False(Directory.Exists(snapshot));
+
+        destination.Delete(completion);
+        await LegacyArchiveMigration.ConvertAsync(source, destination);
+        await ArchiveSnapshot.CreateAsync(_target.Root, snapshot);
+        Assert.Equal(new long[] { 10, 20 }, (await new MarketArchive(snapshot).QuoteTicksAsync(Sample.Btc)).Select(q => q.CreatedTime.Value));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
