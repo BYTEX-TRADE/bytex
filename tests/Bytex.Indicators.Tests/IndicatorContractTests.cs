@@ -30,6 +30,8 @@ public class IndicatorContractTests
         ["spanB"] = "4",
         ["displacement"] = "2",
         ["levels"] = "1",
+        ["ema"] = "3",
+        ["sum"] = "5",
     };
 
     /// <summary>
