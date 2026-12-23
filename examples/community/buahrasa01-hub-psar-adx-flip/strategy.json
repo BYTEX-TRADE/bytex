@@ -1,0 +1,269 @@
+{
+  "schemaVersion": "2.0",
+  "id": "buahrasa-psar-adx-flip",
+  "name": "Parabolic SAR flip gated by ADX trend strength",
+  "description": "Buys when Parabolic SAR (0.02/0.2) flips bullish while ADX(14) is above 25 and +DI is above -DI; stop anchored at the SAR level buffered by 1.5x ATR(14), 3R target, 2.5x ATR trailing stop after 1R, 360-bar time stop.",
+  "metadata": {
+    "tags": [
+      "community"
+    ],
+    "difficulty": "simple",
+    "runMode": "constant"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "adxThreshold",
+      "type": "decimal",
+      "label": "Minimum ADX",
+      "value": "25",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "psar",
+      "type": "ind.psar",
+      "params": {
+        "step": "0.02",
+        "maximum": "0.2"
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "flipUp",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "adxOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxThreshold"
+        }
+      }
+    },
+    {
+      "id": "diOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": "0.5",
+          "maxPercentOfBalance": "10"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "1.5"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "3"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "atr",
+          "value": "2.5"
+        },
+        "timeStopBars": 360
+      }
+    },
+    {
+      "id": "zero",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract",
+        "value": "0"
+      }
+    },
+    {
+      "id": "refLevel",
+      "type": "ind.math",
+      "params": {
+        "op": "add",
+        "value": "0"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "psar:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "psar:direction",
+      "to": "flipUp:value"
+    },
+    {
+      "from": "refLevel:value",
+      "to": "flipUp:reference"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxOk:a"
+    },
+    {
+      "from": "adx:plusDi",
+      "to": "diOk:a"
+    },
+    {
+      "from": "adx:minusDi",
+      "to": "diOk:b"
+    },
+    {
+      "from": "flipUp:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "adxOk:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "diOk:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "psar:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "psar:value",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "psar:direction",
+      "to": "zero:a"
+    },
+    {
+      "from": "psar:direction",
+      "to": "zero:b"
+    },
+    {
+      "from": "zero:value",
+      "to": "refLevel:a"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
