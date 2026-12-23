@@ -1044,6 +1044,34 @@ public sealed class TradingNodeTests
     }
 
     [Fact]
+    public async Task Halt_with_close_positions_includes_the_unclaimed_reconciled_position()
+    {
+        Rig rig = null!;
+        rig = new Rig(exec =>
+        {
+            var now = UnixNanos.FromSeconds(1700000000);
+            PositionStatusReport position = new(exec.AccountId, rig.Instrument.Id, PositionSide.Long,
+                rig.Instrument.MakeQuantity(.25m), now, now, Guid.NewGuid(), AvgPxOpen: 25000m);
+            exec.MassStatus = new ExecutionMassStatus(exec.ClientId, exec.AccountId, exec.Venue, [], [], [position], now, Guid.NewGuid());
+        });
+        await using var node = rig.Node();
+        node.AddStrategy(new ProbeStrategy());
+        await node.StartAsync().WaitAsync(_timeout);
+        Assert.Equal(StrategyId.External, Assert.Single(node.TradingRuntime.Cache.PositionsOpen()).StrategyId);
+
+        node.Halt(cancelOrders: true, closePositions: true);
+        await node.Loop.InvokeAsync(() => { }).WaitAsync(_timeout);
+
+        Assert.True(node.IsHalted);
+        var close = Assert.Single(rig.Exec.Submitted).Order;
+        Assert.True(close.IsReduceOnly);
+        Assert.Equal(StrategyId.External, close.StrategyId);
+        Assert.Equal(OrderSide.Sell, close.Side);
+        Assert.Equal(.25m, close.Quantity.Value);
+        await node.StopAsync().WaitAsync(_timeout);
+    }
+
+    [Fact]
     public void Unlimited_connection_wait_cannot_disable_recovery_of_lost_replies()
     {
         TradingNodeConfig config = Rig.Config() with { ConnectionTimeout = Timeout.InfiniteTimeSpan };
