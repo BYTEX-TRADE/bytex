@@ -120,7 +120,7 @@ public sealed class WorkedOrderTests
         }
         """;
 
-    private static Run Backtest(string document, int bars = 40, decimal feePerFill = 0m)
+    private static Run Backtest(string document, int bars = 40, decimal feePerFill = 0m, decimal[]? closes = null)
     {
         StrategyDocument parsed = DocumentJson.Deserialize(document);
         ValidationReport report = new DocumentValidator().Validate(parsed);
@@ -137,12 +137,21 @@ public sealed class WorkedOrderTests
             StartingBalances = [new Money(Balance, Currencies.USDT)],
             FeeModel = new FixedFeeModel(new Money(feePerFill, Currencies.USDT)),
         });
-        engine.AddData(Fixtures.RandomWalkBars(instrument, candleSeries, bars).Cast<IData>());
+        engine.AddData((closes is null ? Fixtures.RandomWalkBars(instrument, candleSeries, bars) : FlatBars(instrument, candleSeries, closes)).Cast<IData>());
         DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = parsed, StrategyId = new StrategyId("Doc-001") });
         engine.AddStrategy(strategy);
         engine.Run();
         return new Run(engine, strategy);
     }
+
+    /// <summary>One bar a minute that trades at its close and nowhere else.</summary>
+    private static List<Bar> FlatBars(Instrument instrument, CandleSeries candleSeries, decimal[] closes) =>
+        closes.Select((close, i) =>
+        {
+            Price price = instrument.MakePrice(close);
+            UnixNanos time = UnixNanos.FromSeconds(60L * (i + 1));
+            return new Bar(candleSeries, price, price, price, price, instrument.MakeQuantity(100m), time, time);
+        }).ToList();
 
     [Fact]
     public void A_worked_order_reaches_the_venue_in_pieces_that_add_up_to_it()
@@ -338,6 +347,38 @@ public sealed class WorkedOrderTests
         Assert.Equal(0m, run.Fills);
         Assert.Empty(run.Engine.TradingRuntime.Cache.Positions());
         Assert.All(run.Pieces(run.Instructions[0]), p => Assert.Equal(0m, p.FilledQuantity.Value));
+    }
+
+    // The horizon is what ends a worked order (docs/concepts/documents.md), and the node says it is over then. The
+    // pieces nobody took have to be over as well: a buy left resting under the market is a buy the document no longer
+    // follows, and it fills on top of the next one.
+    private static readonly string RestingTwap =
+        $$""", "offset": { "unit": "percent", "value": "1" }{{Twap(horizonMinutes: 3m, intervalMinutes: 1m)}}""";
+
+    [Fact]
+    public void Limit_pieces_nobody_took_do_not_outlive_the_horizon()
+    {
+        // One signal, on the third bar. Three pieces rest one percent under a market that never comes down to them.
+        using Run run = Backtest(Document(RestingTwap, orderType: "limit"),
+            closes: [50_000m, 50_000m, 50_100m, 50_100m, 50_100m, 50_100m, 50_100m, 50_100m, 50_100m, 50_100m]);
+
+        Order instruction = Assert.Single(run.Instructions);
+        Assert.Equal(3, run.Pieces(instruction).Count);
+        Assert.False(Assert.IsType<bool>(run.Value("working")));
+        Assert.All(run.Pieces(instruction), p => Assert.Equal(OrderStatus.Canceled, p.Status));
+    }
+
+    [Fact]
+    public void Pieces_of_an_order_that_is_over_do_not_fill_on_top_of_the_next_one()
+    {
+        // A signal on the third bar whose pieces nobody takes, a second one on the tenth, and a fall through every
+        // limit while the second is being worked. The document asked for one position of 5,000 and only when flat.
+        using Run run = Backtest(Document(RestingTwap, orderType: "limit"),
+            closes: [50_000m, 50_000m, 50_100m, 50_100m, 50_100m, 50_100m, 50_100m, 50_100m, 50_000m, 50_100m, 50_100m, 50_100m, 49_000m, 49_000m]);
+
+        Assert.Equal(2, run.Instructions.Count);
+        Position position = Assert.Single(run.Engine.TradingRuntime.Cache.Positions());
+        Assert.Equal(run.Instructions.OrderBy(i => i.CreatedTime.Value).Last().Quantity.Value, position.PeakQuantity.Value);
     }
 
     [Fact]
