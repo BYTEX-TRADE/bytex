@@ -57,7 +57,18 @@ internal static class Program
 
         RootCommand root = new("BYTEX trading engine command-line interface");
 
-        Option<string> logLevel = new("--log-level") { Description = "Minimum log level (Trace, Debug, Information, Warning, Error)", DefaultValueFactory = _ => "Information" };
+        Option<string> logLevel = new("--log-level") { Description = "Minimum log level (Trace, Debug, Information, Warning, Error, Critical, None)", DefaultValueFactory = _ => "Information" };
+        // A typo used to fall back to Information (or Warning in verify-keys) without a word, and Enum.TryParse
+        // happily accepts numbers like 99 as a level nobody defined. Reject anything that is not a level name
+        // here, before any command runs, the way an unparseable --duration is rejected.
+        logLevel.Validators.Add(result =>
+        {
+            string? value = result.GetValueOrDefault<string>();
+            if (value is null || !Enum.GetNames<LogLevel>().Contains(value, StringComparer.OrdinalIgnoreCase))
+            {
+                result.AddError($"'{value}' is not a valid log level. Valid values are: {string.Join(", ", Enum.GetNames<LogLevel>())}.");
+            }
+        });
         Option<string?> plugins = new("--plugins") { Description = "Directory containing plugin assemblies" };
         root.Options.Add(logLevel);
         root.Options.Add(plugins);
