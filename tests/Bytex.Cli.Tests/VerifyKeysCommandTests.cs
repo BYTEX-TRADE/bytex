@@ -34,6 +34,38 @@ public sealed class VerifyKeysCommandTests
 
     private sealed record Run(CliResult Cli, JsonElement Json, IReadOnlyList<RecordedRequest> Requests);
 
+    [Theory]
+    [InlineData("NaN")]
+    [InlineData("Infinity")]
+    [InlineData("-5")]
+    [InlineData("10000000")]
+    public async Task Invalid_verification_deadlines_are_refused_in_json_before_contact(string seconds)
+    {
+        Run run = await VerifyAsync("BYBIT", BybitEnv, _ => StubResponse.Error(403, "{}"), "--timeout", seconds);
+        AssertFailure(run, "invalid_timeout", null, null);
+        Assert.Empty(run.Requests);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Invalid_wallet_and_api_wallet_keys_both_report_a_rejected_key(bool apiWallet)
+    {
+        string key = apiWallet ? "0x" + new string('0', 64) : "invalid-test-value";
+        string env = $"HYPERLIQUID_PRIVATE_KEY={key}\n";
+        if (apiWallet)
+        {
+            env += $"HYPERLIQUID_ACCOUNT_ADDRESS=0x{new string('1', 40)}\n";
+        }
+
+        Run run = await VerifyAsync("HYPERLIQUID", env, _ => StubResponse.Error(403, "{}"));
+        AssertFailure(run, "bad_key", null, null);
+        Assert.False(Fact(run.Json, "keyAccepted"));
+        Assert.Empty(run.Requests);
+        Assert.DoesNotContain("privateKey", run.Cli.AllOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain(key, run.Cli.AllOutput, StringComparison.Ordinal);
+    }
+
     private static async Task<Run> VerifyAsync(string venue, string env, Func<RecordedRequest, StubResponse> handler, params string[] extra)
     {
         using TempDirectory temp = new();
@@ -265,6 +297,36 @@ public sealed class VerifyKeysCommandTests
         JsonElement check = Assert.Single(run.Json.GetProperty("checks").EnumerateArray(), c => c.GetProperty("name").GetString() == "coinm-futures");
         Assert.Equal("ok", check.GetProperty("status").GetString());
         Assert.Contains("1 assets", check.GetProperty("detail").GetString()!, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, false, 400)]
+    [InlineData(true, false, 400)]
+    [InlineData(false, true, 401)]
+    [InlineData(true, true, 401)]
+    [InlineData(false, false, 503)]
+    [InlineData(true, true, 503)]
+    public async Task Optional_Binance_probes_never_print_signed_queries(bool json, bool futures, int status)
+    {
+        using TempDirectory temp = new();
+        await using LoopbackServer server = new(request => request.Path switch
+        {
+            "/api/v3/account" => StubResponse.Json(BinanceAccount),
+            "/sapi/v1/account/apiRestrictions" when futures => StubResponse.Json("""{"enableFutures":true}"""),
+            "/sapi/v1/account/apiRestrictions" => StubResponse.Error(status, BinanceError(-1002, "signature=omitted")),
+            "/dapi/v1/balance" => StubResponse.Error(status, BinanceError(-2015, "signature=omitted")),
+            _ => StubResponse.Error(404, "{}"),
+        });
+        string[] args = ["verify-keys", "--venue", "BINANCE", "--env-file", temp.File("keys.env", BinanceEnv), "--base-url", server.HttpBase];
+
+        CliResult result = await CliRunner.RunAsync(json ? [.. args, "--json"] : args);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains(futures ? "coinm-futures" : "restrictions", result.AllOutput, StringComparison.OrdinalIgnoreCase);
+        foreach (string field in new[] { "signature=", "timestamp=", "recvWindow=", Secret })
+        {
+            Assert.DoesNotContain(field, result.AllOutput, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     [Fact]

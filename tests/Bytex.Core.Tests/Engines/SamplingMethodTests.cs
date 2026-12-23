@@ -33,6 +33,194 @@ public class SamplingMethodTests
     }
 
     [Fact]
+    public void Split_trade_volume_rounds_after_accumulation()
+    {
+        List<Bar> bars = [];
+        VolumeBarAggregator volume = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/volume/10/last"), bars.Add, new TestClock());
+        volume.HandleTradeTick(Trade("10", "9.500", At(0, 0)));
+        volume.HandleTradeTick(Trade("10", "1", At(0, 1)));
+        volume.HandleTradeTick(Trade("10", "9.500", At(0, 2)));
+        Assert.Equal([10m, 10m], bars.Select(b => b.Volume.Value));
+        bars.Clear();
+        ValueBarAggregator value = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/value/1000/last"), bars.Add, new TestClock());
+        value.HandleTradeTick(Trade("3000", "0.500", At(0, 0)));
+        value.HandleTradeTick(Trade("3000", "0.500", At(0, 1)));
+        Assert.Equal([0.333m, 0.333m, 0.333m], bars.Select(b => b.Volume.Value));
+        bars.Clear();
+        value.HandleTradeTick(Trade("5000", "1", At(0, 2)));
+        Assert.Equal(5, bars.Count);
+        Assert.All(bars, b => Assert.Equal(0.2m, b.Volume.Value));
+    }
+
+    [Fact]
+    public void Stopped_time_bars_forget_the_partially_built_window()
+    {
+        TestClock clock = new(At(0, 0));
+        List<Bar> bars = [];
+        TimeBarAggregator time = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/1/last"), bars.Add, clock);
+        time.HandleTradeTick(Trade("55", "3", At(0, 10)));
+        time.Stop();
+        clock.AdvanceAndRun(At(1, 0));
+        time.HandleTradeTick(Trade("99", "2", At(1, 10)));
+        clock.AdvanceAndRun(At(2, 0));
+        AssertBar(Assert.Single(bars), "99.00", "99.00", "99.00", "99.00", "2.000", At(2, 0));
+    }
+
+    [Fact]
+    public void Provider_close_after_the_timer_finishes_its_own_window()
+    {
+        TestClock clock = new(At(0, 0));
+        List<Bar> bars = [];
+        TimeBarAggregator time = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/5/last"), bars.Add, clock);
+        var source = Type("bx-sampling:v2/minute/1/last") with { Source = CandleOrigin.Provider };
+        time.Start();
+        for (int i = 1; i <= 10; i++)
+        {
+            clock.AdvanceAndRun(At(i, 0));
+            Assert.Equal((i - 1) / 5, bars.Count);
+            Price p = new(10 + i, 2);
+            time.HandleBar(new Bar(source, p, p, p, p, Quantity.Parse("1"), At(i, 0), At(i, 1)));
+        }
+
+        AssertBar(bars[0], "11.00", "15.00", "11.00", "15.00", "5.000", At(5, 0));
+        Assert.Equal(At(5, 1), bars[0].CreatedTime);
+        AssertBar(bars[1], "16.00", "20.00", "16.00", "20.00", "5.000", At(10, 0));
+    }
+
+    [Fact]
+    public void Withheld_partial_window_can_seed_the_next_empty_close()
+    {
+        TestClock clock = new(At(0, 10));
+        List<Bar> bars = [];
+        TimeBarAggregator time = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/1/last"), bars.Add, clock, true);
+        time.HandleTradeTick(Trade("11", "2", At(0, 20)));
+        clock.AdvanceAndRun(At(2, 0));
+        Assert.Equal(1, time.Incomplete);
+        AssertBar(Assert.Single(bars), "11.00", "11.00", "11.00", "11.00", "0.000", At(2, 0));
+    }
+
+    [Theory]
+    [InlineData(SamplingMethod.Tick)]
+    [InlineData(SamplingMethod.Volume)]
+    [InlineData(SamplingMethod.Value)]
+    public void Source_bars_preserve_ohlc_and_split_across_thresholds(SamplingMethod method)
+    {
+        List<Bar> bars = [];
+        TestClock clock = new();
+        var instrument = TestInstruments.BtcUsdt();
+        var source = Type("bx-sampling:v2/minute/1/last") with { Source = CandleOrigin.Provider };
+        var series = new CandleSeries(instrument.Id, new SamplingRule(2, method, PriceType.Last), CandleOrigin.Computed);
+        BarAggregator aggregator = method switch
+        {
+            SamplingMethod.Tick => new TickBarAggregator(instrument, series, bars.Add, clock),
+            SamplingMethod.Volume => new VolumeBarAggregator(instrument, series, bars.Add, clock),
+            _ => new ValueBarAggregator(instrument, series, bars.Add, clock),
+        };
+        Bar bar = new(source, Price.Parse("3"), Price.Parse("4"), Price.Parse("1"), Price.Parse("2"),
+            Quantity.Parse("3"), At(1, 0), At(1, 0));
+        aggregator.HandleBar(bar);
+        aggregator.HandleBar(bar with { EventTime = At(2, 0) });
+        Assert.Equal(method == SamplingMethod.Tick ? 1 : method == SamplingMethod.Volume ? 3 : 6, bars.Count);
+        Assert.Equal(6m, bars.Sum(b => b.Volume.Value));
+        Assert.All(bars, b => Assert.Equal((3m, 4m, 1m, 2m), (b.Open.Value, b.High.Value, b.Low.Value, b.Close.Value)));
+    }
+
+    [Fact]
+    public void Mid_candles_keep_half_ticks_across_all_prices()
+    {
+        List<Bar> bars = [];
+        TickBarAggregator agg = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/tick/2/mid"), bars.Add, new TestClock());
+        agg.HandleQuoteTick(Quote("100.00", "100.01", "1", "2", At(0, 1)));
+        agg.HandleQuoteTick(Quote("100.01", "100.02", "1", "2", At(0, 2)));
+        AssertBar(Assert.Single(bars), "100.005", "100.015", "100.005", "100.015", "3.000", At(0, 2));
+    }
+
+    [Fact]
+    public void Value_thresholds_preserve_zero_and_negative_trades()
+    {
+        List<Bar> bars = [];
+        ValueBarAggregator value = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/value/100/last"), bars.Add, new TestClock());
+        value.HandleTradeTick(Trade("0", "2", At(0, 1)));
+        value.HandleTradeTick(Trade("-50", "2", At(0, 2)));
+        AssertBar(Assert.Single(bars), "0.00", "0.00", "-50.00", "-50.00", "4.000", At(0, 2));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Nested_ticks_start_a_fresh_threshold_before_the_handler_runs(bool volume)
+    {
+        List<Bar> bars = [];
+        BarAggregator? agg = null;
+        void Observe(Bar bar)
+        {
+            bars.Add(bar);
+            if (bars.Count == 1)
+            {
+                agg!.HandleTradeTick(Trade("1", "1", At(0, 2)));
+            }
+        }
+
+        var instrument = TestInstruments.BtcUsdt();
+        agg = volume ? new VolumeBarAggregator(instrument, Type("bx-sampling:v2/volume/2/last"), Observe, new TestClock())
+            : new ValueBarAggregator(instrument, Type("bx-sampling:v2/value/2/last"), Observe, new TestClock());
+        agg.HandleTradeTick(Trade("1", "2", At(0, 1)));
+        Assert.Single(bars);
+        agg.HandleTradeTick(Trade("1", "1", At(0, 3)));
+        Assert.Equal([2m, 2m], bars.Select(b => b.Volume.Value));
+    }
+
+    [Fact]
+    public void A_zero_close_is_a_real_price_for_the_next_empty_window()
+    {
+        List<Bar> bars = [];
+        TestClock clock = new(At(0, 0));
+        TimeBarAggregator time = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/1/last"), bars.Add, clock, true);
+        time.HandleTradeTick(Trade("0", "2", At(0, 1)));
+        clock.AdvanceAndRun(At(2, 0));
+        Assert.Equal([2m, 0m], bars.Select(b => b.Volume.Value));
+        Assert.All(bars, b => Assert.Equal(0m, b.Close.Value));
+    }
+
+    [Fact]
+    public void Weekly_boundaries_follow_utc_mondays()
+    {
+        List<Bar> bars = [];
+        UnixNanos monday = new(4L * UnixNanos.NanosPerDay);
+        TestClock clock = new(monday);
+        TimeBarAggregator time = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/week/1/last"), bars.Add, clock);
+        time.HandleTradeTick(Trade("100", "1", monday));
+        var end = monday.AddNanos(7L * UnixNanos.NanosPerDay);
+        clock.AdvanceAndRun(end);
+        Assert.Equal(end, Assert.Single(bars).EventTime);
+    }
+
+    [Fact]
+    public void Timer_creation_times_remain_distinct_during_catchup()
+    {
+        List<Bar> bars = [];
+        TestClock clock = new(At(0, 0));
+        TimeBarAggregator time = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/1/last"), bars.Add, clock, true);
+        time.HandleTradeTick(Trade("10", "1", At(0, 5)));
+        clock.AdvanceAndRun(At(3, 30));
+        Assert.Equal([At(1, 0), At(2, 0), At(3, 0)], bars.Select(b => b.CreatedTime));
+    }
+
+    [Fact]
+    public void Mismatched_and_zero_threshold_rules_are_rejected_before_receiving_data()
+    {
+        var instrument = TestInstruments.BtcUsdt();
+        TestClock clock = new();
+        CandleSeries Rule(SamplingMethod method, int step = 1) => new(instrument.Id, new SamplingRule(step, method, PriceType.Last));
+        Assert.Throws<ArgumentException>(() => new TickBarAggregator(instrument, Rule(SamplingMethod.Tick, 0), _ => { }, clock));
+        Assert.Throws<ArgumentException>(() => new TickBarAggregator(instrument, Rule(SamplingMethod.Volume), _ => { }, clock));
+        Assert.Throws<ArgumentException>(() => new VolumeBarAggregator(instrument, Rule(SamplingMethod.Value), _ => { }, clock));
+        Assert.Throws<ArgumentException>(() => new ValueBarAggregator(instrument, Rule(SamplingMethod.Tick), _ => { }, clock));
+        Assert.Throws<ArgumentException>(() => new ImbalanceBarAggregator(instrument, Rule(SamplingMethod.TickRuns), _ => { }, clock));
+        Assert.Throws<ArgumentException>(() => new RunsBarAggregator(instrument, Rule(SamplingMethod.TickImbalance), _ => { }, clock));
+    }
+
+    [Fact]
     public void Tick_bar_closes_on_the_nth_tick_with_the_ohlcv_of_exactly_those_ticks()
     {
         List<Bar> bars = new();

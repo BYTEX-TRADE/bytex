@@ -160,7 +160,24 @@ public static class BytexJson
         private static readonly ConstructorInfo Ctor = typeof(T).GetConstructor([typeof(string)])!;
         private static readonly PropertyInfo ValueProperty = typeof(T).GetProperty("Value")!;
 
-        public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => (T)Ctor.Invoke([reader.GetString()!]);
+        private static T ParseIdentifier(ref Utf8JsonReader reader)
+        {
+            if (reader.TokenType is not (JsonTokenType.String or JsonTokenType.PropertyName))
+            {
+                throw new JsonException($"Expected a string for {typeof(T).Name}.");
+            }
+
+            try
+            {
+                return (T)Ctor.Invoke([reader.GetString()!]);
+            }
+            catch (TargetInvocationException e) when (e.InnerException is ArgumentException or FormatException)
+            {
+                throw new JsonException($"Invalid {typeof(T).Name}.", e.InnerException);
+            }
+        }
+
+        public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => ParseIdentifier(ref reader);
 
         public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) => writer.WriteStringValue((string)ValueProperty.GetValue(value)!);
 
@@ -168,7 +185,7 @@ public static class BytexJson
         // usable value. A configuration keyed by a strategy or a venue would otherwise fail the same way an
         // instrument-keyed one did.
         public override T ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-            (T)Ctor.Invoke([reader.GetString()!]);
+            ParseIdentifier(ref reader);
 
         public override void WriteAsPropertyName(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
             writer.WritePropertyName((string)ValueProperty.GetValue(value)!);

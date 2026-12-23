@@ -85,13 +85,11 @@ public sealed class OkxDeclarationTests
     [Fact]
     public void Only_the_perpetuals_are_charged_funding()
     {
-        // The case that makes this a per-family fact. Two of the three markets are derivatives and only one is
-        // funded: a dated contract converges on spot by DELIVERING, so holding one overnight is charged nothing.
-        // A venue-wide "has derivatives, therefore pays funding" would price a cost into every dated position that
-        // is never paid, and a venue-wide "no" would make a perpetual free to hold.
+        // The futures family includes funded X-Perps alongside unfunded delivery contracts.
+        // The client must still check the individual instrument's rule before requesting funding.
         Assert.False(Family("spot").PaysFunding);
         Assert.True(Family("swap").PaysFunding);
-        Assert.False(Family("futures").PaysFunding);
+        Assert.True(Family("futures").PaysFunding);
     }
 
     [Fact]
@@ -99,7 +97,7 @@ public sealed class OkxDeclarationTests
     {
         Assert.False(Family("spot").Capabilities.FundingHistory);
         Assert.True(Family("swap").Capabilities.FundingHistory);
-        Assert.False(Family("futures").Capabilities.FundingHistory);
+        Assert.True(Family("futures").Capabilities.FundingHistory);
     }
 
     [Fact]

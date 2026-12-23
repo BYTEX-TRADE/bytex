@@ -95,13 +95,18 @@ public sealed class Ichimoku : Indicator
         SpanBAhead = Midpoint(_spanB);
 
         // What is plotted forward is kept until the bar it belongs to arrives, which is the whole of the displacement.
-        _ahead.Enqueue((SpanAAhead, SpanBAhead));
+        if (_highs.IsFull)
+        {
+            _ahead.Enqueue((SpanAAhead, SpanBAhead));
+        }
+
         if (_ahead.Count > _displacement)
         {
             (decimal a, decimal b) = _ahead.Dequeue();
             CloudTop = Math.Max(a, b);
             CloudBottom = Math.Min(a, b);
             CloudIsBullish = a >= b;
+            IsInitialized = true;
         }
 
         _pastCloses.Enqueue(bar.Close.Value);
@@ -109,10 +114,6 @@ public sealed class Ichimoku : Indicator
         {
             ChikouReference = _pastCloses.Dequeue();
         }
-
-        // Ready when the longest line is full AND the cloud over this bar exists: an Ichimoku without its cloud is not
-        // one, and a strategy waiting on IsInitialized is waiting for the whole of it.
-        IsInitialized = _highs.Count >= _spanB && _ahead.Count == _displacement && _pastCloses.Count == _displacement;
     }
 
     public override void UpdateRaw(decimal value) =>
@@ -176,7 +177,7 @@ public sealed class Supertrend : Indicator
     private bool _hasBands;
 
     public Supertrend(int period = DefaultPeriod, decimal multiplier = DefaultMultiplier)
-        : base($"SUPERTREND({period},{multiplier})")
+        : base(FormattableString.Invariant($"SUPERTREND({period},{multiplier})"))
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(multiplier, 0m);
@@ -281,7 +282,7 @@ public sealed class ParabolicSar : Indicator
     private bool _started;
 
     public ParabolicSar(decimal step = DefaultStep, decimal maximum = DefaultMaximum)
-        : base($"PSAR({step},{maximum})")
+        : base(FormattableString.Invariant($"PSAR({step},{maximum})"))
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(step, 0m);
         ArgumentOutOfRangeException.ThrowIfLessThan(maximum, step);
@@ -314,7 +315,9 @@ public sealed class ParabolicSar : Indicator
 
         if (Direction == 0)
         {
-            Direction = bar.Close.Value >= _previousHigh ? 1 : -1;
+            decimal up = bar.High.Value - _previousHigh;
+            decimal down = _previousLow - bar.Low.Value;
+            Direction = down > 0m && down > up ? -1 : 1;
             _extreme = Direction == 1 ? Math.Max(bar.High.Value, _previousHigh) : Math.Min(bar.Low.Value, _previousLow);
             Value = Direction == 1 ? Math.Min(bar.Low.Value, _previousLow) : Math.Max(bar.High.Value, _previousHigh);
             _acceleration = _step;
@@ -335,7 +338,7 @@ public sealed class ParabolicSar : Indicator
             if (bar.Low.Value < sar)
             {
                 Direction = -1;
-                sar = _extreme;
+                sar = Math.Max(_extreme, bar.High.Value);
                 _extreme = bar.Low.Value;
                 _acceleration = _step;
             }
@@ -351,7 +354,7 @@ public sealed class ParabolicSar : Indicator
             if (bar.High.Value > sar)
             {
                 Direction = 1;
-                sar = _extreme;
+                sar = Math.Min(_extreme, bar.Low.Value);
                 _extreme = bar.High.Value;
                 _acceleration = _step;
             }
@@ -445,38 +448,44 @@ public sealed class LinearRegression : Indicator
         }
 
         int n = _window.Count;
-        decimal sumX = 0m;
+        // Center before multiplying. Measure variation in units of the window's range so
+        // squaring neither erases small price steps nor overflows on large prices.
+        decimal origin = _window.Min();
+        decimal scale = _window.Max() - origin;
+        decimal meanX = (n - 1) / 2m;
         decimal sumY = 0m;
-        decimal sumXy = 0m;
-        decimal sumXx = 0m;
+        decimal xx = 0m;
+        decimal xy = 0m;
         for (int i = 0; i < n; i++)
         {
-            decimal x = i;
-            decimal y = _window[i];
-            sumX += x;
+            decimal x = i - meanX;
+            decimal y = _window[i] - origin;
             sumY += y;
-            sumXy += x * y;
-            sumXx += x * x;
+            xx += x * x;
+            xy += x * y;
         }
 
-        decimal denominator = (n * sumXx) - (sumX * sumX);
-        Slope = denominator == 0m ? 0m : ((n * sumXy) - (sumX * sumY)) / denominator;
-        Intercept = (sumY - (Slope * sumX)) / n;
-        Value = Intercept + (Slope * (n - 1));
-
-        decimal mean = sumY / n;
-        decimal totalVariation = 0m;
-        decimal residual = 0m;
-        for (int i = 0; i < n; i++)
+        Slope = xy / xx;
+        decimal meanY = sumY / n;
+        Intercept = origin + (meanY - Slope * meanX);
+        Value = origin + (meanY + Slope * meanX);
+        RSquared = 1m;
+        if (scale > 0m)
         {
-            decimal fitted = Intercept + (Slope * i);
-            decimal deviation = _window[i] - mean;
-            decimal error = _window[i] - fitted;
-            totalVariation += deviation * deviation;
-            residual += error * error;
+            decimal variation = 0m;
+            decimal residual = 0m;
+            for (int i = 0; i < n; i++)
+            {
+                decimal centered = _window[i] - origin - meanY;
+                decimal deviation = centered / scale;
+                decimal error = (centered - Slope * (i - meanX)) / scale;
+                variation += deviation * deviation;
+                residual += error * error;
+            }
+
+            RSquared = Math.Clamp(1m - residual / variation, 0m, 1m);
         }
 
-        RSquared = totalVariation == 0m ? 1m : 1m - (residual / totalVariation);
         IsInitialized = true;
     }
 
