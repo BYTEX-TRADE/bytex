@@ -1,0 +1,381 @@
+{
+  "schemaVersion": "2.0",
+  "id": "community-round-number-reclaim",
+  "name": "Round-number sweep and reclaim",
+  "description": "In an uptrend, buys a 4h bar whose low pierces at least a little way through the round number below the close and closes back above it with a bullish pin-bar body: the dip under the level takes the stops resting there, the reclaim says the break failed. The stop sits under the wick, and the winner is trailed 3 ATR behind the close once it is 1R in profit.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "community",
+      "mean-reversion",
+      "round-numbers",
+      "btc"
+    ],
+    "createdWith": "bytex/0.11.0",
+    "difficulty": "simple",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/OKX/BTC-USDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "step",
+      "type": "decimal",
+      "label": "Round-number step",
+      "value": "5000",
+      "min": "100",
+      "max": "50000",
+      "step": "100"
+    },
+    {
+      "name": "emaPeriod",
+      "type": "int",
+      "label": "Trend EMA period",
+      "value": "100",
+      "min": "50",
+      "max": "400",
+      "step": "10"
+    },
+    {
+      "name": "piercePct",
+      "type": "decimal",
+      "label": "Minimum pierce through the level (%)",
+      "value": "0.1",
+      "min": "0",
+      "max": "2",
+      "step": "0.05"
+    },
+    {
+      "name": "wickRatio",
+      "type": "decimal",
+      "label": "Lower wick share of the bar",
+      "value": "0.6",
+      "min": "0.3",
+      "max": "0.95",
+      "step": "0.01"
+    },
+    {
+      "name": "bodyMax",
+      "type": "decimal",
+      "label": "Maximum body share of the bar",
+      "value": "0.35",
+      "min": "0.05",
+      "max": "0.6",
+      "step": "0.01"
+    },
+    {
+      "name": "atrBuffer",
+      "type": "decimal",
+      "label": "Stop buffer below the wick (ATR)",
+      "value": "0.2",
+      "min": "0",
+      "max": "2",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R), a backstop above the trail",
+      "value": "10",
+      "min": "0.5",
+      "max": "20",
+      "step": "0.1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of balance)",
+      "value": "1",
+      "min": "0.1",
+      "max": "3",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars, 0 = off)",
+      "value": "0",
+      "min": "0",
+      "max": "500",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "round",
+      "type": "level.round",
+      "params": {
+        "step": {
+          "$param": "step"
+        }
+      }
+    },
+    {
+      "id": "pin",
+      "type": "cond.pattern.pinBar",
+      "params": {
+        "direction": "bullish",
+        "wickRatio": {
+          "$param": "wickRatio"
+        },
+        "bodyMax": {
+          "$param": "bodyMax"
+        }
+      }
+    },
+    {
+      "id": "swept",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "ema",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      }
+    },
+    {
+      "id": "uptrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "25"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrBuffer"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "10"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "atr",
+          "value": "3"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    },
+    {
+      "id": "dist",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "depth",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "-1"
+      }
+    },
+    {
+      "id": "pierce",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "piercePct"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:close",
+      "to": "round:price"
+    },
+    {
+      "from": "bars:bars",
+      "to": "pin:bars"
+    },
+    {
+      "from": "bars:low",
+      "to": "swept:a"
+    },
+    {
+      "from": "round:below",
+      "to": "swept:b"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "uptrend:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "uptrend:b"
+    },
+    {
+      "from": "pin:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "swept:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "uptrend:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "bars:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "bars:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "bars:low",
+      "to": "dist:value"
+    },
+    {
+      "from": "round:below",
+      "to": "dist:reference"
+    },
+    {
+      "from": "pierce:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "dist:value",
+      "to": "depth:a"
+    },
+    {
+      "from": "depth:value",
+      "to": "pierce:a"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Waiting for a swept round number",
+      "nodes": [
+        "pin",
+        "swept",
+        "uptrend",
+        "entry",
+        "pierce"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
