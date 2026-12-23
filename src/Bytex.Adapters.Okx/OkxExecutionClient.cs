@@ -116,6 +116,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
 
     public override async Task ConnectAsync(CancellationToken ct)
     {
+        await _http.MeasureClockAsync(ct).ConfigureAwait(false);
         await _instruments.InitializeAsync(ct).ConfigureAwait(false);
         foreach (Instrument instrument in _instruments.GetAll())
         {
@@ -142,7 +143,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 // The private socket is subscribed to only after a login, and the login is answered asynchronously,
                 // so the subscriptions go out when that answer arrives rather than here. Sending them now would have
                 // them refused for not being authenticated - on the first connection and on every reconnection.
-                _ws?.SendText(OkxStream.Login(credentials, DateTimeOffset.UtcNow));
+                _ws?.SendText(OkxStream.Login(credentials, _http.Now()));
 
                 if (isReconnect)
                 {
