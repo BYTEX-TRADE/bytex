@@ -263,8 +263,9 @@ internal static class FlowNodes
             bool fire = false;
             while (_due.Count > 0 && _due.Peek() <= ctx.Index)
             {
-                _due.Dequeue();
-                fire = true;
+                // Every bar is evaluated while the phase is active, so an older pulse came due while it was not. Its bar
+                // has passed: it is dropped, not delivered late on whatever bar the phase is entered again.
+                fire |= _due.Dequeue() == ctx.Index;
             }
 
             ctx.Set("out", fire);
