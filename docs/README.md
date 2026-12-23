@@ -9,6 +9,7 @@
 | [Extending the engine](extending.md) | the eight extension points, what each implements, and the three rules they share |
 | [Benchmarks](benchmarks.md) | what the engine costs per event, measured, with how to reproduce it |
 | [Requirements catalog](requirements/catalog.md) | the full capability list with delivery tier |
+| [V2 breaking changes](migration-v2.md) | what the 0.11.0 candidate renames, and how legacy documents and archives convert |
 | [Versioning](versioning.md) | what a version number promises, what the public surface is, and how it is held to |
 | [Roadmap](roadmap.md) | what is planned after the current release |
 
