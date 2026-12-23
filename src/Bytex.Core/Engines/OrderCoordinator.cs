@@ -791,7 +791,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     private void Route(TradingCommand command, Func<IExecutionClient, CancellationToken, Task> action)
     {
-        IExecutionClient? client = ClientFor(command.ClientId, command.MarketKey.Venue);
+        IExecutionClient? client = ClientFor(command.ClientId ?? AccountClient(command), command.MarketKey.Venue);
         if (client is null)
         {
             Log.LogError("No execution client for {Venue} (client={ClientId}); cannot execute {Command}", command.MarketKey.Venue, command.ClientId, command.GetType().Name);
@@ -843,6 +843,24 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         {
             Log.LogError(e, "Execution client {ClientId} threw for {Command}", client.ClientId, command.GetType().Name);
         }
+    }
+
+    /// <summary>
+    /// The client of the account holding the position an unrouted order is submitted against. A venue can have one
+    /// client per account (spot and futures of one exchange), and the venue's routed client is only the first of them:
+    /// a close the engine builds itself - a flatten at a halt, a stop or a loss limit - names no client, and sent to
+    /// another account's client it reduces nothing. Null when no single client serves that account.
+    /// </summary>
+    private ClientId? AccountClient(TradingCommand command)
+    {
+        if (command is not SubmitOrder { PositionId: { } positionId } || _cache.Position(positionId) is not { } position)
+        {
+            return null;
+        }
+
+        IExecutionClient[] owners = _clients.Values
+            .Where(c => c.Venue == command.MarketKey.Venue && c.AccountId == position.AccountId).Take(2).ToArray();
+        return owners is [var owner] ? owner.ClientId : null;
     }
 
     private void Deny(Order order, string reason) =>

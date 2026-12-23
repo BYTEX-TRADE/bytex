@@ -140,8 +140,8 @@ internal sealed class FakeExecutionClient : ExecutionClientBase
     private int _venueOrderIds;
     private int _tradeIds;
 
-    public FakeExecutionClient(ClientId clientId, Venue venue, TradingRuntimeServices services, Journal journal)
-        : base(clientId, venue, new AccountId($"{venue}-001"), AccountType.Cash, null, OmsType.Netting, services)
+    public FakeExecutionClient(ClientId clientId, Venue venue, TradingRuntimeServices services, Journal journal, AccountId? accountId = null)
+        : base(clientId, venue, accountId ?? new AccountId($"{venue}-001"), AccountType.Cash, null, OmsType.Netting, services)
     {
         _journal = journal;
     }

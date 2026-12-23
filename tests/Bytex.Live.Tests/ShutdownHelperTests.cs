@@ -165,6 +165,48 @@ public sealed class ShutdownHelperTests
         Assert.Equal(3, ids.Distinct().Count());
     }
 
+    // A node trading two accounts of one venue (spot and futures of one exchange, say) routes each account's orders
+    // with that account's client id. The close for a position must go to the client of the account that holds it: the
+    // venue's other client has no such position to reduce, so the book would stay on.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Close_goes_to_the_client_of_the_account_that_holds_the_position(bool lossLimit)
+    {
+        using Rig rig = new();
+        var runtime = rig.TradingRuntime;
+        FakeExecutionClient second = new(new ClientId("FAKE-FUT"), new Venue("FAKE"), runtime.Services, new Journal(), new AccountId("FAKE-FUTURES"));
+        runtime.OrderCoordinator.RegisterClient(second);
+        second.Start();
+        second.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
+        second.MarketFillPrice = 2_000m;
+        rig.Mine.Submit(rig.Mine.Orders.Market(rig.Eth.Id, OrderSide.Buy, rig.Eth.MakeQuantity(1m)), new ClientId("FAKE-FUT"));
+        Position position = Assert.Single(runtime.Cache.PositionsOpen());
+        Assert.Equal(new AccountId("FAKE-FUTURES"), position.AccountId);
+
+        if (lossLimit)
+        {
+            runtime.OrderPolicy.SetLimits(new Core.Engines.RiskLimits
+            {
+                MaxLossPerPeriod = Core.Engines.RiskLimit.Of(new Money(10m, Currencies.USDT)),
+                OnLossLimit = Core.Engines.LossLimitBreach.Flatten,
+            });
+            runtime.MarketDataService.OnData(TestInstruments.Quote(rig.Eth, 2_000m, 2_001m, runtime.Clock.Timestamp));
+            runtime.OrderPolicy.WatchOpenLoss();
+            runtime.MarketDataService.OnData(TestInstruments.Quote(rig.Eth, 1_900m, 1_901m, runtime.Clock.Timestamp.AddNanos(1)));
+            runtime.OrderPolicy.WatchOpenLoss();
+        }
+        else
+        {
+            ShutdownHelper.Flatten(rig.Mine, runtime, cancelOrders: false, closePositions: true);
+        }
+
+        Assert.DoesNotContain(rig.Exec.Submitted, c => c.Order.IsReduceOnly);
+        SubmitOrder close = Assert.Single(second.Submitted, c => c.Order.IsReduceOnly);
+        Assert.Equal(position.Id, close.PositionId);
+        Assert.Empty(runtime.Cache.PositionsOpen());
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
