@@ -1,0 +1,43 @@
+{
+  "engine": {
+    "runId": "harbor-reclaim",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Harbor Reclaim (document)",
+      "payload": {
+        "documentPath": "examples/community/rama-maman-harbor-reclaim/strategy.json",
+        "strategyId": "HarborReclaim-001",
+        "parameterOverrides": {
+          "emaPeriod": 55,
+          "rsiPeriod": 14,
+          "rsiFloor": 42,
+          "adxPeriod": 14,
+          "adxFloor": 18,
+          "atrPeriod": 14
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
