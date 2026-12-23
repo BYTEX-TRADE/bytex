@@ -1302,10 +1302,12 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     /// </summary>
     private Dictionary<Currency, decimal>? Requirement(Order order, Quantity? quantity, Price? price, Price? triggerPrice, bool converted)
     {
-        if (order.IsReduceOnly)
+        if (order.IsReduceOnly && (_config.OmsType != OmsType.Hedging || _config.AccountType == AccountType.Cash))
         {
             return null;
         }
+        // On a hedging margin venue reduce-only is not enforced against a leg, so the flag alone must not
+        // exempt the order: MarginRequirement frees only the portion that closes an opposite leg.
 
         if (!_instruments.TryGetValue(order.MarketKey, out Instrument? instrument) || !_engines.TryGetValue(order.MarketKey, out OrderMatchingEngine? engine))
         {
@@ -1376,7 +1378,26 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         decimal leverage = Leverage(order.MarketKey);
         Money Initial(Quantity size, Price entry) => _config.MarginModel.Initial(new MarginRequest(instrument, size, entry, leverage));
         Money margin;
-        if (_config.OmsType != OmsType.Hedging && _positions.TryGetValue(order.MarketKey, out VenuePosition? current)
+        if (_config.OmsType == OmsType.Hedging && order.IsReduceOnly)
+        {
+            decimal closable = _hedges.TryGetValue(order.MarketKey, out List<VenuePosition>? legs)
+                ? legs.Where(leg => leg.SignedQuantity != 0m && (leg.SignedQuantity > 0m) != order.IsBuy
+                        && (order.PositionId is null || leg.Origin?.PositionId == order.PositionId))
+                    .Sum(leg => Math.Abs(leg.SignedQuantity))
+                : 0m;
+            decimal claimed = _orders.Values
+                .Where(o => o.ClientOrderId != order.ClientOrderId && !o.IsClosed && o.IsReduceOnly
+                    && o.MarketKey == order.MarketKey && o.Side == order.Side)
+                .Sum(o => o.LeavesQuantity.Value);
+            decimal opening = quantity.Value - Math.Max(0m, closable - claimed);
+            if (opening <= 0m)
+            {
+                return null;
+            }
+
+            margin = Initial(new Quantity(opening, quantity.Precision), price);
+        }
+        else if (_config.OmsType != OmsType.Hedging && _positions.TryGetValue(order.MarketKey, out VenuePosition? current)
             && current.SignedQuantity != 0m)
         {
             decimal held = Math.Abs(current.SignedQuantity);

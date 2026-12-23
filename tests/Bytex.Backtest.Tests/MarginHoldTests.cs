@@ -172,6 +172,22 @@ public sealed class MarginHoldTests
     }
 
     [Fact]
+    public void On_a_hedging_venue_a_reduce_only_order_with_no_leg_to_close_still_has_to_be_paid_for()
+    {
+        // Reduce-only enforcement in the matching engine is netting-only, so on a hedging venue the flag alone
+        // must not exempt an order from margin: with no open leg it opens a leveraged position of its own.
+        using SimHarness sim = SimHarness.Perp(Tight(bypassRisk: true, oms: OmsType.Hedging));
+        sim.Quote(1000, 50_000m, 50_000m, size: 100m)
+            .At(1500, s => s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(2m), sim.Px(51_000m), reduceOnly: true)))
+            .Quote(2000, 50_000m, 50_000m, size: 100m)
+            .Run();
+
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+        OrderRejected rejected = Assert.Single(sim.Events.OfType<OrderRejected>());
+        Assert.Contains("insufficient margin", rejected.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Cancelling_an_order_gives_its_margin_back()
     {
         using SimHarness sim = SimHarness.Perp(Tight());
