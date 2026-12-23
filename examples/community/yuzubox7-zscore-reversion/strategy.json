@@ -1,0 +1,334 @@
+{
+  "schemaVersion": "2.0",
+  "id": "zscore-reversion",
+  "name": "Z-score stretch reversion",
+  "description": "Treats a close that is two standard deviations below its own rolling mean as a temporary stretch and buys it, then leaves when the close has come back to the mean. A slow EMA vetoes entries while the market is still falling through it, an ATR stop bounds the loss when the stretch was the start of a trend, and a time stop takes the position off after a set number of bars instead of waiting for the mean forever.",
+  "metadata": {
+    "tags": [
+      "mean-reversion",
+      "statistical",
+      "intraday"
+    ],
+    "createdWith": "bytex/0.10.0",
+    "difficulty": "moderate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "zWindow",
+      "type": "int",
+      "label": "Z-score window (bars)",
+      "value": "60",
+      "min": "20",
+      "max": "1000",
+      "step": "10"
+    },
+    {
+      "name": "zEntry",
+      "type": "decimal",
+      "label": "Entry z-score",
+      "value": "-1.5",
+      "min": "-4",
+      "max": "-0.5",
+      "step": "0.1"
+    },
+    {
+      "name": "zExit",
+      "type": "decimal",
+      "label": "Exit z-score",
+      "value": "0",
+      "min": "-1",
+      "max": "1.5",
+      "step": "0.1"
+    },
+    {
+      "name": "vetoPeriod",
+      "type": "int",
+      "label": "Trend veto EMA (bars)",
+      "value": "120",
+      "min": "20",
+      "max": "1000",
+      "step": "10"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "6",
+      "step": "0.25"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "240",
+      "min": "0",
+      "max": "2000",
+      "step": "10"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a loss (bars)",
+      "value": "30",
+      "min": "1",
+      "max": "1000",
+      "step": "10"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.25",
+      "min": "0.001",
+      "max": "5",
+      "step": "0.05"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "zs",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "zWindow"
+        }
+      }
+    },
+    {
+      "id": "veto",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "vetoPeriod"
+        }
+      }
+    },
+    {
+      "id": "stretched",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "zEntry"
+        }
+      }
+    },
+    {
+      "id": "aboveVeto",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "entryOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "reverted",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "zExit"
+        }
+      }
+    },
+    {
+      "id": "exit",
+      "type": "act.close"
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": false
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:close",
+      "to": "zs:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "veto:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "zs:value",
+      "to": "stretched:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveVeto:a"
+    },
+    {
+      "from": "veto:value",
+      "to": "aboveVeto:b"
+    },
+    {
+      "from": "stretched:out",
+      "to": "entryOk:a"
+    },
+    {
+      "from": "aboveVeto:out",
+      "to": "entryOk:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryOk:c"
+    },
+    {
+      "from": "entryOk:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "reverted:out",
+      "to": "exit:trigger"
+    },
+    {
+      "from": "zs:value",
+      "to": "reverted:a"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Waiting for a stretch",
+      "nodes": [
+        "stretched",
+        "aboveVeto",
+        "entryOk",
+        "cooldown"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In a position",
+      "nodes": [
+        "reverted"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
