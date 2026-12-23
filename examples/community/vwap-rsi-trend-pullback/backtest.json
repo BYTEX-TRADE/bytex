@@ -1,0 +1,24 @@
+﻿{
+  "engine": {
+    "runId": "community-vwap-rsi-trend-pullback",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "VWAP & RSI Trend-Pullback",
+      "payload": {
+        "documentPath": "examples/community/vwap-rsi-trend-pullback/strategy.json",
+        "strategyId": "VwapRsiPullback-001",
+        "parameterOverrides": {}
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
