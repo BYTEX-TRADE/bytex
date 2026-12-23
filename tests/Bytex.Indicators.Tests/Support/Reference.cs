@@ -157,6 +157,29 @@ internal static class Reference
     /// Lane's stochastic: %K = (close - lowest low) / (highest high - lowest low) * 100 over kPeriod bars,
     /// %D = SMA(dPeriod) of %K. A zero range is reported as the 50 midpoint.
     /// </summary>
+    /// <summary>
+    /// Williams %R over the whole series, from scratch at every bar: (HH - close) / (HH - LL) * -100 over
+    /// <paramref name="period"/> bars, and the -50 midpoint where the window is flat.
+    /// </summary>
+    public static decimal?[] WilliamsPercentR(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal?[] values = new decimal?[bars.Count];
+        for (int i = period - 1; i < bars.Count; i++)
+        {
+            decimal highest = decimal.MinValue;
+            decimal lowest = decimal.MaxValue;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                highest = Math.Max(highest, bars[j].High);
+                lowest = Math.Min(lowest, bars[j].Low);
+            }
+
+            values[i] = highest == lowest ? -50m : (highest - bars[i].Close) / (highest - lowest) * -100m;
+        }
+
+        return values;
+    }
+
     public static (decimal?[] K, decimal?[] D) Stochastics(IReadOnlyList<Ohlcv> bars, int kPeriod, int dPeriod)
     {
         decimal?[] k = new decimal?[bars.Count];
