@@ -12,7 +12,7 @@ account, it says so.
 
 ## Products
 
-| Family | `productType` | Contracts | Class | Example symbol | Engine id |
+| Family | Venue `productType` | Contracts | Class | Example symbol | Engine id |
 |---|---|---|---|---|---|
 | `spot` | — | 3,169 (3,163 online) | Spot | `BTCUSDT` | `bx-market:v2/BITGET/BTCUSDT` |
 | `usdt-futures` | `USDT-FUTURES` | 805 | Swap | `BTCUSDT` | `bx-market:v2/BITGET/BTCUSDT-PERP` |
@@ -52,7 +52,8 @@ Three key parts, all required:
 
 The passphrase is sent **in clear** in a header, unlike KuCoin's, which is signed.
 
-The family is selected by `productType` on the client configuration, and a **margin mode**
+The family is selected by `productType` on the client configuration - `spot` (the
+default), `usdtFutures` or `usdcFutures`, not the venue's `USDT-FUTURES` - and a **margin mode**
 (`crossed` by default, or `isolated`) is also configuration rather than a per-order
 choice — because this venue makes `marginMode` a required field on every derivative
 order. A client that did not know it could not place one at all.
