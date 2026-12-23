@@ -1025,7 +1025,7 @@ public static class ReportWriter
         {
             IReadOnlyList<BacktestBatchRow> rows = asOneBatch.Rows(currency);
             StringBuilder csv = new();
-            csv.AppendLine("Generation,Candidate,Reused,Fitness,Point,RunId,Trades,TotalPnl,ReturnPercent,MaxDrawdownPercent,SharpeRatio,ProfitFactor,Failure");
+            csv.AppendLine("Generation,Candidate,Reused,Fitness,Point,RunId,Trades,TotalPnl,ReturnPercent,MaxDrawdownPercent,SharpeRatio,ProfitFactor,Failure,Custom");
             for (int i = 0; i < candidates.Count; i++)
             {
                 BacktestSearchCandidate candidate = candidates[i];
@@ -1042,7 +1042,8 @@ public static class ReportWriter
                     .Append(row.MaxDrawdownPercent.ToString(CultureInfo.InvariantCulture)).Append(',')
                     .Append(row.SharpeRatio.ToString(CultureInfo.InvariantCulture)).Append(',')
                     .Append(row.ProfitFactor?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append(',')
-                    .Append(Quote(row.Failure));
+                    .Append(Quote(row.Failure)).Append(',')
+                    .Append(Quote(row.Custom.ToString()));
                 csv.AppendLine();
             }
 

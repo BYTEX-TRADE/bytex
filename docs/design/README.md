@@ -20,6 +20,7 @@ supersedes an earlier one.
 | [0011](0011-document-validation.md) | Validating a strategy document | accepted |
 | [0012](0012-document-runtime.md) | Running a strategy document | accepted |
 | [0013](0013-multi-leg-instruments.md) | Multi-leg instruments | accepted |
+| [0015](0015-search-statistics.md) | Custom statistics in search exports | proposed |
 
 Contracts described in 0004–0006 are frozen for the 0.x line: additions are
 allowed, breaking changes require a superseding note and a minor version bump.

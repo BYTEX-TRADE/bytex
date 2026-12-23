@@ -609,6 +609,44 @@ public sealed class BacktestSearchTests : IDisposable
         Assert.All(searched.Candidates, c => Assert.True(File.Exists(Path.Combine(output, c.Run.RunId, "summary.txt")), $"{c.Run.RunId} wrote no report"));
     }
 
+    // A figure the run worked out for itself is a figure of the run (R8.21), so the search's table carries it as the
+    // batch's does - including the one with nothing to say, and beside a failure as well as beside a result.
+    [Fact]
+    public async Task The_table_of_the_whole_search_carries_the_figures_the_runs_worked_out_themselves()
+    {
+        await WriteCatalogAsync();
+        string output = Path.Combine(_root, "search-custom");
+        BacktestRunConfig run = Run("custom");
+        BacktestSearchConfig search = Search("custom") with
+        {
+            Run = run with
+            {
+                OutputDirectory = output,
+                Engine = run.Engine with
+                {
+                    Statistics =
+                    [
+                        new PerformanceStatistic("closedTrades", input => input.Closed.Count()),
+                        new PerformanceStatistic("nothing", _ => null),
+                    ],
+                },
+            },
+            Generations = 2,
+        };
+
+        BacktestSearch searched = await Node().RunSearchAsync(search, Currencies.USDT, Fitness);
+
+        string[] lines = await File.ReadAllLinesAsync(Path.Combine(output, "search_USDT.csv"));
+        Assert.EndsWith(",Custom", lines[0], StringComparison.Ordinal);
+        Assert.Equal(searched.Candidates.Count + 1, lines.Length);
+        Assert.All(searched.Candidates.Zip(lines.Skip(1)), pair =>
+        {
+            int closed = pair.First.Run.Result!.Positions.Count(p => p.TsClosed is not null);
+            Assert.True(closed > 0, "the run closed nothing, so the figure would not tell a value from a default");
+            Assert.EndsWith($",\"closedTrades={closed}, nothing=-\"", pair.Second, StringComparison.Ordinal);
+        });
+    }
+
     [Fact]
     public async Task A_search_can_be_judged_by_the_figure_its_configuration_names()
     {
