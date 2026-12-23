@@ -1,0 +1,188 @@
+{
+  "schemaVersion": "2.0",
+  "id": "cunyadasilva-supertrend-keltner-pullback",
+  "name": "Supertrend ADX Keltner Pullback",
+  "description": "Long-only ETHUSDT 1h trend-pullback strategy. Enters when Supertrend is bullish, ADX confirms an active trend, and price reclaims the Keltner middle line, protected by an ATR-based stop, 2R target, breakeven trail after +1R, 72-bar time stop, post-exit cooldown, daily loss guard, and Supertrend reversal exit.",
+  "metadata": {
+    "template": false,
+    "tags": ["trend", "pullback", "supertrend", "keltner", "adx", "atr", "risk-managed"],
+    "createdWith": "bytex/0.11.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/ETHUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "supertrendPeriod", "type": "int", "label": "Supertrend period", "value": "10", "min": "5", "max": "50", "step": "1" },
+    { "name": "supertrendMult", "type": "decimal", "label": "Supertrend multiplier", "value": "3.0", "min": "1.0", "max": "6.0", "step": "0.1" },
+    { "name": "adxPeriod", "type": "int", "label": "ADX period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "adxMin", "type": "decimal", "label": "Minimum ADX", "value": "20", "min": "10", "max": "45", "step": "1" },
+    { "name": "keltnerPeriod", "type": "int", "label": "Keltner EMA period", "value": "20", "min": "8", "max": "100", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Stop distance (ATR)", "value": "2.0", "min": "0.5", "max": "5.0", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Target (R multiple)", "value": "2.0", "min": "1.0", "max": "5.0", "step": "0.1" },
+    { "name": "sizePct", "type": "decimal", "label": "Balance share per trade (%)", "value": "25", "min": "1", "max": "100", "step": "1" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown bars after close", "value": "6", "min": "0", "max": "72", "step": "1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily realised loss cap (%)", "value": "3.0", "min": "0.5", "max": "20.0", "step": "0.5" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "72", "min": "12", "max": "240", "step": "6" }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": { "candleSeries": "main" }
+    },
+    {
+      "id": "st",
+      "type": "ind.supertrend",
+      "params": {
+        "period": { "$param": "supertrendPeriod" },
+        "multiplier": { "$param": "supertrendMult" }
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": { "period": { "$param": "adxPeriod" } }
+    },
+    {
+      "id": "kc",
+      "type": "ind.keltner",
+      "params": {
+        "period": { "$param": "keltnerPeriod" },
+        "k": "1.5",
+        "atrPeriod": { "$param": "atrPeriod" }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": { "period": { "$param": "atrPeriod" } }
+    },
+    {
+      "id": "stBull",
+      "type": "cond.compare",
+      "params": { "op": "gt", "value": "0" }
+    },
+    {
+      "id": "stBear",
+      "type": "cond.compare",
+      "params": { "op": "lt", "value": "0" }
+    },
+    {
+      "id": "trendStrong",
+      "type": "cond.compare",
+      "params": { "op": "gte", "value": { "$param": "adxMin" } }
+    },
+    {
+      "id": "reclaimMid",
+      "type": "cond.cross",
+      "params": { "direction": "above" }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": { "$param": "cooldownBars" },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": { "$param": "dailyLossPct" },
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "regimeOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "entryGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": { "$param": "sizePct" },
+          "maxNotional": "5000"
+        },
+        "onlyWhenFlat": true,
+        "tag": "st-kc-pullback"
+      }
+    },
+    {
+      "id": "exitManager",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": { "$param": "stopAtrMult" }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": { "$param": "targetR" }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1.0",
+          "to": "breakeven",
+          "value": "0.1"
+        },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    },
+    {
+      "id": "exitTrendFlip",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "st:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "kc:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "st:direction", "to": "stBull:a" },
+    { "from": "st:direction", "to": "stBear:a" },
+    { "from": "adx:value", "to": "trendStrong:a" },
+    { "from": "bars:close", "to": "reclaimMid:value" },
+    { "from": "kc:middle", "to": "reclaimMid:reference" },
+    { "from": "stBull:out", "to": "regimeOk:a" },
+    { "from": "trendStrong:out", "to": "regimeOk:b" },
+    { "from": "cooldown:ok", "to": "regimeOk:c" },
+    { "from": "dailyLoss:ok", "to": "regimeOk:d" },
+    { "from": "regimeOk:out", "to": "entryGate:a" },
+    { "from": "reclaimMid:out", "to": "entryGate:b" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "exitManager:position" },
+    { "from": "atr:value", "to": "exitManager:atr" },
+    { "from": "stBear:out", "to": "exitTrendFlip:trigger" }
+  ],
+  "repeat": { "enabled": true }
+}

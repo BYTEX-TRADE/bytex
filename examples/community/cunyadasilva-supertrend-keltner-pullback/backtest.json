@@ -1,0 +1,41 @@
+{
+  "engine": {
+    "runId": "cunyadasilva-supertrend-keltner-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["10000 USDT"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Supertrend ADX Keltner Pullback",
+      "payload": {
+        "documentPath": "./examples/community/cunyadasilva-supertrend-keltner-pullback/strategy.json",
+        "strategyId": "SupertrendKeltner-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
