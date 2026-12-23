@@ -1,0 +1,36 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/15/last/provider",
+      "catalogPath": "examples/community/chy-onchain-washed-out-bounce/catalog",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "chy-onchain-washed-out-bounce",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "outputDirectory": "examples/community/chy-onchain-washed-out-bounce/reports",
+  "strategies": [
+    {
+      "name": "Washed-out bounce",
+      "payload": {
+        "documentPath": "examples/community/chy-onchain-washed-out-bounce/strategy.json",
+        "strategyId": "WashedOutBounce-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "2 BTC"
+      ],
+      "venue": "SIM"
+    }
+  ]
+}
