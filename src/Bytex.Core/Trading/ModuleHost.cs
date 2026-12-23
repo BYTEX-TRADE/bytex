@@ -315,6 +315,7 @@ public sealed class ModuleHost : Component
             if (runtimeModule.State is ComponentState.Ready or ComponentState.Stopped)
             {
                 runtimeModule.Reset();
+                runtimeModule.ResetIndicators();
                 (runtimeModule as Strategy)?.ResetIdSequence();
             }
         }

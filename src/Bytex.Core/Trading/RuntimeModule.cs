@@ -746,6 +746,20 @@ public abstract class RuntimeModule : Component
         AddIndicator(_bookIndicators, marketKey, indicator);
     }
 
+    /// <summary>
+    /// Starts every indicator registered through the RegisterIndicatorFor methods over, so a reset runtimeModule that
+    /// runs again measures the new run rather than carrying on from the last one. The moduleHost calls this as well as
+    /// the runtimeModule's own reset, because the registrations are the base class's and an override of OnReset that
+    /// does not know about them would otherwise leave them warm.
+    /// </summary>
+    internal void ResetIndicators()
+    {
+        foreach (IIndicator indicator in _indicators)
+        {
+            indicator.Reset();
+        }
+    }
+
     private void AddIndicator<TKey, TIndicator>(Dictionary<TKey, List<TIndicator>> map, TKey key, TIndicator indicator)
         where TKey : notnull
         where TIndicator : IIndicator
