@@ -171,6 +171,46 @@ public class OrderEmulationTests
     }
 
     [Fact]
+    public void Modifying_a_held_emulated_order_updates_it_locally_without_routing_to_the_venue()
+    {
+        ExecHarness h = new();
+        StopLimitOrder stop = StopLimitOrder.Create(Emulated("O-1", OrderSide.Sell), Price.Parse("49000.00"), Price.Parse("49500.00"));
+        h.Submit(stop);
+
+        h.Bus.Send(
+            Endpoints.OrderCoordinatorExecute,
+            new ModifyOrder(
+                stop.ModuleHostId,
+                stop.StrategyId,
+                stop.MarketKey,
+                stop.ClientOrderId,
+                null,
+                Quantity.Parse("2.000"),
+                Price.Parse("48500.00"),
+                Price.Parse("49200.00"),
+                null,
+                Guid.NewGuid(),
+                h.Clock.Timestamp));
+
+        Assert.Empty(h.Client.Commands);
+        Assert.Equal(OrderStatus.Emulated, stop.Status);
+        Assert.Equal(Quantity.Parse("2.000"), stop.Quantity);
+        Assert.Equal(Price.Parse("48500.00"), stop.Price);
+        Assert.Equal(Price.Parse("49200.00"), stop.TriggerPrice);
+        Assert.Single(h.OrderEvents.Messages.OfType<OrderUpdated>());
+
+        // Old trigger (49500) must not release it; the new trigger (49200) releases it with the modified limit and quantity.
+        Traded(h, "49400.00");
+        Assert.Empty(h.Client.Commands);
+
+        Traded(h, "49100.00");
+        Order released = Routed(h);
+        Assert.Equal(OrderType.Limit, released.Type);
+        Assert.Equal(Quantity.Parse("2.000"), released.Quantity);
+        Assert.Equal(Price.Parse("48500.00"), released.Price);
+    }
+
+    [Fact]
     public void A_held_order_that_is_cancelled_never_reaches_the_venue()
     {
         ExecHarness h = new();

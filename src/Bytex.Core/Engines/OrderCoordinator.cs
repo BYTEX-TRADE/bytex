@@ -480,6 +480,24 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         Review(held.TriggerMarketKey ?? held.MarketKey);
     }
 
+    private void HandleModifyOrder(ModifyOrder command)
+    {
+        Order? order = _cache.Order(command.ClientOrderId);
+        if (order is { IsActiveLocal: true } && !_routed.Contains(order.ClientOrderId))
+        {
+            Process(new OrderUpdated(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, order.AccountId,
+                command.Quantity ?? order.Quantity, command.Price, command.TriggerPrice, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
+            if (order.IsEmulated)
+            {
+                Review(order.MarketKey);
+            }
+
+            return;
+        }
+
+        Route(command, (c, ct) => c.ModifyOrderAsync(command, ct));
+    }
+
     private void HandleCancelOrder(CancelOrder command)
     {
         if (PrepareCancel(command))
