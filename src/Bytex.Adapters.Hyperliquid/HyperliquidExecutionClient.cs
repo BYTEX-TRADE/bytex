@@ -1073,7 +1073,9 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
 
         decimal trigger = o.Dec(TriggerPx);
         bool isTrigger = o.Bool(IsTrigger) || trigger > 0m;
-        bool isMarket = o.Bool(IsPositionTpsl) || o.Str(OrderTypeField).Contains("Market", StringComparison.OrdinalIgnoreCase);
+        string orderType = o.Str(OrderTypeField);
+        bool isMarket = orderType.Contains("Market", StringComparison.OrdinalIgnoreCase)
+            || (o.Bool(IsPositionTpsl) && !orderType.Contains("Limit", StringComparison.OrdinalIgnoreCase));
         decimal size = o.Dec(HyperliquidChannels.Size);
         decimal original = o.Has(OriginalSize) ? o.Dec(OriginalSize) : size;
 
