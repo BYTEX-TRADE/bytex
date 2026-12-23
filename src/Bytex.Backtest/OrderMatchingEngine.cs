@@ -298,6 +298,13 @@ internal sealed class OrderMatchingEngine
 
     public void ProcessBar(Bar bar, Action<UnixNanos>? marginCheck = null)
     {
+        // A mark-price candle is the venue's valuation, not a price anything traded at: walking it would fill orders
+        // and trigger stops at prices the market never offered.
+        if (bar.CandleSeries.Spec.PriceType == PriceType.Mark)
+        {
+            return;
+        }
+
         // A signal series can overlap prices the execution path has already
         // walked. Select online so chunk boundaries cannot change this decision.
         if (bar.CandleSeries.Spec.IsTimeAggregated)
