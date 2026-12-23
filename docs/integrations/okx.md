@@ -46,6 +46,9 @@ The family is selected by `instrumentType` on the client configuration — `spot
 or `futures`. Nothing in the address distinguishes them, which is why the declaration
 carries the selector and a host reads it rather than inferring a market from a symbol.
 
+For a credential-free public-data paper run on `BTC-USDT` spot with local simulated
+execution, see `examples/configs/sandbox-okx-ema-cross.json`.
+
 Two details of the signing are unlike every other venue here, and both are named
 constants in the adapter rather than inline strings:
 
