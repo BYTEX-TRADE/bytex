@@ -412,6 +412,30 @@ public sealed class SandboxExecutionClientTests
         Assert.Equal(1.5m, h.Total(Currencies.BTC));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_quote_cached_before_connecting_fills_a_market_order_whether_or_not_the_venue_uses_the_book(bool matchAgainstBook)
+    {
+        // The venue seeds its prices from what the cache already holds when it connects. Without a book it matches
+        // against quotes, and says so, so the cached quote must be the price it fills at in both configurations.
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE",
+            StartingBalances = ["100000 USDT", "1 BTC"],
+            MatchAgainstBook = matchAgainstBook,
+        });
+        h.Quote(29_999.00m, 30_000.00m, 1);
+        await h.ConnectAsync();
+        Assert.Equal(MatchingAgainst.Quotes, Assert.Single(h.Client.Matching()).Against);
+
+        MarketOrder order = h.Strategy.Orders.Market(h.Instrument.Id, OrderSide.Buy, h.Instrument.MakeQuantity(0.5m));
+        h.Strategy.Submit(order);
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal(30_000.00m, Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>()).LastPx.Value);
+    }
+
     [Fact]
     public async Task A_market_sell_fills_at_the_bid()
     {
