@@ -350,7 +350,7 @@ public sealed class BacktestResult
             Currencies = currencyStats,
             Trades = trades,
             EquityCurves = curves,
-            Orders = orders.Select(o => OrderReportRow.From(o, cache.Instrument(o.MarketKey))).ToList(),
+            Orders = orders.Select(o => OrderReportRow.From(o, cache.Instrument(o.MarketKey), o.ExecSpawnId is null ? cache.OrdersForExecSpawn(o.ClientOrderId) : [])).ToList(),
             Fills = engine.Fills.OrderBy(f => f.EventTime).Select(FillReportRow.From).ToList(),
             Positions = positions.Select(p => PositionReportRow.From(p, cache)).ToList(),
             Accounts = accounts.SelectMany(a => a.Events.SelectMany(e => e.Balances.Select(b => new AccountReportRow(a.Id, e.EventTime, b.Currency, b.Total.Amount, b.Locked.Amount, b.Free.Amount)))).OrderBy(r => r.Timestamp).ToList(),
@@ -634,7 +634,9 @@ public sealed record OrderReportRow(
     public Money? ExecutedQuoteNotional { get; init; }
     public Money? QuoteCommission { get; init; }
 
-    internal static OrderReportRow From(Order o, Instrument? instrument)
+    /// <param name="pieces">The orders an execution algorithm spawned from <paramref name="o"/>: a worked order never
+    /// reaches the venue itself, so what it executed and paid is what its pieces did.</param>
+    internal static OrderReportRow From(Order o, Instrument? instrument, IReadOnlyList<Order>? pieces = null)
     {
         OrderReportRow row = From(o);
         if (instrument is null)
@@ -646,14 +648,16 @@ public sealed record OrderReportRow(
         Money? estimate = reference is > 0m
             ? instrument.NotionalValue(o.InitEvent.Quantity, new Price(reference.Value, Core.Model.Primitives.Price.MaxPrecision), useQuoteForInverse: true)
             : null;
-        decimal executed = o.Events.OfType<OrderFilled>().Sum(f =>
+        IEnumerable<Order> executing = pieces is { Count: > 0 } ? pieces.Prepend(o) : [o];
+        decimal executed = executing.SelectMany(x => x.Events.OfType<OrderFilled>()).Sum(f =>
             instrument.NotionalValue(f.LastQty, f.LastPx, useQuoteForInverse: true).Amount);
         Currency quote = instrument.QuoteCurrency;
+        decimal commission = executing.Sum(x => x.Commissions.GetValueOrDefault(quote, Money.Zero(quote)).Amount);
         return row with
         {
             EstimatedQuoteNotional = estimate,
             ExecutedQuoteNotional = new Money(executed, quote),
-            QuoteCommission = o.Commissions.GetValueOrDefault(quote, Money.Zero(quote)),
+            QuoteCommission = new Money(commission, quote),
         };
     }
 

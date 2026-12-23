@@ -212,7 +212,7 @@ The Engine computes the quantity when the signal fires. For a market order it us
 
 For example, the zero-fee BTC/USDT regression sizes a buy with a ceiling of 2,500 USDT. The simulated fills cost **2,501.03341312 USDT**. Slippage, price movement and partial fills can change the executed value. On a spot buy, add commissions paid in the quote currency to the executed value for the amount spent in that currency. Fees in other currencies appear separately in the fills report.
 
-The order rows in the backtest report and `orders.csv` include the sizing reference price, estimated quote notional for the submitted quantity, executed quote notional summed over actual fills, and quote commission. An order wired directly to `risk.sizing` retains that node's entry price. A quantity supplied without a sizing reference has no recorded estimate. An unfilled order has zero executed value. For derivatives, executed notional measures exposure. Margin and cash movements are recorded in the account.
+The order rows in the backtest report and `orders.csv` include the sizing reference price, estimated quote notional for the submitted quantity, executed quote notional summed over actual fills, and quote commission. An order wired directly to `risk.sizing` retains that node's entry price. A quantity supplied without a sizing reference has no recorded estimate. An unfilled order has zero executed value. A worked order's row counts the fills and quote commission of its pieces, and each piece's row shows its own. For derivatives, executed notional measures exposure. Margin and cash movements are recorded in the account.
 
 ```json
 { "sizing": { "mode": "riskPercent", "value": "1", "maxPercentOfBalance": "25" } }
