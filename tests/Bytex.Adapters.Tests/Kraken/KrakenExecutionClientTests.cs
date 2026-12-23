@@ -1050,6 +1050,44 @@ public sealed class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task A_position_the_venue_no_longer_lists_is_reported_flat()
+    {
+        // openpositions lists open positions only. A long this node still holds, closed at the venue while the node
+        // was down, is simply absent from the answer - and reconciliation acts only on what is reported, so without
+        // a flat report the node keeps a position the account no longer has.
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        rig.Routes.On("GET", "/derivatives/api/v3/openpositions", """{"result":"success","openPositions":[],"serverTime":"2026-09-25T18:00:02.000Z"}""");
+        Instrument perp = rig.Instrument;
+        OrderFilled entry = new(
+            rig.TradingRuntime.Services.ModuleHostId,
+            _strategy,
+            _perp,
+            new ClientOrderId("O-ENTRY-1"),
+            new VenueOrderId("179f9af8-e45e-469d-b3e9-2fd4675cb7d0"),
+            rig.Client.AccountId,
+            new TradeId("c14ee7cb-ae25-4029-b8cf-32a2a0b45dd9"),
+            new PositionId("PF_XBTUSD-Probe-001"),
+            OrderSide.Buy,
+            OrderType.Market,
+            perp.MakeQuantity(0.0006m),
+            perp.MakePrice(50_000m),
+            perp.QuoteCurrency,
+            new Money(0m, perp.QuoteCurrency),
+            LiquiditySide.Taker,
+            Guid.NewGuid(),
+            TestTradingRuntime.Now,
+            TestTradingRuntime.Now);
+        rig.TradingRuntime.TradingRuntime.Cache.AddPosition(new Bytex.Core.Model.Positions.Position(perp, entry));
+
+        PositionStatusReport position = Assert.Single(
+            await rig.Client.GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None));
+
+        Assert.Equal(_perp, position.MarketKey);
+        Assert.Equal(PositionSide.Flat, position.PositionSide);
+        Assert.Equal(0m, position.SignedQuantity);
+    }
+
+    [Fact]
     public async Task An_order_report_adds_the_filled_and_unfilled_parts_back_together()
     {
         // The venue publishes what is LEFT and what has FILLED, never the original size. Taking `unfilledSize` as

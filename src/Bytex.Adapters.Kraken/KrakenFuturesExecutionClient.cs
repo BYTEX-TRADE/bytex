@@ -970,6 +970,28 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                 AvgPxOpen: p.Dec("price") > 0m ? p.Dec("price") : null));
         }
 
+        // The venue lists open positions only, so a position closed at the venue - while the node was down, say - is
+        // absent rather than reported at size zero. One this account still holds is reported flat, because
+        // reconciliation acts only on what is reported and would otherwise keep a position the account no longer has.
+        foreach (Core.Model.Positions.Position held in Services.Cache.PositionsOpen(venue: Venue, marketKey: marketKey))
+        {
+            if (held.AccountId != AccountId
+                || reports.Any(r => r.MarketKey == held.MarketKey)
+                || Find(held.MarketKey) is not { } instrument)
+            {
+                continue;
+            }
+
+            reports.Add(new PositionStatusReport(
+                AccountId,
+                held.MarketKey,
+                PositionSide.Flat,
+                instrument.MakeQuantity(0m),
+                Clock.Timestamp,
+                Clock.Timestamp,
+                Guid.NewGuid()));
+        }
+
         return reports;
     }
 }
