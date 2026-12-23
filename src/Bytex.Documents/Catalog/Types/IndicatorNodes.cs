@@ -90,6 +90,10 @@ internal static class IndicatorNodes
             p => new AroonOscillator(p.Int("period", 25)),
             new (string, Func<IIndicator, decimal>)[] { ("up", i => ((AroonOscillator)i).AroonUp), ("down", i => ((AroonOscillator)i).AroonDown), ("value", i => ((AroonOscillator)i).Value) },
             P.Int("period", 25));
+        yield return Multi("ind.vortex", "Vortex", "Vortex indicator: VI+, VI-, and their difference", "Vortex {period}",
+            p => new VortexIndicator(p.Int("period", 14)),
+            new (string, Func<IIndicator, decimal>)[] { ("plusVi", i => ((VortexIndicator)i).PlusVi), ("minusVi", i => ((VortexIndicator)i).MinusVi), ("value", i => ((VortexIndicator)i).Value) },
+            P.Int("period", 14));
 
         yield return new NodeTypeDescriptor
         {
@@ -242,6 +246,9 @@ internal static class IndicatorNodes
         ["ind.aroon:up"] = (PortUnit.Percent, 0m, 100m),
         ["ind.aroon:down"] = (PortUnit.Percent, 0m, 100m),
         ["ind.aroon:value"] = (PortUnit.Percent, -100m, 100m),
+        ["ind.vortex:plusVi"] = (PortUnit.Ratio, 0m, null),
+        ["ind.vortex:minusVi"] = (PortUnit.Ratio, 0m, null),
+        ["ind.vortex:value"] = (PortUnit.Unbounded, null, null),
         ["ind.slope:value"] = (PortUnit.Unbounded, null, null),
         ["ind.distance:value"] = (PortUnit.Unbounded, null, null),
         

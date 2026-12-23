@@ -424,3 +424,88 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Vortex indicator: positive and negative vortex movement normalized by true range.
+/// </summary>
+/// <remarks>
+/// For each bar after the first, VM+ is the distance from the current high to the previous low,
+/// VM- is the distance from the current low to the previous high, and TR is the true range.
+/// VI+ and VI- are the sums of VM+ and VM- over <c>period</c> moves divided by the sum of TR
+/// over the same moves. <see cref="Value"/> is VI+ minus VI-. The first textbook value therefore
+/// needs <c>period + 1</c> bars: the first bar only supplies the previous high and low.
+/// </remarks>
+public sealed class VortexIndicator : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly int _period;
+    private readonly RollingWindow _plusMovement;
+    private readonly RollingWindow _minusMovement;
+    private readonly RollingWindow _trueRange;
+    private decimal _lastHigh;
+    private decimal _lastLow;
+    private decimal _lastClose;
+
+    public VortexIndicator(int period = DefaultPeriod)
+        : base($"VORTEX({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _period = period;
+        _plusMovement = new RollingWindow(period);
+        _minusMovement = new RollingWindow(period);
+        _trueRange = new RollingWindow(period);
+    }
+
+    /// <summary>VI+: summed positive vortex movement divided by summed true range.</summary>
+    public decimal PlusVi { get; private set; }
+
+    /// <summary>VI-: summed negative vortex movement divided by summed true range.</summary>
+    public decimal MinusVi { get; private set; }
+
+    /// <summary>VI+ minus VI-; positive in an uptrend, negative in a downtrend.</summary>
+    public decimal Value => PlusVi - MinusVi;
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        if (!HasInputs)
+        {
+            _lastHigh = high;
+            _lastLow = low;
+            _lastClose = close;
+            HasInputs = true;
+            return;
+        }
+
+        decimal plusMovement = Math.Abs(high - _lastLow);
+        decimal minusMovement = Math.Abs(low - _lastHigh);
+        decimal trueRange = Math.Max(high - low, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+
+        _lastHigh = high;
+        _lastLow = low;
+        _lastClose = close;
+
+        _plusMovement.Add(plusMovement);
+        _minusMovement.Add(minusMovement);
+        _trueRange.Add(trueRange);
+
+        PlusVi = _trueRange.Sum == 0m ? 0m : _plusMovement.Sum / _trueRange.Sum;
+        MinusVi = _trueRange.Sum == 0m ? 0m : _minusMovement.Sum / _trueRange.Sum;
+        IsInitialized = _trueRange.IsFull;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _plusMovement.Clear();
+        _minusMovement.Clear();
+        _trueRange.Clear();
+        _lastHigh = _lastLow = _lastClose = 0m;
+        PlusVi = MinusVi = 0m;
+    }
+}
