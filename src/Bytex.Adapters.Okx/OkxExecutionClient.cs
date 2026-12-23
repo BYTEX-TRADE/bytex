@@ -592,6 +592,31 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.Type == OrderType.Limit)
+        {
+            if (order.TimeInForce is not (TimeInForce.Gtc or TimeInForce.Ioc or TimeInForce.Fok))
+            {
+                GenerateOrderRejected(
+                    order.StrategyId,
+                    order.MarketKey,
+                    order.ClientOrderId,
+                    $"OKX does not support TimeInForce.{order.TimeInForce} on limit orders; use Gtc, Ioc, or Fok.",
+                    Clock.Timestamp);
+                return;
+            }
+
+            if (order.IsPostOnly && order.TimeInForce != TimeInForce.Gtc)
+            {
+                GenerateOrderRejected(
+                    order.StrategyId,
+                    order.MarketKey,
+                    order.ClientOrderId,
+                    $"OKX cannot combine PostOnly with TimeInForce.{order.TimeInForce}; use TimeInForce.Gtc.",
+                    Clock.Timestamp);
+                return;
+            }
+        }
+
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
         try
         {
