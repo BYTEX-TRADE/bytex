@@ -474,4 +474,51 @@ public sealed class BybitRecordedTests
             .Single(pair => pair.StartsWith("endTime=", StringComparison.Ordinal))[8..];
         Assert.InRange(long.Parse(end, System.Globalization.CultureInfo.InvariantCulture), before, after);
     }
+
+    [Fact]
+    public async Task Order_status_reports_filter_locally_by_instrument_and_nanosecond_bounds()
+    {
+        using Fixture f = new();
+        f.Runtime.TradingRuntime.Cache.AddInstrument(new CryptoPerpetual(new InstrumentSpec
+        {
+            Id = BybitVenue.ToMarketKey("ETHUSDT", BybitProductType.Linear),
+            RawSymbol = new Symbol("ETHUSDT"),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            BaseCurrency = Currencies.ETH,
+            QuoteCurrency = Currencies.USDT,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 2,
+            PriceIncrement = new Price(0.01m, 2),
+            SizePrecision = 3,
+            SizeIncrement = new Quantity(0.001m, 3),
+        }));
+        static object Row(string symbol, string id, string status, long updatedMs) => new
+        {
+            category = "linear", symbol, orderId = id, orderLinkId = id, orderStatus = status, orderType = "Limit",
+            stopOrderType = "", triggerDirection = 0, triggerBy = "LastPrice", side = "Buy", qty = "0.5",
+            cumExecQty = "0", price = "50001", triggerPrice = "0", avgPrice = "0", timeInForce = "GTC",
+            createdTime = "1000", updatedTime = updatedMs.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        };
+        f.Reply = uri => uri.AbsolutePath.EndsWith("/history", StringComparison.Ordinal)
+            ? Page([
+                Row("BTCUSDT", "btc-before", "Filled", 1000),
+                Row("BTCUSDT", "btc-in", "Filled", 1001),
+                Row("BTCUSDT", "btc-after", "Filled", 2001),
+                Row("ETHUSDT", "eth-in", "Filled", 1500),
+            ])
+            : Page([
+                Row("BTCUSDT", "btc-open", "New", 500),
+                Row("ETHUSDT", "eth-open", "New", 1500),
+            ]);
+
+        var start = new UnixNanos(1_000_000_001L);
+        var end = new UnixNanos(2_000_999_999L);
+
+        var history = await f.Exec.GenerateOrderStatusReportsAsync(f.Key, start, end, openOnly: false, CancellationToken.None);
+        var open = await f.Exec.GenerateOrderStatusReportsAsync(f.Key, start, end, openOnly: true, CancellationToken.None);
+
+        Assert.Equal(["btc-in"], history.Select(r => r.VenueOrderId.Value));
+        Assert.Equal(["btc-open"], open.Select(r => r.VenueOrderId.Value));
+    }
 }

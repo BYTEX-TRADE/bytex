@@ -663,7 +663,13 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             }
             await foreach (var o in RowsAsync(path, q, ct).ConfigureAwait(false))
             {
-                if (ParseOrder(o) is { } report) { reports.Add(report); }
+                if (ParseOrder(o) is { } report
+                    && (marketKey is not { } wanted || report.MarketKey == wanted)
+                    && (openOnly || ((start is not { } from || report.TsLast >= from)
+                        && (end is not { } to || report.TsLast <= to))))
+                {
+                    reports.Add(report);
+                }
             }
         }
 
