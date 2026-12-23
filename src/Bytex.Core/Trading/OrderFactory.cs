@@ -241,6 +241,28 @@ public sealed class OrderFactory
         TriggerType emulationTrigger = TriggerType.Default, OrderScheduleId? entryOrderScheduleId = null, IReadOnlyDictionary<string, string>? entryOrderScheduleParams = null,
         IReadOnlyList<string>? entryTags = null, IReadOnlyList<string>? stopLossTags = null, IReadOnlyList<string>? takeProfitTags = null)
     {
+        // The exits inherit the entry quantity. A quote-denominated quantity converts to a
+        // different base amount at the stop than at the target, so the stop would overshoot
+        // the position the entry opened and the target would leave part of it behind.
+        if (quoteQuantity)
+        {
+            throw new ArgumentException(
+                "A bracket cannot be quote-sized: its exits must be sized in base quantity so they close exactly what the entry opens.",
+                nameof(quoteQuantity));
+        }
+
+        // The stop must sit behind the target: a stop on the far side of it (or on it) is not
+        // protection, it is a second target that fires first.
+        bool stopBehindTarget = side == OrderSide.Buy
+            ? stopLossTrigger.Value < takeProfitPrice.Value
+            : stopLossTrigger.Value > takeProfitPrice.Value;
+        if (!stopBehindTarget)
+        {
+            throw new ArgumentException(
+                $"A {side} bracket needs its stop behind its target, got stop {stopLossTrigger} and target {takeProfitPrice}.",
+                nameof(stopLossTrigger));
+        }
+
         return Construct(Build);
 
         OrderList Build()
