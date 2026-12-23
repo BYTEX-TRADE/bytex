@@ -86,6 +86,30 @@ public sealed class ArchiveRecoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task Snapshot_rejects_a_stored_stream_alias_that_would_omit_its_committed_segment()
+    {
+        string source = Path.Combine(_temp.Root, "source");
+        string target = Path.Combine(_temp.Root, "snapshot");
+        MarketArchive archive = new(source);
+        await archive.WriteBarsAsync([Sample.Bar(10)]);
+        var store = archive.Store;
+        string segment = Assert.Single(archive.Segments("bars", Sample.BtcMinute.ToString())).ObjectKey;
+        string commit = Assert.Single(store.List("bars"), file => file.Key.EndsWith(".json", StringComparison.Ordinal)).Key;
+
+        // Store both the commit and its referenced segment under the parseable step 01.
+        static string Alias(string key) => key.Replace("%2F1%2F", "%2F01%2F", StringComparison.Ordinal);
+        Assert.NotEqual(commit, Alias(commit));
+        store.Move(segment, Alias(segment));
+        await store.WriteTextAsync(Alias(commit), Alias(store.ReadText(commit)));
+        store.Delete(commit);
+        Assert.Empty(archive.RecoveryObjects());
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => ArchiveSnapshot.CreateAsync(source, target));
+        Assert.False(Directory.Exists(target));
+        Assert.Equal("manifest", Assert.Single(archive.Check()).File);
+    }
+
+    [Fact]
     public async Task Corrupted_committed_segment_is_refused_and_reported()
     {
         MarketArchive archive = new(_temp.Root);

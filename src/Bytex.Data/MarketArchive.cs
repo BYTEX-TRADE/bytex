@@ -644,7 +644,12 @@ public sealed class MarketArchive
                 try
                 {
                     key = UnsafeName(encoded);
-                    segments = Published(kind, key);
+                    string prefix = Prefix(kind, key);
+                    if (prefix != $"{kind}/{encoded}")
+                    {
+                        throw new InvalidDataException($"Stored stream directory does not match its canonical path: {prefix}.");
+                    }
+                    segments = _journal.Active(prefix);
                 }
                 catch (Exception error) when (error is InvalidDataException or System.Text.Json.JsonException or IOException
                     or FormatException or ArgumentException or OverflowException or InvalidOperationException)
