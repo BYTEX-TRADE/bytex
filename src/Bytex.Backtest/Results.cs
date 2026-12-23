@@ -276,6 +276,9 @@ public sealed class BacktestResult
             // Every position that paid a fee in this currency, not only the ones that settle in it: a fee paid in a
             // third currency used to be reported nowhere.
             decimal commissions = positions.Sum(p => p.Commissions.TryGetValue(currency, out Money c) ? c.Amount : 0m);
+            // RealizedPnl already nets commissions paid in a position's own settlement currency (Position.Apply).
+            decimal externalCommissions = positions.Where(p => !p.SettlementCurrency.Equals(currency))
+                .Sum(p => p.Commissions.TryGetValue(currency, out Money c) ? c.Amount : 0m);
             decimal start = starting.GetValueOrDefault(currency);
             List<EquityPoint> curve = Curve(engine, currency, start, byCurrency);
             curves[currency] = curve;
@@ -291,7 +294,7 @@ public sealed class BacktestResult
             double sharpe = Sharpe(dailyReturns);
             double sortino = Sortino(dailyReturns);
             decimal total = realized + unrealized;
-            decimal endBalance = ending.TryGetValue(currency, out decimal e) ? e : start + realized - commissions;
+            decimal endBalance = ending.TryGetValue(currency, out decimal e) ? e : start + realized - externalCommissions;
             decimal marked = curve.Count > 0 ? curve[^1].Equity : start + total;
             decimal basis = byCurrency.Any(p => p.IsOpen) ? marked : endBalance;
             decimal returnPercent = start == 0m ? 0m : (basis - start) / start * Scales.Percent;
