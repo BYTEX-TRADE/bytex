@@ -53,7 +53,13 @@ public static class GateHistory
                 throw new InvalidDataException("Gate trade history did not contain an array.");
             }
 
-            bool saturated = page.GetArrayLength() == pageSize && window.Start.HasValue && window.End.HasValue;
+            bool saturated = page.GetArrayLength() == pageSize && window.Start.HasValue;
+            if (saturated && window.End is null)
+            {
+                // A start-only request still needs older pages. Bound the walk at the newest
+                // trade on the first page so subsequent requests cannot move the upper edge.
+                window.End = decode(page[0]).EventTime.Value / UnixNanos.NanosPerSecond + 1;
+            }
             if (saturated && window.Start is { } first && window.End is { } stop && stop - first > 1)
             {
                 // There is no sub-second cursor. Split without overlapping and visit the newest half first.

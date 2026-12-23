@@ -730,6 +730,36 @@ public sealed class GateDataClientTests
         Assert.Equal([start, end], response.Data.Cast<TradeTick>().Select(t => t.EventTime));
     }
 
+    [Fact]
+    public async Task Trade_history_with_only_a_start_pages_past_the_newest_thousand_trades()
+    {
+        await using Rig rig = await ConnectAsync(GateProductType.Spot);
+        var rows = Enumerable.Range(1, 1001).Reverse().Select(i => new
+        {
+            id = i.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            create_time_ms = i > 501 ? "1700000000000" : "1699999999500",
+            price = "50000", amount = "0.02", side = "buy",
+        }).ToArray();
+        rig.Server.Handler = new Routes().On("GET", "/api/v4/spot/trades", r =>
+        {
+            var page = (r.Query("from"), r.Query("to")) switch
+            {
+                ("1699999999", null or "1700000001") => rows.Take(1000),
+                ("1699999999", "1700000000") => rows.Skip(500),
+                ("1700000000", "1700000001") => rows.Take(500),
+                _ => throw new InvalidOperationException("Unexpected trade window."),
+            };
+            return StubResponse.Json(System.Text.Json.JsonSerializer.Serialize(page));
+        }).Handle;
+
+        var id = MarketKey.Parse("bx-market:v2/GATE/BTC_USDT");
+        await rig.Client.RequestAsync(Commands.RequestTrades(id, UnixNanos.FromSeconds(1699999999)), CancellationToken.None);
+        var response = await rig.Sink.NextResponseAsync();
+        Assert.Null(response.Error);
+        Assert.Equal(1001, response.Data.Count);
+        Assert.Equal(rows.Reverse().Select(row => row.id), response.Data.Cast<TradeTick>().Select(t => t.TradeId.Value));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
