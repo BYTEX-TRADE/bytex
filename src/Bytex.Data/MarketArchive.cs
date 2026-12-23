@@ -258,9 +258,12 @@ public sealed class MarketArchive
 
     // Start the next file at the beginning of a tied group. Only a group larger than
     // the file bound must span files, in which case manifest order preserves the tie.
-    private int SegmentLength<T>(List<T> rows, int offset, Func<T, long> time)
+    private int SegmentLength<T>(List<T> rows, int offset, Func<T, long> time) =>
+        SegmentLength(rows, offset, _maxRowsPerFile, time);
+
+    internal static int SegmentLength<T>(IReadOnlyList<T> rows, int offset, int maxRowsPerFile, Func<T, long> time)
     {
-        int length = Math.Min(_maxRowsPerFile, rows.Count - offset);
+        int length = Math.Min(maxRowsPerFile, rows.Count - offset);
         if (offset + length == rows.Count) { return length; }
         long next = time(rows[offset + length]);
         int boundary = length;

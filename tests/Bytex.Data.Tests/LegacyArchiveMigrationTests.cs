@@ -315,4 +315,29 @@ public sealed class LegacyArchiveMigrationTests : IDisposable
         await Assert.ThrowsAsync<InvalidDataException>(() => LegacyArchiveMigration.ConvertAsync(source, target));
         Assert.False(target.Exists("migration/completed.json"));
     }
+
+    [Fact]
+    public async Task Converting_rows_with_tied_timestamps_across_the_segment_limit_does_not_split_the_tie()
+    {
+        IObjectStore source = new MemoryObjectStore();
+        IObjectStore target = new MemoryObjectStore();
+        const int total = MarketArchive.MaxRowsPerFile + 2;
+        LegacyQuote[] rows = new LegacyQuote[total];
+        for (int i = 0; i < total; i++)
+        {
+            long ts = i >= MarketArchive.MaxRowsPerFile - 1 ? MarketArchive.MaxRowsPerFile : i + 1;
+            rows[i] = new LegacyQuote { TsEvent = ts, TsInit = ts, Bid = 100m, Ask = 101m, BidSize = 1m, AskSize = 1m, PricePrecision = 2, SizePrecision = 1 };
+        }
+
+        await source.WriteAsync("quotes/BTCUSDT.BINANCE/tied.parquet",
+            stream => ParquetSerializer.SerializeAsync(rows, stream));
+
+        Assert.Equal(1, await LegacyArchiveMigration.ConvertAsync(source, target));
+        MarketArchive archive = new(target);
+        IReadOnlyList<ArchiveSegment> segments = archive.Segments("quotes", Sample.Btc.Value);
+        Assert.Equal(2, segments.Count);
+        Assert.True(segments[0].End < segments[1].Start,
+            $"Expected non-overlapping segments across equal-timestamp boundary, got [{segments[0].Start}..{segments[0].End}] and [{segments[1].Start}..{segments[1].End}].");
+        Assert.Empty(archive.Check());
+    }
 }
