@@ -462,6 +462,26 @@ public sealed class OkxExecutionClientTests
     }
 
     [Fact]
+    public async Task An_order_the_venue_never_acknowledges_is_reported_as_refused()
+    {
+        // A successful envelope with an empty data array carries no per-order verdict at all: nothing says the
+        // order was taken. Amend and cancel already refuse that answer ("did not acknowledge"); a submit that
+        // treats it as success leaves the order Submitted for ever, waiting on a fill that cannot come.
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        rig.Routes.On("POST", OrderPath, OkxPayloads.Envelope("[]"));
+
+        MarketOrder order = rig.Orders.Market(_pair, OrderSide.Buy, rig.Instrument(_pair).MakeQuantity(0.01m));
+        await rig.SubmitAsync(order);
+
+        // Submit has completed, so both events are already recorded: no waiting on one that may never come.
+        Assert.Equal(2, rig.Sink.AllOrderEvents.Count);
+        Assert.IsType<OrderSubmitted>(rig.Sink.AllOrderEvents[0]);
+        OrderRejected rejected = Assert.IsType<OrderRejected>(rig.Sink.AllOrderEvents[1]);
+        Assert.Contains("did not acknowledge", rejected.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task An_order_for_an_instrument_this_client_does_not_know_is_refused()
     {
         await using Rig rig = new();
