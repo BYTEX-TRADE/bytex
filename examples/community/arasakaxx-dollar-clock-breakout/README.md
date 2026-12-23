@@ -24,3 +24,7 @@ hourly bars. The only difference between the two documents is the bar definition
 - **Holdout.** Run once for the two selected cells. The other cells follow afterwards and are labelled secondary.
 - **Not completely unseen.** While checking that the Engine could do this at all, October 2026 was run once with N=20, K=10 on
   1-, 3- and 5-minute prints for both clocks. All six lost between 4.7% and 6.5%.
+
+## Selected on the tuning period (holdout not run yet)
+
+Value clock N=20, K=20. Hourly clock N=40, K=20. All 12 tuning runs lost money (`grid-summary.csv`).
