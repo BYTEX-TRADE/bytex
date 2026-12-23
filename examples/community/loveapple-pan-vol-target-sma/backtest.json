@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "loveapple-pan-vol-target-sma", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Volatility-tiered SMA 50/200 trend",
+      "payload": { "documentPath": "examples/community/loveapple-pan-vol-target-sma/strategy.json", "strategyId": "VolTargetSma-001", "parameterOverrides": { "fast": 50, "slow": 200, "atrPeriod": 20 } }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
