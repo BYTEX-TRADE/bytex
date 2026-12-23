@@ -1,34 +1,47 @@
 {
-  "engine": { "traderId": "quiet-trend-loud-volume-backtest", "environment": "backtest" },
+  "engine": {
+    "id": "quiet-trend-loud-volume-backtest",
+    "environment": "backtest",
+    "logLevel": "information"
+  },
   "venues": [
     {
       "id": "BINANCE",
       "accounts": [
-        { "id": "main", "type": "cash", "startingBalances": ["10000 USDT"] }
+        {
+          "id": "main",
+          "accountType": "cash",
+          "startingBalances": ["10000 USDT"]
+        }
       ]
     }
   ],
-  "data": {
-    "catalog": "examples/community/wuge-xu-quiet-trend-loud-volume/catalog",
-    "candleSeries": ["bx-candle:v2/BINANCE/BTCUSDT/minute/5/last/provider"]
-  },
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "candleSeries": ["bx-candle:v2/BINANCE/BTCUSDT/minute/5/last/provider"]
+    }
+  ],
   "strategies": [
     {
       "id": "quiet-trend-loud-volume",
-      "documentPath": "examples/community/wuge-xu-quiet-trend-loud-volume/strategy.json",
-      "parameterOverrides": {
-        "fastPeriod": 34,
-        "slowPeriod": 89,
-        "rsiPeriod": 14,
-        "rsiFloor": 42,
-        "rsiCeiling": 62,
-        "cciPeriod": 20,
-        "mfiPeriod": 14,
-        "mfiFloor": 55,
-        "confirmBars": 2,
-        "riskPercent": 1
+      "kind": "document",
+      "payload": {
+        "documentPath": "./strategy.json",
+        "parameters": {
+          "fastPeriod": 34,
+          "slowPeriod": 89,
+          "rsiPeriod": 14,
+          "rsiFloor": 42,
+          "rsiCeiling": 62,
+          "cciPeriod": 20,
+          "mfiPeriod": 14,
+          "mfiFloor": 55,
+          "confirmBars": 2,
+          "riskPercent": 1
+        }
       }
     }
   ],
-  "outputDirectory": "artifacts/backtests/quiet-trend-loud-volume"
+  "outputDirectory": "./reports"
 }
