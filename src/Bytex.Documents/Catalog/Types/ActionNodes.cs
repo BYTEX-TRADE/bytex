@@ -378,7 +378,13 @@ internal static class ActionNodes
         public override void Evaluate(EvalContext ctx)
         {
             Instrument instrument = RequireInstrument();
+            bool wasWorked = _order.IsWorked && _order.IsWorking;
             _order.Refresh(Services);
+            if (wasWorked && !_order.IsWorking)
+            {
+                TakeBackPieces(ctx);
+            }
+
             bool fire = Triggered(ctx);
             bool onlyWhenFlat = P.Bool("onlyWhenFlat", true);
             if (fire && onlyWhenFlat && Services.Cache.PositionsOpenCount(marketKey: instrument.Id, strategyId: Services.StrategyId) != 0)
@@ -454,6 +460,25 @@ internal static class ActionNodes
             _order.PendingSubmitted = false;
             _order.PendingFilled = false;
             _order.PendingRejected = false;
+        }
+
+        /// <summary>
+        /// The horizon is what ends a worked order, so a limit piece nobody took ends with it. Left at the venue it could
+        /// still fill after the node has reported the order over and gone on to the next one.
+        /// </summary>
+        private void TakeBackPieces(EvalContext ctx)
+        {
+            int cancelled = 0;
+            foreach (Order piece in Services.Cache.OrdersForExecSpawn(_order.Id!.Value).Where(o => o.IsOpen).ToList())
+            {
+                Services.CancelOrder(piece);
+                cancelled++;
+            }
+
+            if (cancelled > 0)
+            {
+                ctx.Emit("cancel", $"{cancelled} unfilled {(cancelled == 1 ? "piece" : "pieces")} cancelled: the time to work the order is up");
+            }
         }
 
         private void Submit(EvalContext ctx, Instrument instrument)
