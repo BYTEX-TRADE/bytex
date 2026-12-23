@@ -400,6 +400,10 @@ public sealed class GateExecutionClient : ExecutionClientBase
         if (order.Type == OrderType.Limit)
         {
             body["price"] = Json.Fmt(order.Price!.Value.Value);
+            if (order.DisplayQuantity is { Value: > 0m } display)
+            {
+                body["iceberg"] = Json.Fmt(display.Value);
+            }
             body["time_in_force"] = order.IsPostOnly && order.TimeInForce is not TimeInForce.Ioc
                 ? "poc"
                 : order.TimeInForce switch
